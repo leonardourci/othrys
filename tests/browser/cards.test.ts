@@ -1168,41 +1168,55 @@ test(
         'Scroll after closing',
       ],
     })
-    await chrome({
-      script: `
-    await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});
-    await page.wait('[data-titan-workspace="${titan.id}"] .card-open');
-    await page.click('[data-titan-workspace="${titan.id}"] .card-open');
-    await page.wait('[data-titan-workspace="${titan.id}"] .card.selected');
-  `,
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
     })
-    const result = await chrome({
-      script: `
-    console.log(await page.eval(async () => {
-      const card = document.querySelector('[data-titan-workspace="${titan.id}"] .card.selected');
-      const axis = card.closest('.workspace-axis');
-      const column = card.closest('[data-column]');
-      const expandedWidth = column.getBoundingClientRect().width;
-      card.querySelector('.card-open').click();
-      let previousWidth = expandedWidth;
-      let scrollBeforeWheel;
-      for (let frame = 0; frame < ${SCROLL_INPUT_FRAMES}; frame++) {
-        await new Promise(resolve => requestAnimationFrame(resolve));
-        if (scrollBeforeWheel === undefined) {
-          const width = column.getBoundingClientRect().width;
-          const shrankAndSettled = width < expandedWidth && width === previousWidth;
-          previousWidth = width;
-          if (!shrankAndSettled) continue;
-          scrollBeforeWheel = axis.scrollLeft;
+    const card = page.locator(`[data-titan-workspace="${titan.id}"] .card`)
+    await card.locator('.card-open').click()
+    await page.locator(`[data-titan-workspace="${titan.id}"] .card.selected`).waitFor()
+    const scrollBeforeWheel = await card.evaluate(
+      async (
+        element,
+        frames,
+      ) => {
+        const axis = element.closest<HTMLElement>('.workspace-axis')!
+        const column = element.closest<HTMLElement>('[data-column]')!
+        const expandedWidth = column.getBoundingClientRect().width
+        let previousWidth = expandedWidth
+        element.querySelector<HTMLElement>('.card-open')!.click()
+
+        for (let frame = 0; frame < frames; frame++) {
+          await new Promise(requestAnimationFrame)
+          const width = column.getBoundingClientRect().width
+
+          if (width < expandedWidth && width === previousWidth) {
+            return axis.scrollLeft
+          }
+
+          previousWidth = width
         }
-        if (axis.scrollLeft > scrollBeforeWheel + 10) return true;
-        column.dispatchEvent(new WheelEvent('wheel', { deltaX: 40, bubbles: true, cancelable: true }));
-      }
-      return false;
-    }));
-  `,
+
+        throw new Error('the closing card never settled')
+      },
+      SCROLL_INPUT_FRAMES,
+    )
+    const shown = await card.boundingBox()
+    await page.mouse.move(
+      shown!.x + shown!.width / 2,
+      shown!.y + shown!.height / 2,
+    )
+    await until({
+      what: 'the wheel to scroll the workspace',
+      check: async () => {
+        await page.mouse.wheel(
+          40,
+          0,
+        )
+
+        return await card.evaluate(element => element.closest<HTMLElement>('.workspace-axis')!.scrollLeft) > scrollBeforeWheel + 10
+      },
     })
-    expect(JSON.parse(result)).toBe(true)
   },
 )
 
