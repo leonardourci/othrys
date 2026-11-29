@@ -1190,6 +1190,57 @@ test(
 )
 
 test(
+  'a fresh task copy does not track the default branch',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Check task branch',
+        '--key',
+        'branch-check',
+        '--project',
+        'shop',
+        '--ask',
+        'Work',
+      ],
+    })
+    const started = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'branch-check',
+      ],
+    })
+    const cwd = started.agent.folder as string
+    const branch = git({
+      cwd,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })
+
+    expect(branch).not.toBe('main')
+    expect(git({
+      cwd,
+      args: [
+        'for-each-ref',
+        '--format=%(upstream)',
+        `refs/heads/${branch}`,
+      ],
+    })).toBe('')
+  },
+)
+
+test(
   'attaching a repository to another Titan succeeds with its existing owner visible and keeps existing work',
   async () => {
     const owner = await othrys.titan()
