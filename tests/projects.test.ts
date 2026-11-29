@@ -1190,13 +1190,31 @@ test(
 )
 
 test(
-  'a fresh task copy does not track the default branch',
+  'starting a task keeps task branches from tracking the default branch',
   async () => {
     const titan = await othrys.titan()
-    await createProject({
+    const project = await createProject({
       titan,
       landing: 'pr',
     })
+    const staleTaskBranch = 'othrys/older-task-1'
+    const featureBranch = 'fix/unrelated'
+
+    for (const branch of [
+      staleTaskBranch,
+      featureBranch,
+    ]) {
+      git({
+        cwd: project,
+        args: [
+          'branch',
+          '--track',
+          branch,
+          'origin/main',
+        ],
+      })
+    }
+
     await titan.owner({
       args: [
         'task',
@@ -1223,20 +1241,34 @@ test(
     const branch = git({
       cwd,
       args: [
-        'branch',
-        '--show-current',
+        'symbolic-ref',
+        '--quiet',
+        '--short',
+        'HEAD',
       ],
     })
 
     expect(branch).not.toBe('main')
-    expect(git({
-      cwd,
+    const upstreamOf = ({
+      directory = project,
+      branch,
+    }: {
+      directory?: string
+      branch: string
+    }) => git({
+      cwd: directory,
       args: [
         'for-each-ref',
         '--format=%(upstream)',
         `refs/heads/${branch}`,
       ],
+    })
+    expect(upstreamOf({
+      directory: cwd,
+      branch,
     })).toBe('')
+    expect(upstreamOf({ branch: staleTaskBranch })).toBe('')
+    expect(upstreamOf({ branch: featureBranch })).toBe('refs/remotes/origin/main')
   },
 )
 

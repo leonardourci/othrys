@@ -534,6 +534,99 @@ test(
 )
 
 test(
+  'send, answer and legacy reply traces link to the task',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'labels' })
+    const task = await titan.task({ key: 'labels' })
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+
+    try {
+      const session = await titan.chat({ text: 'Review the work' })
+      await until({
+        what: 'Titan to finish its first reply',
+        check: () => session.answered === session.received.length,
+      })
+      const calls = [
+        `othrys send --task ${task.id} --text "Check it"`,
+        `othrys answer ${task.id} question-1 --text "Use it"`,
+        `othrys-axi reply ${task.id} --text "Earlier call"`,
+        `othrys send --task ${task.id} --file message.txt`,
+      ]
+      await appendRecords({
+        session,
+        records: calls.flatMap((
+          command,
+          index,
+        ) => [
+          {
+            type: 'assistant' as const,
+            content: [{
+              type: 'tool_use',
+              id: `toolu_labels_${index}`,
+              name: 'Bash',
+              input: { command },
+            }],
+          },
+          {
+            type: 'user' as const,
+            content: [{
+              type: 'tool_result',
+              tool_use_id: `toolu_labels_${index}`,
+              content: 'ok',
+            }],
+          },
+        ]),
+      })
+
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+      })
+      const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+        'region',
+        { name: 'Titan conversation' },
+      )
+      const taskLink = /^Open task Task labels;/
+      const progress = conversation.locator('.turn-actions > .disclosure').filter({
+        has: page.locator('.trace-label').getByRole(
+          'button',
+          {
+            name: taskLink,
+            includeHidden: true,
+          },
+        ),
+      })
+      await progress.locator(':scope > summary').click()
+      const traces = progress.locator('[data-progress-kind="tool"]')
+      const labels = traces.locator('.trace-label')
+      await expect.poll(() => labels.getByRole(
+        'button',
+        { name: taskLink },
+      ).count()).toBe(calls.length)
+
+      await expect.poll(() => labels.filter({ hasText: /^Sending/ }).count()).toBe(3)
+      await expect.poll(() => traces.filter({ hasText: 'message.txt' }).locator('.trace-label')
+        .textContent()).toMatch(/’s worker$/)
+      const answer = labels.filter({ hasText: /^Answering the question from/ })
+      await answer.getByRole(
+        'button',
+        { name: taskLink },
+      ).click()
+      await expect.poll(() => page.locator(`[data-task="${task.id}"] .card-open`).getAttribute('aria-expanded')).toBe('true')
+    } finally {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    }
+  },
+)
+
+test(
   'with Focus mode on, a running tool call is named in neither Titan\'s nor a task\'s working line, and a card\'s status never names one',
   async () => {
     const titan = await othrys.titan()
