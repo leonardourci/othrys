@@ -2,7 +2,7 @@ import { DEFAULT_PROJECT_WIDTH, PROJECT_MIN_WIDTH } from '#preferences/workspace
 import { CARD_SIZING, WORKSPACE_SIZING, phoneLayout } from '#web-shared/card-sizing.ts'
 import type { Card } from '#tasks/model.ts'
 
-export const PROJECT_CONTENT_INSET = 18
+const PROJECT_CONTENT_INSET = 18
 const SUBTASK_INDENT = WORKSPACE_SIZING.subtaskIndent
 
 export function expandedTaskWidth({

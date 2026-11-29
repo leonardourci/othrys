@@ -177,11 +177,7 @@ test(
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
     await workspace.getByRole(
       'button',
-      { name: /^Titan agent settings/ },
-    ).click()
-    await page.getByRole(
-      'button',
-      { name: /^Model / },
+      { name: /^Model: / },
     ).click()
 
     const openModels = async () => {

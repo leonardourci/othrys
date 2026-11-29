@@ -667,7 +667,7 @@ export function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative flex-none min-h-0 flex flex-col border border-line rounded-xl bg-surface overflow-visible max-phone:w-screen! max-phone:basis-auto! ${CHAT_FRAME}`}
+      className={`titan-chat relative grow min-h-0 flex flex-col border border-line rounded-xl bg-surface overflow-visible max-phone:w-screen! max-phone:basis-auto! ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={{
         width: width ?? view.titanWidth,

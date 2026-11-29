@@ -1679,3 +1679,97 @@ test(
     })
   },
 )
+
+test(
+  'open columns fill the board on a wide screen, whichever ones are folded',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'Fill project' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 2560,
+        height: 900,
+      },
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    await workspace.locator(`[data-column="${project}"]`).waitFor()
+    const columns = await workspace.evaluate(element => [...element.querySelectorAll('[data-column]')]
+      .map(column => column.getAttribute('data-column')!))
+    const setView = ({ folds }: { folds: object }) => titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: folds }),
+      ],
+    })
+    const gap = () => workspace.evaluate(element => {
+      const style = getComputedStyle(element)
+      const inner = element.getBoundingClientRect().right
+        - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+      const edges = [...element.querySelectorAll('.workspace-chat, [data-column]')]
+        .map(column => column.getBoundingClientRect().right)
+
+      return inner - Math.max(...edges)
+    })
+
+    await setView({
+      folds: {
+        foldedProjects: Object.fromEntries(columns.map(id => [
+          id,
+          true,
+        ])),
+      },
+    })
+    await until({
+      what: 'the chat to fill the board beside folded projects',
+      check: async () => Math.abs(await gap()) <= 1,
+    })
+    const chat = workspace.locator('.titan-chat')
+    const filled = await chat.evaluate(element => element.getBoundingClientRect().width)
+    const handle = await workspace.getByRole(
+      'separator',
+      { name: 'Resize Titan panel' },
+    ).boundingBox()
+    await page.mouse.move(
+      handle!.x + handle!.width / 2,
+      handle!.y + handle!.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      handle!.x + handle!.width / 2 + 40,
+      handle!.y + handle!.height / 2,
+      { steps: 4 },
+    )
+    await until({
+      what: 'the filled chat to follow the resize handle',
+      check: async () => Math.round(await chat.evaluate(element =>
+        element.getBoundingClientRect().width) - filled) === 40,
+    })
+    await page.mouse.up()
+
+    await setView({
+      folds: {
+        chatCollapsed: true,
+        foldedProjects: Object.fromEntries(columns.map(id => [
+          id,
+          false,
+        ])),
+      },
+    })
+    await until({
+      what: 'the open projects to fill the board beside the folded chat',
+      check: async () => await workspace.locator('.workspace-chat.collapsed').count() === 1
+        && Math.abs(await gap()) <= 1,
+    })
+  },
+)
