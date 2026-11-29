@@ -61,88 +61,6 @@ export async function afterSteadyLayout({
   return !signal.aborted
 }
 
-function scrollAxis({
-  element,
-  left,
-  top,
-  signal,
-  reduced,
-}: {
-  element: HTMLElement
-  left: number
-  top: number
-  signal: AbortSignal
-  reduced: boolean
-}): Promise<boolean> {
-  if (signal.aborted) {
-    return Promise.resolve(false)
-  }
-
-  if (Math.abs(element.scrollLeft - left) < 1 && Math.abs(element.scrollTop - top) < 1) {
-    element.scrollTo({
-      left,
-      top,
-      behavior: 'instant',
-    })
-
-    return Promise.resolve(true)
-  }
-
-  if (reduced) {
-    element.scrollTo({
-      left,
-      top,
-      behavior: 'instant',
-    })
-
-    return Promise.resolve(true)
-  }
-
-  return new Promise(resolve => {
-    const finish = ({ ready }: { ready: boolean }) => {
-      element.removeEventListener(
-        'scrollend',
-        ended,
-      )
-      signal.removeEventListener(
-        'abort',
-        abort,
-      )
-      resolve(ready)
-    }
-
-    const ended = (event: Event) => {
-      if (event.target === element) {
-        finish({ ready: !signal.aborted })
-      }
-    }
-
-    const abort = () => {
-      element.scrollTo({
-        left: element.scrollLeft,
-        top: element.scrollTop,
-        behavior: 'instant',
-      })
-      finish({ ready: false })
-    }
-
-    element.addEventListener(
-      'scrollend',
-      ended,
-    )
-    signal.addEventListener(
-      'abort',
-      abort,
-      { once: true },
-    )
-    element.scrollTo({
-      left,
-      top,
-      behavior: 'smooth',
-    })
-  })
-}
-
 export async function scrollTask({
   element,
   signal,
@@ -192,25 +110,11 @@ export async function scrollTask({
       cards.scrollTop + shiftY,
     ),
   ))
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const results = await Promise.all([
-    scrollAxis({
-      element: kanban,
-      left: x,
-      top: kanban.scrollTop,
-      signal,
-      reduced,
-    }),
-    scrollAxis({
-      element: cards,
-      left: cards.scrollLeft,
-      top: y,
-      signal,
-      reduced,
-    }),
-  ])
 
-  return results.every(Boolean) && element.isConnected && !signal.aborted
+  kanban.scrollTo({ left: x })
+  cards.scrollTo({ top: y })
+
+  return true
 }
 
 export async function openTaskCard({

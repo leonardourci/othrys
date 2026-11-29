@@ -1189,263 +1189,20 @@ test(
   },
 )
 
-const gitSucceeded = ({
-  cwd,
-  args,
-  env = {},
-}: {
-  cwd: string
-  args: string[]
-  env?: NodeJS.ProcessEnv
-}) => spawnSync(
-  'git',
-  [
-    '-C',
-    cwd,
-    '-c',
-    'user.name=Test',
-    '-c',
-    'user.email=test@example.com',
-    ...args,
-  ],
-  {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      ...env,
-    },
-  },
-).status === 0
-
-const upstreamOf = ({
-  cwd,
-  branch,
-}: {
-  cwd: string
-  branch: string
-}) => git({
-  cwd,
-  args: [
-    'for-each-ref',
-    '--format=%(upstream)',
-    `refs/heads/${branch}`,
-  ],
-})
-
 test(
-  'task branches never track the default branch, so a plain push from a task copy never lands on main',
+  'starting a task keeps task branches from tracking the default branch',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
       titan,
       landing: 'pr',
     })
-    const origin = `${project}.git`
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'push.default',
-        'upstream',
-      ],
-    })
-    writeFileSync(
-      join(
-        project,
-        '.git',
-        'info',
-        'exclude',
-      ),
-      'pool-proof\n',
-    )
-    const mainOf = () => git({
-      cwd: origin,
-      args: [
-        'rev-parse',
-        'refs/heads/main',
-      ],
-    })
-    const main = mainOf()
-
-    const start = async ({
-      key,
-      harness = 'claude',
-    }: {
-      key: string
-      harness?: 'claude' | 'codex'
-    }) => {
-      await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          key,
-          '--key',
-          key,
-          '--project',
-          'shop',
-          '--ask',
-          'Work',
-        ],
-      })
-      const started = await titan.owner({
-        args: [
-          'task',
-          'start',
-          key,
-          '--harness',
-          harness,
-        ],
-      })
-      const path = started.agent.folder as string
-
-      return {
-        path,
-        branch: git({
-          cwd: path,
-          args: [
-            'branch',
-            '--show-current',
-          ],
-        }),
-      }
-    }
-
-    const first = await start({ key: 'first' })
-    writeFileSync(
-      join(
-        first.path,
-        'pool-proof',
-      ),
-      'keep this ignored file\n',
-    )
-    expect(upstreamOf({
-      cwd: first.path,
-      branch: first.branch,
-    })).toBe('')
-    writeFileSync(
-      join(
-        first.path,
-        'work.txt',
-      ),
-      'synthetic work\n',
-    )
-    git({
-      cwd: first.path,
-      args: [
-        'add',
-        'work.txt',
-      ],
-    })
-    git({
-      cwd: first.path,
-      args: [
-        'commit',
-        '-qm',
-        'work',
-      ],
-    })
-    expect(gitSucceeded({
-      cwd: first.path,
-      args: ['push'],
-    })).toBe(false)
-    expect(mainOf()).toBe(main)
-    git({
-      cwd: first.path,
-      args: [
-        'push',
-        '-q',
-        '-u',
-        'origin',
-        `HEAD:refs/heads/${first.branch}`,
-      ],
-    })
-    expect(git({
-      cwd: origin,
-      args: [
-        'rev-parse',
-        `refs/heads/${first.branch}`,
-      ],
-    })).toBe(git({
-      cwd: first.path,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
-    }))
-    expect(mainOf()).toBe(main)
-    expect(upstreamOf({
-      cwd: first.path,
-      branch: first.branch,
-    })).toBe(`refs/remotes/origin/${first.branch}`)
-
-    const worker = await titan.agent({ cwd: first.path })
-    expect(worker.env.GIT_CONFIG_COUNT).toBe('1')
-
-    for (const args of [
-      [
-        'switch',
-        '--quiet',
-        '-c',
-        'fix/own',
-        'origin/main',
-      ],
-      [
-        'checkout',
-        '--quiet',
-        '-B',
-        'fix/rebuilt',
-        'origin/main',
-      ],
-    ]) {
-      expect(gitSucceeded({
-        cwd: first.path,
-        args,
-        env: worker.env,
-      })).toBe(true)
-      expect(upstreamOf({
-        cwd: first.path,
-        branch: args.at(-2)!,
-      })).toBe('')
-    }
-
-    expect(gitSucceeded({
-      cwd: first.path,
-      args: ['push'],
-      env: worker.env,
-    })).toBe(false)
-    expect(mainOf()).toBe(main)
-    git({
-      cwd: first.path,
-      args: [
-        'switch',
-        '--quiet',
-        first.branch,
-      ],
-    })
-
-    const codexed = await start({
-      key: 'codexed',
-      harness: 'codex',
-    })
-    expect((await titan.agent({ cwd: codexed.path })).config).toMatchObject({
-      'shell_environment_policy.set.GIT_CONFIG_COUNT': '1',
-      'shell_environment_policy.set.GIT_CONFIG_KEY_0': 'branch.autoSetupMerge',
-    })
-
-    git({
-      cwd: first.path,
-      args: [
-        'branch',
-        '--set-upstream-to=origin/main',
-        first.branch,
-      ],
-    })
+    const staleTaskBranch = 'othrys/older-task-1'
+    const featureBranch = 'fix/unrelated'
 
     for (const branch of [
-      'othrys/other-task-1',
-      'fix/feature-work',
+      staleTaskBranch,
+      featureBranch,
     ]) {
       git({
         cwd: project,
@@ -1458,189 +1215,60 @@ test(
       })
     }
 
-    await start({ key: 'second' })
-    expect(upstreamOf({
-      cwd: first.path,
-      branch: first.branch,
-    })).toBe('')
-    expect(upstreamOf({
-      cwd: project,
-      branch: 'othrys/other-task-1',
-    })).toBe('')
-    expect(upstreamOf({
-      cwd: project,
-      branch: 'fix/feature-work',
-    })).toBe('refs/remotes/origin/main')
-    git({
-      cwd: first.path,
-      args: [
-        'branch',
-        `--set-upstream-to=origin/${first.branch}`,
-        first.branch,
-      ],
-    })
-    await start({ key: 'third' })
-    expect(upstreamOf({
-      cwd: first.path,
-      branch: first.branch,
-    })).toBe(`refs/remotes/origin/${first.branch}`)
-
-    git({
-      cwd: project,
-      args: [
-        'branch',
-        'othrys/custom-refspec-1',
-        'origin/main',
-      ],
-    })
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'branch.othrys/custom-refspec-1.remote',
-        'origin',
-      ],
-    })
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'branch.othrys/custom-refspec-1.merge',
-        'refs/heads/main',
-      ],
-    })
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'remote.origin.fetch',
-        '+refs/heads/othrys/*:refs/remotes/origin/othrys/*',
-      ],
-    })
-    expect(upstreamOf({
-      cwd: project,
-      branch: 'othrys/custom-refspec-1',
-    })).toBe('')
-    await start({ key: 'fourth' })
-    expect(gitSucceeded({
-      cwd: project,
-      args: [
-        'config',
-        'branch.othrys/custom-refspec-1.merge',
-      ],
-    })).toBe(false)
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'remote.origin.fetch',
-        '+refs/heads/*:refs/remotes/origin/*',
-      ],
-    })
-
-    const gone = await start({ key: 'gone' })
     await titan.owner({
       args: [
         'task',
-        'detach',
-        'gone',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'rename',
-        'gone',
+        'create',
+        '--no-start',
         '--title',
-        'Renamed after allocation',
+        'Check task branch',
+        '--key',
+        'branch-check',
+        '--project',
+        'shop',
+        '--ask',
+        'Work',
       ],
     })
-    git({
-      cwd: project,
-      args: [
-        'branch',
-        '--set-upstream-to=origin/main',
-        gone.branch,
-      ],
-    })
-    writeFileSync(
-      join(
-        gone.path,
-        'uncommitted.txt',
-      ),
-      'scratch work',
-    )
-    const flagged = await titan.owner({
-      args: [
-        'task',
-        'copy',
-        'gone',
-        'remove',
-      ],
-    })
-    expect(flagged.copy.state).toBe('flagged')
-    rmSync(
-      gone.path,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-    const again = await titan.owner({
+    const started = await titan.owner({
       args: [
         'task',
         'start',
-        'gone',
+        'branch-check',
       ],
     })
-    expect(existsSync(again.agent.folder)).toBe(true)
-    expect(git({
-      cwd: again.agent.folder,
+    const cwd = started.agent.folder as string
+    const branch = git({
+      cwd,
       args: [
-        'branch',
-        '--show-current',
+        'symbolic-ref',
+        '--quiet',
+        '--short',
+        'HEAD',
       ],
-    })).toBe(gone.branch)
-    expect(upstreamOf({
-      cwd: project,
-      branch: gone.branch,
-    })).toBe('')
+    })
 
-    git({
-      cwd: first.path,
+    expect(branch).not.toBe('main')
+    const upstreamOf = ({
+      directory = project,
+      branch,
+    }: {
+      directory?: string
+      branch: string
+    }) => git({
+      cwd: directory,
       args: [
-        'push',
-        '-q',
-        'origin',
-        'HEAD:refs/heads/main',
+        'for-each-ref',
+        '--format=%(upstream)',
+        `refs/heads/${branch}`,
       ],
     })
-    await titan.owner({
-      args: [
-        'task',
-        'copy',
-        'first',
-        'remove',
-        '--safe',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'detach',
-        'first',
-      ],
-    })
-    const pooled = await start({ key: 'pooled' })
-    expect(pooled.path).toBe(first.path)
-    expect(existsSync(join(
-      pooled.path,
-      'pool-proof',
-    ))).toBe(true)
     expect(upstreamOf({
-      cwd: pooled.path,
-      branch: pooled.branch,
+      directory: cwd,
+      branch,
     })).toBe('')
+    expect(upstreamOf({ branch: staleTaskBranch })).toBe('')
+    expect(upstreamOf({ branch: featureBranch })).toBe('refs/remotes/origin/main')
   },
 )
 

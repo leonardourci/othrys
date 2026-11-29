@@ -534,7 +534,7 @@ test(
 )
 
 test(
-  'plain send and answer calls and saved legacy calls show their action and live task links',
+  'send, answer and legacy reply traces link to the task',
   async () => {
     const titan = await othrys.titan()
     await titan.startTask({ key: 'labels' })
@@ -543,135 +543,83 @@ test(
       titan,
       on: false,
     })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
 
     try {
-      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
-      await expect.poll(
-        () => page.getByRole(
-          'switch',
-          {
-            name: 'Focus mode',
-            exact: true,
-          },
-        ).getAttribute('aria-checked'),
-      ).toBe('false')
-      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
       const session = await titan.chat({ text: 'Review the work' })
       await until({
         what: 'Titan to finish its first reply',
         check: () => session.answered === session.received.length,
       })
+      const calls = [
+        `othrys send --task ${task.id} --text "Check it"`,
+        `othrys answer ${task.id} question-1 --text "Use it"`,
+        `othrys-axi reply ${task.id} --text "Earlier call"`,
+        `othrys send --task ${task.id} --file message.txt`,
+      ]
       await appendRecords({
         session,
-        records: [
+        records: calls.flatMap((
+          command,
+          index,
+        ) => [
           {
-            type: 'assistant',
+            type: 'assistant' as const,
             content: [
               {
                 type: 'tool_use',
-                id: 'toolu_status',
+                id: `toolu_labels_${index}`,
                 name: 'Bash',
-                input: { command: 'git status' },
+                input: { command },
               },
             ],
           },
           {
-            type: 'user',
+            type: 'user' as const,
             content: [
               {
                 type: 'tool_result',
-                tool_use_id: 'toolu_status',
-                content: 'clean',
+                tool_use_id: `toolu_labels_${index}`,
+                content: 'ok',
               },
             ],
           },
-          {
-            type: 'assistant',
-            content: [
-              {
-                type: 'text',
-                text: 'Checked the repository status.',
-              },
-            ],
-          },
-          ...[
-            {
-              id: 'toolu_send',
-              command: `othrys send --task ${task.id} --text "Check it"`,
-            },
-            {
-              id: 'toolu_answer',
-              command: `othrys answer ${task.id} question-1 --text "Use it"`,
-            },
-            {
-              id: 'toolu_legacy',
-              command: `othrys-axi reply ${task.id} --text "Earlier call"`,
-            },
-            {
-              id: 'toolu_file',
-              command: `othrys send --task ${task.id} --file message.txt`,
-            },
-          ].flatMap(({
-            id,
-            command,
-          }) => [
-            {
-              type: 'assistant' as const,
-              content: [
-                {
-                  type: 'tool_use',
-                  id,
-                  name: 'Bash',
-                  input: { command },
-                },
-              ],
-            },
-            {
-              type: 'user' as const,
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: id,
-                  content: 'ok',
-                },
-              ],
-            },
-          ]),
-        ],
+        ]),
+      })
+
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
       })
       const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
         'region',
         { name: 'Titan conversation' },
       )
+      const taskLink = /^Open task Task labels;/
       const progress = conversation.locator('.turn-actions > .disclosure').filter({
         has: page.locator('.trace-label').getByRole(
           'button',
           {
-            name: /^Open task Task labels;/,
+            name: taskLink,
             includeHidden: true,
           },
         ),
       })
+      await progress.locator(':scope > summary').click()
       const traces = progress.locator('[data-progress-kind="tool"]')
       const labels = traces.locator('.trace-label')
-      await progress.locator(':scope > summary').click()
+      await expect.poll(() => labels.getByRole(
+        'button',
+        { name: taskLink },
+      ).count()).toBe(calls.length)
+
       await expect.poll(() => labels.filter({ hasText: /^Sending/ }).count()).toBe(3)
       await expect.poll(() => traces.filter({ hasText: 'message.txt' }).locator('.trace-label')
         .textContent()).toMatch(/’s worker$/)
-      await expect.poll(() => labels.filter({ hasText: /^Answering the question from/ }).count()).toBe(1)
-      await expect.poll(() => traces.getByRole(
+      const answer = labels.filter({ hasText: /^Answering the question from/ })
+      await answer.getByRole(
         'button',
-        { name: /^Open task Task labels;/ },
-      ).count()).toBe(4)
-      await labels.filter({ hasText: /^Answering the question from/ }).getByRole(
-        'button',
-        { name: /^Open task Task labels;/ },
-      )
-        .click()
+        { name: taskLink },
+      ).click()
       await expect.poll(() => page.locator(`[data-task="${task.id}"] .card-open`).getAttribute('aria-expanded')).toBe('true')
     } finally {
       await setFocusMode({
@@ -1815,5 +1763,104 @@ test(
       check: () => session.received.some(text => text.includes('> Here is the reply to read.')
         && text.includes('looks right') && text.includes('Draft') && !text.includes('dropped')),
     })
+  },
+)
+
+test.each([
+  {
+    screen: 'wide',
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+  },
+  {
+    screen: 'phone',
+    viewport: {
+      width: 390,
+      height: 844,
+    },
+  },
+])(
+  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them',
+  async ({ viewport }) => {
+    const titan = await titanWithLongConversation()
+    await titan.owner({
+      args: [
+        'apply',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        version: 1,
+        changes: Array.from(
+          { length: WORKER_MESSAGES },
+          (
+            _,
+            index,
+          ) => ({
+            op: 'task.create',
+            key: `native-${index}`,
+            title: `Native scroll task ${index}`,
+          }),
+        ),
+      }),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+    })
+    await page.locator('[data-column="ideas"] [data-task]').nth(WORKER_MESSAGES - 1)
+      .waitFor({ state: 'attached' })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES}`,
+    })
+
+    const scrolls = await page.evaluate(() => {
+      const selector = '[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'
+      const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
+
+      return {
+        interceptedWheel: scrollers.filter(element => {
+          const horizontal = element.classList.contains('workspace-axis')
+          const event = new WheelEvent(
+            'wheel',
+            {
+              bubbles: true,
+              cancelable: true,
+              deltaX: horizontal ? 40 : 0,
+              deltaY: horizontal ? 0 : 40,
+            },
+          )
+
+          return !element.dispatchEvent(event)
+        }).map(element => element.getAttribute('aria-label') ?? element.className),
+        smoothScrollers: scrollers.filter(element => getComputedStyle(element).scrollBehavior !== 'auto')
+          .map(element => element.getAttribute('aria-label') ?? element.className),
+        verticalScrollers: scrollers.filter(element =>
+          element.scrollHeight > element.clientHeight && !element.classList.contains('workspace-axis')).map(element => {
+          const before = element.scrollTop
+          const target = before > 0 ? 0 : 1
+
+          element.scrollTo({ top: target })
+
+          return {
+            name: element.classList.contains('column-cards') ? 'cards' : element.getAttribute('aria-label'),
+            jumped: element.scrollTop === target,
+          }
+        }),
+      }
+    })
+
+    expect(scrolls.interceptedWheel).toEqual([])
+    expect(scrolls.smoothScrollers).toEqual([])
+    expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
+    expect(scrolls.verticalScrollers.map(({ name }) => name)).toEqual(expect.arrayContaining([
+      'Titan conversation',
+      'cards',
+    ]))
   },
 )

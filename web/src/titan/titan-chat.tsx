@@ -36,7 +36,6 @@ import { useChatScroll } from './chat-scroll.ts'
 import { useChatThread } from './chat-thread.ts'
 import { CHAT_FRAME, Chat } from './chat-view.tsx'
 import { sendChatMessage } from './chat-send.ts'
-import { centerMessage } from './comment-motion.ts'
 import { useComposerSources } from './composer-sources.tsx'
 import { Composer } from './composer.tsx'
 import { TitanAgent } from './titan-agent.tsx'
@@ -485,7 +484,7 @@ export function TitanChat({
         const question = target()
 
         if (question) {
-          centerMessage({ element: question })
+          question.scrollIntoView({ block: 'center' })
           question.querySelector<HTMLElement>('.ask button:not(:disabled), .ask .composer-text')?.focus({ preventScroll: true })
         }
       })
