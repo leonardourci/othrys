@@ -1,6 +1,5 @@
 export const COMMENT_FOCUS = 'othrys-comment-focus'
 export const COMMENT_REVEAL = 'othrys-comment-reveal'
-// The owner asked for the passage, so a chat that follows new messages counts this scroll as theirs.
 export const MESSAGE_SCROLL = 'othrys-message-scroll'
 
 export function scrollMessage({

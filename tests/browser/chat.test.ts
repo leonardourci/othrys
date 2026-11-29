@@ -1876,29 +1876,38 @@ test.each([
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
 
       return {
-        smoothScrollClasses: document.querySelectorAll('[class*=lenis]').length,
-        scrollers: scrollers.map(element => {
-          const vertical = element.scrollHeight > element.clientHeight
-          const before = vertical ? element.scrollTop : element.scrollLeft
+        interceptedWheel: scrollers.filter(element => {
+          const horizontal = element.classList.contains('workspace-axis')
+          const event = new WheelEvent('wheel', {
+            bubbles: true,
+            cancelable: true,
+            deltaX: horizontal ? 40 : 0,
+            deltaY: horizontal ? 0 : 40,
+          })
+
+          return !element.dispatchEvent(event)
+        }).map(element => element.getAttribute('aria-label') ?? element.className),
+        smoothScrollers: scrollers.filter(element => getComputedStyle(element).scrollBehavior !== 'auto')
+          .map(element => element.getAttribute('aria-label') ?? element.className),
+        verticalScrollers: scrollers.filter(element =>
+          element.scrollHeight > element.clientHeight && !element.classList.contains('workspace-axis')).map(element => {
+          const before = element.scrollTop
           const target = before > 0 ? 0 : 1
 
-          element.scrollTo(vertical ? { top: target } : { left: target })
+          element.scrollTo({ top: target })
 
           return {
             name: element.classList.contains('column-cards') ? 'cards' : element.getAttribute('aria-label'),
-            behavior: getComputedStyle(element).scrollBehavior,
-            scrolls: vertical || element.scrollWidth > element.clientWidth,
-            jumped: (vertical ? element.scrollTop : element.scrollLeft) === target,
+            jumped: element.scrollTop === target,
           }
         }),
       }
     })
 
-    expect(scrolls.smoothScrollClasses).toBe(0)
-    expect(scrolls.scrollers.filter(scroller => scroller.behavior !== 'auto')).toEqual([])
-    expect(scrolls.scrollers.filter(scroller => scroller.scrolls && !scroller.jumped)).toEqual([])
-    const scrollable = scrolls.scrollers.filter(scroller => scroller.scrolls)
-    expect(scrollable.map(({ name }) => name)).toEqual(expect.arrayContaining([
+    expect(scrolls.interceptedWheel).toEqual([])
+    expect(scrolls.smoothScrollers).toEqual([])
+    expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
+    expect(scrolls.verticalScrollers.map(({ name }) => name)).toEqual(expect.arrayContaining([
       'Titan conversation',
       'cards',
     ]))

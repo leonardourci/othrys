@@ -1180,11 +1180,17 @@ test(
         element,
         frames,
       ) => {
-        const axis = element.closest<HTMLElement>('.workspace-axis')!
-        const column = element.closest<HTMLElement>('[data-column]')!
+        const axis = element.closest<HTMLElement>('.workspace-axis')
+        const column = element.closest<HTMLElement>('[data-column]')
+        const close = element.querySelector<HTMLElement>('.card-open')
+
+        if (!axis || !column || !close) {
+          throw new Error('Could not find the card controls or workspace')
+        }
+
         const expandedWidth = column.getBoundingClientRect().width
         let previousWidth = expandedWidth
-        element.querySelector<HTMLElement>('.card-open')!.click()
+        close.click()
 
         for (let frame = 0; frame < frames; frame++) {
           await new Promise(requestAnimationFrame)
@@ -1202,20 +1208,30 @@ test(
       SCROLL_INPUT_FRAMES,
     )
     const shown = await card.boundingBox()
+
+    if (!shown) {
+      throw new Error('The closed card is hidden')
+    }
+
     await page.mouse.move(
-      shown!.x + shown!.width / 2,
-      shown!.y + shown!.height / 2,
+      shown.x + shown.width / 2,
+      shown.y + shown.height / 2,
+    )
+    await page.mouse.wheel(
+      40,
+      0,
     )
     await until({
       what: 'the wheel to scroll the workspace',
-      check: async () => {
-        await page.mouse.wheel(
-          40,
-          0,
-        )
+      check: async () => await card.evaluate(element => {
+        const axis = element.closest<HTMLElement>('.workspace-axis')
 
-        return await card.evaluate(element => element.closest<HTMLElement>('.workspace-axis')!.scrollLeft) > scrollBeforeWheel + 10
-      },
+        if (!axis) {
+          throw new Error('Could not find the workspace')
+        }
+
+        return axis.scrollLeft
+      }) > scrollBeforeWheel + 10,
     })
   },
 )
