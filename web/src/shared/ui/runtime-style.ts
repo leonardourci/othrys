@@ -17,7 +17,6 @@ const VARIABLES = {
   uiFont: '--text-ui',
   chatFont: '--text-chat',
   codeFont: '--text-code',
-  projectCardWidth: '--project-card-width',
   sliderFill: '--fill',
   settingsSearchHeight: '--settings-search-height',
 } as const
