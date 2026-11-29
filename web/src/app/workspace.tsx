@@ -1259,7 +1259,7 @@ export function TitanView({
         <FoldContent
           as="main"
           open={!titanFolded}
-          className="shell flex min-h-0 w-max flex-1 flex-col gap-2 overflow-visible p-0"
+          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0"
           aria-busy={!!loading || !loaded}
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
@@ -1287,15 +1287,15 @@ export function TitanView({
             ]}
           />
           {showWorkspace && (
-            <div className="titan-page flex h-full min-h-0 w-max flex-row gap-2.5 overflow-visible">
-              <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full flex-none ${chatFolded ? 'collapsed w-10 rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : ''}`}>
+            <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible">
+              <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex grow'}`}>
                 <IconButton
                   className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
                   label={chatFolded ? 'Unfold chat' : 'Fold chat'}
                   onClick={toggleChat}
                   icon={chatFolded ? 'chevron_right' : 'chevron_left'}
                 />
-                <FoldContent open={!chatFolded} className="chat-content h-full [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
+                <FoldContent open={!chatFolded} className="chat-content flex h-full grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
                   <ProfileSurface name="chat" titanId={navigation.titanId}>
                     <TitanChat
                       titanId={navigation.titanId}
@@ -1335,7 +1335,7 @@ export function TitanView({
               </div>
 
               <TaskReferencesProvider references={references} openTask={revealTask}>
-                <div className="titan-main flex min-h-0 w-max flex-none flex-col">
+                <div className={`titan-main flex min-h-0 flex-col ${allProjectsFolded && !phone ? 'flex-none' : 'grow'}`}>
                   <div className="work-area relative inline h-full min-h-0 min-w-0 flex-1 overflow-visible">
                     <div className="titan-space flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-visible">
                       <div
