@@ -1878,12 +1878,15 @@ test.each([
       return {
         interceptedWheel: scrollers.filter(element => {
           const horizontal = element.classList.contains('workspace-axis')
-          const event = new WheelEvent('wheel', {
-            bubbles: true,
-            cancelable: true,
-            deltaX: horizontal ? 40 : 0,
-            deltaY: horizontal ? 0 : 40,
-          })
+          const event = new WheelEvent(
+            'wheel',
+            {
+              bubbles: true,
+              cancelable: true,
+              deltaX: horizontal ? 40 : 0,
+              deltaY: horizontal ? 0 : 40,
+            },
+          )
 
           return !element.dispatchEvent(event)
         }).map(element => element.getAttribute('aria-label') ?? element.className),
