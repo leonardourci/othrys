@@ -2425,6 +2425,20 @@ test(
         ?.filter(message => message.at === remindedAt && message.reminderQuestions?.length)
       expect(reminders).toHaveLength(1)
       expect(reminders?.[0]?.text).toContain('1 question waiting on you')
+
+      for (const hours of [
+        4,
+        8,
+      ]) {
+        const laterAt = new Date(now + hours * 60 * 60_000).toISOString()
+        expect(await fireReminders({
+          titanId: titan.id,
+          at: laterAt,
+        })).toBe(0)
+        expect(loadTitan({ titanId: titan.id }).state.titanMessages
+          ?.filter(message => message.at === laterAt)).toEqual([])
+      }
+
       await withWriter({
         titanId: titan.id,
         fn: ({ writer }) => {

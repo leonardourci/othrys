@@ -41,8 +41,11 @@ export function questionReminder({
   }
 
   const at = ask.reaskedAt ?? ask.escalated?.at ?? ask.at
-  const last = state.questionReminders?.[key] ?? state.titanReview?.reminders[key]
-  const reminded = last && now - Date.parse(last) < QUESTION_REMINDER_MS
+  const posted = state.questionReminders?.[key]
+  const last = posted ?? state.titanReview?.reminders[key]
+  const recent = last && now - Date.parse(last) < QUESTION_REMINDER_MS
+  const postedSinceAsked = posted && Date.parse(posted) >= Date.parse(at)
+  const reminded = recent || postedSinceAsked
   const dueAt = card.reminder?.dueAt
   const scheduled = dueAt && now - Date.parse(dueAt) < QUESTION_REMINDER_MS
   const overdue = now - Date.parse(at) >= QUESTION_REMINDER_MS
