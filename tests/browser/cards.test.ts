@@ -1702,8 +1702,10 @@ test(
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     await workspace.locator(`[data-column="${project}"]`).waitFor()
-    const columns = await workspace.evaluate(element => [...element.querySelectorAll('[data-column]')]
-      .map(column => column.getAttribute('data-column')!))
+    const columns = [
+      'ideas',
+      project,
+    ]
     const setView = ({ folds }: { folds: object }) => titan.owner({
       args: [
         'view',
@@ -1732,30 +1734,45 @@ test(
     })
     await until({
       what: 'the chat to fill the board beside folded projects',
-      check: async () => Math.abs(await gap()) <= 1,
+      check: async () => await workspace.locator('[data-column].folded').count() === columns.length
+        && Math.abs(await gap()) <= 1,
     })
     const chat = workspace.locator('.titan-chat')
     const filled = await chat.evaluate(element => element.getBoundingClientRect().width)
-    const handle = await workspace.getByRole(
+    const separator = workspace.getByRole(
       'separator',
       { name: 'Resize Titan panel' },
-    ).boundingBox()
+    )
+    const savedWidth = await separator.getAttribute('aria-valuenow')
+    const handle = await separator.boundingBox()
+
+    if (!handle) {
+      throw new Error('The Titan resize handle is hidden')
+    }
+
+    const handleX = handle.x + handle.width / 2
+    const handleY = handle.y + handle.height / 2
     await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
+      handleX,
+      handleY,
     )
     await page.mouse.down()
     await page.mouse.move(
-      handle!.x + handle!.width / 2 + 40,
-      handle!.y + handle!.height / 2,
-      { steps: 4 },
+      handleX + 40,
+      handleY,
     )
     await until({
       what: 'the filled chat to follow the resize handle',
       check: async () => Math.round(await chat.evaluate(element =>
         element.getBoundingClientRect().width) - filled) === 40,
     })
+    await page.mouse.move(
+      handleX,
+      handleY,
+    )
     await page.mouse.up()
+    expect(await separator.getAttribute('aria-valuenow')).toBe(savedWidth)
+    expect(await chat.evaluate(element => element.getBoundingClientRect().width)).toBe(filled)
 
     await setView({
       folds: {
@@ -1769,6 +1786,7 @@ test(
     await until({
       what: 'the open projects to fill the board beside the folded chat',
       check: async () => await workspace.locator('.workspace-chat.collapsed').count() === 1
+        && await workspace.locator('[data-column].folded').count() === 0
         && Math.abs(await gap()) <= 1,
     })
   },

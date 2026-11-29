@@ -160,6 +160,7 @@ export function ProjectColumn({
       {!folded && !phone && (
         <Resize
           label={`Resize ${column.title}`}
+          grows
           value={width}
           min={minimum}
           onPreview={({ value }) => setPreview(value)}
