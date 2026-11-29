@@ -593,10 +593,7 @@ export function SettingsPage({
     [connected],
   )
 
-  const goTo = ({ id }: { id: string }) => surface.current?.querySelector(`#settings-${id}`)?.scrollIntoView({
-    behavior: 'smooth',
-    block: 'start',
-  })
+  const goTo = ({ id }: { id: string }) => surface.current?.querySelector(`#settings-${id}`)?.scrollIntoView({ block: 'start' })
 
   if (!connected) {
     return (
