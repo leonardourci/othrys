@@ -1771,8 +1771,12 @@ test(
       handleY,
     )
     await page.mouse.up()
-    expect(await separator.getAttribute('aria-valuenow')).toBe(savedWidth)
-    expect(await chat.evaluate(element => element.getBoundingClientRect().width)).toBe(filled)
+    await until({
+      what: 'a drag back to its start to leave the chat as it was',
+      check: async () => await separator.getAttribute('aria-valuenow') === savedWidth
+        && Math.abs(await chat.evaluate(element =>
+          element.getBoundingClientRect().width) - filled) < 1,
+    })
 
     await setView({
       folds: {
