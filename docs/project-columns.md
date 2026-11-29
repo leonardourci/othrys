@@ -151,13 +151,13 @@ Open: profile the dense view before and after the performance changes, using Chr
 
 The 628-task, six-Titan stress run blocks the merge. Every Titan, project column, card and loaded task update stays mounted while scrolling. Project columns and cards render normally without paint skipping. Update rows use `content-visibility: auto` with intrinsic sizes so the browser can skip their off-screen rendering. Activity reads all update pages when opened. Selecting a project unfolds its column immediately before scrolling it into view. Drafts, selection, family folds and scroll offsets remain in their existing stores.
 
-Scrolling uses one shared Lenis frame loop. A task's modal action selects it without waiting for inline-card scrolling. The addressed Titan stays anchored as other Titan widths load. Open: validate and fix the stress findings, then await Titan's stress-complete signal before the single final deslop and CI approval.
+Scrolling is the browser's native scroll: no smooth-scroll library, and programmatic scrolls jump instantly. A task's modal action selects it without waiting for inline-card scrolling. The addressed Titan stays anchored as other Titan widths load. Open: validate and fix the stress findings, then await Titan's stress-complete signal before the single final deslop and CI approval.
 
 The title-only Save task path omits an empty ask; it saves an Idea without a repository or worker.
 
 Expanded sub-task families take their own full-width row, like an open task; neighboring families keep their visual order, with no masonry (ask-217174). Fold changes use an id-to-boolean patch through `view set` and the same optimistic reducer, merged against current state; stored folds remain an array. No caller on main used this new setting, so the replacement-array input is removed and the CLI example and shipped arrangement skill use the patch (ask-217052). New-task form identity, fields and agent selection survive reload.
 
-The stress worker retracted the idle Lenis CPU allegation after a matched idle measurement. The shared scroll loop removes duplicate schedulers, but no 8% idle improvement is claimed. Still open from the ranked list: streaming DOM/heap growth attribution, repeated discovery commands, final visual checks of chip/badge containment, and the complete stress rerun. Final deslop, CI and media remain held until Titan declares the stress findings complete.
+Still open from the ranked list: streaming DOM/heap growth attribution, repeated discovery commands, final visual checks of chip/badge containment, and the complete stress rerun. Final deslop, CI and media remain held until Titan declares the stress findings complete.
 
 Initial discovery is bounded to two model requests, one project-list request, one catalog request and two rule requests. A wider run exposed a 64ms production drag task. Drag subscriptions now sit in the shell and grip, and duplicate focus/press/drag protection shares one viewport update. The fresh stress rerun remains open.
 
@@ -173,7 +173,7 @@ The connection store preserves unchanged cards across home changes, so one chang
 
 ### Stress rerun refinements
 
-The first critical stress findings passed the 8534ed11 rerun. Folding from far-right projects now clamps the selected Titan’s offset to its shrinking range, so the view returns to its own workspace instead of stopping across the next Titan. The correction also cancels the previous smooth-scroll target through the existing Lenis controller. Streamed and settled replies use the same Prose component.
+The first critical stress findings passed the 8534ed11 rerun. Folding from far-right projects now clamps the selected Titan’s offset to its shrinking range, so the view returns to its own workspace instead of stopping across the next Titan. Streamed and settled replies use the same Prose component.
 
 The reported 1,367ms drag frame was the gesture’s duration: the raw `worstFrameMs` was 66.8ms, matching the independent 67ms sampler. Gesture duration is now named `durationMs`, with `worstFrameMs` reserved for the longest sampled frame interval. The existing metric test separates a 1,300ms gesture from a 48ms frame and rejects a late callback after release. The sampler’s lifecycle stays unchanged.
 
