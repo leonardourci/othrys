@@ -116,6 +116,8 @@ export function ProjectColumn({
   const showHint = dragging.active?.kind === 'task'
     && dragging.active.titan === titanId && dragging.active.column === column.id
     && !dragging.active.hasChildren
+  const columnSizing = folded ? 'folded min-w-12 flex-none' : 'shrink-0'
+  const growth = !folded && preview === null ? 'grow' : ''
 
   return (
     <SortablePanel
@@ -126,7 +128,7 @@ export function ProjectColumn({
       ref={sort.setNodeRef}
       data-sort-key={sort.key}
       lifted={lifted}
-      className={`project-column column group/project relative flex h-full min-h-0 flex-col overflow-visible rounded-xl border border-column-line bg-column-background wrap-anywhere data-[outdent-armed=true]:border-gold-line data-[outdent-armed=true]:ring-2 data-[outdent-armed=true]:ring-gold data-[outdent-armed=true]:ring-inset max-phone:rounded-none max-phone:border-0 ${folded ? 'folded min-w-12 flex-none' : 'shrink-0 grow'}`}
+      className={`project-column column group/project relative flex h-full min-h-0 flex-col overflow-visible rounded-xl border border-column-line bg-column-background wrap-anywhere data-[outdent-armed=true]:border-gold-line data-[outdent-armed=true]:ring-2 data-[outdent-armed=true]:ring-gold data-[outdent-armed=true]:ring-inset max-phone:rounded-none max-phone:border-0 ${columnSizing} ${growth}`}
       data-column={column.id}
       data-resizing={preview !== null}
       data-outdent-armed={outdentArmed}

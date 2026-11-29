@@ -1758,6 +1758,15 @@ test(
     )
     await page.mouse.down()
     await page.mouse.move(
+      handleX - 40,
+      handleY,
+    )
+    await until({
+      what: 'the filled chat to narrow during a resize',
+      check: async () => Math.round(await chat.evaluate(element =>
+        element.getBoundingClientRect().width) - filled) === -40,
+    })
+    await page.mouse.move(
       handleX + 40,
       handleY,
     )

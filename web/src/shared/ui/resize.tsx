@@ -90,11 +90,12 @@ export function Resize({
         e.currentTarget.focus()
         e.currentTarget.setPointerCapture(e.pointerId)
         const panel = grows ? e.currentTarget.parentElement : null
+        const dimension = axis === 'x' ? 'offsetWidth' : 'offsetHeight'
         baseline.current = value
         drag.current = {
           pointer: e.pointerId,
           start: axis === 'x' ? e.clientX : e.clientY,
-          value: panel?.offsetWidth ?? value,
+          value: panel?.[dimension] ?? value,
         }
       }}
       onPointerMove={e => {
@@ -105,11 +106,17 @@ export function Resize({
           const position = axis === 'x' ? e.clientX : e.clientY
           const delta = (position - drag.current.start) * (reverse ? -1 : 1)
 
-          if (delta === 0 && current.current === null) {
+          if (delta === 0) {
+            if (current.current !== null) {
+              current.current = null
+              setPreview(null)
+              onPreview({ value: null })
+            }
+
             return
           }
 
-          previewAt({ size: delta === 0 ? baseline.current ?? value : drag.current.value + delta })
+          previewAt({ size: drag.current.value + delta })
         }
       }}
       onPointerUp={e => {
