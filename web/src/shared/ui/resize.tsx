@@ -104,6 +104,7 @@ export function Resize({
         if (drag.current && captured && e.buttons === 1) {
           const position = axis === 'x' ? e.clientX : e.clientY
           const delta = (position - drag.current.start) * (reverse ? -1 : 1)
+
           if (delta === 0 && current.current === null) {
             return
           }
