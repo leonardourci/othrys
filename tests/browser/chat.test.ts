@@ -1863,7 +1863,8 @@ test.each([
       titanId: titan.id,
       viewport,
     })
-    await page.locator('[data-column="ideas"] [data-task]').nth(WORKER_MESSAGES - 1).waitFor({ state: 'attached' })
+    await page.locator('[data-column="ideas"] [data-task]').nth(WORKER_MESSAGES - 1)
+      .waitFor({ state: 'attached' })
     await shownText({
       page,
       chat: 'Titan conversation',
@@ -1871,9 +1872,8 @@ test.each([
     })
 
     const scrolls = await page.evaluate(() => {
-      const scrollers = [
-        ...document.querySelectorAll<HTMLElement>('[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'),
-      ]
+      const selector = '[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'
+      const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
 
       return {
         smoothScrollClasses: document.querySelectorAll('[class*=lenis]').length,
@@ -1897,7 +1897,8 @@ test.each([
     expect(scrolls.smoothScrollClasses).toBe(0)
     expect(scrolls.scrollers.filter(scroller => scroller.behavior !== 'auto')).toEqual([])
     expect(scrolls.scrollers.filter(scroller => scroller.scrolls && !scroller.jumped)).toEqual([])
-    expect(scrolls.scrollers.filter(scroller => scroller.scrolls).map(({ name }) => name)).toEqual(expect.arrayContaining([
+    const scrollable = scrolls.scrollers.filter(scroller => scroller.scrolls)
+    expect(scrollable.map(({ name }) => name)).toEqual(expect.arrayContaining([
       'Titan conversation',
       'cards',
     ]))
