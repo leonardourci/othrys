@@ -564,20 +564,24 @@ test(
         ) => [
           {
             type: 'assistant' as const,
-            content: [{
-              type: 'tool_use',
-              id: `toolu_labels_${index}`,
-              name: 'Bash',
-              input: { command },
-            }],
+            content: [
+              {
+                type: 'tool_use',
+                id: `toolu_labels_${index}`,
+                name: 'Bash',
+                input: { command },
+              },
+            ],
           },
           {
             type: 'user' as const,
-            content: [{
-              type: 'tool_result',
-              tool_use_id: `toolu_labels_${index}`,
-              content: 'ok',
-            }],
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: `toolu_labels_${index}`,
+                content: 'ok',
+              },
+            ],
           },
         ]),
       })
