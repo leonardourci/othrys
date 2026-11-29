@@ -87,11 +87,13 @@ export function Resize({
         e.preventDefault()
         e.currentTarget.focus()
         e.currentTarget.setPointerCapture(e.pointerId)
+        const panel = e.currentTarget.parentElement
+        const shown = panel ? (axis === 'x' ? panel.offsetWidth : panel.offsetHeight) : value
         baseline.current = value
         drag.current = {
           pointer: e.pointerId,
           start: axis === 'x' ? e.clientX : e.clientY,
-          value,
+          value: shown,
         }
       }}
       onPointerMove={e => {
