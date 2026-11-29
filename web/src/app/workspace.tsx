@@ -32,7 +32,6 @@ import { useProjectIntents } from '#web-projects/project-resource.ts'
 import { SettingsPage } from '#web-settings/settings-page.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { scrollBehavior } from '#web-shared/ui/smooth-scroll.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { useKept,useStableActions } from '#web-shared/stable.ts'
@@ -879,7 +878,6 @@ export function TitanView({
     requestAnimationFrame(() => layer?.scrollIntoView({
       inline: 'start',
       block: 'nearest',
-      behavior: scrollBehavior(),
     }))
   }
 
@@ -915,7 +913,6 @@ export function TitanView({
     requestAnimationFrame(() => layer?.querySelector('.workspace-chat')?.scrollIntoView({
       inline: 'start',
       block: 'nearest',
-      behavior: scrollBehavior(),
     }))
   }
 

@@ -6,7 +6,6 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { SortableWorkspace, SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { motion, MotionConfig } from 'motion/react'
-import { useSmoothScroll, scrollBehavior } from '#web-shared/ui/smooth-scroll.ts'
 import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { projectColumns, compareTasks, nextSibling } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
@@ -58,12 +57,6 @@ export function App() {
     () => () => alignment.current?.abort(),
     [],
   )
-  const smoothScroll = useSmoothScroll({
-    root: axis,
-    content: track,
-    horizontal: true,
-    snapKey: titan.navigation.titans.map(item => item.id).join(':'),
-  })
   const [
     preview,
     setPreview,
@@ -364,21 +357,7 @@ export function App() {
         ) : desired
 
         if (destination !== actualScroll || shrinking) {
-          if (smoothScroll.current) {
-            smoothScroll.current.resize()
-            smoothScroll.current.scrollTo(
-              destination,
-              {
-                immediate: true,
-                force: true,
-              },
-            )
-          } else {
-            surface.scrollTo({
-              left: destination,
-              behavior: 'instant',
-            })
-          }
+          surface.scrollTo({ left: destination })
         }
 
         previous = {
@@ -414,7 +393,6 @@ export function App() {
       current,
       titan.loaded,
       workspaceOrder,
-      smoothScroll,
     ],
   )
 
@@ -571,7 +549,6 @@ export function App() {
       })
       const group = document.querySelector<HTMLElement>(`[data-titan-workspace="${CSS.escape(destination)}"]`)
       group?.scrollIntoView({
-        behavior: scrollBehavior(),
         inline: 'start',
         block: 'nearest',
       })
@@ -585,7 +562,6 @@ export function App() {
         signal: controller.signal,
       })) {
         group.scrollIntoView({
-          behavior: scrollBehavior(),
           inline: 'start',
           block: 'nearest',
         })
@@ -616,7 +592,7 @@ export function App() {
             <motion.div
               onBeforeLayoutMeasure={() => anchor.current?.()}
               ref={axis}
-              className="workspace-axis group/axis flex h-dvh snap-x snap-proximity scroll-px-3 items-stretch gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-smooth px-3 pt-workspace-axis-top pb-3 data-[dragging]:cursor-grabbing data-[page=settings]:overflow-hidden motion-reduce:scroll-auto max-phone:snap-none! max-phone:scroll-px-0 max-phone:gap-0 max-phone:overflow-x-hidden max-phone:px-0 max-phone:pt-topbar-height max-phone:pb-safe-bottom [&.lenis]:snap-none [&.lenis]:scroll-auto [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none! [@media(pointer:coarse)]:[&.lenis]:snap-x"
+              className="workspace-axis group/axis flex h-dvh snap-x snap-proximity scroll-px-3 items-stretch gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pt-workspace-axis-top pb-3 data-[dragging]:cursor-grabbing data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:scroll-px-0 max-phone:gap-0 max-phone:overflow-x-hidden max-phone:px-0 max-phone:pt-topbar-height max-phone:pb-safe-bottom [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
               data-page={titan.navigation.page}
               aria-label="Titans"
             >
