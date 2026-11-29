@@ -3,10 +3,9 @@ import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { sessionViewKey } from '#web-app/session-view.ts'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { WORKSPACE_SIZING } from '#web-shared/card-sizing.ts'
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
-import { useSmoothScroll } from '#web-shared/ui/smooth-scroll.ts'
 import { Resize } from '#web-shared/ui/resize.tsx'
 import { useDropZone, useSortItem, useSortState, nestingRefusal } from '#web-shared/ui/sortable.tsx'
 import { ProjectColumnHeader } from './project-column-header.tsx'
@@ -35,12 +34,6 @@ export function ProjectColumn({
     preview,
     setPreview,
   ] = useState<number | null>(null)
-  const scroll = useRef<HTMLDivElement>(null)
-  const grid = useRef<HTMLDivElement>(null)
-  useSmoothScroll({
-    root: scroll,
-    content: grid,
-  })
   const viewport = useWorkspaceViewport()
   const {
     width,
@@ -76,7 +69,6 @@ export function ProjectColumn({
   const scrollRef = useCallback(
     // eslint-disable-next-line othrys/object-params -- The library owns this callback signature.
     (node: HTMLDivElement | null) => {
-      scroll.current = node
       remembered.ref(node)
       outdentNode(node)
     },
@@ -156,7 +148,7 @@ export function ProjectColumn({
         data-sort-surface={`tasks:${titanId}:${column.id}`}
         className="column-cards project-cards block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2"
       >
-        <div ref={grid} className="project-card-grid relative w-(--project-card-width) max-phone:w-full">
+        <div className="project-card-grid relative w-(--project-card-width) max-phone:w-full">
           {children()}
         </div>
       </FoldContent>
