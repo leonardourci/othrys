@@ -1817,3 +1817,89 @@ test(
     })
   },
 )
+
+test.each([
+  {
+    screen: 'wide',
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+  },
+  {
+    screen: 'phone',
+    viewport: {
+      width: 390,
+      height: 844,
+    },
+  },
+])(
+  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them',
+  async ({ viewport }) => {
+    const titan = await titanWithLongConversation()
+    await titan.owner({
+      args: [
+        'apply',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        version: 1,
+        changes: Array.from(
+          { length: WORKER_MESSAGES },
+          (
+            _,
+            index,
+          ) => ({
+            op: 'task.create',
+            key: `native-${index}`,
+            title: `Native scroll task ${index}`,
+          }),
+        ),
+      }),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+    })
+    await page.locator('[data-column="ideas"] [data-task]').nth(WORKER_MESSAGES - 1).waitFor({ state: 'attached' })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES}`,
+    })
+
+    const scrolls = await page.evaluate(() => {
+      const scrollers = [
+        ...document.querySelectorAll<HTMLElement>('[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'),
+      ]
+
+      return {
+        smoothScrollClasses: document.querySelectorAll('[class*=lenis]').length,
+        scrollers: scrollers.map(element => {
+          const vertical = element.scrollHeight > element.clientHeight
+          const before = vertical ? element.scrollTop : element.scrollLeft
+          const target = before > 0 ? 0 : 1
+
+          element.scrollTo(vertical ? { top: target } : { left: target })
+
+          return {
+            name: element.classList.contains('column-cards') ? 'cards' : element.getAttribute('aria-label'),
+            behavior: getComputedStyle(element).scrollBehavior,
+            scrolls: vertical || element.scrollWidth > element.clientWidth,
+            jumped: (vertical ? element.scrollTop : element.scrollLeft) === target,
+          }
+        }),
+      }
+    })
+
+    expect(scrolls.smoothScrollClasses).toBe(0)
+    expect(scrolls.scrollers.filter(scroller => scroller.behavior !== 'auto')).toEqual([])
+    expect(scrolls.scrollers.filter(scroller => scroller.scrolls && !scroller.jumped)).toEqual([])
+    expect(scrolls.scrollers.filter(scroller => scroller.scrolls).map(({ name }) => name)).toEqual(expect.arrayContaining([
+      'Titan conversation',
+      'cards',
+    ]))
+  },
+)
