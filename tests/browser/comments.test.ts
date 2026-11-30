@@ -4,22 +4,33 @@ import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
 const REPLY = 'I will merge the PR once CI and deslop pass. After that the one-time cleanup runs: it marks 233 old instructions as read where there is proof they were read.'
-const MINIMUM_TOUCH_GAP = 24
+const WIDE = {
+  width: 1440,
+  height: 900,
+}
+const PHONE = {
+  width: 390,
+  height: 844,
+}
 const LAYOUTS = [
   {
-    name: 'wide',
-    viewport: {
-      width: 1440,
-      height: 900,
-    },
+    name: 'wide with a mouse',
+    viewport: WIDE,
     touch: false,
   },
   {
-    name: 'phone',
-    viewport: {
-      width: 390,
-      height: 844,
-    },
+    name: 'wide on a touch screen',
+    viewport: WIDE,
+    touch: true,
+  },
+  {
+    name: 'phone width with a mouse',
+    viewport: PHONE,
+    touch: false,
+  },
+  {
+    name: 'phone on a touch screen',
+    viewport: PHONE,
     touch: true,
   },
 ]
@@ -36,7 +47,7 @@ for (const engine of [
 ] as const) {
   for (const layout of LAYOUTS) {
     test(
-      `${engine} ${layout.name}: the bar above the composer and the pill by the selection comment on and quote it, and on touch they keep the passage when the selection drops until a tap lands elsewhere`,
+      `${engine} ${layout.name}: a touch screen comments and quotes from the bar above the composer and a mouse from the pill by the selection, and on touch the bar keeps the passage when the selection drops until a tap lands elsewhere`,
       async () => {
         const titan = await othrys.titan()
         othrys.claude.plan({
@@ -69,6 +80,16 @@ for (const engine of [
           'group',
           { name: 'Actions by selected text' },
         )
+        const actions = layout.touch ? bar : pill
+        const absent = layout.touch ? pill : bar
+        const comment = actions.getByRole(
+          'button',
+          { name: layout.touch ? 'Comment' : 'Comment on selection' },
+        )
+        const quote = actions.getByRole(
+          'button',
+          { name: layout.touch ? 'Quote' : 'Quote selection' },
+        )
         const press = ({ target }: { target: Locator }) =>
           layout.touch ? target.tap() : target.click()
 
@@ -97,9 +118,11 @@ for (const engine of [
             },
             words,
           )
-          await expect.poll(() => bar.textContent()).toContain(words)
+          await actions.waitFor()
+          expect(await absent.count()).toBe(0)
 
           if (layout.touch) {
+            await expect.poll(() => bar.textContent()).toContain(words)
             await reply.dispatchEvent('click')
             expect(await bar.textContent()).toContain(words)
           }
@@ -113,25 +136,7 @@ for (const engine of [
 
         await selectPassage({ words: 'the one-time cleanup runs' })
 
-        if (layout.touch) {
-          await expect.poll(() => pill.evaluate(element => {
-            const selection = getSelection()
-
-            if (!selection?.rangeCount) {
-              throw new Error('The reply selection disappeared')
-            }
-
-            const selectionBottom = selection.getRangeAt(0).getBoundingClientRect().bottom
-
-            return element.getBoundingClientRect().top - selectionBottom
-          })).toBeGreaterThanOrEqual(MINIMUM_TOUCH_GAP)
-        }
-
         await dropTouchSelection()
-        const comment = bar.getByRole(
-          'button',
-          { name: 'Comment' },
-        )
 
         if (layout.touch) {
           await comment.tap()
@@ -160,14 +165,10 @@ for (const engine of [
           'group',
           { name: 'Comment 1' },
         ).textContent()).toContain('the one-time cleanup runs')
-        await bar.waitFor({ state: 'detached' })
+        await actions.waitFor({ state: 'detached' })
 
         await selectPassage({ words: '233 old instructions' })
         await dropTouchSelection()
-        const quote = pill.getByRole(
-          'button',
-          { name: 'Quote selection' },
-        )
 
         if (layout.touch) {
           await quote.tap()
@@ -191,15 +192,12 @@ for (const engine of [
             exact: true,
           },
         ).count()).toBe(0)
-        await bar.waitFor({ state: 'detached' })
+        await actions.waitFor({ state: 'detached' })
 
         await selectPassage({ words: 'proof they were read' })
         await dropTouchSelection()
-        await bar.getByRole(
-          'button',
-          { name: 'Comment' },
-        ).press('Escape')
-        await pill.waitFor({ state: 'detached' })
+        await comment.press('Escape')
+        await actions.waitFor({ state: 'detached' })
 
         await selectPassage({ words: 'proof they were read' })
 
@@ -248,7 +246,7 @@ for (const engine of [
             }
           })
           expect(selectionAfterEscape).toBe('Text outside the chat')
-          await pill.waitFor({ state: 'detached' })
+          await bar.waitFor({ state: 'detached' })
 
           await selectPassage({ words: 'proof they were read' })
           await dropTouchSelection()
@@ -257,8 +255,7 @@ for (const engine of [
           await page.evaluate(() => getSelection()?.removeAllRanges())
         }
 
-        await bar.waitFor({ state: 'detached' })
-        await pill.waitFor({ state: 'detached' })
+        await actions.waitFor({ state: 'detached' })
       },
     )
   }
