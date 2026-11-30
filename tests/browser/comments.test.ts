@@ -139,7 +139,7 @@ for (const engine of [
         await dropTouchSelection()
 
         if (layout.touch) {
-          await comment.tap()
+          await press({ target: comment })
         } else {
           await comment.hover()
           await page.mouse.down()
@@ -173,7 +173,6 @@ for (const engine of [
         if (layout.touch) {
           await quote.tap()
         } else {
-          await quote.press('a')
           await quote.press('Space')
         }
 

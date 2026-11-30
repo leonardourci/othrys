@@ -37,6 +37,7 @@ const ENGINES = [
   'chromium',
   'webkit',
 ] as const
+const SYNTHETIC_POINTER_ID = 7
 
 let othrys: Othrys
 
@@ -85,6 +86,7 @@ const pressWith = ({
     pointerType,
     from,
     to,
+    pointerId,
   }) => {
     const target = document.elementFromPoint(
       from.x,
@@ -106,7 +108,7 @@ const pressWith = ({
     }) => target.dispatchEvent(new PointerEvent(
       type,
       {
-        pointerId: 7,
+        pointerId,
         pointerType,
         isPrimary: true,
         button: type === 'pointermove' ? -1 : 0,
@@ -119,10 +121,6 @@ const pressWith = ({
       },
     ))
 
-    Object.assign(
-      globalThis,
-      { pressed: target },
-    )
     send({
       type: 'pointerdown',
       ...from,
@@ -140,21 +138,28 @@ const pressWith = ({
     pointerType,
     from,
     to,
+    pointerId: SYNTHETIC_POINTER_ID,
   },
 )
 
-const release = ({ page }: { page: Page }) => page.evaluate(() => {
-  const { pressed } = globalThis as { pressed?: Element }
-
-  pressed?.dispatchEvent(new PointerEvent(
+const release = ({
+  page,
+  pointerType,
+}: {
+  page: Page
+  pointerType: 'touch' | 'pen'
+}) => page.evaluate(
+  options => document.dispatchEvent(new PointerEvent(
     'pointerup',
-    {
-      pointerId: 7,
-      isPrimary: true,
-      bubbles: true,
-    },
-  ))
-})
+    options,
+  )),
+  {
+    pointerId: SYNTHETIC_POINTER_ID,
+    pointerType,
+    isPrimary: true,
+    bubbles: true,
+  },
+)
 
 for (const engine of ENGINES) {
   for (const layout of LAYOUTS) {
@@ -291,6 +296,19 @@ for (const engine of ENGINES) {
         }
         const dragging = page.locator('[data-dragging]')
 
+        await pressWith({
+          page,
+          pointerType: 'touch',
+          from,
+          to,
+        })
+        await paintedFrames({ page })
+        await expect(dragging.count()).resolves.toBe(0)
+        await release({
+          page,
+          pointerType: 'touch',
+        })
+
         if (!layout.touch) {
           await page.mouse.move(
             from.x,
@@ -313,16 +331,6 @@ for (const engine of ENGINES) {
 
         await pressWith({
           page,
-          pointerType: 'touch',
-          from,
-          to,
-        })
-        await paintedFrames({ page })
-        await expect(dragging.count()).resolves.toBe(0)
-        await release({ page })
-
-        await pressWith({
-          page,
           pointerType: 'pen',
           from,
           to,
@@ -331,7 +339,10 @@ for (const engine of ENGINES) {
           what: 'the pen to pick the card up',
           check: async () => await dragging.count() === 1,
         })
-        await release({ page })
+        await release({
+          page,
+          pointerType: 'pen',
+        })
       },
     )
   }
