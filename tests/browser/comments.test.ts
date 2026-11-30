@@ -173,6 +173,7 @@ for (const engine of [
         if (layout.touch) {
           await quote.tap()
         } else {
+          await quote.press('a')
           await quote.press('Space')
         }
 
