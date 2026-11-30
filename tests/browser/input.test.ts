@@ -309,26 +309,6 @@ for (const engine of ENGINES) {
           pointerType: 'touch',
         })
 
-        if (!layout.touch) {
-          await page.mouse.move(
-            from.x,
-            from.y,
-          )
-          await page.mouse.down()
-          await page.mouse.move(
-            to.x,
-            to.y,
-            { steps: 12 },
-          )
-          await until({
-            what: 'the mouse to pick the card up',
-            check: async () => await dragging.count() === 1,
-          })
-          await page.mouse.up()
-
-          return
-        }
-
         await pressWith({
           page,
           pointerType: 'pen',
@@ -339,10 +319,24 @@ for (const engine of ENGINES) {
           what: 'the pen to pick the card up',
           check: async () => await dragging.count() === 1,
         })
-        await release({
-          page,
-          pointerType: 'pen',
+        await page.keyboard.press('Escape')
+        await dragging.waitFor({ state: 'detached' })
+
+        await page.mouse.move(
+          from.x,
+          from.y,
+        )
+        await page.mouse.down()
+        await page.mouse.move(
+          to.x,
+          to.y,
+          { steps: 12 },
+        )
+        await until({
+          what: 'the mouse to pick the card up',
+          check: async () => await dragging.count() === 1,
         })
+        await page.mouse.up()
       },
     )
   }
