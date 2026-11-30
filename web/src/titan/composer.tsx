@@ -10,7 +10,6 @@ import { sendableRequest } from './project-request.ts'
 import { Button, NativeInput } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
-import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
 import { commentReply, sendableComment, type ChatComment } from './chat.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -19,7 +18,8 @@ import { CommentsDialog, CommentsPill } from './comments-dialog.tsx'
 import { fileBlock } from '#titan/attachments.ts'
 import { draftView, hasPendingImage } from './draft.ts'
 import { selectionRange } from './composer-editable.ts'
-import { touchFirst } from '#web-shared/touch.ts'
+import { useTouch } from '#web-shared/screen.ts'
+import { ComposerExpand } from './composer-expand.tsx'
 
 export function Composer({
   titanId,
@@ -88,6 +88,7 @@ export function Composer({
     tall,
     setTall,
   ] = useState(false)
+  const touch = useTouch()
   const field = useRef<ComposerFieldHandle>(null)
   const form = useRef<HTMLFormElement>(null), files = useRef<HTMLInputElement>(null)
 
@@ -296,7 +297,7 @@ export function Composer({
       return
     }
 
-    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !touchFirst()) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !touch) {
       e.preventDefault()
 
       if (!e.repeat) {
@@ -314,15 +315,14 @@ export function Composer({
     }
   }
 
-  const sendHint = touchFirst() ? 'Send' : 'Send · Enter'
-  const tallLabel = tall ? 'Shrink the composer' : 'Expand the composer'
+  const sendHint = touch ? 'Send' : 'Send · Enter'
 
   return (
     <>
       {checking && <p className="save-checking muted small" role="status">Checking whether your message was saved. Retrying automatically.</p>}
       <ComposerFrame
         ref={form}
-        className="max-phone:[&_.composer-text]:min-h-24 max-phone:[&_.composer-text]:pr-7 max-phone:data-tall:max-h-none! max-phone:data-tall:[&_.composer-text]:min-h-composer-tall max-phone:data-tall:[&_.composer-text]:max-h-none!"
+        className="max-phone:[&_.composer-text]:min-h-24 touch:[&_.composer-text]:pr-7 touch:data-tall:max-h-none! touch:data-tall:[&_.composer-text]:min-h-composer-tall touch:data-tall:[&_.composer-text]:max-h-none!"
         data-limit-height={limitHeight || undefined}
         data-tall={tall || undefined}
         aria-busy={sending}
@@ -359,14 +359,7 @@ export function Composer({
             close={closeListing}
           />
         )}
-        <IconButton
-          className="composer-tall absolute top-1 right-1 z-1 hidden max-phone:inline-flex"
-          label={tallLabel}
-          aria-pressed={tall}
-          icon={tall ? 'compact' : 'open'}
-          size="compact"
-          onClick={() => setTall(expanded => !expanded)}
-        />
+        {touch && <ComposerExpand tall={tall} toggle={() => setTall(expanded => !expanded)} />}
         <ComposerField
           ref={field}
           standalone={false}
