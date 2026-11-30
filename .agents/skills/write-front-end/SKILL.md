@@ -19,6 +19,7 @@ paths:
 - Put derived values (labels, classes, formatted text) and compound conditions in named constants above the `return`, not inline in the JSX.
 - Read Titan data from the connection store, which receives snapshots and ordered changes over the same resumed WebSocket as live agent activity and chat pages. Don't keep a second copy of either in component state.
 - Use the installed React, Vite and Tailwind versions' current APIs, checked against their types or docs, not deprecated props or callbacks.
+- Width decides the layout (`max-phone:`); touch or mouse decides the controls. A piece that exists only on a touch screen or only with a mouse lives in its own file, and its call site renders it behind `useTouch()` from `#web-shared/screen.ts`. Never hide it with a class: a component's own display class can override `hidden`.
 - Keep accessible names, `aria-label` and `data-*` state attributes stable when you move or rename a component; assistive technology relies on them.
 - Chat tokens (commands, skills and task mentions) share one rendering between the composer and sent messages, including their icons, colors and task navigation. Keep surrounding text normal and unknown command or skill names literal.
 - Prefer inline creation and editing over modals and dialogs: a new column is created inline at the end of the Titan, card fields edit in place. Reserve overlays for things that truly need them (command palette, confirming a destructive action).
