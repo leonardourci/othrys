@@ -9,7 +9,7 @@ import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { kept } from '#web-shared/stable.ts'
-import { Button,InlineButton } from '#web-shared/ui/controls.tsx'
+import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SavedTaskLabels,TaskReference,TaskReferencesProvider,type TaskReferenceData } from '#web-tasks/task-reference.tsx'
@@ -19,12 +19,14 @@ import {
   type ComponentProps,type RefObject,type ReactNode,
   type KeyboardEvent as KeyEvent,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { useTouch } from '#web-shared/screen.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
 import { clock,copiedText,orderedComments,type ChatComment } from './chat.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#titan/chat-messages.ts'
 import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
+import { CommentDock } from './comment-dock.tsx'
+import { CommentPill } from './comment-pill.tsx'
 import { useCommentDrafts } from './comment-drafts.ts'
 import { focusChatComposer } from './composer-shortcut.ts'
 import { HIGHLIGHT_SUPPORTED,clearHighlights,commentHighlightName,paintComments } from './comment-highlight.ts'
@@ -389,28 +391,6 @@ const MessageRow = memo(function MessageRow({
   )
 })
 
-function SelectionActionButton({
-  act,
-  ...props
-}: ComponentProps<typeof Button> & { act(): void }) {
-  return (
-    <Button
-      {...props}
-      onPointerDown={event => {
-        if (event.button === 0) {
-          event.preventDefault()
-          act()
-        }
-      }}
-      onClick={event => {
-        if (event.detail === 0) {
-          act()
-        }
-      }}
-    />
-  )
-}
-
 export function Messages({
   entries: givenEntries,
   lookup,
@@ -746,6 +726,7 @@ export function Messages({
   }
 
   const pill = useRef<HTMLDivElement>(null)
+  const touch = useTouch()
   // Each conversation on screen paints its own highlight, so one doesn't clear the other's.
   const [highlight] = useState(() => `othrys-comments-${++highlights}`)
   const painted = useRef<ChatComment[]>([])
@@ -953,51 +934,16 @@ export function Messages({
           )
         })}
         <CommentAnnotations host={root} comments={ordered} highlight={highlight} />
-        {selection && (
-          <div
-            className="comment-pill absolute z-5 mt-1.5 flex items-center gap-0.5 p-0.75 border border-gold-line rounded-lg bg-surface shadow-comment-pill whitespace-nowrap touch:mt-7 [&_.button]:min-h-6.5 [&_.button]:py-0.5 [&_.button]:px-2 [&_.button]:gap-1.25 [&_.button]:text-meta [&_.button:first-child]:text-gold [&_kbd]:py-0 [&_kbd]:px-1 touch:[&_kbd]:hidden"
-            ref={pill}
-            role="group"
-            aria-label="Actions by selected text"
-          >
-            <SelectionActionButton
-              aria-label="Comment on selection"
-              title="Enter, or start typing"
-              act={commentSelected}
-            >
-              <Icon name="comment" size={ICON_SIZE.inline} />
-              Comment
-              <kbd>↵</kbd>
-            </SelectionActionButton>
-            <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
-            <SelectionActionButton
-              aria-label="Quote selection"
-              title="Shift+Enter"
-              act={quoteSelected}
-            >
-              <Icon name="quote" size={ICON_SIZE.inline} />
-              Quote
-              <kbd>⇧↵</kbd>
-            </SelectionActionButton>
-          </div>
+        {selection && !touch && (
+          <CommentPill ref={pill} comment={commentSelected} quote={quoteSelected} />
         )}
-        {selection && chatViewport && createPortal(
-          <div
-            className="comment-dock absolute inset-x-(--chat-inset) bottom-2 z-4 flex items-center gap-1.5 p-1.5 border border-gold-line rounded-xl bg-gold-wash [&_.button]:min-h-9 [&_.button]:shrink-0 [&_.button]:border-gold-line [&_.button]:bg-surface [&_.button]:px-3 [&_.button]:font-semibold [&_.button]:text-gold"
-            role="group"
-            aria-label="Selected text"
-          >
-            <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted">“{selection.quote}”</span>
-            <SelectionActionButton act={commentSelected}>
-              <Icon name="comment" size={ICON_SIZE.inline} />
-              Comment
-            </SelectionActionButton>
-            <SelectionActionButton act={quoteSelected}>
-              <Icon name="quote" size={ICON_SIZE.inline} />
-              Quote
-            </SelectionActionButton>
-          </div>,
-          chatViewport,
+        {selection && touch && chatViewport && (
+          <CommentDock
+            host={chatViewport}
+            passage={selection.quote}
+            comment={commentSelected}
+            quote={quoteSelected}
+          />
         )}
       </div>
     </TaskReferencesProvider>

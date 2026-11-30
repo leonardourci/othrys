@@ -38,7 +38,7 @@ export function ProjectColumnHeader({
       <div className={`contents ${hint ? 'invisible' : ''}`} aria-hidden={hint}>
         {fold ? (
           <Button
-            className="min-w-0 touch-none justify-start gap-2 group-[.folded]/project:self-start group-[.folded]/project:writing-vertical [&>strong]:truncate"
+            className="min-w-0 touch-none justify-start gap-2 group-[.folded]/project:self-start group-[.folded]/project:writing-vertical any-pointer-coarse:touch-auto [&>strong]:truncate"
             {...drag.attributes}
             onKeyDown={keyDown}
             aria-disabled={undefined}
