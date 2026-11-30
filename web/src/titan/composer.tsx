@@ -316,15 +316,17 @@ export function Composer({
   }
 
   const sendHint = touch ? 'Send' : 'Send · Enter'
+  const expanded = touch && tall
+  const touchPadding = touch ? '[&_.composer-text]:pr-7' : ''
 
   return (
     <>
       {checking && <p className="save-checking muted small" role="status">Checking whether your message was saved. Retrying automatically.</p>}
       <ComposerFrame
         ref={form}
-        className="max-phone:[&_.composer-text]:min-h-24 touch:[&_.composer-text]:pr-7 touch:data-tall:max-h-none! touch:data-tall:[&_.composer-text]:min-h-composer-tall touch:data-tall:[&_.composer-text]:max-h-none!"
+        className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-none! max-phone:[&_.composer-text]:min-h-24 ${touchPadding}`}
         data-limit-height={limitHeight || undefined}
-        data-tall={tall || undefined}
+        data-tall={expanded || undefined}
         aria-busy={sending}
         // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
         onSubmit={e => {
@@ -359,7 +361,7 @@ export function Composer({
             close={closeListing}
           />
         )}
-        {touch && <ComposerExpand tall={tall} toggle={() => setTall(expanded => !expanded)} />}
+        {touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
         <ComposerField
           ref={field}
           standalone={false}
