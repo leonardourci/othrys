@@ -403,11 +403,9 @@ kbd {
 
 @keyframes comment-jump { 0% { opacity: .2; } 15% { opacity: 1; } 32% { opacity: .5; } 65% { opacity: .5; } 100% { opacity: 0; } }
 
-* { scrollbar-width: none; }
+:where(:not(.thread)) { scrollbar-width: none; }
 
 :not(.thread)::-webkit-scrollbar { display: none; }
-
-.thread { scrollbar-width: auto; }
 
 @supports not selector(::-webkit-scrollbar) {
   .thread { scrollbar-width: thin; scrollbar-color: transparent transparent; }

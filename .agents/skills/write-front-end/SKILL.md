@@ -73,4 +73,4 @@ Capture each changed view in an isolated headless browser at desktop and phone w
 
 Nothing on the page is windowed: every Titan, project column, card, chat row and task update stays mounted while it scrolls, and project columns and cards render normally without paint skipping. Chat rows and update rows use `content-visibility: auto` so the browser skips painting those rows off screen. Chats render through the one `Chat` component, which owns their scroll position. The one exception is a suggestion list (`SuggestionPicker`: `@`, `/` and the like), which renders the rows in reach and adds more as it scrolls or the selection moves, so a long list never slows typing.
 
-Scroll bars are hidden across the page by one rule in `web/src/index.css`; only the chat transcript (`.thread`) shows one. Do not hide or style scroll bars per component.
+Manage scroll bars in `web/src/index.css`. They are hidden across the app except on chat transcripts, where the thumb appears on hover or while scrolling.
