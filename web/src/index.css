@@ -340,7 +340,6 @@ h3 {
 kbd {
   font: var(--text-meta) var(--font-mono);
   @apply border border-line rounded-sm py-0.75 px-1.25 bg-background text-muted whitespace-nowrap; }
-* { scrollbar-width: none; }
 }
 
 @theme inline {
@@ -404,16 +403,15 @@ kbd {
 
 @keyframes comment-jump { 0% { opacity: .2; } 15% { opacity: 1; } 32% { opacity: .5; } 65% { opacity: .5; } 100% { opacity: 0; } }
 
-/* Scroll bars stay hidden everywhere except the chat transcript, which opts in with .thread. */
+* { scrollbar-width: none; }
+
 :not(.thread)::-webkit-scrollbar { display: none; }
 
-.thread { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.thread { scrollbar-width: auto; }
 
-.thread:is(:hover, .scrolling) { scrollbar-color: var(--color-control) transparent; }
-
-/* Standard scrollbar properties override the explicit thumb size in Chromium. */
-@supports selector(::-webkit-scrollbar) {
-  .thread, .thread:is(:hover, .scrolling) { scrollbar-width: auto; scrollbar-color: auto; }
+@supports not selector(::-webkit-scrollbar) {
+  .thread { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .thread:is(:hover, .scrolling) { scrollbar-color: var(--color-control) transparent; }
 }
 
 .thread::-webkit-scrollbar { width: var(--spacing); height: var(--spacing); }

@@ -1825,12 +1825,18 @@ test.each([
 
       return {
         withBars: [...document.querySelectorAll<HTMLElement>('*')]
-          .filter(element => element.scrollHeight > element.clientHeight)
-          .filter(element => [
-            'auto',
-            'scroll',
-          ].includes(getComputedStyle(element).overflowY))
-          .filter(element => getComputedStyle(element).scrollbarWidth !== 'none')
+          .filter(element => {
+            const style = getComputedStyle(element)
+            const scrollableOverflow = ['auto', 'scroll']
+            const scrollsVertically = element.scrollHeight > element.clientHeight && scrollableOverflow.includes(style.overflowY)
+            const scrollsHorizontally = element.scrollWidth > element.clientWidth && scrollableOverflow.includes(style.overflowX)
+
+            if (!scrollsVertically && !scrollsHorizontally) {
+              return false
+            }
+
+            return style.scrollbarWidth !== 'none' && getComputedStyle(element, '::-webkit-scrollbar').display !== 'none'
+          })
           .map(element => element.getAttribute('aria-label') ?? element.className),
         interceptedWheel: scrollers.filter(element => {
           const horizontal = element.classList.contains('workspace-axis')
@@ -1863,7 +1869,7 @@ test.each([
       }
     })
 
-    expect(new Set(scrolls.withBars)).toEqual(new Set(['Titan conversation']))
+    expect(scrolls.withBars).toEqual(['Titan conversation'])
     expect(scrolls.interceptedWheel).toEqual([])
     expect(scrolls.smoothScrollers).toEqual([])
     expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
