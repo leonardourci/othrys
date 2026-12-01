@@ -145,15 +145,18 @@ const pressWith = ({
 const release = ({
   page,
   pointerType,
+  eventType = 'pointerup',
 }: {
   page: Page
   pointerType: 'touch' | 'pen'
+  eventType?: 'pointerup' | 'pointercancel'
 }) => page.evaluate(
-  options => document.dispatchEvent(new PointerEvent(
-    'pointerup',
+  ({ eventType, ...options }) => document.dispatchEvent(new PointerEvent(
+    eventType,
     options,
   )),
   {
+    eventType,
     pointerId: SYNTHETIC_POINTER_ID,
     pointerType,
     isPrimary: true,
@@ -319,7 +322,11 @@ for (const engine of ENGINES) {
           what: 'the pen to pick the card up',
           check: async () => await dragging.count() === 1,
         })
-        await page.keyboard.press('Escape')
+        await release({
+          page,
+          pointerType: 'pen',
+          eventType: 'pointercancel',
+        })
         await dragging.waitFor({ state: 'detached' })
 
         await page.mouse.move(
