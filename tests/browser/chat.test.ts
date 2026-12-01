@@ -1782,7 +1782,7 @@ test.each([
     },
   },
 ])(
-  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them',
+  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them, and only the chat shows a scroll bar',
   async ({ viewport }) => {
     const titan = await titanWithLongConversation()
     await titan.owner({
@@ -1824,6 +1824,14 @@ test.each([
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
 
       return {
+        withBars: [...document.querySelectorAll<HTMLElement>('*')]
+          .filter(element => element.scrollHeight > element.clientHeight)
+          .filter(element => [
+            'auto',
+            'scroll',
+          ].includes(getComputedStyle(element).overflowY))
+          .filter(element => getComputedStyle(element).scrollbarWidth !== 'none')
+          .map(element => element.getAttribute('aria-label') ?? element.className),
         interceptedWheel: scrollers.filter(element => {
           const horizontal = element.classList.contains('workspace-axis')
           const event = new WheelEvent(
@@ -1855,6 +1863,7 @@ test.each([
       }
     })
 
+    expect(new Set(scrolls.withBars)).toEqual(new Set(['Titan conversation']))
     expect(scrolls.interceptedWheel).toEqual([])
     expect(scrolls.smoothScrollers).toEqual([])
     expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
