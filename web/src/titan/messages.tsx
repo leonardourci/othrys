@@ -251,8 +251,6 @@ const MessageRow = memo(function MessageRow({
         data-sending={entry.sending || undefined}
         data-unsent={entry.unsent !== undefined || undefined}
         data-othrys={entry.role === 'Othrys' || undefined}
-        title={entry.at && !ownMessage({ entry })
-          ? new Date(entry.at).toLocaleString() : undefined}
         onClick={lead ? ({
           target,
           currentTarget,
