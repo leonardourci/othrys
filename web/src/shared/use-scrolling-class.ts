@@ -8,7 +8,7 @@ export function useScrollingClass() {
       const scroll = (event: Event) => {
         const target = event.target
 
-        if (!(target instanceof HTMLElement)) {
+        if (!(target instanceof HTMLElement) || !target.classList.contains('thread')) {
           return
         }
 
