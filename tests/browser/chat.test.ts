@@ -1879,7 +1879,8 @@ test.each([
       }
     })
 
-    expect(scrolls.withBars).toEqual(['Titan conversation'])
+    expect(scrolls.withBars).toContain('Titan conversation')
+    expect(scrolls.withBars.filter(name => name !== 'Titan conversation')).toEqual([])
     expect(scrolls.interceptedWheel).toEqual([])
     expect(scrolls.smoothScrollers).toEqual([])
     expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
