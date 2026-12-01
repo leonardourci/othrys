@@ -44,21 +44,8 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const box = ({ target }: { target: Locator }) => target.evaluate(element => {
-  const {
-    left,
-    top,
-    width,
-    height,
-  } = element.getBoundingClientRect()
-
-  return {
-    left,
-    top,
-    width,
-    height,
-  }
-})
+const height = ({ target }: { target: Locator }) =>
+  target.evaluate(element => element.getBoundingClientRect().height)
 
 for (const engine of ENGINES) {
   for (const layout of LAYOUTS) {
@@ -81,7 +68,7 @@ for (const engine of ENGINES) {
         await field.waitFor()
 
         if (layout.viewport === PHONE) {
-          expect((await box({ target: field })).height).toBeGreaterThanOrEqual(96)
+          expect(await height({ target: field })).toBeGreaterThanOrEqual(96)
         }
 
         const expand = composer.getByRole(
@@ -98,7 +85,7 @@ for (const engine of ENGINES) {
         await expand.tap()
         await until({
           what: 'the composer to fill most of the screen',
-          check: async () => (await box({ target: composer })).height > layout.viewport.height / 2,
+          check: async () => await height({ target: composer }) > layout.viewport.height / 2,
         })
         await composer.getByRole(
           'button',
@@ -106,7 +93,7 @@ for (const engine of ENGINES) {
         ).tap()
         await until({
           what: 'the composer to shrink back',
-          check: async () => (await box({ target: composer })).height < layout.viewport.height / 4,
+          check: async () => await height({ target: composer }) < layout.viewport.height / 4,
         })
       },
     )
