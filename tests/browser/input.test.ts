@@ -151,7 +151,10 @@ const release = ({
   pointerType: 'touch' | 'pen'
   eventType?: 'pointerup' | 'pointercancel'
 }) => page.evaluate(
-  ({ eventType, ...options }) => document.dispatchEvent(new PointerEvent(
+  ({
+    eventType,
+    ...options
+  }) => document.dispatchEvent(new PointerEvent(
     eventType,
     options,
   )),
