@@ -2,7 +2,7 @@
 
 Othrys is a deterministic view of every agent and its work in Titans, with a small plain CLI named `othrys`.
 
-Vocabulary: Othrys is the app, a **Titan** holds its tasks (always say Titan), search is the **Oracle**, and **inscribe** summarizes durable context before a reset and identifies memory changes to save. Everything else uses its plain name.
+Vocabulary: Othrys is the app, a **Titan** holds its tasks (always say Titan), search is the **Oracle**, and **inscribe** summarizes durable preferences and project know-how, never task state, before a reset and identifies memory changes to save. Everything else uses its plain name.
 
 ## Build and test
 

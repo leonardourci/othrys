@@ -118,7 +118,7 @@ Work lands through a ready pull request by default, with you deciding when to me
 
 ### Memory and Oracle
 
-Owner memory is shared across Titans, project memory follows a project, and Titan memory keeps that Titan's local context. **inscribe** summarizes durable context before a reset and identifies memory changes that still need to be saved.
+Owner memory is shared across Titans, project memory follows a project, and Titan memory keeps that Titan's local context. **inscribe** summarizes durable preferences and project know-how, never task state, before a reset and identifies memory changes that still need to be saved.
 
 The **Oracle** searches tasks, their events and notes by keyword, matching word forms, synonyms and near spellings. It reads new history into a derived SQLite cache when you search.
 
