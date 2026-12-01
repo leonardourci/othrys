@@ -1824,30 +1824,27 @@ test.each([
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
 
       return {
-        withBars: [...document.querySelectorAll<HTMLElement>('*')]
-          .filter(element => {
+        scrollbars: [...document.querySelectorAll('*')]
+          .flatMap(element => {
             const style = getComputedStyle(element)
-            const scrollableOverflow = [
-              'auto',
-              'scroll',
-            ]
-            const overflowsVertically = element.scrollHeight > element.clientHeight
-            const overflowsHorizontally = element.scrollWidth > element.clientWidth
-            const allowsVerticalScroll = scrollableOverflow.includes(style.overflowY)
-            const allowsHorizontalScroll = scrollableOverflow.includes(style.overflowX)
-            const scrollsVertically = overflowsVertically && allowsVerticalScroll
-            const scrollsHorizontally = overflowsHorizontally && allowsHorizontalScroll
+            const autoVerticalBar = style.overflowY === 'auto' && element.scrollHeight > element.clientHeight
+            const autoHorizontalBar = style.overflowX === 'auto' && element.scrollWidth > element.clientWidth
+            const forcedBar = style.overflowY === 'scroll' || style.overflowX === 'scroll'
 
-            if (!scrollsVertically && !scrollsHorizontally) {
-              return false
+            if (!forcedBar && !autoVerticalBar && !autoHorizontalBar) {
+              return []
             }
 
-            return style.scrollbarWidth !== 'none' && getComputedStyle(
+            const enabled = style.scrollbarWidth !== 'none' && getComputedStyle(
               element,
               '::-webkit-scrollbar',
             ).display !== 'none'
-          })
-          .map(element => element.getAttribute('aria-label') ?? element.className),
+
+            return [{
+              name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
+              enabled,
+            }]
+          }),
         interceptedWheel: scrollers.filter(element => {
           const horizontal = element.classList.contains('workspace-axis')
           const event = new WheelEvent(
@@ -1879,8 +1876,11 @@ test.each([
       }
     })
 
-    expect(scrolls.withBars).toContain('Titan conversation')
-    expect(scrolls.withBars.filter(name => name !== 'Titan conversation')).toEqual([])
+    const conversations = scrolls.scrollbars.filter(({ name }) => name === 'Titan conversation')
+
+    expect(conversations.length).toBeGreaterThan(0)
+    expect(conversations.filter(({ enabled }) => !enabled)).toEqual([])
+    expect(scrolls.scrollbars.filter(({ name, enabled }) => enabled && name !== 'Titan conversation')).toEqual([])
     expect(scrolls.interceptedWheel).toEqual([])
     expect(scrolls.smoothScrollers).toEqual([])
     expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
