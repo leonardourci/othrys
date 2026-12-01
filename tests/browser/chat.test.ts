@@ -1831,8 +1831,12 @@ test.each([
               'auto',
               'scroll',
             ]
-            const scrollsVertically = element.scrollHeight > element.clientHeight && scrollableOverflow.includes(style.overflowY)
-            const scrollsHorizontally = element.scrollWidth > element.clientWidth && scrollableOverflow.includes(style.overflowX)
+            const overflowsVertically = element.scrollHeight > element.clientHeight
+            const overflowsHorizontally = element.scrollWidth > element.clientWidth
+            const allowsVerticalScroll = scrollableOverflow.includes(style.overflowY)
+            const allowsHorizontalScroll = scrollableOverflow.includes(style.overflowX)
+            const scrollsVertically = overflowsVertically && allowsVerticalScroll
+            const scrollsHorizontally = overflowsHorizontally && allowsHorizontalScroll
 
             if (!scrollsVertically && !scrollsHorizontally) {
               return false
