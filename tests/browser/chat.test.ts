@@ -1835,15 +1835,16 @@ test.each([
               return []
             }
 
-            const enabled = style.scrollbarWidth !== 'none' && getComputedStyle(
+            const hiddenByWidth = style.scrollbarWidth === 'none'
+            const hiddenByDisplay = CSS.supports('selector(::-webkit-scrollbar)') && getComputedStyle(
               element,
               '::-webkit-scrollbar',
-            ).display !== 'none'
+            ).display === 'none'
 
             return [
               {
                 name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
-                enabled,
+                enabled: !hiddenByWidth && !hiddenByDisplay,
               },
             ]
           }),
