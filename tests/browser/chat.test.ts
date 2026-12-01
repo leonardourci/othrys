@@ -1827,7 +1827,10 @@ test.each([
         withBars: [...document.querySelectorAll<HTMLElement>('*')]
           .filter(element => {
             const style = getComputedStyle(element)
-            const scrollableOverflow = ['auto', 'scroll']
+            const scrollableOverflow = [
+              'auto',
+              'scroll',
+            ]
             const scrollsVertically = element.scrollHeight > element.clientHeight && scrollableOverflow.includes(style.overflowY)
             const scrollsHorizontally = element.scrollWidth > element.clientWidth && scrollableOverflow.includes(style.overflowX)
 
@@ -1835,7 +1838,10 @@ test.each([
               return false
             }
 
-            return style.scrollbarWidth !== 'none' && getComputedStyle(element, '::-webkit-scrollbar').display !== 'none'
+            return style.scrollbarWidth !== 'none' && getComputedStyle(
+              element,
+              '::-webkit-scrollbar',
+            ).display !== 'none'
           })
           .map(element => element.getAttribute('aria-label') ?? element.className),
         interceptedWheel: scrollers.filter(element => {
