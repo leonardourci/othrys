@@ -1840,10 +1840,12 @@ test.each([
               '::-webkit-scrollbar',
             ).display !== 'none'
 
-            return [{
-              name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
-              enabled,
-            }]
+            return [
+              {
+                name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
+                enabled,
+              },
+            ]
           }),
         interceptedWheel: scrollers.filter(element => {
           const horizontal = element.classList.contains('workspace-axis')
@@ -1880,7 +1882,10 @@ test.each([
 
     expect(conversations.length).toBeGreaterThan(0)
     expect(conversations.filter(({ enabled }) => !enabled)).toEqual([])
-    expect(scrolls.scrollbars.filter(({ name, enabled }) => enabled && name !== 'Titan conversation')).toEqual([])
+    expect(scrolls.scrollbars.filter(({
+      name,
+      enabled,
+    }) => enabled && name !== 'Titan conversation')).toEqual([])
     expect(scrolls.interceptedWheel).toEqual([])
     expect(scrolls.smoothScrollers).toEqual([])
     expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
