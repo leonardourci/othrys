@@ -43,12 +43,16 @@ interface UpdatesReceipt {
 
 const EXCHANGES = 30
 const BURST = 130
-const NOTES_PAST_FIRST_PAGE = 70
+const TURN_NOTES = 120
+const NOTE_DETAIL = ' Detail of the step.'.repeat(400)
+const noteName = ({ text }: { text: string }) => /^note (\d+|after reading back)/.exec(text)?.[0]
 // A reply larger than one transport part, which the page must still read whole.
 const LONG_REPLY = `${'A long paragraph of the release notes. '.repeat(1500)}End of notes.`
 
+const replyTo = ({ exchange }: { exchange: number }) => exchange % 3 === 0 ? LONG_REPLY : `answer ${exchange}`
+
 test(
-  'chat opens on its newest 20 entries, reading older pages reaches every message once, in order, with a long reply whole, and revealing an older message reads back only until it',
+  'chat opens on its newest turns within its byte budget, each page starting at a question, reading older pages reaches every message once, in order, with a long reply whole, and revealing an older message reads back only until it',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -57,7 +61,7 @@ test(
       othrys.claude.plan({
         titan: titan.id,
         text: `question ${exchange}`,
-        reply: exchange === 5 ? LONG_REPLY : `answer ${exchange}`,
+        reply: replyTo({ exchange }),
       })
       session = await titan.chat({ text: `question ${exchange}` })
       const answered = session
@@ -72,31 +76,15 @@ test(
       name: 'thread',
       args: ['$titan'],
     }) as unknown as ThreadReceipt
-    expect(first.thread.conversation.entries.map(entry => entry.text)).toEqual([
-      'question 21',
-      'answer 21',
-      'question 22',
-      'answer 22',
-      'question 23',
-      'answer 23',
-      'question 24',
-      'answer 24',
-      'question 25',
-      'answer 25',
-      'question 26',
-      'answer 26',
-      'question 27',
-      'answer 27',
-      'question 28',
-      'answer 28',
-      'question 29',
-      'answer 29',
-      'question 30',
-      'answer 30',
-    ])
+    const firstTexts = first.thread.conversation.entries.map(entry => entry.text)
+    expect(firstTexts[0]).toMatch(/^question \d+$/)
+    expect(firstTexts).not.toContain('question 1')
+    expect(firstTexts.at(-1)).toBe(LONG_REPLY)
+    expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
     expect(first.thread.older).toBeTruthy()
+    expect(first.thread.entries.every(entry => entry.text === '')).toBe(true)
 
-    const savedReply = first.thread.entries.find(entry => entry.text === 'answer 29')
+    const savedReply = first.thread.conversation.entries.find(entry => entry.text === 'answer 29')
 
     if (!savedReply) {
       throw new Error('The newest page has no saved reply')
@@ -121,9 +109,14 @@ test(
     })
     expect(detachedHistory.entries.find(entry => entry.id === savedReply.id)?.text).toBe('answer 29')
 
+    const saved = readThread({
+      titanId: titan.id,
+      card: state.cards[TITAN_CARD]!,
+      state,
+    })
     const project = createTitanThreadView({
       state,
-      page: first.thread,
+      page: saved,
       tools: false,
       thinking: false,
     })
@@ -134,10 +127,10 @@ test(
     ]) {
       const projected = project({
         page: {
-          ...first.thread,
+          ...saved,
           entries: [
             {
-              ...savedReply,
+              ...detachedHistory.entries.find(entry => entry.id === savedReply.id)!,
               text,
               streaming: true,
             },
@@ -180,6 +173,7 @@ test(
       }) as unknown as ThreadReceipt
       reads.push(older.thread.conversation.entries.length)
       loaded = older.thread
+      expect(loaded.conversation.entries[0]?.text).toMatch(/^question \d+$/)
     }
 
     page.close()
@@ -194,7 +188,7 @@ test(
         index,
       ) => [
         `question ${index + 1}`,
-        index + 1 === 5 || index + 1 === EXCHANGES + 1 ? LONG_REPLY : `answer ${index + 1}`,
+        index + 1 === EXCHANGES + 1 ? LONG_REPLY : replyTo({ exchange: index + 1 }),
       ],
     ).flat())
 
@@ -232,7 +226,7 @@ test(
 )
 
 test(
-  'a task\'s older chat stays ordered through new replies and session changes, and Focus mode controls tool calls',
+  'a task\'s long turn opens cut at a message start and reads back in order through new replies, and Focus mode controls collapsed tool calls whose text is read on open',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'notes' })
@@ -253,41 +247,58 @@ test(
       await appendRecords({
         session: worker,
         records: Array.from(
-          { length: NOTES_PAST_FIRST_PAGE },
+          { length: TURN_NOTES },
           (
             _,
             index,
           ) => ({
             type: 'assistant' as const,
-            content: `note ${index + 1}`,
+            content: `note ${index + 1}${NOTE_DETAIL}`,
           }),
         ),
       })
       const threads = createThreadReceiver()
+      const answerBytes: number[] = []
       const page = await openPage({
         port: othrys.port(),
         titanId: titan.id,
         receive: ({ message }) => {
           threads.receive({ message })
+
+          if (message.type === 'receipt') {
+            answerBytes.push(Buffer.byteLength(JSON.stringify(message)))
+          }
         },
       })
       const first = await page.send({
         name: 'thread',
         args: ['notes'],
       }) as unknown as ThreadReceipt
-      const olderCursor = first.thread.older
+      const firstNotes = first.thread.entries.flatMap(entry => noteName({ text: entry.text }) ?? [])
+      expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
+      expect(firstNotes.at(-1)).toBe(`note ${TURN_NOTES}`)
+      expect(firstNotes).not.toContain('note 1')
+      expect(noteName({ text: first.thread.entries[0]!.text })).toBe(firstNotes[0])
+      let older = first.thread.older
 
-      if (!olderCursor) {
+      if (!older) {
         throw new Error('The task\'s first page has no older page')
       }
 
-      await page.send({
-        name: 'thread',
-        args: [
-          'notes',
-          olderCursor,
-        ],
-      })
+      while (older) {
+        const read = await page.send({
+          name: 'thread',
+          args: [
+            'notes',
+            older,
+          ],
+        }) as unknown as ThreadReceipt
+        older = read.thread.older
+      }
+
+      const held = threads.read({ card: first.thread.card })
+      expect(Buffer.byteLength(JSON.stringify(held))).toBeGreaterThan(1024 * 1024)
+      expect(Math.max(...answerBytes)).toBeLessThan(512 * 1024)
 
       await appendRecords({
         session: worker,
@@ -299,8 +310,7 @@ test(
         ],
       })
       const loaded = () => threads.read({ card: first.thread.card })?.entries ?? []
-      const notes = () => loaded().map(entry => entry.text)
-        .filter(text => text.startsWith('note '))
+      const notes = () => loaded().flatMap(entry => noteName({ text: entry.text }) ?? [])
       const toolRows = () => loaded().filter(entry => entry.kind === 'tool')
       await until({
         what: 'the note written after reading back',
@@ -335,6 +345,36 @@ test(
         what: 'the tool call of the page read back to show once Focus mode is off',
         check: () => toolRows().length > 0,
       })
+      const [call] = toolRows()
+      expect(call).toMatchObject({
+        text: '',
+        collapsed: true,
+        summary: { tool: 'Bash' },
+      })
+      expect(call!.results).toHaveLength(1)
+      const opened = await page.send({
+        name: 'thread',
+        args: [
+          'notes',
+          '--entry',
+          call!.id,
+          ...call!.results!,
+        ],
+      }) as unknown as { texts: Record<string, string> }
+      expect(JSON.parse(opened.texts[call!.id]!)).toEqual({ command: 'echo 0' })
+      expect(opened.texts[call!.results![0]!]).toBe('ok')
+      const missing = await page.send({
+        name: 'thread',
+        args: [
+          'notes',
+          '--entry',
+          'missing-tool-row',
+        ],
+      })
+      expect(missing).toMatchObject({
+        type: 'error',
+        code: 'THREAD_UNAVAILABLE',
+      })
       await focusMode({ on: true })
       await until({
         what: 'Focus mode to hide it again',
@@ -343,7 +383,7 @@ test(
       page.close()
       const everyNote = [
         ...Array.from(
-          { length: NOTES_PAST_FIRST_PAGE },
+          { length: TURN_NOTES },
           (
             _,
             index,
@@ -374,7 +414,7 @@ test(
       }) as unknown as { thread?: { entries: Entry[] } }
       reconnected.close()
       expect(
-        restored.thread.entries.map(entry => entry.text).filter(text => text.startsWith('note ')),
+        restored.thread.entries.flatMap(entry => noteName({ text: entry.text }) ?? []),
         JSON.stringify(restored.thread),
       ).toEqual(everyNote)
       expect(unknownOption.thread?.entries.map(entry => entry.text)).toContain('note after reading back')
@@ -563,7 +603,7 @@ test(
       othrys.claude.plan({
         titan: titan.id,
         text: `question ${number}`,
-        reply: `answer ${number}`,
+        reply: `answer ${number} ${LONG_REPLY}`,
       })
       const session = await titan.chat({ text: `question ${number}` })
       await until({

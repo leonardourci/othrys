@@ -2,8 +2,6 @@ import { TitanError } from '#store/errors.ts'
 import type { ThreadPage } from './transcripts-read.ts'
 import { threadEntryOrder } from './thread-order.ts'
 
-export const THREAD_PAGE_LIMIT = 60
-
 export function mergeThreadPages({
   before,
   latest,
@@ -155,7 +153,8 @@ export async function retainThreadPages({
 }): Promise<ThreadPage> {
   const seen = new Set<string>()
   let history = page
-  const retained = () => history.entries.some(entry => entry.id === retain.oldest)
+  const retained = () => history.entries.some(entry =>
+    entry.id === retain.oldest || entry.messageId === retain.oldest)
   let pages = 0
 
   while (history.session === retain.session && history.older && !retained()

@@ -58,6 +58,7 @@ export function createServerCommands({
   retainThreads,
   bindThread,
   threadPage,
+  threadEntries,
   startWorker,
 }: {
   titanId: string
@@ -81,6 +82,7 @@ export function createServerCommands({
   retainThreads: ThreadSubscriptions['retainThreads']
   bindThread: ThreadSubscriptions['bindThread']
   threadPage: ThreadSubscriptions['threadPage']
+  threadEntries: ThreadSubscriptions['threadEntries']
   startWorker: ReturnType<typeof createServerWorkers>['startWorker']
 }) {
   const oracleSearches = new WeakMap<TitanClient, AbortController>()
@@ -349,6 +351,7 @@ export function createServerCommands({
             retainThreads,
             bindThread,
             threadPage,
+            threadEntries,
           })
         } else {
           replyCommand({

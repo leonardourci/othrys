@@ -40,7 +40,8 @@ import type { OthrysLookup } from './othrys-action.ts'
 import { MessageText } from './streaming.tsx'
 import { AnswerLeadHead, openFoldedQuestion } from './answer-lead.tsx'
 import type { AnswerLead } from './answer-leads.ts'
-import { roleLabel } from './trace-row.tsx'
+import { progressRows } from './progress-rows.ts'
+import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
 
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
@@ -216,6 +217,22 @@ const MessageRow = memo(function MessageRow({
 }) {
   const retryMessage = canRetry && entry.unsent !== undefined
   const sentAt = entry.sent ?? entry.at
+  const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
+
+  if (toolRow && toolRow.kind !== 'message') {
+    return (
+      <MessageBubble
+        data-entry-id={entry.id}
+        kind="tool"
+        aria-label={roleLabel({
+          role: entry.role,
+          assistantLabel,
+        })}
+      >
+        <ProgressTrace row={toolRow} open={toolDetails} lookup={lookup} />
+      </MessageBubble>
+    )
+  }
 
   return entry.kind === 'divider' ? (
     <div

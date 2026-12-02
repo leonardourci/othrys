@@ -124,6 +124,7 @@ export async function mountOwnedTitan({
       refreshLiveThread,
       refreshThread,
       threadPage,
+      threadEntries,
       bindThread,
     } = createThreadSubscriptions({
       titanId,
@@ -544,6 +545,7 @@ export async function mountOwnedTitan({
       retainThreads,
       bindThread,
       threadPage,
+      threadEntries,
       startWorker,
     })
 
