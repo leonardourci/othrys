@@ -4,15 +4,13 @@ import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { ownerPolis } from './owner-polis.ts'
+import { OWNER_FILE } from './names.ts'
 
 // Memory is plain Markdown under <home>/memory, edited with ordinary file tools; the server only reads, shows and saves it.
 export const memoryDir = () => join(
   othrysHome(),
   'memory',
 )
-
-export const OWNER_FILE = 'owner.md'
-export const ARCHIVE_FILE = 'archive.md'
 
 const slug = ({ name }: { name: string }) => name.toLowerCase().replace(
   /[^a-z0-9]+/g,
@@ -81,11 +79,15 @@ export function saveMemory({
   })
 }
 
-// Every memory file, for the page: its name relative to the memory folder and its size.
-export function memoryFiles(): {
+export interface MemoryFile {
   file: string
   bytes: number
-}[] {
+  // When the file last changed, in milliseconds; a page reads the file again when it moves.
+  changed: number
+}
+
+// Every memory file, for the page: its name relative to the memory folder, its size and when it last changed.
+export function memoryFiles(): MemoryFile[] {
   const root = memoryDir()
 
   if (!existsSync(root)) {
@@ -98,21 +100,33 @@ export function memoryFiles(): {
       recursive: true,
       withFileTypes: true,
     },
-  ).filter(entry => entry.isFile() && entry.name.endsWith('.md') && !entry.name.startsWith('.'))
-    .map(entry => {
+  ).filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .flatMap(entry => {
       const path = join(
         entry.parentPath,
         entry.name,
       )
+      const file = relative(
+        root,
+        path,
+      ).split(sep)
+      // An agent may delete a file between the listing and its stat.
+      const stat = statSync(
+        path,
+        { throwIfNoEntry: false },
+      )
 
-      return {
-        file: relative(
-          root,
-          path,
-        ).split(sep)
-          .join('/'),
-        bytes: statSync(path).size,
+      if (!stat || file.some(part => part.startsWith('.'))) {
+        return []
       }
+
+      return [
+        {
+          file: file.join('/'),
+          bytes: stat.size,
+          changed: stat.mtimeMs,
+        },
+      ]
     })
     .sort((
       a,

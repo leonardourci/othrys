@@ -16,7 +16,7 @@ import { agentsMidTurn, type QueryFn } from './host.ts'
 import type { SpawnCodex } from '#workers/codex.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { startReviewTimer } from '#titan/review-timer.ts'
-import { allowedRequest, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
+import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
@@ -38,6 +38,7 @@ import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
 import { repairDispatchMirrors } from '#workers/dispatch-config.ts'
+import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 // Only the named and default Titans must load; any other Titan that fails is skipped and reported.
 const bearer = ({ req }: { req: IncomingMessage }) => {
@@ -156,10 +157,12 @@ export async function startServer({
     }
   }
 
+  const memory = watchMemory({ interval: CREATION_POLL_MS })
   let home: HomePage = {
     titans: [],
     settings: homeSettings(),
     upgrade: null,
+    memory: [],
     scopes: {},
   }
 
@@ -170,6 +173,7 @@ export async function startServer({
       titans: listTitans(),
       settings: homeSettings(),
       upgrade: upgradeStatus,
+      memory: memory.files(),
       scopes: Object.fromEntries([...served].map(([
         id,
         mount,
@@ -258,7 +262,7 @@ export async function startServer({
       const mount = served.get(id)
 
       if (!mount) {
-        if ((req.method === 'GET' || req.method === 'HEAD') && (rest === '/' || rest === '/settings/')
+        if ((req.method === 'GET' || req.method === 'HEAD') && (rest === '/' || pageRoute({ path: rest }))
           && titanIds().includes(id)) {
           return serveStatic({
             res,
@@ -1036,11 +1040,22 @@ export async function startServer({
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
+  const stopMemory = onMemoryChange({
+    changed: () => {
+      if (!closed) {
+        publishHome()
+      }
+    },
+  })
   const retry = setInterval(
     () => {
       background({
         name: 'mount Titans',
         run: mountAll,
+      })
+      background({
+        name: 'memory refresh',
+        run: memory.refresh,
       })
       background({
         name: 'settings refresh',
@@ -1058,6 +1073,8 @@ export async function startServer({
     titanRemoval.finished = undefined
     watcher.close()
     settingsWatcher.close()
+    memory.close()
+    stopMemory()
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())

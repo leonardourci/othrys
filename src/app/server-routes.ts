@@ -6,7 +6,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageExtension, imageLine } from '#titan/
 import { listFolders } from '#projects/folders.ts'
 import { privateDir } from '#store/storage.ts'
 import { buildId, readBytes, reply, serveStatic } from './server-http.ts'
-import type { TitanRequest } from './server-transport.ts'
+import { pageRoute, type TitanRequest } from './server-transport.ts'
 
 export function createServerRoutes({
   titanId,
@@ -227,7 +227,7 @@ export function createServerRoutes({
     }
     serveStatic({
       res,
-      path: path === '/settings/' ? '/' : path,
+      path: pageRoute({ path }) ? '/' : path,
       home: `${page.base}${search}`,
       page,
     })
