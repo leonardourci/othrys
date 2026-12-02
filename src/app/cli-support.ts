@@ -615,6 +615,9 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'card.noted':
       return `${event.data.kind} from ${event.data.source}`
   }
+
+  // Logs keep records of types this version no longer writes, such as titan.memory.
+  return (event as { type: string }).type
 }
 
 export function summarize({ event }: { event: TitanEvent }): string {
