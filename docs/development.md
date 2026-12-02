@@ -148,6 +148,8 @@ Hosted agent processes lead their own process groups. Completing or archiving a 
 
 Copy settlement holds the task lease until its folder decision is saved. A server start drops settlement leases a stopped server left behind, since only the server settles copies. Ordinary replies stay in the existing inbox until then; new starts and native controls can be retried after cleanup. A released pool slot cannot resume the old session, including an older session recorded through a folder alias. New hosted starts record canonical folders. Copy removal also refuses while a launch or notification is pending; notification ownership lasts through its saved receipt and preserves delivery while the routine helper holds a task.
 
+When a task is done or cancelled, its copy is checked together with any worktree a worker made inside it. Once all of them are clean and their commits have landed, the inner worktrees and the copy are removed, except that each project keeps two spare copies in the pool for the next tasks to reuse. A copy with uncommitted changes or unlanded commits, in itself or in an inner worktree, is kept: the card shows why, Titan gets a message, and the heartbeat digest lists it. Each server start checks the kept copies again and trims the pool, so a copy whose work has landed since goes away then.
+
 Older child records without the background-preservation marker retain the earlier startup group cleanup behavior. New records preserve background tools across restart.
 
 ## Web UI

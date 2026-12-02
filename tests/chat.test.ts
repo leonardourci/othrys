@@ -3515,6 +3515,129 @@ test(
 )
 
 test(
+  'the heartbeat digest lists the copies kept for uncommitted or unlanded work',
+  async () => {
+    const {
+      titan,
+      heartbeat,
+    } = await heartbeatTitan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'heartbeat-active',
+        '--title',
+        'Active fixture',
+        '--no-start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        'heartbeat-active',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        title: 'Active fixture',
+        agent: {
+          provider: 'claude-code',
+          sessionId: 'heartbeat-active-fixture',
+        },
+        activity: 'working',
+      }),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'kept-copy',
+        '--title',
+        'Kept copy fixture',
+        '--no-start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'kept-copy',
+        'done',
+      ],
+    })
+    const kept = await titan.task({ key: 'kept-copy' })
+    const folder = titan.folder({ name: 'kept-copy' })
+    const reason = 'it is not a git checkout Othrys can read'
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        writer.append({
+          event: {
+            v: writer.state.v,
+            seq: writer.state.seq + 1,
+            id: 'heartbeat-kept-copy',
+            cardId: kept.id,
+            actor: 'othrys',
+            at: new Date().toISOString(),
+            type: 'task.copy',
+            data: {
+              before: null,
+              after: {
+                path: folder,
+                project: folder,
+                via: 'worktree',
+                state: 'flagged',
+                reason,
+              },
+            },
+          },
+        })
+      },
+    })
+
+    const digests = async () => {
+      const { events } = await titan.owner({
+        args: [
+          'history',
+          '--kind',
+          'titan.review',
+          '--full',
+        ],
+      })
+
+      if (!Array.isArray(events)) {
+        return []
+      }
+
+      return events.map((event: { data: { block: string } }) => event.data.block)
+    }
+
+    reviewNow = Date.now()
+
+    try {
+      reviewNow += 3 * 60 * 60_000
+      await until({
+        what: 'a heartbeat digest',
+        check: async () => {
+          await heartbeat()
+
+          return (await digests()).length === 1
+        },
+      })
+      const [digest] = await digests()
+      expect(digest).toContain('Active fixture')
+      expect(digest).toContain('Copies kept because they hold uncommitted or unlanded work:')
+      expect(digest).toContain('Kept copy fixture')
+      expect(digest).toContain(`${folder}: ${reason}`)
+    } finally {
+      reviewNow = undefined
+    }
+  },
+)
+
+test(
   'the server tells Titan when its startup memory is over budget',
   async () => {
     const id = 'startup-over-budget'

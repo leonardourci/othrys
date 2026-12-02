@@ -18,7 +18,7 @@ import { withWriter } from '#app/writer.ts'
 import { applyDecision } from '#app/decision.ts'
 import { checkCopy, removeCopy, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
-import { staysInPool } from './copy-pool.ts'
+import { anotherTaskUsesCopy, RELEASED_COPY_KEPT, staysInPool } from './copy-pool.ts'
 
 const quiet = ({ meta }: { meta: Meta }): Meta => ({
   ...meta,
@@ -152,11 +152,29 @@ export async function settleCopy({
         state,
         copy,
       })
-      // The project's copy tool owns the folders it makes, so Othrys only lets them go.
-      const failed = copy.via === 'command' || pooled ? undefined : await removeCopy({
-        copy,
-        force: false,
-      })
+      let failed: string | undefined
+
+      if (copy.via === 'worktree' && anotherTaskUsesCopy({
+        titanId,
+        task: card.id,
+        path: copy.path,
+      })) {
+        pooled = false
+        failed = 'another task uses it'
+      } else if (copy.via === 'worktree' && !pooled) {
+        failed = await removeCopy({
+          copy,
+          force: false,
+          checkedHead: 'reason' in check ? undefined : check.head,
+          checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
+          stillAvailable: () => !anotherTaskUsesCopy({
+            titanId,
+            task: card.id,
+            path: copy.path,
+          }),
+        })
+      }
+
       after = failed
         ? {
           ...copy,
@@ -178,6 +196,10 @@ export async function settleCopy({
         state: 'flagged',
         reason: check.reason,
       }
+    }
+
+    if (after.state === 'flagged' && copy.reason?.startsWith(RELEASED_COPY_KEPT)) {
+      after.reason = `${RELEASED_COPY_KEPT}${after.reason}`
     }
 
     return await withWriter({
@@ -216,8 +238,7 @@ export async function settleCopy({
           }),
         })
 
-        // A hook session in a pooled slot must not find this task by its old folder.
-        if (pooled && now.folder === copy.path) {
+        if (after.state === 'removed' && copy.via === 'worktree' && now.folder === copy.path) {
           pushFolder({
             writer,
             card: now,
