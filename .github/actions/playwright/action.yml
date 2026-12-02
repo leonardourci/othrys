@@ -26,6 +26,8 @@ runs:
           ~/.cache/ms-playwright
           ~/.cache/playwright-apt/*.deb
         key: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}
+        # A new key starts from the last archive, so apt downloads only the packages that changed.
+        restore-keys: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
 
     - name: Install Chromium, WebKit and system packages
       shell: bash
