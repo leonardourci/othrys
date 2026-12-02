@@ -337,14 +337,25 @@ export function createRoutineHelper({
       return true
     }
 
-    const saved = await withWriter({
-      titanId,
-      transaction,
-      fn: save,
-    })
+    if (transaction) {
+      await withWriter({
+        titanId,
+        transaction,
+        fn: ({ writer }) => {
+          save({ writer })
 
-    if (!saved) {
-      return false
+          return {}
+        },
+      })
+    } else {
+      const saved = await withWriter({
+        titanId,
+        fn: save,
+      })
+
+      if (!saved) {
+        return false
+      }
     }
 
     background({
