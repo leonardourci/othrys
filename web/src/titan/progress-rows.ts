@@ -1,19 +1,15 @@
-import { callOf, obj, type ToolCall } from '#titan/calls.ts'
+import { obj, type ToolCall } from '#titan/calls.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
-import { transcriptCall } from '#workers/transcript-content.ts'
 import { actionLabel, type ActionLabel } from './action-label.ts'
 import { shellCommand, type OthrysLookup } from './othrys-action.ts'
 
-// A tool result is recorded under this role; the call itself carries the tool's name.
-const RESULT_ROLE = 'tool'
-
+// The server sends each tool call collapsed, with its result rows' ids; their text is read when the row opens.
 interface ToolRow {
   kind: 'tool'
   entry: ThreadEntry
   call?: ToolCall
-  // What the row shows once opened: the shell command, else the call's input as indented JSON.
-  input?: string
-  output?: string
+  // The rows whose text the opened row reads: the call first when there is one, then its results.
+  texts: string[]
 }
 
 export type TraceRow = ToolRow | {
@@ -34,89 +30,71 @@ const parsedInput = ({ text }: { text: string }) => {
   }
 }
 
-const shownInput = ({
-  text,
-  input,
+// What an opened row shows: the shell command, else the call's input as indented JSON, and its output.
+export function openedTool({
+  row,
+  texts,
 }: {
-  text: string
-  input?: Record<string, unknown>
-}) => shellCommand({ text }) ?? (input ? JSON.stringify(
-  input,
-  null,
-  2,
-) : text)
+  row: ToolRow
+  texts: Record<string, string>
+}): {
+  input?: string
+  output?: string
+} {
+  const [
+    first,
+    ...results
+  ] = row.texts
+  const outputs = row.call ? results : row.texts
+  const callText = row.call && first !== undefined ? texts[first] : undefined
+  const output = outputs.flatMap(id => texts[id] ? [texts[id]] : []).join('\n')
 
-function toolRow({ entry }: { entry: ThreadEntry }): ToolRow {
-  if (entry.role === RESULT_ROLE) {
-    return {
-      kind: 'tool',
-      entry,
-      output: entry.text,
-    }
+  if (callText === undefined) {
+    return { output: output || undefined }
   }
 
-  const input = parsedInput({ text: entry.text })
+  const input = parsedInput({ text: callText })
 
   return {
-    kind: 'tool',
-    entry,
-    call: callOf(transcriptCall({
-      id: entry.call ?? entry.id,
-      tool: entry.role,
-      input: input ?? {},
-    })),
-    input: shownInput({
-      text: entry.text,
+    input: shellCommand({ text: callText }) ?? (input ? JSON.stringify(
       input,
-    }),
+      null,
+      2,
+    ) : callText),
+    output: output || undefined,
   }
 }
 
-// One row per update: a tool's result joins its call's row when both are in the same progress.
+// One row per update; a tool's results already ride on its call's row.
 export function progressRows({ notes }: { notes: ThreadEntry[] }): ProgressRow[] {
-  const rows: ProgressRow[] = []
-  const calls = new Map<string, ToolRow>()
-
-  for (const entry of notes) {
+  return notes.flatMap<ProgressRow>(entry => {
     // Redacted thinking has no words to show.
-    if (entry.kind === 'thinking' && !entry.text.trim()) {
-      continue
+    if (entry.kind === 'thinking') {
+      return entry.text.trim() ? [
+        {
+          kind: 'thinking',
+          entry,
+        },
+      ] : []
     }
 
-    if (entry.kind !== 'tool') {
-      rows.push(entry.kind === 'thinking' ? {
-        kind: 'thinking',
+    return entry.kind === 'tool' ? [
+      {
+        kind: 'tool',
         entry,
-      } : {
+        call: entry.summary,
+        texts: [
+          entry.id,
+          ...entry.results ?? [],
+        ],
+      },
+    ] : [
+      {
         kind: 'message',
         entry,
-      })
-      continue
-    }
-
-    const opened = entry.role === RESULT_ROLE && entry.call ? calls.get(entry.call) : undefined
-
-    if (opened) {
-      opened.output = [
-        opened.output,
-        entry.text,
-      ].filter(Boolean).join('\n')
-      continue
-    }
-
-    const row = toolRow({ entry })
-
-    if (row.call && entry.call) {
-      calls.set(
-        entry.call,
-        row,
-      )
-    }
-
-    rows.push(row)
-  }
-
-  return rows
+      },
+    ]
+  })
 }
 
 const THINKING: ActionLabel = {

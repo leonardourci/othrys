@@ -39,6 +39,7 @@ import { Composer } from './composer.tsx'
 import { TitanAgent } from './titan-agent.tsx'
 import { TitanHead } from './titan-head.tsx'
 import { type TitanIdentity } from './titan-title.tsx'
+import { TraceTexts, useTraceReader } from './trace-texts.ts'
 import { Messages,type ChatEntry } from './messages.tsx'
 import { useOthrysLookup } from './othrys-action.ts'
 import { TITAN_SEND_SETTLED,readUnsent,saveUnsent } from './outbox.ts'
@@ -474,6 +475,10 @@ export function TitanChat({
   })
   const running = status.kind === 'working'
   const lookup = useOthrysLookup({ state })
+  const readTraces = useTraceReader({
+    card: TITAN_CARD,
+    command,
+  })
   const since = running ? card?.workingSince ?? inFlight.at(-1)?.at ?? null : null
 
   const deliver = useCallback<Command>(
@@ -657,71 +662,73 @@ export function TitanChat({
       >
         {down && <span className="titan-status ml-auto shrink-0 text-red font-normal text-meta font-sans leading-[normal] not-italic tracking-normal" role="status">{down}</span>}
       </TitanHead>
-      <Chat
-        title="Titan"
-        scroll={scroll}
-        older={thread.older}
-        loadingEarlier={thread.loadingEarlier}
-        error={thread.error}
-        status={statusLine}
-      >
-        <Messages
-          catalog={catalog}
-          labelColors={state.labelColors}
-          folds={chat.folds}
-          trailing={chat.trailing}
-          timings={chat.timings}
-          inline={inline}
-          entries={entries}
-          lookup={lookup}
-          assistantLabel="Titan"
-          notify={notify}
-          openTask={openTask}
-          taskReferences={references}
-          answerLeads={leads}
-          comments={comments}
-          drafts={drafts}
-          quote={({ text }) => setDraft({
-            text: quoteInto({
-              draft: drafts.read().text,
-              text,
-            }),
-          })}
-          toolDetails={view.toolDetails}
-          thinkingDetails={view.thinkingDetails}
+      <TraceTexts.Provider value={readTraces}>
+        <Chat
+          title="Titan"
+          scroll={scroll}
+          older={thread.older}
+          loadingEarlier={thread.loadingEarlier}
+          error={thread.error}
+          status={statusLine}
+        >
+          <Messages
+            catalog={catalog}
+            labelColors={state.labelColors}
+            folds={chat.folds}
+            trailing={chat.trailing}
+            timings={chat.timings}
+            inline={inline}
+            entries={entries}
+            lookup={lookup}
+            assistantLabel="Titan"
+            notify={notify}
+            openTask={openTask}
+            taskReferences={references}
+            answerLeads={leads}
+            comments={comments}
+            drafts={drafts}
+            quote={({ text }) => setDraft({
+              text: quoteInto({
+                draft: drafts.read().text,
+                text,
+              }),
+            })}
+            toolDetails={view.toolDetails}
+            thinkingDetails={view.thinkingDetails}
 
-          retry={retry}
-        />
-        <DispatchProposals
-          state={state}
-          command={command}
-          connected={connected}
-          notify={notify}
-        />
-        {!entries.length && (
-          <p className="titan-empty mt-3 text-muted text-ui">
-            What are we working on?
-          </p>
-        )}
-        {card && <AnsweredQuestions card={card} command={command} notify={notify} />}
-        {card && (
-          <InlinePermissions
-            card={{
-              ...card,
-              permissions: card.permissions?.filter(p => p.status === 'pending' || p.delivery === 'needs_reentry' || p.delivery === 'unknown'),
-            }}
+            retry={retry}
+          />
+          <DispatchProposals
+            state={state}
             command={command}
+            connected={connected}
             notify={notify}
           />
-        )}
-        {card && (
-          <InlineQuestions
-            card={card}
-            command={command}
-            notify={notify}
-          />
-        )}
-      </Chat>
+          {!entries.length && (
+            <p className="titan-empty mt-3 text-muted text-ui">
+              What are we working on?
+            </p>
+          )}
+          {card && <AnsweredQuestions card={card} command={command} notify={notify} />}
+          {card && (
+            <InlinePermissions
+              card={{
+                ...card,
+                permissions: card.permissions?.filter(p => p.status === 'pending' || p.delivery === 'needs_reentry' || p.delivery === 'unknown'),
+              }}
+              command={command}
+              notify={notify}
+            />
+          )}
+          {card && (
+            <InlineQuestions
+              card={card}
+              command={command}
+              notify={notify}
+            />
+          )}
+        </Chat>
+      </TraceTexts.Provider>
       <Composer
         titanId={titanId}
         storageIdentity={storageIdentity}

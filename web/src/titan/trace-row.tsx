@@ -1,9 +1,10 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SentencePart } from './action-bubble.tsx'
 import type { OthrysLookup } from './othrys-action.ts'
-import { progressLabel, type TraceRow } from './progress-rows.ts'
+import { openedTool, progressLabel, type TraceRow } from './progress-rows.ts'
+import { useTraceTexts } from './trace-texts.ts'
 
 export const roleLabel = ({
   role,
@@ -40,16 +41,29 @@ export function ProgressTrace({
   open: boolean
   lookup: OthrysLookup
 }) {
+  const [
+    opened,
+    setOpened,
+  ] = useState(open)
   const label = progressLabel({
     row,
     lookup,
   })
   const tool = row.kind === 'tool' ? row : undefined
-  const copied = tool?.input ?? tool?.output ?? row.entry.text
+  const loaded = useTraceTexts({
+    ids: tool?.texts,
+    open: opened,
+  })
+  const shown = tool && loaded.texts ? openedTool({
+    row: tool,
+    texts: loaded.texts,
+  }) : {}
+  const copied = shown.input ?? shown.output ?? (tool ? label.sentence.join(' ') : row.entry.text)
   const words = label.sentence.map((
     part,
     index,
   ) => <SentencePart key={index} part={part} />)
+  const pending = tool && !loaded.texts && !loaded.error
 
   return (
     <details
@@ -57,6 +71,7 @@ export function ProgressTrace({
       data-expandable="true"
       data-progress-kind={row.kind}
       open={open}
+      onToggle={event => setOpened(event.currentTarget.open)}
     >
       <summary className="flex items-center gap-2 min-w-0 py-1 px-0 cursor-pointer list-none [&::-webkit-details-marker]:hidden [&_strong]:shrink-0 [&_strong]:font-medium [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&>svg]:bg-raised [&>svg]:rounded-full [&>svg]:size-5 [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />
@@ -65,8 +80,10 @@ export function ProgressTrace({
       </summary>
       {tool ? (
         <>
-          {tool.input && <TraceBlock label="Input" text={tool.input} />}
-          {tool.output && <TraceBlock label="Output" text={tool.output} />}
+          {pending && <span className="trace-loading text-meta" role="status">Loading…</span>}
+          {loaded.error && <span className="trace-failed text-meta text-red" role="alert">{loaded.error}</span>}
+          {shown.input && <TraceBlock label="Input" text={shown.input} />}
+          {shown.output && <TraceBlock label="Output" text={shown.output} />}
         </>
       ) : <TraceText>{row.entry.text}</TraceText>}
     </details>
