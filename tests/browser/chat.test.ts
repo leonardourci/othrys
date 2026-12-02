@@ -1839,9 +1839,9 @@ test.each([
 
             const scrollbar = supportsScrollbarPseudoElement
               ? getComputedStyle(
-                  element,
-                  '::-webkit-scrollbar',
-                )
+                element,
+                '::-webkit-scrollbar',
+              )
               : undefined
             const enabled = style.scrollbarWidth !== 'none' && scrollbar?.display !== 'none'
             const width = parseFloat(scrollbar?.width ?? '')
@@ -1889,7 +1889,10 @@ test.each([
     const conversations = scrolls.scrollbars.filter(({ name }) => name === 'Titan conversation')
 
     expect(conversations.length).toBeGreaterThan(0)
-    expect(conversations.filter(({ enabled, thin }) => !enabled || !thin)).toEqual([])
+    expect(conversations.filter(({
+      enabled,
+      thin,
+    }) => !enabled || !thin)).toEqual([])
     expect(scrolls.scrollbars.filter(({
       name,
       enabled,
