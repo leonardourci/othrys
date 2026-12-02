@@ -11,6 +11,8 @@ import { background } from '#app/background.ts'
 type ThreadSubscriptions = ReturnType<typeof createThreadSubscriptions>
 
 const MAX_BOUNDARY_LENGTH = 2048
+const MAX_ENTRY_IDS = 50
+const MAX_ENTRY_ID_LENGTH = 400
 
 function retainedBoundary({ value }: { value?: string }): ThreadBoundary {
   if (!value || value.length > MAX_BOUNDARY_LENGTH) {
@@ -49,12 +51,14 @@ export function threadCommand({
   retainThreads,
   bindThread,
   threadPage,
+  threadEntries,
 }: CommandRequest & {
   state(): TitanState
   subscriptionMap: ThreadSubscriptions['subscriptionMap']
   retainThreads: ThreadSubscriptions['retainThreads']
   bindThread: ThreadSubscriptions['bindThread']
   threadPage: ThreadSubscriptions['threadPage']
+  threadEntries: ThreadSubscriptions['threadEntries']
 }) {
   if (!args[0]) {
     // Without a card the tab stops following its task conversations; Titan's own stays.
@@ -79,6 +83,39 @@ export function threadCommand({
   })
   const map = subscriptionMap({ card: card.id })
   const old = map.get(ws)
+
+  if (args[1] === '--entry') {
+    const ids = args.slice(2)
+
+    const badId = ids.some(entry => !entry || entry.length > MAX_ENTRY_ID_LENGTH)
+
+    if (!ids.length || ids.length > MAX_ENTRY_IDS || badId) {
+      throw invalid({ message: 'thread --entry takes 1 to 50 row ids' })
+    }
+
+    if (old?.card !== card.id) {
+      throw new TitanError({
+        message: 'Open this conversation before reading its rows',
+        code: 'THREAD_UNAVAILABLE',
+      })
+    }
+
+    send({
+      ws,
+      message: {
+        type: 'receipt',
+        id,
+        texts: threadEntries({
+          sub: old,
+          card,
+          ids,
+        }),
+      },
+    })
+
+    return
+  }
+
   const restoring = args[1] === '--retain'
   const retain = restoring ? retainedBoundary({ value: args[2] }) : undefined
   const cursorGiven = args[1] !== undefined && !args[1].startsWith('--')

@@ -9,7 +9,8 @@ import { effectiveView } from '#settings/store.ts'
 import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { readThread, showsKind, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
+import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
+import { wireThread } from '#titan/thread-wire.ts'
 import type { Card } from '#tasks/model.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
@@ -172,7 +173,11 @@ export function createThreadSubscriptions({
     }
 
     if (receipt !== undefined) {
-      message = {
+      message = prepared.delta ? {
+        type: 'receipt',
+        id: receipt,
+        delta: prepared.delta,
+      } : {
         type: 'receipt',
         id: receipt,
         thread: prepared.thread,
@@ -191,31 +196,6 @@ export function createThreadSubscriptions({
 
     if (accepted && prepared.signature !== undefined && sub.versioned === prepared.thread) {
       sub.sent = prepared.signature
-    }
-  }
-
-  const shownRows = ({
-    card,
-    page,
-  }: {
-    card: Card
-    page: ThreadPage
-  }): ThreadPage => {
-    const {
-      tools,
-      thinking,
-    } = traces({
-      view: effectiveView({ state: state() }),
-      card: card.id,
-    })
-
-    return {
-      ...page,
-      entries: page.entries.filter(entry => showsKind({
-        kind: entry.kind,
-        tools,
-        thinking,
-      })),
     }
   }
 
@@ -254,11 +234,9 @@ export function createThreadSubscriptions({
     if (page.card !== TITAN_CARD) {
       return versionThread({
         sub,
-        prepared: shownRows({
-          card,
-          page: visible,
-        }),
+        prepared: visible,
         push,
+        older,
       })
     }
 
@@ -281,6 +259,7 @@ export function createThreadSubscriptions({
       sub,
       prepared,
       push,
+      older,
     })
   }
 
@@ -288,12 +267,22 @@ export function createThreadSubscriptions({
     sub,
     prepared,
     push = false,
+    older = false,
   }: {
     sub: Subscription
     prepared: ThreadPage
     push?: boolean
+    // An older page goes to the tab as a change to the page it holds, so its answer stays one page long.
+    older?: boolean
   }): PreparedThread | undefined => {
     const current = state()
+    prepared = wireThread({
+      page: prepared,
+      ...traces({
+        view: effectiveView({ state: current }),
+        card: prepared.card,
+      }),
+    })
     const sent = JSON.stringify(prepared.conversation ? {
       ...prepared,
       conversation: {
@@ -334,7 +323,7 @@ export function createThreadSubscriptions({
       }
     }
 
-    const asDelta = push && sub.sent !== undefined
+    const asDelta = (push || older) && sub.sent !== undefined
     const delta = asDelta ? threadDelta({
       before: sub.versioned,
       after: thread,
@@ -408,10 +397,7 @@ export function createThreadSubscriptions({
       } else {
         sub.base = {
           signature,
-          page: shownRows({
-            card,
-            page: sub.history,
-          }),
+          page: sub.history,
         }
       }
     }
@@ -717,6 +703,43 @@ export function createThreadSubscriptions({
     }
   }
 
+  // The full text of collapsed tool rows the tab holds, from the history and live rows the server keeps for it.
+  const threadEntries = ({
+    sub,
+    card,
+    ids,
+  }: {
+    sub: Subscription
+    card: Card
+    ids: string[]
+  }): Record<string, string> => {
+    const parts = new Map([
+      ...sub.history?.entries ?? [],
+      ...currentThread({
+        sub,
+        card,
+      }).entries,
+    ].filter(entry => entry.kind === 'tool').map(entry => [
+      entry.id,
+      entry,
+    ]))
+    const texts: Record<string, string> = {}
+
+    for (const id of ids) {
+      const found = [...parts.values()].filter(entry => (entry.messageId ?? entry.id) === id)
+        .toSorted((
+          a,
+          b,
+        ) => (a.part ?? 0) - (b.part ?? 0))
+
+      if (found.length) {
+        texts[id] = found.map(entry => entry.text).join('')
+      }
+    }
+
+    return texts
+  }
+
   const bindThread = ({
     ws,
     card,
@@ -818,6 +841,7 @@ export function createThreadSubscriptions({
     refreshLiveThread,
     refreshThread,
     threadPage,
+    threadEntries,
     bindThread,
   }
 }
