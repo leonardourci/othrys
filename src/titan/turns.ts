@@ -425,7 +425,7 @@ export function createTitanTurns({
 
     askToInscribe({
       id: contextAskId({ state }),
-      reason: `your context is at ${Math.round(used / window * 100)}% of its window, so the harness compacts it soon`,
+      reason: `your context is at ${Math.round(used / window * 100)}% of its window`,
     })
   }
 

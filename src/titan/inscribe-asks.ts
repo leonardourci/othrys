@@ -65,7 +65,7 @@ export function compactWaits({
   return !passEnded && titanWorking({ state })
 }
 
-export function compactAskStarted({
+function compactAskStarted({
   state,
   message,
 }: {

@@ -82,6 +82,8 @@ test(
         'titan',
         'inscribe',
         'start',
+        '--key',
+        'origin',
       ],
     })
     expect(first).toMatchObject({
@@ -98,6 +100,23 @@ test(
       ],
     })
     await autoCompact({ titan })
+
+    const failed = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'fail',
+        '--key',
+        String(failed.milestone),
+      ],
+    })
 
     const second = await titan.owner({
       args: [

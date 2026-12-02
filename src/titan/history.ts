@@ -43,13 +43,6 @@ export function compactionContext({ state }: { state: TitanState }): {
   }
 }
 
-function inscribeSince({ state }: { state: TitanState }): string {
-  return lastMilestone({
-    state,
-    kind: 'inscribe',
-  })?.id ?? 'origin'
-}
-
 // Transport parts rejoin before rendering or counting, including parts from different pages.
 export function joinMessageParts({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
   const result: ThreadEntry[] = []
@@ -157,10 +150,15 @@ export function inscribeOperation({
     })
   }
 
+  const savedPass = previous ? undefined : lastMilestone({
+    state,
+    kind: 'inscribe',
+  })
+
   return {
     parent: previous?.parent,
-    historySince: previous?.historySince ?? inscribeSince({ state }),
-    after: previous?.after,
+    historySince: previous?.historySince ?? savedPass?.id ?? 'origin',
+    after: previous ? previous.after : savedPass?.through ?? 0,
     id,
     kind: 'inscribe',
     state: nextState,

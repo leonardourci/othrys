@@ -66,13 +66,14 @@ export async function titanInscribe({
     throw new Error('Inscribe milestone was not recorded')
   }
 
-  const previousPass = updated.historyMilestones?.find(item => item.id === operation.historySince)
+  const previousPass = updated.historyMilestones?.find(item => item.id === operation.historySince
+    && item.id !== operation.id && item.kind === 'inscribe' && item.state === 'finished')
 
   return {
     ...result,
     milestone: operationId,
     historySince: operation.historySince,
-    after: previousPass?.through ?? 0,
+    after: operation.after ?? previousPass?.through ?? 0,
     through: operation.through,
     records: recordContext({ titanId }),
   }

@@ -1,6 +1,6 @@
 ---
 name: inscribe
-description: Use when the owner asks Titan to inscribe, or when Othrys asks Titan to inscribe before a compaction or reset. Sweeps the conversation since the last inscribe for durable preferences and know-how, saves them straight into the Markdown memory files, curates every file, and reports per file with a safe-to-reset verdict.
+description: Save durable preferences and project know-how when the owner or Othrys asks Titan to inscribe. Sweep from the last successful pass, curate the memory files, and report whether Titan can safely reset.
 user-invocable: true
 metadata:
   internal: true
@@ -52,25 +52,25 @@ Refresh a date only on evidence from the swept conversation that you can name in
 
 ## Pass
 
-1. Run `othrys titan inscribe start --titan <titan>`. It prints the milestone ID, `historySince` (the previous inscribe milestone, or `origin`), `after`, the log position the sweep starts after, and `through`, the last position this pass covers. The range spans the compactions and agent changes since the previous pass, so nothing said before a compaction is skipped.
+1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after` and `through` fields. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
 2. Read `owner.md`, the assigned polis file, this Titan's file, each attached project's file and `archive.md` in full before writing. Use the paths in the digest for active files and read the archive separately. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
-   - Owner messages: `othrys titan messages --after <after> --titan <titan>`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
+   - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
    - Your own replies in that range: follow the transcript path and position recorded in `titan.log`'s turn records from the milestone on, or read around one message with `othrys titan message --id <id> --before <n> --after <n>`.
    - Worker reports: the `worker.log` and `task.log` lines of tasks with activity in that range.
 
-   Look for preferences the owner stated in passing, rules and approvals that outlive one task, settled decisions about how to work, and project know-how: how the repository, its CI, releases and deploys work, sharp edges, workarounds and their causes. Keep owner instructions separate from worker recommendations: a worker's suggestion becomes memory only when the owner or Titan settled it.
+   Look for standing preferences, settled ways of working and project know-how, including build, CI, releases, deploys and the causes of recurring problems. When the owner names a project, give it priority within the sweep. Save a worker recommendation only if the owner or Titan adopted it.
 4. Leave out task state: open work, task status, pull requests in flight, pending questions, who is doing what, and links to resume. Leave out secrets and credentials.
 5. Check each finding before filing it: against the project's code, `AGENTS.md` and docs, and against what the memory files already say.
 6. Classify each finding against the file it belongs in: new, a duplicate of an entry, superseding an entry, or showing an entry is stale. Rewrite rather than append: fold a duplicate into the entry that holds it, rewrite a superseded entry in place, and prefer a one-sentence rewrite to a second entry that says nearly the same.
 7. Curate every file you read, not only the ones a finding lands in:
    - Judge each dated entry against its tier clock. Refresh one this sweep re-confirmed; move a stale one to `archive.md`.
    - Check a stale perishable entry against its expiry. Archive it if the expiry has passed, cannot be checked or the sweep did not reconfirm the entry.
-   - Archive superseded durable facts and merge duplicates. Remove task state and secrets from memory without copying them into the archive.
+   - Archive superseded durable facts and merge duplicates. Remove task state and secrets from active files and the archive.
    - Never drop a unique current fact: it stays, moves to a narrower file, or goes to `archive.md`.
    - In `archive.md`, add each moved entry under its source file's section with its tier, its last date and a one-line reason.
    - Restructure any file that does not match the layout above: move bullets under the right section, split multi-fact bullets, and give unmarked entries that are not pinned facts a dated marker when the sweep confirms them, or archive them when nothing current supports them.
-8. Run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through>`. If the pass cannot complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` instead.
+8. After saving all durable findings and curating the files, run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through>`. If any part of the sweep or save could not complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` to preserve the previous sweep cursor.
 
 ## Report
 

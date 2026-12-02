@@ -303,13 +303,20 @@ export function createCompactionControl({
     setTimeout(
       () => {
         void (async () => {
-          const card = loadTitan({ titanId }).state.cards[id]
+          let card = loadTitan({ titanId }).state.cards[id]
 
           if (!card || compactionBusy({ card })) {
             return
           }
 
           await released({ card: id })
+
+          card = loadTitan({ titanId }).state.cards[id]
+
+          if (!card || compactionBusy({ card })) {
+            return
+          }
+
           const inputs = [...(card.compaction?.inputs ?? [])].sort((
             a,
             b,
