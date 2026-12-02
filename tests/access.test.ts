@@ -801,11 +801,16 @@ test(
     ]))
 
     for (const icon of manifest.icons) {
-      const image = await fetch(new URL(
-        icon.src,
-        base,
-      ))
+      const image = await fetch(
+        new URL(
+          icon.src,
+          base,
+        ),
+        { headers: { 'accept-encoding': 'br' } },
+      )
+      expect(image.status).toBe(200)
       expect(image.headers.get('content-type')).toBe('image/png')
+      expect(image.headers.get('content-encoding')).toBeNull()
     }
 
     expect(manifest.icons.map(icon => icon.sizes)).toEqual(expect.arrayContaining([
@@ -865,12 +870,14 @@ test(
     })
     const plain = await download({ acceptEncoding: 'identity' })
     const compressed = await download({ acceptEncoding: 'gzip, deflate, BR;q=0.5' })
+    const wildcard = await download({ acceptEncoding: '*' })
     const refused = await download({ acceptEncoding: '*, br;q=0' })
 
     expect(plain.headers['content-encoding']).toBeUndefined()
     expect(refused.headers['content-encoding']).toBeUndefined()
     expect(refused.body.equals(plain.body)).toBe(true)
     expect(compressed.headers['content-encoding']).toBe('br')
+    expect(wildcard.headers['content-encoding']).toBe('br')
     expect(brotliDecompressSync(compressed.body).equals(plain.body)).toBe(true)
     expect(compressed.body.length).toBeLessThan(plain.body.length)
 

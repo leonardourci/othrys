@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, normalize, extname } from 'node:path'
 import { MAX_BODY, WEB_ROOT, MIME } from './server-transport.ts'
 import { TitanError } from '#store/errors.ts'
@@ -179,6 +179,18 @@ const acceptsBrotli = ({
   return acceptsWildcard
 }
 
+const readBrotliCopy = ({ file }: { file: string }): Buffer | undefined => {
+  try {
+    return readFileSync(`${file}.br`)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    return undefined
+  }
+}
+
 // Only a Titan's page carries the token; its base points the page at its own Titan's WebSocket.
 export function serveStatic({
   req,
@@ -229,18 +241,17 @@ export function serveStatic({
         return
       }
 
-      const brotliFile = `${file}.br`
-      const useBrotli = acceptsBrotli({
+      const compressed = acceptsBrotli({
         acceptEncoding: req.headers['accept-encoding'],
-      }) && existsSync(brotliFile)
-      const body = readFileSync(useBrotli ? brotliFile : file)
+      }) ? readBrotliCopy({ file }) : undefined
+      const body = compressed ?? readFileSync(file)
       const headers: Record<string, string> = {
         'content-type': MIME[extname(file)] ?? 'application/octet-stream',
         'cache-control': path.startsWith('/assets/') ? HASHED_ASSET_CACHE_CONTROL : STABLE_NAME_CACHE_CONTROL,
         vary: 'accept-encoding',
       }
 
-      if (useBrotli) {
+      if (compressed !== undefined) {
         headers['content-encoding'] = 'br'
       }
 

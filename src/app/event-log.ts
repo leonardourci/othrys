@@ -28,8 +28,7 @@ interface CachedLog {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, Map<string, CachedLog>>()
 
-// The seq window and types: the part of a selection a saved entry can be checked against before it is converted.
-const inWindow = ({
+const matchesSequenceAndType = ({
   seq,
   type,
   selection,
@@ -37,9 +36,14 @@ const inWindow = ({
   seq: number
   type: string
   selection: EventSelection
-}) => seq > (selection.after ?? 0)
-  && (selection.before === undefined || seq < selection.before)
-  && (!selection.types || selection.types.includes(type))
+}) => {
+  if (seq <= (selection.after ?? 0)
+    || (selection.before !== undefined && seq >= selection.before)) {
+    return false
+  }
+
+  return selection.types === undefined || selection.types.includes(type)
+}
 
 function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[] {
   const {
@@ -183,8 +187,7 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
         ) ? eventIds[entry.id] : undefined,
       })
 
-      // Converting an entry is most of a scan's cost; every entry still needs its position, which later entries count from.
-      if (!inWindow({
+      if (!matchesSequenceAndType({
         seq,
         type: departure ? 'task.moved-out' : decision.type,
         selection,
@@ -225,7 +228,7 @@ function matches({
   event: TitanEvent
   selection: EventSelection
 }): boolean {
-  if (!inWindow({
+  if (!matchesSequenceAndType({
     seq: event.seq,
     type: event.type,
     selection,
