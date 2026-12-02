@@ -121,7 +121,6 @@ export const TASK_OPTIONS: Options = {
   to: { type: 'string' },
   undelivered: { type: 'boolean' },
   'from-message': { type: 'string' },
-  questions: { type: 'string' },
   file: { type: 'string' },
   url: { type: 'string' },
   landing: { type: 'string' },
@@ -1197,7 +1196,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     })
   }
 
-  if (action === 'ask' || action === 'answer-group' || action === 'answer' || action === 'escalate' || action === 'close-question' || action === 'reopen-question' || action === 'reask'
+  if (action === 'ask' || action === 'answer' || action === 'escalate' || action === 'close-question' || action === 'reopen-question' || action === 'reask'
     || action === 'defer-question' || action === 'discuss-question') {
     return await askCommand({
       action,

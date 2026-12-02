@@ -14,7 +14,7 @@ export const decisionKey = ({ decision }: { decision: OpenDecision }) => [
   decision.at ?? '',
 ].map(encodeURIComponent).join('/')
 
-export function questionGroupCard({
+function questionGroupCard({
   state,
   card,
 }: {
