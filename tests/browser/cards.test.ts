@@ -1889,10 +1889,18 @@ test(
       const expectedWidth = Math.round(box.width) - dragDistance
       const x = box.x + box.width - 0.5
       const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
+      const lineColor = () => separator.evaluate(element =>
+        getComputedStyle(element, '::after').backgroundColor)
+      const restingColor = await lineColor()
       await page.mouse.move(
         x,
         y,
       )
+      expect(await separator.evaluate(element => element.matches(':hover'))).toBe(true)
+      await until({
+        what: `${name} to highlight on hover`,
+        check: async () => await lineColor() !== restingColor,
+      })
       await page.mouse.down()
       await page.mouse.move(
         x - dragDistance,
