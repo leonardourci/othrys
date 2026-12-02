@@ -33,6 +33,8 @@ import { memoryPath } from '#memory/files.ts'
 import { activeHelperBatches, failedBatches, helperLeases, outcomeLines, ownerOutcomes } from '#routine-helper/state.ts'
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
+import { background } from '#app/background.ts'
+import { startupGrowthCheck } from '#memory/growth.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
@@ -606,6 +608,13 @@ export function createTitanTurns({
           retire({
             key: sessionId({ agent: previousAgent }),
             entry: running,
+          })
+        }
+
+        if (!agent) {
+          background({
+            name: 'startup growth',
+            run: () => startupGrowthCheck({ titanId }),
           })
         }
 
