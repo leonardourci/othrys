@@ -1,9 +1,9 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { useEffect,useRef } from 'react'
+import { useEffect,useRef,useState } from 'react'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { ComposerField,type ComposerFieldHandle } from './composer-field.tsx'
-import { Tooltip } from '#web-shared/ui/tooltip.tsx'
+import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { markdownText } from './markdown-text.ts'
 import { commentContext, quoteSnippet, type ChatComment } from './chat.ts'
 import { COMMENT_FOCUS } from './comment-motion.ts'
@@ -12,15 +12,11 @@ import { CommentNumber } from './comment-number.tsx'
 
 const CLIP = 40
 
-function CommentQuote({
-  comment,
-  clip,
-  show,
-}: {
-  comment: ChatComment
-  clip: boolean
-  show?(): void
-}) {
+function CommentQuote({ comment }: { comment: ChatComment }) {
+  const [
+    open,
+    setOpen,
+  ] = useState(false)
   const {
     before,
     match,
@@ -30,31 +26,18 @@ function CommentQuote({
     start: comment.start,
     context: markdownText({ text: commentContext({ comment }) ?? '' }),
   })
+  const lead = !open && before.length > CLIP ? `…${before.slice(-CLIP)}` : before
 
-  // The whole context shows above the card, so the card itself never changes size.
   return (
-    <Tooltip content={<>{before}<mark>{match}</mark>{after}</>}>
-      <div
-        className="comment-quote overflow-hidden text-muted text-meta leading-detail text-ellipsis whitespace-nowrap [&_mark]:py-0 [&_mark]:px-px [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:text-ink in-[.comments-dialog]:line-clamp-4 in-[.comments-dialog]:whitespace-normal"
-        role={show ? 'button' : undefined}
-        tabIndex={show ? 0 : undefined}
-        // The quote goes back to its passage instead of the card's own click, which focuses the note.
-        onClick={event => {
-          if (show) {
-            event.stopPropagation(); show()
-          }
-        }}
-        onKeyDown={event => {
-          if (show && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault(); event.stopPropagation(); show()
-          }
-        }}
-      >
-        {clip && before.length > CLIP ? `…${before.slice(-CLIP)}` : before}
-        <mark>{match}</mark>
-        {after}
-      </div>
-    </Tooltip>
+    <InlineButton
+      className="comment-quote block cursor-pointer overflow-hidden text-muted text-meta leading-detail text-ellipsis whitespace-nowrap aria-expanded:whitespace-normal aria-expanded:wrap-anywhere [&_mark]:py-0 [&_mark]:px-px [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:text-ink"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
+      {lead}
+      <mark>{match}</mark>
+      {after}
+    </InlineButton>
   )
 }
 
@@ -109,9 +92,9 @@ export function MessageComment({
       role="group"
       aria-label={`Comment ${number}`}
     >
-      <div className="comment-heading flex items-start gap-1.5 min-w-0 [&_.comment-quote]:flex-1 [&_.comment-quote]:min-w-0 [&>.tooltip-anchor]:flex [&>.tooltip-anchor]:flex-1 [&>.tooltip-anchor]:min-w-0">
+      <div className="comment-heading flex items-start gap-1.5 min-w-0 [&_.comment-quote]:flex-1 [&_.comment-quote]:min-w-0">
         <CommentNumber number={number} />
-        <CommentQuote comment={comment} clip={inline} show={show} />
+        <CommentQuote comment={comment} />
       </div>
       <div className="comment-row flex items-start gap-1.5">
         <ComposerField
@@ -131,7 +114,7 @@ export function MessageComment({
             }
           }}
         />
-        {show && !inline && (
+        {show && (
           <IconButton
             size="small"
             icon="external"
