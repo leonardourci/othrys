@@ -2378,6 +2378,11 @@ test(
       await workerLine({
         titan,
         key: 'heartbeat-worker',
+        line: 'blocked: The runner needs approval',
+      })
+      await workerLine({
+        titan,
+        key: 'heartbeat-worker',
         line: 'note: Worker started preparing the change',
       })
       await beat({
@@ -2390,6 +2395,7 @@ test(
       })
       const [first] = await digests()
       expect(first).toContain('Heartbeat fixture')
+      expect(first).toContain('Worker report: blocked: The runner needs approval')
       expect(first).toContain('Latest worker line: Worker started preparing the change')
 
       await beat({

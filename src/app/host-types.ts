@@ -19,15 +19,14 @@ export type UsageInputs = {
 export interface Host {
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
   titanId: string
-  // False when the heartbeat could not reach every task now and should be tried again.
-  heartbeat({
+  deliverHeartbeat({
     tasks,
     prompt,
-    main,
+    writeMainDigest,
   }: {
     tasks: string[]
     prompt({ tasks }: { tasks: string[] }): string
-    main({ tasks }: { tasks: string[] }): Promise<boolean>
+    writeMainDigest({ tasks }: { tasks: string[] }): Promise<boolean>
   }): Promise<boolean>
   // The reopen failure, when the grant could not reach its agent now.
   toolsChanged({ task }: { task: string }): Error | undefined

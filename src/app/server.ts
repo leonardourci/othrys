@@ -481,7 +481,7 @@ export async function mountOwnedTitan({
       wake: kick,
       busy: () => agents.queue().waiting.length > 0 || agents.queue().reading.length > 0,
       state: () => state,
-      heartbeat: agents.heartbeat,
+      deliverHeartbeat: agents.deliverHeartbeat,
     })
 
     const request = createServerRoutes({
@@ -656,6 +656,7 @@ export async function mountOwnedTitan({
 
     const stop = async () => {
       closed = true
+      review.close()
       profileAbort.abort()
       workerLogs.close()
       gitFollow.close()
@@ -671,7 +672,6 @@ export async function mountOwnedTitan({
         joinWorkers(),
       ])
       await sources.close()
-      review.close()
       catalogIndex.close()
       fileIndex.close()
       agents.close()

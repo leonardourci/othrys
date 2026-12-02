@@ -49,10 +49,10 @@ export function startReviewTimer({
   interval = schedule,
   busy = () => false,
   state: shared = () => loadTitan({ titanId }).state,
-  heartbeat = ({
+  deliverHeartbeat = ({
     tasks,
-    main,
-  }) => main({ tasks }),
+    writeMainDigest,
+  }) => writeMainDigest({ tasks }),
 }: {
   titanId: string
   wake(): void
@@ -66,7 +66,7 @@ export function startReviewTimer({
   }): () => void
   busy?(): boolean
   state?(): TitanState
-  heartbeat?: Host['heartbeat']
+  deliverHeartbeat?: Host['deliverHeartbeat']
 }) {
   // ponytail: the pacing lives in memory, so a restart starts again from the base interval.
   let lastAt = now()
@@ -151,8 +151,7 @@ export function startReviewTimer({
 
       let reviewedThrough = state.seq
 
-      // Records main's digest for these tasks, unless the Titan changed since the digest was built.
-      const main = async ({ tasks }: { tasks: string[] }) => {
+      const writeMainDigest = async ({ tasks }: { tasks: string[] }) => {
         const recorded = await withWriter({
           titanId,
           fn: ({ writer }) => {
@@ -203,10 +202,10 @@ export function startReviewTimer({
         return recorded
       }
 
-      const delivered = await heartbeat({
+      const delivered = await deliverHeartbeat({
         tasks: cards.map(card => card.id),
         prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
-        main,
+        writeMainDigest,
       })
 
       if (closed || !delivered) {

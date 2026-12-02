@@ -121,6 +121,14 @@ export function heartbeatDigest({
     })}`)
     comparisonLines.push(summary)
 
+    const workerReport = card.workerLog?.status
+
+    if (workerReport) {
+      const line = `  Worker report: ${workerReport.code}: ${workerReport.text}`
+      lines.push(line)
+      comparisonLines.push(line)
+    }
+
     if (latest) {
       lines.push(`  Latest worker line: ${latest.text} (${elapsed({
         at: latest.at,
