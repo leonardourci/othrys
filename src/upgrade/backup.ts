@@ -16,13 +16,15 @@ export const backupsFolder = () => `${resolve(othrysHome())}-backups`
 export async function backUpHome(): Promise<string> {
   const home = resolve(othrysHome())
   const folder = backupsFolder()
-  const timestamp = new Date().toISOString().replace(
-    /[-:]/g,
-    '',
-  ).replace(
-    /\.(\d+)Z$/,
-    'Z-$1',
-  )
+  const timestamp = new Date().toISOString()
+    .replace(
+      /[-:]/g,
+      '',
+    )
+    .replace(
+      /\.(\d+)Z$/,
+      'Z-$1',
+    )
   const stagingPrefix = '.pre-upgrade-partial-'
   let staging: string | undefined
 
@@ -34,6 +36,7 @@ export async function backUpHome(): Promise<string> {
         mode: 0o700,
       },
     )
+
     if (!(await lstat(folder)).isDirectory()) {
       throw new Error('The backup path must be a directory.')
     }

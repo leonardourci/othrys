@@ -789,7 +789,8 @@ test(
     const kept = readdirSync(
       backups,
       { withFileTypes: true },
-    ).filter(entry => entry.isDirectory()).map(entry => entry.name)
+    ).filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
       .sort()
     expect(kept).toHaveLength(5)
     expect(kept).not.toContain(older[0])

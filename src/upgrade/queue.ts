@@ -132,6 +132,7 @@ export function upgradeQueue({
           })
         }
       }
+
       await record({
         operation: {
           ...operation,
