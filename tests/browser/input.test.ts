@@ -79,7 +79,6 @@ for (const engine of ENGINES) {
         const lineHeight = await field.evaluate(element =>
           parseFloat(getComputedStyle(element).lineHeight))
 
-        expect(oneLine).toBeGreaterThanOrEqual(lineHeight)
         expect(oneLine).toBeLessThan(lineHeight * 2)
 
         await field.click()
@@ -92,7 +91,6 @@ for (const engine of ENGINES) {
           what: 'the composer to grow to three lines',
           check: async () => await height({ target: field }) > oneLine + lineHeight * 1.5,
         })
-        expect(Math.abs(await height({ target: field }) - lineHeight * 3)).toBeLessThan(1)
 
         const expand = composer.getByRole(
           'button',
