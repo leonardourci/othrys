@@ -12,6 +12,10 @@ import { CommentNumber } from './comment-number.tsx'
 
 const FOLDED_CONTEXT_LENGTH = 40
 
+function isQuoteTarget({ target }: { target: EventTarget }) {
+  return target instanceof Element && target.closest('.comment-quote') !== null
+}
+
 function CommentQuote({ comment }: { comment: ChatComment }) {
   const [
     open,
@@ -33,11 +37,7 @@ function CommentQuote({ comment }: { comment: ChatComment }) {
     <InlineButton
       className="comment-quote block cursor-pointer overflow-hidden text-muted text-meta leading-detail text-ellipsis whitespace-nowrap aria-expanded:whitespace-normal aria-expanded:wrap-anywhere [&_mark]:py-0 [&_mark]:px-px [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:text-ink"
       aria-expanded={open}
-      onMouseDown={event => event.preventDefault()}
-      onClick={event => {
-        event.stopPropagation()
-        setOpen(expanded => !expanded)
-      }}
+      onClick={() => setOpen(expanded => !expanded)}
     >
       {lead}
       <mark>{match}</mark>
@@ -90,10 +90,21 @@ export function MessageComment({
       data-comment-id={inline ? comment.id : undefined}
       data-comment-number={number}
       data-comment-ref={comment.id}
-      onClick={() => document.dispatchEvent(new CustomEvent(
-        COMMENT_FOCUS,
-        { detail: comment.id },
-      ))}
+      onMouseDown={event => {
+        if (isQuoteTarget({ target: event.target })) {
+          event.preventDefault()
+        }
+      }}
+      onClick={event => {
+        if (isQuoteTarget({ target: event.target })) {
+          return
+        }
+
+        document.dispatchEvent(new CustomEvent(
+          COMMENT_FOCUS,
+          { detail: comment.id },
+        ))
+      }}
       onBlur={event => {
         if (document.hasFocus() && !event.currentTarget.contains(event.relatedTarget)) {
           release?.()
