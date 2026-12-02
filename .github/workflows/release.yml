@@ -15,7 +15,7 @@ concurrency:
 jobs:
   release:
     name: Tag and publish the release
-    if: ${{ !github.event.created }}
+    if: ${{ !github.event.created && !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -25,6 +25,7 @@ jobs:
           persist-credentials: false
 
       - name: Tag and publish
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
@@ -50,8 +51,15 @@ jobs:
           fi
 
           main_commit=$(jq -r '.head.sha' <<< "$release_pull")
-          if [ "$(git rev-parse "$SHA^2")" != "$main_commit" ] ||
-            [ "$(git rev-parse "$SHA^{tree}")" != "$(git rev-parse "$main_commit^{tree}")" ]; then
+          merged_commit=$(git rev-parse --verify "$SHA^2")
+          if [ "$merged_commit" != "$main_commit" ]; then
+            echo "::error::The second parent of the release merge must be the main commit from the pull request."
+            exit 1
+          fi
+
+          merge_tree=$(git rev-parse --verify "$SHA^{tree}")
+          main_tree=$(git rev-parse --verify "$main_commit^{tree}")
+          if [ "$merge_tree" != "$main_tree" ]; then
             echo "::error::The release merge must have the same tree as the main commit it merges."
             exit 1
           fi
@@ -59,4 +67,7 @@ jobs:
           jq -j '.body // ""' <<< "$release_pull" > "$RUNNER_TEMP/notes.md"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$main_commit" --silent
 
-          gh release create "$tag" --verify-tag --latest --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          if ! gh release create "$tag" --verify-tag --latest --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"; then
+            echo "::error::The tag $tag was created. Check whether its GitHub release exists before recovering publication."
+            exit 1
+          fi

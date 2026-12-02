@@ -137,7 +137,9 @@ Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, an
 1. A pull request on `main` bumps `version` in `package.json`.
 2. Titan creates `release/<version>` from the previous release branch. The first one starts from `main` before the bump merges, so its release pull request has a commit to merge.
 3. Titan opens a `release: <version>` pull request from `main` into `release/<version>`. Its body is the release notes: what changed for the owner in plain words, and, when the owner must act, an Upgrade notes section saying what to run and whether to stop the server first.
-4. The owner merges it with a merge commit, and that merge is the go. The `Release` workflow verifies that the branch matches the `package.json` version and that the merge has the same tree as the merged `main` commit. It creates `v<version>` at that `main` commit and publishes the GitHub release marked latest, using the pull request body as the notes. An existing tag stops publication.
+4. The owner merges it with a merge commit. The `Release` workflow verifies that the branch matches the `package.json` version and that the merge has the same tree as the merged `main` commit. It creates `v<version>` at that `main` commit and publishes the GitHub release marked latest, using the pull request body as the notes. An existing tag stops publication.
+
+If the workflow creates the tag and reports a publication failure, check the GitHub Releases page. If the release is missing, publish it using the existing tag and the release pull request body. Leave the tag at its original commit.
 
 A hotfix merges into `main` and ships as a patch through the same steps. Nothing branches off a release and nothing is cherry-picked: release branches only carry merges from `main`, which keeps release tags on the development line for fast-forward upgrades. There is no beta channel or changelog file. GitHub releases are the changelog.
 
