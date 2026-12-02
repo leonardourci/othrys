@@ -53,7 +53,6 @@ const COMMAND_REGISTRY = {
       reads: [
         'list',
         'show',
-        'memory list',
       ],
     },
     helper: {
@@ -119,7 +118,6 @@ const COMMAND_REGISTRY = {
         'check',
         'usage',
         'digest',
-        'memory list',
         'stop',
         'cancel',
       ],
@@ -200,10 +198,6 @@ const COMMAND_REGISTRY = {
   },
   oracle: {
     scope: { reads: [''] },
-  },
-  owner: {
-    scope: { reads: ['memory list'] },
-    helper: { reads: ['memory'] },
   },
   agent: {
     agent: true,

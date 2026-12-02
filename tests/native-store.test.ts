@@ -15,6 +15,7 @@ import { withWriter } from '#app/writer.ts'
 import { applyDecision } from '#app/decision.ts'
 import { operationEvent } from '#titan/operations.ts'
 import { base } from '#app/command-meta.ts'
+import { titanConfig } from '#titan/config.ts'
 import { askHost, infoPath } from '#app/server-state.ts'
 import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '#routine-helper/leases.ts'
 import { appendRecords } from './setup/transcripts.ts'
@@ -662,61 +663,6 @@ test(
 )
 
 test(
-  'Titan memory can replace and forget a key named constructor across restarts',
-  async () => {
-    const titan = await othrys.titan()
-
-    for (const text of [
-      'First memory',
-      'Replacement memory',
-    ]) {
-      await titan.owner({
-        args: [
-          'titan',
-          'memory',
-          'set',
-          '--key',
-          'constructor',
-          '--text',
-          text,
-        ],
-      })
-      await othrys.restart()
-      expect((await titan.owner({
-        args: [
-          'titan',
-          'memory',
-          'list',
-        ],
-      })).memory).toEqual([
-        expect.objectContaining({
-          key: 'constructor',
-          text,
-        }),
-      ])
-    }
-
-    await titan.owner({
-      args: [
-        'titan',
-        'memory',
-        'forget',
-        '--key',
-        'constructor',
-      ],
-    })
-    await othrys.restart()
-    expect((await titan.owner({
-      args: [
-        'titan',
-        'memory',
-        'list',
-      ],
-    })).memory).toBe('none: no Titan memory yet')
-  },
-)
-
-test(
   'a caught reducer failure leaves its event id available for a corrected append',
   async () => {
     const titan = await othrys.titan()
@@ -725,12 +671,16 @@ test(
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => {
+        const config = titanConfig({
+          state: writer.state,
+          id: titan.id,
+        })
         const append = ({
           key,
-          text,
+          name,
         }: {
           key: string
-          text: string
+          name: string
         }) => writer.append({
           event: {
             ...base({
@@ -742,17 +692,16 @@ test(
               },
               cardId: '$all',
             }),
-            type: 'titan.memory',
+            type: 'titan.configured',
             data: {
-              key,
-              before: null,
-              after: text,
+              ...config,
+              name,
             },
           },
         })
         append({
           key: 'accepted-before-failure',
-          text: 'First accepted change',
+          name: 'First accepted change',
         })
         expect(() => writer.append({
           event: {
@@ -765,11 +714,10 @@ test(
               },
               cardId: '$all',
             }),
-            type: 'titan.memory',
+            type: 'titan.configured',
             data: {
-              key: id,
-              before: null,
-              get after(): string {
+              ...config,
+              get name(): string {
                 throw failure
               },
             },
@@ -777,7 +725,7 @@ test(
         })).toThrow(failure)
         append({
           key: id,
-          text: 'Corrected accepted change',
+          name: 'Corrected accepted change',
         })
       },
     })
@@ -785,20 +733,12 @@ test(
     expect((await titan.owner({
       args: [
         'titan',
-        'memory',
-        'list',
+        'show',
       ],
-    })).memory).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        key: 'accepted-before-failure',
-        text: 'First accepted change',
-      }),
-      expect.objectContaining({
-        key: id,
-        text: 'Corrected accepted change',
-      }),
-    ]))
-    expect(readEvents({ titanId: titan.id }).filter(event => event.id === id)).toHaveLength(1)
+    })).titan.name).toBe('Corrected accepted change')
+    const events = readEvents({ titanId: titan.id })
+    expect(events.filter(event => event.id === 'accepted-before-failure')).toHaveLength(1)
+    expect(events.filter(event => event.id === id)).toHaveLength(1)
   },
 )
 

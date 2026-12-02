@@ -795,11 +795,6 @@ test(
         'titan',
         'usage',
       ],
-      [
-        'titan',
-        'memory',
-        'list',
-      ],
     ]) {
       const run = await operation({
         args: [
