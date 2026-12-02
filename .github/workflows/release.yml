@@ -30,7 +30,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
-          version=$(jq -er '.version | strings | select(test("^0\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' package.json)
+          version=$(jq -er '.version | strings | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' package.json)
           tag="v$version"
 
           if [ "$BRANCH" != "release/$version" ]; then
