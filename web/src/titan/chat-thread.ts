@@ -135,6 +135,10 @@ export function useChatThread({
         message,
         load: read,
       })
+    } catch (error) {
+      if (!interruptedRead({ error })) {
+        throw error
+      }
     } finally {
       setLoadingEarlier(false)
     }

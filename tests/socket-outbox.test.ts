@@ -491,10 +491,10 @@ test(
 )
 
 test(
-  'a single frame larger than the limit waits for a busy socket instead of disconnecting',
+  'oversized frames can wait for a busy socket one at a time',
   () => {
     vi.useFakeTimers()
-    const socket = slowSocket()
+    const socket = slowSocket({ bufferWrites: true })
     const page: ServerMessage = {
       type: 'receipt',
       id: 'long-conversation-page',
@@ -504,9 +504,17 @@ test(
     expect(socket.send({ message: { type: 'pong' } })).toBe(true)
     expect(socket.disconnect).not.toHaveBeenCalled()
     socket.drain()
+    expect(socket.sent).toEqual([page])
+    const nextPage: ServerMessage = {
+      ...page,
+      id: 'next-page',
+    }
+    expect(socket.send({ message: nextPage })).toBe(true)
+    socket.drain()
     expect(socket.sent).toEqual([
       page,
       { type: 'pong' },
+      nextPage,
     ])
     socket.close()
   },
