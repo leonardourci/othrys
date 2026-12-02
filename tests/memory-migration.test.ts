@@ -392,17 +392,19 @@ test(
         'second',
         'titan.log',
       ),
-      lines: [titanFact({
-        n: 1,
-        type: 'titan.project',
-        data: {
-          after: {
-            path: shop,
-            name: 'storefront',
-            detached: false,
+      lines: [
+        titanFact({
+          n: 1,
+          type: 'titan.project',
+          data: {
+            after: {
+              path: shop,
+              name: 'storefront',
+              detached: false,
+            },
           },
-        },
-      })],
+        }),
+      ],
     })
 
     const output = migrate({ home })

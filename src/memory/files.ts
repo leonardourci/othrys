@@ -146,7 +146,8 @@ export function memoryFiles(): MemoryFile[] {
       const file = relative(
         root,
         path,
-      ).split(sep).join('/')
+      ).split(sep)
+        .join('/')
       const stat = lstatSync(
         path,
         { throwIfNoEntry: false },
