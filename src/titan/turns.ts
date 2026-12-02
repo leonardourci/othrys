@@ -859,7 +859,9 @@ export function createTitanTurns({
             outcomesPresented,
             ...helperState.helper!.outcomes.map(outcome => outcome.seq),
           )
-          helperText += `\n<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`}</othrys-wake>`
+          const replyRules = inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`
+          const outcomeText = sealed({ text: helperLines.join('\n') })
+          helperText += `\n<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${outcomeText}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
         }
 
         const pendingBatches = failedBatches({ state: helperState })

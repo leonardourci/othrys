@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -153,6 +153,39 @@ test(
     })
     expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} changed; reread it before relying on memory.`)
     expect(wake).not.toContain('Project tests run with pnpm test:all')
+    await until({
+      what: 'the wake to finish',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
+
+    const projectMemory = memoryFile({ file: 'projects/digest-app.md' })
+    rmSync(projectMemory)
+    await titan.chat({ text: 'Check which memory is still available' })
+    const afterRemoval = digestOf({
+      received: session.received,
+      text: 'Check which memory is still available',
+    })
+    expect(afterRemoval).toContain(`Memory file ${projectMemory} is no longer included in your context.`)
+    await until({
+      what: 'the turn after the memory removal to finish',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
+
+    const checkpoints = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'digest-checkpoints.json',
+    )
+    rmSync(checkpoints)
+    mkdirSync(checkpoints)
+    await titan.chat({ text: 'Read memory after checkpoint storage failed' })
+    const recovered = digestOf({
+      received: session.received,
+      text: 'Read memory after checkpoint storage failed',
+    })
+    expect(recovered).toContain('Task cards (all open cards)')
+    expect(recovered).toContain('Owner prefers short replies')
   },
 )
 

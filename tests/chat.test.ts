@@ -3171,10 +3171,12 @@ test(
     })
     const first = render({})
     expect(first).toContain(card.id)
+    expect(first).toContain('Open cards:')
     state.sessions![session]!.lastSeen = new Date(Date.now() + 60_000).toISOString()
     const next = render({ previousDigest: first })
     expect(next).toContain('Changes since your previous digest')
     expect(next).not.toContain(card.id)
+    expect(next).not.toContain('Open cards:')
   },
 )
 
