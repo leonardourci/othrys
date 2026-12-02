@@ -108,7 +108,9 @@ for (const engine of ENGINES) {
         }
 
         expect(await height({ target: field })).toBeCloseTo(expandedHeight)
-        expect(await field.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+        const expandedDraftScrolls = await field.evaluate(element =>
+          element.scrollHeight > element.clientHeight)
+        expect(expandedDraftScrolls).toBe(true)
         const send = composer.getByRole(
           'button',
           { name: 'Send reply' },
@@ -126,7 +128,9 @@ for (const engine of ENGINES) {
           what: 'the composer to shrink back',
           check: async () => await height({ target: composer }) < layout.viewport.height / 2,
         })
-        expect(await field.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+        const compactDraftScrolls = await field.evaluate(element =>
+          element.scrollHeight > element.clientHeight)
+        expect(compactDraftScrolls).toBe(true)
       },
     )
   }
