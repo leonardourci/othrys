@@ -227,14 +227,6 @@ const COMMAND_REGISTRY = {
     scope: { reads: ['check'] },
     agentNotices: ({ args }) => args[0] !== 'check',
   },
-  restart: {
-    scope: { reads: [''] },
-    agentNotices: () => true,
-  },
-  upgrade: {
-    scope: { reads: [''] },
-    agentNotices: ({ args }) => !args.includes('--check'),
-  },
 } as const satisfies Record<string, Entry>
 
 type Name = keyof typeof COMMAND_REGISTRY
