@@ -82,7 +82,6 @@ export function createThreadReceiver() {
           delta,
         })
 
-        // The read still answers; the caller resyncs the page it could not extend.
         if (!thread) {
           return receipt
         }

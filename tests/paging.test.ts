@@ -44,13 +44,11 @@ interface UpdatesReceipt {
 const EXCHANGES = 30
 const BURST = 130
 const TURN_NOTES = 120
-// Long enough that one worker turn of these notes outgrows a page and the whole-turn cap.
 const NOTE_DETAIL = ' Detail of the step.'.repeat(400)
 const noteName = ({ text }: { text: string }) => /^note (\d+|after reading back)/.exec(text)?.[0]
 // A reply larger than one transport part, which the page must still read whole.
 const LONG_REPLY = `${'A long paragraph of the release notes. '.repeat(1500)}End of notes.`
 
-// Every third reply is long, so the chat spans several byte-cut pages.
 const replyTo = ({ exchange }: { exchange: number }) => exchange % 3 === 0 ? LONG_REPLY : `answer ${exchange}`
 
 test(
@@ -84,7 +82,6 @@ test(
     expect(firstTexts.at(-1)).toBe(LONG_REPLY)
     expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
     expect(first.thread.older).toBeTruthy()
-    // Titan's transcript rows only anchor paging, so they reach the page without text.
     expect(first.thread.entries.every(entry => entry.text === '')).toBe(true)
 
     const savedReply = first.thread.conversation.entries.find(entry => entry.text === 'answer 29')
@@ -281,7 +278,6 @@ test(
       expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
       expect(firstNotes.at(-1)).toBe(`note ${TURN_NOTES}`)
       expect(firstNotes).not.toContain('note 1')
-      // The turn is cut inside, at the start of a whole note.
       expect(noteName({ text: first.thread.entries[0]!.text })).toBe(firstNotes[0])
       let older = first.thread.older
 
@@ -300,7 +296,6 @@ test(
         older = read.thread.older
       }
 
-      // Each older page reaches the tab as rows added to the page it holds, never the whole history again.
       const held = threads.read({ card: first.thread.card })
       expect(Buffer.byteLength(JSON.stringify(held))).toBeGreaterThan(1024 * 1024)
       expect(Math.max(...answerBytes)).toBeLessThan(512 * 1024)
@@ -368,6 +363,18 @@ test(
       }) as unknown as { texts: Record<string, string> }
       expect(JSON.parse(opened.texts[call!.id]!)).toEqual({ command: 'echo 0' })
       expect(opened.texts[call!.results![0]!]).toBe('ok')
+      const missing = await page.send({
+        name: 'thread',
+        args: [
+          'notes',
+          '--entry',
+          'missing-tool-row',
+        ],
+      })
+      expect(missing).toMatchObject({
+        type: 'error',
+        code: 'THREAD_UNAVAILABLE',
+      })
       await focusMode({ on: true })
       await until({
         what: 'Focus mode to hide it again',
@@ -596,7 +603,6 @@ test(
       othrys.claude.plan({
         titan: titan.id,
         text: `question ${number}`,
-        // Long replies, so the newest page holds only the last few exchanges.
         reply: `answer ${number} ${LONG_REPLY}`,
       })
       const session = await titan.chat({ text: `question ${number}` })

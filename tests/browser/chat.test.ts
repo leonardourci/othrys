@@ -23,7 +23,6 @@ const tallParagraph = ({
   label: string
   lines?: number
 }) => `${label}\n\n${'A line of the release notes that fills the width. '.repeat(lines)}`
-// Long enough that 32 Titan replies, or 190 notes in one worker turn, span several byte-cut pages.
 const PAGED_REPLY_LINES = 500
 const PAGED_NOTE_LINES = 100
 
@@ -638,7 +637,6 @@ test(
       await expect.poll(() => labels.filter({ hasText: /^Sending/ }).count()).toBe(3)
       await expect.poll(() => traces.nth(calls.length - 1).locator('.trace-label')
         .textContent()).toMatch(/’s worker$/)
-      // A call arrives without its text; opening it reads the command and its output.
       const fileCall = traces.nth(calls.length - 1)
       await expect.poll(() => fileCall.textContent()).not.toContain('message.txt')
       await fileCall.locator(':scope > summary').click({

@@ -1,19 +1,22 @@
 import { callOf, obj } from './calls.ts'
 import { TITAN_CARD } from './identity.ts'
-import { showsKind, type ThreadEntry, type ThreadPage } from './transcripts-read.ts'
+import { showsKind, threadToolCallKey, type ThreadEntry, type ThreadPage } from './transcripts-read.ts'
 import { transcriptCall } from '#workers/transcript-content.ts'
 
 const parsedInput = ({ text }: { text: string }) => {
   try {
     return obj({ v: JSON.parse(text) })
-  } catch {
-    return {}
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return {}
+    }
+
+    throw error
   }
 }
 
 const textId = ({ entry }: { entry: ThreadEntry }) => entry.messageId ?? entry.id
 
-// One row per tool call or unanswered result, without text; a result on the same page joins its call.
 function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
   const texts = new Map<string, string>()
 
@@ -28,8 +31,6 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
 
   const rows: ThreadEntry[] = []
   const calls = new Map<string, ThreadEntry & { results: string[] }>()
-  const seen = new Set<string>()
-
   for (const entry of entries) {
     if (entry.kind !== 'tool') {
       rows.push(entry)
@@ -38,11 +39,13 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
 
     const id = textId({ entry })
 
-    if (seen.has(id)) {
+    const text = texts.get(id)
+
+    if (text === undefined) {
       continue
     }
 
-    seen.add(id)
+    texts.delete(id)
     const collapsed: ThreadEntry = {
       ...entry,
       id,
@@ -52,7 +55,8 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
       part: undefined,
       continued: undefined,
     }
-    const answered = entry.role === 'tool' && entry.call ? calls.get(entry.call) : undefined
+    const key = threadToolCallKey({ entry })
+    const answered = entry.role === 'tool' && entry.call ? calls.get(key) : undefined
 
     if (answered) {
       answered.results.push(id)
@@ -69,14 +73,14 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
       summary: callOf(transcriptCall({
         id: entry.call ?? id,
         tool: entry.role,
-        input: parsedInput({ text: texts.get(id)! }),
+        input: parsedInput({ text }),
       })),
       results: [],
     }
 
     if (entry.call) {
       calls.set(
-        entry.call,
+        key,
         call,
       )
     }
@@ -87,7 +91,6 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
   return rows
 }
 
-// Titan's transcript rows go without text: the page only pages and finds messages by them.
 export function wireThread({
   page,
   tools,

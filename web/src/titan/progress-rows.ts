@@ -3,12 +3,10 @@ import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { actionLabel, type ActionLabel } from './action-label.ts'
 import { shellCommand, type OthrysLookup } from './othrys-action.ts'
 
-// The server sends each tool call collapsed, with its result rows' ids; their text is read when the row opens.
 interface ToolRow {
   kind: 'tool'
   entry: ThreadEntry
   call?: ToolCall
-  // The rows whose text the opened row reads: the call first when there is one, then its results.
   texts: string[]
 }
 
@@ -30,7 +28,6 @@ const parsedInput = ({ text }: { text: string }) => {
   }
 }
 
-// What an opened row shows: the shell command, else the call's input as indented JSON, and its output.
 export function openedTool({
   row,
   texts,
@@ -65,7 +62,6 @@ export function openedTool({
   }
 }
 
-// One row per update; a tool's results already ride on its call's row.
 export function progressRows({ notes }: { notes: ThreadEntry[] }): ProgressRow[] {
   return notes.flatMap<ProgressRow>(entry => {
     // Redacted thinking has no words to show.

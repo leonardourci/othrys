@@ -272,7 +272,6 @@ export function createThreadSubscriptions({
     sub: Subscription
     prepared: ThreadPage
     push?: boolean
-    // An older page goes to the tab as a change to the page it holds, so its answer stays one page long.
     older?: boolean
   }): PreparedThread | undefined => {
     const current = state()
@@ -703,7 +702,6 @@ export function createThreadSubscriptions({
     }
   }
 
-  // The full text of collapsed tool rows the tab holds, from the history and live rows the server keeps for it.
   const threadEntries = ({
     sub,
     card,
@@ -713,31 +711,46 @@ export function createThreadSubscriptions({
     card: Card
     ids: string[]
   }): Record<string, string> => {
-    const parts = new Map([
+    const current = currentThread({
+      sub,
+      card,
+    })
+    const wanted = new Set(ids)
+    const partsByMessage = new Map<string, Map<string, ThreadPage['entries'][number]>>()
+
+    for (const entry of [
       ...sub.history?.entries ?? [],
-      ...currentThread({
-        sub,
-        card,
-      }).entries,
-    ].filter(entry => entry.kind === 'tool').map(entry => [
-      entry.id,
-      entry,
-    ]))
-    const texts: Record<string, string> = {}
+      ...current.entries,
+    ]) {
+      const message = entry.messageId ?? entry.id
 
-    for (const id of ids) {
-      const found = [...parts.values()].filter(entry => (entry.messageId ?? entry.id) === id)
-        .toSorted((
-          a,
-          b,
-        ) => (a.part ?? 0) - (b.part ?? 0))
-
-      if (found.length) {
-        texts[id] = found.map(entry => entry.text).join('')
+      if (entry.kind !== 'tool' || !wanted.has(message)) {
+        continue
       }
+
+      const parts = partsByMessage.get(message) ?? new Map()
+      parts.set(entry.id, entry)
+      partsByMessage.set(message, parts)
     }
 
-    return texts
+    if (ids.some(id => !partsByMessage.has(id))) {
+      throw new TitanError({
+        code: 'THREAD_UNAVAILABLE',
+        message: 'Tool details are no longer available in this conversation',
+      })
+    }
+
+    return Object.fromEntries([...partsByMessage].map(([id, parts]) => {
+      const ordered = [...parts.values()].sort((
+        first,
+        second,
+      ) => (first.part ?? 0) - (second.part ?? 0))
+
+      return [
+        id,
+        ordered.map(entry => entry.text).join(''),
+      ]
+    }))
   }
 
   const bindThread = ({

@@ -79,10 +79,8 @@ export interface ThreadEntry {
   replyId?: string
   messageId?: string
   part?: number
-  // A tool row sent without its input or output; the page reads them with thread --entry when it opens.
   collapsed?: boolean
   summary?: ToolCall
-  // The result rows a collapsed call carries, so its output is read with it.
   results?: string[]
 }
 export interface ThreadPage {
@@ -114,55 +112,105 @@ export interface ThreadPage {
   watching: 'unknown'
 }
 const MAX_BYTES = 10 * 1024 * 1024
-// A page's rows as the wire carries them stay within this, well under the socket's 1 MiB budget.
-const PAGE_BYTES = 192 * 1024
-// The newest turn opens whole up to this; a longer one is cut at a message start inside it.
-const TURN_BYTES = 512 * 1024
-// A collapsed tool row's name, summary and ids; its input and output stay on the server.
-const COLLAPSED_TOOL_BYTES = 400
+const TARGET_PAGE_BYTES = 192 * 1024
+const WHOLE_TURN_BYTES = 512 * 1024
+const ESTIMATED_TOOL_ROW_BYTES = 400
+const ESTIMATED_RESULT_ID_BYTES = 100
 
-const wireBytes = ({ entry }: { entry: ThreadEntry }) => entry.kind === 'tool'
-  ? COLLAPSED_TOOL_BYTES
-  : Buffer.byteLength(JSON.stringify(entry))
+function estimatedWireBytes({ entry }: { entry: ThreadEntry }): number {
+  if (entry.kind !== 'tool') {
+    return Buffer.byteLength(JSON.stringify(entry))
+  }
 
-// A tool result stays with its call, and a part with the rest of its message.
-const messageStart = ({ entry }: { entry: ThreadEntry }) => !entry.part && entry.role !== 'tool'
+  if (entry.part) {
+    return 0
+  }
 
-// Pages start at a turn; only a newest turn over TURN_BYTES is cut, at a message start inside it.
+  return entry.role === 'tool' && entry.call
+    ? ESTIMATED_RESULT_ID_BYTES
+    : ESTIMATED_TOOL_ROW_BYTES
+}
+
+export const threadToolCallKey = ({ entry }: { entry: ThreadEntry }) => JSON.stringify([
+  entry.session,
+  entry.call,
+])
+
+function pageBoundaries({ items }: { items: ThreadEntry[] }): boolean[] {
+  const resultEnds = new Map<string, number>()
+
+  items.forEach((
+    entry,
+    index,
+  ) => {
+    if (entry.kind === 'tool' && entry.role === 'tool' && entry.call) {
+      resultEnds.set(
+        threadToolCallKey({ entry }),
+        index,
+      )
+    }
+  })
+
+  let pairedThrough = -1
+
+  return items.map((
+    entry,
+    index,
+  ) => {
+    const boundary = index > pairedThrough && !entry.part && entry.role !== 'tool'
+
+    if (entry.kind === 'tool' && entry.role !== 'tool' && entry.call) {
+      pairedThrough = Math.max(
+        pairedThrough,
+        resultEnds.get(threadToolCallKey({ entry })) ?? -1,
+      )
+    }
+
+    return boundary
+  })
+}
+
 function pageCut({ items }: { items: ThreadEntry[] }): {
   start?: number
   ready: boolean
 } {
-  let bytes = 0, start: number | undefined, latest: number | undefined, inside: number | undefined
+  const boundaries = pageBoundaries({ items })
+  let bytes = 0
+  let start: number | undefined
+  let newestTurn: number | undefined
+  let wholeMessage: number | undefined
 
   for (let index = items.length - 1; index >= 0; index--) {
-    const entry = items[index]!
-    bytes += wireBytes({ entry })
+    const entry = items[index]
+    bytes += estimatedWireBytes({ entry })
 
-    // At least the newest message, however long.
-    if (messageStart({ entry }) && (bytes <= PAGE_BYTES || inside === undefined)) {
-      inside = index
+    if (!boundaries[index]) {
+      continue
     }
 
-    if (latest === undefined && bytes > TURN_BYTES && inside !== undefined) {
+    if (bytes <= TARGET_PAGE_BYTES || wholeMessage === undefined) {
+      wholeMessage = index
+    }
+
+    if (newestTurn === undefined && bytes > WHOLE_TURN_BYTES) {
       return {
-        start: inside,
+        start: wholeMessage,
         ready: true,
       }
     }
 
-    if (ownMessage({ entry }) && !entry.part) {
-      latest ??= index
+    if (ownMessage({ entry })) {
+      newestTurn ??= index
 
-      if (bytes <= PAGE_BYTES) {
+      if (bytes <= TARGET_PAGE_BYTES) {
         start = index
       }
     }
   }
 
   return {
-    start: start ?? latest ?? inside,
-    ready: latest !== undefined && bytes >= PAGE_BYTES,
+    start: start ?? newestTurn ?? wholeMessage,
+    ready: newestTurn !== undefined && bytes >= TARGET_PAGE_BYTES,
   }
 }
 
@@ -1153,7 +1201,6 @@ function readThreadPage(
     second: b.item,
   }))
   const cut = pageCut({ items: candidates.map(candidate => candidate.item) })
-  // A read that reached the first row keeps everything before the first turn too.
   const pageStart = cut.ready || earlierNative ? cut.start ?? 0 : 0
   const page = candidates.slice(pageStart)
   const firstMessage = page.find(candidate => candidate.message)?.message

@@ -217,7 +217,6 @@ const MessageRow = memo(function MessageRow({
 }) {
   const retryMessage = canRetry && entry.unsent !== undefined
   const sentAt = entry.sent ?? entry.at
-  // A worker's tool call arrives collapsed and opens like a progress row.
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
 
   if (toolRow && toolRow.kind !== 'message') {

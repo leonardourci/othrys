@@ -48,7 +48,6 @@ export async function openPage({
   const path = titanId ? `/titan/${titanId}/ws` : '/ws'
   const socket = new WebSocket(`ws://127.0.0.1:${port}${path}?${params}`)
   const answers = new Map<string, ServerMessage>()
-  // Thread answers arrive as the page reads them: an older page is applied to the page this socket holds.
   const threads = createThreadReceiver()
   socket.on(
     'message',

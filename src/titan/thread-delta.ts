@@ -2,11 +2,9 @@ import type { TitanEvent } from '#app/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 
 interface ItemChanges<Value> {
-  // New ids before every kept one, such as an older page read back.
   prepend: Value[]
   upsert: Value[]
   remove: string[]
-  // Every id in its new order, sent only when kept rows moved.
   order?: string[]
 }
 
@@ -28,7 +26,6 @@ export interface ThreadDelta {
   } | null
 }
 
-// Server and page build the same list: prepend first, append the rest, or follow a sent order.
 function applyItems<Value extends { id: string }>({
   before,
   changes,
@@ -64,7 +61,15 @@ function applyItems<Value extends { id: string }>({
       ...entries,
     ])
 
-    return changes.order.map(id => rows.get(id)!)
+    return changes.order.map(id => {
+      const row = rows.get(id)
+
+      if (row === undefined) {
+        throw new Error('Conversation delta order references an unknown row')
+      }
+
+      return row
+    })
   }
 
   return [
@@ -85,7 +90,6 @@ function changedItems<Value extends { id: string }>({
     entry,
   ]))
   const current = new Set(after.map(entry => entry.id))
-  // New rows ahead of the first row the page already holds go first; a held row that moved ahead of it needs order.
   const held = before.find(entry => current.has(entry.id))
   const heldAt = held ? after.findIndex(entry => entry.id === held.id) : 0
   const prepend = after.slice(
