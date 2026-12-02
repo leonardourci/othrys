@@ -132,14 +132,14 @@ For CI approval:
 
 Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, and a patch release only fixes bugs. `othrys --version` prints the `package.json` version and the installed commit; in the page, the version shows only in Settings › About.
 
-`main` is the development line, and every pull request merges there. A release starts only when the owner asks for one, and takes four steps:
+`main` is the development line, and feature and fix pull requests merge there. A release starts only when the owner asks for one, and takes four steps:
 
 1. A pull request on `main` bumps `version` in `package.json`.
 2. Titan creates `release/<version>` from the previous release branch. The first one starts from `main` before the bump merges, so its release pull request has a commit to merge.
 3. Titan opens a `release: <version>` pull request from `main` into `release/<version>`. Its body is the release notes: what changed for the owner in plain words, and, when the owner must act, an Upgrade notes section saying what to run and whether to stop the server first.
-4. The owner merges it with a merge commit, and that merge is the go. The `Release` workflow checks that the branch matches the `package.json` version and that no `v<version>` tag exists yet, tags `v<version>` at the `main` commit that pull request carried, which has the same tree as the merge, and publishes a GitHub release marked latest, with that pull request's body as its notes.
+4. The owner merges it with a merge commit. The `Release` workflow verifies that the branch matches the `package.json` version and that the merge has the same tree as the merged `main` commit. It creates `v<version>` at that `main` commit and publishes the GitHub release marked latest, using the pull request body as the notes. An existing tag stops publication.
 
-A hotfix also goes through `main`: a fix pull request to `main`, then a patch release through the same steps. Nothing branches off a release and nothing is cherry-picked, so a release branch only ever merges `main`. Every tag is on `main`'s history and descends from the one before; the release branch is only where the owner reviews the release and gives the go. There is no beta channel and no changelog file; the GitHub releases are the changelog.
+A hotfix merges into `main` and ships as a patch through the same steps. Release branches carry merges from `main`, which keeps release tags on the development line for fast-forward upgrades. There is no beta channel or changelog file. GitHub releases are the changelog.
 
 The shared `upgradeChannel` setting decides what `/upgrade` and its upgrade-available hint follow: `stable`, the default, moves to the newest release tag on origin, and `development` follows origin `main`. Both only fast-forward, so a folder already past the newest release stays where it is until a later release includes it, and on `stable` an origin without a release tag makes `/upgrade` fail with that reason. Switch it in Settings › About › Upgrade channel; the hint clears and checks the new channel at once.
 

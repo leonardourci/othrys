@@ -1,12 +1,12 @@
 name: Release
 
-# Merging a `release: <version>` pull request into release/<version> tags and publishes that version.
 on:
   push:
     branches: ['release/**']
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -15,13 +15,13 @@ concurrency:
 jobs:
   release:
     name: Tag and publish the release
-    # Creating a release branch is not a release; the merge into it is.
     if: ${{ !github.event.created }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Tag and publish
@@ -30,7 +30,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
-          version=$(jq -r .version package.json)
+          version=$(jq -er '.version | strings | select(test("^0\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' package.json)
           tag="v$version"
 
           if [ "$BRANCH" != "release/$version" ]; then
@@ -38,22 +38,25 @@ jobs:
             exit 1
           fi
 
-          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" > "$RUNNER_TEMP/pulls.json"
-          merged='map(select(.merged_at and .base.ref == env.BRANCH)) | first'
-          # The tag goes on main's commit that the pull request carried, so every tag stays on main's history.
-          head=$(jq -r "$merged | .head.sha // empty" "$RUNNER_TEMP/pulls.json")
-
-          if [ -z "$head" ]; then
-            echo "::error::$SHA is not the merge of a pull request into $BRANCH."
+          release_pull=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" |
+            jq -cs 'add | map(select(
+              .merged_at and .merge_commit_sha == env.SHA and
+              .base.ref == env.BRANCH and .head.ref == "main" and
+              .head.repo.full_name == env.GITHUB_REPOSITORY
+            )) | first // empty')
+          if [ -z "$release_pull" ]; then
+            echo "::error::$SHA is not the merge of a pull request from main into $BRANCH."
             exit 1
           fi
 
-          jq -r "$merged | .body // \"\"" "$RUNNER_TEMP/pulls.json" > "$RUNNER_TEMP/notes.md"
-
-          # GitHub refuses to create a ref that already exists, so a tag is never moved.
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$head" --silent; then
-            echo "::error::Could not create $tag at $head; it may already exist."
+          main_commit=$(jq -r '.head.sha' <<< "$release_pull")
+          if [ "$(git rev-parse "$SHA^2")" != "$main_commit" ] ||
+            [ "$(git rev-parse "$SHA^{tree}")" != "$(git rev-parse "$main_commit^{tree}")" ]; then
+            echo "::error::The release merge must have the same tree as the main commit it merges."
             exit 1
           fi
+
+          jq -j '.body // ""' <<< "$release_pull" > "$RUNNER_TEMP/notes.md"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$main_commit" --silent
 
           gh release create "$tag" --verify-tag --latest --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
