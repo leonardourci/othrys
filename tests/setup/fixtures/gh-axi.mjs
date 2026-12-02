@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-// A pull request file may set head, branch, checks, draft, title, comments and mergeBehavior ('merged' by default, or 'queued').
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync, watch, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -198,25 +197,37 @@ if (args[0] === 'api') {
       process.exit(0)
     }
 
+    const [
+      repositoryOwner,
+      repositoryName,
+    ] = repo.split('/')
     const requests = existsSync(folder) ? readdirSync(folder).filter(name => /^\d+\.json$/.test(name))
-      .filter(name => read({
-        file: join(
-          folder,
-          name,
-        ),
-      }).branch === branch && (!owner || (read({
-        file: join(
-          folder,
-          name,
-        ),
-      }).sourceOwner ?? repo.split('/')[0]) === owner))
-      .map(name => {
-        const url = `https://github.com/${repo}/pull/${name.slice(
+      .flatMap(name => {
+        const request = read({
+          file: join(
+            folder,
+            name,
+          ),
+        })
+        const sourceOwner = request.sourceOwner ?? repositoryOwner
+
+        if (request.branch !== branch || (owner && sourceOwner !== owner)) {
+          return []
+        }
+
+        const number = name.slice(
           0,
           -5,
-        )}`
+        )
+        const url = `https://github.com/${repo}/pull/${number}`
+        const headRepository = { nameWithOwner: `${sourceOwner}/${repositoryName}` }
 
-        return graphql ? { url } : { html_url: url }
+        return [
+          graphql ? {
+            url,
+            headRepository,
+          } : { html_url: url },
+        ]
       }) : []
     discoveryPayload({ value: requests })
   } else {
