@@ -19,6 +19,8 @@ othrys answer <task> <question> --text "Use the existing design" --titan work
 
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
 
+For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
+
 `answer` records an answer to a saved question and routes it to Titan or the task's worker according to who asked. Titan can identify an owner's answer using `--from-message <id>`.
 
 `task ack` is an acknowledgement-only action for the assigned worker, after it reads the full instruction in its task record. Pass one exact instruction ID and copy the session and native generation reference from the notice or record. The same ID and assignment can be retried after a lost reply or server restart. A different task, worker launch or assignment is refused. It records read receipt only; it does not complete work, approve permissions or infer that a terminal injection succeeded. Hosted native input confirmations continue to record their own receipts. ID-only retries remain ID-only.

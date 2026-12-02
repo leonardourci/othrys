@@ -517,7 +517,6 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
     }) : { [action === 'stop' ? 'stopped' : 'usage']: 'none: no Othrys server runs this Titan' })
   }
 
-  // The /upgrade the owner sends in the chat, for Titan or a script.
   if (positionals[0] === 'upgrade') {
     const m = meta({ values })
 
@@ -544,7 +543,7 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
     return {
       upgrade: operation.state,
       id: operation.id,
-      ...(operation.reasons?.length ? { reasons: operation.reasons } : {}),
+      reasons: operation.reasons?.length ? operation.reasons : undefined,
     }
   }
 

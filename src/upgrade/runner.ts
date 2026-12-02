@@ -663,7 +663,10 @@ async function upgrade({
     // ponytail: the copy is taken as the build ends, so what the server writes while the upgrade waits for agents between turns is not in it.
     await step({
       name: 'backup',
-      work: async () => reasons.push(`Backed up the Othrys home to ${await backUpHome()}.`),
+      work: async () => {
+        const backup = await backUpHome()
+        reasons.push(`Backed up the Othrys home to ${backup}.`)
+      },
     })
 
     return ended({

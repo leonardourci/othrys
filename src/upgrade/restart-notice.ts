@@ -2,11 +2,9 @@ import { readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 
-// The tasks, by Titan, whose agent reported background jobs still running when an upgrade restarted the server.
-// Only the server's memory knows that, so it is saved just before the restart for the next server to read.
 interface RestartNotice {
   at: string
-  tasks: Record<string, string[]>
+  tasksByTitan: Record<string, string[]>
 }
 
 const noticeFile = () => join(
@@ -21,7 +19,7 @@ export const dropRestartNotice = () => rmSync(
 )
 
 export const saveRestartNotice = ({ notice }: { notice: RestartNotice }) => {
-  if (!Object.keys(notice.tasks).length) {
+  if (!Object.keys(notice.tasksByTitan).length) {
     dropRestartNotice()
 
     return
@@ -34,8 +32,7 @@ export const saveRestartNotice = ({ notice }: { notice: RestartNotice }) => {
   })
 }
 
-// This Titan's tasks to tell, taken once, and when the restart happened.
-export function takeRestartNotice({ titanId }: { titanId: string }) {
+function readRestartNotice() {
   let notice: RestartNotice
 
   try {
@@ -51,18 +48,33 @@ export function takeRestartNotice({ titanId }: { titanId: string }) {
     throw error
   }
 
-  const tasks = notice.tasks[titanId]
+  return notice
+}
 
-  if (!tasks) {
-    return undefined
+export function restartNoticeForTitan({ titanId }: { titanId: string }) {
+  const notice = readRestartNotice()
+  const tasks = notice?.tasksByTitan[titanId]
+
+  if (notice && Array.isArray(tasks)) {
+    return {
+      at: notice.at,
+      tasks,
+    }
   }
+}
 
-  delete notice.tasks[titanId]
-  saveRestartNotice({ notice })
+export function clearTitanRestartNotice({
+  titanId,
+  at,
+}: {
+  titanId: string
+  at: string
+}) {
+  const notice = readRestartNotice()
 
-  return {
-    at: notice.at,
-    tasks,
+  if (notice?.at === at) {
+    delete notice.tasksByTitan[titanId]
+    saveRestartNotice({ notice })
   }
 }
 

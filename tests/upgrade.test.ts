@@ -2,7 +2,7 @@ import { requestRestart } from '#upgrade/restart.ts'
 import { backupsFolder } from '#upgrade/backup.ts'
 import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
@@ -734,6 +734,19 @@ test(
       )
     }
 
+    chmodSync(
+      backups,
+      0o755,
+    )
+    const unrelated = join(
+      backups,
+      'pre-upgrade-notes.txt',
+    )
+    writeFileSync(
+      unrelated,
+      'Restore notes',
+    )
+
     folder.publish({
       files: { 'build.sh': building({ version: 'backed up' }) },
       message: 'backed up',
@@ -745,14 +758,18 @@ test(
       ],
     })).error).toContain('Only Titan or the owner')
 
-    await titan.owner({
-      args: [
-        'titan',
-        'upgrade',
-        '--actor',
-        'titan',
-      ],
-    })
+    const args = [
+      'titan',
+      'upgrade',
+      '--actor',
+      'titan',
+      '--event-id',
+      'upgrade-with-worker-notice',
+    ]
+    const requested = await titan.owner({ args })
+    const retried = await titan.owner({ args })
+    expect(requested.id).toBe('upgrade-with-worker-notice')
+    expect(retried.id).toBe(requested.id)
     const built = await settled({
       titan,
       state: 'restarting',
@@ -764,12 +781,21 @@ test(
       'backup',
       'done',
     ])
-    const kept = readdirSync(backups).sort()
+    expect(statSync(backups).mode & 0o777).toBe(0o700)
+    expect(readFileSync(
+      unrelated,
+      'utf8',
+    )).toBe('Restore notes')
+    const kept = readdirSync(
+      backups,
+      { withFileTypes: true },
+    ).filter(entry => entry.isDirectory()).map(entry => entry.name)
+      .sort()
     expect(kept).toHaveLength(5)
     expect(kept).not.toContain(older[0])
     const backup = join(
       backups,
-      kept.at(-1)!,
+      kept[4],
     )
     expect(built.reasons).toContain(`Backed up the Othrys home to ${backup}.`)
     expect(existsSync(join(
@@ -805,6 +831,10 @@ test(
         && session.received.some(text => text.includes(told.id))),
     })
     expect(notice({ key: 'quiet' })).toBeUndefined()
+    await othrys.restart()
+    const poller = cards().find(card => card.key === 'poller')
+    expect(poller?.steering?.filter(message => message.text.includes('for an upgrade and stopped your background jobs')))
+      .toHaveLength(1)
   },
 )
 

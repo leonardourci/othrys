@@ -4,6 +4,7 @@ import type { TitanState } from '#app/model.ts'
 import type { UpgradeOperation } from './model.ts'
 import { runUpgrade } from './runner.ts'
 import { background } from '#app/background.ts'
+import { log } from '#app/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { dropRestartNotice, saveRestartNotice } from './restart-notice.ts'
 
@@ -36,7 +37,7 @@ export function upgradeQueue({
   state,
   record,
   midTurn,
-  withBackground,
+  workersWithBackground,
   closing,
   restart,
   at,
@@ -55,8 +56,7 @@ export function upgradeQueue({
   }): Promise<void>
   // Whether an agent on any Titan this server runs is mid-turn.
   midTurn(): boolean
-  // The tasks, by Titan, whose agent reports background jobs still running.
-  withBackground(): Record<string, string[]>
+  workersWithBackground(): Record<string, string[]>
   closing(): boolean
   restart(): void | Promise<void>
   at(): string
@@ -72,11 +72,26 @@ export function upgradeQueue({
     'restarting',
   ].includes(operation.state))
 
-  const monitorRestart = async ({ id }: { id: string }) => {
+  const monitorRestart = async ({
+    id,
+    upgrade = false,
+  }: {
+    id: string
+    upgrade?: boolean
+  }) => {
     const deadline = Date.now() + RESTART_WAIT_MS
     let failure: string | undefined
 
     try {
+      if (upgrade) {
+        saveRestartNotice({
+          notice: {
+            at: at(),
+            tasksByTitan: workersWithBackground(),
+          },
+        })
+      }
+
       const result = restart()
 
       if (result) {
@@ -106,7 +121,17 @@ export function upgradeQueue({
     const operation = state().upgrades?.find(item => item.id === id && item.state === 'restarting')
 
     if (operation) {
-      dropRestartNotice()
+      if (upgrade) {
+        try {
+          dropRestartNotice()
+        } catch (error) {
+          log({
+            level: 'error',
+            operation: 'remove failed upgrade restart notice',
+            error,
+          })
+        }
+      }
       await record({
         operation: {
           ...operation,
@@ -213,13 +238,6 @@ export function upgradeQueue({
       return
     }
 
-    // The restart stops those jobs; the next server tells their workers.
-    saveRestartNotice({
-      notice: {
-        at: at(),
-        tasks: withBackground(),
-      },
-    })
     await record({
       operation: {
         ...waiting,
@@ -234,7 +252,10 @@ export function upgradeQueue({
         ],
       },
     })
-    await monitorRestart({ id: waiting.id })
+    await monitorRestart({
+      id: waiting.id,
+      upgrade: true,
+    })
   }
 
   const enqueue = ({ queued }: { queued: UpgradeOperation }) => background({

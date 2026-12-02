@@ -20,7 +20,7 @@ import { WAKE_TURN } from '#titan/wake-ids.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { restartNoticeText, takeRestartNotice } from '#upgrade/restart-notice.ts'
+import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } from '#upgrade/restart-notice.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { waitingCardInput } from '#workers/card-input.ts'
 import type { createCompactionControl } from '#workers/compaction/control.ts'
@@ -125,6 +125,49 @@ export function createHostRecovery({
           text: titanDelivery({ message }),
           actor: message.actor,
         }),
+      })
+    }
+  }
+
+  const recoverRestartNotice = async () => {
+    const notice = restartNoticeForTitan({ titanId })
+
+    if (!notice) {
+      return
+    }
+
+    let delivered = true
+
+    for (const task of notice.tasks) {
+      const card = loadTitan({ titanId }).state.cards[task]
+
+      if (!card || !liveTask({ card }) || closedTask({ card }) || card.agent?.host !== 'othrys') {
+        continue
+      }
+
+      try {
+        await send({
+          card: task,
+          text: restartNoticeText({ at: notice.at }),
+          actor: 'othrys',
+          inputId: `upgrade-restart:${notice.at}:${task}`,
+        })
+      } catch (error) {
+        delivered = false
+        log({
+          level: 'error',
+          operation: 'restart notice',
+          error,
+          titanId,
+          taskId: task,
+        })
+      }
+    }
+
+    if (delivered) {
+      clearTitanRestartNotice({
+        titanId,
+        at: notice.at,
       })
     }
   }
@@ -336,35 +379,15 @@ export function createHostRecovery({
       }
     }
 
-    // A worker whose background jobs the upgrade restart stopped hears so once, through its inbox.
-    const notice = takeRestartNotice({ titanId }) ?? {
-      at: '',
-      tasks: [],
-    }
-
-    for (const task of notice.tasks) {
-      const card = loadTitan({ titanId }).state.cards[task]
-
-      if (!card || !liveTask({ card }) || closedTask({ card }) || card.agent?.host !== 'othrys') {
-        continue
-      }
-
-      try {
-        await send({
-          card: task,
-          text: restartNoticeText({ at: notice.at }),
-          actor: 'othrys',
-          inputId: `upgrade-restart:${notice.at}:${task}`,
-        })
-      } catch (error) {
-        log({
-          level: 'error',
-          operation: 'restart notice',
-          error,
-          titanId,
-          taskId: task,
-        })
-      }
+    try {
+      await recoverRestartNotice()
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'restart notice recovery',
+        error,
+        titanId,
+      })
     }
 
     for (const card of Object.values(loadTitan({ titanId }).state.cards)) {

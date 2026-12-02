@@ -1,40 +1,32 @@
-import { cp, lstat, mkdir, readdir, rm } from 'node:fs/promises'
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { othrysHome } from '#store/storage.ts'
 
 const PREFIX = 'pre-upgrade-'
-const KEPT = 5
-// Disposable or rebuilt on their own: worker copies, runtime files, logs and older backups.
-const SKIPPED = new Set([
+const BACKUPS_TO_KEEP = 5
+const EXCLUDED_HOME_ENTRIES = new Set([
   'copies',
   'runtime',
   'logs',
   'backups',
 ])
 
-// The home's folder of backups sits beside it: ~/.othrys-backups for ~/.othrys.
 export const backupsFolder = () => `${resolve(othrysHome())}-backups`
 
-// Copies the home before an upgrade restarts on new code, and keeps only the newest KEPT backups.
 export async function backUpHome(): Promise<string> {
   const home = resolve(othrysHome())
   const folder = backupsFolder()
-  const target = join(
-    folder,
-    `${PREFIX}${new Date().toISOString()
-      .replace(
-        /[-:]|\.\d+/g,
-        '',
-      )}`,
+  const timestamp = new Date().toISOString().replace(
+    /[-:]/g,
+    '',
+  ).replace(
+    /\.(\d+)Z$/,
+    'Z-$1',
   )
-
-  const failure = ({ error }: { error: unknown }) => new Error(
-    `Could not back up ${home} to ${target}: ${(error as Error).message}`,
-    { cause: error },
-  )
+  const stagingPrefix = '.pre-upgrade-partial-'
+  let staging: string | undefined
 
   try {
-    // It holds the home's auth token and transcripts' words, so it is as private as the home.
     await mkdir(
       folder,
       {
@@ -42,63 +34,87 @@ export async function backUpHome(): Promise<string> {
         mode: 0o700,
       },
     )
-  } catch (error) {
-    throw failure({ error })
-  }
+    if (!(await lstat(folder)).isDirectory()) {
+      throw new Error('The backup path must be a directory.')
+    }
 
-  try {
+    await chmod(
+      folder,
+      0o700,
+    )
+    staging = await mkdtemp(join(
+      folder,
+      stagingPrefix,
+    ))
+    const target = join(
+      folder,
+      `${PREFIX}${timestamp}-${basename(staging).slice(stagingPrefix.length)}`,
+    )
     await cp(
       home,
-      target,
+      staging,
       {
         recursive: true,
         preserveTimestamps: true,
         verbatimSymlinks: true,
         // eslint-disable-next-line othrys/object-params -- fs.cp owns this signature.
         filter: async source => {
-          if (dirname(source) === home && SKIPPED.has(basename(source))) {
+          if (dirname(source) === home && EXCLUDED_HOME_ENTRIES.has(basename(source))) {
             return false
           }
 
-          // A server socket is no state to restore, and cp refuses to copy one.
           const entry = await lstat(source)
 
           return entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()
         },
       },
     )
-  } catch (error) {
-    // A partial copy would count among the backups kept and push out a whole one.
-    await rm(
+    await rename(
+      staging,
       target,
-      {
-        recursive: true,
-        force: true,
-      },
     )
+    staging = undefined
 
-    throw failure({ error })
+    const entries = await readdir(
+      folder,
+      { withFileTypes: true },
+    )
+    const older = entries.filter(entry => entry.isDirectory() && entry.name.startsWith(PREFIX))
+      .map(entry => entry.name)
+      .sort()
+      .slice(
+        0,
+        -BACKUPS_TO_KEEP,
+      )
+
+    for (const name of older) {
+      await rm(
+        join(
+          folder,
+          name,
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
+
+    return target
+  } catch (error) {
+    throw new Error(
+      `Could not back up ${home} to ${folder}: ${(error as Error).message}`,
+      { cause: error },
+    )
+  } finally {
+    if (staging) {
+      await rm(
+        staging,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
   }
-
-  const older = (await readdir(folder)).filter(name => name.startsWith(PREFIX))
-    .sort()
-    .slice(
-      0,
-      -KEPT,
-    )
-
-  for (const name of older) {
-    await rm(
-      join(
-        folder,
-        name,
-      ),
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-  }
-
-  return target
 }
