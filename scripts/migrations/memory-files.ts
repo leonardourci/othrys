@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { claimServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
 import { memoryPath, OWNER_FILE, polisFile, projectFile, saveMemory, titanFile } from '#memory/files.ts'
-import { projectIdentity } from '#projects/sources.ts'
+import { projectIdentity } from './project-identity.ts'
 
 const MIGRATION = 'memory-files'
 const TIERS = '<!-- memory tiers: see the inscribe skill -->'
