@@ -9,6 +9,7 @@ import { background } from './background.ts'
 import { nativeIdle } from '#workers/native-session.ts'
 import { toolInstructions, toolEnvironment } from '#workers/tools.ts'
 import { taskLeasePresent } from '#routine-helper/leases.ts'
+import { helperScope } from '#routine-helper/route.ts'
 import { reservingTaskCopy } from '#projects/copy-pool.ts'
 import { log } from './diagnostics.ts'
 import { PROVIDERS, knownProvider } from '#workers/providers.ts'
@@ -49,6 +50,7 @@ import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
+import { wakeCursor } from '#titan/wakes.ts'
 import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from './task-runtime.ts'
@@ -1188,6 +1190,58 @@ export function createHost({
   })
 
   const host: Host = {
+    deliverHeartbeat: async ({
+      tasks,
+      prompt,
+      writeMainDigest,
+    }) => {
+      const state = loadTitan({ titanId }).state
+      const { mainOnly } = routeUpdates({
+        state,
+        after: wakeCursor({
+          state,
+          fallback: wakeStart() ?? 0,
+        }),
+      })
+      const open = helperOpen({ state })
+      const granted = tasks.filter(task => open && !mainOnly.has(task) && helperScope({
+        state,
+        task,
+      }))
+
+      if (granted.length && helper.busy()) {
+        return false
+      }
+
+      const mainTasks = tasks.filter(task => !granted.includes(task))
+
+      if (mainTasks.length && !await writeMainDigest({ tasks: mainTasks })) {
+        return false
+      }
+
+      if (!granted.length) {
+        return true
+      }
+
+      try {
+        if (await helper.offer({
+          tasks: granted,
+          prompt: prompt({ tasks: granted }),
+          seqs: [],
+        })) {
+          return true
+        }
+      } catch (error) {
+        log({
+          level: 'error',
+          operation: 'helper.heartbeat',
+          titanId,
+          error,
+        })
+      }
+
+      return writeMainDigest({ tasks: granted })
+    },
     diagnostics: () => ({
       helper: {
         ...helper.inspect(),

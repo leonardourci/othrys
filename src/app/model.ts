@@ -114,8 +114,6 @@ export type TitanChange = EventBase & (
     data: {
       block: string
       reminders: string[]
-      flags?: string[]
-      wake?: boolean
     }
   }
   | {
@@ -505,7 +503,6 @@ export interface TitanState {
     seq: number
     block: string
     reminders: Record<string, string>
-    flags?: string[]
   }
   titanMessages?: TitanMessage[]
   // The page's stand-in for titanMessages: the owner's latest message to Titan.

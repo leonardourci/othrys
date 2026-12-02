@@ -15,9 +15,6 @@ export interface HelperBatch {
   agent?: HelperAgent
 }
 
-export const HELPER_SUMMARY_CHARS = 280
-export const HELPER_SUMMARY_WORDS = 40
-
 type HelperOutcomeStatus = 'handled' | 'still_waiting' | 'needs_main'
 
 export type HelperOutcome = {
