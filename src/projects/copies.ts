@@ -5,27 +5,27 @@ import { loadTitan } from '#app/store.ts'
 import { settleCopy } from './copy-settle.ts'
 import { trimPool } from './copy-pool.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
+import { log } from '#app/diagnostics.ts'
 
-// Kept copies are checked again only on request, since every check fetches from the remote.
 export const settles = ({
   card,
-  kept = false,
+  recheckKeptCopies = false,
 }: {
   card: Card
-  kept?: boolean
+  recheckKeptCopies?: boolean
 }) => {
-  const unsettled = card.copy?.state === 'active' || (kept && card.copy?.state === 'flagged')
+  const unsettled = card.copy?.state === 'active' || (recheckKeptCopies && card.copy?.state === 'flagged')
 
   return Boolean(doneSince({ card })) && unsettled && (card.sessionActivity ?? card.activity) !== 'working'
 }
 
 export async function settleDone({
   titanId,
-  kept = false,
+  recheckKeptCopies = false,
   at = new Date().toISOString(),
 }: {
   titanId: string
-  kept?: boolean
+  recheckKeptCopies?: boolean
   at?: string
 }): Promise<number> {
   const state = loadTitan({ titanId }).state
@@ -33,7 +33,7 @@ export async function settleDone({
   const due = Object.values(state.cards).filter(card => {
     if (!settles({
       card,
-      kept,
+      recheckKeptCopies,
     })) {
       return false
     }
@@ -51,14 +51,24 @@ export async function settleDone({
   })
 
   for (const card of due) {
-    await settleCopy({
-      titanId,
-      ref: card.id,
-      meta: {
-        actor: 'othrys',
-        at,
-      },
-    })
+    try {
+      await settleCopy({
+        titanId,
+        ref: card.id,
+        meta: {
+          actor: 'othrys',
+          at,
+        },
+      })
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: `settling copy for task ${card.id}`,
+        error,
+        titanId,
+        eventSeq: state.seq,
+      })
+    }
   }
 
   await trimPool({ titanId })

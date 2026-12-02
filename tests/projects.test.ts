@@ -4300,7 +4300,7 @@ test(
 )
 
 test(
-  'a finished task keeps its copy while a worktree inside it holds uncommitted work, and the next start removes both once that work lands',
+  'a finished task keeps its copy while an inner worktree has uncommitted or unlanded work and removes both after landing',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -4367,12 +4367,6 @@ test(
         '-m',
         'Side work',
       ],
-      [
-        'push',
-        '-q',
-        'origin',
-        'HEAD:main',
-      ],
     ]) {
       git({
         cwd: inner,
@@ -4380,6 +4374,31 @@ test(
       })
     }
 
+    await othrys.restart()
+    await until({
+      what: 'the inner worktree to be kept for its unlanded commit',
+      check: async () => {
+        const saved = await copyOf({
+          titan,
+          key: 'outer',
+        })
+
+        return saved.state === 'flagged'
+          && saved.reason?.includes(realpathSync(inner)) === true
+          && !saved.reason.includes('uncommitted changes')
+      },
+    })
+    expect(existsSync(inner)).toBe(true)
+
+    git({
+      cwd: inner,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'HEAD:main',
+      ],
+    })
     await othrys.restart()
     await until({
       what: 'the landed copy and its inner worktree to be removed',
@@ -4406,6 +4425,7 @@ test(
       'kept-a',
       'kept-b',
       'kept-c',
+      'kept-with-worktree',
     ]
     const folders: string[] = []
 
@@ -4456,8 +4476,14 @@ test(
       })
     }
 
+    const [moved, , , nestedCopy] = folders
+
+    if (!moved || !nestedCopy) {
+      throw new Error('The released copy fixtures were not created')
+    }
+
     git({
-      cwd: folders[0]!,
+      cwd: moved,
       args: [
         'checkout',
         '-q',
@@ -4465,11 +4491,26 @@ test(
         'worker-own-branch',
       ],
     })
-    expect(folders.filter(folder => existsSync(folder))).toHaveLength(3)
+    const nested = join(
+      nestedCopy,
+      'worker-worktree',
+    )
+    git({
+      cwd: nestedCopy,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '--detach',
+        nested,
+      ],
+    })
+    expect(folders.every(folder => existsSync(folder))).toBe(true)
     await othrys.restart()
     await until({
       what: 'the pool to keep only two released copies',
       check: () => folders.filter(folder => existsSync(folder)).length === 2,
     })
+    expect(existsSync(nestedCopy)).toBe(false)
   },
 )

@@ -74,7 +74,7 @@ export function createServerTick({
   let discoveryCheckedAt = 0
   let followRun: Promise<void> | undefined
   let settling: Promise<void> | undefined
-  let settledSinceStart = false
+  let startupCopySweepPending = true
   let followCheckedAt = 0
   let replyRun: Promise<void> | undefined
   let replyCheckedAt = 0
@@ -286,14 +286,13 @@ export function createServerTick({
         }
 
         // One settle at a time; it reads the copies with git, off the event loop.
-        // Work may have landed while the server was down, so the first settle after a start checks kept copies again.
         const copiesToSettle = Object.values(state().cards).some(card => settles({ card }))
-        const settleDue = !settledSinceStart || copiesToSettle
+        const settleDue = startupCopySweepPending || copiesToSettle
 
         if (!settling && settleDue) {
-          const kept = !settledSinceStart
+          const recheckKeptCopies = startupCopySweepPending
 
-          settledSinceStart = true
+          startupCopySweepPending = false
 
           const settle = async () => {
             const startingSeq = state().seq
@@ -301,7 +300,7 @@ export function createServerTick({
             try {
               await settleDone({
                 titanId,
-                kept,
+                recheckKeptCopies,
               })
             } catch (error) {
               log({

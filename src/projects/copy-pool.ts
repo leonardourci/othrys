@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
 import { commonDir, git, onBranch } from './git.ts'
-import { checkCopy, innerWorktrees, removeCopy } from './copy-check.ts'
+import { checkCopy, innerWorktreesDeepestFirst, removeCopy } from './copy-check.ts'
 import type { TitanProject, TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import type { TitanState } from '#app/model.ts'
@@ -105,9 +105,19 @@ export function slots({
     ))
 }
 
-// A session that ran in its task's released copy cannot continue, so it no longer holds that folder.
-export const ranInReleasedCopy = ({ card }: { card: Card }) =>
-  card.copy?.state === 'removed' && canonical({ path: card.copy.path }) === canonical({ path: card.agent?.cwd })
+export function ranInReleasedCopy({ card }: { card: Card }): boolean {
+  if (card.copy?.state !== 'removed') {
+    return false
+  }
+
+  const root = canonical({ path: card.copy.path })
+  const path = canonical({ path: card.agent?.cwd })
+
+  return root !== undefined && path !== undefined && (root === path || within({
+    root,
+    path,
+  }))
+}
 
 const runsIn = ({
   state,
@@ -142,6 +152,20 @@ const holds = ({
 }) =>
   Object.values(state.cards).some(card =>
     card.id !== except && canonical({ path: liveCopy({ card })?.path }) === path)
+
+export const anotherTaskRunsInCopy = ({
+  titanId,
+  task,
+  path,
+}: {
+  titanId: string
+  task: string
+  path: string
+}) => titanIds().some(id => runsIn({
+  state: loadTitan({ titanId: id }).state,
+  path: canonical({ path }) ?? path,
+  except: id === titanId ? task : undefined,
+}))
 
 const idle = ({
   titanId,
@@ -182,11 +206,11 @@ export function releasedCopyOwner({
     })))
   const sameBranch = released.find(({ card }) => card.copy?.branch === branch)
 
-  // A worker may move its copy to a branch of its own, so the only release recorded at this path still owns it.
-  return sameBranch ?? (released.length === 1 ? released[0] : undefined)
+  const onlyReleaseAtPath = released.length === 1 ? released[0] : undefined
+
+  return sameBranch ?? onlyReleaseAtPath
 }
 
-// A clean checkout of this project with no worktree inside it, whose commit some branch keeps, so moving it to another branch loses nothing.
 export async function reusable({
   path,
   common,
@@ -204,7 +228,7 @@ export async function reusable({
   })
 
   return status.ok && status.out === '' && await commonDir({ cwd: path }) === common && await onBranch({ cwd: path })
-    && (await innerWorktrees({ path }))?.length === 0
+    && (await innerWorktreesDeepestFirst({ path }))?.length === 0
 }
 
 export const checkout = ({
@@ -357,12 +381,10 @@ export async function freshSlot({
 export async function staysInPool({
   titanId,
   state,
-  task,
   copy,
 }: {
   titanId: string
   state: TitanState
-  task: string
   copy: TaskCopy
 }): Promise<boolean> {
   const project = projectsFor({ state }).find(p => !p.detached && matchesProject({
@@ -396,11 +418,7 @@ export async function staysInPool({
     }
   }
 
-  return runsIn({
-    state,
-    path,
-    except: task,
-  }) || spare.length < POOL_IDLE
+  return spare.length < POOL_IDLE
 }
 
 export async function trimPool({ titanId }: { titanId: string }): Promise<void> {
@@ -441,23 +459,34 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
           branch,
         })?.card
 
-        if (!owner?.copy || owner.copy.project !== project.path || !await reusable({
-          path,
-          common,
-        }) || 'reason' in await checkCopy({
-          card: owner,
-          copy: owner.copy,
-        })) {
+        if (!owner?.copy || !sameProjectPath({
+          left: owner.copy.project,
+          right: project.path,
+        }) || !common || await commonDir({ cwd: path }) !== common) {
           continue
         }
 
-        if (kept++ < POOL_IDLE) {
+        const check = await checkCopy({
+          card: owner,
+          copy: owner.copy,
+        })
+
+        if ('reason' in check || check.gone) {
+          continue
+        }
+
+        if (kept < POOL_IDLE && await reusable({
+          path,
+          common,
+        })) {
+          kept++
           continue
         }
 
         await removeCopy({
           copy: owner.copy,
           force: false,
+          checkedWorktrees: check.checkedWorktrees,
         })
       } finally {
         unclaim({ path })

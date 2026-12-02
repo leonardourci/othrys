@@ -18,7 +18,7 @@ import { withWriter } from '#app/writer.ts'
 import { applyDecision } from '#app/decision.ts'
 import { checkCopy, removeCopy, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
-import { staysInPool } from './copy-pool.ts'
+import { anotherTaskRunsInCopy, staysInPool } from './copy-pool.ts'
 
 const quiet = ({ meta }: { meta: Meta }): Meta => ({
   ...meta,
@@ -150,14 +150,25 @@ export async function settleCopy({
       pooled = mode !== 'discard' && copy.via === 'worktree' && await staysInPool({
         titanId,
         state,
-        task: card.id,
         copy,
       })
       // The project's copy tool owns the folders it makes, so Othrys only lets them go.
-      const failed = copy.via === 'command' || pooled ? undefined : await removeCopy({
-        copy,
-        force: false,
-      })
+      let failed: string | undefined
+
+      if (copy.via === 'worktree' && anotherTaskRunsInCopy({
+        titanId,
+        task: card.id,
+        path: copy.path,
+      })) {
+        pooled = false
+        failed = 'another task has a session inside it'
+      } else if (copy.via === 'worktree' && !pooled) {
+        failed = await removeCopy({
+          copy,
+          force: false,
+          checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
+        })
+      }
       after = failed
         ? {
           ...copy,
