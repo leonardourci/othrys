@@ -249,6 +249,7 @@ test(
       'Received the unmatched reference.',
       { exact: true },
     ).waitFor()
+    expect(await titanChat.locator('article.message[title]').count()).toBe(0)
     await titanChat.evaluate(async chat => {
       const messages = chat.querySelector<HTMLElement>('.messages')!
       const chip = messages.querySelector<HTMLElement>('[data-task-ref]')!
