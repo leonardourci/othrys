@@ -1918,12 +1918,29 @@ test(
         what: `${name} to retain the requested width after release`,
         check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
       })
+      await page.mouse.move(
+        0,
+        0,
+      )
+      await until({
+        what: `${name} to stop highlighting once the mouse leaves after a drag`,
+        check: async () => await lineColor() === restingColor,
+      })
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.up()
+      await page.mouse.move(
+        0,
+        0,
+      )
+      await until({
+        what: `${name} to stop highlighting once the mouse leaves after a click`,
+        check: async () => await lineColor() === restingColor,
+      })
     }
-
-    await page.mouse.move(
-      0,
-      0,
-    )
 
     for (const { name } of edges) {
       const separator = workspace.getByRole(
