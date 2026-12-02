@@ -352,7 +352,6 @@ test(
 
     expect(after.resumed).toBe(true)
     expect(after.id).toBe(before.id)
-    // The resumed conversation already holds the full digest, so only changes follow.
     expect(before.received[0]).toContain('Task cards (all open cards):')
     expect(after.received[0]).toContain('Changes since your previous digest')
     expect(after.received[0]).not.toContain('Task cards (all open cards):')

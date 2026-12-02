@@ -867,7 +867,6 @@ test(
     expect(inProject.stdout).toContain('Merged checkout Titan has not closed')
     expect(inProject.stdout).not.toContain('Finished checkout with a PR still open')
 
-    // A resumed conversation still holds the summary; a compacted one lost it.
     const resumed = await hook({
       event: 'SessionStart',
       payload: {
@@ -880,15 +879,21 @@ test(
       status: 0,
       stdout: '',
     })
-    const compacted = await hook({
-      event: 'SessionStart',
-      payload: {
-        session_id: 'inside-1',
-        cwd: project,
-        source: 'compact',
-      },
-    })
-    expect(compacted.stdout).toBe(inProject.stdout)
+    for (const source of ['clear', 'compact']) {
+      const reset = await hook({
+        event: 'SessionStart',
+        payload: {
+          session_id: 'inside-1',
+          cwd: project,
+          source,
+          metadata: {source: 'resume'},
+        },
+      })
+      expect(reset).toMatchObject({
+        status: 0,
+        stdout: inProject.stdout,
+      })
+    }
 
     const elsewhere = await hook({
       event: 'SessionStart',
