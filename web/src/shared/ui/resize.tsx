@@ -9,6 +9,7 @@ export function Resize({
   axis = 'x',
   reverse = false,
   grows = false,
+  edge = false,
   tabIndex = 0,
   onPreview,
   onCommit,
@@ -22,6 +23,7 @@ export function Resize({
   axis?: 'x' | 'y'
   reverse?: boolean
   grows?: boolean
+  edge?: boolean
   tabIndex?: number
   onPreview({ value }: { value: number | null }): void
   onCommit({ value }: { value: number }): unknown
@@ -69,6 +71,12 @@ export function Resize({
     }
   }
 
+  const shape = edge
+    ? 'inset-y-0 -right-2.25 w-2.25 cursor-col-resize after:inset-y-3 after:left-0 after:w-0.5 focus-visible:after:bg-gold'
+    : axis === 'x'
+      ? 'top-resize-handle -right-1.25 h-16 w-2.25 cursor-col-resize after:top-resize-grip after:left-0.75 after:h-11 after:w-0.5 after:bg-muted after:opacity-70'
+      : 'inset-x-0 -bottom-0.75 h-2.25 cursor-row-resize after:top-0.5 after:left-resize-grip after:h-0.5 after:w-11 after:bg-muted after:opacity-70'
+
   return (
     <div
       role="separator"
@@ -80,7 +88,7 @@ export function Resize({
       aria-valuetext={max === undefined ? `${preview ?? value} pixels` : undefined}
       aria-valuenow={preview ?? value}
       data-resizing={preview !== null}
-      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:bg-muted after:opacity-70 after:transition-colors after:duration-fast hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${axis === 'x' ? 'top-resize-handle -right-1.25 h-16 w-2.25 cursor-col-resize after:top-resize-grip after:left-0.75 after:h-11 after:w-0.5' : 'inset-x-0 -bottom-0.75 h-2.25 cursor-row-resize after:top-0.5 after:left-resize-grip after:h-0.5 after:w-11'} ${className}`}
+      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:transition-colors after:duration-fast hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${shape} ${className}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
           return
