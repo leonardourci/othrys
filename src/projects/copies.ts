@@ -6,20 +6,35 @@ import { settleCopy } from './copy-settle.ts'
 import { trimPool } from './copy-pool.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 
-export const settles = ({ card }: { card: Card }) => Boolean(doneSince({ card })) && card.copy?.state === 'active'
-  && (card.sessionActivity ?? card.activity) !== 'working'
+// A kept copy is checked again only when asked, such as once at server start, so its work may have landed since.
+export const settles = ({
+  card,
+  kept = false,
+}: {
+  card: Card
+  kept?: boolean
+}) => {
+  const unsettled = card.copy?.state === 'active' || (kept && card.copy?.state === 'flagged')
+
+  return Boolean(doneSince({ card })) && unsettled && (card.sessionActivity ?? card.activity) !== 'working'
+}
 
 export async function settleDone({
   titanId,
+  kept = false,
   at = new Date().toISOString(),
 }: {
   titanId: string
+  kept?: boolean
   at?: string
 }): Promise<number> {
   const state = loadTitan({ titanId }).state
 
   const due = Object.values(state.cards).filter(card => {
-    if (!settles({ card })) {
+    if (!settles({
+      card,
+      kept,
+    })) {
       return false
     }
 

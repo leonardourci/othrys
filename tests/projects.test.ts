@@ -4298,3 +4298,178 @@ test(
     expect(spare).toContain(next)
   },
 )
+
+test(
+  'a finished task keeps its copy while a worktree inside it holds uncommitted work, and the next start removes both once that work lands',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'inner-worktree',
+    })
+    const copy = await startCopyTask({
+      titan,
+      project,
+      key: 'outer',
+    })
+    const inner = join(
+      copy,
+      '.claude',
+      'worktrees',
+      'side',
+    )
+    git({
+      cwd: copy,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        'side-work',
+        inner,
+      ],
+    })
+    writeFileSync(
+      join(
+        inner,
+        'side.txt',
+      ),
+      'side\n',
+    )
+    await titan.owner({
+      args: [
+        'outcome',
+        'outer',
+        'done',
+      ],
+    })
+    await until({
+      what: 'the copy to be kept for the inner worktree',
+      check: async () => (await copyOf({
+        titan,
+        key: 'outer',
+      })).state === 'flagged',
+    })
+    expect((await copyOf({
+      titan,
+      key: 'outer',
+    })).reason).toContain(`${realpathSync(inner)} inside it is not safe to remove: it has uncommitted changes`)
+
+    for (const args of [
+      [
+        'add',
+        '.',
+      ],
+      [
+        'commit',
+        '-q',
+        '-m',
+        'Side work',
+      ],
+      [
+        'push',
+        '-q',
+        'origin',
+        'HEAD:main',
+      ],
+    ]) {
+      git({
+        cwd: inner,
+        args,
+      })
+    }
+
+    await othrys.restart()
+    await until({
+      what: 'the landed copy and its inner worktree to be removed',
+      check: async () => (await copyOf({
+        titan,
+        key: 'outer',
+      })).state === 'removed',
+    })
+    expect(existsSync(inner)).toBe(false)
+    expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test(
+  'a server start removes released copies beyond the two the pool keeps, including one a worker moved to its own branch',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'pool-trim',
+    })
+    const keys = [
+      'kept-a',
+      'kept-b',
+      'kept-c',
+    ]
+    const folders: string[] = []
+
+    for (const key of keys) {
+      folders.push(await startCopyTask({
+        titan,
+        project,
+        key,
+      }))
+    }
+
+    for (const key of keys) {
+      const copy = await copyOf({
+        titan,
+        key,
+      })
+      const { id } = await titan.task({ key })
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          writer.append({
+            event: {
+              v: writer.state.v,
+              seq: writer.state.seq + 1,
+              id: `pooled-${key}`,
+              cardId: id,
+              actor: 'othrys',
+              at: new Date().toISOString(),
+              type: 'task.copy',
+              data: {
+                before: copy,
+                after: {
+                  ...copy,
+                  state: 'removed',
+                  reason: 'its work landed; its folder went back to the pool',
+                },
+              },
+            },
+          })
+        },
+      })
+      await titan.owner({
+        args: [
+          'outcome',
+          key,
+          'done',
+        ],
+      })
+    }
+
+    git({
+      cwd: folders[0]!,
+      args: [
+        'checkout',
+        '-q',
+        '-b',
+        'worker-own-branch',
+      ],
+    })
+    expect(folders.filter(folder => existsSync(folder))).toHaveLength(3)
+    await othrys.restart()
+    await until({
+      what: 'the pool to keep only two released copies',
+      check: () => folders.filter(folder => existsSync(folder)).length === 2,
+    })
+  },
+)
