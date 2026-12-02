@@ -155,6 +155,13 @@ export function inscribeOperation({
     kind: 'inscribe',
   })
 
+  if (savedPass && snapshot < savedPass.through) {
+    throw new TitanError({
+      message: '--through must be at or after the last saved inscribe position',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   return {
     parent: previous?.parent,
     historySince: previous?.historySince ?? savedPass?.id ?? 'origin',

@@ -101,6 +101,16 @@ test(
     })
     await autoCompact({ titan })
 
+    expect(await titan.ownerRefused({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+        '--through',
+        '0',
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+
     const failed = await titan.owner({
       args: [
         'titan',

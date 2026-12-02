@@ -961,7 +961,9 @@ export function createLiveSessions({
             activity,
           })
 
-          if (card.id === TITAN_CARD) {
+          const contextChanged = activity.used !== undefined || activity.window !== undefined
+
+          if (card.id === TITAN_CARD && contextChanged) {
             turns().contextRead(reading)
           }
 

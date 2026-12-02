@@ -20,7 +20,7 @@ Edit the Markdown files under `memory/` in the Othrys home (`$OTHRYS_HOME`, defa
 | `poleis/<polis>.md` | what applies only to Titans in that polis | Preferences, Know-how |
 | `titans/<titan>.md` | what applies only to this Titan: its scope and its own way of working | Scope, Preferences, Know-how |
 | `projects/<name>.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
-| `archive.md` | stale entries moved out of the files above; never loaded | one `## <source file>` section per source |
+| `archive.md` | stale entries excluded from Titan's ordinary context | one `## <source file>` section per source |
 
 Use this layout for active memory files:
 
@@ -64,8 +64,8 @@ Refresh a date only on evidence from the swept conversation that you can name in
 5. Check each finding before filing it: against the project's code, `AGENTS.md` and docs, and against what the memory files already say.
 6. Classify each finding against the file it belongs in: new, a duplicate of an entry, superseding an entry, or showing an entry is stale. Rewrite rather than append: fold a duplicate into the entry that holds it, rewrite a superseded entry in place, and prefer a one-sentence rewrite to a second entry that says nearly the same.
 7. Curate every file you read, not only the ones a finding lands in:
-   - Judge each dated entry against its tier clock. Refresh one this sweep re-confirmed; move a stale one to `archive.md`.
-   - Check a stale perishable entry against its expiry. Archive it if the expiry has passed, cannot be checked or the sweep did not reconfirm the entry.
+   - Archive a perishable entry once its expiry passes. If it reaches seven days, keep it only when the expiry can be checked, is still ahead and this sweep reconfirmed the entry.
+   - Refresh dates from this sweep's evidence. Archive aging entries that still reach 30 days after any refresh.
    - Archive superseded durable facts and merge duplicates. Remove task state and secrets from active files and the archive.
    - Never drop a unique current fact: it stays, moves to a narrower file, or goes to `archive.md`.
    - In `archive.md`, add each moved entry under its source file's section with its tier, its last date and a one-line reason.
@@ -78,4 +78,4 @@ End with a short report the owner can read on a phone:
 
 - One line per file you read: `unchanged`, `added`, `rewritten`, `archived` or `moved`, with what changed.
 - Each finding you left out on purpose and why, when it is not obvious.
-- Safe to reset: yes only when every durable finding from the sweep is in a file. Otherwise say what is missing. Reset-safe means nothing this conversation learned is lost; it never claims the files are correct beyond what this pass checked.
+- Say whether it is safe to reset. Say yes only after the sweep, file saves and finish command all succeed. If anything is missing, name it.
