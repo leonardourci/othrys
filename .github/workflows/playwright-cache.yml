@@ -29,4 +29,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - uses: ./.github/actions/playwright
+      - name: Install Playwright browsers
+        uses: ./.github/actions/playwright
+        timeout-minutes: 5

@@ -75,6 +75,7 @@ jobs:
 
       - name: Install Playwright browsers
         uses: ./.github/actions/playwright
+        timeout-minutes: 5
 
       - name: Lint and build
         run: |
