@@ -16,6 +16,7 @@ import { withWriter } from '#app/writer.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
+import { titanDigest } from '#titan/digest.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { ServerMessage } from '#app/server-transport.ts'
@@ -365,6 +366,7 @@ test(
     expect(after.resumed).toBe(true)
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
+    expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
     expect(after.received[0]).toContain('Changes since your previous digest')
     expect(after.received[0]).not.toContain('Task cards (all open cards):')
     expect(heard({
@@ -3046,6 +3048,7 @@ test.each([
     expect(snapshot).toContain('Changed snapshot card 40')
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
+    expect(snapshot).toContain('titan.log')
     await until({
       what: 'the post-compaction turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -3078,7 +3081,6 @@ test.each([
     })
     page.close()
 
-    expect(lastHidden).toContain('titan.log')
     const logPath = join(
       process.env.OTHRYS_HOME!,
       'titans',
@@ -3149,6 +3151,31 @@ test(
       },
     })
     expect(await context()).toBe(digest)
+  },
+)
+
+test(
+  'a worker seen again with nothing else new leaves its card out of the next digest',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'seen-again' })
+    const card = await titan.task({ key: 'seen-again' })
+    const state = loadTitan({ titanId: titan.id }).state
+    const session = state.cards[card.id]!.sessionIds![0]!
+    const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
+      titanId: titan.id,
+      records: 'Read the records.',
+      state,
+      memory: new Map(),
+      previousDigest,
+      checkpointed: true,
+    })
+    const first = render({})
+    expect(first).toContain(card.id)
+    state.sessions![session]!.lastSeen = new Date(Date.now() + 60_000).toISOString()
+    const next = render({ previousDigest: first })
+    expect(next).toContain('Changes since your previous digest')
+    expect(next).not.toContain(card.id)
   },
 )
 

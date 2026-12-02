@@ -31,12 +31,10 @@ export function createHostedHelper({
   changed(): void
   environment({ titan }: { titan?: boolean }): NodeJS.ProcessEnv
   digest({
-    remember,
     onlyTasks,
     previousDigest,
     checkpointed,
   }: {
-    remember?: boolean
     onlyTasks?: string[]
     previousDigest?: string
     checkpointed?: boolean
@@ -139,7 +137,6 @@ export function createHostedHelper({
       tasks,
       previousDigest,
     }) => digest({
-      remember: false,
       onlyTasks: tasks,
       previousDigest,
       checkpointed: true,

@@ -50,7 +50,7 @@ const digestOf = ({
 }
 
 test(
-  'a Titan turn carries the owner, polis, Titan and attached project memory files, and the next turn re-sends only the file that changed',
+  'a Titan turn carries the owner, polis, Titan and attached project memory files, and the next turn names only the file that changed',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -115,7 +115,8 @@ test(
       received: session.received,
       text: 'Read your changed memory',
     })
-    expect(second).toContain('Polis ships on Mondays')
+    expect(second).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} changed; reread it before relying on memory.`)
+    expect(second).not.toContain('Polis ships on Mondays')
     expect(second).not.toContain('Owner prefers short replies')
     expect(second).not.toContain('Polis ships on Fridays')
     expect(second).not.toContain('Titan left off at the release notes')
@@ -150,7 +151,8 @@ test(
       what: 'the wake for the worker report',
       check: () => session.received.slice(heard).find(text => text.includes('Need the deploy key')),
     })
-    expect(wake).toContain(`Memory files changed since your context: ${memoryFile({ file: 'projects/digest-app.md' })};`)
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} changed; reread it before relying on memory.`)
+    expect(wake).not.toContain('Project tests run with pnpm test:all')
   },
 )
 
