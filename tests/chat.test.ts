@@ -353,6 +353,9 @@ test(
 
     expect(after.resumed).toBe(true)
     expect(after.id).toBe(before.id)
+    expect(before.received[0]).toContain('Task cards (all open cards):')
+    expect(after.received[0]).toContain('Changes since your previous digest')
+    expect(after.received[0]).not.toContain('Task cards (all open cards):')
     expect(heard({
       received: [
         ...before.received,
