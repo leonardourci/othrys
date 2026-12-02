@@ -962,13 +962,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     }
   }
 
-  if (action === 'intent') {
-    throw new TitanError({
-      message: 'task intent is now task owner-ask <task> --text <owner words>; the card\'s Intent changes with task brief --intent',
-      code: 'VALIDATION_ERROR',
-    })
-  }
-
   if (action === 'hide' || action === 'unhide') {
     const ref = required({
       value: positionals[1],

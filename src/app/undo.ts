@@ -125,7 +125,6 @@ export function decideUndo({
     'task.held',
     'task.released',
     'task.owner-ask',
-    'task.intent',
     'task.tools',
     'task.tools-applied',
     'task.kind',

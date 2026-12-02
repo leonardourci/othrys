@@ -291,7 +291,6 @@ export function eventText({ event }: { event: TitanEvent }): string {
       )
       break
     case 'task.owner-ask':
-    case 'task.intent':
     case 'task.report':
       parts.push(event.data.text)
       break

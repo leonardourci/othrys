@@ -234,8 +234,7 @@ export type TitanChange = EventBase & (
     }
   }
   | {
-    // Logs written before the card's Intent existed record an owner ask as task.intent.
-    type: 'task.owner-ask' | 'task.intent'
+    type: 'task.owner-ask'
     data: OwnerAsk
   }
   | {
@@ -432,7 +431,6 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.created',
   'task.brief',
   'task.owner-ask',
-  'task.intent',
   'task.visibility',
   'titan.memory',
   'task.worker-line',
