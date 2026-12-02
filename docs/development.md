@@ -130,9 +130,18 @@ For CI approval:
 
 ## Releases
 
-Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A patch fixes or changes something without owner action, and the previous release can still read the data it leaves. A minor release adds features or needs the owner to act, or can't be undone by going back a release: a data format older builds can't read, a migration such as `pnpm migrate-session-turns`, another `othrys setup` run, or a Node or pnpm bump. `othrys --version` prints the `package.json` version and the installed commit.
+Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, and a patch release only fixes bugs. `othrys --version` prints the `package.json` version and the installed commit; in the page, the version shows only in Settings › About.
 
-`main` is the development line, and the newest `vX.Y.Z` tag is the stable release. A release starts only when the owner asks for one. Titan opens a pull request that only bumps `version` in `package.json`, so CI checks exactly the tree that ships, and the owner merges it with a merge commit. Titan then tags that merge commit and publishes it with `gh release create vX.Y.Z --generate-notes --verify-tag`, which lists the pull request titles merged since the previous tag. A release that needs owner action starts its notes with an Upgrade notes section saying what to run and whether the server must be stopped first. There are no release branches and no changelog file; the GitHub releases are the changelog.
+`main` is the development line, and every feature and fix pull request merges there. A release starts only when the owner asks for one, and takes four steps:
+
+1. A pull request on `main` bumps `version` in `package.json`.
+2. Titan creates `release/<version>` from the previous release branch. The first one starts from `main` before the bump merges, so its release pull request has a commit to merge.
+3. Titan opens a `release: <version>` pull request from `main` into `release/<version>`. Its body is the release notes: what changed for the owner in plain words, and, when the owner must act, an Upgrade notes section saying what to run and whether to stop the server first.
+4. The owner merges it with a merge commit. The `Release` workflow verifies that the branch matches the `package.json` version and that the merge has the same tree as the merged `main` commit. It creates `v<version>` at that `main` commit and publishes the GitHub release marked latest, using the pull request body as the notes. An existing tag stops publication.
+
+If the workflow creates the tag and reports a publication failure, check the GitHub Releases page. If the release is missing, publish it using the existing tag and the release pull request body. Leave the tag at its original commit.
+
+A hotfix merges into `main` and ships as a patch through the same steps. Nothing branches off a release and nothing is cherry-picked: release branches only carry merges from `main`, which keeps release tags on the development line for fast-forward upgrades. There is no beta channel or changelog file. GitHub releases are the changelog.
 
 The shared `upgradeChannel` setting decides what `/upgrade` and its upgrade-available hint follow: `stable`, the default, moves to the newest release tag on origin, and `development` follows origin `main`. Both only fast-forward, so a folder already past the newest release stays where it is until a later release includes it, and on `stable` an origin without a release tag makes `/upgrade` fail with that reason. Switch it in Settings › About › Upgrade channel; the hint clears and checks the new channel at once.
 
