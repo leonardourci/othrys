@@ -79,6 +79,8 @@ interface TurnPlan {
   compactTo?: number
   // Claude Code measures the session against this window from this turn on, as after a model switch.
   window?: number
+  // Claude reports these background jobs running from this turn on, as a backgrounded command leaves them.
+  background?: string[]
   folds?: boolean
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
@@ -382,6 +384,19 @@ export function fakeClaude() {
 
         if (plan?.window !== undefined) {
           contextWindow = plan.window
+        }
+
+        if (plan?.background) {
+          yield {
+            type: 'system',
+            subtype: 'background_tasks_changed',
+            tasks: plan.background.map(task => ({
+              task_id: task,
+              task_type: 'local_bash',
+            })),
+            uuid: randomUUID(),
+            session_id: id,
+          } as SDKMessage
         }
 
         arrived()
