@@ -1822,6 +1822,8 @@ test.each([
     const scrolls = await page.evaluate(() => {
       const selector = '[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
+      const supportsScrollbarPseudoElement = CSS.supports('selector(::-webkit-scrollbar)')
+      const thinScrollbarLimit = 8
 
       return {
         scrollbars: [...document.querySelectorAll('*')]
@@ -1835,16 +1837,21 @@ test.each([
               return []
             }
 
-            const hiddenByWidth = style.scrollbarWidth === 'none'
-            const hiddenByDisplay = CSS.supports('selector(::-webkit-scrollbar)') && getComputedStyle(
-              element,
-              '::-webkit-scrollbar',
-            ).display === 'none'
+            const scrollbar = supportsScrollbarPseudoElement
+              ? getComputedStyle(
+                  element,
+                  '::-webkit-scrollbar',
+                )
+              : undefined
+            const enabled = style.scrollbarWidth !== 'none' && scrollbar?.display !== 'none'
+            const width = parseFloat(scrollbar?.width ?? '')
+            const thin = style.scrollbarWidth === 'thin' || (width > 0 && width < thinScrollbarLimit)
 
             return [
               {
                 name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
-                enabled: !hiddenByWidth && !hiddenByDisplay,
+                enabled,
+                thin,
               },
             ]
           }),
@@ -1882,7 +1889,7 @@ test.each([
     const conversations = scrolls.scrollbars.filter(({ name }) => name === 'Titan conversation')
 
     expect(conversations.length).toBeGreaterThan(0)
-    expect(conversations.filter(({ enabled }) => !enabled)).toEqual([])
+    expect(conversations.filter(({ enabled, thin }) => !enabled || !thin)).toEqual([])
     expect(scrolls.scrollbars.filter(({
       name,
       enabled,
