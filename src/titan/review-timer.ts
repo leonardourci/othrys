@@ -3,7 +3,7 @@ import { TITAN_CARD } from './identity.ts'
 import { titanEvent, othrysRunsTitan } from './titan.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
 import type { TitanState } from '#app/model.ts'
-import type { HeartbeatRoute } from '#app/host-types.ts'
+import type { Host } from '#app/host-types.ts'
 import { loadTitan } from '#app/store.ts'
 import { withWriter } from '#app/writer.ts'
 import { heartbeatDigest, inProgress, MINUTE_MS } from './review.ts'
@@ -63,13 +63,7 @@ export function startReviewTimer({
   }): () => void
   busy?(): boolean
   state?(): TitanState
-  heartbeat?({
-    tasks,
-    prompt,
-  }: {
-    tasks: string[]
-    prompt({ tasks }: { tasks: string[] }): string
-  }): Promise<HeartbeatRoute>
+  heartbeat?: Host['heartbeat']
 }) {
   // ponytail: the pacing lives in memory, so a restart starts again from the base interval.
   let lastAt = now()
@@ -144,6 +138,7 @@ export function startReviewTimer({
       }
 
       const tasks = cards.map(card => card.id)
+      const reviewedThrough = state.seq
       const route = await heartbeat({
         tasks,
         prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
@@ -154,11 +149,22 @@ export function startReviewTimer({
       }
 
       if (route === 'main') {
-        await withWriter({
+        const recorded = await withWriter({
           titanId,
           fn: ({ writer }) => {
+            const current = writer.state
+            const cadence = readSettings().settings.reviewMinutes * MINUTE_MS
+
+            if (closed || cadence !== base || !othrysRunsTitan({ state: current }) || running({ state: current }) || busy()) {
+              return false
+            }
+
+            if (current.seq !== reviewedThrough) {
+              return false
+            }
+
             const decision = titanEvent({
-              state: writer.state,
+              state: current,
               meta: {
                 at: new Date(time).toISOString(),
                 actor: 'othrys',
@@ -173,11 +179,20 @@ export function startReviewTimer({
               },
             })
 
-            if ('event' in decision) {
-              writer.append({ event: decision.event })
+            if (!('event' in decision)) {
+              return false
             }
+
+            writer.append({ event: decision.event })
+
+            return true
           },
         })
+
+        if (!recorded) {
+          return
+        }
+
         wake()
       }
 

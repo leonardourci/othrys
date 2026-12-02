@@ -2317,6 +2317,14 @@ test(
       count: number
     }) => {
       reviewNow = (reviewNow ?? Date.now()) + after
+
+      if ((await digests()).length === count) {
+        await heartbeat()
+        expect(await digests()).toHaveLength(count)
+
+        return
+      }
+
       await until({
         what: `${count} heartbeat digests`,
         check: async () => {

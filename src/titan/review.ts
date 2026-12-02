@@ -16,15 +16,15 @@ const workerAttached = ({ card }: { card: Card }) =>
 const openPullRequest = ({ card }: { card: Card }) =>
   card.links.some(link => link.kind === 'github_pr' && link.state === 'open')
 
-function liveWorker({
+function workerActivity({
   state,
   card,
 }: {
   state: TitanState
   card: Card
-}): boolean {
-  if (!workerAttached({ card })) {
-    return false
+}): string {
+  if (!workerAttached({ card }) || card.stoppedAt) {
+    return 'none live'
   }
 
   const session = cardSessionId({ card })
@@ -32,7 +32,7 @@ function liveWorker({
   const observedActivity = observed?.sessionActivity ?? observed?.activity
   const activity = card.sessionActivity ?? observedActivity ?? card.activity
 
-  return activity !== 'ended' && !card.stoppedAt
+  return activity === 'ended' ? 'none live' : activity ?? 'unknown'
 }
 
 const elapsed = ({
@@ -42,13 +42,15 @@ const elapsed = ({
   at?: string
   now: number
 }): string => {
-  if (!at) {
+  const timestamp = at ? Date.parse(at) : NaN
+
+  if (!Number.isFinite(timestamp)) {
     return 'age unknown'
   }
 
   const minutes = Math.max(
     0,
-    Math.floor((now - Date.parse(at)) / MINUTE_MS),
+    Math.floor((now - timestamp) / MINUTE_MS),
   )
 
   return `${minutes} min old`
@@ -103,10 +105,10 @@ export function heartbeatDigest({
     }
 
     const seen = workerTimes.length ? Math.max(...workerTimes) : Date.parse(card.updatedAt)
-    const activity = liveWorker({
+    const activity = workerActivity({
       state,
       card,
-    }) ? card.sessionActivity ?? card.activity ?? 'unknown' : 'none live'
+    })
     const status = cardStatus({
       card,
       cards: state.cards,
@@ -114,7 +116,7 @@ export function heartbeatDigest({
     })
     const summary = `- ${ref} status: ${status.text}; worker: ${activity}`
     lines.push(`${summary}, quiet ${elapsed({
-      at: new Date(seen).toISOString(),
+      at: Number.isFinite(seen) ? new Date(seen).toISOString() : undefined,
       now,
     })}`)
     comparisonLines.push(summary)
