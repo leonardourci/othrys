@@ -549,9 +549,9 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
 
             return current?.copy?.state === 'removed' && current.copy.path === copy.path
               && Boolean(doneSince({ card: current })) && idle({
-                titanId,
-                path,
-              })
+              titanId,
+              path,
+            })
           },
         })
 
