@@ -314,7 +314,9 @@ export async function removeCopy({
     ...existingWorktrees,
     copy.path,
   ]) {
-    const expectedHead = path === copy.path ? checkedHead : checkedWorktrees.find(tree => tree.path === path)?.head
+    const expectedHead = path === copy.path
+      ? checkedHead
+      : checkedWorktrees.find(tree => tree.path === path)?.head
 
     if (expectedHead !== undefined) {
       const head = await git({

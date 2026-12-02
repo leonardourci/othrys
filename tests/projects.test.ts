@@ -4518,7 +4518,8 @@ test(
     await othrys.restart()
     await until({
       what: 'the pool to keep only two released copies',
-      check: () => folders.filter(folder => existsSync(folder)).length === 2 && !existsSync(nestedCopy),
+      check: () => !existsSync(nestedCopy)
+        && folders.filter(folder => existsSync(folder)).length === 2,
     })
   },
 )

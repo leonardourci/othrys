@@ -297,7 +297,10 @@ export function createServerTick({
           pump()
         }
 
-        if (!settling && (startupCopySweepPending || Object.values(state().cards).some(card => settles({ card })))) {
+        const settleDue = startupCopySweepPending
+          || Object.values(state().cards).some(card => settles({ card }))
+
+        if (!settling && settleDue) {
           const recheckKeptCopies = startupCopySweepPending
 
           startupCopySweepPending = false
