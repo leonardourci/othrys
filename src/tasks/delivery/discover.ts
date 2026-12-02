@@ -20,7 +20,7 @@ function hasDiscoveryCopy({
 }: {
   card: Card | undefined
   copy: NonNullable<Card['copy']>
-}): card is Card {
+}): boolean {
   return Boolean(card && liveTask({ card }) && !doneSince({ card })
     && card.copy?.state === 'active' && card.copy.path === copy.path
     && card.copy.branch === copy.branch)
@@ -121,7 +121,10 @@ export async function discoverPullRequests({
             return false
           }
 
-          if (current.branches?.some(known => known.repository === repository && known.branch === branch)) {
+          const recorded = current.branches?.some(known => known.repository === repository
+            && known.branch === branch)
+
+          if (recorded) {
             return true
           }
 
@@ -212,7 +215,7 @@ export async function discoverPullRequests({
           fn: ({ writer }) => {
             const current = writer.state.cards[card.id]
 
-            if (!hasDiscoveryCopy({
+            if (!current || !hasDiscoveryCopy({
               card: current,
               copy,
             })
