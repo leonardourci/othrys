@@ -152,3 +152,52 @@ test(
     expect(wake).toContain(`Memory files changed since your context: ${memoryFile({ file: 'projects/digest-app.md' })};`)
   },
 )
+
+test(
+  'a worker started on a project gets that project\'s memory file in its start prompt',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'worker-app' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    writeMemory({
+      file: 'projects/worker-app.md',
+      text: 'Run the linter before committing',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'memory-worker',
+        '--title',
+        'Use project memory',
+        '--project',
+        project,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'memory-worker',
+        '--folder',
+        project,
+        '--harness',
+        'claude',
+      ],
+    })
+    const worker = await titan.agent({ cwd: project })
+    await until({
+      what: 'the worker prompt',
+      check: () => worker.received.length > 0,
+    })
+    expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: 'projects/worker-app.md' })}:\nRun the linter before committing`)
+  },
+)
