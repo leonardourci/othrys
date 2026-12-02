@@ -114,7 +114,6 @@ export type TitanChange = EventBase & (
     data: {
       block: string
       reminders: string[]
-      wake?: boolean
     }
   }
   | {
