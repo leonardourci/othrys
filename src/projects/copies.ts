@@ -6,7 +6,7 @@ import { settleCopy } from './copy-settle.ts'
 import { trimPool } from './copy-pool.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 
-// A kept copy is checked again only when asked, such as once at server start, so its work may have landed since.
+// Kept copies are checked again only on request, since every check fetches from the remote.
 export const settles = ({
   card,
   kept = false,
