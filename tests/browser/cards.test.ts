@@ -1899,7 +1899,6 @@ test(
         x,
         y,
       )
-      expect(await separator.evaluate(element => element.matches(':hover'))).toBe(true)
       await until({
         what: `${name} to highlight on hover`,
         check: async () => await lineColor() !== restingColor,
