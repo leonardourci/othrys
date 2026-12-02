@@ -47,6 +47,15 @@ beforeAll(async () => {
 const height = ({ target }: { target: Locator }) =>
   target.evaluate(element => element.getBoundingClientRect().height)
 
+const draftScrolls = ({ field }: { field: Locator }) => field.evaluate(element => {
+  element.scrollTop = 0
+  element.scrollTop = element.scrollHeight
+
+  const overflow = getComputedStyle(element).overflowY
+
+  return element.scrollTop > 0 && (overflow === 'auto' || overflow === 'scroll')
+})
+
 for (const engine of ENGINES) {
   for (const layout of LAYOUTS) {
     test(
@@ -108,9 +117,7 @@ for (const engine of ENGINES) {
         }
 
         expect(await height({ target: field })).toBeCloseTo(expandedHeight)
-        const expandedDraftScrolls = await field.evaluate(element =>
-          element.scrollHeight > element.clientHeight)
-        expect(expandedDraftScrolls).toBe(true)
+        expect(await draftScrolls({ field })).toBe(true)
         const send = composer.getByRole(
           'button',
           { name: 'Send reply' },
@@ -128,9 +135,7 @@ for (const engine of ENGINES) {
           what: 'the composer to shrink back',
           check: async () => await height({ target: composer }) < layout.viewport.height / 2,
         })
-        const compactDraftScrolls = await field.evaluate(element =>
-          element.scrollHeight > element.clientHeight)
-        expect(compactDraftScrolls).toBe(true)
+        expect(await draftScrolls({ field })).toBe(true)
       },
     )
   }

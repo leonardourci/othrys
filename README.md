@@ -98,7 +98,7 @@ A Titan is an orchestrator and its tasks. It can work across several projects, k
 
 ### Tasks and columns
 
-A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. Its badge, chat and CLI share one status: hosted turns and hooks supply running or idle, the worker's log supplies needs you, blocked or done, and the task supplies its queue, hold and pull request facts.
+A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. The task badge and CLI report its status from hosted turns, hooks, the worker's log and the task record. Chat shows a status line during active work, while a question or permission waits, or when there is an error.
 
 You can create tasks and columns inline and move cards yourself. A finished agent turn leaves the task open until its completion requirements are met.
 

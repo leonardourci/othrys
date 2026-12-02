@@ -241,6 +241,10 @@ test(
       'button',
       { name: 'Waiting on you' },
     ).count()).resolves.toBe(0)
+    await expect(workspace.getByRole(
+      'region',
+      { name: 'Waiting on you' },
+    ).count()).resolves.toBe(0)
 
     await header.getByRole(
       'button',
@@ -250,6 +254,11 @@ test(
       'dialog',
       { name: 'Navigation' },
     )
+    await sheet.waitFor()
+    await expect(sheet.getByRole(
+      'button',
+      { name: /^(Needs you|Settings)\b/ },
+    ).count()).resolves.toBe(0)
     await sheet.getByRole(
       'button',
       { name: /^gamma/ },
