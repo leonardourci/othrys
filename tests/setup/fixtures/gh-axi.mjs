@@ -222,10 +222,12 @@ if (args[0] === 'api') {
         const url = `https://github.com/${repo}/pull/${number}`
         const headRepository = { nameWithOwner: `${sourceOwner}/${repositoryName}` }
 
-        return [graphql ? {
-          url,
-          headRepository,
-        } : { html_url: url }]
+        return [
+          graphql ? {
+            url,
+            headRepository,
+          } : { html_url: url },
+        ]
       }) : []
     discoveryPayload({ value: requests })
   } else {
