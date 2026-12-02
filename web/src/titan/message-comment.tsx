@@ -95,16 +95,11 @@ export function MessageComment({
           event.preventDefault()
         }
       }}
-      onClick={event => {
-        if (isQuoteTarget({ target: event.target })) {
-          return
-        }
-
-        document.dispatchEvent(new CustomEvent(
-          COMMENT_FOCUS,
-          { detail: comment.id },
-        ))
-      }}
+      onClick={() => document.dispatchEvent(new CustomEvent(
+        COMMENT_FOCUS,
+        { detail: comment.id },
+      ))}
+      // Switching apps, say to grab a screenshot, blurs the note too; keep it for the return.
       onBlur={event => {
         if (document.hasFocus() && !event.currentTarget.contains(event.relatedTarget)) {
           release?.()
