@@ -3521,6 +3521,19 @@ test(
         state: 'open',
       }),
     )
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '905.json',
+      ),
+      JSON.stringify({
+        branch,
+        sourceOwner: 'stranger',
+        state: 'open',
+      }),
+    )
     await titan.owner({
       args: [
         'task',
@@ -3716,7 +3729,6 @@ test(
         ),
         JSON.stringify({
           branch: followup,
-          sourceOwner: 'contributor',
           state: 'open',
           draft: true,
         }),

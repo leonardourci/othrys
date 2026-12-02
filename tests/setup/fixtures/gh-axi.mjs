@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-// A pull request file may set head, branch, checks, draft, title, comments and mergeBehavior ('merged' by default, or 'queued').
+// A pull request file may set head, branch, sourceOwner (a fork's owner), checks, draft, title, comments and mergeBehavior ('merged' by default, or 'queued').
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync, watch, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -215,8 +215,18 @@ if (args[0] === 'api') {
           0,
           -5,
         )}`
+        const sourceOwner = read({
+          file: join(
+            folder,
+            name,
+          ),
+        }).sourceOwner ?? repo.split('/')[0]
+        const headRepository = { nameWithOwner: `${sourceOwner}/${repo.split('/')[1]}` }
 
-        return graphql ? { url } : { html_url: url }
+        return graphql ? {
+          url,
+          headRepository,
+        } : { html_url: url }
       }) : []
     discoveryPayload({ value: requests })
   } else {
