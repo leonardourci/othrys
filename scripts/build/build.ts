@@ -97,6 +97,10 @@ try {
         EXECUTABLE_MODE,
       )
 
+      const web = join(
+        out,
+        'web',
+      )
       run({
         command: 'vite',
         args: [
@@ -106,22 +110,14 @@ try {
           '--config',
           'web/vite.config.ts',
           '--outDir',
-          join(
-            out,
-            'web',
-          ),
+          web,
         ],
         env: {
           ...process.env,
           NODE_OPTIONS: '--conditions=source',
         },
       })
-      saveBrotliCopies({
-        web: join(
-          out,
-          'web',
-        ),
-      })
+      saveBrotliCopies({ web })
     },
   })
 } catch (error) {

@@ -828,7 +828,12 @@ test(
     expect(page.headers.get('cache-control')).toBe('no-store')
     const html = await page.text()
     const script = /<script type="module" crossorigin src="([^"]+)"/.exec(html)?.[1]
-    expect(script).toBeDefined()
+
+    if (!script) {
+      throw new Error('The page did not link to its script')
+    }
+
+    expect((await raw({ path: `${script}.br` })).status).toBe(404)
 
     const download = ({ acceptEncoding }: { acceptEncoding: string }) => new Promise<{
       headers: IncomingHttpHeaders
@@ -875,10 +880,10 @@ test(
 
     expect(plain.headers['content-encoding']).toBeUndefined()
     expect(refused.headers['content-encoding']).toBeUndefined()
-    expect(refused.body.equals(plain.body)).toBe(true)
+    expect(refused.body).toEqual(plain.body)
     expect(compressed.headers['content-encoding']).toBe('br')
     expect(wildcard.headers['content-encoding']).toBe('br')
-    expect(brotliDecompressSync(compressed.body).equals(plain.body)).toBe(true)
+    expect(brotliDecompressSync(compressed.body)).toEqual(plain.body)
     expect(compressed.body.length).toBeLessThan(plain.body.length)
 
     for (const { headers } of [

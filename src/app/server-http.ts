@@ -217,7 +217,10 @@ export function serveStatic({
     WEB_ROOT,
     path === '/' ? 'index.html' : path,
   ))
-  const servable = file.startsWith(`${WEB_ROOT}/`) && (page !== undefined || file !== index)
+  const extension = extname(file)
+  const servable = file.startsWith(`${WEB_ROOT}/`)
+    && extension !== '.br'
+    && (page !== undefined || file !== index)
 
   if (servable) {
     try {
@@ -245,9 +248,12 @@ export function serveStatic({
         acceptEncoding: req.headers['accept-encoding'],
       }) ? readBrotliCopy({ file }) : undefined
       const body = compressed ?? readFileSync(file)
+      const cacheControl = file.startsWith(`${WEB_ROOT}/assets/`)
+        ? HASHED_ASSET_CACHE_CONTROL
+        : STABLE_NAME_CACHE_CONTROL
       const headers: Record<string, string> = {
-        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
-        'cache-control': path.startsWith('/assets/') ? HASHED_ASSET_CACHE_CONTROL : STABLE_NAME_CACHE_CONTROL,
+        'content-type': MIME[extension] ?? 'application/octet-stream',
+        'cache-control': cacheControl,
         vary: 'accept-encoding',
       }
 
