@@ -16,7 +16,6 @@ export type UsageInputs = {
   readings?: Record<string, UsageReading>
 }
 
-// Where a heartbeat went: the routine helper took it, main should get it, or the helper is busy and it waits.
 export type HeartbeatRoute = 'helper' | 'main' | 'busy'
 
 export interface Host {

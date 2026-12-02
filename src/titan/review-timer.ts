@@ -42,7 +42,6 @@ function running({ state }: { state: TitanState }): boolean {
     || Boolean(card?.attention.some(item => item.key === INTERRUPTED))
 }
 
-// The heartbeat: while work is in progress, a digest of it every reviewMinutes, doubling up to HEARTBEAT_MAX_MS while the digest stays the same.
 export function startReviewTimer({
   titanId,
   wake,
@@ -63,9 +62,7 @@ export function startReviewTimer({
     ms: number
   }): () => void
   busy?(): boolean
-  // The server passes the Titan it already holds; other callers read it from disk.
   state?(): TitanState
-  // Offers the digest to the routine helper; without one, main gets every heartbeat.
   heartbeat?({
     tasks,
     prompt,
@@ -77,19 +74,22 @@ export function startReviewTimer({
   // ponytail: the pacing lives in memory, so a restart starts again from the base interval.
   let lastAt = now()
   let pause = 0
+  let previousBase = 0
   let facts: string | undefined
   let previous = Promise.resolve()
+  let closed = false
 
   const review = async () => {
-    try {
-      const state = shared()
-      const time = now()
+    if (closed) {
+      return
+    }
 
+    try {
       try {
         await fireReminders({
           titanId,
-          at: new Date(time).toISOString(),
-          state,
+          at: new Date(now()).toISOString(),
+          state: shared(),
         })
       } catch (error) {
         log({
@@ -100,6 +100,12 @@ export function startReviewTimer({
         })
       }
 
+      if (closed) {
+        return
+      }
+
+      const state = shared()
+      const time = now()
       const base = readSettings().settings.reviewMinutes * MINUTE_MS
       const cards = inProgress({ state })
 
@@ -124,7 +130,7 @@ export function startReviewTimer({
         now: time,
         workerSeenAt,
       })
-      const changed = digest.facts !== facts
+      const changed = digest.facts !== facts || base !== previousBase
       const next = changed ? base : Math.min(
         pause * 2,
         Math.max(
@@ -137,24 +143,31 @@ export function startReviewTimer({
         return
       }
 
+      const tasks = cards.map(card => card.id)
       const route = await heartbeat({
-        tasks: cards.map(card => card.id),
-        prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${heartbeatDigest({
-          state,
-          cards: cards.filter(card => tasks.includes(card.id)),
-          now: time,
-          workerSeenAt,
-        }).block}`,
+        tasks,
+        prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
       })
 
-      if (route === 'busy') {
+      if (closed || route === 'busy') {
         return
       }
 
       if (route === 'main') {
-        await withWriter({
+        const recorded = await withWriter({
           titanId,
           fn: ({ writer }) => {
+            const current = writer.state
+            const enabled = readSettings().settings.reviewMinutes > 0
+
+            if (closed || !enabled || !othrysRunsTitan({ state: current }) || running({ state: current }) || busy()) {
+              return false
+            }
+
+            if (!inProgress({ state: current }).length) {
+              return false
+            }
+
             const decision = titanEvent({
               state: writer.state,
               meta: {
@@ -165,22 +178,32 @@ export function startReviewTimer({
               change: {
                 type: 'titan.review',
                 data: {
-                  block: digest.block,
+                block: digest.block({ tasks }),
                   reminders: [],
                 },
               },
             })
 
-            if ('event' in decision) {
-              writer.append({ event: decision.event })
+            if (!('event' in decision)) {
+              return false
             }
+
+            writer.append({ event: decision.event })
+
+            return true
           },
         })
+
+        if (!recorded) {
+          return
+        }
+
         wake()
       }
 
       facts = digest.facts
       pause = next
+      previousBase = base
       lastAt = time
     } catch (error) {
       log({
@@ -206,6 +229,9 @@ export function startReviewTimer({
 
   return {
     check,
-    close: cancel,
+    close() {
+      closed = true
+      cancel()
+    },
   }
 }

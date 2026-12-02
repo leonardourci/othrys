@@ -29,7 +29,6 @@ const DOCS_MESSAGE = '3d6b8f20-5a4c-4e1b-9f72-6c8d0e1a2b34'
 const CHANGELOG_MESSAGE = '4e7c9031-6b5d-4f2c-8a83-7d9e1f2b3c45'
 
 let othrys: Othrys
-// The heartbeat reads this clock while a test sets it, and each Titan's heartbeat runs only when a test or a server tick calls it.
 let reviewNow: number | undefined
 const heartbeats: (() => Promise<void>)[] = []
 
@@ -48,16 +47,15 @@ beforeAll(async () => {
 
 const queueBox = ({ titanId }: { titanId: string }) => othrys.home().scopes[titanId]?.queue
 
-// A new Titan and its heartbeat; a Titan reopening after an earlier restart can start its timer at the same time, so all of them run.
 const heartbeatTitan = async () => {
   const before = heartbeats.length
   const titan = await othrys.titan()
-  const runs = heartbeats.slice(before)
+  const timersStartedDuringOpen = heartbeats.slice(before)
 
   return {
     titan,
     heartbeat: async () => {
-      await Promise.all(runs.map(run => run()))
+      await Promise.all(timersStartedDuringOpen.map(run => run()))
     },
   }
 }
@@ -1436,8 +1434,7 @@ test(
       text: expect.stringContaining('Invoice checks rerun under existing instructions'),
       handled: true,
     }))
-    // Longer than 280 characters and 40 words, so a length limit would reject it.
-    const scopeSummary = `Invoice scope needs a decision: ${'the export also covers archived customers and their credit notes, '.repeat(8)}end of scope summary.`
+    const scopeSummary = `  Invoice scope needs a decision: ${'the export also covers archived customers and their credit notes, '.repeat(8)}end of scope summary.  `
     const scopeTurn = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Granted tasks:') && text.includes('Invoice scope needs a decision'),
@@ -2295,7 +2292,6 @@ test(
       ],
     })).settings.reviewMinutes * 60_000
 
-    // Newest first; with no reviews, history prints a "none" line instead of a list.
     const digests = async () => {
       const { events } = await titan.owner({
         args: [
@@ -2313,7 +2309,6 @@ test(
       return events.map((event: { data: { block: string } }) => event.data.block)
     }
 
-    // Main's turn from the last digest can still be running, which holds the heartbeat back, so the check repeats at the same time.
     const beat = async ({
       after,
       count,
@@ -2389,7 +2384,6 @@ test(
       expect(first).toContain('Heartbeat fixture')
       expect(first).toContain('Latest worker line: Worker started preparing the change')
 
-      // Unchanged, each wait doubles: two base intervals, then four.
       await beat({
         after: base,
         count: 1,
@@ -2461,7 +2455,6 @@ test(
           'titan',
         ],
       })
-      // Any change brings the wait back to the base interval.
       await beat({
         after: base,
         count: 4,
@@ -2470,7 +2463,6 @@ test(
       expect(changed).toContain('Latest worker line: Worker pushed the change')
       expect(changed).toContain('PR: https://github.com/example/app/pull/42 open; checks: 1 passed, 0 failed, 1 total')
       expect(changed).toMatch(/to owner: Which account\? \(\d+ min old\)/)
-      // The heartbeat's clock is hours past the question, so its check already posted the one reminder.
       const reminders = () => loadTitan({ titanId: titan.id }).state.titanMessages
         ?.filter(message => message.reminderQuestions?.length) ?? []
       expect(reminders()).toHaveLength(1)
@@ -2630,7 +2622,6 @@ test(
       })
       expect(helperSessions().flatMap(session => session.received)
         .some(text => text.includes('Heartbeat digest') && text.includes('Helper heartbeat fixture'))).toBe(true)
-      // The routine outcome stays quiet: main has had only its first turn.
       expect(main.received).toHaveLength(1)
       await workerLine({
         titan,

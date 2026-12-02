@@ -1190,7 +1190,6 @@ export function createHost({
   })
 
   const host: Host = {
-    // Main gets the heartbeat when the helper is off or every task in it is main's; the helper takes the rest.
     heartbeat: async ({
       tasks,
       prompt,
@@ -1199,10 +1198,6 @@ export function createHost({
 
       if (!helperOpen({ state })) {
         return 'main'
-      }
-
-      if (helper.busy()) {
-        return 'busy'
       }
 
       const { mainOnly } = routeUpdates({
@@ -1221,12 +1216,27 @@ export function createHost({
         return 'main'
       }
 
-      if (await helper.offer({
-        tasks: granted,
-        prompt: prompt({ tasks: granted }),
-        seqs: [],
-      })) {
-        return 'helper'
+      if (helper.busy()) {
+        return 'busy'
+      }
+
+      try {
+        if (await helper.offer({
+          tasks: granted,
+          prompt: prompt({ tasks: granted }),
+          seqs: [],
+        })) {
+          return 'helper'
+        }
+      } catch (error) {
+        log({
+          level: 'error',
+          operation: 'helper.heartbeat',
+          titanId,
+          error,
+        })
+
+        return 'main'
       }
 
       return helper.busy() ? 'busy' : 'main'

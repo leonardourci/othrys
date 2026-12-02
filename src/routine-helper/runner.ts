@@ -109,7 +109,7 @@ function parseOutcomes({
       throw new Error('Helper returned an invalid or out-of-scope outcome')
     }
 
-    const summary = row.summary.trim()
+    const summary = row.summary
 
     if ('status' in row) {
       if ((row.status !== 'handled' && row.status !== 'still_waiting' && row.status !== 'needs_main')
