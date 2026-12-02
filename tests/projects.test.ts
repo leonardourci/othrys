@@ -3444,7 +3444,7 @@ test(
 )
 
 test(
-  'a task discovers pull requests from its branch and keeps worker links deduplicated',
+  'a task discovers pull requests only from its own copy and keeps worker links deduplicated',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -3519,6 +3519,19 @@ test(
       ),
       JSON.stringify({
         branch: 'someone-else',
+        state: 'open',
+      }),
+    )
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '905.json',
+      ),
+      JSON.stringify({
+        branch,
+        sourceOwner: 'stranger',
         state: 'open',
       }),
     )
@@ -3717,7 +3730,6 @@ test(
         ),
         JSON.stringify({
           branch: followup,
-          sourceOwner: 'contributor',
           state: 'open',
           draft: true,
         }),
@@ -3883,18 +3895,91 @@ test(
         'claude:outside-discovery',
       ],
     })
-    await until({
-      what: 'a PR from the new worker clone despite the removed copy record',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'discovered',
-          '--full',
-        ],
-      }))
-        .task.links.some((link: { url: string }) => link.url.endsWith('/904')),
+    await othrys.restart({
+      whileStopped: async () => {
+        await discoverPullRequests({
+          titanId: titan.id,
+          interval: 0,
+          checked: new Map(),
+          active: () => true,
+        })
+      },
     })
+    const afterOutside = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'discovered',
+        '--full',
+      ],
+    })
+    const outsideLinks = afterOutside.task.links.filter((link: { url: string }) => link.url.endsWith('/904'))
+    const outsideBranches = afterOutside.task.branches
+      .filter((known: { branch: string }) => known.branch === outsideBranch)
+    expect(outsideLinks).toEqual([])
+    expect(outsideBranches).toEqual([])
+
+    const nestedCopy = join(
+      outside,
+      'command-copy',
+    )
+    mkdirSync(nestedCopy)
+    await othrys.restart({
+      whileStopped: async () => {
+        const cardId = afterOutside.task.id
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => {
+            const before = writer.state.cards[cardId]?.copy
+
+            if (!before) {
+              throw new Error('Expected a removed task copy')
+            }
+
+            writer.append({
+              event: {
+                ...base({
+                  state: writer.state,
+                  cardId,
+                  meta: {
+                    actor: 'fixture',
+                    at: new Date().toISOString(),
+                  },
+                }),
+                type: 'task.copy',
+                data: {
+                  before,
+                  after: {
+                    path: nestedCopy,
+                    project,
+                    via: 'command',
+                    state: 'active',
+                  },
+                },
+              },
+            })
+          },
+        })
+        await discoverPullRequests({
+          titanId: titan.id,
+          interval: 0,
+          checked: new Map(),
+          active: () => true,
+        })
+      },
+    })
+    const afterNested = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'discovered',
+        '--full',
+      ],
+    })
+    expect(afterNested.task.links.some((link: { url: string }) => link.url.endsWith('/904'))).toBe(false)
+    const recordedOutsideBranch = afterNested.task.branches
+      .some((known: { branch: string }) => known.branch === outsideBranch)
+    expect(recordedOutsideBranch).toBe(false)
   },
 )
 

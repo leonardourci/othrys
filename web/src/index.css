@@ -13,7 +13,6 @@
   --spacing-disclosure: 3lh;
   --spacing-picker-badge: 42%;
   --spacing-option-meta: 45%;
-  --spacing-decision-summary: 58%;
   --spacing-control-menu: calc(100% + --spacing(1.25));
   --spacing-field-menu: calc(100% + --spacing(1));
   --spacing-resize-handle: calc(50% - --spacing(8));
@@ -112,7 +111,6 @@
   --spacing-status: min(480px, calc(100vw - 32px));
   --shadow-status: 0 2px 8px var(--color-shadow);
   --shadow-notice: 0 2px 12px var(--color-shadow);
-  --spacing-waiting-menu: min(40vh, 360px);
   --radius-message: 16px 2px 16px 16px;
   --radius-card: 10px;
   --radius-workspace: var(--radius-2xl);

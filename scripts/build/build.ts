@@ -1,9 +1,18 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
 import { stagedBuild } from './staged.ts'
 
 const EXECUTABLE_MODE = 0o755
+
+const COMPRESSIBLE = new Set([
+  '.js',
+  '.css',
+  '.svg',
+  '.ttf',
+  '.webmanifest',
+])
 
 const root = join(
   import.meta.dirname,
@@ -28,6 +37,31 @@ const run = ({
     env,
   },
 )
+
+const saveBrotliCopies = ({ web }: { web: string }) => {
+  const entries = readdirSync(
+    web,
+    {
+      recursive: true,
+      withFileTypes: true,
+    },
+  )
+
+  for (const entry of entries) {
+    if (!entry.isFile() || !COMPRESSIBLE.has(extname(entry.name))) {
+      continue
+    }
+
+    const file = join(
+      entry.parentPath,
+      entry.name,
+    )
+    writeFileSync(
+      `${file}.br`,
+      brotliCompressSync(readFileSync(file)),
+    )
+  }
+}
 
 try {
   stagedBuild({
@@ -63,6 +97,10 @@ try {
         EXECUTABLE_MODE,
       )
 
+      const web = join(
+        out,
+        'web',
+      )
       run({
         command: 'vite',
         args: [
@@ -72,16 +110,14 @@ try {
           '--config',
           'web/vite.config.ts',
           '--outDir',
-          join(
-            out,
-            'web',
-          ),
+          web,
         ],
         env: {
           ...process.env,
           NODE_OPTIONS: '--conditions=source',
         },
       })
+      saveBrotliCopies({ web })
     },
   })
 } catch (error) {

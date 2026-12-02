@@ -8,6 +8,7 @@ import type { createPermissionBridge } from '#workers/permission-bridge.ts'
 import { contextNoteBlock, contextTurnNotes, contextReportStatus, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from './history.ts'
+import { compactAskId, compactWaits, contextAskId, heldCompact, inscribeAsk, inscribeRunning, INSCRIBE_CONTEXT_SHARE, resetAskId } from './inscribe-asks.ts'
 import { titanConfig } from './config.ts'
 import { titanDigest } from './digest.ts'
 import { memoryParts, titanMemory } from './digest-memory.ts'
@@ -43,6 +44,7 @@ import type { upgradeQueue } from '#upgrade/queue.ts'
 import { accountFor, harnessAccount } from '#workers/account-choice.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { compactCommand } from '#workers/compaction/state.ts'
+import type { CompactInput } from '#workers/compaction/model.ts'
 import { accountEnvironment } from '#workers/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
@@ -103,6 +105,7 @@ export function createTitanTurns({
   handBack,
   armWake,
   models,
+  holdInput,
 }: {
   titanId: string
   live: Map<string, Live>
@@ -164,6 +167,7 @@ export function createTitanTurns({
   handBack: ReturnType<typeof createWakeQueue>['handBack']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
   models: Host['models']
+  holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
 }) {
   let titanTurn = Promise.resolve()
   let wakeTurn = Promise.resolve()
@@ -363,6 +367,68 @@ export function createTitanTurns({
     return { state: 'cancelled' as const }
   }
 
+  const waitsForInscribe = ({
+    id,
+    text,
+  }: {
+    id: string
+    text: string
+  }) => {
+    const state = loadTitan({ titanId }).state
+    const compact = heldCompact({ state })
+
+    if (compact && compact.id !== id) {
+      const inputs = state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+      const inputIndex = inputs.findIndex(input => input.id === id)
+      const compactIndex = inputs.findIndex(input => input.id === compact.id)
+
+      return inputIndex < 0 || inputIndex > compactIndex
+    }
+
+    return Boolean(compactCommand({ text })) && state.cards[TITAN_CARD]?.agent?.host === 'othrys' && compactWaits({
+      state,
+      message: id,
+    })
+  }
+
+  const askToInscribe = ({
+    id,
+    reason,
+  }: {
+    id: string
+    reason: string
+  }) => background({
+    name: 'inscribe ask',
+    run: () => titan({
+      id,
+      actor: 'othrys',
+      text: inscribeAsk({ reason }),
+    }),
+  })
+
+  const contextRead = ({
+    used,
+    window,
+  }: {
+    used?: number
+    window?: number
+  }) => {
+    if (used === undefined || !window || used < window * INSCRIBE_CONTEXT_SHARE) {
+      return
+    }
+
+    const state = loadTitan({ titanId }).state
+
+    if (inscribeRunning({ state }) || heldCompact({ state })) {
+      return
+    }
+
+    askToInscribe({
+      id: contextAskId({ state }),
+      reason: `your context is at ${Math.round(used / window * 100)}% of its window`,
+    })
+  }
+
   const titan: Host['titan'] = async ({
     text,
     original,
@@ -388,6 +454,37 @@ export function createTitanTurns({
     if (ownerActor({ actor }) && upgradeCommand({ text })) {
       await upgrades.request({ id })
       queued()
+
+      return { state: 'queued' }
+    }
+
+    if (ownerActor({ actor }) && !release && waitsForInscribe({
+      id,
+      text,
+    })) {
+      const held = loadTitan({ titanId }).state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+
+      if (!held.some(input => input.id === id)) {
+        await holdInput({
+          input: {
+            id,
+            text,
+            original,
+            actor,
+            route: 'titan',
+            agent: selected,
+          },
+        })
+      }
+
+      const compact = heldCompact({ state: loadTitan({ titanId }).state })
+
+      if (compact?.id === id) {
+        askToInscribe({
+          id: compactAskId({ message: id }),
+          reason: 'the owner sent /compact, and Othrys sends it once this pass finishes or fails',
+        })
+      }
 
       return { state: 'queued' }
     }
@@ -871,6 +968,13 @@ export function createTitanTurns({
         })
         readWake({ id })
 
+        if (previousAgent && !agent) {
+          askToInscribe({
+            id: resetAskId({ session: ref.sessionId }),
+            reason: 'your agent changed and this is a new session, so sweep the previous session\'s conversation since the last inscribe',
+          })
+        }
+
         return { state: 'queued' }
       } catch (error) {
         prepared?.close()
@@ -1092,6 +1196,7 @@ export function createTitanTurns({
     digest,
     titanSession,
     titan,
+    contextRead,
     startedByOwner,
     turnFinished,
     activityChanged: turnEnded,

@@ -3,8 +3,9 @@ import { withWriter } from '#app/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { request, type IncomingHttpHeaders } from 'node:http'
 import { join } from 'node:path'
+import { brotliDecompressSync } from 'node:zlib'
 import { beforeAll, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { openPage, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -774,6 +775,7 @@ test(
       base,
     ))
     expect(response.headers.get('content-type')).toBe('application/manifest+json')
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400')
     const manifest = await response.json() as {
       start_url: string
       scope: string
@@ -792,16 +794,97 @@ test(
     ]))
 
     for (const icon of manifest.icons) {
-      const image = await fetch(new URL(
-        icon.src,
-        base,
-      ))
+      const image = await fetch(
+        new URL(
+          icon.src,
+          base,
+        ),
+        { headers: { 'accept-encoding': 'br' } },
+      )
+      expect(image.status).toBe(200)
       expect(image.headers.get('content-type')).toBe('image/png')
+      expect(image.headers.get('content-encoding')).toBeNull()
     }
 
     expect(manifest.icons.map(icon => icon.sizes)).toEqual(expect.arrayContaining([
       '192x192',
       '512x512',
     ]))
+  },
+)
+
+test(
+  'the page script is cached and uses Brotli when the browser accepts it',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
+    expect(page.headers.get('cache-control')).toBe('no-store')
+    const html = await page.text()
+    const script = /<script type="module" crossorigin src="([^"]+)"/.exec(html)?.[1]
+
+    if (!script) {
+      throw new Error('The page did not link to its script')
+    }
+
+    expect((await raw({ path: `${script}.br` })).status).toBe(404)
+
+    const download = ({ acceptEncoding }: { acceptEncoding: string }) => new Promise<{
+      headers: IncomingHttpHeaders
+      body: Buffer
+    }>((
+      resolve,
+      reject,
+    ) => {
+      request(
+        {
+          host: '127.0.0.1',
+          port: othrys.port(),
+          path: script,
+          headers: { 'accept-encoding': acceptEncoding },
+        },
+        response => {
+          const chunks: Buffer[] = []
+          response.once(
+            'error',
+            reject,
+          )
+          response.on(
+            'data',
+            (chunk: Buffer) => chunks.push(chunk),
+          )
+          response.on(
+            'end',
+            () => resolve({
+              headers: response.headers,
+              body: Buffer.concat(chunks),
+            }),
+          )
+        },
+      ).once(
+        'error',
+        reject,
+      )
+        .end()
+    })
+    const plain = await download({ acceptEncoding: 'identity' })
+    const compressed = await download({ acceptEncoding: 'gzip, deflate, BR;q=0.5' })
+    const wildcard = await download({ acceptEncoding: '*' })
+    const refused = await download({ acceptEncoding: '*, br;q=0' })
+
+    expect(plain.headers['content-encoding']).toBeUndefined()
+    expect(refused.headers['content-encoding']).toBeUndefined()
+    expect(refused.body).toEqual(plain.body)
+    expect(compressed.headers['content-encoding']).toBe('br')
+    expect(wildcard.headers['content-encoding']).toBe('br')
+    expect(brotliDecompressSync(compressed.body)).toEqual(plain.body)
+    expect(compressed.body.length).toBeLessThan(plain.body.length)
+
+    for (const { headers } of [
+      plain,
+      compressed,
+    ]) {
+      expect(headers['cache-control']).toBe('public, max-age=31536000, immutable')
+      expect(headers.vary).toBe('accept-encoding')
+    }
   },
 )

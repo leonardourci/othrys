@@ -74,8 +74,7 @@ export function createCompactionControl({
     card: string
     operation: Compaction
   }): Promise<void>
-  // The card's compactions have settled: none runs, and none follows at once.
-  released({ card }: { card: string }): void
+  released({ card }: { card: string }): Promise<void>
 }) {
   const compactionDeadlines = new Map<string, {
     timer: NodeJS.Timeout
@@ -304,13 +303,20 @@ export function createCompactionControl({
     setTimeout(
       () => {
         void (async () => {
-          const card = loadTitan({ titanId }).state.cards[id]
+          let card = loadTitan({ titanId }).state.cards[id]
 
           if (!card || compactionBusy({ card })) {
             return
           }
 
-          released({ card: id })
+          await released({ card: id })
+
+          card = loadTitan({ titanId }).state.cards[id]
+
+          if (!card || compactionBusy({ card })) {
+            return
+          }
+
           const inputs = [...(card.compaction?.inputs ?? [])].sort((
             a,
             b,

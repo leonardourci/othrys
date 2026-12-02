@@ -17,7 +17,6 @@ import { composing } from '#web-shared/ime.ts'
 import { CommentsDialog, CommentsPill } from './comments-dialog.tsx'
 import { fileBlock } from '#titan/attachments.ts'
 import { draftView, hasPendingImage } from './draft.ts'
-import { selectionRange } from './composer-editable.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ComposerExpand } from './composer-expand.tsx'
 
@@ -37,7 +36,6 @@ export function Composer({
   stopLabel = 'Stop Titan',
   stopTitle = 'Stop Titan’s turn; workers keep going',
   compacting = false,
-  focusAbove,
   projectRequest = false,
   projectRequested,
   fieldLabel,
@@ -67,7 +65,6 @@ export function Composer({
   stop?(): Promise<void>
   stopLabel?: string
   stopTitle?: string
-  focusAbove?(): boolean
   // An Add project request to write into the draft; projectRequested clears it once written.
   projectRequest?: boolean
   projectRequested?(): void
@@ -303,15 +300,6 @@ export function Composer({
       if (!e.repeat) {
         void send()
       }
-
-      return
-    }
-
-    const plainUp = e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
-      && selectionRange({ field: e.currentTarget }).end === 0
-
-    if (plainUp && focusAbove?.()) {
-      e.preventDefault(); e.stopPropagation()
     }
   }
 
@@ -324,7 +312,7 @@ export function Composer({
       {checking && <p className="save-checking muted small" role="status">Checking whether your message was saved. Retrying automatically.</p>}
       <ComposerFrame
         ref={form}
-        className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-none! max-phone:[&_.composer-text]:min-h-24 ${touchPadding}`}
+        className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-composer-tall! ${touchPadding}`}
         data-limit-height={limitHeight || undefined}
         data-tall={expanded || undefined}
         aria-busy={sending}

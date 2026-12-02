@@ -1,0 +1,43 @@
+name: Install Playwright browsers
+description: Installs Playwright's Chromium and WebKit with their system packages, cached per playwright-core version.
+
+runs:
+  using: composite
+  steps:
+    - name: Identify Playwright and runner versions
+      id: versions
+      shell: bash
+      run: |
+        playwright_version=$(node -p 'require("playwright-core/package.json").version')
+        source /etc/os-release
+        echo "playwright=$playwright_version" >> "$GITHUB_OUTPUT"
+        echo "ubuntu=$VERSION_ID" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    - name: Configure apt package cache
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.cache/playwright-apt/partial"
+        printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/playwright-apt" | sudo tee /etc/apt/apt.conf.d/90playwright-cache
+
+    - name: Restore Playwright browsers and Ubuntu packages
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt/*.deb
+        key: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}-${{ steps.versions.outputs.image }}
+        restore-keys: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
+
+    - name: Install Chromium, WebKit and system packages
+      shell: bash
+      run: pnpm exec playwright-core install --with-deps chromium webkit
+
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt/*.deb
+        key: ${{ steps.restore.outputs.cache-primary-key }}

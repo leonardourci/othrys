@@ -32,7 +32,7 @@ import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { createPermissionBridge } from './permission-bridge.ts'
 import { permissionEvent } from './permission-rules.ts'
-import type { HostedSession, HostedUsage, Provider } from './provider.ts'
+import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -100,7 +100,7 @@ export interface LiveSessionScope {
     }: {
       key: string
       activity: HostedUsage
-    }): void
+    }): UsageReading
   }
   compaction: ReturnType<typeof createCompactionControl>
   at(): string
@@ -956,10 +956,17 @@ export function createLiveSessions({
         }
 
         if (typeof activity !== 'string' && activity.type === 'usage') {
-          currentOwner().usageTracker.mergeUsage({
+          const reading = currentOwner().usageTracker.mergeUsage({
             key,
             activity,
           })
+
+          const contextChanged = activity.used !== undefined || activity.window !== undefined
+
+          if (card.id === TITAN_CARD && contextChanged) {
+            turns().contextRead(reading)
+          }
+
           continue
         }
 

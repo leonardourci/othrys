@@ -74,7 +74,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright-core install --with-deps chromium webkit
+        uses: ./.github/actions/playwright
+        timeout-minutes: 5
 
       - name: Lint and build
         run: |

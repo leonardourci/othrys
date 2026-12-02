@@ -1,6 +1,5 @@
 import { joinMessageParts } from '#titan/history.ts'
-import { statusLabel } from '#tasks/card-status.ts'
-import { observedStatus } from './observed-status.ts'
+import { liveStatusLabel, observedStatus } from './observed-status.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { queuedAgentLabel } from '#workers/providers.ts'
@@ -349,7 +348,7 @@ export function TaskChat({
     card: card.id,
   }).tools
   const since = card.workingSince ?? null
-  const status = statusLabel({
+  const status = liveStatusLabel({
     status: liveStatus,
   })
   const statusLine = (

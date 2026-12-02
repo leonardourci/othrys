@@ -265,6 +265,7 @@ export async function startServer({
         if ((req.method === 'GET' || req.method === 'HEAD') && (rest === '/' || pageRoute({ path: rest }))
           && titanIds().includes(id)) {
           return serveStatic({
+            req,
             res,
             path: '/',
             home: `/titan/${id}/`,
@@ -360,6 +361,7 @@ export async function startServer({
     }
 
     serveStatic({
+      req,
       res,
       path,
       home,

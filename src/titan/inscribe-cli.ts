@@ -20,9 +20,9 @@ export async function titanInscribe({
   const state = loadTitan({ titanId }).state
   const m = meta({ values })
   const savedSeq = m.id ? state.eventIds[m.id] : undefined
-  const saved = savedSeq === undefined ? undefined : readChanges({
+  const saved = m.id === undefined || savedSeq === undefined ? undefined : readChanges({
     titanId,
-    ids: [m.id!],
+    ids: [m.id],
   })[0]
   const savedOperation = saved?.type === 'titan.operation' && saved.data.kind === 'inscribe' ? saved.data.id : undefined
   const running = state.historyMilestones?.findLast(item => item.kind === 'inscribe' && item.state === 'started')
@@ -66,9 +66,15 @@ export async function titanInscribe({
     throw new Error('Inscribe milestone was not recorded')
   }
 
+  const previousPass = updated.historyMilestones?.find(item => item.id === operation.historySince
+    && item.id !== operation.id && item.kind === 'inscribe' && item.state === 'finished'
+    && item.through <= operation.through)
+
   return {
     ...result,
     milestone: operationId,
+    historySince: operation.historySince,
+    after: operation.after ?? previousPass?.through ?? 0,
     through: operation.through,
     records: recordContext({ titanId }),
   }

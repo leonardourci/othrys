@@ -198,7 +198,6 @@ export interface Card {
   reminder?: TaskReminder
   doneAt?: string
   keepDone?: boolean
-  doneAfterHours?: number
   expired?: boolean
   // Set once a push gives an explicit title; an auto title never replaces it.
   titleSet?: boolean

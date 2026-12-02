@@ -1128,7 +1128,7 @@ export function ComposerField({
           />
         )}
         <div
-          className="composer-text relative min-h-12 w-full cursor-text group-[.comment-note]/composer-field:select-text bg-transparent outline-none data-[limit-height=true]:max-h-[min(50vh,var(--spacing-composer-max))] data-[limit-height=true]:overflow-y-auto"
+          className="composer-text relative min-h-composer-line w-full cursor-text group-[.comment-note]/composer-field:select-text bg-transparent outline-none data-[limit-height=true]:max-h-[min(50vh,var(--spacing-composer-max))] data-[limit-height=true]:overflow-y-auto"
           data-limit-height={limitHeight || undefined}
           ref={input}
           id={id}

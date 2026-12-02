@@ -148,13 +148,58 @@ export function reply({
   ).end(JSON.stringify(body))
 }
 
+const HASHED_ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable'
+const STABLE_NAME_CACHE_CONTROL = 'public, max-age=86400'
+
+const acceptsBrotli = ({
+  acceptEncoding = '',
+}: {
+  acceptEncoding?: string
+}) => {
+  let acceptsWildcard = false
+
+  for (const entry of acceptEncoding.split(',')) {
+    const [
+      coding,
+      quality,
+    ] = entry.trim().toLowerCase()
+      .split(/\s*;\s*/)
+    const weight = quality?.match(/^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/)?.[1]
+    const accepted = quality === undefined || Number(weight) > 0
+
+    if (coding === 'br') {
+      return accepted
+    }
+
+    if (coding === '*') {
+      acceptsWildcard = accepted
+    }
+  }
+
+  return acceptsWildcard
+}
+
+const readBrotliCopy = ({ file }: { file: string }): Buffer | undefined => {
+  try {
+    return readFileSync(`${file}.br`)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    return undefined
+  }
+}
+
 // Only a Titan's page carries the token; its base points the page at its own Titan's WebSocket.
 export function serveStatic({
+  req,
   res,
   path,
   home,
   page,
 }: {
+  req: IncomingMessage
   res: ServerResponse
   path: string
   home: string
@@ -172,7 +217,10 @@ export function serveStatic({
     WEB_ROOT,
     path === '/' ? 'index.html' : path,
   ))
-  const servable = file.startsWith(`${WEB_ROOT}/`) && (page !== undefined || file !== index)
+  const extension = extname(file)
+  const servable = file.startsWith(`${WEB_ROOT}/`)
+    && extension !== '.br'
+    && (page !== undefined || file !== index)
 
   if (servable) {
     try {
@@ -196,10 +244,26 @@ export function serveStatic({
         return
       }
 
-      const body = readFileSync(file)
+      const compressed = acceptsBrotli({
+        acceptEncoding: req.headers['accept-encoding'],
+      }) ? readBrotliCopy({ file }) : undefined
+      const body = compressed ?? readFileSync(file)
+      const cacheControl = file.startsWith(`${WEB_ROOT}/assets/`)
+        ? HASHED_ASSET_CACHE_CONTROL
+        : STABLE_NAME_CACHE_CONTROL
+      const headers: Record<string, string> = {
+        'content-type': MIME[extension] ?? 'application/octet-stream',
+        'cache-control': cacheControl,
+        vary: 'accept-encoding',
+      }
+
+      if (compressed !== undefined) {
+        headers['content-encoding'] = 'br'
+      }
+
       res.writeHead(
         200,
-        { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' },
+        headers,
       ).end(body)
 
       return

@@ -96,11 +96,9 @@ Writing fields wrap and grow with their text; chat drafts keep their height limi
 
 A Titan is an orchestrator and its tasks. It can work across several projects, keep context, dispatch workers, and bring decisions back to you.
 
-The **Waiting on you** strip keeps open questions and permissions within reach.
-
 ### Tasks and columns
 
-A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. Its badge, chat and CLI share one status: hosted turns and hooks supply running or idle, the worker's log supplies needs you, blocked or done, and the task supplies its queue, hold and pull request facts.
+A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. The task badge and CLI report its status from hosted turns, hooks, the worker's log and the task record. Chat shows a status line during active work, while a question or permission waits, or when there is an error.
 
 You can create tasks and columns inline and move cards yourself. A finished agent turn leaves the task open until its completion requirements are met.
 
@@ -118,7 +116,9 @@ Work lands through a ready pull request by default, with you deciding when to me
 
 ### Memory and Oracle
 
-Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`) that you and the agents edit with ordinary file tools: `owner.md` is shared by every Titan, `poleis/<polis>.md` by the Titans in a polis, `titans/<titan>.md` belongs to one Titan and `projects/<name>.md` follows a project. Each Titan reads the owner's, its polis's, its own and its attached projects' files in its context, and a worker gets its project's file when it starts. **inscribe** summarizes durable preferences and project know-how, never task state, before a reset and identifies memory changes that still need to be saved.
+Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`). Each Titan reads `owner.md`, its polis file, its own file and its attached projects' files. A worker receives its project's file when it starts. **Inscribe** sweeps Titan's conversation since the last successful pass and saves durable preferences and project know-how into those files. Task state stays on the board and in task logs.
+
+If Titan needs an inscribe pass, Othrys holds your `/compact` and subsequent messages until the pass finishes, fails or the inscribe turn ends. Othrys also asks for a pass once per compaction cycle when a reading reaches 80% of the context window. After an agent change, Othrys asks the new session to sweep the previous session once its first turn ends.
 
 The **Oracle** searches tasks, their events and notes by keyword, matching word forms, synonyms and near spellings. It reads new history into a derived SQLite cache when you search.
 
