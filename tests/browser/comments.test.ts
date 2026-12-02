@@ -79,7 +79,7 @@ for (const engine of [
 ] as const) {
   for (const layout of LAYOUTS) {
     test(
-      `${engine} ${layout.name}: a touch screen comments and quotes from the bar above the composer and a mouse from the pill by the selection, on touch the bar keeps the passage when the selection drops until a tap lands elsewhere, and a comment's cut quote unfolds and folds from its line with no hover popup`,
+      `${engine} ${layout.name}: selection actions create comments and quotes, and comment quotes unfold without popups`,
       async () => {
         const titan = await othrys.titan()
         othrys.claude.plan({
@@ -191,12 +191,6 @@ for (const engine of [
           await page.mouse.up()
         }
 
-        await page.keyboard.type('which four stay unread')
-        expect(await note.textContent()).toBe('which four stay unread')
-        expect(await workspace.getByRole(
-          'group',
-          { name: 'Comment 1' },
-        ).textContent()).toContain('the one-time cleanup runs')
         await actions.waitFor({ state: 'detached' })
 
         const commentQuote = workspace.getByRole(
@@ -229,6 +223,10 @@ for (const engine of [
         await commentQuote.press('Enter')
         await expect.poll(() => commentQuote.getAttribute('aria-expanded')).toBe('false')
         expect(await cut()).toBe(true)
+
+        await press({ target: note })
+        await page.keyboard.type('which four stay unread')
+        expect(await note.textContent()).toBe('which four stay unread')
 
         await selectPassage({ words: '233 old instructions' })
         await dropTouchSelection()
@@ -319,6 +317,16 @@ for (const engine of [
         }
 
         await actions.waitFor({ state: 'detached' })
+
+        await press({ target: workspace.getByTitle('Show comments') })
+        const dialog = page.getByRole('dialog', { name: 'Comments · 1' })
+        const dialogQuote = dialog.getByRole('button', { name: LONG_PASSAGE })
+        expect(await dialogQuote.getAttribute('aria-expanded')).toBe('false')
+        await press({ target: dialogQuote })
+        await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('true')
+        await press({ target: dialogQuote })
+        await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await dialog.getByRole('button', { name: 'Show in chat' }).isVisible()).toBe(true)
       },
     )
   }

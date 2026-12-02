@@ -10,7 +10,7 @@ import { COMMENT_FOCUS } from './comment-motion.ts'
 import { draftView } from './draft.ts'
 import { CommentNumber } from './comment-number.tsx'
 
-const CLIP = 40
+const FOLDED_CONTEXT_LENGTH = 40
 
 function CommentQuote({ comment }: { comment: ChatComment }) {
   const [
@@ -26,13 +26,18 @@ function CommentQuote({ comment }: { comment: ChatComment }) {
     start: comment.start,
     context: markdownText({ text: commentContext({ comment }) ?? '' }),
   })
-  const lead = !open && before.length > CLIP ? `…${before.slice(-CLIP)}` : before
+  const clipContext = !open && before.length > FOLDED_CONTEXT_LENGTH
+  const lead = clipContext ? `…${before.slice(-FOLDED_CONTEXT_LENGTH)}` : before
 
   return (
     <InlineButton
       className="comment-quote block cursor-pointer overflow-hidden text-muted text-meta leading-detail text-ellipsis whitespace-nowrap aria-expanded:whitespace-normal aria-expanded:wrap-anywhere [&_mark]:py-0 [&_mark]:px-px [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:text-ink"
       aria-expanded={open}
-      onClick={() => setOpen(!open)}
+      onMouseDown={event => event.preventDefault()}
+      onClick={event => {
+        event.stopPropagation()
+        setOpen(expanded => !expanded)
+      }}
     >
       {lead}
       <mark>{match}</mark>
@@ -89,6 +94,11 @@ export function MessageComment({
         COMMENT_FOCUS,
         { detail: comment.id },
       ))}
+      onBlur={event => {
+        if (document.hasFocus() && !event.currentTarget.contains(event.relatedTarget)) {
+          release?.()
+        }
+      }}
       role="group"
       aria-label={`Comment ${number}`}
     >
@@ -107,12 +117,6 @@ export function MessageComment({
             id: comment.id,
             text,
           })}
-          // Switching apps, say to grab a screenshot, blurs the note too; keep it for the return.
-          onBlur={() => {
-            if (document.hasFocus()) {
-              release?.()
-            }
-          }}
         />
         {show && (
           <IconButton
