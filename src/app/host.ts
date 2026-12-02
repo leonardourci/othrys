@@ -1190,16 +1190,13 @@ export function createHost({
   })
 
   const host: Host = {
+    // The helper gets the tasks it may take and main the rest, in the same heartbeat.
     heartbeat: async ({
       tasks,
       prompt,
+      main,
     }) => {
       const state = loadTitan({ titanId }).state
-
-      if (!helperOpen({ state })) {
-        return 'main'
-      }
-
       const { mainOnly } = routeUpdates({
         state,
         after: wakeCursor({
@@ -1207,17 +1204,24 @@ export function createHost({
           fallback: wakeStart() ?? 0,
         }),
       })
-      const granted = tasks.filter(task => !mainOnly.has(task) && helperScope({
+      const open = helperOpen({ state })
+      const granted = tasks.filter(task => open && !mainOnly.has(task) && helperScope({
         state,
         task,
       }))
 
-      if (!granted.length) {
-        return 'main'
+      if (granted.length && helper.busy()) {
+        return false
       }
 
-      if (helper.busy()) {
-        return 'busy'
+      const held = tasks.filter(task => !granted.includes(task))
+
+      if (held.length && !await main({ tasks: held })) {
+        return false
+      }
+
+      if (!granted.length) {
+        return true
       }
 
       try {
@@ -1226,7 +1230,7 @@ export function createHost({
           prompt: prompt({ tasks: granted }),
           seqs: [],
         })) {
-          return 'helper'
+          return true
         }
       } catch (error) {
         log({
@@ -1235,11 +1239,9 @@ export function createHost({
           titanId,
           error,
         })
-
-        return 'main'
       }
 
-      return helper.busy() ? 'busy' : 'main'
+      return main({ tasks: granted })
     },
     diagnostics: () => ({
       helper: {

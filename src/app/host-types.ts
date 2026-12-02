@@ -16,18 +16,19 @@ export type UsageInputs = {
   readings?: Record<string, UsageReading>
 }
 
-type HeartbeatRoute = 'helper' | 'main' | 'busy'
-
 export interface Host {
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
   titanId: string
+  // False when the heartbeat could not reach every task now and should be tried again.
   heartbeat({
     tasks,
     prompt,
+    main,
   }: {
     tasks: string[]
     prompt({ tasks }: { tasks: string[] }): string
-  }): Promise<HeartbeatRoute>
+    main({ tasks }: { tasks: string[] }): Promise<boolean>
+  }): Promise<boolean>
   // The reopen failure, when the grant could not reach its agent now.
   toolsChanged({ task }: { task: string }): Error | undefined
   catalogCommands({

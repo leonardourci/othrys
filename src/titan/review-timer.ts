@@ -49,7 +49,10 @@ export function startReviewTimer({
   interval = schedule,
   busy = () => false,
   state: shared = () => loadTitan({ titanId }).state,
-  heartbeat = async () => 'main',
+  heartbeat = ({
+    tasks,
+    main,
+  }) => main({ tasks }),
 }: {
   titanId: string
   wake(): void
@@ -146,18 +149,10 @@ export function startReviewTimer({
         return
       }
 
-      const tasks = cards.map(card => card.id)
-      const reviewedThrough = state.seq
-      const route = await heartbeat({
-        tasks,
-        prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
-      })
+      let reviewedThrough = state.seq
 
-      if (closed || route === 'busy') {
-        return
-      }
-
-      if (route === 'main') {
+      // Records main's digest for these tasks, unless the Titan changed since the digest was built.
+      const main = async ({ tasks }: { tasks: string[] }) => {
         const recorded = await withWriter({
           titanId,
           fn: ({ writer }) => {
@@ -195,16 +190,27 @@ export function startReviewTimer({
             }
 
             writer.append({ event: decision.event })
+            reviewedThrough = decision.event.seq
 
             return true
           },
         })
 
-        if (!recorded) {
-          return
+        if (recorded) {
+          wake()
         }
 
-        wake()
+        return recorded
+      }
+
+      const delivered = await heartbeat({
+        tasks: cards.map(card => card.id),
+        prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
+        main,
+      })
+
+      if (closed || !delivered) {
+        return
       }
 
       facts = digest.facts

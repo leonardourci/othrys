@@ -2690,6 +2690,173 @@ test(
   },
 )
 
+test(
+  'one heartbeat gives the helper its tasks and main the tasks it holds, and both back off together',
+  async () => {
+    const {
+      titan,
+      heartbeat,
+    } = await heartbeatTitan()
+    const base = (await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).settings.reviewMinutes * 60_000
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const main = await titan.chat({ text: 'Watch both heartbeat tasks' })
+    await until({
+      what: 'Titan\'s first turn',
+      check: () => main.answered === 1 && queue({ titanId: titan.id })?.working === false,
+    })
+
+    for (const [
+      key,
+      title,
+    ] of [
+        [
+          'shared-helper',
+          'Helper share fixture',
+        ],
+        [
+          'shared-main',
+          'Main share fixture',
+        ],
+      ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          key,
+          '--title',
+          title,
+          '--no-start',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'push',
+          '--key',
+          key,
+          '--file',
+          '-',
+        ],
+        input: JSON.stringify({
+          title,
+          agent: {
+            provider: 'claude-code',
+            sessionId: `${key}-fixture`,
+          },
+          activity: 'working',
+        }),
+      })
+    }
+
+    const { id } = await titan.task({ key: 'shared-helper' })
+    const held = await titan.task({ key: 'shared-main' })
+    await titan.owner({
+      args: [
+        'task',
+        'hold',
+        held.id,
+        '--reason',
+        'Waiting on the owner',
+      ],
+    })
+    const routine = JSON.stringify({
+      outcomes: [
+        {
+          task: id,
+          audience: 'routine',
+          summary: 'The worker is still busy.',
+        },
+      ],
+    })
+
+    for (let plan = 0; plan < 2; plan++) {
+      othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Heartbeat digest') && text.includes('Helper share fixture'),
+        reply: routine,
+      })
+    }
+
+    const batches = () => loadTitan({ titanId: titan.id }).state.helper?.usage?.batches ?? 0
+
+    const digests = async () => {
+      const { events } = await titan.owner({
+        args: [
+          'history',
+          '--kind',
+          'titan.review',
+          '--full',
+        ],
+      })
+
+      if (!Array.isArray(events)) {
+        return []
+      }
+
+      return events.map((event: { data: { block: string } }) => event.data.block)
+    }
+
+    const beat = async ({
+      after,
+      count,
+    }: {
+      after: number
+      count: number
+    }) => {
+      reviewNow = (reviewNow ?? Date.now()) + after
+      await until({
+        what: `${count} heartbeats for the helper and main`,
+        check: async () => {
+          await heartbeat()
+
+          return batches() === count && (await digests()).length === count
+        },
+      })
+    }
+
+    reviewNow = Date.now()
+
+    try {
+      await beat({
+        after: base,
+        count: 1,
+      })
+      const [mainDigest] = await digests()
+      expect(mainDigest).toContain('Main share fixture')
+      expect(mainDigest).not.toContain('Helper share fixture')
+      const helperDigest = othrys.claude.sessions
+        .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+        .flatMap(session => session.received)
+        .find(text => text.includes('Heartbeat digest'))
+      expect(helperDigest).toContain('Helper share fixture')
+      expect(helperDigest).not.toContain('Main share fixture')
+
+      await beat({
+        after: base,
+        count: 1,
+      })
+      await beat({
+        after: base,
+        count: 2,
+      })
+    } finally {
+      reviewNow = undefined
+    }
+  },
+)
+
 test.each([
   { harness: 'claude' },
   { harness: 'codex' },
