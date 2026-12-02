@@ -5,6 +5,7 @@ import type { UpgradeOperation } from './model.ts'
 import { runUpgrade } from './runner.ts'
 import { background } from '#app/background.ts'
 import { readSettings } from '#settings/store.ts'
+import { dropRestartNotice, saveRestartNotice } from './restart-notice.ts'
 
 const WAIT_MS = 100
 // Bound how long messages remain held if the restart process does not complete.
@@ -35,6 +36,7 @@ export function upgradeQueue({
   state,
   record,
   midTurn,
+  withBackground,
   closing,
   restart,
   at,
@@ -53,6 +55,8 @@ export function upgradeQueue({
   }): Promise<void>
   // Whether an agent on any Titan this server runs is mid-turn.
   midTurn(): boolean
+  // The tasks, by Titan, whose agent reports background jobs still running.
+  withBackground(): Record<string, string[]>
   closing(): boolean
   restart(): void | Promise<void>
   at(): string
@@ -102,6 +106,7 @@ export function upgradeQueue({
     const operation = state().upgrades?.find(item => item.id === id && item.state === 'restarting')
 
     if (operation) {
+      dropRestartNotice()
       await record({
         operation: {
           ...operation,
@@ -208,6 +213,13 @@ export function upgradeQueue({
       return
     }
 
+    // The restart stops those jobs; the next server tells their workers.
+    saveRestartNotice({
+      notice: {
+        at: at(),
+        tasks: withBackground(),
+      },
+    })
     await record({
       operation: {
         ...waiting,

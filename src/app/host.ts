@@ -78,6 +78,13 @@ const RETRY_MS = [
 const midTurnChecks = new Set<() => boolean>()
 
 export const agentsMidTurn = () => [...midTurnChecks].some(check => check())
+// Each Titan's tasks whose agent reports background jobs still running.
+const backgroundChecks = new Set<() => [string, string[]]>()
+
+const workersWithBackground = () => Object.fromEntries([...backgroundChecks].map(check => check())
+  .filter(([
+    , tasks,
+  ]) => tasks.length))
 
 const othrysCommand = ({ text }: { text: string }) => compactCommand({ text })
   || restartCommand({ text }) || upgradeCommand({ text })
@@ -204,6 +211,17 @@ export function createHost({
     attempts < retryDelays.length && retryAt <= Date.now()
   const midTurn = () => [...live.values()].some(entry => entry.activity === 'working')
   midTurnChecks.add(midTurn)
+  const withBackground = (): [string, string[]] => [
+    titanId,
+    [
+      ...new Set([...live.values()].flatMap(entry => {
+        const background = entry.session?.snapshot().work.background
+
+        return entry.task !== TITAN_CARD && background?.knowledge === 'known' && background.tasks.length ? [entry.task] : []
+      })),
+    ],
+  ]
+  backgroundChecks.add(withBackground)
   // Closed tasks whose agents were already stopped; their failed stops wait for a permanent release.
   const reaped = new Set<string>()
   const observedAssignments = new Map(Object.values(loadTitan({ titanId }).state.cards)
@@ -293,6 +311,7 @@ export function createHost({
       }
     },
     midTurn: agentsMidTurn,
+    withBackground: workersWithBackground,
     closing: () => closing,
     restart,
     at,
@@ -1656,6 +1675,7 @@ export function createHost({
       closing = true
       usageTracker.close()
       midTurnChecks.delete(midTurn)
+      backgroundChecks.delete(withBackground)
       helper.close()
       stopWake()
       stopRetry()
