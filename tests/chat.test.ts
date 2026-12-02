@@ -2834,6 +2834,7 @@ test(
       count: number
     }) => {
       reviewNow = (reviewNow ?? Date.now()) + after
+
       if ((await digests()).length === count && batches() === count) {
         await heartbeat()
         expect(batches()).toBe(count)

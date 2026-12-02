@@ -49,7 +49,10 @@ export function startReviewTimer({
   interval = schedule,
   busy = () => false,
   state: shared = () => loadTitan({ titanId }).state,
-  heartbeat = ({ tasks, main }) => main({ tasks }),
+  heartbeat = ({
+    tasks,
+    main,
+  }) => main({ tasks }),
 }: {
   titanId: string
   wake(): void
@@ -125,6 +128,7 @@ export function startReviewTimer({
         now: time,
         workerSeenAt,
       })
+
       if (base !== previousBase || digest.facts !== observedFacts) {
         waitStartedAt = previousBase === undefined ? startedAt : time
         previousBase = base
