@@ -463,3 +463,25 @@ test(
     expect(vi.getTimerCount()).toBe(0)
   },
 )
+
+test(
+  'a single frame larger than the limit waits for a busy socket instead of disconnecting',
+  () => {
+    vi.useFakeTimers()
+    const socket = slowSocket()
+    const page: ServerMessage = {
+      type: 'receipt',
+      id: 'long-conversation-page',
+      text: 'x'.repeat(1_500),
+    }
+    expect(socket.send({ message: page })).toBe(true)
+    expect(socket.send({ message: { type: 'pong' } })).toBe(true)
+    expect(socket.disconnect).not.toHaveBeenCalled()
+    socket.drain()
+    expect(socket.sent).toEqual([
+      page,
+      { type: 'pong' },
+    ])
+    socket.close()
+  },
+)
