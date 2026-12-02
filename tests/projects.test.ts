@@ -4476,7 +4476,10 @@ test(
       })
     }
 
-    const [moved, , , nestedCopy] = folders
+    const [
+      moved, , ,
+      nestedCopy,
+    ] = folders
 
     if (!moved || !nestedCopy) {
       throw new Error('The released copy fixtures were not created')

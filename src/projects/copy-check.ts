@@ -14,7 +14,10 @@ type UnsafeCopy = {
   reason: string
 }
 
-type CheckedWorktree = { path: string; head: string }
+type CheckedWorktree = {
+  path: string
+  head: string
+}
 
 export type CopyCheck = {
   gone?: boolean
@@ -89,7 +92,11 @@ async function checkFolder({
   card: Card
   copy: TaskCopy
   inner: string[]
-}): Promise<{ clean: true; landed: true; head: string } | UnsafeCopy> {
+}): Promise<{
+  clean: true
+  landed: true
+  head: string
+} | UnsafeCopy> {
   const status = await statusOutsideInnerWorktrees({
     path: copy.path,
     inner,

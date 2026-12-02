@@ -169,6 +169,7 @@ export async function settleCopy({
           checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
         })
       }
+
       after = failed
         ? {
           ...copy,
