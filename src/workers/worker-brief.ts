@@ -2,7 +2,6 @@ import { recordContext } from '#titan/file-context.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { runForClient, requestEnv, requestCwd } from '#app/request-context.ts'
 import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
-import { ownerMemory } from '#memory/owner-memory.ts'
 import { taskInstructions } from '#tasks/owner-ask.ts'
 import { projectWorkerContext } from '#projects/context.ts'
 import { READINESS_INSTRUCTIONS, taskStops } from '#tasks/delivery/rule.ts'
@@ -43,27 +42,11 @@ function workerHeader({
   titanId,
   id,
   stops = [],
-  ownerNotes = '',
-  titanNotes = '',
-  projectNotes = '',
 }: {
   titanId: string
   id: string
   stops?: string[]
-  ownerNotes?: string
-  titanNotes?: string
-  projectNotes?: string
 }): string {
-  const notes = [
-    ownerNotes,
-    titanNotes,
-    projectNotes,
-  ].filter(Boolean)
-  const standing = notes.length ? [
-    'Standing worker instructions (defer to the scope and authority above):',
-    ...notes,
-  ] : []
-
   return [
     `<othrys-worker task="${id}" titan="${titanId}">`,
     `You are a worker that Titan supervises on Othrys Titan ${titanId}, for task ${id} only. Report through this task’s worker.log.`,
@@ -78,7 +61,6 @@ function workerHeader({
     'Ask Titan, never the owner, by appending `needs-you: <question>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. Wait for the answer before dependent work; continue independent, already-authorized work.',
     READINESS_INSTRUCTIONS,
     ...stops,
-    ...standing,
     '</othrys-worker>',
   ].join('\n')
 }
@@ -127,20 +109,10 @@ export async function taskPrompt({
         id: card.id,
         title: card.title,
       })
-      const ownerNotes = (await ownerMemory({})).workers?.text
       const state = loadTitan({ titanId }).state
-      const project = await projectWorkerContext({
-        titanId,
-        state,
-        project: card.project,
-      })
-
       const header = workerHeader({
         titanId,
         id: card.id,
-        ownerNotes,
-        titanNotes: state.titanMemory?.workers?.text,
-        projectNotes: project.workers,
         stops: taskStops({
           state,
           card,
@@ -158,7 +130,10 @@ export async function taskPrompt({
 
       return [
         header,
-        project.context,
+        projectWorkerContext({
+          state,
+          project: card.project,
+        }),
         taskInstructions({ card }),
         instructions,
         progress,

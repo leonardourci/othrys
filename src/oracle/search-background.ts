@@ -1,4 +1,3 @@
-import { migrateOwnerMemory } from '#memory/owner-memory.ts'
 import { Worker } from 'node:worker_threads'
 import { log } from '#app/diagnostics.ts'
 import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
@@ -116,7 +115,6 @@ export async function searchInBackground({
     }
 
     requireSearchActive({ signal })
-    await migrateOwnerMemory()
 
     return searchInWorker({
       titanId,

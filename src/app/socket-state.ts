@@ -3,6 +3,7 @@ import type { PageState } from './page-state.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { PageSettings } from '#settings/model.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
+import type { MemoryFile } from '#memory/files.ts'
 import type { SocketCursor } from './socket-history.ts'
 
 export interface TitanPage {
@@ -17,6 +18,7 @@ export interface HomePage {
     revision: number
   }
   upgrade: UpgradeStatus | null
+  memory: MemoryFile[]
   scopes: Record<string, TitanPage>
 }
 

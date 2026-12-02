@@ -57,7 +57,6 @@ export interface Hit {
 }
 
 export interface Document {
-  project?: string
   card: string
   kind: Kind
   at: string

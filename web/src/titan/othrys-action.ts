@@ -345,35 +345,10 @@ export function othrysSentence({
           task({ ref: flags.task }),
           `: ${firstLine({ text: flags.text ?? '' })}`,
         ] : [`Sent a message: ${firstLine({ text: flags.text ?? '' })}`]
-        case 'memory': return [
-          memory({
-            layer: 'Titan',
-            action: positionals[2],
-            key: flags.key,
-          }),
-        ]
       }
 
       break
-    case 'owner':
-      return [
-        memory({
-          layer: 'owner',
-          action: positionals[2],
-          key: flags.key,
-        }),
-      ]
     case 'project':
-      if (action === 'memory') {
-        return [
-          memory({
-            layer: 'project',
-            action: positionals[2],
-            key: flags.key,
-          }),
-        ]
-      }
-
       if (action === 'show' || action === 'list') {
         return [action === 'list' ? 'Listed the projects' : `Read project ${positionals[2] ?? ''}`]
       }
@@ -388,18 +363,3 @@ export function othrysSentence({
     ).join(' ') || 'help'}`,
   ]
 }
-
-const MEMORY_VERBS: Record<string, string> = {
-  set: 'Saved',
-  forget: 'Forgot',
-}
-
-const memory = ({
-  layer,
-  action = 'list',
-  key,
-}: {
-  layer: string
-  action?: string
-  key?: string
-}) => MEMORY_VERBS[action] ? `${MEMORY_VERBS[action]} ${layer} memory “${key ?? ''}”` : `Read ${layer} memory`

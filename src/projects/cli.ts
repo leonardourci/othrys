@@ -3,7 +3,6 @@ import { childRepositories, attachProjectGroup, projectGroupCommand } from './gr
 import { keepProject } from './ownership.ts'
 import { requestCwd } from '#app/request-context.ts'
 import { sameProjectPath } from './identity.ts'
-import { projectMemoryCommand } from '#memory/project-cli.ts'
 import { CLONE_TIMEOUT_MS } from './limits.ts'
 import { runFile } from '#app/run-process.ts'
 import { isAbsolute, resolve } from 'node:path'
@@ -18,20 +17,6 @@ import { parseLanding, parseMerger } from '#tasks/delivery/rule.ts'
 async function projectCommand({ args }: { args: string[] }): Promise<Output> {
   if (args[0] === 'group') {
     return projectGroupCommand({ args })
-  }
-
-  if (args[0] === 'worker-notes') {
-    return projectMemoryCommand({
-      args: [
-        ...args.slice(1),
-        '--key',
-        'workers',
-      ],
-    })
-  }
-
-  if (args[0] === 'memory') {
-    return projectMemoryCommand({ args: args.slice(1) })
   }
 
   const {
@@ -102,26 +87,6 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
         what: 'project name or path',
       }),
     })
-    let memory: Output | undefined
-
-    if (!project.detached) {
-      try {
-        memory = await projectMemoryCommand({
-          args: [
-            'list',
-            '--project',
-            project.path,
-            '--titan',
-            titanId,
-          ],
-        })
-      } catch (error) {
-        if (!(error instanceof TitanError) || error.code !== 'NOT_FOUND') {
-          throw error
-        }
-      }
-    }
-
     const shownState = loadTitan({ titanId }).state
     const shownProject = findProject({
       state: shownState,
@@ -134,7 +99,6 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
 
     return {
       project: shownProject.name,
-      ...memory,
       attachment,
     }
   }

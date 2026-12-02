@@ -26,7 +26,11 @@ export type CopyCheck = {
   checkedWorktrees?: CheckedWorktree[]
 } | UnsafeCopy
 
-export async function innerWorktreesDeepestFirst({ path }: { path: string }): Promise<string[] | undefined> {
+export async function innerWorktreesDeepestFirst({
+  path,
+}: {
+  path: string
+}): Promise<string[] | undefined> {
   const root = canonical({ path }) ?? path
   const listed = await git({
     cwd: path,
