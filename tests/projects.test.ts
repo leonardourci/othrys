@@ -3905,6 +3905,67 @@ test(
       .filter((known: { branch: string }) => known.branch === outsideBranch)
     expect(outsideLinks).toEqual([])
     expect(outsideBranches).toEqual([])
+
+    const nestedCopy = join(
+      outside,
+      'command-copy',
+    )
+    mkdirSync(nestedCopy)
+    await othrys.restart({
+      whileStopped: async () => {
+        const cardId = afterOutside.task.id
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => {
+            const before = writer.state.cards[cardId]?.copy
+
+            if (!before) {
+              throw new Error('Expected a removed task copy')
+            }
+
+            writer.append({
+              event: {
+                ...base({
+                  state: writer.state,
+                  cardId,
+                  meta: {
+                    actor: 'fixture',
+                    at: new Date().toISOString(),
+                  },
+                }),
+                type: 'task.copy',
+                data: {
+                  before,
+                  after: {
+                    path: nestedCopy,
+                    project,
+                    via: 'command',
+                    state: 'active',
+                  },
+                },
+              },
+            })
+          },
+        })
+        await discoverPullRequests({
+          titanId: titan.id,
+          interval: 0,
+          checked: new Map(),
+          active: () => true,
+        })
+      },
+    })
+    const afterNested = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'discovered',
+        '--full',
+      ],
+    })
+    expect(afterNested.task.links.some((link: { url: string }) => link.url.endsWith('/904'))).toBe(false)
+    expect(afterNested.task.branches.some((known: { branch: string }) => known.branch === outsideBranch))
+      .toBe(false)
   },
 )
 

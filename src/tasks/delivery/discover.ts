@@ -67,6 +67,18 @@ export async function discoverPullRequests({
     }
 
     const cwd = copy.path
+    const prefix = await git({
+      cwd,
+      args: [
+        'rev-parse',
+        '--show-prefix',
+      ],
+    })
+
+    if (!prefix.ok || prefix.out) {
+      continue
+    }
+
     const origin = await git({
       cwd,
       args: [
