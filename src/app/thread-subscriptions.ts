@@ -197,6 +197,7 @@ export function createThreadSubscriptions({
     if (accepted && prepared.signature !== undefined) {
       sub.sent = prepared.signature
       sub.versioned = prepared.thread
+
       if (sub.view && prepared.thread.version !== undefined) {
         sub.view.version = prepared.thread.version
       }
@@ -331,6 +332,7 @@ export function createThreadSubscriptions({
       before: sub.versioned,
       after: thread,
     }) : undefined
+
     return {
       signature: sent,
       thread,
