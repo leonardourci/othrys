@@ -1,28 +1,33 @@
 import { log } from '#app/diagnostics.ts'
-import { memoryReview } from '#memory/review.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanEvent, othrysRunsTitan } from './titan.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
 import type { TitanState } from '#app/model.ts'
+import type { Host } from '#app/host-types.ts'
 import { loadTitan } from '#app/store.ts'
 import { withWriter } from '#app/writer.ts'
-import { titanReview, MINUTE_MS } from './review.ts'
+import { heartbeatDigest, inProgress, MINUTE_MS } from './review.ts'
 import { seenAt } from '#workers/presence.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
 import { readSettings } from '#settings/store.ts'
 import { background } from '#app/background.ts'
 
 const REVIEW_POLL_MS = 15_000
+const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
+const HEARTBEAT_RULES = 'Review the digest for each granted task. Read the task records when you need more detail. Use routine for ongoing work, unchanged waits, or chores your contract covers. Use owner for finished work, work ready for review or merge, owner decisions, blockers, failures, missing credentials, stuck workers, and destructive or irreversible actions. Name the action needed and skip unchanged situations you already escalated. When genuinely in doubt, choose owner.'
 
 function schedule({
   run,
   ms,
 }: {
-  run(): void
+  run(): Promise<void>
   ms: number
 }): () => void {
   const timer = setInterval(
-    run,
+    () => background({
+      name: 'review',
+      run,
+    }),
     ms,
   ).unref()
 
@@ -37,44 +42,6 @@ function running({ state }: { state: TitanState }): boolean {
     || Boolean(card?.attention.some(item => item.key === INTERRUPTED))
 }
 
-function timedReview({
-  memory,
-  state,
-  now,
-}: {
-  memory: string[]
-  state: TitanState
-  now: number
-}) {
-  const review = titanReview({
-    memory,
-    state,
-    now,
-    workerSeenAt: Object.fromEntries(Object.values(state.sessions ?? {}).map(session => [
-      session.id,
-      seenAt({ session }),
-    ])),
-  })
-  const flags = review.flags
-    .filter(flag => flag.kind !== 'memory behind')
-    .map(flag => JSON.stringify([
-      flag.kind,
-      flag.task,
-      flag.reminder ?? flag.detail,
-    ]))
-  const previousFlags = new Set(state.titanReview?.flags ?? [])
-  // An idle Titan whose flags are unchanged, such as a stale `left-off`, has nothing to record.
-  const unchanged = flags.length === previousFlags.size
-    && flags.every(flag => previousFlags.has(flag))
-
-  return {
-    review,
-    flags,
-    previousFlags,
-    empty: !review.live && unchanged,
-  }
-}
-
 export function startReviewTimer({
   titanId,
   wake,
@@ -82,6 +49,10 @@ export function startReviewTimer({
   interval = schedule,
   busy = () => false,
   state: shared = () => loadTitan({ titanId }).state,
+  deliverHeartbeat = ({
+    tasks,
+    writeMainDigest,
+  }) => writeMainDigest({ tasks }),
 }: {
   titanId: string
   wake(): void
@@ -90,34 +61,32 @@ export function startReviewTimer({
     run,
     ms,
   }: {
-    run(): void
+    run(): Promise<void>
     ms: number
   }): () => void
   busy?(): boolean
-  // The server passes the Titan it already holds; other callers read it from disk.
   state?(): TitanState
+  deliverHeartbeat?: Host['deliverHeartbeat']
 }) {
-  const started = now()
-  // An empty review records nothing, so the next one counts its period from here.
-  let emptyAt = 0
-  // Memory review reads git; the server's loop keeps calling while one read is out.
-  let reviewing = false
+  // ponytail: the pacing lives in memory, so a restart starts again from the base interval.
+  let lastAt = now()
+  let pause = 0
+  let previousBase: number | undefined
+  let facts: string | undefined
+  let previous = Promise.resolve()
+  let closed = false
 
-  const check = async () => {
-    if (reviewing) {
+  const review = async () => {
+    if (closed) {
       return
     }
 
-    reviewing = true
-
     try {
-      const state = shared()
-
       try {
         await fireReminders({
           titanId,
           at: new Date(now()).toISOString(),
-          state,
+          state: shared(),
         })
       } catch (error) {
         log({
@@ -128,100 +97,124 @@ export function startReviewTimer({
         })
       }
 
-      const minutes = readSettings().settings.reviewMinutes
-      const last = state.titanReview?.at
-      const due = Math.max(
-        last ? Date.parse(last) : started,
-        emptyAt,
-      ) + minutes * MINUTE_MS
+      if (closed) {
+        return
+      }
+
+      const state = shared()
       const time = now()
+      const base = readSettings().settings.reviewMinutes * MINUTE_MS
+      const cards = inProgress({ state })
 
-      if (!minutes || time < due || !othrysRunsTitan({ state }) || running({ state }) || busy()) {
+      if (base !== previousBase) {
+        if (previousBase !== undefined) {
+          lastAt = time
+        }
+
+        previousBase = base
+        facts = undefined
+      }
+
+      if (!base || !cards.length) {
+        facts = undefined
+        lastAt = time
+
         return
       }
 
-      const reviewed = await memoryReview({
-        titanId,
-        now: new Date(time).toISOString(),
-      })
+      if (!othrysRunsTitan({ state }) || running({ state }) || busy()) {
+        return
+      }
 
-      const memory = reviewed.lines
-
-      // The memory read waited on git; the review looks at the Titan as it is now, as the write below does.
-      if (timedReview({
-        memory,
-        state: shared(),
+      const workerSeenAt = Object.fromEntries(Object.values(state.sessions ?? {}).map(session => [
+        session.id,
+        seenAt({ session }),
+      ]))
+      const digest = heartbeatDigest({
+        state,
+        cards,
         now: time,
-      }).empty) {
-        emptyAt = time
+        workerSeenAt,
+      })
+      const changed = digest.facts !== facts
+      const next = changed ? base : Math.min(
+        pause * 2,
+        Math.max(
+          HEARTBEAT_MAX_MS,
+          base,
+        ),
+      )
 
+      if (time < lastAt + next) {
         return
       }
 
-      const recorded = await withWriter({
-        titanId,
-        fn: ({ writer }) => {
-          const current = writer.state
-          const previous = current.titanReview?.at
-          const cadence = readSettings().settings.reviewMinutes * MINUTE_MS
-          const deadline = Math.max(
-            previous ? Date.parse(previous) : started,
-            emptyAt,
-          ) + cadence
+      let reviewedThrough = state.seq
 
-          const unavailable = running({ state: current }) || !othrysRunsTitan({ state: current })
+      const writeMainDigest = async ({ tasks }: { tasks: string[] }) => {
+        const recorded = await withWriter({
+          titanId,
+          fn: ({ writer }) => {
+            const current = writer.state
+            const cadence = readSettings().settings.reviewMinutes * MINUTE_MS
 
-          if (!cadence || time < deadline || unavailable || busy()) {
-            return false
-          }
+            const available = othrysRunsTitan({ state: current }) && !running({ state: current })
 
-          const {
-            review,
-            flags,
-            previousFlags,
-            empty,
-          } = timedReview({
-            memory,
-            state: current,
-            now: time,
-          })
-          const shouldWake = flags.some(flag => !previousFlags.has(flag))
+            if (closed || cadence !== base || !available || busy()) {
+              return false
+            }
 
-          if (empty) {
-            return false
-          }
+            if (current.seq !== reviewedThrough) {
+              return false
+            }
 
-          const decision = titanEvent({
-            state: writer.state,
-            meta: {
-              at: new Date(time).toISOString(),
-              actor: 'othrys',
-            },
-            cardId: TITAN_CARD,
-            change: {
-              type: 'titan.review',
-              data: {
-                block: review.block,
-                reminders: [],
-                flags,
-                wake: shouldWake,
+            const decision = titanEvent({
+              state: current,
+              meta: {
+                at: new Date(time).toISOString(),
+                actor: 'othrys',
               },
-            },
-          })
+              cardId: TITAN_CARD,
+              change: {
+                type: 'titan.review',
+                data: {
+                  block: digest.block({ tasks }),
+                  reminders: [],
+                },
+              },
+            })
 
-          if (!('event' in decision)) {
-            return false
-          }
+            if (!('event' in decision)) {
+              return false
+            }
 
-          writer.append({ event: decision.event })
+            writer.append({ event: decision.event })
+            reviewedThrough = decision.event.seq
 
-          return shouldWake
-        },
+            return true
+          },
+        })
+
+        if (recorded) {
+          wake()
+        }
+
+        return recorded
+      }
+
+      const delivered = await deliverHeartbeat({
+        tasks: cards.map(card => card.id),
+        prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
+        writeMainDigest,
       })
 
-      if (recorded) {
-        wake()
+      if (closed || !delivered) {
+        return
       }
+
+      facts = digest.facts
+      pause = next
+      lastAt = time
     } catch (error) {
       log({
         level: 'error',
@@ -229,21 +222,26 @@ export function startReviewTimer({
         titanId,
         error,
       })
-    } finally {
-      reviewing = false
     }
   }
 
+  // ponytail: a call during a check runs after it rather than being dropped, so ticks may queue a few quick checks.
+  const check = () => {
+    previous = previous.then(review)
+
+    return previous
+  }
+
   const cancel = interval({
-    run: () => background({
-      name: 'review',
-      run: check,
-    }),
+    run: check,
     ms: REVIEW_POLL_MS,
   })
 
   return {
     check,
-    close: cancel,
+    close() {
+      closed = true
+      cancel()
+    },
   }
 }

@@ -65,7 +65,7 @@ function checksSettled({
 }
 
 // Backlog cards a free worker could take: no worker yet, not queued behind one, not held, and nothing waiting on the owner.
-export function readyBacklog({ state }: { state: TitanState }): Card[] {
+function readyBacklog({ state }: { state: TitanState }): Card[] {
   return Object.values(state.cards).filter(card => {
     const started = card.agent || card.sessionIds?.length || card.queue
 
@@ -267,7 +267,7 @@ function ordinaryReasons({
   }
 
   if (event.type === 'titan.review') {
-    return event.data.wake !== false && othrysRunsTitan({ state }) ? [{ kind: 'timed review' }] : []
+    return othrysRunsTitan({ state }) ? [{ kind: 'timed review' }] : []
   }
 
   if (event.type === 'task.session' && event.data.before && !event.data.after && hostedTitan({ state })) {

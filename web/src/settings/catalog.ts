@@ -61,9 +61,8 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'reviews',
-    label: 'Main Titan reviews',
+    label: 'Work reviews',
     icon: 'reminder',
-    note: 'The helper handles routine worker events as they arrive. Periodic reviews are separate checks by the main Titan.',
   },
   {
     id: 'agent',
@@ -261,7 +260,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'reviewMinutes',
     section: 'reviews',
     label: 'Review interval',
-    description: 'How often the main Titan reviews open work. This interval does not schedule the helper.',
+    description: 'Base interval for reviews of work in progress. Set it to 0 to turn reviews off. The helper reviews eligible tasks. Unchanged work is reviewed less often.',
     related: [
       'timer',
       'interval',

@@ -7,18 +7,16 @@ import { isCanonicalQuestion } from '#tasks/delivery/merge-questions.ts'
 
 const QUESTION_REMINDER_MS = 4 * 60 * 60_000
 
-export function questionReminder({
+function questionReminder({
   state,
   card,
   ask,
   now,
-  forReview = false,
 }: {
   state: TitanState
   card: Card
   ask: Ask
   now: number
-  forReview?: boolean
 }) {
   const visible = card.id === TITAN_CARD || liveTask({ card })
 
@@ -53,7 +51,7 @@ export function questionReminder({
   const scheduled = dueAt && now - Date.parse(dueAt) < QUESTION_REMINDER_MS
   const overdue = now - askedAt >= QUESTION_REMINDER_MS
 
-  if (!overdue || (!forReview && (reminded || scheduled))) {
+  if (!overdue || reminded || scheduled) {
     return undefined
   }
 
