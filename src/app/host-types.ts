@@ -16,7 +16,7 @@ export type UsageInputs = {
   readings?: Record<string, UsageReading>
 }
 
-export type HeartbeatRoute = 'helper' | 'main' | 'busy'
+type HeartbeatRoute = 'helper' | 'main' | 'busy'
 
 export interface Host {
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
