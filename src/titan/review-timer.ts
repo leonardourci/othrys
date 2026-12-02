@@ -155,7 +155,9 @@ export function startReviewTimer({
             const current = writer.state
             const cadence = readSettings().settings.reviewMinutes * MINUTE_MS
 
-            if (closed || cadence !== base || !othrysRunsTitan({ state: current }) || running({ state: current }) || busy()) {
+            const available = othrysRunsTitan({ state: current }) && !running({ state: current })
+
+            if (closed || cadence !== base || !available || busy()) {
               return false
             }
 
