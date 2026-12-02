@@ -3964,8 +3964,9 @@ test(
       ],
     })
     expect(afterNested.task.links.some((link: { url: string }) => link.url.endsWith('/904'))).toBe(false)
-    expect(afterNested.task.branches.some((known: { branch: string }) => known.branch === outsideBranch))
-      .toBe(false)
+    const recordedOutsideBranch = afterNested.task.branches
+      .some((known: { branch: string }) => known.branch === outsideBranch)
+    expect(recordedOutsideBranch).toBe(false)
   },
 )
 
