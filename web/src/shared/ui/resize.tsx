@@ -32,6 +32,10 @@ export function Resize({
     preview,
     setPreview,
   ] = useState<number | null>(null)
+  const [
+    pointerFocused,
+    setPointerFocused,
+  ] = useState(false)
   const current = useRef<number | null>(null)
   const baseline = useRef<number | null>(null)
   const drag = useRef<{
@@ -72,11 +76,12 @@ export function Resize({
   }
 
   const widthHandle = edge
-    ? '-inset-y-px -right-2.25 w-2.25 cursor-col-resize after:inset-y-3 after:left-0 after:w-0.5 focus-visible:after:bg-gold'
+    ? '-inset-y-px -right-2.25 w-2.25 cursor-col-resize after:inset-y-3 after:left-0 after:w-0.5'
     : 'top-resize-handle -right-1.25 h-16 w-2.25 cursor-col-resize after:top-resize-grip after:left-0.75 after:h-11 after:w-0.5'
   const shape = axis === 'x' ? widthHandle : 'inset-x-0 -bottom-0.75 h-2.25 cursor-row-resize after:top-0.5 after:left-resize-grip after:h-0.5 after:w-11'
   const showsGrip = axis === 'y' || !edge
   const grip = showsGrip ? 'after:bg-muted after:opacity-70' : ''
+  const keyboardFocus = edge && !pointerFocused ? 'focus-visible:after:bg-gold' : ''
 
   return (
     <div
@@ -89,13 +94,14 @@ export function Resize({
       aria-valuetext={max === undefined ? `${preview ?? value} pixels` : undefined}
       aria-valuenow={preview ?? value}
       data-resizing={preview !== null}
-      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:transition-colors after:duration-fast hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${shape} ${grip} ${className}`}
+      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:transition-colors after:duration-fast hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${shape} ${grip} ${keyboardFocus} ${className}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
           return
         }
 
         e.preventDefault()
+        setPointerFocused(true)
         e.currentTarget.focus()
         e.currentTarget.setPointerCapture(e.pointerId)
         const panel = grows ? e.currentTarget.parentElement : null
@@ -146,8 +152,13 @@ export function Resize({
           finish({ cancel: true })
         }
       }}
-      onBlur={() => finish({ cancel: drag.current !== null })}
+      onBlur={() => {
+        setPointerFocused(false)
+        finish({ cancel: drag.current !== null })
+      }}
       onKeyDown={e => {
+        setPointerFocused(false)
+
         if (e.key === 'Escape' && baseline.current !== null) {
           e.preventDefault(); e.stopPropagation(); finish({ cancel: true })
 
