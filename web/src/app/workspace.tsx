@@ -65,7 +65,6 @@ import { useNavHidden, NAV_SHORTCUT } from './nav-visibility.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { Keycap } from '#web-shared/ui/keycap.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
-import { OPEN_WAITING } from '#web-tasks/waiting-decisions.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
@@ -918,14 +917,6 @@ export function TitanView({
     }))
   }
 
-  const openWaiting = () => {
-    showChat()
-    requestAnimationFrame(() => dispatchEvent(new CustomEvent(
-      OPEN_WAITING,
-      { detail: { titan: navigation.titanId } },
-    )))
-  }
-
   const titanMenu = (
     <>
       <Button role="menuitem" onClick={toggleTitan}>{view.workspace.collapsed ? 'Unfold Titan' : 'Fold Titan'}</Button>
@@ -995,7 +986,6 @@ export function TitanView({
         <section className="flex flex-col" aria-label={shownTitan ? titanTitle(shownTitan) : 'Titan'}>
           <h3>{shownTitan ? titanTitle(shownTitan) : 'Titan'}</h3>
           <Button variant="menu-choice" onClick={() => choose({ action: showChat })}><span>Chat</span></Button>
-          <Button variant="menu-choice" disabled={!titanAsks} onClick={() => choose({ action: openWaiting })}><span>Needs you</span><div><WaitingCount count={titanAsks} /></div></Button>
         </section>
         <section className="flex flex-col" aria-label="Projects">
           <h3>Projects</h3>
@@ -1019,10 +1009,6 @@ export function TitanView({
           </Button>
         </section>
         <div className="flex flex-none gap-2 border-t border-line pt-2">
-          <Button variant="surface" onClick={() => choose({ action: () => setPage({ page: 'settings' }) })}>
-            <Icon name="settings" size={ICON_SIZE.inline} />
-            Settings
-          </Button>
           <Button variant="surface" onClick={() => choose({ action: () => setPage({ page: 'memory' }) })}>
             <Icon name="inscribe" size={ICON_SIZE.inline} />
             Memory
@@ -1158,7 +1144,6 @@ export function TitanView({
           reveal={nav.toggle}
           titan={shownTitan}
           waiting={titanAsks}
-          openWaiting={openWaiting}
           sheet={navSheet}
           connected={connected}
           offline={offline}

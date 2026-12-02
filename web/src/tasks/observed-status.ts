@@ -1,6 +1,6 @@
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { cardStatus, type CardStatus } from '#tasks/card-status.ts'
+import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
 import { knownCards } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
@@ -8,6 +8,15 @@ import type { PendingTurn } from '#web-workers/pending-turns.ts'
 export interface ObservedStatus extends CardStatus {
   details: string
 }
+
+const CHAT_STATUS_KINDS = new Set<CardStatus['kind']>([
+  'working',
+  'asks',
+  'error',
+])
+
+export const liveStatusLabel = ({ status }: { status: CardStatus }) =>
+  CHAT_STATUS_KINDS.has(status.kind) ? statusLabel({ status }) : undefined
 
 export function observedStatus({
   card,

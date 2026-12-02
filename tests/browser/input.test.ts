@@ -47,10 +47,19 @@ beforeAll(async () => {
 const height = ({ target }: { target: Locator }) =>
   target.evaluate(element => element.getBoundingClientRect().height)
 
+const draftScrolls = ({ field }: { field: Locator }) => field.evaluate(element => {
+  element.scrollTop = 0
+  element.scrollTop = element.scrollHeight
+
+  const overflow = getComputedStyle(element).overflowY
+
+  return element.scrollTop > 0 && (overflow === 'auto' || overflow === 'scroll')
+})
+
 for (const engine of ENGINES) {
   for (const layout of LAYOUTS) {
     test(
-      `${engine} ${layout.name}: the composer's expand button is there only on a touch screen`,
+      `${engine} ${layout.name}: the empty composer is one line, grows with its text and expands only on a touch screen`,
       async () => {
         const titan = await othrys.titan()
         const page = await openTitan({
@@ -66,10 +75,22 @@ for (const engine of ENGINES) {
           { name: 'Reply to Titan' },
         )
         await field.waitFor()
+        const oneLine = await height({ target: field })
+        const lineHeight = await field.evaluate(element =>
+          parseFloat(getComputedStyle(element).lineHeight))
 
-        if (layout.viewport === PHONE) {
-          expect(await height({ target: field })).toBeGreaterThanOrEqual(96)
-        }
+        expect(oneLine).toBeLessThan(lineHeight * 2)
+
+        await field.click()
+        await page.keyboard.type('one')
+        await page.keyboard.press('Shift+Enter')
+        await page.keyboard.type('two')
+        await page.keyboard.press('Shift+Enter')
+        await page.keyboard.type('three')
+        await until({
+          what: 'the composer to grow to three lines',
+          check: async () => await height({ target: field }) > oneLine + lineHeight * 1.5,
+        })
 
         const expand = composer.getByRole(
           'button',
@@ -87,14 +108,34 @@ for (const engine of ENGINES) {
           what: 'the composer to fill most of the screen',
           check: async () => await height({ target: composer }) > layout.viewport.height / 2,
         })
+        const expandedHeight = await height({ target: field })
+        await field.focus()
+
+        for (let line = 0; line < 30; line += 1) {
+          await page.keyboard.press('Shift+Enter')
+          await page.keyboard.type(`line ${line}`)
+        }
+
+        expect(await height({ target: field })).toBeCloseTo(expandedHeight)
+        expect(await draftScrolls({ field })).toBe(true)
+        const send = composer.getByRole(
+          'button',
+          { name: 'Send reply' },
+        )
+        expect(await send.evaluate(element => {
+          const bounds = element.getBoundingClientRect()
+
+          return bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight
+        })).toBe(true)
         await composer.getByRole(
           'button',
           { name: 'Shrink the composer' },
         ).tap()
         await until({
           what: 'the composer to shrink back',
-          check: async () => await height({ target: composer }) < layout.viewport.height / 4,
+          check: async () => await height({ target: composer }) < layout.viewport.height / 2,
         })
+        expect(await draftScrolls({ field })).toBe(true)
       },
     )
   }
