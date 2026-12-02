@@ -155,6 +155,7 @@ test(
 test(
   'an owner message sent during a wake turn that ends quiet reaches Titan once, in the next turn, and wakes it no further',
   async () => {
+    const question = 'did the invoices go out?'
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'invoices' })
     const session = await titan.chat({ text: 'watch the invoices' })
@@ -202,7 +203,7 @@ test(
     })
     othrys.claude.plan({
       titan: titan.id,
-      text: 'did the invoices go out?',
+      text: question,
       reply: 'Yes, all invoices went out.',
     })
     await titan.owner({
@@ -210,12 +211,12 @@ test(
         'titan',
         'send',
         '--text',
-        'did the invoices go out?',
+        question,
       ],
     })
     await until({
       what: 'the question to reach Titan while its wake turn runs',
-      check: () => session.arrivedPrompts?.some(text => text.endsWith('did the invoices go out?')) === true,
+      check: () => session.arrivedPrompts?.some(text => text.split('\n').at(-1) === question) === true,
     })
     wake.release()
     await until({
@@ -225,7 +226,7 @@ test(
 
     expect(session.received).toHaveLength(3)
     expect(session.received.at(-1)?.split('\n')
-      .at(-1)).toBe('did the invoices go out?')
+      .at(-1)).toBe(question)
   },
 )
 
