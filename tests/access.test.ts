@@ -555,20 +555,17 @@ test(
               shared: false,
               before: 'old-context',
               value: JSON.stringify({
-                name: 'owner',
+                name: 'titan',
                 args: [
-                  'memory',
                   'set',
-                  '--key',
-                  'preferences',
-                  '--text',
-                  'Stale replacement',
+                  '--name',
+                  'Stale name',
                   '--if-revision',
                   '0',
                 ],
                 cwd: process.cwd(),
               }),
-              summary: 'Replace the owner preference',
+              summary: 'Rename the Titan',
             },
           },
         })
@@ -580,13 +577,10 @@ test(
     })
     await titan.owner({
       args: [
-        'owner',
-        'memory',
+        'titan',
         'set',
-        '--key',
-        'preferences',
-        '--text',
-        'Keep the current preference',
+        '--name',
+        'Current name',
       ],
     })
     const result = await titan.ownerRefused({
@@ -599,11 +593,10 @@ test(
     expect(result.code).toBe('REVISION_CONFLICT')
     expect((await titan.owner({
       args: [
-        'owner',
-        'memory',
-        'list',
+        'titan',
+        'show',
       ],
-    })).writable.preferences.text).toBe('Keep the current preference')
+    })).titan.name).toBe('Current name')
     expect(readEvents({
       titanId: id,
       types: ['titan.dispatch-progress'],

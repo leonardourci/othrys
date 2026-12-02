@@ -1,13 +1,10 @@
 import { createHash } from 'node:crypto'
-import { OWNER_CONTEXT_TOKENS } from './context-limits.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { openAsks, askWording } from '#tasks/ask-state.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
-import { learningConditions, learningDigest, type LearningConditions } from '#memory/learnings.ts'
-import { OWNER_DOCUMENTS, usage, OWNER_MEMORY_BUDGET, TITAN_MEMORY_BUDGET, type Memory } from '#memory/budgets.ts'
 import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
@@ -16,7 +13,6 @@ import { cardStatus, currentState } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 import { helperLeases } from '#routine-helper/state.ts'
 import { pendingPermissions } from '#workers/permission-rules.ts'
-import { countTokens, ESTIMATED_TOKEN_BYTES } from '#workers/token-count.ts'
 
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
 
@@ -143,95 +139,14 @@ function taskLine({
   return lines.map(line => line.trim()).join(' · ')
 }
 
-function ownerDigest({
-  owner,
-  ownerWrite,
-  conditions,
-  now,
-}: {
-  owner: Memory
-  ownerWrite: Memory
-  conditions: LearningConditions
-  now: string
-}): string {
-  const others = Object.entries(owner).filter(([key]) => key !== 'workers' && !Object.hasOwn(
-    OWNER_DOCUMENTS,
-    key,
-  ))
-  const text = [
-    usage({
-      layer: 'Owner',
-      memory: ownerWrite,
-      budget: OWNER_MEMORY_BUDGET,
-    }),
-    '',
-    ...Object.entries(OWNER_DOCUMENTS).flatMap(([
-      key,
-      title,
-    ]) => [
-      `${title} (owner memory key ${key}):`,
-      key === 'learnings' && owner[key]?.lines?.length ? learningDigest({
-        lines: owner[key]!.lines!,
-        conditions,
-        now,
-      }) : owner[key]?.text ?? 'none yet',
-      '',
-    ]),
-    ...(owner.workers ? [
-      'Standing worker instructions (owner memory key workers):',
-      owner.workers.text,
-      '',
-    ] : []),
-    ...(others.length ? [
-      'Other owner memory:',
-      ...others.map(([
-        key,
-        entry,
-      ]) => `- ${key}: ${entry.text}`),
-      '',
-    ] : []),
-  ].join('\n')
-
-  if (countTokens({ text }) <= OWNER_CONTEXT_TOKENS) {
-    return text
-  }
-
-  const notice = [
-    '\nOwner memory omitted beyond the context budget.',
-    'Read owner/memory.jsonl and the assigned owner/poleis/<polis>/memory.jsonl under OTHRYS_HOME before a decision needs an omitted preference or learning.',
-  ].join(' ')
-  const encoder = new TextEncoder()
-  const budgetBytes = OWNER_CONTEXT_TOKENS * ESTIMATED_TOKEN_BYTES
-  const bytes = budgetBytes - encoder.encode(notice).length - ESTIMATED_TOKEN_BYTES
-  const prefix = new TextDecoder().decode(
-    encoder.encode(text).subarray(
-      0,
-      bytes,
-    ),
-    { stream: true },
-  )
-
-  const complete = prefix.slice(
-    0,
-    Math.max(
-      0,
-      prefix.lastIndexOf('\n'),
-    ),
-  )
-
-  return complete + notice
-}
-
 function digestParts({
   state,
-  owner,
-  projects,
+  memory,
   setup,
   onlyTasks,
 }: {
   state: TitanState
-  owner: string
-  projects: string[]
+  memory: Map<string, string>
   setup: string[]
   onlyTasks?: string[]
 }): Map<string, string> {
@@ -257,18 +172,12 @@ function digestParts({
     a,
     b,
   ) => place({ card: a }) - place({ card: b }) || rankOf({ card: a }) - rankOf({ card: b }))
-  const memory = state.titanMemory ?? {}
   const titan = state.cards[TITAN_CARD]
   const parts = new Map<string, string>()
   let setupText = setup.join('\n')
-  let projectText = projects.join('\n')
 
   if (!setupText.length) {
     setupText = 'Setup needed: none'
-  }
-
-  if (!projectText.length) {
-    projectText = 'Attached projects: none'
   }
 
   const attention = titan?.attention.filter(item => item.blocking && !item.answered) ?? []
@@ -401,39 +310,26 @@ function digestParts({
     )
   }
 
-  parts.set(
-    'owner',
-    owner,
-  )
-  parts.set(
-    'memory',
-    [
-      'Titan memory (this Titan only):',
-      ...Object.entries(memory).map(([
-        key,
-        entry,
-      ]) => `- ${key}: ${entry.text}`),
-      usage({
-        layer: 'Titan',
-        memory,
-        budget: TITAN_MEMORY_BUDGET,
-      }),
-    ].join('\n'),
-  )
-  parts.set(
-    'projects',
-    projectText,
-  )
+  for (const [
+    key,
+    text,
+  ] of memory) {
+    parts.set(
+      key,
+      text,
+    )
+  }
 
   if (onlyTasks) {
-    for (const key of [
-      'attention',
-      'setup',
-      'columns',
-      'memory',
-      'projects',
-    ]) {
-      parts.delete(key)
+    for (const key of parts.keys()) {
+      if ([
+        'attention',
+        'setup',
+        'columns',
+        'memory',
+      ].includes(key) || key.startsWith('memory:projects/') || key.startsWith('memory:titans/')) {
+        parts.delete(key)
+      }
     }
 
     parts.set(
@@ -522,39 +418,25 @@ export function titanDigest({
   titanId,
   records,
   state,
-  owner,
-  ownerWrite = owner,
-  projects = [],
+  memory,
   setup = [],
   previousDigest,
   checkpointed = false,
   onlyTasks,
-  now = new Date().toISOString(),
-  conditions = learningConditions({ states: { [titanId]: state } }),
 }: {
   titanId: string
   records: string
   state: TitanState
-  owner: Memory
-  ownerWrite?: Memory
-  projects?: string[]
+  memory: Map<string, string>
   setup?: string[]
   previousDigest?: string
   checkpointed?: boolean
   onlyTasks?: string[]
-  now?: string
-  conditions?: LearningConditions
 }): string {
   const parts = digestParts({
     onlyTasks,
     state,
-    owner: ownerDigest({
-      owner,
-      ownerWrite,
-      conditions,
-      now,
-    }),
-    projects,
+    memory,
     setup,
   })
   const checkpointBefore = previousCheckpoint({
@@ -574,10 +456,6 @@ export function titanDigest({
     const card = key.startsWith('task:') ? state.cards[key.slice('task:'.length)] : undefined
     const identity = card ? `task:${digestHash({ text: card.id })}` : key
     let fingerprint = text
-
-    if (key === 'owner') {
-      fingerprint += JSON.stringify(owner)
-    }
 
     if (card) {
       const ownerMessage = latestOwnerMessage({ card })

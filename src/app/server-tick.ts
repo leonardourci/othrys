@@ -1,6 +1,7 @@
 import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
 import type { startReviewTimer } from '#titan/review-timer.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
+import { startupGrowthCheck } from '#memory/growth.ts'
 import { settleDone, settles } from '#projects/copies.ts'
 import { readSettings } from '#settings/store.ts'
 import type { createSourceRunner } from '#task-sources/runner.ts'
@@ -263,6 +264,17 @@ export function createServerTick({
         background({
           name: 'review',
           run: review().check,
+          context: {
+            titanId,
+            eventSeq: state().seq,
+          },
+        })
+        background({
+          name: 'startup growth',
+          run: () => startupGrowthCheck({
+            titanId,
+            daily: true,
+          }),
           context: {
             titanId,
             eventSeq: state().seq,

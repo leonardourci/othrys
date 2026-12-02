@@ -10,6 +10,7 @@ import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, with
 import { compactionContext } from './history.ts'
 import { titanConfig } from './config.ts'
 import { titanDigest } from './digest.ts'
+import { memoryParts, titanMemory } from './digest-memory.ts'
 import { QUIET_REPLY, titanEvent, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
@@ -28,12 +29,12 @@ import { readEvents } from '#app/event-log.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Writer } from '#app/writer.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
-import { memoryConditions } from '#memory/conditions.ts'
-import { ownerMemory, writableOwnerMemory } from '#memory/owner-memory.ts'
-import { projectDigest } from '#projects/context.ts'
+import { memoryPath } from '#memory/files.ts'
 import { activeHelperBatches, failedBatches, helperLeases, outcomeLines, ownerOutcomes } from '#routine-helper/state.ts'
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
+import { background } from '#app/background.ts'
+import { startupGrowthCheck } from '#memory/growth.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
@@ -225,7 +226,7 @@ export function createTitanTurns({
   const titanInstructions = () =>
     `You are Titan for Othrys Titan "${titanId}". Your contract is AGENTS.md in your current folder; follow it. Use othrys with --titan ${titanId}; OTHRYS_ACTOR=titan is already set. Projects attach later; your current folder belongs to Titan.`
 
-  let memoryStamp: string | undefined
+  let memorySeen: Map<string, string> | undefined
 
   const digest = async ({
     remember = true,
@@ -238,81 +239,68 @@ export function createTitanTurns({
     checkpointed?: boolean
     onlyTasks?: string[]
   } = {}) => {
-    const owner = await ownerMemory({})
-    const ownerWrite = writableOwnerMemory({ titanId }).memory
     const state = loadTitan({ titanId }).state
-    const readable = projectsFor({ state })
+    const memory = titanMemory({
+      titanId,
+      state,
+      onlyOwner: onlyTasks !== undefined,
+    })
+    const parts = memoryParts({ memory })
 
     if (onlyTasks) {
       return titanDigest({
         records: recordContext({ titanId }),
         titanId,
         state,
-        owner,
-        ownerWrite,
+        memory: parts,
         onlyTasks,
         previousDigest,
         checkpointed,
-        conditions: memoryConditions(),
       })
     }
 
-    const [
-      projects,
-      items,
-    ] = await Promise.all([
-      projectDigest({
-        titanId,
-        readable,
-      }),
-      setupCheck({
-        titanId,
-        readable,
-      }),
-    ])
+    const items = setupCheck({
+      titanId,
+      readable: projectsFor({ state }),
+    })
 
     if (remember) {
-      memoryStamp = JSON.stringify({
-        owner,
-        ownerWrite,
-        titan: state.titanMemory,
-        projects,
-      })
+      memorySeen = new Map(memory.map(entry => [
+        entry.file,
+        entry.text,
+      ]))
     }
 
     return titanDigest({
       records: recordContext({ titanId }),
       previousDigest,
       checkpointed,
-      conditions: memoryConditions(),
       titanId,
       state,
-      owner,
-      ownerWrite,
-      projects,
+      memory: parts,
       setup: setupDigest({ items }),
     })
   }
 
-  const memoryChangeNote = async () => {
-    const owner = await ownerMemory({})
-    const ownerWrite = writableOwnerMemory({ titanId }).memory
-    const state = loadTitan({ titanId }).state
-    const readable = projectsFor({ state })
-    const projects = await projectDigest({
+  const memoryChangeNote = () => {
+    const memory = titanMemory({
       titanId,
-      readable,
+      state: loadTitan({ titanId }).state,
     })
-    const stamp = JSON.stringify({
-      owner,
-      ownerWrite,
-      titan: state.titanMemory,
-      projects,
-    })
-    const changed = memoryStamp !== undefined && memoryStamp !== stamp
-    memoryStamp = stamp
+    const seen = memorySeen
+    memorySeen = new Map(memory.map(entry => [
+      entry.file,
+      entry.text,
+    ]))
 
-    return changed ? ' Memory changed; reread the saved owner memory logs, this Titan’s titan.log and the project memory logs named in your context when needed.' : ''
+    if (!seen) {
+      return ''
+    }
+
+    const changed = memory.filter(entry => seen.get(entry.file) !== entry.text)
+      .map(entry => memoryPath({ file: entry.file }))
+
+    return changed.length ? ` Memory files changed since your context: ${changed.join(', ')}; reread them before relying on memory.` : ''
   }
 
   // Titan runs Othrys's own CLI without asking; every other prompt waits in Titan's chat.
@@ -620,6 +608,13 @@ export function createTitanTurns({
           })
         }
 
+        if (!agent) {
+          background({
+            name: 'startup growth',
+            run: () => startupGrowthCheck({ titanId }),
+          })
+        }
+
         if (!agent || !live.has(sessionId({ agent }))) {
           prepared = await providerOf({
             provider,
@@ -782,7 +777,7 @@ export function createTitanTurns({
         }
 
         const waking = /^(wake|stall|wait|unconfirmed):/.test(id) && !opened && Boolean(entry.session)
-        const memoryNote = waking ? await memoryChangeNote() : ''
+        const memoryNote = waking ? memoryChangeNote() : ''
         const recap = takeRecap({ id })
 
         const helperState = loadTitan({ titanId }).state

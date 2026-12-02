@@ -1,0 +1,48 @@
+import { memoryDir, memoryText, titanMemoryFiles } from '#memory/files.ts'
+import { OWNER_FILE } from '#memory/names.ts'
+import type { TitanState } from '#app/model.ts'
+
+export interface MemoryText {
+  file: string
+  text: string
+}
+
+const ownerMemoryFile = ({ file }: { file: string }) => file === OWNER_FILE || file.startsWith('poleis/')
+
+export const titanMemory = ({
+  titanId,
+  state,
+  onlyOwner = false,
+}: {
+  titanId: string
+  state: TitanState
+  onlyOwner?: boolean
+}): MemoryText[] => titanMemoryFiles({
+  titanId,
+  state,
+}).filter(file => !onlyOwner || ownerMemoryFile({ file }))
+  .map(file => ({
+    file,
+    text: memoryText({ file }),
+  }))
+
+export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, string> {
+  const parts = new Map([
+    [
+      'memory',
+      `Your memory is the Markdown files under ${memoryDir()}, whatever memory your harness keeps of its own; read and edit them with ordinary file tools.`,
+    ],
+  ])
+
+  for (const {
+    file,
+    text,
+  } of memory) {
+    parts.set(
+      `memory:${file}`,
+      text,
+    )
+  }
+
+  return parts
+}

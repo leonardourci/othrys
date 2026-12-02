@@ -138,12 +138,21 @@ export function Panel({
   }
 
   const settings = page === 'settings'
+  const memory = page === 'memory'
   const titanLabel = titan && (
     <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
       {oracle}
+      {!(compact && phone) && (
+        <IconButton
+          label={memory ? 'Close Memory' : 'Memory'}
+          aria-pressed={memory}
+          onClick={() => navigate({ page: memory ? 'titan' : 'memory' })}
+          icon={memory ? 'close' : 'inscribe'}
+        />
+      )}
       <IconButton
         label={settings ? 'Close Settings' : 'Settings'}
         aria-pressed={settings}
@@ -175,6 +184,9 @@ export function Panel({
     return createPortal(
       <>
         <header className={`${BAR} phone-header`} aria-label="Othrys navigation">
+          {memory && (
+            <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
+          )}
           <Button
             className="phone-titan min-w-0 gap-1.5 px-1.5 font-semibold"
             aria-label="Open navigation"

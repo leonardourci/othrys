@@ -116,7 +116,7 @@ Work lands through a ready pull request by default, with you deciding when to me
 
 ### Memory and Oracle
 
-Owner memory is shared across Titans, project memory follows a project, and Titan memory keeps that Titan's local context. **inscribe** summarizes durable preferences and project know-how, never task state, before a reset and identifies memory changes that still need to be saved.
+Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`) that you and the agents edit with ordinary file tools: `owner.md` is shared by every Titan, `poleis/<polis>.md` by the Titans in a polis, `titans/<titan>.md` belongs to one Titan and `projects/<name>.md` follows a project. Each Titan reads the owner's, its polis's, its own and its attached projects' files in its context, and a worker gets its project's file when it starts. **inscribe** summarizes durable preferences and project know-how, never task state, before a reset and identifies memory changes that still need to be saved.
 
 The **Oracle** searches tasks, their events and notes by keyword, matching word forms, synonyms and near spellings. It reads new history into a derived SQLite cache when you search.
 

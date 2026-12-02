@@ -79,8 +79,7 @@ function commandLease({
       if (args.some(arg => /^--(?:key|answer|json|model|effort|mode)(?:=|$)/.test(arg))) {
         denied()
       }
-    } else if (!helperReads({ name }).includes(action)
-      || (name === 'owner' && positionals[1] !== 'list')) {
+    } else if (!helperReads({ name }).includes(action)) {
       denied()
     }
   }

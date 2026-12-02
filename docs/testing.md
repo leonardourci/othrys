@@ -89,14 +89,18 @@ Rules:
 
 - `access.test.ts`: agent command notices, the guard against self-approval, Titan's own permission requests, the page's token, socket, `/api/run` and image files.
 - `socket-state.test.ts`: ordered home changes, snapshot fallback, unchanged card identity and exclusion of private steering.
-- `chat.test.ts`: Titan's chat, the queue, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
+- `chat.test.ts`: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
+- `memory-migration.test.ts`: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
+- `memory.test.ts`: the memory files a Titan turn carries, re-sending only a changed file, the note a running wake gets when one changes, and a worker's project memory file in its start prompt.
 - `oracle.test.ts`: search, its project and date filters and what it never reads.
 - `paging.test.ts`: chat pages and a card's Activity pages.
 - `pickers.test.ts`: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
 - `projects.test.ts`: task copies, both landing rules and the merge gate.
 - `handoffs.test.ts`: queued worker handoffs, checkout refusals and crash recovery in a separate scratch home.
 - `settings.test.ts`: the settings every Titan shares.
+- `memory-growth.test.ts`: the startup growth check without a server: silent first baselines, growth past each threshold reported once, the startup budget, files that come and go, and the daily gate.
+- `memory-files.test.ts`: the page's memory file list, reads and saves, refused paths outside the memory folder, and an agent's edit on disk reaching the page and the server's memory listeners.
 - `native-store.test.ts`: durable receipts, task folder moves, corrupt logs, permission recovery and read-only setup.
 - `tasks.test.ts`: the Titan's tasks, dependencies, holds, undo and `apply`.
 - `upgrade.test.ts`: `/upgrade`, its channels, its checkout notices, its rollback and its restart.
@@ -112,5 +116,6 @@ Rules:
 - `browser/input.test.ts`: in Chromium and WebKit, at desktop and phone widths, the empty composer starts at one line and grows with typing. On touch screens, a long draft scrolls inside the expanded editor while Send remains in view, and the draft still scrolls after shrinking.
 - `browser/nav.test.ts`: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Context, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions.
 - `browser/pickers.test.ts`: `@` matches every typed word ignoring case, accents and spaces, offers other Titans, renders only the rows in reach and reaches the last by arrowing, and keeps its rows through unrelated changes; `/` matches commands only; the model step shows its list at once when reopened, and Reload changes only the rows that changed and keeps the list when it fails; `@` offers project files, a typed path shows its folder's contents filtered as the name is typed without asking the server again, and the rows shown stay while the next folder loads instead of the parent folder's whole contents.
+- `browser/memory.test.ts`: on a phone, Memory opens from the nav sheet, follows a file's edits on disk until the owner types, then keeps the owner's text, names the change on disk and saves the owner's text.
 - `browser/settings.test.ts`: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Development and hides it when Stable is restored.
 - `browser/status.test.ts`: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.

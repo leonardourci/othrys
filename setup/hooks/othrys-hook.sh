@@ -83,6 +83,14 @@ if ! grep -q '"payload": *[^ }]' "$tmp"; then
   printf '{"v":1,"id":"%s","at":"%s","harness":"%s","event":"%s",%s%s"payload":null}\n' "$id" "$hook_at" "$harness" "$event" "$terminal" "$task" >"$tmp" || exit 0
 fi
 
+summary_context=
+if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -f "$context" ]; then
+  source=$(node -e 'const report = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(report.payload?.source === "resume" ? "resume" : "")' <"$tmp")
+  if [ "$source" != resume ]; then
+    summary_context=$context
+  fi
+fi
+
 # The Titan's server handles each line as soon as its newline arrives and
 # replies nothing, so nothing here relies on nc half-closing; -w 1 bounds the wait
 # for an nc that keeps the connection open. Without a running server there is no
@@ -93,12 +101,10 @@ else
   mv "$tmp" "$spool/$name" || rm -f "$tmp"
 fi
 
-# A worker gets its context from Othrys itself; other sessions get the summary when the
-# folder belongs to an attached project. The harness's hook timeout bounds the call.
-if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -f "$context" ]; then
+if [ -n "$summary_context" ]; then
   set --
-  case $context in *.ts) set -- --conditions=source ;; esac
-  summary=$(OTHRYS_HOME=$home node "$@" "$context" "$titan_name" 2>/dev/null) || summary=
+  case $summary_context in *.ts) set -- --conditions=source ;; esac
+  summary=$(OTHRYS_HOME=$home node "$@" "$summary_context" "$titan_name" 2>/dev/null) || summary=
   [ -z "$summary" ] || printf '%s\n' "$summary" >&3
 fi
 exit 0

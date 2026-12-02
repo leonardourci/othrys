@@ -30,6 +30,7 @@ import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
 import { SettingsPage } from '#web-settings/settings-page.tsx'
+import { MemoryPage } from '#web-memory/memory-page.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -89,6 +90,7 @@ export function TitanView({
     titanThread,
     titanQueue,
     upgrade,
+    memory,
     actions,
     navigation,
     navigate,
@@ -142,9 +144,9 @@ export function TitanView({
     const finish = timeUIFlow({
       surface: 'workspace',
       titanId: navigation.titanId,
-      action: page === 'settings' ? 'settings.open' : 'settings.close',
+      action: page === 'titan' ? `${navigation.page}.close` : `${page}.open`,
     })
-    const suffix = page === 'settings' ? 'settings/' : ''
+    const suffix = page === 'titan' ? '' : `${page}/`
     navigatePage({ url: `/titan/${encodeURIComponent(navigation.titanId)}/${suffix}` })
       .catch((error: Error) => notify({ text: error.message }))
       .finally(finish)
@@ -1006,6 +1008,12 @@ export function TitanView({
             <span>Add project</span>
           </Button>
         </section>
+        <div className="flex flex-none gap-2 border-t border-line pt-2">
+          <Button variant="surface" onClick={() => choose({ action: () => setPage({ page: 'memory' }) })}>
+            <Icon name="inscribe" size={ICON_SIZE.inline} />
+            Memory
+          </Button>
+        </div>
       </div>
     )
   }
@@ -1447,6 +1455,15 @@ export function TitanView({
                   startUpgrade={startUpgrade}
                 />
               </ProfileSurface>
+            </div>,
+            document.body,
+          )}
+          {active && page === 'memory' && createPortal(
+            <div
+              className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0"
+              style={runtimeStyle(fontSizes)}
+            >
+              <MemoryPage files={memory} command={command} connected={connected} />
             </div>,
             document.body,
           )}
