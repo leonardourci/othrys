@@ -153,6 +153,82 @@ test(
 )
 
 test(
+  'an owner message sent during a wake turn that ends quiet reaches Titan once, in the next turn, and wakes it no further',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'invoices' })
+    const session = await titan.chat({ text: 'watch the invoices' })
+    await until({
+      what: 'Titan to answer the first message',
+      check: () => session.answered === 1,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Send invoices',
+        '--key',
+        'invoices',
+        '--folder',
+        folder,
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the worker\'s first turn',
+      check: () => worker.answered === 1,
+    })
+    const wake = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Invoices sent'),
+      reply: 'NO_REPLY',
+      partial: 'NO_',
+      hold: true,
+    })
+    await titan.as({ session: worker }).run({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        'invoices',
+        '--text',
+        'Invoices sent',
+      ],
+    })
+    await until({
+      what: 'Titan to take the report wake',
+      check: () => session.received.length === 2,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'did the invoices go out?',
+      reply: 'Yes, all invoices went out.',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'did the invoices go out?',
+      ],
+    })
+    await until({
+      what: 'the question to reach Titan while its wake turn runs',
+      check: () => session.sent!.some(text => text.endsWith('did the invoices go out?')),
+    })
+    wake.release()
+    await until({
+      what: 'Titan to answer the owner\'s question and go idle',
+      check: () => session.answered >= 3 && queue({ titanId: titan.id })?.working === false,
+    })
+
+    expect(session.received).toHaveLength(3)
+    expect(session.received[2]!.split('\n').at(-1)).toBe('did the invoices go out?')
+  },
+)
+
+test(
   'Stop ends Titan\'s running turn without its reply, Titan takes the next message in the same session, and Stop while idle stops nothing',
   async () => {
     const titan = await othrys.titan()
