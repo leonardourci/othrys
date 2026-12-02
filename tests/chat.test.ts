@@ -224,7 +224,8 @@ test(
     })
 
     expect(session.received).toHaveLength(3)
-    expect(session.received.at(-1)?.split('\n').at(-1)).toBe('did the invoices go out?')
+    expect(session.received.at(-1)?.split('\n')
+      .at(-1)).toBe('did the invoices go out?')
   },
 )
 
