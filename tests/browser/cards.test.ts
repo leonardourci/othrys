@@ -1834,3 +1834,79 @@ test(
     })
   },
 )
+
+test(
+  'the whole right edge of the Titan panel and of a column resizes it',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'Edge project' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 900,
+      },
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    await workspace.locator(`[data-column="${project}"]`).waitFor()
+    const edges = [
+      {
+        panel: workspace.locator('.titan-chat'),
+        name: 'Resize Titan panel',
+        grab: 0.1,
+      },
+      {
+        panel: workspace.locator(`[data-column="${project}"]`),
+        name: 'Resize Edge project',
+        grab: 0.9,
+      },
+    ]
+
+    for (const {
+      panel,
+      name,
+      grab,
+    } of edges) {
+      const separator = workspace.getByRole(
+        'separator',
+        { name },
+      )
+      const box = await panel.boundingBox()
+
+      if (!box) {
+        throw new Error(`${name} has no panel`)
+      }
+
+      const saved = await separator.getAttribute('aria-valuenow')
+      const x = box.x + box.width + 4
+      const y = box.y + box.height * grab
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        x - 40,
+        y,
+      )
+      await until({
+        what: `a drag far from the middle of the edge to narrow ${name}`,
+        check: async () => Math.round(await panel.evaluate(element =>
+          element.getBoundingClientRect().width) - box.width) === -40,
+      })
+      await page.mouse.up()
+      await until({
+        what: `the drag to save a new width for ${name}`,
+        check: async () => await separator.getAttribute('aria-valuenow') !== saved,
+      })
+    }
+  },
+)
