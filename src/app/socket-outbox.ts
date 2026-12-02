@@ -276,11 +276,13 @@ export function createSocketOutbox({
     }
 
     frames.push(frame)
+
     if (largeFrame) {
       largeFrameQueued = true
     } else {
       bytes += frame.bytes
     }
+
     scheduleDrain()
 
     return true

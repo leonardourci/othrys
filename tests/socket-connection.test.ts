@@ -412,6 +412,7 @@ test(
         socket,
         frames,
       } = sockets[0]!
+
       const deliverSocketFrame = ({ data }: { data: string }) => {
         const receive = socket.onmessage
 
@@ -424,6 +425,7 @@ test(
           { data } as WebSocket.MessageEvent,
         )
       }
+
       pageLog.mockClear()
       deliverSocketFrame({ data: '{"type":' })
       await until({
