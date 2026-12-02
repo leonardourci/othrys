@@ -1415,6 +1415,8 @@ test(
       text: expect.stringContaining('Invoice checks rerun under existing instructions'),
       handled: true,
     }))
+    // Over the old 280-character, 40-word cap, which made Othrys reject the helper's whole reply.
+    const scopeSummary = `Invoice scope needs a decision: ${'the export also covers archived customers and their credit notes, '.repeat(8)}end of scope summary.`
     const scopeTurn = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Granted tasks:') && text.includes('Invoice scope needs a decision'),
@@ -1424,7 +1426,7 @@ test(
           {
             task: id,
             status: 'needs_main',
-            summary: 'Invoice scope needs a decision.',
+            summary: scopeSummary,
           },
         ],
       }),
@@ -1466,6 +1468,10 @@ test(
     await until({
       what: 'main to see the escalated report',
       check: () => main.received.some(text => text.includes('[unhandled]: Invoice scope needs a decision')),
+    })
+    await until({
+      what: 'main to read the helper\'s whole scope summary',
+      check: () => main.received.some(text => text.includes(scopeSummary)),
     })
   },
 )
