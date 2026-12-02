@@ -358,7 +358,7 @@ type DigestCheckpoints = Map<string, DigestHashes>
 
 const digestHashPattern = new RegExp(`^[A-Za-z0-9_-]{${DIGEST_HASH_CHARS}}$`)
 
-function isDigestHashes({ value }: { value: unknown }): value is DigestHashes {
+function isDigestHashes(value: unknown): value is DigestHashes {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false
   }
@@ -398,7 +398,7 @@ function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpo
     id,
     hashes,
   ] of Object.entries(value.digests)) {
-    if (digestHashPattern.test(id) && isDigestHashes({ value: hashes })) {
+    if (digestHashPattern.test(id) && isDigestHashes(hashes)) {
       checkpoints.set(
         id,
         hashes,
