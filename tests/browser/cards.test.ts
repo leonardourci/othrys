@@ -1885,8 +1885,9 @@ test(
         throw new Error(`${name} has no panel`)
       }
 
-      const saved = await separator.getAttribute('aria-valuenow')
-      const x = box.x + box.width + 4
+      const dragDistance = 40
+      const expectedWidth = Math.round(box.width) - dragDistance
+      const x = box.x + box.width - 0.5
       const y = box.y + box.height * grab
       await page.mouse.move(
         x,
@@ -1894,18 +1895,18 @@ test(
       )
       await page.mouse.down()
       await page.mouse.move(
-        x - 40,
+        x - dragDistance,
         y,
       )
       await until({
         what: `a drag far from the middle of the edge to narrow ${name}`,
         check: async () => Math.round(await panel.evaluate(element =>
-          element.getBoundingClientRect().width) - box.width) === -40,
+          element.getBoundingClientRect().width)) === expectedWidth,
       })
       await page.mouse.up()
       await until({
-        what: `the drag to save a new width for ${name}`,
-        check: async () => await separator.getAttribute('aria-valuenow') !== saved,
+        what: `${name} to retain the requested width after release`,
+        check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
       })
     }
   },
