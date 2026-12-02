@@ -89,7 +89,7 @@ Rules:
 
 - `access.test.ts`: agent command notices, the guard against self-approval, Titan's own permission requests, the page's token, socket, `/api/run` and image files.
 - `socket-state.test.ts`: ordered home changes, snapshot fallback, unchanged card identity and exclusion of private steering.
-- `chat.test.ts`: Titan's chat, the queue, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
+- `chat.test.ts`: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
 - `memory.test.ts`: the memory files a Titan turn carries, re-sending only a changed file, the note a running wake gets when one changes, and a worker's project memory file in its start prompt.
 - `oracle.test.ts`: search, its project and date filters and what it never reads.
@@ -98,6 +98,7 @@ Rules:
 - `projects.test.ts`: task copies, both landing rules and the merge gate.
 - `handoffs.test.ts`: queued worker handoffs, checkout refusals and crash recovery in a separate scratch home.
 - `settings.test.ts`: the settings every Titan shares.
+- `memory-growth.test.ts`: the startup growth check without a server: silent first baselines, growth past each threshold reported once, the startup budget, files that come and go, and the daily gate.
 - `native-store.test.ts`: durable receipts, task folder moves, corrupt logs, permission recovery and read-only setup.
 - `tasks.test.ts`: the Titan's tasks, dependencies, holds, undo and `apply`.
 - `upgrade.test.ts`: `/upgrade`, its channels, its checkout notices, its rollback and its restart.
