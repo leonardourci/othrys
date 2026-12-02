@@ -50,7 +50,7 @@ const height = ({ target }: { target: Locator }) =>
 for (const engine of ENGINES) {
   for (const layout of LAYOUTS) {
     test(
-      `${engine} ${layout.name}: the composer's expand button is there only on a touch screen`,
+      `${engine} ${layout.name}: the empty composer is one line, grows with its text and expands only on a touch screen`,
       async () => {
         const titan = await othrys.titan()
         const page = await openTitan({
@@ -66,10 +66,22 @@ for (const engine of ENGINES) {
           { name: 'Reply to Titan' },
         )
         await field.waitFor()
+        const oneLine = await height({ target: field })
+        const lineHeight = await field.evaluate(element =>
+          parseFloat(getComputedStyle(element).lineHeight))
 
-        if (layout.viewport === PHONE) {
-          expect(await height({ target: field })).toBeGreaterThanOrEqual(96)
-        }
+        expect(oneLine).toBeLessThan(lineHeight * 2)
+
+        await field.click()
+        await page.keyboard.type('one')
+        await page.keyboard.press('Shift+Enter')
+        await page.keyboard.type('two')
+        await page.keyboard.press('Shift+Enter')
+        await page.keyboard.type('three')
+        await until({
+          what: 'the composer to grow to three lines',
+          check: async () => await height({ target: field }) > oneLine + lineHeight * 1.5,
+        })
 
         const expand = composer.getByRole(
           'button',
@@ -87,13 +99,26 @@ for (const engine of ENGINES) {
           what: 'the composer to fill most of the screen',
           check: async () => await height({ target: composer }) > layout.viewport.height / 2,
         })
+        await field.focus()
+
+        for (let line = 0; line < 30; line += 1) {
+          await page.keyboard.press('Shift+Enter')
+          await page.keyboard.type(`line ${line}`)
+        }
+
+        await until({
+          what: 'the expanded composer to scroll its text instead of growing past the screen',
+          check: async () =>
+            await field.evaluate(element => element.scrollHeight > element.clientHeight)
+            && await height({ target: composer }) < layout.viewport.height,
+        })
         await composer.getByRole(
           'button',
           { name: 'Shrink the composer' },
         ).tap()
         await until({
           what: 'the composer to shrink back',
-          check: async () => await height({ target: composer }) < layout.viewport.height / 4,
+          check: async () => await height({ target: composer }) < layout.viewport.height / 2,
         })
       },
     )

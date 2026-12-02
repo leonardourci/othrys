@@ -324,7 +324,7 @@ export function Composer({
       {checking && <p className="save-checking muted small" role="status">Checking whether your message was saved. Retrying automatically.</p>}
       <ComposerFrame
         ref={form}
-        className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-none! max-phone:[&_.composer-text]:min-h-24 ${touchPadding}`}
+        className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-composer-tall! ${touchPadding}`}
         data-limit-height={limitHeight || undefined}
         data-tall={expanded || undefined}
         aria-busy={sending}
