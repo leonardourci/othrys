@@ -5,7 +5,6 @@ import type { Card, TaskReminder } from '#tasks/model.ts'
 import { reminderRepeat } from '#tasks/reminders.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { titanConfig } from '#titan/config.ts'
-import { hideAfterHours } from '#tasks/retention-rules.ts'
 import { patchView } from '#preferences/view.ts'
 
 export interface Edit {
@@ -278,19 +277,6 @@ export function optimisticState({
       }
 
       return update({ patch: { reminder } })
-    }
-
-    if (action === 'hide-after') {
-      const hours = hideAfterHours({ value: args[2] ?? '' })
-
-      if (hours === undefined) {
-        return state
-      }
-
-      // `default` clears the card's own hours, so it follows the shared setting again.
-      const doneAfterHours = hours === null ? undefined : hours
-
-      return update({ patch: { doneAfterHours } })
     }
   }
 
