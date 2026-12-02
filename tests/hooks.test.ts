@@ -743,7 +743,7 @@ test(
 )
 
 test(
-  'session start prints the open tasks of the attached project holding the folder, and nothing for any other folder',
+  'session start prints the open tasks of the attached project holding the folder, except on resume, and nothing for any other folder',
   async () => {
     const project = join(
       process.env.TMPDIR!,
@@ -866,6 +866,29 @@ test(
     expect(inProject.stdout).toContain('Speed up checkout')
     expect(inProject.stdout).toContain('Merged checkout Titan has not closed')
     expect(inProject.stdout).not.toContain('Finished checkout with a PR still open')
+
+    // A resumed conversation still holds the summary; a compacted one lost it.
+    const resumed = await hook({
+      event: 'SessionStart',
+      payload: {
+        session_id: 'inside-1',
+        cwd: project,
+        source: 'resume',
+      },
+    })
+    expect(resumed).toMatchObject({
+      status: 0,
+      stdout: '',
+    })
+    const compacted = await hook({
+      event: 'SessionStart',
+      payload: {
+        session_id: 'inside-1',
+        cwd: project,
+        source: 'compact',
+      },
+    })
+    expect(compacted.stdout).toBe(inProject.stdout)
 
     const elsewhere = await hook({
       event: 'SessionStart',

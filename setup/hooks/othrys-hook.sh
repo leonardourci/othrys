@@ -83,6 +83,10 @@ if ! grep -q '"payload": *[^ }]' "$tmp"; then
   printf '{"v":1,"id":"%s","at":"%s","harness":"%s","event":"%s",%s%s"payload":null}\n' "$id" "$hook_at" "$harness" "$event" "$terminal" "$task" >"$tmp" || exit 0
 fi
 
+# A resumed conversation still holds the summary it was given; startup, clear and compact need it again.
+resumed=
+[ "$event" != SessionStart ] || ! grep -q '"source": *"resume"' "$tmp" || resumed=1
+
 # The Titan's server handles each line as soon as its newline arrives and
 # replies nothing, so nothing here relies on nc half-closing; -w 1 bounds the wait
 # for an nc that keeps the connection open. Without a running server there is no
@@ -95,7 +99,7 @@ fi
 
 # A worker gets its context from Othrys itself; other sessions get the summary when the
 # folder belongs to an attached project. The harness's hook timeout bounds the call.
-if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -f "$context" ]; then
+if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -z "$resumed" ] && [ -f "$context" ]; then
   set --
   case $context in *.ts) set -- --conditions=source ;; esac
   summary=$(OTHRYS_HOME=$home node "$@" "$context" "$titan_name" 2>/dev/null) || summary=
