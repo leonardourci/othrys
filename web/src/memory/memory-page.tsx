@@ -57,7 +57,6 @@ const groupOf = ({ file }: { file: string }) => {
 
 const sizeLabel = ({ bytes }: { bytes: number }) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`
 
-// The owner's edits, and the file's text when the first of them was made, so a change on disk under them can be named.
 type Draft = {
   text: string
   base: string
@@ -66,12 +65,14 @@ type Draft = {
 function MemoryEditor({
   file,
   changed,
+  bytes,
   command,
   connected,
   close,
 }: {
   file: string
   changed?: number
+  bytes?: number
   command: Command
   connected: boolean
   close(): void
@@ -89,14 +90,17 @@ function MemoryEditor({
     setSaving,
   ] = useState(false)
   const [
-    error,
-    setError,
+    readError,
+    setReadError,
+  ] = useState('')
+  const [
+    saveError,
+    setSaveError,
   ] = useState('')
 
-  // Reads the file again whenever it changes on disk, by this page or anyone else.
   useEffect(
     () => {
-      if (!connected) {
+      if (!connected || saving) {
         return
       }
 
@@ -111,12 +115,12 @@ function MemoryEditor({
         receipt => {
           if (current) {
             setLoaded(String(receipt.text ?? ''))
-            setError('')
+            setReadError('')
           }
         },
         (failure: Error) => {
           if (current) {
-            setError(failure.message)
+            setReadError(failure.message)
           }
         },
       )
@@ -128,13 +132,15 @@ function MemoryEditor({
     [
       file,
       changed,
+      bytes,
       connected,
       command,
+      saving,
     ],
   )
 
   const edit = ({ text }: { text: string }) => setDraft(current => {
-    if (text === loaded) {
+    if (text === loaded && !saving) {
       return undefined
     }
 
@@ -145,12 +151,13 @@ function MemoryEditor({
   })
 
   const save = async () => {
-    if (!draft) {
+    if (!draft || saving) {
       return
     }
 
     const { text } = draft
     setSaving(true)
+    setSaveError('')
 
     try {
       await command({
@@ -162,7 +169,6 @@ function MemoryEditor({
         ],
       })
       setLoaded(text)
-      // Text typed while the save was on its way stays unsaved, now over the saved text.
       setDraft(current => {
         if (!current || current.text === text) {
           return undefined
@@ -173,9 +179,8 @@ function MemoryEditor({
           base: text,
         }
       })
-      setError('')
     } catch (failure) {
-      setError((failure as Error).message)
+      setSaveError((failure as Error).message)
     } finally {
       setSaving(false)
     }
@@ -184,6 +189,7 @@ function MemoryEditor({
   const shown = draft?.text ?? loaded ?? ''
   const changedUnderEdits = !!draft && loaded !== undefined && loaded !== draft.base
   const status = saving ? 'Saving…' : draft ? 'Unsaved changes' : ''
+  const error = saveError || readError
 
   return (
     <SettingsFrame title={file}>
@@ -209,7 +215,6 @@ function MemoryEditor({
   )
 }
 
-// Memory: the Markdown files under the home's memory folder, grouped, each opened in a plain editor.
 export function MemoryPage({
   files,
   command,
@@ -225,11 +230,14 @@ export function MemoryPage({
   ] = useState<string>()
 
   if (open) {
+    const entry = files.find(entry => entry.file === open)
+
     return (
       <MemoryEditor
         key={open}
         file={open}
-        changed={files.find(entry => entry.file === open)?.changed}
+        changed={entry?.changed}
+        bytes={entry?.bytes}
         command={command}
         connected={connected}
         close={() => setOpen(undefined)}
@@ -237,7 +245,6 @@ export function MemoryPage({
     )
   }
 
-  // The owner's file is always offered, so it can be started from the page.
   const listed = files.some(entry => entry.file === OWNER_FILE) ? files : [
     {
       file: OWNER_FILE,

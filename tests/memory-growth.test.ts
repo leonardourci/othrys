@@ -7,7 +7,6 @@ import { withWriter } from '#app/writer.ts'
 import { memoryPath } from '#memory/files.ts'
 import { startupGrowthCheck } from '#memory/growth.ts'
 
-// No server runs in this file: the check is called directly so each test sets the clock it runs at.
 const START = Date.parse('2026-11-30T09:00:00.000Z')
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS

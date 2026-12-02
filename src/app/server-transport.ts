@@ -153,7 +153,6 @@ export type TitanRequest = {
 
 export const TITAN_PATH = /^\/titan\/([^/]+)(\/.*)?$/
 
-// The page's own routes below a Titan's path, each served the same page as the Titan itself.
 export const pageRoute = ({ path }: { path: string }) => path === '/settings/' || path === '/memory/'
 
 // A target such as // reads as a URL with an empty host, which throws; take it as a path instead.

@@ -9,7 +9,6 @@ const GIT_TIMEOUT_MS = 5000
 const contentHash = ({ text }: { text: string }) => createHash('sha256').update(text)
   .digest('hex')
 
-// Off the event loop: the server answers every other client while git reads a project.
 async function git({
   path,
   args,

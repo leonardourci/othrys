@@ -1,7 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 
-// A settings-like page: Settings, and Memory with its own title.
 export function SettingsFrame({
   title = 'Settings',
   children,

@@ -2,14 +2,12 @@ import { background } from '#app/background.ts'
 import { watchPath } from '#app/watch.ts'
 import { memoryDir, memoryFiles, type MemoryFile } from './files.ts'
 
-// A save writes a staged file and renames it, and an agent's edit can touch a file several times; one listing follows the burst.
 const MEMORY_SETTLE_MS = 100
 
 type MemoryListener = ({ files }: { files: string[] }) => void
 
 const listeners = new Set<MemoryListener>()
 
-// Hears which memory files were added, changed or removed on disk, by the page or by an agent; returns the unsubscribe.
 export function onMemoryChange({ changed }: { changed: MemoryListener }): () => void {
   listeners.add(changed)
 
@@ -42,7 +40,6 @@ const changedFiles = ({
   return [...names].filter(file => previous.get(file) !== current.get(file)).sort()
 }
 
-// The server's view of <home>/memory: the current listing, kept fresh by a recursive watch that falls back to polling while the folder does not exist yet.
 export function watchMemory({ interval }: { interval: number }) {
   let files = memoryFiles()
   let settling: ReturnType<typeof setTimeout> | undefined

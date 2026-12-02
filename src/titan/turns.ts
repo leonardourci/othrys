@@ -226,7 +226,6 @@ export function createTitanTurns({
   const titanInstructions = () =>
     `You are Titan for Othrys Titan "${titanId}". Your contract is AGENTS.md in your current folder; follow it. Use othrys with --titan ${titanId}; OTHRYS_ACTOR=titan is already set. Projects attach later; your current folder belongs to Titan.`
 
-  // What each memory file held when Titan last received its context.
   let memorySeen: Map<string, string> | undefined
 
   const digest = async ({
@@ -244,11 +243,9 @@ export function createTitanTurns({
     const memory = titanMemory({
       titanId,
       state,
+      onlyOwner: onlyTasks !== undefined,
     })
-    const parts = memoryParts({
-      titanId,
-      memory,
-    })
+    const parts = memoryParts({ memory })
 
     if (onlyTasks) {
       return titanDigest({

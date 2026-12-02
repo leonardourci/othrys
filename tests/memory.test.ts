@@ -107,17 +107,18 @@ test(
     })
 
     writeMemory({
-      file: `titans/${titan.id}.md`,
-      text: 'Titan left off at the changelog',
+      file: 'poleis/digest-polis.md',
+      text: 'Polis ships on Mondays',
     })
     await titan.chat({ text: 'Read your changed memory' })
     const second = digestOf({
       received: session.received,
       text: 'Read your changed memory',
     })
-    expect(second).toContain('Titan left off at the changelog')
+    expect(second).toContain('Polis ships on Mondays')
     expect(second).not.toContain('Owner prefers short replies')
     expect(second).not.toContain('Polis ships on Fridays')
+    expect(second).not.toContain('Titan left off at the release notes')
     expect(second).not.toContain('Project tests run with pnpm test')
     await until({
       what: 'the second turn to finish',

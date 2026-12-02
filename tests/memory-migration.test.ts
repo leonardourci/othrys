@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { git } from './setup/upgrade.ts'
 
-// sha256 of the project identity remote:github.com/acme/shop.
 const SHOP_ID = '14dfd34d5aa80ee81aae4329095eb71e3bc5ed6179ebd68066fe5f439b81341d'
 const UNKNOWN_ID = 'ffff000000000000000000000000000000000000000000000000000000000000'
 const SCRIPT = join(
@@ -374,6 +373,15 @@ test(
             after: 'Personal projects\nNever work repos',
           },
         }),
+        titanFact({
+          n: 8,
+          type: 'titan.memory',
+          data: {
+            key: 'constructor',
+            before: null,
+            after: 'A custom memory key',
+          },
+        }),
       ],
     })
 
@@ -444,6 +452,9 @@ test(
         '- Personal projects',
         '- Never work repos',
         '',
+        '## Constructor',
+        '- A custom memory key',
+        '',
       ],
     }
 
@@ -477,5 +488,21 @@ test(
     expect(again).toContain('owner.md: already exists, skipped')
     expect(memory({ file: 'owner.md' })).toBe('# Owner\n\n## Preferences\n- Edited by hand\n')
     expect(memory({ file: 'titans/default.md' })).toBe(expected['titans/default.md'].join('\n'))
+
+    appendFileSync(
+      join(
+        home,
+        'owner',
+        'memory.jsonl',
+      ),
+      `${JSON.stringify(owner({
+        seq: 11,
+        at: '2026-11-16',
+        key: 'preferences',
+        after: 'An entry after a gap',
+      }))}\n`,
+    )
+    expect(() => migrate({ home })).toThrow(/Invalid memory entry in owner memory for polis shared at sequence 10/)
+    expect(memory({ file: 'owner.md' })).toBe('# Owner\n\n## Preferences\n- Edited by hand\n')
   },
 )

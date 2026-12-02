@@ -22,6 +22,8 @@ Shared settings and dispatch configuration keep their separate local files. Memo
 
 Moving from a Postgres build needs a fresh empty `OTHRYS_HOME`: this release does not import old Postgres databases or legacy event files, and it does not delete existing data. A native `~/.othrys` home is reused as is; copy the folder when you want a backup before changing versions. Older builds cannot read native task logs.
 
+To move memory from a native home that used memory logs, stop the Othrys server and run `pnpm migrate-memory-files` from the Othrys checkout with the same `OTHRYS_HOME`. The migration backs up the old logs, leaves them on disk and skips Markdown files that already exist. Run it before editing the migrated files in Memory.
+
 Agent conversations are read from each agent’s native transcripts. If a harness deletes those files, its side of the conversation goes with them; Othrys keeps the owner’s saved messages, decisions and worker reports.
 
 Remove a Titan through the UI so its task copies and running work are settled before removal.

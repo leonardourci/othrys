@@ -18,7 +18,6 @@ const BYTES_PER_TOKEN = 3
 
 interface GrowthRecord {
   evaluatedAt?: string
-  // Bytes per file, named relative to the home.
   baselines: Record<string, number>
 }
 
@@ -58,7 +57,6 @@ const due = ({
   now: number
 }) => record.evaluatedAt === undefined || now - Date.parse(record.evaluatedAt) >= CHECK_INTERVAL_MS
 
-// What a Titan session starts with: its memory files, and the contract and skills in its agent folder.
 function surfaces({
   titanId,
   state,
@@ -125,7 +123,6 @@ function growthFinding({
   return grown >= INSTRUCTION_GROWTH_BYTES ? `${surface.name} grew ${grown} bytes to ${bytes} bytes` : undefined
 }
 
-// Sizes only, never contents; `daily` is the server loop's once-a-day gate, which a session start skips.
 export async function startupGrowthCheck({
   titanId,
   now = Date.now(),
@@ -147,7 +144,6 @@ export async function startupGrowthCheck({
     fn: ({ writer }) => {
       const record = readRecord({ titanId })
 
-      // Another evaluation finished while this one waited for the writer.
       if (daily && !due({
         record,
         now,
@@ -165,7 +161,6 @@ export async function startupGrowthCheck({
       })) {
         const bytes = fileSize({ path: surface.path })
 
-        // An absent file keeps its baseline for when it comes back.
         if (bytes === undefined) {
           continue
         }
@@ -185,7 +180,6 @@ export async function startupGrowthCheck({
           findings.push(finding)
         }
 
-        // Shrinking lowers the baseline too, so growth counts from the smallest size since the last report.
         if (baseline === undefined || finding || bytes < baseline) {
           baselines[surface.name] = bytes
         }

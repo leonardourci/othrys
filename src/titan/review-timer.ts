@@ -58,7 +58,6 @@ function timedReview({
       flag.reminder ?? flag.detail,
     ]))
   const previousFlags = new Set(state.titanReview?.flags ?? [])
-  // An idle Titan whose flags are unchanged has nothing to record.
   const unchanged = flags.length === previousFlags.size
     && flags.every(flag => previousFlags.has(flag))
 
@@ -95,7 +94,6 @@ export function startReviewTimer({
   const started = now()
   // An empty review records nothing, so the next one counts its period from here.
   let emptyAt = 0
-  // The server's loop keeps calling while one check is out.
   let reviewing = false
 
   const check = async () => {
@@ -135,7 +133,6 @@ export function startReviewTimer({
         return
       }
 
-      // Reminders may have changed the Titan; the review looks at it as it is now, as the write below does.
       if (timedReview({
         state: shared(),
         now: time,

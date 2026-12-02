@@ -3,7 +3,6 @@ import { projectsFor } from './read.ts'
 import { matchesProject } from './identity.ts'
 import type { TitanState } from '#app/model.ts'
 
-// A worker on an attached project starts with that project's memory file.
 export function projectWorkerContext({
   state,
   project: ref,

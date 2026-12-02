@@ -41,7 +41,6 @@ const PERMANENT_SCOPE_ERRORS = new Set([
   'OWNER_ONLY',
 ])
 
-// The page the address names: Settings and Memory have their own paths, and ?settings still opens Settings.
 const routePage = () => {
   if (location.pathname.endsWith('/memory/')) {
     return 'memory'

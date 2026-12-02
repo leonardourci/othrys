@@ -11,7 +11,6 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// An agent's edit: a plain write to the file, as file tools make it.
 const write = ({
   file,
   text,
@@ -98,6 +97,7 @@ test(
 
     for (const file of [
       '../settings.md',
+      'projects/../owner.md',
       'projects/listing.txt',
     ]) {
       expect(await page.send({

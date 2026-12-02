@@ -1,10 +1,7 @@
-// Moves memory from the old logs to the Markdown files under <home>/memory: owner/memory.jsonl and
-// owner/poleis/<polis>/memory.jsonl, projects/<id>/events.jsonl and the titan.memory facts in each titan.log.
-// Run it by hand with the server stopped. The server no longer reads those logs; they stay, with a backup.
-// A memory file that already exists is left alone, so a second run writes nothing.
 import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { claimServer } from '#app/server-state.ts'
+import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/paths.ts'
 import { memoryPath, polisFile, projectFile, saveMemory, titanFile } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
@@ -12,8 +9,7 @@ import { projectIdentity } from './project-identity.ts'
 
 const MIGRATION = 'memory-files'
 const TIERS = '<!-- memory tiers: see the inscribe skill -->'
-// Titan state the old memory held, not memory.
-const BOOKKEEPING = new Set([
+const TITAN_BOOKKEEPING_KEYS = new Set([
   'check-cursor',
   'inscribe-cursor',
   'left-off',
@@ -33,7 +29,6 @@ interface Learning {
   until?: string
 }
 
-// One saved change of a document, in the shape the owner and project logs share.
 interface Entry {
   seq: number
   at: string
@@ -98,7 +93,6 @@ const textLines = ({ text }: { text: string | null }) => [
     .filter(Boolean)),
 ]
 
-// The old learnings dating: a new line is dated by its save, a confirmed or used line by that change, others keep theirs.
 function datedLearnings({
   known,
   entry,
@@ -141,14 +135,30 @@ function datedLearnings({
   })
 }
 
-// Set the document named by each entry's key to its after text, or remove it when after is null, in seq order.
-function replay({ entries }: { entries: Entry[] }): Documents {
+function replay({
+  entries,
+  source,
+}: {
+  entries: Entry[]
+  source: string
+}): Documents {
   const documents: Documents = new Map()
+  let expectedSequence = 1
 
   for (const entry of entries.toSorted((
     a,
     b,
-  ) => a.seq - b.seq)) {
+  ) => (a?.seq ?? 0) - (b?.seq ?? 0))) {
+    if (entry?.seq !== expectedSequence || typeof entry.key !== 'string'
+      || typeof entry.at !== 'string' || (entry.after !== null && typeof entry.after !== 'string')) {
+      throw new TitanError({
+        message: `Invalid memory entry in ${source} at sequence ${expectedSequence}`,
+        code: 'LOG_CORRUPT',
+      })
+    }
+
+    expectedSequence++
+
     if (entry.after === null) {
       documents.delete(entry.key)
       continue
@@ -192,7 +202,6 @@ const day = ({ at }: { at: string }) => at.slice(
   10,
 )
 
-// A learning ages from its last confirmation; one held only for now perishes and keeps its condition.
 function learningMarker({
   line,
   document,
@@ -211,10 +220,8 @@ function learningMarker({
   return ` <!--a:${day(learning ?? document)}-->`
 }
 
-const BULLET = /^(\s*)(?:[-*+]\s+)?(.*)$/
 const LIST_ITEM = /^\s*[-*+]\s/
 
-// One bullet per existing line, verbatim; a nested bullet keeps its indent, and a plain line that heads a list stays its heading.
 function bullets({
   key,
   document,
@@ -238,11 +245,16 @@ function bullets({
       return [`### ${line.trim()}`]
     }
 
-    const [
-      ,
-      indent,
-      text,
-    ] = BULLET.exec(line.trimEnd())!
+    const trimmed = line.trimEnd()
+    const content = trimmed.trimStart()
+    const indent = trimmed.slice(
+      0,
+      trimmed.length - content.length,
+    )
+    const text = content.replace(
+      /^[-*+]\s+/,
+      '',
+    )
     const marker = key === 'learnings' ? learningMarker({
       line: line.trim(),
       document,
@@ -265,15 +277,15 @@ function markdown({
     return index === -1 ? SECTION_ORDER.length : index
   }
 
-  const keys = [...documents.keys()].toSorted((
-    a,
-    b,
+  const sortedDocuments = [...documents].toSorted((
+    [a],
+    [b],
   ) => rank({ key: a }) - rank({ key: b }))
-  const sections = keys.map(key => [
-    `## ${HEADINGS[key] ?? sentenceCase({ key })}`,
+  const sections = sortedDocuments.map(([key, document]) => [
+    `## ${Object.hasOwn(HEADINGS, key) ? HEADINGS[key] : sentenceCase({ key })}`,
     ...bullets({
       key,
-      document: documents.get(key)!,
+      document,
     }),
   ].join('\n'))
 
@@ -322,9 +334,8 @@ function ownerDocuments(): {
     )
   }
 
-  // A move commits once in its source log; its destination entry replays in the destination polis.
   for (const entry of [...logs.values()].flat()) {
-    if (!entry.polisMove) {
+    if (!entry?.polisMove) {
       continue
     }
 
@@ -339,7 +350,7 @@ function ownerDocuments(): {
   const projectMoves = new Map<string, Entry[]>()
 
   for (const entry of [...logs.values()].flat()) {
-    if (!entry.projectMove) {
+    if (!entry?.projectMove) {
       continue
     }
 
@@ -358,7 +369,10 @@ function ownerDocuments(): {
       entries,
     ]) => [
       polis,
-      replay({ entries }),
+      replay({
+        entries,
+        source: `owner memory for polis ${polis}`,
+      }),
     ])),
     projectMoves,
   }
@@ -376,7 +390,6 @@ interface TitanFact {
   }
 }
 
-// The facts of one titan.log that the move needs: its name, the projects it attached and its memory.
 function readTitan({ titanId }: { titanId: string }) {
   const lines = readFileSync(
     join(
@@ -387,7 +400,6 @@ function readTitan({ titanId }: { titanId: string }) {
     ),
     'utf8',
   ).split('\n')
-  // A torn last line was never acknowledged.
   const facts = lines.slice(
     0,
     -1,
@@ -415,7 +427,7 @@ function readTitan({ titanId }: { titanId: string }) {
       )
     }
 
-    if (fact.event?.type !== 'titan.memory' || !data?.key || BOOKKEEPING.has(data.key)) {
+    if (fact.event?.type !== 'titan.memory' || !data?.key || TITAN_BOOKKEEPING_KEYS.has(data.key)) {
       continue
     }
 
@@ -434,13 +446,13 @@ function readTitan({ titanId }: { titanId: string }) {
   }
 
   return {
+    titanId,
     name,
     projects,
     memory,
   }
 }
 
-// Project memory is filed by the hash of its Git identity; the Titans' attached projects name it.
 async function projectNames({ titans }: {
   titans: ReturnType<typeof readTitan>[]
 }): Promise<Map<string, string>> {
@@ -533,12 +545,9 @@ try {
   )))
   const titans = titanIds.map(titanId => readTitan({ titanId }))
 
-  for (const [
-    index,
-    titan,
-  ] of titans.entries()) {
+  for (const titan of titans) {
     files.push({
-      file: titanFile({ titanId: titanIds[index]! }),
+      file: titanFile({ titanId: titan.titanId }),
       title: `Titan ${titan.name}`,
       documents: titan.memory,
     })
@@ -570,7 +579,6 @@ try {
     ]
     const name = names.get(id)
     const named = name ? projectFile({ project: { name } }) : undefined
-    // An unknown project, or one whose name another project already took, keeps its id.
     const file = named && !claimed.has(named) ? named : `projects/${id}.md`
 
     if (file !== named) {
@@ -581,7 +589,10 @@ try {
     files.push({
       file,
       title: `Project ${name ?? id}`,
-      documents: replay({ entries }),
+      documents: replay({
+        entries,
+        source: `project memory for ${id}`,
+      }),
     })
   }
 

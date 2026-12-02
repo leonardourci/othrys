@@ -146,7 +146,6 @@ function digestParts({
   onlyTasks,
 }: {
   state: TitanState
-  // The memory parts by digest key; digest-memory.ts reads them from the memory files.
   memory: Map<string, string>
   setup: string[]
   onlyTasks?: string[]
@@ -328,7 +327,7 @@ function digestParts({
         'setup',
         'columns',
         'memory',
-      ].includes(key) || key.startsWith('project-memory:')) {
+      ].includes(key) || key.startsWith('memory:projects/') || key.startsWith('memory:titans/')) {
         parts.delete(key)
       }
     }

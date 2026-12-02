@@ -286,7 +286,6 @@ export function watchPath({
   changed: Changed
   interval?: number
   poll?: boolean
-  // Also report changes in every folder below the path.
   recursive?: boolean
 }): PathWatch & { reconcile(): void } {
   path = resolve(path)
