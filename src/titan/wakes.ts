@@ -374,10 +374,10 @@ export function findTitanTurnToResume({
   wakeThrough: number
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
-  // A wake's delivery is not saved, so after a restart titanTurn can still name a turn that finished before the cut one.
-  const titanTurnIsCurrent = session?.titanTurn?.finishedThrough === (session?.turnFinishedSeq ?? 0)
-  const cached = titanTurnIsCurrent ? session?.titanTurn : session?.turn
-  const legacyTurn = cached ? undefined : scanChanges({
+  const lastFinishedSeq = session?.turnFinishedSeq ?? 0
+  const deliveryMatchesLastFinish = session?.titanTurn?.finishedThrough === lastFinishedSeq
+  const recordedTurn = deliveryMatchesLastFinish ? session?.titanTurn : session?.turn
+  const legacyTurn = recordedTurn ? undefined : scanChanges({
     titanId,
     cardId: TITAN_CARD,
     types: [
@@ -395,8 +395,8 @@ export function findTitanTurnToResume({
       : event.type === 'titan.configured' && event.data.titan?.session === sessionId({ agent })
   })
 
-  const cutTitanTurn = cached ?? legacyTurn
-  const resumes = cached?.resumes ?? (legacyTurn ? resumesInARow({
+  const cutTitanTurn = recordedTurn ?? legacyTurn
+  const resumes = recordedTurn?.resumes ?? (legacyTurn ? resumesInARow({
     turn: legacyTurn,
     read: ({ seq }) => readChanges({
       titanId,
@@ -414,7 +414,7 @@ export function findTitanTurnToResume({
     return undefined
   }
 
-  const finishedThrough = cached?.finishedThrough || undefined
+  const finishedThrough = recordedTurn?.finishedThrough || undefined
   const lastFinishedTurn = finishedThrough ? undefined : scanChanges({
     titanId,
     cardId: TITAN_CARD,
