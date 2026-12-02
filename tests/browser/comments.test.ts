@@ -327,11 +327,16 @@ for (const engine of [
           'button',
           { name: LONG_PASSAGE },
         )
+        const dialogQuoteCut = () => dialogQuote.evaluate(line => line.scrollWidth > line.clientWidth)
         expect(await dialogQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await dialogQuoteCut()).toBe(true)
         await press({ target: dialogQuote })
         await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('true')
-        await press({ target: dialogQuote })
+        expect(await dialogQuoteCut()).toBe(false)
+        expect(await page.locator('[role=tooltip]').count()).toBe(0)
+        await dialogQuote.press('Space')
         await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await dialogQuoteCut()).toBe(true)
         expect(await dialog.getByRole(
           'button',
           { name: 'Show in chat' },

@@ -572,7 +572,7 @@ export function Messages({
       if (event.defaultPrevented || event.isComposing ||
         event.ctrlKey || event.metaKey || event.altKey ||
         event.key.length !== 1 || action ||
-        (target && isEditing({ target })) ||
+        target?.closest('.comment-quote') || (target && isEditing({ target })) ||
         !selected?.toString().trim() || !selectionInThisChat) {
         return
       }
