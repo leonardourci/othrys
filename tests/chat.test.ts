@@ -595,6 +595,77 @@ test(
 )
 
 test(
+  'a restart that cuts a wake turn points Titan at no owner message it already answered',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'audit' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Audit the vendors',
+        '--key',
+        'audit',
+        '--folder',
+        folder,
+      ],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'watch the audit',
+      reply: 'Watching.',
+    })
+    const session = await titan.chat({ text: 'watch the audit' })
+    await until({
+      what: 'Titan to answer the owner',
+      check: () => session.answered === 1 && queue({ titanId: titan.id })?.working === false,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'audit',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the worker\'s first turn',
+      check: () => worker.answered === 1,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Vendors audited'),
+      reply: 'Audit noted.',
+      hold: true,
+    })
+    await workerLine({
+      titan,
+      key: 'audit',
+      line: 'done: Vendors audited',
+    })
+    await until({
+      what: 'Titan to start the report wake',
+      check: () => session.received.some(text => text.includes('Vendors audited'))
+        && queue({ titanId: titan.id })?.working === true,
+    })
+
+    await othrys.restart()
+
+    const resumed = await until({
+      what: 'Titan to resume its session after the restart',
+      check: () => othrys.claude.sessions.find(s => s.env.OTHRYS_TITAN === titan.id && s.resumed),
+    })
+    const cut = await until({
+      what: 'the resumed Titan to hear of the cut turn',
+      check: () => resumed.received.find(text => text.includes('restart cut your last turn')),
+    })
+    expect(cut).not.toContain('Read owner message')
+  },
+)
+
+test(
   '300 queued worker reports stay bounded, preserve owner messages and remain readable in files after interruption',
   async () => {
     const titan = await othrys.titan()
