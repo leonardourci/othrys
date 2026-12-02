@@ -48,14 +48,6 @@ function DraftCard({
   )
 }
 
-const badgeTitle = ({ chip }: { chip: PlacedChip }) => {
-  if (chip.kind === 'project') {
-    return chip.value
-  }
-
-  return chip.kind === 'task' ? 'Open task' : undefined
-}
-
 export function ComposerChip({
   chip,
   progress,
@@ -95,7 +87,7 @@ export function ComposerChip({
         icons={look?.icons ?? []}
         className={look?.tone ?? ''}
         data-kind={chip.kind}
-        title={badgeTitle({ chip })}
+        title={chip.kind === 'project' ? chip.value : undefined}
         onClick={open}
       >
         {chipText({ chip })}

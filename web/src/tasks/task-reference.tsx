@@ -3,7 +3,6 @@ import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { ReferenceBadge } from '#web-titan/reference-badge.tsx'
 import { CHIP_SPACE } from '#web-titan/draft.ts'
 import { CHIP_SOURCE } from '#web-titan/message-selection.ts'
-import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 
 const stateIcons: Record<string, string> = {
   working: 'in_progress',
@@ -163,27 +162,25 @@ export function TaskReference({
   }
 
   return (
-    <Tooltip anchorClassName="inline" content={reference ? `${reference.title} · ${state}` : 'Open referenced task'}>
-      <InlineButton
-        className={`button task-mention task-reference inline min-h-0 max-w-full rounded-none border-0 bg-transparent p-0 text-left align-baseline font-inherit wrap-anywhere whitespace-inherit text-inherit hover:bg-transparent aria-disabled:cursor-default aria-disabled:opacity-45 column-${reference?.column ?? 'custom'} ${className}`}
-        data-task-ref={id}
-        data-state={reference?.kind}
-        disabled={!open}
-        aria-label={reference ? `Open task ${reference.title}; ${state}` : undefined}
-        onClick={() => open?.({ id })}
-      >
-        <span className="task-reference-space">{CHIP_SPACE}</span>
-        <ReferenceBadge
-          icons={[
-            'task-card',
-            taskStateIcon({ kind: reference?.kind }),
-          ]}
-          className={`column-${reference?.column ?? 'custom'}`}
-          data-kind="task"
-        ><span className="task-reference-title">{label}</span>
-        </ReferenceBadge>
-        <span className="task-reference-space">{CHIP_SPACE}</span>
-      </InlineButton>
-    </Tooltip>
+    <InlineButton
+      className={`button task-mention task-reference inline min-h-0 max-w-full rounded-none border-0 bg-transparent p-0 text-left align-baseline font-inherit wrap-anywhere whitespace-inherit text-inherit hover:bg-transparent aria-disabled:cursor-default aria-disabled:opacity-45 column-${reference?.column ?? 'custom'} ${className}`}
+      data-task-ref={id}
+      data-state={reference?.kind}
+      disabled={!open}
+      aria-label={reference ? `Open task ${reference.title}; ${state}` : undefined}
+      onClick={() => open?.({ id })}
+    >
+      <span className="task-reference-space">{CHIP_SPACE}</span>
+      <ReferenceBadge
+        icons={[
+          'task-card',
+          taskStateIcon({ kind: reference?.kind }),
+        ]}
+        className={`column-${reference?.column ?? 'custom'}`}
+        data-kind="task"
+      ><span className="task-reference-title">{label}</span>
+      </ReferenceBadge>
+      <span className="task-reference-space">{CHIP_SPACE}</span>
+    </InlineButton>
   )
 }
