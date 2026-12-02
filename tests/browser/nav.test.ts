@@ -224,6 +224,10 @@ test(
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const header = topBar({ page })
+    await expect(workspace.getByRole(
+      'button',
+      { name: 'Waiting on you' },
+    ).count()).resolves.toBe(0)
     await header.getByRole(
       'button',
       { name: 'Settings' },

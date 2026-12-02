@@ -232,6 +232,7 @@ test(
       script: `
       await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});
       await page.wait('${titanChat} [aria-label="Reply to Titan"]', 5000);
+      await page.wait('${titanChat}:not(:has([aria-label="Titan status"]))', 5000);
     `,
     })
     await recordBadges({ selectors: { titan: badge } })
