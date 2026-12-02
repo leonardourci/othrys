@@ -7,6 +7,7 @@ import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#workers/reply.ts'
 import { titanSend } from '#titan/send-cli.ts'
+import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#app/task-cli.ts'
 import { setup } from '#setup/cli.ts'
 import { serve } from '#app/server-cli.ts'
@@ -30,6 +31,9 @@ othrys answer <task> <question> --from-message <id> [--choice <label>]
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
+othrys titan inscribe start|finish|fail [--key <milestone>] [--through <n>] [--error <why>]
+othrys titan messages [--after <n>]
+othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys serve [--port <n>]
 othrys setup [check|hooks|skills] [--preview]
 othrys debug health
@@ -297,6 +301,18 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
       recordError: output.recordError,
       notices: output.notices,
     }
+  }
+
+  if (command === 'titan' && [
+    'inscribe',
+    'messages',
+    'message',
+  ].includes(subcommand?.kind === 'positional' ? subcommand.value : '')) {
+    return runAction({
+      name: 'titan',
+      args,
+      run: () => titanCommandHandler(args),
+    })
   }
 
   if (command === 'titan') {
