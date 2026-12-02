@@ -9,7 +9,8 @@ import { effectiveView } from '#settings/store.ts'
 import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { readThread, showsKind, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
+import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
+import { wireThread } from '#titan/thread-wire.ts'
 import type { Card } from '#tasks/model.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
@@ -172,7 +173,11 @@ export function createThreadSubscriptions({
     }
 
     if (receipt !== undefined) {
-      message = {
+      message = prepared.delta ? {
+        type: 'receipt',
+        id: receipt,
+        delta: prepared.delta,
+      } : {
         type: 'receipt',
         id: receipt,
         thread: prepared.thread,
@@ -189,33 +194,13 @@ export function createThreadSubscriptions({
       message,
     })
 
-    if (accepted && prepared.signature !== undefined && sub.versioned === prepared.thread) {
+    if (accepted && prepared.signature !== undefined) {
       sub.sent = prepared.signature
-    }
-  }
+      sub.versioned = prepared.thread
 
-  const shownRows = ({
-    card,
-    page,
-  }: {
-    card: Card
-    page: ThreadPage
-  }): ThreadPage => {
-    const {
-      tools,
-      thinking,
-    } = traces({
-      view: effectiveView({ state: state() }),
-      card: card.id,
-    })
-
-    return {
-      ...page,
-      entries: page.entries.filter(entry => showsKind({
-        kind: entry.kind,
-        tools,
-        thinking,
-      })),
+      if (sub.view && prepared.thread.version !== undefined) {
+        sub.view.version = prepared.thread.version
+      }
     }
   }
 
@@ -254,11 +239,9 @@ export function createThreadSubscriptions({
     if (page.card !== TITAN_CARD) {
       return versionThread({
         sub,
-        prepared: shownRows({
-          card,
-          page: visible,
-        }),
+        prepared: visible,
         push,
+        older,
       })
     }
 
@@ -281,6 +264,7 @@ export function createThreadSubscriptions({
       sub,
       prepared,
       push,
+      older,
     })
   }
 
@@ -288,12 +272,21 @@ export function createThreadSubscriptions({
     sub,
     prepared,
     push = false,
+    older = false,
   }: {
     sub: Subscription
     prepared: ThreadPage
     push?: boolean
+    older?: boolean
   }): PreparedThread | undefined => {
     const current = state()
+    prepared = wireThread({
+      page: prepared,
+      ...traces({
+        view: effectiveView({ state: current }),
+        card: prepared.card,
+      }),
+    })
     const sent = JSON.stringify(prepared.conversation ? {
       ...prepared,
       conversation: {
@@ -324,7 +317,7 @@ export function createThreadSubscriptions({
       ...prepared,
       epoch,
       stream: sub.view.id,
-      version: ++sub.view.version,
+      version: sub.view.version + 1,
     }
 
     if (thread.conversation) {
@@ -334,12 +327,11 @@ export function createThreadSubscriptions({
       }
     }
 
-    const asDelta = push && sub.sent !== undefined
+    const asDelta = (push || older) && sub.sent !== undefined
     const delta = asDelta ? threadDelta({
       before: sub.versioned,
       after: thread,
     }) : undefined
-    sub.versioned = thread
 
     return {
       signature: sent,
@@ -408,10 +400,7 @@ export function createThreadSubscriptions({
       } else {
         sub.base = {
           signature,
-          page: shownRows({
-            card,
-            page: sub.history,
-          }),
+          page: sub.history,
         }
       }
     }
@@ -717,6 +706,66 @@ export function createThreadSubscriptions({
     }
   }
 
+  const threadEntries = ({
+    sub,
+    card,
+    ids,
+  }: {
+    sub: Subscription
+    card: Card
+    ids: string[]
+  }): Record<string, string> => {
+    const current = currentThread({
+      sub,
+      card,
+    })
+    const wanted = new Set(ids)
+    const partsByMessage = new Map<string, Map<string, ThreadPage['entries'][number]>>()
+
+    for (const entry of [
+      ...sub.history?.entries ?? [],
+      ...current.entries,
+    ]) {
+      const message = entry.messageId ?? entry.id
+
+      if (entry.kind !== 'tool' || !wanted.has(message)) {
+        continue
+      }
+
+      const parts = partsByMessage.get(message) ?? new Map()
+      parts.set(
+        entry.id,
+        entry,
+      )
+      partsByMessage.set(
+        message,
+        parts,
+      )
+    }
+
+    if (ids.some(id => !partsByMessage.has(id))) {
+      throw new TitanError({
+        code: 'THREAD_UNAVAILABLE',
+        message: 'Tool details are no longer available in this conversation',
+      })
+    }
+
+    return Object.fromEntries([...partsByMessage].map(([
+      id,
+      parts,
+    ]) => {
+      const ordered = [...parts.values()].sort((
+        first,
+        second,
+      ) => (first.part ?? 0) - (second.part ?? 0))
+
+      return [
+        id,
+        ordered.map(entry => entry.text).join(''),
+      ]
+    }))
+  }
+
   const bindThread = ({
     ws,
     card,
@@ -818,6 +867,7 @@ export function createThreadSubscriptions({
     refreshLiveThread,
     refreshThread,
     threadPage,
+    threadEntries,
     bindThread,
   }
 }

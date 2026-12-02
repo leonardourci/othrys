@@ -2,8 +2,10 @@ import type { TitanEvent } from '#app/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 
 interface ItemChanges<Value> {
+  prepend: Value[]
   upsert: Value[]
   remove: string[]
+  order?: string[]
 }
 
 type Conversation = NonNullable<ThreadPage['conversation']>
@@ -24,8 +26,6 @@ export interface ThreadDelta {
   } | null
 }
 
-// Keeps the existing order and appends new ids without sorting, so the server and the page build the same list;
-// threadDelta sends no delta when that order differs from the new page, and the page gets a full page instead.
 function applyItems<Value extends { id: string }>({
   before,
   changes,
@@ -33,7 +33,9 @@ function applyItems<Value extends { id: string }>({
   before: Value[]
   changes: ItemChanges<Value>
 }): Value[] {
-  if (!changes.upsert.length && !changes.remove.length) {
+  const unchanged = !changes.prepend.length && !changes.upsert.length && !changes.remove.length
+
+  if (unchanged && !changes.order) {
     return before
   }
 
@@ -50,7 +52,30 @@ function applyItems<Value extends { id: string }>({
     )
   }
 
-  return [...entries.values()]
+  if (changes.order) {
+    const rows = new Map([
+      ...changes.prepend.map(entry => [
+        entry.id,
+        entry,
+      ] as const),
+      ...entries,
+    ])
+
+    return changes.order.map(id => {
+      const row = rows.get(id)
+
+      if (row === undefined) {
+        throw new Error('Conversation delta order references an unknown row')
+      }
+
+      return row
+    })
+  }
+
+  return [
+    ...changes.prepend,
+    ...entries.values(),
+  ]
 }
 
 function changedItems<Value extends { id: string }>({
@@ -59,14 +84,23 @@ function changedItems<Value extends { id: string }>({
 }: {
   before: Value[]
   after: Value[]
-}): ItemChanges<Value> | undefined {
+}): ItemChanges<Value> {
   const saved = new Map(before.map(entry => [
     entry.id,
     entry,
   ]))
   const current = new Set(after.map(entry => entry.id))
+  const held = before.find(entry => current.has(entry.id))
+  const heldAt = held ? after.findIndex(entry => entry.id === held.id) : 0
+  const prepend = after.slice(
+    0,
+    heldAt,
+  ).filter(entry => !saved.has(entry.id))
+  const prepended = new Set(prepend.map(entry => entry.id))
   const changes = {
-    upsert: after.filter(entry => JSON.stringify(entry) !== JSON.stringify(saved.get(entry.id))),
+    prepend,
+    upsert: after.filter(entry => !prepended.has(entry.id)
+      && JSON.stringify(entry) !== JSON.stringify(saved.get(entry.id))),
     remove: before.filter(entry => !current.has(entry.id)).map(entry => entry.id),
   }
   const applied = applyItems({
@@ -78,7 +112,10 @@ function changedItems<Value extends { id: string }>({
     index,
   ) => entry.id === after[index].id)
 
-  return sameOrder ? changes : undefined
+  return sameOrder ? changes : {
+    ...changes,
+    order: after.map(entry => entry.id),
+  }
 }
 
 function changedRecord<Value>({
@@ -190,12 +227,6 @@ export function threadDelta({
     before: before.conversation?.entries ?? [],
     after: conversation.entries,
   })
-  const actionsLost = actions !== undefined && !changedActions
-  const conversationLost = conversation !== undefined && !changedConversation
-
-  if (!changed || actionsLost || conversationLost) {
-    return undefined
-  }
 
   return {
     base: before.version,

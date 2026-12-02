@@ -72,6 +72,7 @@ type ServerPayload =
     type: 'receipt'
     id: string
     thread?: ThreadPage
+    delta?: ThreadDelta
     [field: string]: unknown
   }
   | {

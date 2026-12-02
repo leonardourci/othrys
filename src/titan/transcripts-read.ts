@@ -1,6 +1,5 @@
 import { taskSessions } from '#workers/session-history.ts'
 import { readEvents } from '#app/event-log.ts'
-import { THREAD_PAGE_LIMIT } from './thread-history.ts'
 import { log } from '#app/diagnostics.ts'
 import { messageReference } from './message-reference.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -17,14 +16,14 @@ import { traces } from '#preferences/view.ts'
 import { taskReceipt } from './transcripts-task.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { movedHistory } from '#tasks/move-history.ts'
-import { shortened, type ActionRead } from './calls.ts'
+import { shortened, type ActionRead, type ToolCall } from './calls.ts'
 import { readAction } from './transcript-calls.ts'
 import { effectiveView } from '#settings/store.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
 import { threadEntryOrder } from './thread-order.ts'
-import { titanMessages } from './chat-messages.ts'
+import { ownMessage, titanMessages } from './chat-messages.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
 import { titanConfig } from './config.ts'
 import type { TitanMessage } from './model.ts'
@@ -80,6 +79,9 @@ export interface ThreadEntry {
   replyId?: string
   messageId?: string
   part?: number
+  collapsed?: boolean
+  summary?: ToolCall
+  results?: string[]
 }
 export interface ThreadPage {
   card: string
@@ -109,9 +111,128 @@ export interface ThreadPage {
   noRoute?: string
   watching: 'unknown'
 }
-const TITAN_PAGE_SIZE = 20
 const MAX_BYTES = 10 * 1024 * 1024
-// Parts bound each transport entry without cutting a logical message at a page boundary.
+const TARGET_PAGE_BYTES = 192 * 1024
+const WHOLE_TURN_BYTES = 512 * 1024
+const ESTIMATED_TOOL_ROW_BYTES = 400
+const ESTIMATED_RESULT_ID_BYTES = 100
+
+function estimatedWireBytes({ entry }: { entry: ThreadEntry }): number {
+  if (entry.kind !== 'tool') {
+    return Buffer.byteLength(JSON.stringify(entry))
+  }
+
+  if (entry.part) {
+    return 0
+  }
+
+  return entry.role === 'tool' && entry.call
+    ? ESTIMATED_RESULT_ID_BYTES
+    : ESTIMATED_TOOL_ROW_BYTES
+}
+
+export const threadToolCallKey = ({ entry }: { entry: ThreadEntry }) => JSON.stringify([
+  entry.session,
+  entry.call,
+])
+
+function pageBoundaries({ items }: { items: ThreadEntry[] }): boolean[] {
+  const resultEnds = new Map<string, number>()
+
+  items.forEach((
+    entry,
+    index,
+  ) => {
+    if (entry.kind === 'tool' && entry.role === 'tool' && entry.call) {
+      resultEnds.set(
+        threadToolCallKey({ entry }),
+        index,
+      )
+    }
+  })
+
+  let pairedThrough = -1
+
+  return items.map((
+    entry,
+    index,
+  ) => {
+    const boundary = index > pairedThrough && !entry.part && entry.role !== 'tool'
+
+    if (entry.kind === 'tool' && entry.role !== 'tool' && entry.call) {
+      pairedThrough = Math.max(
+        pairedThrough,
+        resultEnds.get(threadToolCallKey({ entry })) ?? -1,
+      )
+    }
+
+    return boundary
+  })
+}
+
+function pageCut({ items }: { items: ThreadEntry[] }): {
+  start?: number
+  ready: boolean
+} {
+  const boundaries = pageBoundaries({ items })
+  let bytes = 0
+  let start: number | undefined
+  let newestTurn: number | undefined
+  let wholeMessage: number | undefined
+
+  for (let index = items.length - 1; index >= 0; index--) {
+    const entry = items[index]
+    bytes += estimatedWireBytes({ entry })
+
+    if (!boundaries[index]) {
+      continue
+    }
+
+    if (bytes <= TARGET_PAGE_BYTES || wholeMessage === undefined) {
+      wholeMessage = index
+    }
+
+    if (newestTurn === undefined && bytes > WHOLE_TURN_BYTES) {
+      return {
+        start: wholeMessage,
+        ready: true,
+      }
+    }
+
+    if (ownMessage({ entry })) {
+      newestTurn ??= index
+
+      if (bytes <= TARGET_PAGE_BYTES) {
+        start = index
+      }
+    }
+  }
+
+  return {
+    start: start ?? newestTurn ?? wholeMessage,
+    ready: newestTurn !== undefined && bytes >= TARGET_PAGE_BYTES,
+  }
+}
+
+function nativePageReady({ items }: { items: ThreadEntry[] }): boolean {
+  const cut = pageCut({ items })
+
+  if (!cut.ready || cut.start === undefined) {
+    return false
+  }
+
+  const calls = new Set(items.flatMap(entry => {
+    if (entry.kind !== 'tool' || entry.role === 'tool' || !entry.call) {
+      return []
+    }
+
+    return [threadToolCallKey({ entry })]
+  }))
+
+  return !items.slice(cut.start).some(entry => entry.kind === 'tool'
+    && entry.role === 'tool' && entry.call && !calls.has(threadToolCallKey({ entry })))
+}
+
 const MAX_TEXT = 1000
 
 const replyEntryId = ({ reply }: { reply: string }) => `reply:${reply}`
@@ -638,7 +759,7 @@ function readNative({
   path,
   session,
   cursor,
-  wanted,
+  enough,
   tools,
   thinking,
   boundaries,
@@ -647,7 +768,7 @@ function readNative({
   path: string
   session?: string
   cursor?: string
-  wanted: number
+  enough({ found }: { found: Candidate[] }): boolean
   tools: boolean
   thinking: boolean
   boundaries: boolean
@@ -794,7 +915,7 @@ function readNative({
         parsed = start + first
       }
 
-      if (!start || found.length >= wanted || size >= MAX_BYTES) {
+      if (!start || enough({ found }) || size >= MAX_BYTES) {
         break
       }
     }
@@ -922,7 +1043,12 @@ function readThreadPage(
         path: source.path,
         session: source.session,
         cursor: position === first ? nativeCursor : undefined,
-        wanted: THREAD_PAGE_LIMIT - candidates.length,
+        enough: ({ found }) => nativePageReady({
+          items: [
+            ...found,
+            ...candidates,
+          ].map(candidate => candidate.item),
+        }),
         tools,
         thinking,
         boundaries: card.id === TITAN_CARD,
@@ -965,7 +1091,7 @@ function readThreadPage(
       break
     }
 
-    if (candidates.length >= THREAD_PAGE_LIMIT) {
+    if (pageCut({ items: candidates.map(candidate => candidate.item) }).ready) {
       earlierNative = position + 1 < sources.length
 
       break
@@ -1092,18 +1218,8 @@ function readThreadPage(
     first: a.item,
     second: b.item,
   }))
-  const limit = card.id === TITAN_CARD ? TITAN_PAGE_SIZE : THREAD_PAGE_LIMIT
-  let pageStart = Math.max(
-    0,
-    candidates.length - limit,
-  )
-  const firstMessageId = candidates[pageStart]?.item.messageId
-
-  while (pageStart > 0 && firstMessageId !== undefined
-    && candidates[pageStart - 1]?.item.messageId === firstMessageId) {
-    pageStart--
-  }
-
+  const cut = pageCut({ items: candidates.map(candidate => candidate.item) })
+  const pageStart = cut.ready || earlierNative ? cut.start ?? 0 : 0
   const page = candidates.slice(pageStart)
   const firstMessage = page.find(candidate => candidate.message)?.message
   const shownMessages = new Set(page.flatMap(candidate =>

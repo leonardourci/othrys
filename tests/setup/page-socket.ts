@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { localToken } from '#app/server-state.ts'
 import type { ServerMessage } from '#app/server-transport.ts'
+import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { until } from './until.ts'
 
 export async function openPage({
@@ -47,16 +48,18 @@ export async function openPage({
   const path = titanId ? `/titan/${titanId}/ws` : '/ws'
   const socket = new WebSocket(`ws://127.0.0.1:${port}${path}?${params}`)
   const answers = new Map<string, ServerMessage>()
+  const threads = createThreadReceiver()
   socket.on(
     'message',
     (data: unknown) => {
       const message = JSON.parse(String(data)) as ServerMessage
       receive?.({ message })
+      const shown = threads.receive({ message }) ?? message
 
-      if ((message.type === 'receipt' || message.type === 'error') && message.id) {
+      if ((shown.type === 'receipt' || shown.type === 'error') && shown.id) {
         answers.set(
-          message.id,
-          message,
+          shown.id,
+          shown,
         )
       }
     },
