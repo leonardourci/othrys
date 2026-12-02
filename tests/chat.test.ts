@@ -1436,7 +1436,7 @@ test(
       text: expect.stringContaining('Invoice checks rerun under existing instructions'),
       handled: true,
     }))
-    // Over the old 280-character, 40-word cap, which made Othrys reject the helper's whole reply.
+    // Longer than 280 characters and 40 words, so a length limit would reject it.
     const scopeSummary = `Invoice scope needs a decision: ${'the export also covers archived customers and their credit notes, '.repeat(8)}end of scope summary.`
     const scopeTurn = othrys.claude.plan({
       titan: titan.id,
