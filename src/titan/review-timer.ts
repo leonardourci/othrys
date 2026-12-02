@@ -159,8 +159,9 @@ export function startReviewTimer({
           fn: ({ writer }) => {
             const current = writer.state
             const enabled = readSettings().settings.reviewMinutes > 0
+            const titanAvailable = othrysRunsTitan({ state: current }) && !running({ state: current })
 
-            if (closed || !enabled || !othrysRunsTitan({ state: current }) || running({ state: current }) || busy()) {
+            if (closed || !enabled || !titanAvailable || busy()) {
               return false
             }
 
