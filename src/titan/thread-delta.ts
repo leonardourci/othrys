@@ -28,8 +28,7 @@ export interface ThreadDelta {
   } | null
 }
 
-// Keeps the existing order, puts prepended ids first and appends other new ids without sorting, so the server and
-// the page build the same list; a delta whose rows moved carries their order instead.
+// Server and page build the same list: prepend first, append the rest, or follow a sent order.
 function applyItems<Value extends { id: string }>({
   before,
   changes,

@@ -87,8 +87,7 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
   return rows
 }
 
-// The page as the browser gets it: hidden kinds left out, tool rows collapsed, and Titan's transcript rows,
-// which the page only uses to page and find messages, without text.
+// Titan's transcript rows go without text: the page only pages and finds messages by them.
 export function wireThread({
   page,
   tools,

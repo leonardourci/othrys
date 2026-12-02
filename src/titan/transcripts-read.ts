@@ -128,9 +128,7 @@ const wireBytes = ({ entry }: { entry: ThreadEntry }) => entry.kind === 'tool'
 // A tool result stays with its call, and a part with the rest of its message.
 const messageStart = ({ entry }: { entry: ThreadEntry }) => !entry.part && entry.role !== 'tool'
 
-// A page opens on a turn: the earliest owner or instruction message whose rows to the end fit PAGE_BYTES, else the
-// newest one while it fits TURN_BYTES, else the earliest message start that fits PAGE_BYTES inside that turn.
-// ready once the rows read fill the budget and either reach a turn start or outgrow TURN_BYTES.
+// Pages start at a turn; only a newest turn over TURN_BYTES is cut, at a message start inside it.
 function pageCut({ items }: { items: ThreadEntry[] }): {
   start?: number
   ready: boolean
