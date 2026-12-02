@@ -4482,7 +4482,10 @@ test(
       throw new Error('The released copy fixtures were not created')
     }
 
-    for (const [index, moved] of folders.entries()) {
+    for (const [
+      index,
+      moved,
+    ] of folders.entries()) {
       git({
         cwd: moved,
         args: [
@@ -4493,6 +4496,7 @@ test(
         ],
       })
     }
+
     const nested = join(
       nestedCopy,
       'worker-worktree',
@@ -4507,7 +4511,10 @@ test(
         nested,
       ],
     })
-    expect([...folders, nestedCopy].every(folder => existsSync(folder))).toBe(true)
+    expect([
+      ...folders,
+      nestedCopy,
+    ].every(folder => existsSync(folder))).toBe(true)
     await othrys.restart()
     await until({
       what: 'the pool to keep only two released copies',
