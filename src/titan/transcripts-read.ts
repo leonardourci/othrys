@@ -1,6 +1,5 @@
 import { taskSessions } from '#workers/session-history.ts'
 import { readEvents } from '#app/event-log.ts'
-import { THREAD_PAGE_LIMIT } from './thread-history.ts'
 import { log } from '#app/diagnostics.ts'
 import { messageReference } from './message-reference.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -17,14 +16,14 @@ import { traces } from '#preferences/view.ts'
 import { taskReceipt } from './transcripts-task.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { movedHistory } from '#tasks/move-history.ts'
-import { shortened, type ActionRead } from './calls.ts'
+import { shortened, type ActionRead, type ToolCall } from './calls.ts'
 import { readAction } from './transcript-calls.ts'
 import { effectiveView } from '#settings/store.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
 import { threadEntryOrder } from './thread-order.ts'
-import { titanMessages } from './chat-messages.ts'
+import { ownMessage, titanMessages } from './chat-messages.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
 import { titanConfig } from './config.ts'
 import type { TitanMessage } from './model.ts'
@@ -80,6 +79,11 @@ export interface ThreadEntry {
   replyId?: string
   messageId?: string
   part?: number
+  // A tool row sent without its input or output; the page reads them with thread --entry when it opens.
+  collapsed?: boolean
+  summary?: ToolCall
+  // The result rows a collapsed call carries, so its output is read with it.
+  results?: string[]
 }
 export interface ThreadPage {
   card: string
@@ -109,8 +113,61 @@ export interface ThreadPage {
   noRoute?: string
   watching: 'unknown'
 }
-const TITAN_PAGE_SIZE = 20
 const MAX_BYTES = 10 * 1024 * 1024
+// A page's rows as the wire carries them stay within this, well under the socket's 1 MiB budget.
+const PAGE_BYTES = 192 * 1024
+// The newest turn opens whole up to this; a longer one is cut at a message start inside it.
+const TURN_BYTES = 512 * 1024
+// A collapsed tool row's name, summary and ids; its input and output stay on the server.
+const COLLAPSED_TOOL_BYTES = 400
+
+const wireBytes = ({ entry }: { entry: ThreadEntry }) => entry.kind === 'tool'
+  ? COLLAPSED_TOOL_BYTES
+  : Buffer.byteLength(JSON.stringify(entry))
+
+// A tool result stays with its call, and a part with the rest of its message.
+const messageStart = ({ entry }: { entry: ThreadEntry }) => !entry.part && entry.role !== 'tool'
+
+// A page opens on a turn: the earliest owner or instruction message whose rows to the end fit PAGE_BYTES, else the
+// newest one while it fits TURN_BYTES, else the earliest message start that fits PAGE_BYTES inside that turn.
+// ready once the rows read fill the budget and either reach a turn start or outgrow TURN_BYTES.
+function pageCut({ items }: { items: ThreadEntry[] }): {
+  start?: number
+  ready: boolean
+} {
+  let bytes = 0, start: number | undefined, latest: number | undefined, inside: number | undefined
+
+  for (let index = items.length - 1; index >= 0; index--) {
+    const entry = items[index]!
+    bytes += wireBytes({ entry })
+
+    // At least the newest message, however long.
+    if (messageStart({ entry }) && (bytes <= PAGE_BYTES || inside === undefined)) {
+      inside = index
+    }
+
+    if (latest === undefined && bytes > TURN_BYTES && inside !== undefined) {
+      return {
+        start: inside,
+        ready: true,
+      }
+    }
+
+    if (ownMessage({ entry }) && !entry.part) {
+      latest ??= index
+
+      if (bytes <= PAGE_BYTES) {
+        start = index
+      }
+    }
+  }
+
+  return {
+    start: start ?? latest ?? inside,
+    ready: latest !== undefined && bytes >= PAGE_BYTES,
+  }
+}
+
 // Parts bound each transport entry without cutting a logical message at a page boundary.
 const MAX_TEXT = 1000
 
@@ -638,7 +695,7 @@ function readNative({
   path,
   session,
   cursor,
-  wanted,
+  enough,
   tools,
   thinking,
   boundaries,
@@ -647,7 +704,7 @@ function readNative({
   path: string
   session?: string
   cursor?: string
-  wanted: number
+  enough({ found }: { found: Candidate[] }): boolean
   tools: boolean
   thinking: boolean
   boundaries: boolean
@@ -794,7 +851,7 @@ function readNative({
         parsed = start + first
       }
 
-      if (!start || found.length >= wanted || size >= MAX_BYTES) {
+      if (!start || enough({ found }) || size >= MAX_BYTES) {
         break
       }
     }
@@ -922,7 +979,12 @@ function readThreadPage(
         path: source.path,
         session: source.session,
         cursor: position === first ? nativeCursor : undefined,
-        wanted: THREAD_PAGE_LIMIT - candidates.length,
+        enough: ({ found }) => pageCut({
+          items: [
+            ...found,
+            ...candidates,
+          ].map(candidate => candidate.item),
+        }).ready,
         tools,
         thinking,
         boundaries: card.id === TITAN_CARD,
@@ -965,7 +1027,7 @@ function readThreadPage(
       break
     }
 
-    if (candidates.length >= THREAD_PAGE_LIMIT) {
+    if (pageCut({ items: candidates.map(candidate => candidate.item) }).ready) {
       earlierNative = position + 1 < sources.length
 
       break
@@ -1092,18 +1154,9 @@ function readThreadPage(
     first: a.item,
     second: b.item,
   }))
-  const limit = card.id === TITAN_CARD ? TITAN_PAGE_SIZE : THREAD_PAGE_LIMIT
-  let pageStart = Math.max(
-    0,
-    candidates.length - limit,
-  )
-  const firstMessageId = candidates[pageStart]?.item.messageId
-
-  while (pageStart > 0 && firstMessageId !== undefined
-    && candidates[pageStart - 1]?.item.messageId === firstMessageId) {
-    pageStart--
-  }
-
+  const cut = pageCut({ items: candidates.map(candidate => candidate.item) })
+  // A read that reached the first row keeps everything before the first turn too.
+  const pageStart = cut.ready || earlierNative ? cut.start ?? 0 : 0
   const page = candidates.slice(pageStart)
   const firstMessage = page.find(candidate => candidate.message)?.message
   const shownMessages = new Set(page.flatMap(candidate =>

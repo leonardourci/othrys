@@ -2,8 +2,6 @@ import { TitanError } from '#store/errors.ts'
 import type { ThreadPage } from './transcripts-read.ts'
 import { threadEntryOrder } from './thread-order.ts'
 
-export const THREAD_PAGE_LIMIT = 60
-
 export function mergeThreadPages({
   before,
   latest,
