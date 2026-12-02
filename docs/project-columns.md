@@ -62,7 +62,7 @@ Remaining: integrate the parallel Tailwind commits, then run one deslop pass and
 | Parent specified only at creation | `task parent` sets/clears it, rejecting cycles and deeper nesting | Implemented; prior integration cases passed |
 | One folder is one project | Repo attaches alone; folder of direct child repos creates a group; `project group` groups attachments | Implemented atomically |
 | Repo attached to several Titans | Keep legacy duplicates flagged; owner chooses keeper; refuse new duplicates | Implemented in Setup, Settings and CLI; prior integration cases passed |
-| Per-project copies/start/landing/memory | Keep them on each repository | Preserved |
+| Per-project copies/start/landing/memory | Keep them on each repository; memory is the project's `memory/projects/<name>.md` file | Preserved |
 | Hidden Titan preferences | Honor old hidden choices as folded strips until the owner explicitly unfolds them; new layout uses folding | Implemented |
 | Selected Titan alone supplies data | All visible scopes share one resumed WebSocket; retain each open card's thread | Implemented |
 | Query/client failure requires Retry | Automatically rebuild failed reads with backoff and reconcile retained edits/open cards | Implemented |

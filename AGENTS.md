@@ -36,7 +36,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `src/tasks/` | tasks, cards and columns, questions, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `src/tasks/delivery/` |
 | `src/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, permissions, the queue and spend; compaction in `src/workers/compaction/` |
 | `src/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
-| `src/memory/` | owner, project and Titan memory, its budgets and commands |
+| `src/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `src/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `src/preferences/` | view and layout preferences and their commands |
 | `src/settings/` | the settings every Titan shares: their append-only log, validation, `settings` command and the move from per-Titan values |
@@ -73,4 +73,4 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 
 ## Runtime data
 
-An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. Each `titans/<titan>/` holds `titan.log`, `snapshot.json`, `tasks/<task>/task.log`, the task's `worker.log` and derived `brief.md`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.
+An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `memory/` holds the Markdown memory files. Each `titans/<titan>/` holds `titan.log`, `snapshot.json`, `tasks/<task>/task.log`, the task's `worker.log` and derived `brief.md`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.
