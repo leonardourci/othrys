@@ -8,12 +8,18 @@ import { decideLink, parseLink } from './links.ts'
 import { applyDecision } from '#app/decision.ts'
 import { workingTask, IDLE_FOLLOW_MULTIPLIER } from './follow-schedule.ts'
 import type { TitanState } from '#app/model.ts'
+import type { Card } from '#tasks/model.ts'
 import { log } from '#app/diagnostics.ts'
 import { doneSince } from './model.ts'
 
 const DISCOVERY_LIMIT = 100
 
-// A task owns only pull requests from its own copy's branches, never from folders a worker merely visits.
+function hasDiscoveryCopy({ card, copy }: { card: Card | undefined; copy: NonNullable<Card['copy']> }): card is Card {
+  return Boolean(card && liveTask({ card }) && !doneSince({ card })
+    && card.copy?.state === 'active' && card.copy.path === copy.path
+    && card.copy.branch === copy.branch)
+}
+
 export function discoverableTasks({ state }: { state: TitanState }) {
   return Object.values(state.cards).filter(card => liveTask({ card }) && !doneSince({ card })
     && card.copy?.state === 'active')
@@ -55,8 +61,6 @@ export async function discoverPullRequests({
     }
 
     const cwd = copy.path
-    const branches = [...card.branches ?? []]
-
     const origin = await git({
       cwd,
       args: [
@@ -65,18 +69,10 @@ export async function discoverPullRequests({
         'remote.origin.url',
       ],
     })
-    let repository = githubRepository({ url: origin.out })
+    const repository = githubRepository({ url: origin.out })
 
-    if (!repository && copy.project) {
-      const projectOrigin = await git({
-        cwd: copy.project,
-        args: [
-          'config',
-          '--get',
-          'remote.origin.url',
-        ],
-      })
-      repository = githubRepository({ url: projectOrigin.out })
+    if (!repository) {
+      continue
     }
 
     const head = await git({
@@ -94,10 +90,7 @@ export async function discoverPullRequests({
     ])
 
     for (const branch of observedBranches) {
-      const recorded = branches.some(known => known.repository === repository
-        && known.branch === branch)
-
-      if (!repository || !branch || recorded) {
+      if (!branch) {
         continue
       }
 
@@ -115,13 +108,12 @@ export async function discoverPullRequests({
         fn: ({ writer }) => {
           const current = writer.state.cards[card.id]
 
-          if (!current || !liveTask({ card: current }) || doneSince({ card: current })) {
+          if (!hasDiscoveryCopy({ card: current, copy })) {
             return false
           }
 
-          if (current.copy?.state !== 'active' || current.copy.path !== copy.path
-            || current.copy.branch !== copy.branch) {
-            return false
+          if (current.branches?.some(known => known.repository === repository && known.branch === branch)) {
+            return true
           }
 
           writer.append({
@@ -141,15 +133,10 @@ export async function discoverPullRequests({
         },
       })
 
-      if (kept) {
-        branches.push(found)
+      if (!kept) {
+        break
       }
-    }
 
-    for (const {
-      repository,
-      branch,
-    } of branches) {
       if (!active()) {
         return
       }
@@ -216,7 +203,7 @@ export async function discoverPullRequests({
           fn: ({ writer }) => {
             const current = writer.state.cards[card.id]
 
-            if (!current || !liveTask({ card: current }) || doneSince({ card: current })
+            if (!hasDiscoveryCopy({ card: current, copy })
               || current.links.some(link => link.url === request.url)) {
               return
             }
