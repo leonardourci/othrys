@@ -260,7 +260,7 @@ export function createTitanTurns({
       })
     }
 
-    const items = await setupCheck({
+    const items = setupCheck({
       titanId,
       readable: projectsFor({ state }),
     })

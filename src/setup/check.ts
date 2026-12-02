@@ -8,7 +8,6 @@ import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Harness } from '#workers/dispatch-config.ts'
 import { detectedHarnesses, hookStatus, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
-import { readableProjectMemory } from '#memory/project-memory.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
 import { loadTitan } from '#app/store.ts'
@@ -33,13 +32,13 @@ const SIGN_IN: Record<Harness, string> = {
   codex: 'sign in to Codex (`codex login`)',
 }
 
-export async function setupCheck({
+export function setupCheck({
   titanId,
   readable,
 }: {
   titanId: string
   readable: TitanProject[]
-}): Promise<SetupItem[]> {
+}): SetupItem[] {
   const items: SetupItem[] = []
 
   if (onTemplate()) {
@@ -158,19 +157,7 @@ export async function setupCheck({
     })
   }
 
-  const profiles = await Promise.all(readable.filter(project => !project.detached)
-    .map(async project => ({
-      project,
-      status: (await readableProjectMemory({
-        ...project,
-        titanId,
-      }))?.status,
-    })))
-
-  for (const {
-    project,
-    status,
-  } of profiles) {
+  for (const project of readable.filter(project => !project.detached)) {
     const duplicates = sharingTitans({
       titanId,
       path: project.path,
@@ -188,15 +175,6 @@ export async function setupCheck({
         fix: `Choose a keeper for ${project.path} in the UI`,
       })
     }
-
-    if (status === 'missing') {
-      items.push({
-        name: `profile:${project.name}`,
-        missing: `project ${project.name} has no profile`,
-        by: 'titan',
-        fix: `save a profile for ${project.name} through the UI`,
-      })
-    }
   }
 
   return items
@@ -207,9 +185,9 @@ export const setupDigest = ({ items }: { items: SetupItem[] }) => items.length ?
   ...items.map(item => `- ${item.name}: ${item.missing} · ${item.by === 'titan' ? 'you' : 'owner'}: ${item.fix}`),
 ] : []
 
-export async function setupCheckOutput({ titanId }: { titanId: string }) {
+export function setupCheckOutput({ titanId }: { titanId: string }) {
   const loaded = loadTitan({ titanId }).state
-  const items = await setupCheck({
+  const items = setupCheck({
     titanId,
     readable: projectsFor({state: loaded}),
   })
