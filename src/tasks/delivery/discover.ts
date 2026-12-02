@@ -14,7 +14,13 @@ import { doneSince } from './model.ts'
 
 const DISCOVERY_LIMIT = 100
 
-function hasDiscoveryCopy({ card, copy }: { card: Card | undefined; copy: NonNullable<Card['copy']> }): card is Card {
+function hasDiscoveryCopy({
+  card,
+  copy,
+}: {
+  card: Card | undefined
+  copy: NonNullable<Card['copy']>
+}): card is Card {
   return Boolean(card && liveTask({ card }) && !doneSince({ card })
     && card.copy?.state === 'active' && card.copy.path === copy.path
     && card.copy.branch === copy.branch)
@@ -108,7 +114,10 @@ export async function discoverPullRequests({
         fn: ({ writer }) => {
           const current = writer.state.cards[card.id]
 
-          if (!hasDiscoveryCopy({ card: current, copy })) {
+          if (!hasDiscoveryCopy({
+            card: current,
+            copy,
+          })) {
             return false
           }
 
@@ -203,7 +212,10 @@ export async function discoverPullRequests({
           fn: ({ writer }) => {
             const current = writer.state.cards[card.id]
 
-            if (!hasDiscoveryCopy({ card: current, copy })
+            if (!hasDiscoveryCopy({
+              card: current,
+              copy,
+            })
               || current.links.some(link => link.url === request.url)) {
               return
             }
