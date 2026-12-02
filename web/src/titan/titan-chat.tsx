@@ -20,7 +20,6 @@ import { InlineQuestions } from '#web-tasks/questions.tsx'
 import { AnsweredQuestions } from '#web-tasks/answered-questions.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
-import { WaitingDecisions } from '#web-tasks/waiting-decisions.tsx'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
 import { CompactionRow,CompactionRun } from '#web-workers/compaction.tsx'
 import { DispatchProposals } from '#web-workers/dispatch-proposals.tsx'
@@ -30,7 +29,7 @@ import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'r
 import { ActionBubble } from './action-bubble.tsx'
 import { answerLeads } from './answer-leads.ts'
 import { ChatDecisionCard } from './chat-decisions.tsx'
-import { chatDecisions, type ChatDecision } from './chat-questions.ts'
+import { chatDecisions } from './chat-questions.ts'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
 import { useChatScroll } from './chat-scroll.ts'
 import { useChatThread } from './chat-thread.ts'
@@ -141,7 +140,6 @@ export function TitanChat({
     comments,
   } = useDraftSnapshot({ drafts })
   const { setDraft } = drafts
-  const waitingButton = useRef<HTMLButtonElement>(null)
   const scroll = useChatScroll()
 
   useEffect(
@@ -469,30 +467,6 @@ export function TitanChat({
     [titanId],
   )
 
-  const jumpDecision = async ({ decision }: { decision: ChatDecision }) => {
-    scroll.stopFollowing()
-
-    try {
-      const selector = `[data-entry-id="${CSS.escape(decision.id)}"]`
-      const target = () => scroll.scroller.current?.querySelector<HTMLElement>(selector)
-
-      if (!target()) {
-        await thread.loadEarlier({ until: decision.at })
-      }
-
-      requestAnimationFrame(() => {
-        const question = target()
-
-        if (question) {
-          question.scrollIntoView({ block: 'center' })
-          question.querySelector<HTMLElement>('.ask button:not(:disabled), .ask .composer-text')?.focus({ preventScroll: true })
-        }
-      })
-    } catch (error) {
-      notify({ text: (error as Error).message })
-    }
-  }
-
   const status = observedStatus({
     card,
     state,
@@ -749,38 +723,11 @@ export function TitanChat({
           />
         )}
       </Chat>
-      <WaitingDecisions
-        titanId={titanId}
-        command={command}
-        notify={notify}
-        triggerRef={waitingButton}
-        state={state}
-        open={async ({ decision }) => {
-          const question = decisions.find(item =>
-            item.card.id === decision.card.id && item.ask.id === decision.id)
-
-          if (decision.card.id === TITAN_CARD && question) {
-            await jumpDecision({ decision: question })
-          } else {
-            openTask({ id: decision.card.id })
-          }
-        }}
-        loading={thread.loadingEarlier}
-      />
       <Composer
         titanId={titanId}
         storageIdentity={storageIdentity}
         loadComment={thread.loadComment}
         compacting={Boolean(compacting)}
-        focusAbove={() => {
-          if (!waitingButton.current || waitingButton.current.disabled) {
-            return false
-          }
-
-          waitingButton.current.focus()
-
-          return true
-        }}
         card={TITAN_CARD}
         title="Titan"
         drafts={drafts}

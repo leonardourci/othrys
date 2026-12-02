@@ -197,7 +197,7 @@ test(
 )
 
 test(
-  'below the switch point the phone header opens a nav sheet and tasks open full screen; at it the wide bar and inline tasks stay',
+  'below the switch point the phone header opens Settings and a nav sheet and tasks open full screen; at it the wide bar and inline tasks stay',
   async () => {
     const {
       titan,
@@ -226,13 +226,17 @@ test(
     const header = topBar({ page })
     await header.getByRole(
       'button',
-      { name: 'Waiting on you' },
+      { name: 'Settings' },
     ).click()
     await page.getByRole(
-      'list',
-      { name: 'Items waiting on you' },
+      'navigation',
+      { name: 'Settings sections' },
     ).waitFor()
-    await page.keyboard.press('Escape')
+    await header.getByRole(
+      'button',
+      { name: 'Close Settings' },
+    ).click()
+    await workspace.waitFor()
 
     await header.getByRole(
       'button',

@@ -96,8 +96,6 @@ Writing fields wrap and grow with their text; chat drafts keep their height limi
 
 A Titan is an orchestrator and its tasks. It can work across several projects, keep context, dispatch workers, and bring decisions back to you.
 
-The **Waiting on you** strip keeps open questions and permissions within reach.
-
 ### Tasks and columns
 
 A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. Its badge, chat and CLI share one status: hosted turns and hooks supply running or idle, the worker's log supplies needs you, blocked or done, and the task supplies its queue, hold and pull request facts.

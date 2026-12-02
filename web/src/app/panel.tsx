@@ -83,7 +83,6 @@ export function Panel({
   titan,
   waiting,
   sheet,
-  openWaiting,
   children,
 }: {
   shown: boolean
@@ -100,7 +99,6 @@ export function Panel({
   titan?: TitanSummary
   waiting: number
   sheet({ close }: { close(): void }): ReactNode
-  openWaiting(): void
   children: ReactNode
 }) {
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })
@@ -146,24 +144,12 @@ export function Panel({
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
       {oracle}
-      {!(compact && phone) && (
-        <IconButton
-          label={settings ? 'Close Settings' : 'Settings'}
-          aria-pressed={settings}
-          onClick={() => navigate({ page: settings ? 'titan' : 'settings' })}
-          icon={settings ? 'close' : 'settings'}
-        />
-      )}
-      {compact && phone && (
-        <Button
-          className="phone-waiting px-1.5"
-          aria-label="Waiting on you"
-          disabled={!waiting}
-          onClick={openWaiting}
-        >
-          <WaitingCount count={waiting} />
-        </Button>
-      )}
+      <IconButton
+        label={settings ? 'Close Settings' : 'Settings'}
+        aria-pressed={settings}
+        onClick={() => navigate({ page: settings ? 'titan' : 'settings' })}
+        icon={settings ? 'close' : 'settings'}
+      />
     </nav>
   )
 
@@ -189,9 +175,6 @@ export function Panel({
     return createPortal(
       <>
         <header className={`${BAR} phone-header`} aria-label="Othrys navigation">
-          {settings && (
-            <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
-          )}
           <Button
             className="phone-titan min-w-0 gap-1.5 px-1.5 font-semibold"
             aria-label="Open navigation"
