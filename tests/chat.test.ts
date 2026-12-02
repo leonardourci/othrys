@@ -215,7 +215,7 @@ test(
     })
     await until({
       what: 'the question to reach Titan while its wake turn runs',
-      check: () => session.sent!.some(text => text.endsWith('did the invoices go out?')),
+      check: () => session.arrivedPrompts?.some(text => text.endsWith('did the invoices go out?')) === true,
     })
     wake.release()
     await until({
@@ -224,7 +224,7 @@ test(
     })
 
     expect(session.received).toHaveLength(3)
-    expect(session.received[2]!.split('\n').at(-1)).toBe('did the invoices go out?')
+    expect(session.received.at(-1)?.split('\n').at(-1)).toBe('did the invoices go out?')
   },
 )
 

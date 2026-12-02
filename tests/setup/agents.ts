@@ -42,8 +42,7 @@ export interface AgentSession {
   cwd: string
   env: NodeJS.ProcessEnv
   received: string[]
-  // Claude: every message Othrys sent, as it arrives and before the agent takes it.
-  sent?: string[]
+  arrivedPrompts?: string[]
   contexts?: string[]
   uuids: (string | undefined)[]
   // Received messages whose turn ended.
@@ -203,7 +202,7 @@ export function fakeClaude() {
       cwd: options.cwd!,
       env: options.env,
       received: [],
-      sent: [],
+      arrivedPrompts: [],
       contexts: [],
       uuids: [],
       answered: 0,
@@ -314,7 +313,7 @@ export function fakeClaude() {
     const reading = (async () => {
       try {
         for await (const message of prompt) {
-          session.sent!.push(textOf({ message }))
+          session.arrivedPrompts?.push(textOf({ message }))
           waiting.push(message)
           arrived()
         }
