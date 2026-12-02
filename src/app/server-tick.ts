@@ -286,7 +286,7 @@ export function createServerTick({
         }
 
         // One settle at a time; it reads the copies with git, off the event loop.
-        // The first one after a start also checks kept copies again and trims the pool.
+        // Work may have landed while the server was down, so the first settle after a start checks kept copies again.
         const copiesToSettle = Object.values(state().cards).some(card => settles({ card }))
         const settleDue = !settledSinceStart || copiesToSettle
 
