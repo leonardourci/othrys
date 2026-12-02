@@ -58,6 +58,14 @@ export function readMemory({ file }: { file: string }): string {
   ) : ''
 }
 
+// A memory file as an agent reads it: its absolute path, then its full text.
+export function memoryText({ file }: { file: string }): string {
+  const path = memoryPath({ file })
+  const text = readMemory({ file }).trimEnd()
+
+  return text ? `Memory file ${path}:\n${text}` : `Memory file ${path} is empty; create it to save memory there.`
+}
+
 export function saveMemory({
   file,
   text,
@@ -124,11 +132,12 @@ export function titanMemoryFiles({
   }
 }): string[] {
   const polis = ownerPolis({ state })
+  const attached = (state.projects ?? []).filter(project => !project.detached)
 
   return [
     OWNER_FILE,
     ...(polis === 'shared' ? [] : [polisFile({ polis })]),
     titanFile({ titanId }),
-    ...(state.projects ?? []).filter(project => !project.detached).map(project => projectFile({ project })),
+    ...attached.map(project => projectFile({ project })),
   ]
 }
