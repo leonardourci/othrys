@@ -34,7 +34,10 @@ export function useTraceTexts({
 }: {
   ids?: string[]
   open: boolean
-}) {
+}): {
+  texts?: Record<string, string>
+  error?: string
+} {
   const read = useContext(TraceTexts)
   const [
     loaded,
