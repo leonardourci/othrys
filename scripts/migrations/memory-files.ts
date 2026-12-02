@@ -5,6 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/paths.ts'
 import { memoryPath, polisFile, projectFile, saveMemory, titanFile } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
+import { POLIS_NAME } from '#memory/owner-polis.ts'
 import { legacyProjectId } from './project-identity.ts'
 
 const MIGRATION = 'memory-files'
@@ -21,6 +22,7 @@ const HEADINGS: Record<string, string> = {
   workers: 'Workers',
 }
 const SECTION_ORDER = Object.keys(HEADINGS)
+const LEGACY_PROJECT_ID = /^[a-f0-9]{64}$/
 
 interface Learning {
   text: string
@@ -80,10 +82,19 @@ function readJsonLines<Line>({ path }: { path: string }): Line[] {
     return []
   }
 
-  return readFileSync(
+  const text = readFileSync(
     path,
     'utf8',
-  ).split('\n')
+  )
+
+  if (text && !text.endsWith('\n')) {
+    throw new TitanError({
+      message: `Incomplete memory entry in ${path}`,
+      code: 'LOG_CORRUPT',
+    })
+  }
+
+  return text.split('\n')
     .filter(Boolean)
     .map(line => JSON.parse(line) as Line)
 }
@@ -340,33 +351,61 @@ function ownerDocuments(): {
     )
   }
 
-  for (const entry of [...logs.values()].flat()) {
-    if (!entry?.polisMove) {
-      continue
-    }
-
-    const destination = logs.get(entry.polisMove.polis) ?? []
-    destination.push(entry.polisMove.entry)
-    logs.set(
-      entry.polisMove.polis,
-      destination,
-    )
-  }
-
+  const localEntries = [...logs].flatMap(([
+    polis,
+    entries,
+  ]) => entries.map(entry => ({
+    polis,
+    entry,
+  })))
   const projectMoves = new Map<string, Entry[]>()
 
-  for (const entry of [...logs.values()].flat()) {
-    if (!entry?.projectMove) {
-      continue
+  for (const { polis, entry } of localEntries) {
+    const polisMove = entry?.polisMove
+    const projectMove = entry?.projectMove
+
+    if (polisMove) {
+      const imported = polisMove.entry
+      const validDestination = typeof polisMove.polis === 'string'
+        && POLIS_NAME.test(polisMove.polis) && polisMove.polis !== polis
+      const validImport = imported?.key === entry.key && typeof imported?.after === 'string'
+        && !imported.polisMove && !imported.projectMove
+
+      if (!validDestination || !validImport || entry.after !== null || projectMove) {
+        throw new TitanError({
+          message: `Invalid polis move in owner memory for polis ${polis} at sequence ${entry.seq}`,
+          code: 'LOG_CORRUPT',
+        })
+      }
+
+      const destination = logs.get(polisMove.polis) ?? []
+      destination.push(imported)
+      logs.set(
+        polisMove.polis,
+        destination,
+      )
     }
 
-    projectMoves.set(
-      entry.projectMove.project,
-      [
-        ...projectMoves.get(entry.projectMove.project) ?? [],
-        entry.projectMove.event,
-      ],
-    )
+    if (projectMove) {
+      const validProject = typeof projectMove.project === 'string' && LEGACY_PROJECT_ID.test(projectMove.project)
+      const imported = projectMove.event
+      const validImport = entry.key === 'learnings' && imported?.key === 'learnings'
+        && typeof imported.after === 'string' && !imported.polisMove && !imported.projectMove
+
+      if (!validProject || !validImport) {
+        throw new TitanError({
+          message: `Invalid project move in owner memory for polis ${polis} at sequence ${entry.seq}`,
+          code: 'LOG_CORRUPT',
+        })
+      }
+
+      const destination = projectMoves.get(projectMove.project) ?? []
+      destination.push(imported)
+      projectMoves.set(
+        projectMove.project,
+        destination,
+      )
+    }
   }
 
   return {

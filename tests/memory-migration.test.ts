@@ -512,12 +512,53 @@ test(
     expect(memory({ file: 'owner.md' })).toBe('# Owner\n\n## Preferences\n- Edited by hand\n')
     expect(memory({ file: 'titans/default.md' })).toBe(expected['titans/default.md'].join('\n'))
 
+    const ownerLog = join(
+      home,
+      'owner',
+      'memory.jsonl',
+    )
+    const savedLog = readFileSync(
+      ownerLog,
+      'utf8',
+    )
+    const invalidMove = owner({
+      seq: 10,
+      at: '2026-11-16',
+      key: 'preferences',
+      after: null,
+      polisMove: {
+        polis: 'work',
+        entry: owner({
+          seq: 4,
+          at: '2026-11-16',
+          key: 'workers',
+          after: 'Unexpected replacement',
+        }),
+      },
+    })
     appendFileSync(
-      join(
-        home,
-        'owner',
-        'memory.jsonl',
-      ),
+      ownerLog,
+      `${JSON.stringify(invalidMove)}\n`,
+    )
+    expect(() => migrate({ home })).toThrow(/Invalid polis move/)
+
+    writeFileSync(
+      ownerLog,
+      `${savedLog}${JSON.stringify(owner({
+        seq: 10,
+        at: '2026-11-16',
+        key: 'preferences',
+        after: 'Unterminated entry',
+      }))}`,
+    )
+    expect(() => migrate({ home })).toThrow(/Incomplete memory entry/)
+    writeFileSync(
+      ownerLog,
+      savedLog,
+    )
+
+    appendFileSync(
+      ownerLog,
       `${JSON.stringify(owner({
         seq: 11,
         at: '2026-11-16',
