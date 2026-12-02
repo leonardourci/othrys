@@ -438,6 +438,13 @@ test(
     expect(socket.send({
       message: {
         type: 'receipt',
+        id: 'oversized',
+        text: 'x'.repeat(1_500),
+      },
+    })).toBe(true)
+    expect(socket.send({
+      message: {
+        type: 'receipt',
         id: 'first',
         text: 'x'.repeat(600),
       },

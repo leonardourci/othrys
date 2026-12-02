@@ -67,10 +67,8 @@ export function useChatThread({
             setError('')
           }
         } catch (failure) {
-          const failedHere = !interruptedRead({ error: failure })
-
-          if (!cancelled) {
-            setError(failedHere ? (failure as Error).message : '')
+          if (!cancelled && !interruptedRead({ error: failure })) {
+            setError(failure instanceof Error ? failure.message : String(failure))
           }
         } finally {
           if (!cancelled) {
