@@ -73,9 +73,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # A normal install takes about a minute; a stalled mirror fails here instead of using up the job.
       - name: Install Playwright browsers
-        timeout-minutes: 5
         uses: ./.github/actions/playwright
 
       - name: Lint and build

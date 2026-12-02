@@ -4,12 +4,17 @@ description: Installs Playwright's Chromium and WebKit with their system package
 runs:
   using: composite
   steps:
-    - id: version
+    - name: Identify Playwright and Ubuntu versions
+      id: versions
       shell: bash
-      run: echo "version=$(jq -r '.devDependencies["playwright-core"]' package.json)" >> "$GITHUB_OUTPUT"
+      run: |
+        playwright_version=$(node -p 'require("playwright-core/package.json").version')
+        source /etc/os-release
+        echo "playwright=$playwright_version" >> "$GITHUB_OUTPUT"
+        echo "ubuntu=$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-    # The Ubuntu mirror sometimes serves WebKit's packages at a few KB/s, so apt reads them from the cache when it can.
-    - shell: bash
+    - name: Configure apt package cache
+      shell: bash
       run: |
         mkdir -p "$HOME/.cache/playwright-apt/partial"
         printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/playwright-apt" | sudo tee /etc/apt/apt.conf.d/90playwright-cache
@@ -20,10 +25,11 @@ runs:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/playwright-apt/*.deb
-        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
+        key: playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}
 
-    - shell: bash
-      run: pnpm exec playwright-core install --with-deps chromium webkit
+    - name: Install Chromium, WebKit and system packages
+      shell: bash
+      run: timeout --verbose --kill-after=15s 5m pnpm exec playwright-core install --with-deps chromium webkit
 
     - if: steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4

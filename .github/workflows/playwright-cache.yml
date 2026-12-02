@@ -1,6 +1,5 @@
 name: Playwright cache
 
-# Pull request caches stay with their own pull request, so main saves the one every pull request restores.
 on:
   push:
     branches: [main]
@@ -14,7 +13,7 @@ concurrency:
 
 jobs:
   cache:
-    name: Cache Playwright browsers
+    name: Warm the main-branch Playwright cache
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
