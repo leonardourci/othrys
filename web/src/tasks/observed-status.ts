@@ -1,6 +1,6 @@
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { cardStatus, type CardStatus } from '#tasks/card-status.ts'
+import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
 import { knownCards } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
@@ -8,6 +8,16 @@ import type { PendingTurn } from '#web-workers/pending-turns.ts'
 export interface ObservedStatus extends CardStatus {
   details: string
 }
+
+const LIVE_KINDS = new Set([
+  'working',
+  'asks',
+  'error',
+])
+
+// A chat's status line names only what is happening; an idle, finished or unstarted agent shows none.
+export const liveStatusLabel = ({ status }: { status: CardStatus }) =>
+  LIVE_KINDS.has(status.kind) ? statusLabel({ status }) : undefined
 
 export function observedStatus({
   card,

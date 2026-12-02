@@ -20,7 +20,7 @@ export function Running({
 }: {
   since: string | null
   running: boolean
-  label: string
+  label?: string
   statusName?: string
   reading: QueuedUpdate[]
   waiting: QueuedUpdate[]
@@ -58,6 +58,10 @@ export function Running({
   })
   const cards = knownCards({ state })
 
+  if (!label && !words) {
+    return null
+  }
+
   return (
     <div
       className="chat-running absolute left-4 bottom-1.5 z-3 flex flex-wrap items-center gap-y-1 gap-x-2 py-0.5 pr-2 pl-0 rounded-card bg-surface text-muted text-meta tabular-nums max-w-[calc(100%-_--spacing(8))] [&_.working-dots_i]:size-1.25 in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-[calc(100%-2*var(--chat-inset))] in-[.chat-frame]:py-1 in-[.chat-frame]:px-0 in-[.chat-frame]:flex-none"
@@ -79,13 +83,15 @@ export function Running({
           })}
           </span>
         )}
-        <span
-          className="chat-status-label min-w-0 break-words"
-          role="status"
-          aria-label={labelName}
-          data-status={label}
-        >{label}
-        </span>
+        {label && (
+          <span
+            className="chat-status-label min-w-0 break-words"
+            role="status"
+            aria-label={labelName}
+            data-status={label}
+          >{label}
+          </span>
+        )}
         {children}
         {words && (
           <Tooltip

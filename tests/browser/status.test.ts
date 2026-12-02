@@ -30,7 +30,7 @@ async function openChat({
     script: `
     await page.wait(${JSON.stringify(`${selector} .card-open`)}, 5000);
     await page.click(${JSON.stringify(`${selector} .card-open`)});
-    await page.wait(${JSON.stringify(`${selector} [aria-label="Worker status"]`)}, 5000);
+    await page.wait(${JSON.stringify(`${selector} [aria-label="Message worker"]`)}, 5000);
   `,
   })
 
@@ -44,6 +44,17 @@ async function status({
   selector: string
   label: string
 }) {
+  if (label === 'Idle') {
+    await chrome({
+      script: `
+      await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label="Idle"]`)}, 5000);
+      await page.wait(${JSON.stringify(`${selector}:not(:has([aria-label="Worker status"]))`)}, 5000);
+    `,
+    })
+
+    return
+  }
+
   const result = await chrome({
     script: `
     await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label="${label}"]`)}, 5000);
@@ -212,7 +223,7 @@ test(
 )
 
 test(
-  'Titan first send shows Starting… on the first frame, then Thinking, Working and Idle',
+  'Titan first send shows Starting… on the first frame, then Thinking and Working, and no status once idle',
   async () => {
     const titan = await othrys.titan()
     const titanChat = `[data-titan="${titan.id}"] .titan-chat`
@@ -268,13 +279,7 @@ test(
         turn.release()
       }
 
-      const dots = await chrome({
-        script: `
-        await page.wait('${badge}[data-status="Idle"]', 5000);
-        console.log(await page.eval(() => document.querySelectorAll('${titanChat} .chat-running-status .working-dots').length));
-      `,
-      })
-      expect(dots).toBe('0')
+      await chrome({ script: `await page.wait('${titanChat}:not(:has([aria-label="Titan status"]))', 5000);` })
     }
   },
 )
@@ -570,10 +575,6 @@ test(
         selector,
         label: 'Idle',
       })
-      const dots = await chrome({
-        script: `console.log(await page.eval(() => document.querySelectorAll(${JSON.stringify(`${selector} .chat-running-status .working-dots`)}).length));`,
-      })
-      expect(dots).toBe('0')
       expect((await titan.task({ key: 'live-badges' })).status).toBe('idle')
     }
   },
@@ -686,7 +687,7 @@ test(
       recovery.release()
     }
 
-    await chrome({ script: `await page.wait('${titanChat} [data-status="Idle"]', 5000);` })
+    await chrome({ script: `await page.wait('${titanChat}:not(:has([aria-label="Titan status"]))', 5000);` })
   },
 )
 

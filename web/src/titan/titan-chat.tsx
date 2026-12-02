@@ -1,5 +1,4 @@
-import { statusLabel } from '#tasks/card-status.ts'
-import { observedStatus } from '#web-tasks/observed-status.ts'
+import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { kept } from '#web-shared/stable.ts'
 import { useDraftSnapshot, type ChatDrafts } from './chat-drafts.ts'
@@ -627,7 +626,7 @@ export function TitanChat({
       <Running
         since={since}
         running={running}
-        label={statusLabel({ status })}
+        label={liveStatusLabel({ status })}
         statusName="Titan status"
         reading={queue.reading}
         waiting={queue.waiting}
