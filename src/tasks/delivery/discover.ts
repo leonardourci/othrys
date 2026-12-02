@@ -1,5 +1,3 @@
-import { realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { git } from '#projects/git.ts'
 import { githubRepository } from './proof.ts'
 import { githubApi } from '#integrations/github/pull-request.ts'
@@ -15,31 +13,11 @@ import { doneSince } from './model.ts'
 
 const DISCOVERY_LIMIT = 100
 
-function discoveryFolder({ card }: { card: import('#tasks/model.ts').Card }): string | undefined {
-  if (card.copy?.state === 'active') {
-    return card.copy.path
-  }
-
-  const folder = card.agent?.cwd ?? (card.launch ? card.folder : undefined)
-
-  if (!folder || !card.copy) {
-    return folder
-  }
-
-  const canonical = ({ path }: { path: string }) => {
-    try {
-      return realpathSync(path)
-    } catch {
-      return resolve(path)
-    }
-  }
-
-  return canonical({ path: folder }) === canonical({ path: card.copy.path }) ? undefined : folder
-}
-
+// A task owns only the pull requests opened from its own copy's branches, so folders a worker
+// merely visits, such as a scratch clone of another project, are never searched.
 export function discoverableTasks({ state }: { state: TitanState }) {
   return Object.values(state.cards).filter(card => liveTask({ card }) && !doneSince({ card })
-    && Boolean(card.copy?.state === 'active' || card.agent || card.launch || card.branches?.length))
+    && card.copy?.state === 'active')
 }
 
 export async function discoverPullRequests({
@@ -71,102 +49,101 @@ export async function discoverPullRequests({
       card.id,
       Date.now(),
     )
-    const copy = card.copy?.state === 'active' ? { ...card.copy } : undefined
-    const cwd = discoveryFolder({ card })
+    const copy = card.copy
+
+    if (copy?.state !== 'active') {
+      continue
+    }
+
+    const cwd = copy.path
     const branches = [...card.branches ?? []]
 
-    if (cwd) {
-      const origin = await git({
-        cwd,
+    const origin = await git({
+      cwd,
+      args: [
+        'config',
+        '--get',
+        'remote.origin.url',
+      ],
+    })
+    let repository = githubRepository({ url: origin.out })
+
+    if (!repository && copy.project) {
+      const projectOrigin = await git({
+        cwd: copy.project,
         args: [
           'config',
           '--get',
           'remote.origin.url',
         ],
       })
-      let repository = githubRepository({ url: origin.out })
+      repository = githubRepository({ url: projectOrigin.out })
+    }
 
-      if (!repository && copy?.project) {
-        const projectOrigin = await git({
-          cwd: copy.project,
-          args: [
-            'config',
-            '--get',
-            'remote.origin.url',
-          ],
-        })
-        repository = githubRepository({ url: projectOrigin.out })
+    const head = await git({
+      cwd,
+      args: [
+        'symbolic-ref',
+        '--quiet',
+        '--short',
+        'HEAD',
+      ],
+    })
+    const observedBranches = new Set([
+      copy.branch,
+      head.ok ? head.out : undefined,
+    ])
+
+    for (const branch of observedBranches) {
+      const recorded = branches.some(known => known.repository === repository
+        && known.branch === branch)
+
+      if (!repository || !branch || recorded) {
+        continue
       }
 
-      const head = await git({
-        cwd,
-        args: [
-          'symbolic-ref',
-          '--quiet',
-          '--short',
-          'HEAD',
-        ],
+      const found = {
+        repository,
+        branch,
+      }
+
+      if (!active()) {
+        return
+      }
+
+      const kept = await withWriter({
+        titanId,
+        fn: ({ writer }) => {
+          const current = writer.state.cards[card.id]
+
+          if (!current || !liveTask({ card: current }) || doneSince({ card: current })) {
+            return false
+          }
+
+          if (current.copy?.state !== 'active' || current.copy.path !== copy.path
+            || current.copy.branch !== copy.branch) {
+            return false
+          }
+
+          writer.append({
+            event: {
+              v: 1,
+              id: `branch:${card.id}:${repository}:${branch}`,
+              seq: writer.state.seq + 1,
+              at: new Date().toISOString(),
+              actor: 'othrys',
+              cardId: card.id,
+              type: 'task.branch',
+              data: found,
+            },
+          })
+
+          return true
+        },
       })
-      const observedBranches = new Set([
-        copy?.branch,
-        head.ok ? head.out : undefined,
-      ])
 
-      for (const branch of observedBranches) {
-        const recorded = branches.some(known => known.repository === repository
-          && known.branch === branch)
-
-        if (!repository || !branch || recorded) {
-          continue
-        }
-
-        const found = {
-          repository,
-          branch,
-        }
-
-        if (!active()) {
-          return
-        }
-
-        const kept = await withWriter({
-          titanId,
-          fn: ({ writer }) => {
-            const current = writer.state.cards[card.id]
-
-            if (!current || !liveTask({ card: current }) || doneSince({ card: current })) {
-              return false
-            }
-
-            if (copy && (current.copy?.state !== 'active' || current.copy.path !== copy.path
-              || current.copy.branch !== copy.branch)) {
-              return false
-            }
-
-            if (!copy && discoveryFolder({ card: current }) !== cwd) {
-              return false
-            }
-
-            writer.append({
-              event: {
-                v: 1,
-                id: `branch:${card.id}:${repository}:${branch}`,
-                seq: writer.state.seq + 1,
-                at: new Date().toISOString(),
-                actor: 'othrys',
-                cardId: card.id,
-                type: 'task.branch',
-                data: found,
-              },
-            })
-
-            return true
-          },
-        })
-
-        if (kept) {
-          branches.push(found)
-        }
+      if (kept) {
+        branches.push(found)
       }
     }
 
