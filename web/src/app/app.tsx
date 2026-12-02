@@ -407,7 +407,7 @@ export function App() {
       ownerAxisScroll.current = false
 
       const follow = () => {
-        if (phoneLayout({ width: innerWidth }) || !ownerAxisScroll.current || !titan.loaded || surface.dataset.dragging || titan.navigation.page === 'settings') {
+        if (phoneLayout({ width: innerWidth }) || !ownerAxisScroll.current || !titan.loaded || surface.dataset.dragging || titan.navigation.page !== 'titan') {
           return
         }
 
@@ -592,11 +592,11 @@ export function App() {
             <motion.div
               onBeforeLayoutMeasure={() => anchor.current?.()}
               ref={axis}
-              className="workspace-axis group/axis flex h-dvh snap-x snap-proximity scroll-px-3 items-stretch gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pt-workspace-axis-top pb-3 data-[dragging]:cursor-grabbing data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:scroll-px-0 max-phone:gap-0 max-phone:overflow-x-hidden max-phone:px-0 max-phone:pt-topbar-height max-phone:pb-safe-bottom [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
+              className="workspace-axis group/axis flex h-dvh snap-x snap-proximity scroll-px-3 items-stretch gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pt-workspace-axis-top pb-3 data-[dragging]:cursor-grabbing data-[page=memory]:overflow-hidden data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:scroll-px-0 max-phone:gap-0 max-phone:overflow-x-hidden max-phone:px-0 max-phone:pt-topbar-height max-phone:pb-safe-bottom [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
               data-page={titan.navigation.page}
               aria-label="Titans"
             >
-              <div ref={track} data-sort-surface="titan-axis" className="workspace-track relative flex h-full w-max items-stretch gap-3 group-data-[page=settings]/axis:invisible">
+              <div ref={track} data-sort-surface="titan-axis" className="workspace-track relative flex h-full w-max items-stretch gap-3 group-data-[page=memory]/axis:invisible group-data-[page=settings]/axis:invisible">
                 {rootError && (
                   <StatusNotice role="alert">{rootError}<IconButton
                     label="Dismiss"

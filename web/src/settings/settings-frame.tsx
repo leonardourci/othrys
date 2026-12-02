@@ -1,13 +1,15 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 
+// A settings-like page: Settings, and Memory with its own title.
 export function SettingsFrame({
+  title = 'Settings',
   children,
   ...props
-}: ComponentProps<'section'>) {
+}: ComponentProps<'section'> & { title?: string }) {
   return (
-    <section {...props} className="settings-page min-h-0 flex-1 scroll-pt-settings-scroll overflow-y-auto px-settings pb-30 text-ui leading-normal agent-controls settings-columns" aria-label="Settings">
-      <header className="settings-head pt-7 pb-1.5 text-center"><h1 className="m-0 font-brand text-pane font-bold" data-settings-heading tabIndex={-1}>Settings</h1></header>
+    <section {...props} className="settings-page min-h-0 flex-1 scroll-pt-settings-scroll overflow-y-auto px-settings pb-30 text-ui leading-normal agent-controls settings-columns" aria-label={title}>
+      <header className="settings-head pt-7 pb-1.5 text-center"><h1 className="m-0 font-brand text-pane font-bold" data-settings-heading tabIndex={-1}>{title}</h1></header>
       {children}
     </section>
   )

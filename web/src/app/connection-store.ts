@@ -9,6 +9,7 @@ import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
+import type { MemoryFile } from '#memory/files.ts'
 import { readSavedCommands,saveCommands } from '#web-titan/outbox.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
 import { CommandFailure,createPendingResource } from '#web-shared/pending-intents.ts'
@@ -39,6 +40,15 @@ const PERMANENT_SCOPE_ERRORS = new Set([
   'UNAUTHORIZED',
   'OWNER_ONLY',
 ])
+
+// The page the address names: Settings and Memory have their own paths, and ?settings still opens Settings.
+const routePage = () => {
+  if (location.pathname.endsWith('/memory/')) {
+    return 'memory'
+  }
+
+  return location.pathname.endsWith('/settings/') || new URLSearchParams(location.search).has('settings') ? 'settings' : 'titan'
+}
 
 const emptyQueue = (): TitanQueue => ({
   waiting: [],
@@ -71,6 +81,7 @@ export function createTitanConnection() {
   let received = Date.now()
   let reconnect: ReturnType<typeof setTimeout> | undefined
   let upgrade: UpgradeStatus | undefined
+  let memory: MemoryFile[] = []
   let home: HomePage | undefined
   let homeCursor: SocketCursor | undefined
   let homeReady = false
@@ -412,6 +423,7 @@ export function createTitanConnection() {
       taskThreads: scope.threads.workerPages(),
       titanQueue: scope.queue,
       upgrade,
+      memory,
       latest: scope.latest,
       actions: scope.actions,
       pendingTurns: pendingTurns({
@@ -420,7 +432,7 @@ export function createTitanConnection() {
       }),
       navigation: {
         titanId: scope.id,
-        page: scope.id === selected && (location.pathname.endsWith('/settings/') || new URLSearchParams(location.search).has('settings')) ? 'settings' : 'titan',
+        page: scope.id === selected ? routePage() : 'titan',
         titans: titans.snapshot().view.map(titan => {
           const preview = scopes.get(titan.id)?.resource.snapshot().view.config
 
@@ -819,6 +831,7 @@ export function createTitanConnection() {
           },
         })
         upgrade = home.upgrade ?? undefined
+        memory = home.memory
 
         for (const [
           id,
@@ -1253,7 +1266,7 @@ export function createTitanConnection() {
       location.href,
     )
 
-    if (next.origin !== origin || !/^\/titan\/[a-z0-9._-]+\/(?:settings\/)?$/.test(next.pathname)) {
+    if (next.origin !== origin || !/^\/titan\/[a-z0-9._-]+\/(?:settings\/|memory\/)?$/.test(next.pathname)) {
       throw new CommandFailure({
         message: 'Invalid Titan URL',
         code: 'VALIDATION_ERROR',
