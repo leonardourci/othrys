@@ -1190,11 +1190,11 @@ export function createHost({
   })
 
   const host: Host = {
-    // The helper gets the tasks it may take and main the rest, in the same heartbeat.
     heartbeat: async ({
       tasks,
       prompt,
       main,
+      recordMain,
     }) => {
       const state = loadTitan({ titanId }).state
       const { mainOnly } = routeUpdates({
@@ -1216,12 +1216,8 @@ export function createHost({
 
       const held = tasks.filter(task => !granted.includes(task))
 
-      if (held.length && !await main({ tasks: held })) {
-        return false
-      }
-
       if (!granted.length) {
-        return true
+        return main({ tasks })
       }
 
       try {
@@ -1229,6 +1225,10 @@ export function createHost({
           tasks: granted,
           prompt: prompt({ tasks: granted }),
           seqs: [],
+          beforeStart: ({ writer }) => recordMain({
+            tasks: held,
+            writer,
+          }),
         })) {
           return true
         }
@@ -1241,7 +1241,7 @@ export function createHost({
         })
       }
 
-      return main({ tasks: granted })
+      return main({ tasks })
     },
     diagnostics: () => ({
       helper: {

@@ -2381,6 +2381,10 @@ test(
         line: 'note: Worker started preparing the change',
       })
       await beat({
+        after: 0,
+        count: 0,
+      })
+      await beat({
         after: base - 1,
         count: 0,
       })
@@ -2406,6 +2410,10 @@ test(
       })
       await beat({
         after: base,
+        count: 3,
+      })
+      await beat({
+        after: 3 * base,
         count: 3,
       })
 
@@ -2464,7 +2472,15 @@ test(
         ],
       })
       await beat({
-        after: base,
+        after: 0,
+        count: 3,
+      })
+      await beat({
+        after: base - 1,
+        count: 3,
+      })
+      await beat({
+        after: 1,
         count: 4,
       })
       const [changed] = await digests()
@@ -2651,6 +2667,7 @@ test(
     reviewNow = Date.now()
 
     try {
+      await heartbeat()
       reviewNow = (reviewNow ?? Date.now()) + base
       await until({
         what: 'the helper to read the heartbeat digest',
@@ -2668,6 +2685,7 @@ test(
         key: 'helper-heartbeat',
         line: 'note: Worker opened the pull request',
       })
+      await heartbeat()
       reviewNow = (reviewNow ?? Date.now()) + base
       await until({
         what: 'main to hear what the helper escalated',
@@ -2816,6 +2834,14 @@ test(
       count: number
     }) => {
       reviewNow = (reviewNow ?? Date.now()) + after
+      if ((await digests()).length === count && batches() === count) {
+        await heartbeat()
+        expect(batches()).toBe(count)
+        expect(await digests()).toHaveLength(count)
+
+        return
+      }
+
       await until({
         what: `${count} heartbeats for the helper and main`,
         check: async () => {
@@ -2829,6 +2855,10 @@ test(
     reviewNow = Date.now()
 
     try {
+      await beat({
+        after: 0,
+        count: 0,
+      })
       await beat({
         after: base,
         count: 1,

@@ -280,7 +280,13 @@ export function createRoutineHelper({
     }
   }
 
-  const append = async ({ change }: { change: Exclude<HelperChange, { type: 'titan.helper-acknowledged' }> }) => {
+  const append = async ({
+    change,
+    beforeStart,
+  }: {
+    change: Exclude<HelperChange, { type: 'titan.helper-acknowledged' }>
+    beforeStart?({ writer }: { writer: Writer }): boolean
+  }) => {
     const id = change.type === 'titan.helper-finished'
       ? `helper-finished:${change.data.batch}` : `helper-started:${change.data.id}`
     const transaction = change.type === 'titan.helper-finished' ? {
@@ -290,6 +296,10 @@ export function createRoutineHelper({
     } : undefined
 
     const save = ({ writer }: { writer: Writer }) => {
+      if (beforeStart && !beforeStart({ writer })) {
+        return false
+      }
+
       const decision = titanEvent({
         state: writer.state,
         cardId: TITAN_CARD,
@@ -324,26 +334,25 @@ export function createRoutineHelper({
         })
       }
 
-      return {}
+      return true
     }
 
-    if (transaction) {
-      await withWriter({
-        titanId,
-        transaction,
-        fn: save,
-      })
-    } else {
-      await withWriter({
-        titanId,
-        fn: save,
-      })
+    const saved = await withWriter({
+      titanId,
+      transaction,
+      fn: save,
+    })
+
+    if (!saved) {
+      return false
     }
 
     background({
       name: 'helper changed',
       run: changed,
     })
+
+    return true
   }
 
   const persistCompletion = async ({
@@ -772,11 +781,13 @@ export function createRoutineHelper({
       prompt,
       seqs,
       once,
+      beforeStart,
     }: {
       tasks: string[]
       prompt: string
       seqs: number[]
       once?: string[]
+      beforeStart?({ writer }: { writer: Writer }): boolean
     }): Promise<boolean> {
       if (closed || busy || !tasks.length) {
         return false
@@ -809,14 +820,21 @@ export function createRoutineHelper({
       }
 
       try {
-        await defer({
+        const saved = await defer({
           run: async () => await append({
             change: {
               type: 'titan.helper-started',
               data: batch,
             },
+            beforeStart,
           }),
         })
+
+        if (!saved) {
+          busy = false
+
+          return false
+        }
       } catch (error) {
         busy = false
         changed()

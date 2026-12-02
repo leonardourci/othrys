@@ -5,7 +5,7 @@ import { INTERRUPTED } from '#workers/session-attachments.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Host } from '#app/host-types.ts'
 import { loadTitan } from '#app/store.ts'
-import { withWriter } from '#app/writer.ts'
+import { withWriter, type Writer } from '#app/writer.ts'
 import { heartbeatDigest, inProgress, MINUTE_MS } from './review.ts'
 import { seenAt } from '#workers/presence.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
@@ -49,10 +49,7 @@ export function startReviewTimer({
   interval = schedule,
   busy = () => false,
   state: shared = () => loadTitan({ titanId }).state,
-  heartbeat = ({
-    tasks,
-    main,
-  }) => main({ tasks }),
+  heartbeat = ({ tasks, main }) => main({ tasks }),
 }: {
   titanId: string
   wake(): void
@@ -69,10 +66,11 @@ export function startReviewTimer({
   heartbeat?: Host['heartbeat']
 }) {
   // ponytail: the pacing lives in memory, so a restart starts again from the base interval.
-  let lastAt = now()
-  let pause = 0
+  const startedAt = now()
+  let waitStartedAt = startedAt
+  let wait = 0
   let previousBase: number | undefined
-  let facts: string | undefined
+  let observedFacts: string | undefined
   let previous = Promise.resolve()
   let closed = false
 
@@ -106,23 +104,14 @@ export function startReviewTimer({
       const base = readSettings().settings.reviewMinutes * MINUTE_MS
       const cards = inProgress({ state })
 
-      if (base !== previousBase) {
-        if (previousBase !== undefined) {
-          lastAt = time
-        }
-
-        previousBase = base
-        facts = undefined
-      }
-
       if (!base || !cards.length) {
-        facts = undefined
-        lastAt = time
+        previousBase = base
+        observedFacts = undefined
 
         return
       }
 
-      if (!othrysRunsTitan({ state }) || running({ state }) || busy()) {
+      if (!othrysRunsTitan({ state })) {
         return
       }
 
@@ -136,64 +125,70 @@ export function startReviewTimer({
         now: time,
         workerSeenAt,
       })
-      const changed = digest.facts !== facts
-      const next = changed ? base : Math.min(
-        pause * 2,
-        Math.max(
-          HEARTBEAT_MAX_MS,
-          base,
-        ),
-      )
+      if (base !== previousBase || digest.facts !== observedFacts) {
+        waitStartedAt = previousBase === undefined ? startedAt : time
+        previousBase = base
+        observedFacts = digest.facts
+        wait = base
+      }
 
-      if (time < lastAt + next) {
+      if (time < waitStartedAt + wait || running({ state }) || busy()) {
         return
       }
 
-      let reviewedThrough = state.seq
+      const reviewedThrough = state.seq
 
-      // Records main's digest for these tasks, unless the Titan changed since the digest was built.
-      const main = async ({ tasks }: { tasks: string[] }) => {
+      const recordMain = ({
+        tasks,
+        writer,
+      }: {
+        tasks: string[]
+        writer: Writer
+      }) => {
+        const current = writer.state
+        const cadence = readSettings().settings.reviewMinutes * MINUTE_MS
+        const available = othrysRunsTitan({ state: current }) && !running({ state: current })
+
+        if (closed || cadence !== base || !available || busy() || current.seq !== reviewedThrough) {
+          return false
+        }
+
+        if (!tasks.length) {
+          return true
+        }
+
+        const decision = titanEvent({
+          state: current,
+          meta: {
+            at: new Date(time).toISOString(),
+            actor: 'othrys',
+          },
+          cardId: TITAN_CARD,
+          change: {
+            type: 'titan.review',
+            data: {
+              block: digest.block({ tasks }),
+              reminders: [],
+            },
+          },
+        })
+
+        if (!('event' in decision)) {
+          return false
+        }
+
+        writer.append({ event: decision.event })
+
+        return true
+      }
+
+      const sendMain = async ({ tasks }: { tasks: string[] }) => {
         const recorded = await withWriter({
           titanId,
-          fn: ({ writer }) => {
-            const current = writer.state
-            const cadence = readSettings().settings.reviewMinutes * MINUTE_MS
-
-            const available = othrysRunsTitan({ state: current }) && !running({ state: current })
-
-            if (closed || cadence !== base || !available || busy()) {
-              return false
-            }
-
-            if (current.seq !== reviewedThrough) {
-              return false
-            }
-
-            const decision = titanEvent({
-              state: current,
-              meta: {
-                at: new Date(time).toISOString(),
-                actor: 'othrys',
-              },
-              cardId: TITAN_CARD,
-              change: {
-                type: 'titan.review',
-                data: {
-                  block: digest.block({ tasks }),
-                  reminders: [],
-                },
-              },
-            })
-
-            if (!('event' in decision)) {
-              return false
-            }
-
-            writer.append({ event: decision.event })
-            reviewedThrough = decision.event.seq
-
-            return true
-          },
+          fn: ({ writer }) => recordMain({
+            tasks,
+            writer,
+          }),
         })
 
         if (recorded) {
@@ -206,16 +201,22 @@ export function startReviewTimer({
       const delivered = await heartbeat({
         tasks: cards.map(card => card.id),
         prompt: ({ tasks }) => `${HEARTBEAT_RULES}\n${digest.block({ tasks })}`,
-        main,
+        main: sendMain,
+        recordMain,
       })
 
       if (closed || !delivered) {
         return
       }
 
-      facts = digest.facts
-      pause = next
-      lastAt = time
+      waitStartedAt = time
+      wait = Math.min(
+        wait * 2,
+        Math.max(
+          HEARTBEAT_MAX_MS,
+          base,
+        ),
+      )
     } catch (error) {
       log({
         level: 'error',
