@@ -214,7 +214,25 @@ function pageCut({ items }: { items: ThreadEntry[] }): {
   }
 }
 
-// Parts bound each transport entry without cutting a logical message at a page boundary.
+function nativePageReady({ items }: { items: ThreadEntry[] }): boolean {
+  const cut = pageCut({ items })
+
+  if (!cut.ready || cut.start === undefined) {
+    return false
+  }
+
+  const calls = new Set(items.flatMap(entry => {
+    if (entry.kind !== 'tool' || entry.role === 'tool' || !entry.call) {
+      return []
+    }
+
+    return [threadToolCallKey({ entry })]
+  }))
+
+  return !items.slice(cut.start).some(entry => entry.kind === 'tool'
+    && entry.role === 'tool' && entry.call && !calls.has(threadToolCallKey({ entry })))
+}
+
 const MAX_TEXT = 1000
 
 const replyEntryId = ({ reply }: { reply: string }) => `reply:${reply}`
@@ -1025,12 +1043,12 @@ function readThreadPage(
         path: source.path,
         session: source.session,
         cursor: position === first ? nativeCursor : undefined,
-        enough: ({ found }) => pageCut({
+        enough: ({ found }) => nativePageReady({
           items: [
             ...found,
             ...candidates,
           ].map(candidate => candidate.item),
-        }).ready,
+        }),
         tools,
         thinking,
         boundaries: card.id === TITAN_CARD,

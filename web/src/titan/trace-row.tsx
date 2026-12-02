@@ -31,7 +31,6 @@ const TraceBlock = ({
   </div>
 )
 
-// A tool call or thinking in Titan's progress: a plain label that opens to the command, input and output.
 export function ProgressTrace({
   row,
   open,
@@ -58,7 +57,8 @@ export function ProgressTrace({
     row: tool,
     texts: loaded.texts,
   }) : {}
-  const copied = shown.input ?? shown.output ?? (tool ? label.sentence.join(' ') : row.entry.text)
+  const fallbackCopy = tool ? tool.call?.tool ?? 'Tool output' : row.entry.text
+  const copied = shown.input ?? shown.output ?? fallbackCopy
   const words = label.sentence.map((
     part,
     index,
