@@ -57,6 +57,7 @@ import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskU
 import { createCardInputs, waitingCardInput } from '#workers/card-input.ts'
 import { createLiveSettings } from '#workers/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
+import { heldCompact } from '#titan/inscribe-asks.ts'
 import { createWorkerStarts } from '#workers/hosted-start.ts'
 import { createHostedDelivery } from '#workers/hosted-delivery.ts'
 import { createTitanOperations, createTitanOutage } from '#titan/operations.ts'
@@ -340,7 +341,7 @@ export function createHost({
       }
     },
     // Titan is back once its compactions settle, including one that followed straight after.
-    released: ({ card }) => {
+    released: async ({ card }) => {
       const state = loadTitan({ titanId }).state
       const running = state.titanOperation
       const last = state.cards[TITAN_CARD]?.compaction?.operations.at(-1)
@@ -352,7 +353,7 @@ export function createHost({
         return
       }
 
-      endOperation({
+      await endOperation({
         id: running.id,
         error: !last || last.state === 'done' ? undefined : last.error ?? `compaction ${last.state}`,
       })
@@ -878,6 +879,16 @@ export function createHost({
       harness,
       account,
       refresh,
+    }),
+    holdInput: async ({ input }) => await compactChange({
+      card: TITAN_CARD,
+      change: {
+        kind: 'held',
+        input: {
+          ...input,
+          at: at(),
+        },
+      },
     }),
   })
   const {
@@ -1519,6 +1530,10 @@ export function createHost({
       }
 
       await syncCompactions({ state })
+
+      if (heldCompact({ state })) {
+        releaseCompact({ card: TITAN_CARD })
+      }
 
       reconcilePermissions({ state })
 

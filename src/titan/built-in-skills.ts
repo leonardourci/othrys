@@ -16,7 +16,7 @@ const ADD_PROJECT_SUGGESTION: Suggestion = {
 export const BUILT_IN_SKILLS = [
   {
     name: INSCRIBE_SKILL,
-    description: 'Propose memory file changes for durable preferences and project know-how.',
+    description: 'Save durable preferences and project know-how into the memory files.',
   },
   {
     name: SET_UP_SKILL,

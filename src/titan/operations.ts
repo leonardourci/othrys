@@ -271,7 +271,7 @@ export function createTitanOperations({
       },
     })
 
-    note({
+    return note({
       fn: ({ writer }) => {
         applyDecision({
           writer,

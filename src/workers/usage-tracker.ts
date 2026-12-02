@@ -3,7 +3,7 @@ import { harnessAccount } from './account-choice.ts'
 import { readUsage } from './dispatch.ts'
 import { defaultLogin, effectiveDispatch } from './dispatch-config.ts'
 import type { AgentRef } from './model.ts'
-import { mergeWindows, type HostedUsage } from './provider.ts'
+import { mergeWindows, type HostedUsage, type UsageReading } from './provider.ts'
 import { harnessOf } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { usageFor } from './usage.ts'
@@ -63,34 +63,39 @@ export function createUsageTracker({
   }: {
     key: string
     activity: HostedUsage
-  }) => {
+  }): UsageReading => {
     const before = usages.get(key) ?? {}
+    const reading: Omit<HostedUsage, 'type'> = {
+      ...before,
+      ...Object.fromEntries(([
+        'used',
+        'window',
+        'cost',
+        'inputTokens',
+        'plan',
+      ] as const).flatMap(field => activity[field] === undefined ? [] : [
+        [
+          field,
+          activity[field],
+        ],
+      ])),
+    }
+
+    if (activity.limits) {
+      reading.limits = mergeWindows({
+        base: before.limits ?? [],
+        over: activity.limits,
+      })
+    }
+
     usages.set(
       key,
-      {
-        ...before,
-        ...Object.fromEntries(([
-          'used',
-          'window',
-          'cost',
-          'inputTokens',
-          'plan',
-        ] as const).flatMap(field => activity[field] === undefined ? [] : [
-          [
-            field,
-            activity[field],
-          ],
-        ])),
-        ...(activity.limits ? {
-          limits: mergeWindows({
-            base: before.limits ?? [],
-            over: activity.limits,
-          }),
-        } : {}),
-      },
+      reading,
     )
 
     streamed?.({ session: key })
+
+    return reading
   }
 
   const usageViews: Host['usageViews'] = ({

@@ -15,7 +15,7 @@ export interface HistoryMilestone extends TitanOperation {
   summary?: string
 }
 
-function lastMilestone({
+export function lastMilestone({
   state,
   kind,
 }: {
@@ -41,16 +41,6 @@ export function compactionContext({ state }: { state: TitanState }): {
   return {
     summary: milestone ? milestone.summary : state.titanContext?.summary,
   }
-}
-
-function inscribeSince({ state }: { state: TitanState }): string {
-  return lastMilestone({
-    state,
-    kind: 'inscribe',
-  })?.id ?? lastMilestone({
-    state,
-    kind: 'compaction',
-  })?.id ?? 'origin'
 }
 
 // Transport parts rejoin before rendering or counting, including parts from different pages.
@@ -160,10 +150,22 @@ export function inscribeOperation({
     })
   }
 
+  const savedPass = previous ? undefined : lastMilestone({
+    state,
+    kind: 'inscribe',
+  })
+
+  if (savedPass && snapshot < savedPass.through) {
+    throw new TitanError({
+      message: '--through must be at or after the last saved inscribe position',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   return {
     parent: previous?.parent,
-    historySince: previous?.historySince ?? inscribeSince({ state }),
-    after: previous?.after,
+    historySince: previous?.historySince ?? savedPass?.id ?? 'origin',
+    after: previous ? previous.after : savedPass?.through ?? 0,
     id,
     kind: 'inscribe',
     state: nextState,
