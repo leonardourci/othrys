@@ -33,6 +33,7 @@
     "deslop": "deslop run",
     "refresh-agent-fixtures": "node scripts/fixtures/refresh-agent-fixtures.ts",
     "migrate-session-turns": "node --conditions=source scripts/migrations/save-session-turns.ts",
+    "migrate-memory-files": "node --conditions=source scripts/migrations/memory-files.ts",
     "lint:css": "biome lint . --error-on-warnings"
   },
   "dependencies": {

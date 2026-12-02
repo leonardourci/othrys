@@ -1,6 +1,4 @@
 import { taskProjectGroup } from '#tasks/order.ts'
-import { ownerMemory } from '#memory/owner-memory.ts'
-import { OWNER_DOCUMENTS } from '#memory/budgets.ts'
 import { liveTask } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Document, Hit, Match, Query, SearchSnapshot, Snippet } from './model.ts'
@@ -189,14 +187,12 @@ function snippet({
 export function search({
   titanId,
   query,
-  memoryDocuments,
   state,
   sources,
   positions,
 }: {
   titanId: string
   query: Query
-  memoryDocuments: Document[]
 } & SearchSnapshot): {
   hits: Hit[]
   total: number
@@ -212,32 +208,6 @@ export function search({
     })
   }
 
-  const ownerDocuments = Object.values(ownerMemory({
-    migrate: false,
-  })).map(entry => ({
-    card: '$all',
-    kind: 'note' as const,
-    at: entry.at,
-    text: redact({ text: entry.text }),
-  }))
-  const projectDocuments = memoryDocuments.map(document => ({
-    ...document,
-    text: redact({ text: document.text }),
-  }))
-  const titanDocuments = Object.entries(state.titanMemory ?? {})
-    .filter(([key]) => !Object.hasOwn(
-      OWNER_DOCUMENTS,
-      key,
-    ))
-    .map(([
-      key,
-      entry,
-    ]) => ({
-      card: '$all',
-      kind: 'event' as const,
-      at: entry.at,
-      text: redact({ text: `${key}: ${entry.text}` }),
-    }))
   const index = openIndex({
     titanId,
     sources,
@@ -252,9 +222,6 @@ export function search({
         terms,
         fuzzy,
       })
-      yield* ownerDocuments
-      yield* projectDocuments
-      yield* titanDocuments
     }
 
     for (const document of documents()) {
@@ -320,22 +287,11 @@ export function search({
         }
       }
 
-      if (query.projects?.length && card.id !== '$all' && !query.projects.includes(card.project ?? '')) {
+      if (query.projects?.length && (card.id === '$all' || !query.projects.includes(card.project ?? ''))) {
         continue
       }
 
-      let entries = grouped.get(card.id) ?? []
-
-      if (card.id === '$all' && query.projects?.length) {
-        const projects = new Set(query.projects)
-        entries = entries.filter(entry => {
-          if (entry.project === undefined) {
-            return false
-          }
-
-          return projects.has(entry.project)
-        })
-      }
+      const entries = grouped.get(card.id) ?? []
 
       if (query.since) {
         const cutoff = Date.parse(query.since)
@@ -371,8 +327,7 @@ export function search({
           fuzzy,
         })),
       }))
-      const projectMemory = card.id === '$all' && Boolean(query.projects?.length)
-      const scoped = Boolean(query.kind || query.card || projectMemory)
+      const scoped = Boolean(query.kind || query.card)
       const everyTermFound = terms.every((
         _,
         index,

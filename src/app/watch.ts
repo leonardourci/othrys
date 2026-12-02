@@ -1,5 +1,5 @@
 import { watch, watchFile, unwatchFile, statSync, readdirSync, type FSWatcher } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 
@@ -94,9 +94,11 @@ export function pollPath({
 function follow({
   path,
   interval,
+  recursive,
 }: {
   path: string
   interval: number
+  recursive: boolean
 }): SharedWatch & {
   poll(): void
   notify(): void
@@ -158,7 +160,13 @@ function follow({
 
     try {
       // Directory timestamps do not change when an existing child is edited in place.
-      current += readdirSync(path).sort()
+      current += readdirSync(
+        path,
+        {
+          encoding: 'utf8',
+          recursive,
+        },
+      ).sort()
         .map(filename => `\n${filename}:${fingerprint({
           target: join(
             path,
@@ -209,6 +217,7 @@ function follow({
     try {
       file = watch(
         path,
+        { recursive },
         (
           _event,
           filename,
@@ -271,22 +280,26 @@ export function watchPath({
   changed,
   interval = 500,
   poll = false,
+  recursive = false,
 }: {
   path: string
   changed: Changed
   interval?: number
   poll?: boolean
+  recursive?: boolean
 }): PathWatch & { reconcile(): void } {
   path = resolve(path)
-  let record = shared.get(path)
+  const key = recursive ? `${path}${sep}**` : path
+  let record = shared.get(key)
 
   if (!record) {
     record = follow({
       path,
       interval,
+      recursive,
     })
     shared.set(
-      path,
+      key,
       record,
     )
   }
@@ -313,7 +326,7 @@ export function watchPath({
 
       if (record.users.size === 0) {
         record.close()
-        shared.delete(path)
+        shared.delete(key)
       }
     },
   }

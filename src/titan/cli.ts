@@ -23,7 +23,6 @@ import { otherTitanNames } from './taken-names.ts'
 import { titanEvent } from './titan.ts'
 import { titanMessages, titanSend } from './send-cli.ts'
 import { titanResize } from '#preferences/cli.ts'
-import { titanMemory } from '#memory/cli.ts'
 import { startTitan } from './start.ts'
 import { TITAN_CARD } from './identity.ts'
 import { checkSettings, readSettings, saveSettings, settingsReceipt } from '#settings/store.ts'
@@ -211,7 +210,7 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     decide: ({ state }) => {
       if (values.polis !== undefined && !POLIS_NAME.test(String(values.polis))) {
         throw new TitanError({
-          message: 'Invalid owner memory polis name',
+          message: 'Invalid polis name',
           code: 'VALIDATION_ERROR',
         })
       }
@@ -399,7 +398,6 @@ export const TITAN_OPTIONS: Options = {
   error: { type: 'string' },
   limit: { type: 'string' },
   full: { type: 'boolean' },
-  inscribe: { type: 'boolean' },
   via: { type: 'string' },
   harness: { type: 'string' },
   prompt: { type: 'string' },
@@ -413,17 +411,6 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (args[0] === 'ask') {
     return await titanQuestion({ args: args.slice(1) })
-  }
-
-  if (args[0] === 'worker-notes') {
-    return await titanCommand({
-      args: [
-        'memory',
-        ...args.slice(1),
-        '--key',
-        'workers',
-      ],
-    })
   }
 
   if ([
@@ -480,14 +467,6 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
   if (positionals[0] === 'resize') {
     return await titanResize({
       values,
-      titanId,
-    })
-  }
-
-  if (positionals[0] === 'memory') {
-    return await titanMemory({
-      values,
-      positionals,
       titanId,
     })
   }

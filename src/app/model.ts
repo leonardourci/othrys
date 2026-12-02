@@ -263,14 +263,6 @@ export type TitanChange = EventBase & (
     }
   }
   | {
-    type: 'titan.memory'
-    data: {
-      key: string
-      before: string | null
-      after: string | null
-    }
-  }
-  | {
     type: 'task.asked'
     data: Omit<Ask, 'at' | 'actor' | 'escalated' | 'answered' | 'answeredAt' | 'fromMessage' | 'choice' | 'closed' | 'mergeHold' | 'reaskedAt' | 'answerRound' | 'deferredUntil' | 'deferredFromMessage'>
   }
@@ -442,7 +434,6 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.intent',
   'task.visibility',
   'task.retention',
-  'titan.memory',
   'task.worker-line',
   'task.worker-log',
   'task.branch',
@@ -536,10 +527,6 @@ export interface TitanState {
     since: string
     seq: number
   }
-  titanMemory?: Record<string, {
-    text: string
-    at: string
-  }>
   view?: ViewPreferences
   viewRevision?: number
   v: typeof EVENT_VERSION

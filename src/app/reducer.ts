@@ -16,7 +16,6 @@ import { applyPermission } from '#workers/permission-rules.ts'
 import { applyAsk } from '#tasks/ask-reducer.ts'
 import { applyHelper } from '#routine-helper/state.ts'
 import { applyTitan } from '#titan/reduce.ts'
-import { applyMemory } from '#memory/reduce.ts'
 import { applyProject } from '#projects/reduce.ts'
 import { applyView } from '#preferences/reduce.ts'
 import { applyTask } from '#tasks/reduce.ts'
@@ -119,10 +118,6 @@ function apply({
       event,
     })
     || applyTitan({
-      state,
-      event,
-    })
-    || applyMemory({
       state,
       event,
     })
