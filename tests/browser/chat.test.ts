@@ -1782,7 +1782,7 @@ test.each([
     },
   },
 ])(
-  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them',
+  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them, and only the chat shows a scroll bar',
   async ({ viewport }) => {
     const titan = await titanWithLongConversation()
     await titan.owner({
@@ -1822,8 +1822,39 @@ test.each([
     const scrolls = await page.evaluate(() => {
       const selector = '[data-titan-workspace][data-active=true] .chat-messages, .column-cards, .workspace-axis'
       const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
+      const supportsScrollbarPseudoElement = CSS.supports('selector(::-webkit-scrollbar)')
+      const thinScrollbarLimit = 8
 
       return {
+        scrollbars: [...document.querySelectorAll('*')]
+          .flatMap(element => {
+            const style = getComputedStyle(element)
+            const autoVerticalBar = style.overflowY === 'auto' && element.scrollHeight > element.clientHeight
+            const autoHorizontalBar = style.overflowX === 'auto' && element.scrollWidth > element.clientWidth
+            const forcedBar = style.overflowY === 'scroll' || style.overflowX === 'scroll'
+
+            if (!forcedBar && !autoVerticalBar && !autoHorizontalBar) {
+              return []
+            }
+
+            const scrollbar = supportsScrollbarPseudoElement
+              ? getComputedStyle(
+                element,
+                '::-webkit-scrollbar',
+              )
+              : undefined
+            const enabled = style.scrollbarWidth !== 'none' && scrollbar?.display !== 'none'
+            const width = parseFloat(scrollbar?.width ?? '')
+            const thin = style.scrollbarWidth === 'thin' || (width > 0 && width < thinScrollbarLimit)
+
+            return [
+              {
+                name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
+                enabled,
+                thin,
+              },
+            ]
+          }),
         interceptedWheel: scrollers.filter(element => {
           const horizontal = element.classList.contains('workspace-axis')
           const event = new WheelEvent(
@@ -1855,6 +1886,17 @@ test.each([
       }
     })
 
+    const conversations = scrolls.scrollbars.filter(({ name }) => name === 'Titan conversation')
+
+    expect(conversations.length).toBeGreaterThan(0)
+    expect(conversations.filter(({
+      enabled,
+      thin,
+    }) => !enabled || !thin)).toEqual([])
+    expect(scrolls.scrollbars.filter(({
+      name,
+      enabled,
+    }) => enabled && name !== 'Titan conversation')).toEqual([])
     expect(scrolls.interceptedWheel).toEqual([])
     expect(scrolls.smoothScrollers).toEqual([])
     expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
