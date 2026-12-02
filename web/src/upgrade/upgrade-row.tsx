@@ -14,7 +14,7 @@ const STEPS: UpgradeStepName[] = [
   'pull',
   'install',
   'build',
-  'data',
+  'backup',
   'restart',
 ]
 

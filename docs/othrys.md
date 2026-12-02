@@ -15,9 +15,11 @@ othrys send --task <task> --text "Also check mobile" --titan work
 othrys answer <task> <question> --text "Use the existing design" --titan work
 ```
 
-`task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, projects, dispatch and view settings in the UI. Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat to upgrade.
+`task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, projects, dispatch and view settings in the UI. Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
 
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
+
+For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
 
 `answer` records an answer to a saved question and routes it to Titan or the task's worker according to who asked. Titan can identify an owner's answer using `--from-message <id>`.
 

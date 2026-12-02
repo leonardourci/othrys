@@ -35,7 +35,7 @@ export const UPGRADE_CHANNELS = [
 
 export type UpgradeChannel = (typeof UPGRADE_CHANNELS)[number]
 
-export type UpgradeStepName = 'pull' | 'install' | 'build' | 'data' | 'restart'
+export type UpgradeStepName = 'pull' | 'install' | 'build' | 'data' | 'backup' | 'restart'
 
 // Each step's name before, while and after it runs.
 export const STEP_WORDS: Record<UpgradeStepName, [string, string, string]> = {
@@ -53,6 +53,11 @@ export const STEP_WORDS: Record<UpgradeStepName, [string, string, string]> = {
     'Build',
     'Building',
     'Built',
+  ],
+  backup: [
+    'Back up',
+    'Backing up',
+    'Backed up',
   ],
   data: [
     'Check data',
