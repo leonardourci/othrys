@@ -30,7 +30,6 @@ import { CommentPill } from './comment-pill.tsx'
 import { useCommentDrafts } from './comment-drafts.ts'
 import { focusChatComposer } from './composer-shortcut.ts'
 import { HIGHLIGHT_SUPPORTED,clearHighlights,commentHighlightName,paintComments } from './comment-highlight.ts'
-import { revealComment } from './comment-reveal.ts'
 import { MessageComment } from './message-comment.tsx'
 import {
   MESSAGE_CONTROLS,MESSAGE_DECORATIONS,isMessageBlockKey,messageBlock,messageBlockKey,samePassage,
@@ -182,7 +181,6 @@ const MessageRow = memo(function MessageRow({
   comments,
   active,
   drafts,
-  root,
   actions,
   lookColumn,
   leadingTitle,
@@ -207,7 +205,6 @@ const MessageRow = memo(function MessageRow({
   comments: RowComment[]
   active: string | null
   drafts: ChatDrafts
-  root: RefObject<HTMLDivElement | null>
   actions: RefObject<MessageActions>
   lookColumn({ id }: { id: string }): ReturnType<typeof columnLook>
   leadingTitle?: string
@@ -330,14 +327,6 @@ const MessageRow = memo(function MessageRow({
                       inline
                       remove={() => actions.current.remove({ id: comment.id })}
                       release={() => actions.current.release({ id: comment.id })}
-                      show={() => {
-                        if (root.current) {
-                          revealComment({
-                            host: root.current,
-                            comment,
-                          })
-                        }
-                      }}
                     />
                   ))}
                 </div>
@@ -583,7 +572,7 @@ export function Messages({
       if (event.defaultPrevented || event.isComposing ||
         event.ctrlKey || event.metaKey || event.altKey ||
         event.key.length !== 1 || action ||
-        (target && isEditing({ target })) ||
+        target?.closest('.comment-quote') || (target && isEditing({ target })) ||
         !selected?.toString().trim() || !selectionInThisChat) {
         return
       }
@@ -937,7 +926,6 @@ export function Messages({
                 comments={rowComments.get(messageId) ?? NO_COMMENTS}
                 active={activeHere}
                 drafts={drafts}
-                root={root}
                 actions={actions}
                 lookColumn={lookColumn}
                 leadingTitle={task ? taskReferences?.[task]?.title : undefined}

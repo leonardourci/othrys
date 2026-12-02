@@ -3,7 +3,7 @@ import type { Page } from 'playwright-core'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -310,21 +310,6 @@ test(
       .first()
       .waitFor()
   },
-)
-
-const nextFrames = ({
-  page,
-  count,
-}: {
-  page: Page
-  count: number
-}) => page.evaluate(
-  async frames => {
-    for (let frame = 0; frame < frames; frame++) {
-      await new Promise(requestAnimationFrame)
-    }
-  },
-  count,
 )
 
 const shownText = ({

@@ -1,9 +1,10 @@
 import { beforeAll, expect, test } from 'vitest'
-import type { Locator } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
-const REPLY = 'I will merge the PR once CI and deslop pass. After that the one-time cleanup runs: it marks 233 old instructions as read where there is proof they were read.'
+const LONG_PASSAGE = 'I will merge the PR once CI and deslop pass on the latest commit, Titan has checked the branch on a phone and a desktop in both themes, and the owner has tried the preview link and said go. After that the one-time cleanup runs'
+const REPLY = `${LONG_PASSAGE}: it marks 233 old instructions as read where there is proof they were read.`
 const WIDE = {
   width: 1440,
   height: 900,
@@ -35,6 +36,37 @@ const LAYOUTS = [
   },
 ]
 
+// A pointer that enters from outside, in steps, fires the enter events a jump onto the target can skip.
+async function popupsOnHover({
+  page,
+  target,
+}: {
+  page: Page
+  target: Locator
+}) {
+  const box = await target.boundingBox()
+
+  if (!box) {
+    throw new Error('The hover target is not visible')
+  }
+
+  await page.mouse.move(
+    0,
+    0,
+  )
+  await page.mouse.move(
+    box.x + box.width / 2,
+    box.y + box.height / 2,
+    { steps: 5 },
+  )
+  await nextFrames({
+    page,
+    count: 2,
+  })
+
+  return page.locator('[role=tooltip]').count()
+}
+
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -47,7 +79,7 @@ for (const engine of [
 ] as const) {
   for (const layout of LAYOUTS) {
     test(
-      `${engine} ${layout.name}: a touch screen comments and quotes from the bar above the composer and a mouse from the pill by the selection, and on touch the bar keeps the passage when the selection drops until a tap lands elsewhere`,
+      `${engine} ${layout.name}: selection actions create comments and quotes, and comment quotes unfold without popups`,
       async () => {
         const titan = await othrys.titan()
         othrys.claude.plan({
@@ -134,7 +166,7 @@ for (const engine of [
           }
         }
 
-        await selectPassage({ words: 'the one-time cleanup runs' })
+        await selectPassage({ words: LONG_PASSAGE })
 
         await dropTouchSelection()
 
@@ -159,13 +191,42 @@ for (const engine of [
           await page.mouse.up()
         }
 
-        await page.keyboard.type('which four stay unread')
-        expect(await note.textContent()).toBe('which four stay unread')
-        expect(await workspace.getByRole(
+        await actions.waitFor({ state: 'detached' })
+
+        const commentQuote = workspace.getByRole(
           'group',
           { name: 'Comment 1' },
-        ).textContent()).toContain('the one-time cleanup runs')
-        await actions.waitFor({ state: 'detached' })
+        ).getByRole(
+          'button',
+          { name: 'the one-time cleanup runs' },
+        )
+        const cut = () => commentQuote.evaluate(line => line.scrollWidth > line.clientWidth)
+
+        if (!layout.touch) {
+          expect(await popupsOnHover({
+            page,
+            target: commentQuote,
+          })).toBe(0)
+        }
+
+        expect(await commentQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await cut()).toBe(true)
+
+        await press({ target: commentQuote })
+        await expect.poll(() => commentQuote.getAttribute('aria-expanded')).toBe('true')
+        expect(await cut()).toBe(false)
+        await nextFrames({
+          page,
+          count: 2,
+        })
+        expect(await page.locator('[role=tooltip]').count()).toBe(0)
+        await commentQuote.press('Enter')
+        await expect.poll(() => commentQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await cut()).toBe(true)
+
+        await press({ target: note })
+        await page.keyboard.type('which four stay unread')
+        expect(await note.textContent()).toBe('which four stay unread')
 
         await selectPassage({ words: '233 old instructions' })
         await dropTouchSelection()
@@ -256,6 +317,32 @@ for (const engine of [
         }
 
         await actions.waitFor({ state: 'detached' })
+
+        await press({ target: workspace.getByTitle('Show comments') })
+        const dialog = page.getByRole(
+          'dialog',
+          { name: 'Comments · 1' },
+        )
+        const dialogQuote = dialog.getByRole(
+          'button',
+          { name: LONG_PASSAGE },
+        )
+        const dialogQuoteCut = () => dialogQuote.evaluate(
+          line => line.scrollWidth > line.clientWidth,
+        )
+        expect(await dialogQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await dialogQuoteCut()).toBe(true)
+        await press({ target: dialogQuote })
+        await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('true')
+        expect(await dialogQuoteCut()).toBe(false)
+        expect(await page.locator('[role=tooltip]').count()).toBe(0)
+        await dialogQuote.press('Space')
+        await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('false')
+        expect(await dialogQuoteCut()).toBe(true)
+        expect(await dialog.getByRole(
+          'button',
+          { name: 'Show in chat' },
+        ).isVisible()).toBe(true)
       },
     )
   }

@@ -89,3 +89,18 @@ export async function openTitan({
 
   return page
 }
+
+export const nextFrames = ({
+  page,
+  count,
+}: {
+  page: Page
+  count: number
+}) => page.evaluate(
+  async frames => {
+    for (let frame = 0; frame < frames; frame++) {
+      await new Promise(requestAnimationFrame)
+    }
+  },
+  count,
+)
