@@ -42,6 +42,7 @@ export interface AgentSession {
   cwd: string
   env: NodeJS.ProcessEnv
   received: string[]
+  arrivedPrompts?: string[]
   contexts?: string[]
   uuids: (string | undefined)[]
   // Received messages whose turn ended.
@@ -201,6 +202,7 @@ export function fakeClaude() {
       cwd: options.cwd!,
       env: options.env,
       received: [],
+      arrivedPrompts: [],
       contexts: [],
       uuids: [],
       answered: 0,
@@ -311,6 +313,7 @@ export function fakeClaude() {
     const reading = (async () => {
       try {
         for await (const message of prompt) {
+          session.arrivedPrompts?.push(textOf({ message }))
           waiting.push(message)
           arrived()
         }
