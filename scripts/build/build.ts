@@ -1,9 +1,18 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
 import { stagedBuild } from './staged.ts'
 
 const EXECUTABLE_MODE = 0o755
+
+const COMPRESSIBLE = new Set([
+  '.js',
+  '.css',
+  '.svg',
+  '.ttf',
+  '.webmanifest',
+])
 
 const root = join(
   import.meta.dirname,
@@ -28,6 +37,24 @@ const run = ({
     env,
   },
 )
+
+// The server sends these copies to browsers that accept Brotli; phones on a slow link get the app in a quarter of the bytes.
+const saveBrotliCopies = ({ web }: { web: string }) => {
+  const files = readdirSync(
+    web,
+    { recursive: true },
+  ).map(name => join(
+    web,
+    String(name),
+  ))
+
+  for (const file of files.filter(name => COMPRESSIBLE.has(extname(name)))) {
+    writeFileSync(
+      `${file}.br`,
+      brotliCompressSync(readFileSync(file)),
+    )
+  }
+}
 
 try {
   stagedBuild({
@@ -81,6 +108,12 @@ try {
           ...process.env,
           NODE_OPTIONS: '--conditions=source',
         },
+      })
+      saveBrotliCopies({
+        web: join(
+          out,
+          'web',
+        ),
       })
     },
   })
