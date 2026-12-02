@@ -373,7 +373,10 @@ export function findTitanTurnToResume({
   resumeMessage: string
   wakeThrough: number
 } | undefined {
-  const cached = state.sessions?.[sessionId({ agent })]?.titanTurn
+  const session = state.sessions?.[sessionId({ agent })]
+  // A wake's delivery is not saved, so after a restart titanTurn can still name a turn that finished before the cut one.
+  const titanTurnIsCurrent = session?.titanTurn?.finishedThrough === (session?.turnFinishedSeq ?? 0)
+  const cached = titanTurnIsCurrent ? session?.titanTurn : session?.turn
   const legacyTurn = cached ? undefined : scanChanges({
     titanId,
     cardId: TITAN_CARD,
