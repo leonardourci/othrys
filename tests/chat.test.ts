@@ -1563,8 +1563,7 @@ test(
       })
       expect(main.received).toHaveLength(3)
       const delivered = main.received.find(text => text.includes('Summarize the invoice status'))!
-      expect(delivered.split('\n').find(line => line.startsWith(`- ${id} ·`)))
-        .toContain('helper: Reran invoice checks.')
+      expect(delivered).not.toContain('Reran invoice checks.')
       expect(delivered).toContain('[handled]')
       expect(delivered.split('Invoice checks rerun under existing instructions')).toHaveLength(2)
     } finally {
