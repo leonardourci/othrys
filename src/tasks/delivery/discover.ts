@@ -13,8 +13,7 @@ import { doneSince } from './model.ts'
 
 const DISCOVERY_LIMIT = 100
 
-// A task owns only the pull requests opened from its own copy's branches, so folders a worker
-// merely visits, such as a scratch clone of another project, are never searched.
+// A task owns only pull requests from its own copy's branches, never from folders a worker merely visits.
 export function discoverableTasks({ state }: { state: TitanState }) {
   return Object.values(state.cards).filter(card => liveTask({ card }) && !doneSince({ card })
     && card.copy?.state === 'active')
