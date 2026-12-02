@@ -165,10 +165,25 @@ export function heartbeatDigest({
     }
   }
 
+  // A kept copy belongs to a finished task, so it is listed here without changing when the heartbeat fires.
+  const keptCopies = Object.values(state.cards).flatMap(card => card.copy?.state === 'flagged'
+    ? [
+      `- ${taskMention({
+        id: card.id,
+        title: card.title,
+      })} ${card.copy.path}: ${card.copy.reason ?? 'kept'}`,
+    ]
+    : [])
+  const keptBlock = keptCopies.length ? [
+    'Copies kept because they hold uncommitted or unlanded work:',
+    ...keptCopies,
+  ] : []
+
   return {
     block: ({ tasks }: { tasks: string[] }) => [
       'Heartbeat digest of the tasks in progress:',
       ...tasks.flatMap(task => taskLines.get(task) ?? []),
+      ...keptBlock,
     ].join('\n'),
     facts: JSON.stringify(comparisonLines),
   }
