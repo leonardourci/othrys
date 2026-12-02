@@ -363,7 +363,10 @@ function isDigestHashes({ value }: { value: unknown }): value is DigestHashes {
     return false
   }
 
-  return Object.hasOwn(value, 'totals') && Object.values(value).every(hash =>
+  return Object.hasOwn(
+    value,
+    'totals',
+  ) && Object.values(value).every(hash =>
     typeof hash === 'string' && digestHashPattern.test(hash))
 }
 
@@ -396,7 +399,10 @@ function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpo
     hashes,
   ] of Object.entries(value.digests)) {
     if (digestHashPattern.test(id) && isDigestHashes({ value: hashes })) {
-      checkpoints.set(id, hashes)
+      checkpoints.set(
+        id,
+        hashes,
+      )
     }
   }
 
@@ -415,7 +421,10 @@ function saveCheckpoint({
   checkpoints: DigestCheckpoints
 }): void {
   checkpoints.delete(id)
-  checkpoints.set(id, parts)
+  checkpoints.set(
+    id,
+    parts,
+  )
   const kept = [...checkpoints].slice(-SHARED_CHECKPOINT_LIMIT)
 
   try {
