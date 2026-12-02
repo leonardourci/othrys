@@ -7,7 +7,7 @@ import { isCanonicalQuestion } from '#tasks/delivery/merge-questions.ts'
 
 const QUESTION_REMINDER_MS = 4 * 60 * 60_000
 
-export function questionReminder({
+function questionReminder({
   state,
   card,
   ask,
