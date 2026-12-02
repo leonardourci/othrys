@@ -66,9 +66,14 @@ export async function titanInscribe({
     throw new Error('Inscribe milestone was not recorded')
   }
 
+  const since = updated.historyMilestones?.find(item => item.id === operation.historySince)
+
   return {
     ...result,
     milestone: operationId,
+    historySince: operation.historySince,
+    // The sweep reads the log after this position: the previous pass's last one, or the log's start.
+    after: since?.through ?? 0,
     through: operation.through,
     records: recordContext({ titanId }),
   }
