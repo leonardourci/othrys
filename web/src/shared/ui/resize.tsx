@@ -101,6 +101,7 @@ export function Resize({
         }
 
         e.preventDefault()
+
         if (edgeHandle) {
           setPointerFocused(true)
         }

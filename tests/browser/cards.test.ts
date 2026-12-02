@@ -1889,7 +1889,10 @@ test(
 
       const dragDistance = 40
       const expectedWidth = Math.round(box.width) - dragDistance
-      requestedWidths.set(name, expectedWidth)
+      requestedWidths.set(
+        name,
+        expectedWidth,
+      )
       const x = box.x + box.width - 0.5
       const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
       const lineColor = () => separator.evaluate(element =>
@@ -1981,7 +1984,10 @@ test(
 
     await page.reload()
 
-    for (const [name, width] of requestedWidths) {
+    for (const [
+      name,
+      width,
+    ] of requestedWidths) {
       const separator = workspace.getByRole(
         'separator',
         { name },
