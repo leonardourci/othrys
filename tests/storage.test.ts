@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { setImmediate as immediate } from 'node:timers/promises'
 import { withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
 import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -734,46 +733,5 @@ test(
       release.resolve()
       await Promise.allSettled(decisions)
     }
-  },
-)
-
-test(
-  'an owner migration failure reaches its caller without an unhandled rejection',
-  () => {
-    const home = folder()
-    writeFileSync(
-      join(
-        home,
-        'owner',
-      ),
-      'a file occupies the memory folder',
-    )
-    const result = execFileSync(
-      process.execPath,
-      [
-        '--conditions=source',
-        '--input-type=module',
-        '-e',
-        [
-          "import {migrateOwnerMemory} from '#memory/owner-memory.ts'",
-          "import {withAsyncRegistryLock, withRegistryLock} from '#store/storage.ts'",
-          'const entered = Promise.withResolvers(); const release = Promise.withResolvers()',
-          'const decision = withAsyncRegistryLock({fn: async () => { entered.resolve(); await release.promise; await migrateOwnerMemory() }})',
-          'await entered.promise',
-          "try { console.log(withRegistryLock({timeout: 0, fn: () => 'escaped'})) } catch (error) { console.log('contended ' + error.code) }",
-          'release.resolve()',
-          "try { await decision; console.log('unexpected success') } catch (error) { console.log('handled ' + error.code) }",
-          "console.log(await withAsyncRegistryLock({timeout: 0, fn: () => 'released'}))",
-        ].join('\n'),
-      ],
-      {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          OTHRYS_HOME: home,
-        },
-      },
-    )
-    expect(result.trim()).toBe('escaped\nhandled EEXIST\nreleased')
   },
 )

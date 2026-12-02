@@ -10,6 +10,8 @@ import { applyDecision } from '#app/decision.ts'
 import { withWriter } from '#app/writer.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { transcriptPath } from '#workers/claude.ts'
+import { titanConfig } from '#titan/config.ts'
+import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Titan, type Output, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -638,11 +640,13 @@ test(
           at: '2099-01-01T00:00:10.000Z',
           actor: 'web',
           cardId: '$all',
-          type: 'titan.memory',
+          type: 'titan.configured',
           data: {
-            key: 'later-history',
-            before: null,
-            after: 'Unrelated later decision',
+            ...titanConfig({
+              state: writer.state,
+              id: titan.id,
+            }),
+            name: 'Unrelated later decision',
           },
         },
       }),
@@ -1073,4 +1077,72 @@ test(
     }
   },
   120_000,
+)
+
+test(
+  'history names a record of an event type this version no longer writes',
+  async () => {
+    const titan = await othrys.titan()
+    const log = join(
+      othrysHome(),
+      'titans',
+      titan.id,
+      'titan.log',
+    )
+    const lines = readFileSync(
+      log,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+    const n = (JSON.parse(lines.at(-1)!) as { n: number }).n + 1
+    const at = '2099-01-01T00:00:00.000Z'
+    appendFileSync(
+      log,
+      `${JSON.stringify({
+        n,
+        at,
+        by: 'owner',
+        t: 'memory',
+        id: 'retired-memory',
+        event: {
+          titanId: titan.id,
+          commandId: 'retired-memory',
+          v: 1,
+          actor: 'web',
+          cardId: '$all',
+          reason: 'saved by an older version',
+          type: 'titan.memory',
+          data: {
+            key: 'note',
+            before: null,
+            after: 'An old Titan memory note',
+          },
+          notices: [],
+        },
+        change: [
+          {
+            path: [
+              'fields',
+              'titanMemory',
+            ],
+            value: {
+              note: {
+                text: 'An old Titan memory note',
+                at,
+              },
+            },
+          },
+        ],
+      })}\n`,
+    )
+    await othrys.restart()
+
+    const history = await titan.owner({ args: ['history'] })
+    const retired = (history.events as {
+      id: string
+      summary: string
+    }[]).find(event => event.id === 'retired-memory')
+
+    expect(retired?.summary).toBe('titan.memory (why: saved by an older version)')
+  },
 )

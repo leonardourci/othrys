@@ -110,7 +110,6 @@ export interface TitanAgentChange {
   next: AgentConfig
   kind: 'agent' | 'effort'
   state: 'requested' | 'running' | 'finished' | 'failed' | 'cancelled'
-  choice?: 'inscribe' | 'compact' | 'neither'
   operation?: string
   summary?: string
   previousSession?: string

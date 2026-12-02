@@ -12,7 +12,6 @@ import { historyTasks, showsUpdate, updateTasks } from '#tasks/updates.ts'
 import { decideUndo } from './undo.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { layout, view } from '#preferences/cli.ts'
-import { owner } from '#memory/cli.ts'
 import { settings } from '#settings/cli.ts'
 import { harvest } from '#integrations/cli.ts'
 import { link, outcome } from '#tasks/delivery/cli.ts'
@@ -235,7 +234,6 @@ export const commands = supervisedCommands({
     apply,
     layout,
     titan: titanCommandHandler,
-    owner,
     settings,
     task,
     view,

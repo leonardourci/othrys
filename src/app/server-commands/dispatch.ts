@@ -14,6 +14,7 @@ import type { createFileIndex } from '#projects/file-index.ts'
 import { cliCommand } from './cli-command.ts'
 import { compactCommand } from './compact.ts'
 import { filesCommand } from './files.ts'
+import { memoryCommand } from './memory.ts'
 import { titanAgentCommand } from './titan-agent.ts'
 import { titansCommand } from './titans.ts'
 import { modelsCommand } from './models.ts'
@@ -224,6 +225,7 @@ export function createServerCommands({
       'titan-agent',
       'models',
       'files',
+      'memory',
       'compact',
     ].includes(String(name))) {
       if (!Array.isArray(args) || !args.every(a => typeof a === 'string')) {
@@ -260,6 +262,13 @@ export function createServerCommands({
             send,
             state,
             fileIndex,
+          })
+        } else if (name === 'memory') {
+          memoryCommand({
+            ws,
+            id,
+            args,
+            send,
           })
         } else if (name === 'catalog') {
           catalogCommand({

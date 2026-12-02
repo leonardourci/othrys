@@ -16,7 +16,7 @@ const ADD_PROJECT_SUGGESTION: Suggestion = {
 export const BUILT_IN_SKILLS = [
   {
     name: INSCRIBE_SKILL,
-    description: 'Curate and save owner, Titan or project memory.',
+    description: 'Propose memory file changes for durable preferences and project know-how.',
   },
   {
     name: SET_UP_SKILL,
