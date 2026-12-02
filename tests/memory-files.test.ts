@@ -54,6 +54,10 @@ test(
       file: 'projects/.listing.md',
       text: 'hidden',
     })
+    write({
+      file: 'projects/listing\\draft.md',
+      text: 'invalid memory name',
+    })
     await until({
       what: 'the page to list both memory files',
       check: () => listed({ file: 'projects/listing.md' }) && listed({ file: 'poleis/listing.md' }),
@@ -61,6 +65,7 @@ test(
     const files = othrys.home().memory.map(entry => entry.file)
     expect(files).not.toContain('projects/listing.txt')
     expect(files).not.toContain('projects/.listing.md')
+    expect(files).not.toContain('projects/listing\\draft.md')
     expect(listed({ file: 'projects/listing.md' })?.bytes).toBe(10)
 
     const page = await (await othrys.titan()).page()

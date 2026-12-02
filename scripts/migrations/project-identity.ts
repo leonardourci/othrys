@@ -1,4 +1,3 @@
-// The project id the old project memory logs were filed under, kept here because only this migration still needs it.
 import { createHash } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
 import { canonical } from '#store/paths.ts'
@@ -84,7 +83,7 @@ async function projectRemote({ path }: { path: string }): Promise<string | undef
   return names.includes('origin') ? 'origin' : names[0]
 }
 
-export async function projectIdentity({ path }: { path: string }) {
+export async function legacyProjectId({ path }: { path: string }): Promise<string> {
   const name = await projectRemote({ path })
   const remote = name ? await git({
     path,
@@ -106,8 +105,5 @@ export async function projectIdentity({ path }: { path: string }) {
     path,
   })}` : `path:${canonical({ path: root }) ?? root}`
 
-  return {
-    id: contentHash({ text: identity }),
-    identity,
-  }
+  return contentHash({ text: identity })
 }

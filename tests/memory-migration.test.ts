@@ -385,6 +385,26 @@ test(
       ],
     })
 
+    writeLines({
+      path: join(
+        home,
+        'titans',
+        'second',
+        'titan.log',
+      ),
+      lines: [titanFact({
+        n: 1,
+        type: 'titan.project',
+        data: {
+          after: {
+            path: shop,
+            name: 'storefront',
+            detached: false,
+          },
+        },
+      })],
+    })
+
     const output = migrate({ home })
     const memory = ({ file }: { file: string }) => readFileSync(
       join(
@@ -466,6 +486,7 @@ test(
     }
 
     expect(output).toContain(`Project ${UNKNOWN_ID} matches no attached project`)
+    expect(memory({ file: 'projects/storefront.md' })).toContain('- Check the cart page')
     expect(readFileSync(
       join(
         home,

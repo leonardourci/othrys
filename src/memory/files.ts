@@ -32,13 +32,15 @@ function invalidMemoryFile({ file }: { file: string }): never {
   })
 }
 
-export function memoryPath({ file }: { file: string }): string {
-  const parts = file.split('/')
+const validMemoryName = ({ file }: { file: string }) => file.endsWith('.md') && !/[\\\0]/.test(file)
+  && file.split('/').every(part => part && !part.startsWith('.'))
 
-  if (!file.endsWith('.md') || /[\\\0]/.test(file) || parts.some(part => !part || part.startsWith('.'))) {
+export function memoryPath({ file }: { file: string }): string {
+  if (!validMemoryName({ file })) {
     invalidMemoryFile({ file })
   }
 
+  const parts = file.split('/')
   let path = memoryDir()
 
   for (const [
@@ -144,19 +146,19 @@ export function memoryFiles(): MemoryFile[] {
       const file = relative(
         root,
         path,
-      ).split(sep)
+      ).split(sep).join('/')
       const stat = lstatSync(
         path,
         { throwIfNoEntry: false },
       )
 
-      if (!stat?.isFile() || file.some(part => part.startsWith('.'))) {
+      if (!stat?.isFile() || !validMemoryName({ file })) {
         return []
       }
 
       return [
         {
-          file: file.join('/'),
+          file,
           bytes: stat.size,
           changed: stat.mtimeMs,
         },
@@ -185,6 +187,6 @@ export function titanMemoryFiles({
     OWNER_FILE,
     ...(polis === 'shared' ? [] : [polisFile({ polis })]),
     titanFile({ titanId }),
-    ...attached.map(project => projectFile({ project })),
+    ...new Set(attached.map(project => projectFile({ project }))),
   ]
 }

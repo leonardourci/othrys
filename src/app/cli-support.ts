@@ -509,6 +509,7 @@ function sessionSummary({ event }: { event: Extract<TitanEvent, { type: 'session
 }
 
 function summary({ event }: { event: TitanEvent }): string {
+  const savedEventType: string = event.type
   const undo = event.undoes ? `undo ${event.undoes}: ` : ''
 
   switch (event.type) {
@@ -616,8 +617,7 @@ function summary({ event }: { event: TitanEvent }): string {
       return `${event.data.kind} from ${event.data.source}`
   }
 
-  // Logs keep records of types this version no longer writes, such as titan.memory.
-  return (event as { type: string }).type
+  return savedEventType
 }
 
 export function summarize({ event }: { event: TitanEvent }): string {

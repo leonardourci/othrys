@@ -5,7 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/paths.ts'
 import { memoryPath, polisFile, projectFile, saveMemory, titanFile } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
-import { projectIdentity } from './project-identity.ts'
+import { legacyProjectId } from './project-identity.ts'
 
 const MIGRATION = 'memory-files'
 const TIERS = '<!-- memory tiers: see the inscribe skill -->'
@@ -433,7 +433,19 @@ function readTitan({ titanId }: { titanId: string }) {
       )
     }
 
-    if (fact.event?.type !== 'titan.memory' || !data?.key || TITAN_BOOKKEEPING_KEYS.has(data.key)) {
+    if (fact.event?.type !== 'titan.memory') {
+      continue
+    }
+
+    if (typeof data?.key !== 'string' || typeof fact.at !== 'string'
+      || (data.after !== null && typeof data.after !== 'string')) {
+      throw new TitanError({
+        message: `Invalid memory entry in Titan ${titanId} at ${fact.at}`,
+        code: 'LOG_CORRUPT',
+      })
+    }
+
+    if (TITAN_BOOKKEEPING_KEYS.has(data.key)) {
       continue
     }
 
@@ -443,7 +455,7 @@ function readTitan({ titanId }: { titanId: string }) {
       memory.set(
         data.key,
         {
-          text: String(data.after),
+          text: data.after,
           at: fact.at,
           learnings: [],
         },
@@ -461,19 +473,27 @@ function readTitan({ titanId }: { titanId: string }) {
 
 async function projectNames({ titans }: {
   titans: ReturnType<typeof readTitan>[]
-}): Promise<Map<string, string>> {
-  const paths = new Map(titans.flatMap(titan => [...titan.projects]))
-  const names = new Map<string, string>()
+}): Promise<Map<string, Set<string>>> {
+  const names = new Map<string, Set<string>>()
+  const idsByPath = new Map<string, string>()
 
-  for (const [
-    path,
-    name,
-  ] of paths) {
-    const { id } = await projectIdentity({ path })
-    names.set(
-      id,
+  for (const titan of titans) {
+    for (const [
+      path,
       name,
-    )
+    ] of titan.projects) {
+      const id = idsByPath.get(path) ?? await legacyProjectId({ path })
+      idsByPath.set(
+        path,
+        id,
+      )
+      const aliases = names.get(id) ?? new Set<string>()
+      aliases.add(name)
+      names.set(
+        id,
+        aliases,
+      )
+    }
   }
 
   return names
@@ -570,6 +590,7 @@ try {
     ...owner.projectMoves.keys(),
   ])
   const claimed = new Set(files.map(({ file }) => file))
+  const unmatched = new Map<string, Documents>()
 
   for (const id of projectIds) {
     const entries = [
@@ -583,22 +604,65 @@ try {
       }),
       ...owner.projectMoves.get(id) ?? [],
     ]
-    const name = names.get(id)
-    const named = name ? projectFile({ project: { name } }) : undefined
-    const file = named && !claimed.has(named) ? named : `projects/${id}.md`
+    const documents = replay({
+      entries,
+      source: `project memory for ${id}`,
+    })
 
-    if (file !== named) {
-      console.log(`Project ${id}${name ? ` (${name})` : ''} matches no attached project name of its own; writing ${file}`)
+    if (!documents.size) {
+      continue
+    }
+
+    const aliases = names.get(id)
+    let needsFallback = !aliases?.size
+    const destinations = new Set<string>()
+
+    for (const name of aliases ?? []) {
+      const file = projectFile({ project: { name } })
+
+      if (destinations.has(file)) {
+        continue
+      }
+
+      destinations.add(file)
+
+      if (claimed.has(file)) {
+        needsFallback = true
+        continue
+      }
+
+      claimed.add(file)
+      files.push({
+        file,
+        title: `Project ${name}`,
+        documents,
+      })
+    }
+
+    if (needsFallback) {
+      unmatched.set(
+        id,
+        documents,
+      )
+    }
+  }
+
+  for (const [
+    id,
+    documents,
+  ] of unmatched) {
+    let file = `projects/${id}.md`
+
+    for (let suffix = 1; claimed.has(file); suffix++) {
+      file = `projects/${id}-${suffix}.md`
     }
 
     claimed.add(file)
+    console.log(`Project ${id} matches no attached project name of its own; writing ${file}`)
     files.push({
       file,
-      title: `Project ${name ?? id}`,
-      documents: replay({
-        entries,
-        source: `project memory for ${id}`,
-      }),
+      title: `Project ${id}`,
+      documents,
     })
   }
 
