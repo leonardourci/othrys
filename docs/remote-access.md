@@ -11,6 +11,8 @@ Anyone who can reach that name gets in without a password: the page carries the 
 3. Add the name in Settings › Access › Allowed host names. The name is allowed as `Host` and as the `Origin` `https://<computer>.<tailnet>.ts.net`; an empty list allows only this computer.
 4. On the phone, connect the Tailscale app and open `https://<computer>.<tailnet>.ts.net/`. The phone resolves the name through MagicDNS, which the Tailscale app uses by default.
 
+Browsers that accept Brotli download compressed scripts, styles and fonts. Browsers can reuse cached content-hashed files for up to a year and files with stable names, such as the manifest and icons, for up to a day. They fetch the page HTML on each open so it can pick up a new build.
+
 ## Install it as an app
 
 Othrys ships a web app manifest, so Chrome and Edge offer to install it from an HTTPS address. On Android, open the address in Chrome and choose Install app (or Add to Home screen, then Install) from the menu. On a desktop, choose the install icon at the end of the address bar. The app opens your default Titan in its own window.

@@ -28,10 +28,28 @@ interface CachedLog {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, Map<string, CachedLog>>()
 
-function savedEvents({
-  titanId,
-  cardId,
-}: EventSelection): TitanEvent[] {
+const matchesSequenceAndType = ({
+  seq,
+  type,
+  selection,
+}: {
+  seq: number
+  type: string
+  selection: EventSelection
+}) => {
+  if (seq <= (selection.after ?? 0)
+    || (selection.before !== undefined && seq >= selection.before)) {
+    return false
+  }
+
+  return selection.types === undefined || selection.types.includes(type)
+}
+
+function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[] {
+  const {
+    titanId,
+    cardId,
+  } = selection
   const home = nativeHome()
   const logs = homes.get(home) ?? new Map<string, CachedLog>()
   homes.set(
@@ -159,7 +177,7 @@ function savedEvents({
         return []
       }
 
-      home.position({
+      const seq = home.position({
         titan: titanId,
         id: entry.id,
         scope: scope.scope,
@@ -168,6 +186,15 @@ function savedEvents({
           entry.id,
         ) ? eventIds[entry.id] : undefined,
       })
+
+      if (!matchesSequenceAndType({
+        seq,
+        type: departure ? 'task.moved-out' : decision.type,
+        selection,
+      })) {
+        return []
+      }
+
       const event = nativeEvent({
         entry,
         ids: references,
@@ -201,12 +228,11 @@ function matches({
   event: TitanEvent
   selection: EventSelection
 }): boolean {
-  if (event.seq <= (selection.after ?? 0)
-    || (selection.before !== undefined && event.seq >= selection.before)) {
-    return false
-  }
-
-  if (selection.types && !selection.types.includes(event.type)) {
+  if (!matchesSequenceAndType({
+    seq: event.seq,
+    type: event.type,
+    selection,
+  })) {
     return false
   }
 
@@ -255,7 +281,7 @@ function selected({
 }
 
 function readSaved({ selection }: { selection: EventSelection }): TitanEvent[] {
-  const saved = new Map(savedEvents(selection).map(event => [
+  const saved = new Map(savedEvents({ selection }).map(event => [
     event.id,
     event,
   ]))
@@ -288,7 +314,7 @@ export function readChanges({
   const live = heldTitan({ titanId: selection.titanId })
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
-  const events = new Map(savedEvents(selection).map(event => [
+  const events = new Map(savedEvents({ selection }).map(event => [
     event.id,
     event,
   ]))

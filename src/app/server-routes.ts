@@ -226,6 +226,7 @@ export function createServerRoutes({
       base: mounted.pathname,
     }
     serveStatic({
+      req,
       res,
       path: pageRoute({ path }) ? '/' : path,
       home: `${page.base}${search}`,
