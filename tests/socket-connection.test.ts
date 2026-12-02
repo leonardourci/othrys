@@ -32,12 +32,16 @@ type PageSocket = {
 
 function connectPage({ primary }: { primary: string }) {
   const sockets: PageSocket[] = []
-  // While set, new sockets go to a closed port, as when the server cannot be reached.
-  const unreachable = { now: false }
+  let failHandshake = false
 
   class ClientSocket extends WebSocket {
     constructor({ href }: URL) {
-      super(unreachable.now ? 'ws://127.0.0.1:9/ws' : href)
+      super(href)
+
+      if (failHandshake) {
+        this.terminate()
+      }
+
       const frames: ServerMessage[] = []
       this.on(
         'message',
@@ -103,7 +107,9 @@ function connectPage({ primary }: { primary: string }) {
   return {
     client,
     sockets,
-    unreachable,
+    failNewConnections: () => {
+      failHandshake = true
+    },
     close: () => {
       stop()
 
@@ -354,7 +360,7 @@ test(
     const {
       client,
       sockets,
-      unreachable,
+      failNewConnections,
       close,
     } = connectPage({ primary: primary.id })
     const offline: boolean[] = []
@@ -372,7 +378,7 @@ test(
       })
       expect(offline).not.toContain(true)
 
-      unreachable.now = true
+      failNewConnections()
       sockets[1]!.socket.close()
       await until({
         what: 'the failed reconnect to show offline',
@@ -396,8 +402,6 @@ test(
     } = connectPage({ primary: primary.id })
     const recoveries: unknown[] = []
     const unsubscribe = client.subscribe(() => recoveries.push(client.snapshot().recovery))
-    const logged = ({ operation }: { operation: string }) => pageLog.mock.calls.some(([line]) =>
-      line.operation === operation && line.level !== undefined)
 
     try {
       await until({
@@ -408,31 +412,55 @@ test(
         socket,
         frames,
       } = sockets[0]!
-      // The page's own handler, called as the browser calls it with each frame.
-      const deliver = ({ data }: { data: string }) => socket.onmessage!({
-        data,
-      } as WebSocket.MessageEvent)
-      deliver({ data: '{"type":' })
+      const deliverSocketFrame = ({ data }: { data: string }) => {
+        const receive = socket.onmessage
+
+        if (!receive) {
+          throw new Error('The page has no WebSocket message handler')
+        }
+
+        receive.call(
+          socket,
+          { data } as WebSocket.MessageEvent,
+        )
+      }
+      pageLog.mockClear()
+      deliverSocketFrame({ data: '{"type":' })
       await until({
         what: 'the unreadable frame to be logged and the page to resync',
-        check: () => logged({ operation: 'page.update' }) && !!client.snapshot().connected,
+        check: () => !!client.snapshot().connected,
       })
+      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'page.update',
+        level: 'error',
+      }))
 
-      const subscribed = frames.findLast(frame => frame.scope === primary.id && frame.subscription)!
-      const subscription = subscribed.subscription
-      deliver({
+      const subscribed = frames.findLast(frame => frame.scope === primary.id && frame.subscription)
+
+      if (!subscribed?.subscription) {
+        throw new Error('The Titan did not subscribe')
+      }
+
+      pageLog.mockClear()
+      deliverSocketFrame({
         data: JSON.stringify({
           type: 'scope-error',
           scope: primary.id,
-          subscription,
+          subscription: subscribed.subscription,
           error: 'Titan is starting',
           code: 'NOT_RUNNING',
         }),
       })
       await until({
-        what: 'the retried subscription to be logged and the page to reconnect',
-        check: () => logged({ operation: 'page.recovery' }) && !!client.snapshot().connected,
+        what: 'the Titan subscription to recover',
+        check: () => !!client.snapshot().connected,
       })
+      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'page.recovery',
+        level: 'warn',
+        status: 'retry',
+        name: 'NOT_RUNNING',
+      }))
       expect(recoveries.filter(recovery => recovery !== null)).toEqual([])
     } finally {
       unsubscribe()

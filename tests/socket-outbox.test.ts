@@ -465,6 +465,32 @@ test(
 )
 
 test(
+  'a second oversized frame overflows while the first is waiting for the socket',
+  () => {
+    vi.useFakeTimers()
+    const socket = slowSocket()
+    const text = 'x'.repeat(1_500)
+    expect(socket.send({
+      message: {
+        type: 'receipt',
+        id: 'first',
+        text,
+      },
+    })).toBe(true)
+    expect(socket.send({
+      message: {
+        type: 'receipt',
+        id: 'second',
+        text,
+      },
+    })).toBe(false)
+    expect(socket.disconnect).toHaveBeenCalledOnce()
+    socket.drain()
+    expect(socket.sent).toEqual([])
+  },
+)
+
+test(
   'a single frame larger than the limit waits for a busy socket instead of disconnecting',
   () => {
     vi.useFakeTimers()

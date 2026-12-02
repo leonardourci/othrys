@@ -7,12 +7,8 @@ import type { ChatScroll } from './chat-scroll.ts'
 import type { OlderRows } from './chat-view.tsx'
 import { loadEarlierMessages, threadArgs } from './conversation-history.ts'
 
-// A newer read replaced this one, or the socket dropped and the read runs again once it reconnects.
-const replacedByNewerRead = ({ error }: { error: unknown }) =>
-  error instanceof CommandFailure && [
-    'THREAD_SUPERSEDED',
-    'DISCONNECTED',
-  ].includes(error.code)
+const interruptedRead = ({ error }: { error: unknown }) =>
+  error instanceof CommandFailure && (error.code === 'THREAD_SUPERSEDED' || error.code === 'DISCONNECTED')
 
 export function useChatThread({
   card,
@@ -71,7 +67,7 @@ export function useChatThread({
             setError('')
           }
         } catch (failure) {
-          const failedHere = !replacedByNewerRead({ error: failure })
+          const failedHere = !interruptedRead({ error: failure })
 
           if (!cancelled) {
             setError(failedHere ? (failure as Error).message : '')
@@ -115,7 +111,7 @@ export function useChatThread({
       try {
         await read({ before: cursor })
       } catch (error) {
-        if (!replacedByNewerRead({ error })) {
+        if (!interruptedRead({ error })) {
           throw error
         }
       }

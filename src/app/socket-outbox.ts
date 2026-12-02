@@ -77,10 +77,17 @@ export function createSocketOutbox({
 }) {
   const frames: (Frame | ActivitySnapshot)[] = []
   let bytes = 0
+  let largeFrameQueued = false
   let closed = false
   let timer: ReturnType<typeof setTimeout> | undefined
-  // A frame larger than the whole limit, such as a long conversation page, does not mean the page is slow.
-  const counted = ({ frame }: { frame: Frame }) => frame.bytes > limit ? 0 : frame.bytes
+
+  const removeFromBudget = ({ frame }: { frame: Frame }) => {
+    if (frame.bytes > limit) {
+      largeFrameQueued = false
+    } else {
+      bytes -= frame.bytes
+    }
+  }
 
   const close = () => {
     closed = true
@@ -88,6 +95,7 @@ export function createSocketOutbox({
     timer = undefined
     frames.length = 0
     bytes = 0
+    largeFrameQueued = false
   }
 
   const scheduleDrain = () => {
@@ -126,7 +134,7 @@ export function createSocketOutbox({
       } else {
         frame = next
         frames.shift()
-        bytes -= counted({ frame })
+        removeFromBudget({ frame })
       }
 
       socket.send({
@@ -195,7 +203,7 @@ export function createSocketOutbox({
           frames.indexOf(previous),
           1,
         )
-        bytes -= counted({ frame: previous })
+        removeFromBudget({ frame: previous })
       }
     }
 
@@ -257,7 +265,10 @@ export function createSocketOutbox({
       return true
     }
 
-    if (bytes + counted({ frame }) > limit) {
+    const largeFrame = frame.bytes > limit
+    const overBudget = largeFrame ? largeFrameQueued : bytes + frame.bytes > limit
+
+    if (overBudget) {
       close()
       socket.disconnect()
 
@@ -265,7 +276,11 @@ export function createSocketOutbox({
     }
 
     frames.push(frame)
-    bytes += counted({ frame })
+    if (largeFrame) {
+      largeFrameQueued = true
+    } else {
+      bytes += frame.bytes
+    }
     scheduleDrain()
 
     return true

@@ -412,7 +412,6 @@ export function createTitanConnection() {
       connected: scope.ready && socket?.readyState === WebSocket.OPEN
         && homeReady
         && resource.confirmed.seq >= (scope.expectedSeq ?? 0),
-      // A drop that the first reconnect repairs only reaches the logs; a failed reconnect shows.
       offline: offline && failures > 0,
       loaded: scope.hasSnapshot || scope.failed,
       loading: scope.ready || scope.failed ? '' : scope.id,
@@ -973,7 +972,6 @@ export function createTitanConnection() {
       if (scope.failed) {
         scope.loadError = message.error
       } else {
-        // A retried subscription needs nothing from the owner, so only the logs hear of it.
         log({
           level: 'warn',
           operation: 'page.recovery',
@@ -1232,7 +1230,6 @@ export function createTitanConnection() {
           worstFrameMs: drawn.worstFrameMs,
         })
       } catch (error) {
-        // The resync below repairs the page, so the failure goes to the logs; the watch shows a resync that never lands.
         log({
           level: 'error',
           operation: 'page.update',
