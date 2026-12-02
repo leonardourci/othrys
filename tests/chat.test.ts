@@ -11,8 +11,9 @@ import { titanConversation } from '#titan/conversation.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { withWriter } from '#app/writer.ts'
+import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { startReviewTimer } from '#titan/review-timer.ts'
@@ -3318,5 +3319,30 @@ test(
       after,
     ])
     expect(conversation.timings.get('reply')?.start).toBe(at({ second: 1 }))
+  },
+)
+
+test(
+  'the server tells Titan when its startup memory is over budget',
+  async () => {
+    const id = 'startup-over-budget'
+    const memory = memoryPath({ file: `titans/${id}.md` })
+    mkdirSync(
+      dirname(memory),
+      { recursive: true },
+    )
+    writeFileSync(
+      memory,
+      'x'.repeat(22_501),
+    )
+    await othrys.titan({ id })
+    await until({
+      what: 'the startup growth report',
+      check: () => eventLog.readEvents({
+        titanId: id,
+        types: ['titan.message'],
+      }).some(event => event.actor === 'othrys' && event.type === 'titan.message'
+        && event.data.text.includes('Startup memory totals 7501 estimated tokens, over the 7500 token budget.')),
+    })
   },
 )
