@@ -288,11 +288,13 @@ export async function removeCopy({
   force,
   checkedHead,
   checkedWorktrees = [],
+  stillAvailable,
 }: {
   copy: TaskCopy
   force: boolean
   checkedHead?: string
   checkedWorktrees?: CheckedWorktree[]
+  stillAvailable?(): boolean
 }): Promise<string | undefined> {
   const common = await commonDir({ cwd: copy.path })
   const gitDir = await git({
@@ -308,7 +310,7 @@ export async function removeCopy({
     return 'it is not a git worktree Othrys can remove'
   }
 
-  if (!force && !await onBranch({ cwd: copy.path })) {
+  if (!force && checkedHead === undefined && !await onBranch({ cwd: copy.path })) {
     return 'its commit is on no branch'
   }
 
@@ -352,6 +354,10 @@ export async function removeCopy({
       if (!head.ok || head.out !== expectedHead) {
         return `the checkout at ${path} changed after the landing check`
       }
+    }
+
+    if (stillAvailable && !stillAvailable()) {
+      return 'the copy is no longer available for removal'
     }
 
     const run = await runProcess({

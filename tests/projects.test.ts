@@ -4600,6 +4600,14 @@ test(
     git({
       cwd: nestedCopy,
       args: [
+        'checkout',
+        '-q',
+        '--detach',
+      ],
+    })
+    git({
+      cwd: nestedCopy,
+      args: [
         'worktree',
         'add',
         '-q',

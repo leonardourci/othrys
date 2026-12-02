@@ -167,6 +167,11 @@ export async function settleCopy({
           force: false,
           checkedHead: 'reason' in check ? undefined : check.head,
           checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
+          stillAvailable: () => !anotherTaskUsesCopy({
+            titanId,
+            task: card.id,
+            path: copy.path,
+          }),
         })
       }
 
@@ -233,8 +238,7 @@ export async function settleCopy({
           }),
         })
 
-        // A hook session in a pooled slot must not find this task by its old folder.
-        if (pooled && now.folder === copy.path) {
+        if (after.state === 'removed' && copy.via === 'worktree' && now.folder === copy.path) {
           pushFolder({
             writer,
             card: now,

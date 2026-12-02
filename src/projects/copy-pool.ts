@@ -142,10 +142,10 @@ const runsIn = ({
 
     const cwd = canonical({ path: card.agent?.cwd })
 
-    return cwd !== undefined && within({
+    return cwd !== undefined && (cwd === path || within({
       root: path,
       path: cwd,
-    })
+    }))
   })
 
 const holds = ({
@@ -157,8 +157,18 @@ const holds = ({
   path: string
   except?: string
 }) =>
-  Object.values(state.cards).some(card =>
-    card.id !== except && canonical({ path: liveCopy({ card })?.path }) === path)
+  Object.values(state.cards).some(card => {
+    if (card.id === except) {
+      return false
+    }
+
+    const folder = canonical({ path: liveCopy({ card })?.path })
+
+    return folder !== undefined && (folder === path || within({
+      root: path,
+      path: folder,
+    }))
+  })
 
 export function anotherTaskUsesCopy({
   titanId,
@@ -534,6 +544,15 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
           force: false,
           checkedHead: check.head,
           checkedWorktrees: check.checkedWorktrees,
+          stillAvailable: () => {
+            const current = loadTitan({ titanId: owner.titanId }).state.cards[owner.card.id]
+
+            return current?.copy?.state === 'removed' && current.copy.path === copy.path
+              && Boolean(doneSince({ card: current })) && idle({
+                titanId,
+                path,
+              })
+          },
         })
 
         if (failure) {
