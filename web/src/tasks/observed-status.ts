@@ -9,15 +9,14 @@ export interface ObservedStatus extends CardStatus {
   details: string
 }
 
-const LIVE_KINDS = new Set([
+const CHAT_STATUS_KINDS = new Set<CardStatus['kind']>([
   'working',
   'asks',
   'error',
 ])
 
-// A chat's status line names only what is happening; an idle, finished or unstarted agent shows none.
 export const liveStatusLabel = ({ status }: { status: CardStatus }) =>
-  LIVE_KINDS.has(status.kind) ? statusLabel({ status }) : undefined
+  CHAT_STATUS_KINDS.has(status.kind) ? statusLabel({ status }) : undefined
 
 export function observedStatus({
   card,

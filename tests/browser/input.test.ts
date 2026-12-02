@@ -99,6 +99,7 @@ for (const engine of ENGINES) {
           what: 'the composer to fill most of the screen',
           check: async () => await height({ target: composer }) > layout.viewport.height / 2,
         })
+        const expandedHeight = await height({ target: field })
         await field.focus()
 
         for (let line = 0; line < 30; line += 1) {
@@ -106,12 +107,17 @@ for (const engine of ENGINES) {
           await page.keyboard.type(`line ${line}`)
         }
 
-        await until({
-          what: 'the expanded composer to scroll its text instead of growing past the screen',
-          check: async () =>
-            await field.evaluate(element => element.scrollHeight > element.clientHeight)
-            && await height({ target: composer }) < layout.viewport.height,
-        })
+        expect(await height({ target: field })).toBeCloseTo(expandedHeight)
+        expect(await field.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+        const send = composer.getByRole(
+          'button',
+          { name: 'Send reply' },
+        )
+        expect(await send.evaluate(element => {
+          const bounds = element.getBoundingClientRect()
+
+          return bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight
+        })).toBe(true)
         await composer.getByRole(
           'button',
           { name: 'Shrink the composer' },
@@ -120,6 +126,7 @@ for (const engine of ENGINES) {
           what: 'the composer to shrink back',
           check: async () => await height({ target: composer }) < layout.viewport.height / 2,
         })
+        expect(await field.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
       },
     )
   }
