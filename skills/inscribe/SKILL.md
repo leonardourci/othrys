@@ -8,11 +8,11 @@ metadata:
 
 # Inscribe
 
-Inscribe leaves the next session a compact, current map of how the owner works and how the projects work. It saves straight into the memory files and never asks whether to save: running inscribe is the owner's go-ahead. It saves preferences and know-how only, never task state. Task cards, their logs and the project columns already hold what is open, pending, running, merged or waiting.
+Save durable preferences and project know-how directly to memory. Running inscribe authorizes the edits. Keep task state on the board and in task logs.
 
 ## The memory files
 
-These files are the memory, whatever memory the harness keeps. They live under `memory/` in the Othrys home (`$OTHRYS_HOME`, default `~/.othrys`). Edit them with ordinary file tools.
+Edit the Markdown files under `memory/` in the Othrys home (`$OTHRYS_HOME`, default `~/.othrys`).
 
 | File | Holds | Sections, in this order |
 |---|---|---|
@@ -22,7 +22,7 @@ These files are the memory, whatever memory the harness keeps. They live under `
 | `projects/<name>.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
 | `archive.md` | stale entries moved out of the files above; never loaded | one `## <source file>` section per source |
 
-Every file has the same shape:
+Use this layout for active memory files:
 
 ```markdown
 # Project othrys
@@ -53,9 +53,9 @@ Refresh a date only on evidence from the swept conversation that you can name in
 ## Pass
 
 1. Run `othrys titan inscribe start --titan <titan>`. It prints the milestone ID, `historySince` (the previous inscribe milestone, or `origin`), `after`, the log position the sweep starts after, and `through`, the last position this pass covers. The range spans the compactions and agent changes since the previous pass, so nothing said before a compaction is skipped.
-2. Read every memory file this Titan loads in full before writing: `owner.md`, its polis file, its own file and each attached project's file, plus `archive.md`. Your digest carries them and names their folder.
+2. Read `owner.md`, the assigned polis file, this Titan's file, each attached project's file and `archive.md` in full before writing. Use the paths in the digest for active files and read the archive separately. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
-   - Owner messages: `othrys titan messages --after <after> --titan <titan>`, paging from each page's `through` until you pass this pass's `through`.
+   - Owner messages: `othrys titan messages --after <after> --titan <titan>`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
    - Your own replies in that range: follow the transcript path and position recorded in `titan.log`'s turn records from the milestone on, or read around one message with `othrys titan message --id <id> --before <n> --after <n>`.
    - Worker reports: the `worker.log` and `task.log` lines of tasks with activity in that range.
 
@@ -65,12 +65,12 @@ Refresh a date only on evidence from the swept conversation that you can name in
 6. Classify each finding against the file it belongs in: new, a duplicate of an entry, superseding an entry, or showing an entry is stale. Rewrite rather than append: fold a duplicate into the entry that holds it, rewrite a superseded entry in place, and prefer a one-sentence rewrite to a second entry that says nearly the same.
 7. Curate every file you read, not only the ones a finding lands in:
    - Judge each dated entry against its tier clock. Refresh one this sweep re-confirmed; move a stale one to `archive.md`.
-   - Re-check a stale perishable entry against its expiry: still open means refresh its date, resolved or no longer checkable means archive it.
-   - Archive completed history, old versions and paths, resolved alternatives, old figures and task state that slipped in; merge duplicates.
+   - Check a stale perishable entry against its expiry. Archive it if the expiry has passed, cannot be checked or the sweep did not reconfirm the entry.
+   - Archive superseded durable facts and merge duplicates. Remove task state and secrets from memory without copying them into the archive.
    - Never drop a unique current fact: it stays, moves to a narrower file, or goes to `archive.md`.
    - In `archive.md`, add each moved entry under its source file's section with its tier, its last date and a one-line reason.
    - Restructure any file that does not match the layout above: move bullets under the right section, split multi-fact bullets, and give unmarked entries that are not pinned facts a dated marker when the sweep confirms them, or archive them when nothing current supports them.
-8. Run `othrys titan inscribe finish --titan <titan> --through <through>`. If the pass cannot complete, run `othrys titan inscribe fail --titan <titan> --error "<why>"` instead.
+8. Run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through>`. If the pass cannot complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` instead.
 
 ## Report
 

@@ -29,7 +29,6 @@ const finishedCompactions = ({ titan }: { titan: Titan }) => (loadTitan({
 }).state.historyMilestones ?? [])
   .filter(item => item.kind === 'compaction' && item.state === 'finished').length
 
-// The owner's message whose turn Claude compacts on its own, as when its context fills.
 const autoCompact = async ({ titan }: { titan: Titan }) => {
   const text = `Compact ${randomUUID()}`
   const before = finishedCompactions({ titan })
@@ -185,7 +184,6 @@ test(
           'The sweep could not read the log',
         ],
       })
-      // The asked turn still runs, so only the ended pass lets the /compact go.
       await until({
         what: `the /compact to go out once the pass ends with ${ending}`,
         check: () => !held()?.includes('/compact'),
@@ -196,8 +194,10 @@ test(
         what: 'the message behind the /compact to reach Titan',
         check: () => session.received.some(text => text.endsWith(behind)),
       })
-      const order = session.received.map(text => text === '/compact' ? text : text.split('\n').at(-1))
-      expect(order.lastIndexOf('/compact')).toBeLessThan(order.findIndex(text => text?.endsWith(behind)))
+      const compactIndex = session.received.lastIndexOf('/compact')
+      const messageIndex = session.received.findIndex(text => text.endsWith(behind))
+      expect(compacts()).toBe(ending === 'finish' ? 1 : 2)
+      expect(compactIndex).toBeLessThan(messageIndex)
       expect(session.received.filter(text => text.endsWith(behind))).toHaveLength(1)
       await idle({ titan })
     }
@@ -226,7 +226,6 @@ test(
     })).toBe(asks + 1)
     await idle({ titan })
 
-    // Titan already inscribed since the last compaction, so the /compact goes out without an ask.
     const pass = await titan.owner({
       args: [
         'titan',
@@ -265,6 +264,59 @@ test(
 )
 
 test(
+  'a second /compact waits behind the first and gets its own inscribe ask after compaction',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Start Titan before sending compactions' })
+    await idle({ titan })
+    const firstAsk = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMPACT_ASK),
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+
+    await send({
+      titan,
+      text: '/compact',
+    })
+    await until({
+      what: 'the first inscribe ask to reach Titan',
+      check: () => asked({
+        session,
+        ask: COMPACT_ASK,
+      }) === 1,
+    })
+    await send({
+      titan,
+      text: '/compact',
+    })
+    await until({
+      what: 'both compaction commands to be held',
+      check: () => queue({ titan })?.compactInputs.length === 2,
+    })
+    firstAsk.release()
+
+    await until({
+      what: 'the second inscribe ask to reach Titan',
+      check: () => asked({
+        session,
+        ask: COMPACT_ASK,
+      }) === 2,
+    })
+    const firstCompact = session.received.indexOf('/compact')
+    const secondAsk = session.received.findLastIndex(text => text.includes(COMPACT_ASK))
+    expect(firstCompact).toBeGreaterThan(0)
+    expect(firstCompact).toBeLessThan(secondAsk)
+  },
+)
+
+test(
   'a context reading at 80% of its window asks Titan to inscribe once per compaction cycle',
   async () => {
     const titan = await othrys.titan()
@@ -275,7 +327,6 @@ test(
       ask: CONTEXT_ASK,
     })).toBe(0)
 
-    // The recorded turn's context in a window it fills past 80%, while a pass already runs.
     const pass = await titan.owner({
       args: [
         'titan',
@@ -316,7 +367,6 @@ test(
     })
     await idle({ titan })
 
-    // Every turn reports the full context again; the asked turn and this one ask no more.
     await titan.chat({ text: 'Still full' })
     await idle({ titan })
     expect(asked({

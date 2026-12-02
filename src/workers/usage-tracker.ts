@@ -57,7 +57,6 @@ export function createUsageTracker({
 
   trackers.add(usageChanged)
 
-  // Returns the session's reading with this report merged in.
   const mergeUsage = ({
     key,
     activity,
@@ -66,34 +65,37 @@ export function createUsageTracker({
     activity: HostedUsage
   }): UsageReading => {
     const before = usages.get(key) ?? {}
+    const reading: Omit<HostedUsage, 'type'> = {
+      ...before,
+      ...Object.fromEntries(([
+        'used',
+        'window',
+        'cost',
+        'inputTokens',
+        'plan',
+      ] as const).flatMap(field => activity[field] === undefined ? [] : [
+        [
+          field,
+          activity[field],
+        ],
+      ])),
+    }
+
+    if (activity.limits) {
+      reading.limits = mergeWindows({
+        base: before.limits ?? [],
+        over: activity.limits,
+      })
+    }
+
     usages.set(
       key,
-      {
-        ...before,
-        ...Object.fromEntries(([
-          'used',
-          'window',
-          'cost',
-          'inputTokens',
-          'plan',
-        ] as const).flatMap(field => activity[field] === undefined ? [] : [
-          [
-            field,
-            activity[field],
-          ],
-        ])),
-        ...(activity.limits ? {
-          limits: mergeWindows({
-            base: before.limits ?? [],
-            over: activity.limits,
-          }),
-        } : {}),
-      },
+      reading,
     )
 
     streamed?.({ session: key })
 
-    return usages.get(key)!
+    return reading
   }
 
   const usageViews: Host['usageViews'] = ({

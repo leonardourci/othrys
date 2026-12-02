@@ -167,7 +167,6 @@ export function createTitanTurns({
   handBack: ReturnType<typeof createWakeQueue>['handBack']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
   models: Host['models']
-  // Keeps an owner input on Titan's card until its compaction control releases it.
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
 }) {
   let titanTurn = Promise.resolve()
@@ -368,7 +367,6 @@ export function createTitanTurns({
     return { state: 'cancelled' as const }
   }
 
-  // The owner's /compact waits for an inscribe pass, and what the owner sends after a held /compact waits behind it.
   const waitsForInscribe = ({
     id,
     text,
@@ -377,18 +375,22 @@ export function createTitanTurns({
     text: string
   }) => {
     const state = loadTitan({ titanId }).state
+    const compact = heldCompact({ state })
 
-    if (!compactCommand({ text })) {
-      return heldCompact({ state }) !== undefined
+    if (compact && compact.id !== id) {
+      const inputs = state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+      const inputIndex = inputs.findIndex(input => input.id === id)
+      const compactIndex = inputs.findIndex(input => input.id === compact.id)
+
+      return inputIndex < 0 || inputIndex > compactIndex
     }
 
-    return state.cards[TITAN_CARD]?.agent?.host === 'othrys' && compactWaits({
+    return Boolean(compactCommand({ text })) && state.cards[TITAN_CARD]?.agent?.host === 'othrys' && compactWaits({
       state,
       message: id,
     })
   }
 
-  // An Othrys wake that asks for an inscribe pass; its fixed ID starts its turn at most once.
   const askToInscribe = ({
     id,
     reason,
@@ -404,7 +406,6 @@ export function createTitanTurns({
     }),
   })
 
-  // Titan's context nears its window: the harness compacts soon, so Titan inscribes once in this compaction cycle.
   const contextRead = ({
     used,
     window,
@@ -476,7 +477,9 @@ export function createTitanTurns({
         })
       }
 
-      if (compactCommand({ text })) {
+      const compact = heldCompact({ state: loadTitan({ titanId }).state })
+
+      if (compact?.id === id) {
         askToInscribe({
           id: compactAskId({ message: id }),
           reason: 'the owner sent /compact, and Othrys sends it once this pass finishes or fails',
@@ -965,7 +968,6 @@ export function createTitanTurns({
         })
         readWake({ id })
 
-        // A new session replaced the previous one: once its first turn ends, it sweeps what the old session learned.
         if (previousAgent && !agent) {
           askToInscribe({
             id: resetAskId({ session: ref.sessionId }),

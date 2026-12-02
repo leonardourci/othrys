@@ -74,7 +74,6 @@ export function createCompactionControl({
     card: string
     operation: Compaction
   }): Promise<void>
-  // The card's compactions have settled: none runs, and none follows at once. Held input waits until it resolves.
   released({ card }: { card: string }): Promise<void>
 }) {
   const compactionDeadlines = new Map<string, {

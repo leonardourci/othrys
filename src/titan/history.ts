@@ -43,7 +43,6 @@ export function compactionContext({ state }: { state: TitanState }): {
   }
 }
 
-// A pass sweeps from the last inscribe, across any compactions since, so nothing said before one is skipped.
 function inscribeSince({ state }: { state: TitanState }): string {
   return lastMilestone({
     state,
