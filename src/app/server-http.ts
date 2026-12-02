@@ -159,7 +159,11 @@ const acceptsBrotli = ({
   let acceptsWildcard = false
 
   for (const entry of acceptEncoding.split(',')) {
-    const [coding, quality] = entry.trim().toLowerCase().split(/\s*;\s*/)
+    const [
+      coding,
+      quality,
+    ] = entry.trim().toLowerCase()
+      .split(/\s*;\s*/)
     const weight = quality?.match(/^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/)?.[1]
     const accepted = quality === undefined || Number(weight) > 0
 

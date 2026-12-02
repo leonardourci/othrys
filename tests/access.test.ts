@@ -873,7 +873,11 @@ test(
     expect(compressed.headers['content-encoding']).toBe('br')
     expect(brotliDecompressSync(compressed.body).equals(plain.body)).toBe(true)
     expect(compressed.body.length).toBeLessThan(plain.body.length)
-    for (const { headers } of [plain, compressed]) {
+
+    for (const { headers } of [
+      plain,
+      compressed,
+    ]) {
       expect(headers['cache-control']).toBe('public, max-age=31536000, immutable')
       expect(headers.vary).toBe('accept-encoding')
     }
