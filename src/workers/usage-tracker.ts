@@ -3,7 +3,7 @@ import { harnessAccount } from './account-choice.ts'
 import { readUsage } from './dispatch.ts'
 import { defaultLogin, effectiveDispatch } from './dispatch-config.ts'
 import type { AgentRef } from './model.ts'
-import { mergeWindows, type HostedUsage } from './provider.ts'
+import { mergeWindows, type HostedUsage, type UsageReading } from './provider.ts'
 import { harnessOf } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { usageFor } from './usage.ts'
@@ -57,13 +57,14 @@ export function createUsageTracker({
 
   trackers.add(usageChanged)
 
+  // Returns the session's reading with this report merged in.
   const mergeUsage = ({
     key,
     activity,
   }: {
     key: string
     activity: HostedUsage
-  }) => {
+  }): UsageReading => {
     const before = usages.get(key) ?? {}
     usages.set(
       key,
@@ -91,6 +92,8 @@ export function createUsageTracker({
     )
 
     streamed?.({ session: key })
+
+    return usages.get(key)!
   }
 
   const usageViews: Host['usageViews'] = ({
