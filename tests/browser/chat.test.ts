@@ -1907,3 +1907,68 @@ test.each([
     ]))
   },
 )
+
+test(
+  'a chat read cut by a dropped socket reads again on reconnect and never shows an error in the chat',
+  async () => {
+    const titan = await titanWithLongConversation({ exchanges: 2 })
+    let cut = false
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const shown: string[] = []
+          Object.assign(
+            window,
+            { chatErrors: shown },
+          )
+          new MutationObserver(() => {
+            for (const error of document.querySelectorAll('.chat-error')) {
+              shown.push(error.textContent ?? '')
+            }
+          }).observe(
+            document,
+            {
+              subtree: true,
+              childList: true,
+              characterData: true,
+            },
+          )
+        })
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                name?: string
+                args?: string[]
+              }
+
+              if (!cut && sent.name === 'thread' && sent.args?.[0] === TITAN_CARD) {
+                cut = true
+                server.close()
+                void socket.close()
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: 'answer 2',
+    })
+    expect(cut).toBe(true)
+    const shown = await page.evaluate(() =>
+      (window as unknown as { chatErrors: string[] }).chatErrors)
+    expect(shown).toEqual([])
+  },
+)

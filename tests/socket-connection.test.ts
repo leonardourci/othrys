@@ -6,10 +6,12 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { createTitanConnection } from '#web-app/connection-store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
+const pageLog = vi.hoisted(() => vi.fn())
+
 vi.mock(
   '#web-app/log.ts',
   () => ({
-    log: () => {},
+    log: pageLog,
     setLogMode: () => {},
     startPageLog: () => () => {},
     takeFrames: () => ({}),
@@ -30,10 +32,12 @@ type PageSocket = {
 
 function connectPage({ primary }: { primary: string }) {
   const sockets: PageSocket[] = []
+  // While set, new sockets go to a closed port, as when the server cannot be reached.
+  const unreachable = { now: false }
 
   class ClientSocket extends WebSocket {
     constructor({ href }: URL) {
-      super(href)
+      super(unreachable.now ? 'ws://127.0.0.1:9/ws' : href)
       const frames: ServerMessage[] = []
       this.on(
         'message',
@@ -99,6 +103,7 @@ function connectPage({ primary }: { primary: string }) {
   return {
     client,
     sockets,
+    unreachable,
     close: () => {
       stop()
 
@@ -337,6 +342,100 @@ test(
       ].sort()
       expect(Object.keys(pages() ?? {}).sort()).toEqual(expectedCards)
     } finally {
+      close()
+    }
+  },
+)
+
+test(
+  'a dropped socket the first reconnect repairs stays off the page, and a reconnect that fails shows offline',
+  async () => {
+    const primary = await othrys.titan()
+    const {
+      client,
+      sockets,
+      unreachable,
+      close,
+    } = connectPage({ primary: primary.id })
+    const offline: boolean[] = []
+    const unsubscribe = client.subscribe(() => offline.push(client.snapshot().offline))
+
+    try {
+      await until({
+        what: 'the Titan to connect',
+        check: () => !!client.snapshot().connected,
+      })
+      sockets[0]!.socket.close()
+      await until({
+        what: 'the page to reconnect',
+        check: () => sockets.length === 2 && !!client.snapshot().connected,
+      })
+      expect(offline).not.toContain(true)
+
+      unreachable.now = true
+      sockets[1]!.socket.close()
+      await until({
+        what: 'the failed reconnect to show offline',
+        check: () => client.snapshot().offline,
+      })
+    } finally {
+      unsubscribe()
+      close()
+    }
+  },
+)
+
+test(
+  'a frame the page cannot read and a retried subscription reach only the logs while the page resyncs',
+  async () => {
+    const primary = await othrys.titan()
+    const {
+      client,
+      sockets,
+      close,
+    } = connectPage({ primary: primary.id })
+    const recoveries: unknown[] = []
+    const unsubscribe = client.subscribe(() => recoveries.push(client.snapshot().recovery))
+    const logged = ({ operation }: { operation: string }) => pageLog.mock.calls.some(([line]) =>
+      line.operation === operation && line.level !== undefined)
+
+    try {
+      await until({
+        what: 'the Titan to connect',
+        check: () => !!client.snapshot().connected,
+      })
+      const {
+        socket,
+        frames,
+      } = sockets[0]!
+      // The page's own handler, called as the browser calls it with each frame.
+      const deliver = ({ data }: { data: string }) => socket.onmessage!({
+        data,
+      } as WebSocket.MessageEvent)
+      deliver({ data: '{"type":' })
+      await until({
+        what: 'the unreadable frame to be logged and the page to resync',
+        check: () => logged({ operation: 'page.update' }) && !!client.snapshot().connected,
+      })
+
+      const subscribed = frames.findLast(frame => frame.scope === primary.id && frame.subscription)!
+      const subscription = subscribed.subscription
+      deliver({
+        data: JSON.stringify({
+          type: 'scope-error',
+          scope: primary.id,
+          subscription,
+          error: 'Titan is starting',
+          code: 'NOT_RUNNING',
+        }),
+      })
+      await until({
+        what: 'the retried subscription to be logged and the page to reconnect',
+        check: () => logged({ operation: 'page.recovery' }) && !!client.snapshot().connected,
+      })
+      expect(recoveries.filter(recovery => recovery !== null)).toEqual([])
+    } finally {
+      unsubscribe()
       close()
     }
   },
