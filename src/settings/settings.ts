@@ -10,7 +10,7 @@ import { TITAN_ID } from '#titan/identity.ts'
 import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
 import { isSharedViewKey, SETTING_KEYS, SHARED_VIEW_KEYS, type Settings, type SharedView } from './model.ts'
 
-export const DEFAULT_REVIEW_MINUTES = 30
+export const DEFAULT_REVIEW_MINUTES = 10
 // setTimeout's limit, which the review timer schedules with.
 export const MAX_REVIEW_MINUTES = Math.floor(2_147_483_647 / 60_000)
 export const DEFAULT_LOG_DAYS = 7

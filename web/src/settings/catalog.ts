@@ -261,7 +261,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'reviewMinutes',
     section: 'reviews',
     label: 'Review interval',
-    description: 'How often the main Titan reviews open work. This interval does not schedule the helper.',
+    description: 'How often Othrys reviews work in progress. The routine helper reads each review first; the wait doubles up to 2 hours while nothing changes.',
     related: [
       'timer',
       'interval',
