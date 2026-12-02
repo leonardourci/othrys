@@ -481,6 +481,7 @@ export async function mountOwnedTitan({
       wake: kick,
       busy: () => agents.queue().waiting.length > 0 || agents.queue().reading.length > 0,
       state: () => state,
+      heartbeat: agents.heartbeat,
     })
 
     const request = createServerRoutes({

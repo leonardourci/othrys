@@ -16,9 +16,19 @@ export type UsageInputs = {
   readings?: Record<string, UsageReading>
 }
 
+// Where a heartbeat went: the routine helper took it, main should get it, or the helper is busy and it waits.
+export type HeartbeatRoute = 'helper' | 'main' | 'busy'
+
 export interface Host {
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
   titanId: string
+  heartbeat({
+    tasks,
+    prompt,
+  }: {
+    tasks: string[]
+    prompt({ tasks }: { tasks: string[] }): string
+  }): Promise<HeartbeatRoute>
   // The reopen failure, when the grant could not reach its agent now.
   toolsChanged({ task }: { task: string }): Error | undefined
   catalogCommands({

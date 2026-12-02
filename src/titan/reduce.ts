@@ -168,7 +168,6 @@ export function applyTitan({
       seq: event.seq,
       block: event.data.block,
       reminders,
-      flags: event.data.flags,
     }
 
     return true

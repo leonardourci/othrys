@@ -267,7 +267,7 @@ function ordinaryReasons({
   }
 
   if (event.type === 'titan.review') {
-    return event.data.wake !== false && othrysRunsTitan({ state }) ? [{ kind: 'timed review' }] : []
+    return othrysRunsTitan({ state }) ? [{ kind: 'timed review' }] : []
   }
 
   if (event.type === 'task.session' && event.data.before && !event.data.after && hostedTitan({ state })) {

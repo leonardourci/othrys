@@ -15,9 +15,6 @@ import { join } from 'node:path'
 import { withWriter } from '#app/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
-import { startReviewTimer } from '#titan/review-timer.ts'
-import { fireReminders } from '#tasks/fire-reminders.ts'
-import { titanReview } from '#titan/review.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { ServerMessage } from '#app/server-transport.ts'
@@ -32,12 +29,38 @@ const DOCS_MESSAGE = '3d6b8f20-5a4c-4e1b-9f72-6c8d0e1a2b34'
 const CHANGELOG_MESSAGE = '4e7c9031-6b5d-4f2c-8a83-7d9e1f2b3c45'
 
 let othrys: Othrys
+// The heartbeat reads this clock while a test sets it, and each Titan's heartbeat runs only when a test or a server tick calls it.
+let reviewNow: number | undefined
+const heartbeats: (() => Promise<void>)[] = []
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({
+    reviewClock: {
+      now: () => reviewNow ?? Date.now(),
+      interval: ({ run }) => {
+        heartbeats.push(run)
+
+        return () => {}
+      },
+    },
+  })
 })
 
 const queueBox = ({ titanId }: { titanId: string }) => othrys.home().scopes[titanId]?.queue
+
+// A new Titan and its heartbeat; a Titan reopening after an earlier restart can start its timer at the same time, so all of them run.
+const heartbeatTitan = async () => {
+  const before = heartbeats.length
+  const titan = await othrys.titan()
+  const runs = heartbeats.slice(before)
+
+  return {
+    titan,
+    heartbeat: async () => {
+      await Promise.all(runs.map(run => run()))
+    },
+  }
+}
 
 const queue = ({ titanId }: { titanId: string }) => queueBox({ titanId })?.chat
 
@@ -728,8 +751,6 @@ test(
               data: {
                 block: `Timed review:\n${'Timed review evidence. '.repeat(1000)}End of timed review evidence`,
                 reminders: [],
-                flags: ['oversized review fixture'],
-                wake: true,
               },
             },
           })
@@ -2261,90 +2282,136 @@ test(
 )
 
 test(
-  'timed reviews wake for changed work and include overdue task and Titan questions',
+  'the heartbeat sends main a digest of the work in progress, backs off while it stays the same and stops when nothing is in progress',
   async () => {
-    const titan = await othrys.titan()
-    const previous = (await titan.owner({
+    const {
+      titan,
+      heartbeat,
+    } = await heartbeatTitan()
+    const base = (await titan.owner({
       args: [
         'settings',
         'show',
       ],
-    })).settings.reviewMinutes
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"reviewMinutes":1}',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--key',
-        'heartbeat-worker',
-        '--title',
-        'Heartbeat fixture',
-        '--no-start',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'push',
-        '--key',
-        'heartbeat-worker',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        title: 'Heartbeat fixture',
-        agent: {
-          provider: 'claude-code',
-          sessionId: 'heartbeat-fixture',
-        },
-        activity: 'working',
-      }),
-    })
-    const task = await titan.task({ key: 'heartbeat-worker' })
-    await workerLine({
-      titan,
-      key: 'heartbeat-worker',
-      line: 'note: Worker started preparing the change',
-    })
-    expect((await titan.task({ key: 'heartbeat-worker' })).status).toBe('running')
-    let now = Date.now()
-    let wakes = 0
-    const timer = startReviewTimer({
-      titanId: titan.id,
-      now: () => now,
-      wake: () => {
-        wakes++
-      },
-      interval: () => () => {},
-    })
+    })).settings.reviewMinutes * 60_000
 
-    try {
-      now += 60_000
-      await timer.check()
-      expect(wakes).toBe(0)
-      now += 60 * 60_000
-      await timer.check()
-      expect(wakes).toBe(1)
-      const review = await titan.owner({
+    // Newest first; with no reviews, history prints a "none" line instead of a list.
+    const digests = async () => {
+      const { events } = await titan.owner({
         args: [
           'history',
           '--kind',
           'titan.review',
-          '--limit',
-          '1',
           '--full',
         ],
       })
-      expect(review.events[0].data.block).toContain('quiet worker: Running with no update since')
-      now += 60_000
-      await timer.check()
-      expect(wakes).toBe(1)
+
+      if (!Array.isArray(events)) {
+        return []
+      }
+
+      return events.map((event: { data: { block: string } }) => event.data.block)
+    }
+
+    // Main's turn from the last digest can still be running, which holds the heartbeat back, so the check repeats at the same time.
+    const beat = async ({
+      after,
+      count,
+    }: {
+      after: number
+      count: number
+    }) => {
+      reviewNow = (reviewNow ?? Date.now()) + after
+      await until({
+        what: `${count} heartbeat digests`,
+        check: async () => {
+          await heartbeat()
+
+          return (await digests()).length === count
+        },
+      })
+    }
+
+    reviewNow = Date.now()
+
+    try {
+      await beat({
+        after: 3 * 60 * 60_000,
+        count: 0,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          'heartbeat-worker',
+          '--title',
+          'Heartbeat fixture',
+          '--no-start',
+        ],
+      })
+      await beat({
+        after: 3 * 60 * 60_000,
+        count: 0,
+      })
+      await titan.owner({
+        args: [
+          'push',
+          '--key',
+          'heartbeat-worker',
+          '--file',
+          '-',
+        ],
+        input: JSON.stringify({
+          title: 'Heartbeat fixture',
+          agent: {
+            provider: 'claude-code',
+            sessionId: 'heartbeat-fixture',
+          },
+          activity: 'working',
+        }),
+      })
+      const task = await titan.task({ key: 'heartbeat-worker' })
+      await workerLine({
+        titan,
+        key: 'heartbeat-worker',
+        line: 'note: Worker started preparing the change',
+      })
+      await beat({
+        after: base - 1,
+        count: 0,
+      })
+      await beat({
+        after: 1,
+        count: 1,
+      })
+      const [first] = await digests()
+      expect(first).toContain('Heartbeat fixture')
+      expect(first).toContain('Latest worker line: Worker started preparing the change')
+
+      // Unchanged, each wait doubles: two base intervals, then four.
+      await beat({
+        after: base,
+        count: 1,
+      })
+      await beat({
+        after: base,
+        count: 2,
+      })
+      await beat({
+        after: 3 * base,
+        count: 2,
+      })
+      await beat({
+        after: base,
+        count: 3,
+      })
+
+      await workerLine({
+        titan,
+        key: 'heartbeat-worker',
+        line: 'note: Worker pushed the change',
+      })
       await withWriter({
         titanId: titan.id,
         fn: ({ writer }) => {
@@ -2355,7 +2422,7 @@ test(
               id: 'heartbeat-green-pr',
               cardId: task.id,
               actor: 'othrys',
-              at: new Date(now).toISOString(),
+              at: new Date().toISOString(),
               type: 'card.linked',
               data: {
                 url: 'https://github.com/example/app/pull/42',
@@ -2366,31 +2433,13 @@ test(
                   state: 'open',
                   draft: false,
                   checks: '1 passed, 0 failed, 1 total',
-                  checkedAt: new Date(now).toISOString(),
+                  checkedAt: new Date().toISOString(),
                 },
               },
             },
           })
         },
       })
-      now += 60_000
-      await timer.check()
-      expect(wakes).toBe(2)
-      const green = await titan.owner({
-        args: [
-          'history',
-          '--kind',
-          'titan.review',
-          '--limit',
-          '1',
-          '--full',
-        ],
-      })
-      expect(green.events[0].data.block).toContain('green unmerged PR: https://github.com/example/app/pull/42')
-      expect(green.events[0].data.block).toContain('quiet worker: Running with no update since')
-      now += 60_000
-      await timer.check()
-      expect(wakes).toBe(2)
       await titan.owner({
         args: [
           'task',
@@ -2412,80 +2461,200 @@ test(
           'titan',
         ],
       })
-      now += 4 * 60 * 60_000
-      const overdue = titanReview({
-        state: loadTitan({ titanId: titan.id }).state,
-        now,
+      // Any change brings the wait back to the base interval.
+      await beat({
+        after: base,
+        count: 4,
       })
-      expect(overdue.flags).toContainEqual(expect.objectContaining({
-        kind: 'question reminder',
-        task: task.id,
-      }))
-      expect(overdue.block).toContain('Which account?')
-      const remindedAt = new Date(now).toISOString()
-      expect(await fireReminders({
-        titanId: titan.id,
-        at: remindedAt,
-      })).toBe(1)
-      const reminders = loadTitan({ titanId: titan.id }).state.titanMessages
-        ?.filter(message => message.at === remindedAt && message.reminderQuestions?.length)
-      expect(reminders).toHaveLength(1)
-      expect(reminders?.[0]?.text).toContain('1 question waiting on you')
+      const [changed] = await digests()
+      expect(changed).toContain('Latest worker line: Worker pushed the change')
+      expect(changed).toContain('PR: https://github.com/example/app/pull/42 open; checks: 1 passed, 0 failed, 1 total')
+      expect(changed).toMatch(/to owner: Which account\? \(\d+ min old\)/)
+      // The heartbeat's clock is hours past the question, so its check already posted the one reminder.
+      const reminders = () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.filter(message => message.reminderQuestions?.length) ?? []
+      expect(reminders()).toHaveLength(1)
+      expect(reminders()[0]?.text).toContain('1 question waiting on you')
 
-      for (const hours of [
-        4,
-        8,
-      ]) {
-        const laterAt = new Date(now + hours * 60 * 60_000).toISOString()
-        expect(await fireReminders({
-          titanId: titan.id,
-          at: laterAt,
-        })).toBe(0)
-        expect(loadTitan({ titanId: titan.id }).state.titanMessages
-          ?.filter(message => message.at === laterAt)).toEqual([])
+      const cap = 120 * 60_000
+      let waited = base
+      let count = 4
+
+      while (waited < cap) {
+        waited = Math.min(
+          waited * 2,
+          cap,
+        )
+        await beat({
+          after: waited - 1,
+          count: count,
+        })
+        await beat({
+          after: 1,
+          count: ++count,
+        })
       }
 
-      await withWriter({
-        titanId: titan.id,
-        fn: ({ writer }) => {
-          writer.append({
-            event: {
-              v: writer.state.v,
-              seq: writer.state.seq + 1,
-              id: 'heartbeat-titan-question',
-              cardId: TITAN_CARD,
-              actor: 'titan',
-              at: new Date(now).toISOString(),
-              type: 'task.asked',
-              data: {
-                id: 'titan-account',
-                audience: 'owner',
-                question: 'Can Titan use the team account?',
-              },
-            },
-          })
-        },
+      await beat({
+        after: cap - 1,
+        count: count,
       })
-      now += 4 * 60 * 60_000
-      const ownQuestion = titanReview({
-        state: loadTitan({ titanId: titan.id }).state,
-        now,
+      await beat({
+        after: 1,
+        count: count + 1,
       })
-      expect(ownQuestion.flags).toContainEqual(expect.objectContaining({
-        kind: 'question reminder',
-        task: TITAN_CARD,
-      }))
-      expect(ownQuestion.block).toContain('Can Titan use the team account?')
-    } finally {
-      timer.close()
+
+      expect(reminders()).toHaveLength(1)
       await titan.owner({
         args: [
-          'settings',
-          'set',
-          '--json',
-          JSON.stringify({ reviewMinutes: previous }),
+          'outcome',
+          'heartbeat-worker',
+          'done',
+          '--note',
+          'Shipped',
+          '--actor',
+          'titan',
         ],
       })
+      await beat({
+        after: 3 * 60 * 60_000,
+        count: count + 1,
+      })
+    } finally {
+      reviewNow = undefined
+    }
+  },
+)
+
+test(
+  'the routine helper reads each heartbeat first and wakes main only for what needs it',
+  async () => {
+    const {
+      titan,
+      heartbeat,
+    } = await heartbeatTitan()
+    const base = (await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).settings.reviewMinutes * 60_000
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const main = await titan.chat({ text: 'Watch the heartbeat task' })
+    await until({
+      what: 'Titan\'s first turn',
+      check: () => main.answered === 1 && queue({ titanId: titan.id })?.working === false,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'helper-heartbeat',
+        '--title',
+        'Helper heartbeat fixture',
+        '--no-start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        'helper-heartbeat',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        title: 'Helper heartbeat fixture',
+        agent: {
+          provider: 'claude-code',
+          sessionId: 'helper-heartbeat-fixture',
+        },
+        activity: 'working',
+      }),
+    })
+    const { id } = await titan.task({ key: 'helper-heartbeat' })
+    await workerLine({
+      titan,
+      key: 'helper-heartbeat',
+      line: 'note: Worker is running the suite',
+    })
+    const helperSessions = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+    const batches = () => loadTitan({ titanId: titan.id }).state.helper?.usage?.batches ?? 0
+    const ready = 'PR https://github.com/example/app/pull/7 is green and ready for the owner to merge.'
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Latest worker line: Worker is running the suite'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: id,
+            audience: 'routine',
+            summary: 'The worker is still running the suite.',
+          },
+        ],
+      }),
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Latest worker line: Worker opened the pull request'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: id,
+            audience: 'owner',
+            summary: ready,
+          },
+        ],
+      }),
+    })
+    reviewNow = Date.now()
+
+    try {
+      reviewNow = (reviewNow ?? Date.now()) + base
+      await until({
+        what: 'the helper to read the heartbeat digest',
+        check: async () => {
+          await heartbeat()
+
+          return batches() === 1
+        },
+      })
+      expect(helperSessions().flatMap(session => session.received)
+        .some(text => text.includes('Heartbeat digest') && text.includes('Helper heartbeat fixture'))).toBe(true)
+      // The routine outcome stays quiet: main has had only its first turn.
+      expect(main.received).toHaveLength(1)
+      await workerLine({
+        titan,
+        key: 'helper-heartbeat',
+        line: 'note: Worker opened the pull request',
+      })
+      reviewNow = (reviewNow ?? Date.now()) + base
+      await until({
+        what: 'main to hear what the helper escalated',
+        check: async () => {
+          await heartbeat()
+
+          return main.received.some(text => text.includes(ready))
+        },
+      })
+      expect((await titan.owner({
+        args: [
+          'history',
+          '--kind',
+          'titan.review',
+        ],
+      })).events).toBe('none: no matching events')
+    } finally {
+      reviewNow = undefined
     }
   },
 )
