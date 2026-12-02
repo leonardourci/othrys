@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, normalize, extname } from 'node:path'
 import { MAX_BODY, WEB_ROOT, MIME } from './server-transport.ts'
 import { TitanError } from '#store/errors.ts'
@@ -148,13 +148,33 @@ export function reply({
   ).end(JSON.stringify(body))
 }
 
+// Vite names every file under /assets/ by its content hash, so a browser may keep it for good.
+const HASHED_ASSET = 'public, max-age=31536000, immutable'
+// Icons, fonts and licenses keep their names across builds.
+const NAMED_FILE = 'public, max-age=86400'
+
+// The build saves a Brotli copy beside each compressible file (scripts/build/build.ts).
+const brotliCopy = ({
+  file,
+  acceptEncoding = '',
+}: {
+  file: string
+  acceptEncoding?: string
+}) => {
+  const copy = `${file}.br`
+
+  return /\bbr\b/.test(acceptEncoding) && existsSync(copy) ? copy : undefined
+}
+
 // Only a Titan's page carries the token; its base points the page at its own Titan's WebSocket.
 export function serveStatic({
+  req,
   res,
   path,
   home,
   page,
 }: {
+  req: IncomingMessage
   res: ServerResponse
   path: string
   home: string
@@ -196,10 +216,24 @@ export function serveStatic({
         return
       }
 
-      const body = readFileSync(file)
+      const compressed = brotliCopy({
+        file,
+        acceptEncoding: req.headers['accept-encoding'],
+      })
+      const body = readFileSync(compressed ?? file)
+      const headers: Record<string, string> = {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+        'cache-control': path.startsWith('/assets/') ? HASHED_ASSET : NAMED_FILE,
+        vary: 'accept-encoding',
+      }
+
+      if (compressed) {
+        headers['content-encoding'] = 'br'
+      }
+
       res.writeHead(
         200,
-        { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' },
+        headers,
       ).end(body)
 
       return

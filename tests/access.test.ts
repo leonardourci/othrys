@@ -3,8 +3,9 @@ import { withWriter } from '#app/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { request, type IncomingHttpHeaders } from 'node:http'
 import { join } from 'node:path'
+import { brotliDecompressSync } from 'node:zlib'
 import { beforeAll, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { openPage, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -810,5 +811,58 @@ test(
       '192x192',
       '512x512',
     ]))
+  },
+)
+
+test(
+  'the page script goes to a browser that accepts Brotli compressed and cacheable for good, and to others as plain bytes',
+  async () => {
+    const titan = await othrys.titan()
+    const html = await (await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)).text()
+    const script = /<script type="module" crossorigin src="([^"]+)"/.exec(html)?.[1]
+    expect(script).toBeDefined()
+
+    const download = ({ acceptEncoding }: { acceptEncoding: string }) => new Promise<{
+      headers: IncomingHttpHeaders
+      body: Buffer
+    }>((
+      resolve,
+      reject,
+    ) => {
+      request(
+        {
+          host: '127.0.0.1',
+          port: othrys.port(),
+          path: script,
+          headers: { 'accept-encoding': acceptEncoding },
+        },
+        response => {
+          const chunks: Buffer[] = []
+          response.on(
+            'data',
+            (chunk: Buffer) => chunks.push(chunk),
+          )
+          response.on(
+            'end',
+            () => resolve({
+              headers: response.headers,
+              body: Buffer.concat(chunks),
+            }),
+          )
+        },
+      ).once(
+        'error',
+        reject,
+      )
+        .end()
+    })
+    const plain = await download({ acceptEncoding: 'identity' })
+    const compressed = await download({ acceptEncoding: 'gzip, deflate, br' })
+
+    expect(plain.headers['content-encoding']).toBeUndefined()
+    expect(compressed.headers['content-encoding']).toBe('br')
+    expect(brotliDecompressSync(compressed.body).equals(plain.body)).toBe(true)
+    expect(compressed.body.length).toBeLessThan(plain.body.length / 2)
+    expect(compressed.headers['cache-control']).toContain('immutable')
   },
 )
