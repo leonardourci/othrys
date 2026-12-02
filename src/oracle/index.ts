@@ -355,7 +355,7 @@ function* documentChunks({
 }
 
 function* eventDocuments({ event }: { event: TitanEvent }): Generator<Document> {
-  if (event.type === 'chat.message' || event.type === 'titan.memory' || event.type === 'titan.review') {
+  if (event.type === 'chat.message' || event.type === 'titan.review') {
     return
   }
 

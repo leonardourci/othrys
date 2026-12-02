@@ -744,7 +744,6 @@ function factType({ event }: { event: TitanEvent }): string {
     case 'task.queue': return 'queue'
     case 'titan.configured': return 'config'
     case 'titan.project': return 'project'
-    case 'titan.memory': return 'memory'
     case 'titan.view': return 'layout'
     case 'session.observed': return 'activity'
     default: return event.type.replace(

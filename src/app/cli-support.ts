@@ -10,7 +10,6 @@ import { briefChange } from '#tasks/updates.ts'
 import { readChanges } from './event-log.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
-import { workerNotesNotice } from '#memory/workers.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
 import { landingWording } from '#tasks/delivery/rule.ts'
 import { defaultActor } from '#workers/worker-identity.ts'
@@ -217,18 +216,6 @@ function receipt({
     }
   }
 
-  if (event.type === 'titan.memory') {
-    return {
-      event: {
-        seq: event.seq,
-        id: event.id,
-        type: event.type,
-      },
-      memory: event.data.key,
-      state: event.data.after === null ? 'forgotten' : 'saved',
-    }
-  }
-
   if (event.type === 'titan.configured' || event.type === 'titan.agents') {
     return {
       event: {
@@ -413,14 +400,6 @@ export async function commit(
           original,
           intent,
         })
-
-        if (original.type === 'titan.memory' && original.data.key === 'workers') {
-          workerNotesNotice({
-            writer,
-            target: `Titan ${titanId}`,
-            meta: original,
-          })
-        }
       } else {
         if (EXPLAINED.includes(intent.type)) {
           explained({ meta })
@@ -463,14 +442,6 @@ export async function commit(
             receipt: true,
           })
           const { event } = decision
-
-          if (event.type === 'titan.memory' && event.data.key === 'workers') {
-            workerNotesNotice({
-              writer,
-              target: `Titan ${titanId}`,
-              meta: event,
-            })
-          }
 
           out = receipt({
             state: writer.state,
@@ -591,7 +562,6 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'titan.helper-finished': return event.data.error ? `Helper handed back: ${event.data.error}` : 'Routine helper outcomes recorded'
     case 'titan.helper-acknowledged': return 'Helper outcomes handled by Titan'
     case 'titan.review': return 'Timed review'
-    case 'titan.memory': return `${event.data.after === null ? 'Forgot' : 'Saved'} Titan memory: ${event.data.key}`
     case 'task.tools-applied': return 'Tool grants applied to the hosted session'
     case 'task.tools': return `Tools: ${event.data.after.join(', ') || 'none'}`
     case 'task.asked': return `Asked ${event.data.audience === 'owner' ? 'the owner' : 'Titan'} (${event.data.id}): ${event.data.question}`

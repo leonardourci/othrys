@@ -10,6 +10,7 @@ import { applyDecision } from '#app/decision.ts'
 import { withWriter } from '#app/writer.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { transcriptPath } from '#workers/claude.ts'
+import { titanConfig } from '#titan/config.ts'
 import { startOthrys, until, type Titan, type Output, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -638,11 +639,13 @@ test(
           at: '2099-01-01T00:00:10.000Z',
           actor: 'web',
           cardId: '$all',
-          type: 'titan.memory',
+          type: 'titan.configured',
           data: {
-            key: 'later-history',
-            before: null,
-            after: 'Unrelated later decision',
+            ...titanConfig({
+              state: writer.state,
+              id: titan.id,
+            }),
+            name: 'Unrelated later decision',
           },
         },
       }),
