@@ -3,6 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { log } from '#app/diagnostics.ts'
 import { runFile } from '#app/run-process.ts'
 import { replaceFile } from '#store/storage.ts'
+import { backUpHome } from './backup.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
 
 export const OTHRYS_ROOT = join(
@@ -659,6 +660,11 @@ async function upgrade({
         signal,
       }),
     })
+    // ponytail: the copy is taken as the build ends, so what the server writes while the upgrade waits for agents between turns is not in it.
+    await step({
+      name: 'backup',
+      work: async () => reasons.push(`Backed up the Othrys home to ${await backUpHome()}.`),
+    })
 
     return ended({
       result: {
@@ -726,7 +732,7 @@ async function rollback({
     ],
   })
 
-  const rebuilt = failed === 'build' || failed === 'data'
+  const rebuilt = failed === 'build' || failed === 'backup'
 
   if (failed === 'install' || rebuilt) {
     await pnpm({
