@@ -79,6 +79,8 @@ export function createSocketOutbox({
   let bytes = 0
   let closed = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  // A frame larger than the whole limit, such as a long conversation page, does not mean the page is slow.
+  const counted = ({ frame }: { frame: Frame }) => frame.bytes > limit ? 0 : frame.bytes
 
   const close = () => {
     closed = true
@@ -124,7 +126,7 @@ export function createSocketOutbox({
       } else {
         frame = next
         frames.shift()
-        bytes -= frame.bytes
+        bytes -= counted({ frame })
       }
 
       socket.send({
@@ -193,7 +195,7 @@ export function createSocketOutbox({
           frames.indexOf(previous),
           1,
         )
-        bytes -= previous.bytes
+        bytes -= counted({ frame: previous })
       }
     }
 
@@ -255,7 +257,7 @@ export function createSocketOutbox({
       return true
     }
 
-    if (bytes + frame.bytes > limit) {
+    if (bytes + counted({ frame }) > limit) {
       close()
       socket.disconnect()
 
@@ -263,7 +265,7 @@ export function createSocketOutbox({
     }
 
     frames.push(frame)
-    bytes += frame.bytes
+    bytes += counted({ frame })
     scheduleDrain()
 
     return true
