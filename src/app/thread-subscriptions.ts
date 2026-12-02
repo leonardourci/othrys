@@ -729,8 +729,14 @@ export function createThreadSubscriptions({
       }
 
       const parts = partsByMessage.get(message) ?? new Map()
-      parts.set(entry.id, entry)
-      partsByMessage.set(message, parts)
+      parts.set(
+        entry.id,
+        entry,
+      )
+      partsByMessage.set(
+        message,
+        parts,
+      )
     }
 
     if (ids.some(id => !partsByMessage.has(id))) {
@@ -740,7 +746,10 @@ export function createThreadSubscriptions({
       })
     }
 
-    return Object.fromEntries([...partsByMessage].map(([id, parts]) => {
+    return Object.fromEntries([...partsByMessage].map(([
+      id,
+      parts,
+    ]) => {
       const ordered = [...parts.values()].sort((
         first,
         second,

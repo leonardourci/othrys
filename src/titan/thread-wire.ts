@@ -31,6 +31,7 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
 
   const rows: ThreadEntry[] = []
   const calls = new Map<string, ThreadEntry & { results: string[] }>()
+
   for (const entry of entries) {
     if (entry.kind !== 'tool') {
       rows.push(entry)

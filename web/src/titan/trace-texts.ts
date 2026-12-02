@@ -55,12 +55,17 @@ export function useTraceTexts({
       }
 
       let current = true
+
       const load = async () => {
         try {
           const texts = await read({ ids: JSON.parse(key) as string[] })
 
           if (current) {
-            setLoaded({ key, read, texts })
+            setLoaded({
+              key,
+              read,
+              texts,
+            })
           }
         } catch (error) {
           if (current) {
