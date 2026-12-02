@@ -31,7 +31,9 @@ othrys answer <task> <question> --from-message <id> [--choice <label>]
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
-othrys titan inscribe start|finish|fail [--key <milestone>] [--through <n>] [--error <why>]
+othrys titan inscribe start
+othrys titan inscribe finish --key <milestone> --through <n>
+othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys serve [--port <n>]
@@ -303,19 +305,19 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     }
   }
 
-  if (command === 'titan' && [
-    'inscribe',
-    'messages',
-    'message',
-  ].includes(subcommand?.kind === 'positional' ? subcommand.value : '')) {
-    return runAction({
-      name: 'titan',
-      args,
-      run: () => titanCommandHandler(args),
-    })
-  }
-
   if (command === 'titan') {
+    if (subcommand?.kind === 'positional' && [
+      'inscribe',
+      'messages',
+      'message',
+    ].includes(subcommand.value)) {
+      return runAction({
+        name: 'titan',
+        args,
+        run: () => titanCommandHandler(args),
+      })
+    }
+
     const { titanId } = parse({
       args,
       options: COMMON,

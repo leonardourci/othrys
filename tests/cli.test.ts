@@ -115,16 +115,23 @@ describe(
     it(
       'runs the inscribe skill\'s commands',
       async () => {
-        await titan.chat({ text: 'Remember the release steps' })
+        const scope = await app.titan()
+        await scope.chat({ text: 'Remember the release steps' })
 
         const json = async ({ args }: { args: string[] }) => {
-          const result = await run({
+          const result = await othrys({
             args: [
               ...args,
+              '--titan',
+              scope.id,
               '--json',
             ],
+            env: env(),
           })
-          expect(result.stderr).toBe('')
+          expect(
+            result.status,
+            result.stderr,
+          ).toBe(0)
 
           return parsed(result)
         }
@@ -179,7 +186,7 @@ describe(
             String(started.through),
           ],
         })).toMatchObject({ milestone: started.milestone })
-        const retry = await json({
+        const next = await json({
           args: [
             'titan',
             'inscribe',
@@ -192,11 +199,11 @@ describe(
             'inscribe',
             'fail',
             '--key',
-            retry.milestone,
+            next.milestone,
             '--error',
             'sweep stopped',
           ],
-        })).toMatchObject({ milestone: retry.milestone })
+        })).toMatchObject({ milestone: next.milestone })
       },
     )
 
