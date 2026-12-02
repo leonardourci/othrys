@@ -1861,19 +1861,19 @@ test(
       {
         panel: workspace.locator('.titan-chat'),
         name: 'Resize Titan panel',
-        grab: 0.1,
+        edge: 'top',
       },
       {
         panel: workspace.locator(`[data-column="${project}"]`),
         name: 'Resize Edge project',
-        grab: 0.9,
+        edge: 'bottom',
       },
     ]
 
     for (const {
       panel,
       name,
-      grab,
+      edge,
     } of edges) {
       const separator = workspace.getByRole(
         'separator',
@@ -1888,7 +1888,7 @@ test(
       const dragDistance = 40
       const expectedWidth = Math.round(box.width) - dragDistance
       const x = box.x + box.width - 0.5
-      const y = box.y + box.height * grab
+      const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
       await page.mouse.move(
         x,
         y,
