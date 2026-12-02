@@ -38,17 +38,24 @@ const run = ({
   },
 )
 
-// The server sends these copies to browsers that accept Brotli (src/app/server-http.ts).
 const saveBrotliCopies = ({ web }: { web: string }) => {
-  const files = readdirSync(
+  const entries = readdirSync(
     web,
-    { recursive: true },
-  ).map(name => join(
-    web,
-    String(name),
-  ))
+    {
+      recursive: true,
+      withFileTypes: true,
+    },
+  )
 
-  for (const file of files.filter(name => COMPRESSIBLE.has(extname(name)))) {
+  for (const entry of entries) {
+    if (!entry.isFile() || !COMPRESSIBLE.has(extname(entry.name))) {
+      continue
+    }
+
+    const file = join(
+      entry.parentPath,
+      entry.name,
+    )
     writeFileSync(
       `${file}.br`,
       brotliCompressSync(readFileSync(file)),

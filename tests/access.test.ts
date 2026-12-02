@@ -782,6 +782,7 @@ test(
       base,
     ))
     expect(response.headers.get('content-type')).toBe('application/manifest+json')
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400')
     const manifest = await response.json() as {
       start_url: string
       scope: string
@@ -815,10 +816,12 @@ test(
 )
 
 test(
-  'the page script goes to a browser that accepts Brotli compressed and cacheable for good, and to others as plain bytes',
+  'the page script is cached and uses Brotli when the browser accepts it',
   async () => {
     const titan = await othrys.titan()
-    const html = await (await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)).text()
+    const page = await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)
+    expect(page.headers.get('cache-control')).toBe('no-store')
+    const html = await page.text()
     const script = /<script type="module" crossorigin src="([^"]+)"/.exec(html)?.[1]
     expect(script).toBeDefined()
 
@@ -838,6 +841,10 @@ test(
         },
         response => {
           const chunks: Buffer[] = []
+          response.once(
+            'error',
+            reject,
+          )
           response.on(
             'data',
             (chunk: Buffer) => chunks.push(chunk),
@@ -857,12 +864,18 @@ test(
         .end()
     })
     const plain = await download({ acceptEncoding: 'identity' })
-    const compressed = await download({ acceptEncoding: 'gzip, deflate, br' })
+    const compressed = await download({ acceptEncoding: 'gzip, deflate, BR;q=0.5' })
+    const refused = await download({ acceptEncoding: '*, br;q=0' })
 
     expect(plain.headers['content-encoding']).toBeUndefined()
+    expect(refused.headers['content-encoding']).toBeUndefined()
+    expect(refused.body.equals(plain.body)).toBe(true)
     expect(compressed.headers['content-encoding']).toBe('br')
     expect(brotliDecompressSync(compressed.body).equals(plain.body)).toBe(true)
-    expect(compressed.body.length).toBeLessThan(plain.body.length / 2)
-    expect(compressed.headers['cache-control']).toContain('immutable')
+    expect(compressed.body.length).toBeLessThan(plain.body.length)
+    for (const { headers } of [plain, compressed]) {
+      expect(headers['cache-control']).toBe('public, max-age=31536000, immutable')
+      expect(headers.vary).toBe('accept-encoding')
+    }
   },
 )

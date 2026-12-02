@@ -11,7 +11,7 @@ Anyone who can reach that name gets in without a password: the page carries the 
 3. Add the name in Settings › Access › Allowed host names. The name is allowed as `Host` and as the `Origin` `https://<computer>.<tailnet>.ts.net`; an empty list allows only this computer.
 4. On the phone, connect the Tailscale app and open `https://<computer>.<tailnet>.ts.net/`. The phone resolves the name through MagicDNS, which the Tailscale app uses by default.
 
-The server sends the app's script, styles and fonts Brotli-compressed and lets the phone keep the content-hashed files for good, so the first open downloads about a quarter of the bytes and later opens download only the page itself.
+Browsers that accept Brotli download compressed scripts, styles and fonts. Browsers can reuse cached content-hashed files for up to a year and files with stable names, such as the manifest and icons, for up to a day. They fetch the page HTML on each open so it can pick up a new build.
 
 ## Install it as an app
 

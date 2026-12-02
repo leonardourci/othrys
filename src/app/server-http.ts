@@ -148,22 +148,31 @@ export function reply({
   ).end(JSON.stringify(body))
 }
 
-// Vite names every file under /assets/ by its content hash, so a browser may keep it for good.
-const HASHED_ASSET = 'public, max-age=31536000, immutable'
-// Icons, fonts and licenses keep their names across builds.
-const NAMED_FILE = 'public, max-age=86400'
+const HASHED_ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable'
+const STABLE_NAME_CACHE_CONTROL = 'public, max-age=86400'
 
-// The build saves a Brotli copy beside each compressible file (scripts/build/build.ts).
-const brotliCopy = ({
-  file,
+const acceptsBrotli = ({
   acceptEncoding = '',
 }: {
-  file: string
   acceptEncoding?: string
 }) => {
-  const copy = `${file}.br`
+  let acceptsWildcard = false
 
-  return /\bbr\b/.test(acceptEncoding) && existsSync(copy) ? copy : undefined
+  for (const entry of acceptEncoding.split(',')) {
+    const [coding, quality] = entry.trim().toLowerCase().split(/\s*;\s*/)
+    const weight = quality?.match(/^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/)?.[1]
+    const accepted = quality === undefined || Number(weight) > 0
+
+    if (coding === 'br') {
+      return accepted
+    }
+
+    if (coding === '*') {
+      acceptsWildcard = accepted
+    }
+  }
+
+  return acceptsWildcard
 }
 
 // Only a Titan's page carries the token; its base points the page at its own Titan's WebSocket.
@@ -216,18 +225,18 @@ export function serveStatic({
         return
       }
 
-      const compressed = brotliCopy({
-        file,
+      const brotliFile = `${file}.br`
+      const useBrotli = acceptsBrotli({
         acceptEncoding: req.headers['accept-encoding'],
-      })
-      const body = readFileSync(compressed ?? file)
+      }) && existsSync(brotliFile)
+      const body = readFileSync(useBrotli ? brotliFile : file)
       const headers: Record<string, string> = {
         'content-type': MIME[extname(file)] ?? 'application/octet-stream',
-        'cache-control': path.startsWith('/assets/') ? HASHED_ASSET : NAMED_FILE,
+        'cache-control': path.startsWith('/assets/') ? HASHED_ASSET_CACHE_CONTROL : STABLE_NAME_CACHE_CONTROL,
         vary: 'accept-encoding',
       }
 
-      if (compressed) {
+      if (useBrotli) {
         headers['content-encoding'] = 'br'
       }
 
