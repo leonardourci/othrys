@@ -14,7 +14,7 @@ import { background } from '#app/background.ts'
 
 const REVIEW_POLL_MS = 15_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
-const HEARTBEAT_RULES = 'Heartbeat: Othrys built the digest below from the granted tasks in progress. Review each granted task the way main would on a heartbeat, using its records when the digest is not enough. Use routine when nothing needs Titan: the worker is still busy, an unchanged wait, or a chore your contract already covers, which you may do. Use owner when a task needs what only Titan or the owner can do: the finished result of requested work, work ready for review or merge, a decision only the owner can make, a real blocker or failure, a needed credential or login, a worker you cannot get moving, or anything destructive or irreversible. Name what needs doing in the summary. Do not report owner again for a situation an earlier outcome already escalated that has not changed. When genuinely in doubt, choose owner: a spurious escalation costs a glance, a swallowed one costs trust.'
+const HEARTBEAT_RULES = 'Review the digest for each granted task. Read the task records when you need more detail. Use routine for ongoing work, unchanged waits, or chores your contract covers. Use owner for finished work, work ready for review or merge, owner decisions, blockers, failures, missing credentials, stuck workers, and destructive or irreversible actions. Name the action needed and skip unchanged situations you already escalated. When genuinely in doubt, choose owner.'
 
 function schedule({
   run,
@@ -68,7 +68,7 @@ export function startReviewTimer({
   // ponytail: the pacing lives in memory, so a restart starts again from the base interval.
   let lastAt = now()
   let pause = 0
-  let previousBase = 0
+  let previousBase: number | undefined
   let facts: string | undefined
   let previous = Promise.resolve()
   let closed = false
@@ -103,6 +103,15 @@ export function startReviewTimer({
       const base = readSettings().settings.reviewMinutes * MINUTE_MS
       const cards = inProgress({ state })
 
+      if (base !== previousBase) {
+        if (previousBase !== undefined) {
+          lastAt = time
+        }
+
+        previousBase = base
+        facts = undefined
+      }
+
       if (!base || !cards.length) {
         facts = undefined
         lastAt = time
@@ -124,7 +133,7 @@ export function startReviewTimer({
         now: time,
         workerSeenAt,
       })
-      const changed = digest.facts !== facts || base !== previousBase
+      const changed = digest.facts !== facts
       const next = changed ? base : Math.min(
         pause * 2,
         Math.max(
@@ -200,7 +209,6 @@ export function startReviewTimer({
 
       facts = digest.facts
       pause = next
-      previousBase = base
       lastAt = time
     } catch (error) {
       log({

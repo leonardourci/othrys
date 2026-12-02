@@ -2505,6 +2505,38 @@ test(
       })
 
       expect(reminders()).toHaveLength(1)
+      const shorterInterval = base / 2
+      reviewNow = (reviewNow ?? Date.now()) + shorterInterval
+
+      try {
+        await titan.owner({
+          args: [
+            'settings',
+            'set',
+            '--json',
+            JSON.stringify({ reviewMinutes: shorterInterval / 60_000 }),
+          ],
+        })
+        await beat({
+          after: 0,
+          count: count + 1,
+        })
+        await beat({
+          after: shorterInterval,
+          count: count + 2,
+        })
+        count++
+      } finally {
+        await titan.owner({
+          args: [
+            'settings',
+            'set',
+            '--json',
+            JSON.stringify({ reviewMinutes: base / 60_000 }),
+          ],
+        })
+      }
+
       await titan.owner({
         args: [
           'outcome',
