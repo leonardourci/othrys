@@ -6,10 +6,12 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { createTitanConnection } from '#web-app/connection-store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
+const pageLog = vi.hoisted(() => vi.fn())
+
 vi.mock(
   '#web-app/log.ts',
   () => ({
-    log: () => {},
+    log: pageLog,
     setLogMode: () => {},
     startPageLog: () => () => {},
     takeFrames: () => ({}),
@@ -30,10 +32,16 @@ type PageSocket = {
 
 function connectPage({ primary }: { primary: string }) {
   const sockets: PageSocket[] = []
+  let failHandshake = false
 
   class ClientSocket extends WebSocket {
     constructor({ href }: URL) {
       super(href)
+
+      if (failHandshake) {
+        this.terminate()
+      }
+
       const frames: ServerMessage[] = []
       this.on(
         'message',
@@ -99,6 +107,9 @@ function connectPage({ primary }: { primary: string }) {
   return {
     client,
     sockets,
+    failNewConnections: () => {
+      failHandshake = true
+    },
     close: () => {
       stop()
 
@@ -337,6 +348,124 @@ test(
       ].sort()
       expect(Object.keys(pages() ?? {}).sort()).toEqual(expectedCards)
     } finally {
+      close()
+    }
+  },
+)
+
+test(
+  'a dropped socket the first reconnect repairs stays off the page, and a reconnect that fails shows offline',
+  async () => {
+    const primary = await othrys.titan()
+    const {
+      client,
+      sockets,
+      failNewConnections,
+      close,
+    } = connectPage({ primary: primary.id })
+    const offline: boolean[] = []
+    const unsubscribe = client.subscribe(() => offline.push(client.snapshot().offline))
+
+    try {
+      await until({
+        what: 'the Titan to connect',
+        check: () => !!client.snapshot().connected,
+      })
+      sockets[0]!.socket.close()
+      await until({
+        what: 'the page to reconnect',
+        check: () => sockets.length === 2 && !!client.snapshot().connected,
+      })
+      expect(offline).not.toContain(true)
+
+      failNewConnections()
+      sockets[1]!.socket.close()
+      await until({
+        what: 'the failed reconnect to show offline',
+        check: () => client.snapshot().offline,
+      })
+    } finally {
+      unsubscribe()
+      close()
+    }
+  },
+)
+
+test(
+  'a frame the page cannot read and a retried subscription reach only the logs while the page resyncs',
+  async () => {
+    const primary = await othrys.titan()
+    const {
+      client,
+      sockets,
+      close,
+    } = connectPage({ primary: primary.id })
+    const recoveries: unknown[] = []
+    const unsubscribe = client.subscribe(() => recoveries.push(client.snapshot().recovery))
+
+    try {
+      await until({
+        what: 'the Titan to connect',
+        check: () => !!client.snapshot().connected,
+      })
+      const {
+        socket,
+        frames,
+      } = sockets[0]!
+
+      const deliverSocketFrame = ({ data }: { data: string }) => {
+        const receive = socket.onmessage
+
+        if (!receive) {
+          throw new Error('The page has no WebSocket message handler')
+        }
+
+        receive.call(
+          socket,
+          { data } as WebSocket.MessageEvent,
+        )
+      }
+
+      pageLog.mockClear()
+      deliverSocketFrame({ data: '{"type":' })
+      await until({
+        what: 'the unreadable frame to be logged and the page to resync',
+        check: () => !!client.snapshot().connected,
+      })
+      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'page.update',
+        level: 'error',
+      }))
+
+      const subscribed = frames.findLast(frame => frame.scope === primary.id && frame.subscription)
+
+      if (!subscribed?.subscription) {
+        throw new Error('The Titan did not subscribe')
+      }
+
+      pageLog.mockClear()
+      deliverSocketFrame({
+        data: JSON.stringify({
+          type: 'scope-error',
+          scope: primary.id,
+          subscription: subscribed.subscription,
+          error: 'Titan is starting',
+          code: 'NOT_RUNNING',
+        }),
+      })
+      await until({
+        what: 'the Titan subscription to recover',
+        check: () => !!client.snapshot().connected,
+      })
+      expect(pageLog).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'page.recovery',
+        level: 'warn',
+        status: 'retry',
+        name: 'NOT_RUNNING',
+      }))
+      expect(recoveries.filter(recovery => recovery !== null)).toEqual([])
+    } finally {
+      unsubscribe()
       close()
     }
   },

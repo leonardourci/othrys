@@ -77,8 +77,17 @@ export function createSocketOutbox({
 }) {
   const frames: (Frame | ActivitySnapshot)[] = []
   let bytes = 0
+  let largeFrameQueued = false
   let closed = false
   let timer: ReturnType<typeof setTimeout> | undefined
+
+  const removeFromBudget = ({ frame }: { frame: Frame }) => {
+    if (frame.bytes > limit) {
+      largeFrameQueued = false
+    } else {
+      bytes -= frame.bytes
+    }
+  }
 
   const close = () => {
     closed = true
@@ -86,6 +95,7 @@ export function createSocketOutbox({
     timer = undefined
     frames.length = 0
     bytes = 0
+    largeFrameQueued = false
   }
 
   const scheduleDrain = () => {
@@ -124,7 +134,7 @@ export function createSocketOutbox({
       } else {
         frame = next
         frames.shift()
-        bytes -= frame.bytes
+        removeFromBudget({ frame })
       }
 
       socket.send({
@@ -193,7 +203,7 @@ export function createSocketOutbox({
           frames.indexOf(previous),
           1,
         )
-        bytes -= previous.bytes
+        removeFromBudget({ frame: previous })
       }
     }
 
@@ -255,7 +265,10 @@ export function createSocketOutbox({
       return true
     }
 
-    if (bytes + frame.bytes > limit) {
+    const largeFrame = frame.bytes > limit
+    const overBudget = largeFrame ? largeFrameQueued : bytes + frame.bytes > limit
+
+    if (overBudget) {
       close()
       socket.disconnect()
 
@@ -263,7 +276,13 @@ export function createSocketOutbox({
     }
 
     frames.push(frame)
-    bytes += frame.bytes
+
+    if (largeFrame) {
+      largeFrameQueued = true
+    } else {
+      bytes += frame.bytes
+    }
+
     scheduleDrain()
 
     return true

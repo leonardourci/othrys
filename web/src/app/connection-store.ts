@@ -412,7 +412,7 @@ export function createTitanConnection() {
       connected: scope.ready && socket?.readyState === WebSocket.OPEN
         && homeReady
         && resource.confirmed.seq >= (scope.expectedSeq ?? 0),
-      offline,
+      offline: offline && failures > 0,
       loaded: scope.hasSnapshot || scope.failed,
       loading: scope.ready || scope.failed ? '' : scope.id,
       checking: [...requests.values()].some(request => request.scope === scope && request.checking),
@@ -965,13 +965,20 @@ export function createTitanConnection() {
       }
     } else if (message.type === 'scope-error') {
       clearTimeout(scope.subscriptionTimer)
-      scope.loadError = message.error
       scope.failed = PERMANENT_SCOPE_ERRORS.has(message.code)
       scope.ready = false
       scope.subscribed = false
 
-      if (!scope.failed) {
-        scope.loadError = `${message.error}. Retrying automatically.`
+      if (scope.failed) {
+        scope.loadError = message.error
+      } else {
+        log({
+          level: 'warn',
+          operation: 'page.recovery',
+          status: 'retry',
+          titanId: scope.id,
+          name: message.code,
+        })
         retrySubscription({ scope })
       }
     } else if (message.type === 'latest') {
@@ -1223,8 +1230,12 @@ export function createTitanConnection() {
           worstFrameMs: drawn.worstFrameMs,
         })
       } catch (error) {
+        log({
+          level: 'error',
+          operation: 'page.update',
+          error,
+        })
         const scope = selection()
-        scope.loadError = error instanceof Error ? error.message : String(error)
         scope.ready = false
         watchSubscription({ scope })
         send({

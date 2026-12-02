@@ -438,6 +438,13 @@ test(
     expect(socket.send({
       message: {
         type: 'receipt',
+        id: 'oversized',
+        text: 'x'.repeat(1_500),
+      },
+    })).toBe(true)
+    expect(socket.send({
+      message: {
+        type: 'receipt',
         id: 'first',
         text: 'x'.repeat(600),
       },
@@ -461,5 +468,61 @@ test(
       },
     })).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
+  },
+)
+
+test(
+  'a second oversized frame overflows while the first is waiting for the socket',
+  () => {
+    vi.useFakeTimers()
+    const socket = slowSocket()
+    const text = 'x'.repeat(1_500)
+    expect(socket.send({
+      message: {
+        type: 'receipt',
+        id: 'first',
+        text,
+      },
+    })).toBe(true)
+    expect(socket.send({
+      message: {
+        type: 'receipt',
+        id: 'second',
+        text,
+      },
+    })).toBe(false)
+    expect(socket.disconnect).toHaveBeenCalledOnce()
+    socket.drain()
+    expect(socket.sent).toEqual([])
+  },
+)
+
+test(
+  'oversized frames can wait for a busy socket one at a time',
+  () => {
+    vi.useFakeTimers()
+    const socket = slowSocket({ bufferWrites: true })
+    const page: ServerMessage = {
+      type: 'receipt',
+      id: 'long-conversation-page',
+      text: 'x'.repeat(1_500),
+    }
+    expect(socket.send({ message: page })).toBe(true)
+    expect(socket.send({ message: { type: 'pong' } })).toBe(true)
+    expect(socket.disconnect).not.toHaveBeenCalled()
+    socket.drain()
+    expect(socket.sent).toEqual([page])
+    const nextPage: ServerMessage = {
+      ...page,
+      id: 'next-page',
+    }
+    expect(socket.send({ message: nextPage })).toBe(true)
+    socket.drain()
+    expect(socket.sent).toEqual([
+      page,
+      { type: 'pong' },
+      nextPage,
+    ])
+    socket.close()
   },
 )

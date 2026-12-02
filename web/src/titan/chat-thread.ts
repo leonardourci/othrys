@@ -7,8 +7,8 @@ import type { ChatScroll } from './chat-scroll.ts'
 import type { OlderRows } from './chat-view.tsx'
 import { loadEarlierMessages, threadArgs } from './conversation-history.ts'
 
-const replacedByNewerRead = ({ error }: { error: unknown }) =>
-  error instanceof CommandFailure && error.code === 'THREAD_SUPERSEDED'
+const interruptedRead = ({ error }: { error: unknown }) =>
+  error instanceof CommandFailure && (error.code === 'THREAD_SUPERSEDED' || error.code === 'DISCONNECTED')
 
 export function useChatThread({
   card,
@@ -67,10 +67,8 @@ export function useChatThread({
             setError('')
           }
         } catch (failure) {
-          const failedHere = !replacedByNewerRead({ error: failure })
-
-          if (!cancelled) {
-            setError(failedHere ? (failure as Error).message : '')
+          if (!cancelled && !interruptedRead({ error: failure })) {
+            setError(failure instanceof Error ? failure.message : String(failure))
           }
         } finally {
           if (!cancelled) {
@@ -111,7 +109,7 @@ export function useChatThread({
       try {
         await read({ before: cursor })
       } catch (error) {
-        if (!replacedByNewerRead({ error })) {
+        if (!interruptedRead({ error })) {
           throw error
         }
       }
@@ -135,6 +133,10 @@ export function useChatThread({
         message,
         load: read,
       })
+    } catch (error) {
+      if (!interruptedRead({ error })) {
+        throw error
+      }
     } finally {
       setLoadingEarlier(false)
     }
