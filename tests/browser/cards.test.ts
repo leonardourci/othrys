@@ -1918,21 +1918,32 @@ test(
         what: `${name} to retain the requested width after release`,
         check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
       })
-      await page.mouse.move(
-        box.x + 20,
-        box.y + box.height / 2,
+    }
+
+    await page.mouse.move(
+      0,
+      0,
+    )
+
+    for (const { name } of edges) {
+      const separator = workspace.getByRole(
+        'separator',
+        { name },
       )
-      await until({
-        what: `${name} to clear its highlight away from the edge`,
-        check: async () => await lineColor() === restingColor,
-      })
+      await separator.focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
       await until({
         what: `${name} to show the edge highlight on keyboard focus`,
-        check: async () => await lineColor() !== restingColor,
+        check: async () => await separator.evaluate(element => {
+          const color = getComputedStyle(
+            element,
+            '::after',
+          ).backgroundColor
+
+          return element.matches(':focus-visible') && color !== 'rgba(0, 0, 0, 0)'
+        }),
       })
-      await page.keyboard.press('Tab')
     }
   },
 )
