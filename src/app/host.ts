@@ -340,7 +340,7 @@ export function createHost({
       }
     },
     // Titan is back once its compactions settle, including one that followed straight after.
-    released: ({ card }) => {
+    released: async ({ card }) => {
       const state = loadTitan({ titanId }).state
       const running = state.titanOperation
       const last = state.cards[TITAN_CARD]?.compaction?.operations.at(-1)
@@ -352,7 +352,7 @@ export function createHost({
         return
       }
 
-      endOperation({
+      await endOperation({
         id: running.id,
         error: !last || last.state === 'done' ? undefined : last.error ?? `compaction ${last.state}`,
       })

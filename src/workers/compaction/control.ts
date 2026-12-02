@@ -74,8 +74,8 @@ export function createCompactionControl({
     card: string
     operation: Compaction
   }): Promise<void>
-  // The card's compactions have settled: none runs, and none follows at once.
-  released({ card }: { card: string }): void
+  // The card's compactions have settled: none runs, and none follows at once. Held input waits until it resolves.
+  released({ card }: { card: string }): Promise<void>
 }) {
   const compactionDeadlines = new Map<string, {
     timer: NodeJS.Timeout
@@ -310,7 +310,7 @@ export function createCompactionControl({
             return
           }
 
-          released({ card: id })
+          await released({ card: id })
           const inputs = [...(card.compaction?.inputs ?? [])].sort((
             a,
             b,
