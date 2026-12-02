@@ -36,6 +36,7 @@ othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
+othrys titan upgrade
 othrys serve [--port <n>]
 othrys setup [check|hooks|skills] [--preview]
 othrys debug health

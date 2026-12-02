@@ -33,6 +33,8 @@ import { requireStopAuthority } from '#app/stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { titanInscribe } from './inscribe-cli.ts'
 import { titanQuestion } from './questions-cli.ts'
+import type { UpgradeOperation } from '#upgrade/model.ts'
+import { randomUUID } from 'node:crypto'
 
 async function titanConfigCommand({ args }: { args: string[] }): Promise<Output> {
   const {
@@ -515,9 +517,40 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
     }) : { [action === 'stop' ? 'stopped' : 'usage']: 'none: no Othrys server runs this Titan' })
   }
 
+  // The /upgrade the owner sends in the chat, for Titan or a script.
+  if (positionals[0] === 'upgrade') {
+    const m = meta({ values })
+
+    if (workerIdentity({ actor: m.actor })) {
+      throw new TitanError({
+        message: 'Only Titan or the owner upgrades Othrys',
+        code: 'VALIDATION_ERROR',
+      })
+    }
+
+    if (!await readServer({ titanId })) {
+      return { upgrade: 'none: no Othrys server runs this Titan' }
+    }
+
+    const { operation } = await askHost({
+      titanId,
+      body: {
+        action: 'upgrade',
+        id: m.id ?? randomUUID(),
+        actor: m.actor,
+      },
+    }) as { operation: UpgradeOperation }
+
+    return {
+      upgrade: operation.state,
+      id: operation.id,
+      ...(operation.reasons?.length ? { reasons: operation.reasons } : {}),
+    }
+  }
+
   if (positionals[0] !== 'send') {
     throw new TitanError({
-      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan stop, titan usage, titan messages or titan message',
+      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan stop, titan upgrade, titan usage, titan messages or titan message',
       code: 'VALIDATION_ERROR',
     })
   }
