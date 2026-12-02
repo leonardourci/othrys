@@ -1890,7 +1890,10 @@ test(
       const x = box.x + box.width - 0.5
       const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
       const lineColor = () => separator.evaluate(element =>
-        getComputedStyle(element, '::after').backgroundColor)
+        getComputedStyle(
+          element,
+          '::after',
+        ).backgroundColor)
       const restingColor = await lineColor()
       await page.mouse.move(
         x,
