@@ -357,7 +357,11 @@ function* documentChunks({
 function* eventDocuments({ event }: { event: TitanEvent }): Generator<Document> {
   const savedEventType: string = event.type
 
-  if (['chat.message', 'titan.review', 'titan.memory'].includes(savedEventType)) {
+  if ([
+    'chat.message',
+    'titan.review',
+    'titan.memory',
+  ].includes(savedEventType)) {
     return
   }
 

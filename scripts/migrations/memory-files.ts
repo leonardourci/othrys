@@ -281,8 +281,14 @@ function markdown({
     [a],
     [b],
   ) => rank({ key: a }) - rank({ key: b }))
-  const sections = sortedDocuments.map(([key, document]) => [
-    `## ${Object.hasOwn(HEADINGS, key) ? HEADINGS[key] : sentenceCase({ key })}`,
+  const sections = sortedDocuments.map(([
+    key,
+    document,
+  ]) => [
+    `## ${Object.hasOwn(
+      HEADINGS,
+      key,
+    ) ? HEADINGS[key] : sentenceCase({ key })}`,
     ...bullets({
       key,
       document,

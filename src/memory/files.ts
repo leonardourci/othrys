@@ -41,8 +41,14 @@ export function memoryPath({ file }: { file: string }): string {
 
   let path = memoryDir()
 
-  for (const [index, part] of parts.entries()) {
-    const directory = lstatSync(path, { throwIfNoEntry: false })
+  for (const [
+    index,
+    part,
+  ] of parts.entries()) {
+    const directory = lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )
 
     if (directory && !directory.isDirectory()) {
       invalidMemoryFile({ file })
@@ -54,7 +60,10 @@ export function memoryPath({ file }: { file: string }): string {
     )
 
     if (index === parts.length - 1) {
-      const entry = lstatSync(path, { throwIfNoEntry: false })
+      const entry = lstatSync(
+        path,
+        { throwIfNoEntry: false },
+      )
 
       if (entry && !entry.isFile()) {
         invalidMemoryFile({ file })
@@ -113,7 +122,10 @@ export interface MemoryFile {
 export function memoryFiles(): MemoryFile[] {
   const root = memoryDir()
 
-  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+  if (!lstatSync(
+    root,
+    { throwIfNoEntry: false },
+  )?.isDirectory()) {
     return []
   }
 

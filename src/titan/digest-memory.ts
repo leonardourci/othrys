@@ -20,10 +20,11 @@ export const titanMemory = ({
 }): MemoryText[] => titanMemoryFiles({
   titanId,
   state,
-}).filter(file => !onlyOwner || ownerMemoryFile({ file })).map(file => ({
-  file,
-  text: memoryText({ file }),
-}))
+}).filter(file => !onlyOwner || ownerMemoryFile({ file }))
+  .map(file => ({
+    file,
+    text: memoryText({ file }),
+  }))
 
 export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, string> {
   const parts = new Map([
@@ -33,7 +34,10 @@ export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, s
     ],
   ])
 
-  for (const { file, text } of memory) {
+  for (const {
+    file,
+    text,
+  } of memory) {
     parts.set(
       `memory:${file}`,
       text,
