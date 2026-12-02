@@ -12,7 +12,7 @@ import { compactAskId, compactWaits, contextAskId, heldCompact, inscribeAsk, ins
 import { titanConfig } from './config.ts'
 import { titanDigest } from './digest.ts'
 import { memoryParts, titanMemory } from './digest-memory.ts'
-import { QUIET_REPLY, titanEvent, reportActor } from './titan.ts'
+import { titanEvent, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
 import type { TitanMessage } from './model.ts'
@@ -1063,26 +1063,16 @@ export function createTitanTurns({
     answering: string[]
   }) => {
     const texts = entry.replies.texts()
-    const asks = answering
     note({
       fn: ({ writer }) => copyTagged({
         writer,
         texts,
-        asks,
+        asks: answering,
         at: at(),
         turn: entry.session?.snapshot().outcome?.turn,
       }),
     })
     finishReading()
-    const messages = loadTitan({ titanId }).state.titanMessages ?? []
-    const ownerInput = messages.some(message => answering.includes(message.id)
-    && ownerActor({ actor: message.actor }))
-
-    if (ownerInput && texts.at(-1)?.trim() === QUIET_REPLY) {
-      entry.input.push({
-        text: `<othrys-wake>The owner wrote to you; reply to them in one standalone message.\n${REPLY_RULES}</othrys-wake>`,
-      })
-    }
   }
 
   const activityEventId = ({
