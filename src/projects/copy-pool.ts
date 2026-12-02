@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
 import { commonDir, git, onBranch } from './git.ts'
-import { checkCopy, removeCopy } from './copy-check.ts'
+import { checkCopy, innerWorktrees, removeCopy } from './copy-check.ts'
 import type { TitanProject, TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import type { TitanState } from '#app/model.ts'
@@ -186,7 +186,7 @@ export function releasedCopyOwner({
   return sameBranch ?? (released.length === 1 ? released[0] : undefined)
 }
 
-// A clean checkout of this project whose commit some branch keeps, so moving it to another branch loses nothing.
+// A clean checkout of this project with no worktree inside it, whose commit some branch keeps, so moving it to another branch loses nothing.
 export async function reusable({
   path,
   common,
@@ -204,6 +204,7 @@ export async function reusable({
   })
 
   return status.ok && status.out === '' && await commonDir({ cwd: path }) === common && await onBranch({ cwd: path })
+    && (await innerWorktrees({ path }))?.length === 0
 }
 
 export const checkout = ({
