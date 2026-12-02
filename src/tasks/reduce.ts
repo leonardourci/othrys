@@ -175,7 +175,7 @@ export function applyTask({
     return true
   }
 
-  if (event.type === 'task.brief' || event.type === 'task.visibility' || event.type === 'task.retention') {
+  if (event.type === 'task.brief' || event.type === 'task.visibility') {
     const card = state.cards[event.cardId]
 
     if (card) {
@@ -185,14 +185,6 @@ export function applyTask({
         if (event.data.intent) {
           card.intent = event.data.intent
         }
-      } else if (event.type === 'task.retention') {
-        if (event.data.after === null) {
-          delete card.doneAfterHours
-        } else {
-          card.doneAfterHours = event.data.after
-        }
-
-        delete card.keepDone
       } else {
         card.hidden = event.data.after
 

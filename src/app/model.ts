@@ -248,13 +248,6 @@ export type TitanChange = EventBase & (
     }
   }
   | {
-    type: 'task.retention'
-    data: {
-      before: number | null
-      after: number | null
-    }
-  }
-  | {
     type: 'task.visibility'
     data: {
       before: boolean
@@ -441,7 +434,6 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.owner-ask',
   'task.intent',
   'task.visibility',
-  'task.retention',
   'titan.memory',
   'task.worker-line',
   'task.worker-log',
