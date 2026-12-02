@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { parsed, operation, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 const PAGE_COMMAND = join(
   import.meta.dirname,
@@ -22,6 +22,7 @@ import { legacyDuplicate } from './setup/legacy.ts'
 import { createTaskBranch } from '#projects/git.ts'
 import { createProject } from './setup/projects.ts'
 import { loadTitan } from '#app/store.ts'
+import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 
 let othrys: Othrys
@@ -4181,5 +4182,119 @@ test(
         ],
       })
     }
+  },
+)
+
+const startCopyTask = async ({
+  titan,
+  project,
+  key,
+}: {
+  titan: Titan
+  project: string
+  key: string
+}) => {
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      `Copy ${key}`,
+      '--key',
+      key,
+      '--project',
+      project,
+    ],
+  })
+  const folder = (await titan.owner({
+    args: [
+      'task',
+      'start',
+      key,
+    ],
+  })).agent.folder as string
+  const worker = await titan.agent({ cwd: folder })
+  await until({
+    what: `${key}'s first turn`,
+    check: () => worker.answered === 1,
+  })
+
+  return folder
+}
+
+const copyOf = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => (await titan.owner({
+  args: [
+    'task',
+    'show',
+    key,
+    '--full',
+  ],
+})).task.copy as TaskCopy
+
+test(
+  'finished tasks give their copies back to a pool that keeps two spare copies, and the next task reuses one',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'pool-reuse',
+    })
+    const keys = [
+      'first',
+      'second',
+      'third',
+    ]
+    const folders: string[] = []
+
+    for (const key of keys) {
+      folders.push(await startCopyTask({
+        titan,
+        project,
+        key,
+      }))
+    }
+
+    for (const key of keys) {
+      await titan.owner({
+        args: [
+          'outcome',
+          key,
+          'done',
+        ],
+      })
+    }
+
+    await until({
+      what: 'every finished task to release its copy',
+      check: async () => {
+        for (const key of keys) {
+          if ((await copyOf({
+            titan,
+            key,
+          })).state !== 'removed') {
+            return false
+          }
+        }
+
+        return true
+      },
+    })
+    const spare = folders.filter(folder => existsSync(folder))
+    expect(spare).toHaveLength(2)
+
+    const next = await startCopyTask({
+      titan,
+      project,
+      key: 'next',
+    })
+    expect(spare).toContain(next)
   },
 )

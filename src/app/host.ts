@@ -4,13 +4,12 @@ import { stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#titan/chat-queue.ts'
 import { compactCommand } from '#workers/compact-command.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
-import { canonical } from '#store/paths.ts'
 import { background } from './background.ts'
 import { nativeIdle } from '#workers/native-session.ts'
 import { toolInstructions, toolEnvironment } from '#workers/tools.ts'
 import { taskLeasePresent } from '#routine-helper/leases.ts'
 import { helperScope } from '#routine-helper/route.ts'
-import { reservingTaskCopy } from '#projects/copy-pool.ts'
+import { ranInReleasedCopy, reservingTaskCopy } from '#projects/copy-pool.ts'
 import { log } from './diagnostics.ts'
 import { PROVIDERS, knownProvider } from '#workers/providers.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
@@ -238,7 +237,7 @@ export function createHost({
   const folderOf = ({ card }: { card: Card & { agent: AgentRef } }): string => {
     const { cwd } = card.agent
 
-    const released = card.copy?.state === 'removed' && canonical({ path: card.copy.path }) === canonical({ path: cwd })
+    const released = ranInReleasedCopy({ card })
 
     if (!cwd || released || !isFolder({ path: cwd })) {
       throw new TitanError({

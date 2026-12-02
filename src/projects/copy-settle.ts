@@ -150,6 +150,7 @@ export async function settleCopy({
       pooled = mode !== 'discard' && copy.via === 'worktree' && await staysInPool({
         titanId,
         state,
+        task: card.id,
         copy,
       })
       // The project's copy tool owns the folders it makes, so Othrys only lets them go.

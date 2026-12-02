@@ -105,15 +105,25 @@ export function slots({
     ))
 }
 
+// A session that ran in its task's released copy cannot continue, so it no longer holds that folder.
+export const ranInReleasedCopy = ({ card }: { card: Card }) =>
+  card.copy?.state === 'removed' && canonical({ path: card.copy.path }) === canonical({ path: card.agent?.cwd })
+
 const runsIn = ({
   state,
   path,
+  except,
 }: {
   state: TitanState
   path: string
+  except?: string
 }) =>
   Object.values(state.cards).some(card => {
     const cwd = canonical({ path: card.agent?.cwd })
+
+    if (card.id === except || ranInReleasedCopy({ card })) {
+      return false
+    }
 
     return card.sessionIds?.length && cwd !== undefined && within({
       root: path,
@@ -164,19 +174,16 @@ export function releasedCopyOwner({
   titanId: string
   card: Card
 } | undefined {
-  for (const titanId of titanIds()) {
-    const owner = Object.values(loadTitan({ titanId }).state.cards).find(card =>
-      card.copy?.state === 'removed' && card.copy.branch === branch && canonical({ path: card.copy.path }) === path)
+  const released = titanIds().flatMap(titanId => Object.values(loadTitan({ titanId }).state.cards)
+    .filter(card => card.copy?.state === 'removed' && canonical({ path: card.copy.path }) === path)
+    .map(card => ({
+      titanId,
+      card,
+    })))
+  const sameBranch = released.find(({ card }) => card.copy?.branch === branch)
 
-    if (owner) {
-      return {
-        titanId,
-        card: owner,
-      }
-    }
-  }
-
-  return undefined
+  // A worker may move its copy to a branch of its own, so the only release recorded at this path still owns it.
+  return sameBranch ?? (released.length === 1 ? released[0] : undefined)
 }
 
 // A clean checkout of this project whose commit some branch keeps, so moving it to another branch loses nothing.
@@ -349,10 +356,12 @@ export async function freshSlot({
 export async function staysInPool({
   titanId,
   state,
+  task,
   copy,
 }: {
   titanId: string
   state: TitanState
+  task: string
   copy: TaskCopy
 }): Promise<boolean> {
   const project = projectsFor({ state }).find(p => !p.detached && matchesProject({
@@ -389,6 +398,7 @@ export async function staysInPool({
   return runsIn({
     state,
     path,
+    except: task,
   }) || spare.length < POOL_IDLE
 }
 

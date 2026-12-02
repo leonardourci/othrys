@@ -228,6 +228,26 @@ test(
       ),
       'surviving work',
     )
+    await shared.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'neighbor',
+        '--title',
+        'Neighbor',
+        '--project',
+        folder,
+      ],
+    })
+    const neighbor = (await shared.owner({
+      args: [
+        'task',
+        'start',
+        'neighbor',
+      ],
+    })).agent.folder as string
     await target.owner({
       args: [
         'task',
@@ -265,26 +285,6 @@ test(
       ],
     })).copy.state).toBe('removed')
     expect(existsSync(pooled)).toBe(true)
-    await shared.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'neighbor',
-        '--title',
-        'Neighbor',
-        '--project',
-        folder,
-      ],
-    })
-    const neighbor = (await shared.owner({
-      args: [
-        'task',
-        'start',
-        'neighbor',
-      ],
-    })).agent.folder as string
 
     writeFileSync(
       join(
