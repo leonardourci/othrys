@@ -76,7 +76,10 @@ export function heartbeatDigest({
 
   for (const card of cards) {
     const lines: string[] = []
-    taskLines.set(card.id, lines)
+    taskLines.set(
+      card.id,
+      lines,
+    )
     const ref = taskMention({
       id: card.id,
       title: card.title,

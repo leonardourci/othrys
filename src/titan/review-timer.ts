@@ -178,7 +178,7 @@ export function startReviewTimer({
               change: {
                 type: 'titan.review',
                 data: {
-                block: digest.block({ tasks }),
+                  block: digest.block({ tasks }),
                   reminders: [],
                 },
               },
