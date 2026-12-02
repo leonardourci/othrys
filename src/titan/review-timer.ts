@@ -1,5 +1,4 @@
 import { log } from '#app/diagnostics.ts'
-import { memoryReview } from '#memory/review.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanEvent, othrysRunsTitan } from './titan.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
@@ -38,16 +37,13 @@ function running({ state }: { state: TitanState }): boolean {
 }
 
 function timedReview({
-  memory,
   state,
   now,
 }: {
-  memory: string[]
   state: TitanState
   now: number
 }) {
   const review = titanReview({
-    memory,
     state,
     now,
     workerSeenAt: Object.fromEntries(Object.values(state.sessions ?? {}).map(session => [
@@ -56,14 +52,13 @@ function timedReview({
     ])),
   })
   const flags = review.flags
-    .filter(flag => flag.kind !== 'memory behind')
     .map(flag => JSON.stringify([
       flag.kind,
       flag.task,
       flag.reminder ?? flag.detail,
     ]))
   const previousFlags = new Set(state.titanReview?.flags ?? [])
-  // An idle Titan whose flags are unchanged, such as a stale `left-off`, has nothing to record.
+  // An idle Titan whose flags are unchanged has nothing to record.
   const unchanged = flags.length === previousFlags.size
     && flags.every(flag => previousFlags.has(flag))
 
@@ -100,7 +95,7 @@ export function startReviewTimer({
   const started = now()
   // An empty review records nothing, so the next one counts its period from here.
   let emptyAt = 0
-  // Memory review reads git; the server's loop keeps calling while one read is out.
+  // The server's loop keeps calling while one check is out.
   let reviewing = false
 
   const check = async () => {
@@ -140,16 +135,8 @@ export function startReviewTimer({
         return
       }
 
-      const reviewed = await memoryReview({
-        titanId,
-        now: new Date(time).toISOString(),
-      })
-
-      const memory = reviewed.lines
-
-      // The memory read waited on git; the review looks at the Titan as it is now, as the write below does.
+      // Reminders may have changed the Titan; the review looks at it as it is now, as the write below does.
       if (timedReview({
-        memory,
         state: shared(),
         now: time,
       }).empty) {
@@ -181,7 +168,6 @@ export function startReviewTimer({
             previousFlags,
             empty,
           } = timedReview({
-            memory,
             state: current,
             now: time,
           })

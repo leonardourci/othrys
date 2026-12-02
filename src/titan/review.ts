@@ -5,21 +5,18 @@ import { TITAN_CARD } from './identity.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, ranChecks } from '#tasks/delivery/model.ts'
-import { liveTask, taskDone } from '#tasks/select.ts'
+import { liveTask } from '#tasks/select.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { readyBacklog } from './wake-reasons.ts'
-import { taskMention, taskMentions } from './mentions.ts'
+import { taskMention } from './mentions.ts'
 import { questionReminder } from '#tasks/question-reminders.ts'
 import { cardStatus, currentState } from '#tasks/card-status.ts'
 import { BUSY_MS } from '#workers/host.ts'
 
 export const MINUTE_MS = 60_000
 
-const LEFT_OFF_STALE_DAYS = 7
-const LEFT_OFF_STALE_MS = LEFT_OFF_STALE_DAYS * 24 * 60 * MINUTE_MS
-
 interface ReviewFlag {
-  kind: 'green unmerged PR' | 'quiet worker' | 'external blocker' | 'question reminder' | 'no live worker' | 'unwatched PR' | 'memory behind' | 'stale left-off' | 'prerequisite unmet'
+  kind: 'green unmerged PR' | 'quiet worker' | 'external blocker' | 'question reminder' | 'no live worker' | 'unwatched PR' | 'prerequisite unmet'
   task: string
   detail: string
   reminder?: string
@@ -75,12 +72,10 @@ export function titanReview({
   state,
   now,
   workerSeenAt = {},
-  memory = [],
 }: {
   state: TitanState
   now: number
   workerSeenAt?: Record<string, number>
-  memory?: string[]
 }) {
   const decisions = openDecisions({ state })
   const ready = readyBacklog({ state })
@@ -96,10 +91,7 @@ export function titanReview({
       card,
     }).unmet.length > 0)
   const flags: ReviewFlag[] = []
-  const lines = [
-    'Timed review:',
-    ...memory,
-  ]
+  const lines = ['Timed review:']
 
   for (const card of live) {
     const ref = mention({ card })
@@ -247,46 +239,6 @@ export function titanReview({
     }
   }
 
-  const cursorText = state.titanMemory?.['check-cursor']?.text
-  const cursor = Number(cursorText)
-
-  if (cursorText && Number.isSafeInteger(cursor) && cursor >= 0 && cursor < state.seq) {
-    flags.push({
-      kind: 'memory behind',
-      task: TITAN_CARD,
-      detail: `Titan memory cursor ${cursor} is behind log ${state.seq}; reconcile it after handling changes`,
-    })
-  }
-
-  const leftOff = state.titanMemory?.['left-off']
-
-  if (leftOff) {
-    // A missing id is a typo or another Titan's task, so it never counts as finished.
-    const finished = ({ id }: { id: string }) => {
-      const card = state.cards[id]
-
-      if (!card) {
-        return false
-      }
-
-      return !liveTask({ card }) || taskDone({ card })
-    }
-
-    const named = taskMentions({ text: leftOff.text })
-    const allDone = named.length > 0 && named.every(finished)
-    const old = now - Date.parse(leftOff.at) >= LEFT_OFF_STALE_MS
-
-    if (allDone || old) {
-      flags.push({
-        kind: 'stale left-off',
-        task: TITAN_CARD,
-        detail: allDone
-          ? 'every task linked in Titan memory `left-off` is done; rewrite or forget it'
-          : `Titan memory \`left-off\` is over ${LEFT_OFF_STALE_DAYS} days old; rewrite or forget it`,
-      })
-    }
-  }
-
   lines.push('Ready in Backlog (free worker slots: no configured limit):')
 
   if (!ready.length) {
@@ -304,7 +256,7 @@ export function titanReview({
   }))
 
   return {
-    live: memory.length > 0 || tasks.some(card => active({ card }))
+    live: tasks.some(card => active({ card }))
       || decisions.length > 0 || ready.length > 0 || live.some(card => taskReadiness({
       state,
       card,
