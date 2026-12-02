@@ -1918,6 +1918,21 @@ test(
         what: `${name} to retain the requested width after release`,
         check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
       })
+      await page.mouse.move(
+        box.x + 20,
+        box.y + box.height / 2,
+      )
+      await until({
+        what: `${name} to clear its highlight away from the edge`,
+        check: async () => await lineColor() === restingColor,
+      })
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await until({
+        what: `${name} to show the edge highlight on keyboard focus`,
+        check: async () => await lineColor() !== restingColor,
+      })
+      await page.keyboard.press('Tab')
     }
   },
 )
