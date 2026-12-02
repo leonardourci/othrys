@@ -38,7 +38,7 @@ const run = ({
   },
 )
 
-// The server sends these copies to browsers that accept Brotli; phones on a slow link get the app in a quarter of the bytes.
+// The server sends these copies to browsers that accept Brotli (src/app/server-http.ts).
 const saveBrotliCopies = ({ web }: { web: string }) => {
   const files = readdirSync(
     web,
