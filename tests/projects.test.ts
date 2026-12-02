@@ -4425,6 +4425,7 @@ test(
       'kept-a',
       'kept-b',
       'kept-c',
+      'kept-with-changes',
       'kept-with-worktree',
     ]
     const folders: string[] = []
@@ -4477,10 +4478,14 @@ test(
     }
 
     const nestedCopy = folders.pop()
+    const dirtyCopy = folders.pop()
 
-    if (!nestedCopy) {
+    if (!nestedCopy || !dirtyCopy) {
       throw new Error('The released copy fixtures were not created')
     }
+
+    const dirtyFile = join(dirtyCopy, 'uncommitted.txt')
+    writeFileSync(dirtyFile, 'keep this edit\n')
 
     for (const [
       index,
@@ -4521,5 +4526,17 @@ test(
       check: () => !existsSync(nestedCopy)
         && folders.filter(folder => existsSync(folder)).length === 2,
     })
+    await until({
+      what: 'the historical copy to show why it was kept',
+      check: async () => (await copyOf({
+        titan,
+        key: 'kept-with-changes',
+      })).state === 'flagged',
+    })
+    expect((await copyOf({
+      titan,
+      key: 'kept-with-changes',
+    })).reason).toContain('uncommitted changes')
+    expect(readFileSync(dirtyFile, 'utf8')).toBe('keep this edit\n')
   },
 )

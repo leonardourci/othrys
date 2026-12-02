@@ -11,6 +11,8 @@ import { doneSince } from '#tasks/delivery/model.ts'
 import { titanIds } from '#app/home-migration.ts'
 import { loadTitan } from '#app/store.ts'
 import { withWriter } from '#app/writer.ts'
+import { applyDecision } from '#app/decision.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { log } from '#app/diagnostics.ts'
 import { othrysHome } from '#store/storage.ts'
 import { canonical, within } from '#store/paths.ts'
@@ -22,6 +24,7 @@ const claims = new Map<string, {
   task?: string
 }>()
 const POOL_IDLE = 2
+export const RELEASED_COPY_KEPT = 'Released copy kept: '
 
 export const liveCopy = ({ card }: { card: Card }) => (card.copy?.state === 'removed' ? undefined : card.copy)
 
@@ -108,11 +111,13 @@ export function slots({
 }
 
 export function ranInReleasedCopy({ card }: { card: Card }): boolean {
-  if (card.copy?.state !== 'removed') {
+  const copy = card.copy
+
+  if (!copy || (copy.state !== 'removed' && !copy.reason?.startsWith(RELEASED_COPY_KEPT))) {
     return false
   }
 
-  const root = canonical({ path: card.copy.path })
+  const root = canonical({ path: copy.path })
   const path = canonical({ path: card.agent?.cwd })
 
   return root !== undefined && path !== undefined && (root === path || within({
@@ -155,7 +160,7 @@ const holds = ({
   Object.values(state.cards).some(card =>
     card.id !== except && canonical({ path: liveCopy({ card })?.path }) === path)
 
-export const anotherTaskRunsInCopy = ({
+export function anotherTaskUsesCopy({
   titanId,
   task,
   path,
@@ -163,11 +168,24 @@ export const anotherTaskRunsInCopy = ({
   titanId: string
   task: string
   path: string
-}) => titanIds().some(id => runsIn({
-  state: loadTitan({ titanId: id }).state,
-  path: canonical({ path }) ?? path,
-  except: id === titanId ? task : undefined,
-}))
+}): boolean {
+  const root = canonical({ path }) ?? path
+
+  return titanIds().some(id => {
+    const state = loadTitan({ titanId: id }).state
+    const except = id === titanId ? task : undefined
+
+    return holds({
+      state,
+      path: root,
+      except,
+    }) || runsIn({
+      state,
+      path: root,
+      except,
+    })
+  })
+}
 
 const idle = ({
   titanId,
@@ -463,21 +481,36 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
         const owner = releasedCopyOwner({
           path,
           branch,
-        })?.card
+        })
+        const copy = owner?.card.copy
 
-        if (!owner?.copy || !sameProjectPath({
-          left: owner.copy.project,
+        if (!owner || !copy || copy.via !== 'worktree' || !sameProjectPath({
+          left: copy.project,
           right: project.path,
         }) || !common || await commonDir({ cwd: path }) !== common) {
           continue
         }
 
         const check = await checkCopy({
-          card: owner,
-          copy: owner.copy,
+          card: owner.card,
+          copy: {
+            ...copy,
+            path,
+          },
         })
 
-        if ('reason' in check || check.gone) {
+        if ('reason' in check) {
+          if (doneSince({ card: owner.card })) {
+            await flagReleasedCopy({
+              owner,
+              reason: check.reason,
+            })
+          }
+
+          continue
+        }
+
+        if (check.gone) {
           continue
         }
 
@@ -489,12 +522,15 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
           continue
         }
 
-        if (!doneSince({ card: owner })) {
+        if (!doneSince({ card: owner.card })) {
           continue
         }
 
         const failure = await removeCopy({
-          copy: owner.copy,
+          copy: {
+            ...copy,
+            path,
+          },
           force: false,
           checkedHead: check.head,
           checkedWorktrees: check.checkedWorktrees,
@@ -513,4 +549,47 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
       }
     }
   }
+}
+
+async function flagReleasedCopy({
+  owner,
+  reason,
+}: {
+  owner: NonNullable<ReturnType<typeof releasedCopyOwner>>
+  reason: string
+}): Promise<void> {
+  await withWriter({
+    titanId: owner.titanId,
+    fn: ({ writer }) => {
+      const card = writer.state.cards[owner.card.id]
+      const copy = card?.copy
+
+      if (!card || !copy || copy.state !== 'removed' || copy.path !== owner.card.copy?.path || !doneSince({ card })) {
+        return
+      }
+
+      applyDecision({
+        writer,
+        decision: titanEvent({
+          state: writer.state,
+          meta: {
+            actor: 'othrys',
+            at: new Date().toISOString(),
+          },
+          cardId: card.id,
+          change: {
+            type: 'task.copy',
+            data: {
+              before: copy,
+              after: {
+                ...copy,
+                state: 'flagged',
+                reason: `${RELEASED_COPY_KEPT}${reason}`,
+              },
+            },
+          },
+        }),
+      })
+    },
+  })
 }

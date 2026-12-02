@@ -226,6 +226,22 @@ export async function checkCopy({
   const checkedWorktrees: CheckedWorktree[] = []
 
   for (const path of inner) {
+    const checkout = await git({
+      cwd: path,
+      args: [
+        'rev-parse',
+        '--show-toplevel',
+      ],
+    })
+
+    if (!checkout.ok || canonical({ path: checkout.out }) !== path) {
+      return {
+        clean: false,
+        landed: false,
+        reason: `the worktree ${path} inside it is not a git checkout Othrys can read`,
+      }
+    }
+
     const branch = (await git({
       cwd: path,
       args: [
@@ -314,6 +330,12 @@ export async function removeCopy({
     ...existingWorktrees,
     copy.path,
   ]) {
+    const remaining = await innerWorktreesDeepestFirst({ path })
+
+    if (!remaining || remaining.some(path => isFolder({ path }))) {
+      return `the worktrees inside ${path} changed after the landing check`
+    }
+
     const expectedHead = path === copy.path
       ? checkedHead
       : checkedWorktrees.find(tree => tree.path === path)?.head
@@ -330,12 +352,6 @@ export async function removeCopy({
       if (!head.ok || head.out !== expectedHead) {
         return `the checkout at ${path} changed after the landing check`
       }
-    }
-
-    const remaining = await innerWorktreesDeepestFirst({ path })
-
-    if (!remaining || remaining.some(path => isFolder({ path }))) {
-      return `the worktrees inside ${path} changed after the landing check`
     }
 
     const run = await runProcess({
