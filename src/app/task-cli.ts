@@ -46,7 +46,6 @@ import { taskReadiness } from '#tasks/dependencies.ts'
 import { askRows, askCommand } from '#tasks/asks.ts'
 import { readThread } from '#titan/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { hideAfterHours, MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
 import { moveTask } from '#tasks/move.ts'
 import { requireStopAuthority } from './stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
@@ -960,71 +959,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         meta: m,
       }),
     }
-  }
-
-  if (action === 'hide-after') {
-    const ref = required({
-      value: positionals[1],
-      what: 'task id',
-    })
-    const after = hideAfterHours({
-      value: required({
-        value: positionals[2],
-        what: 'hours or default',
-      }),
-    })
-
-    if (after === undefined) {
-      throw new TitanError({
-        message: `use hours from 0 to ${MAX_DONE_HOURS}, or default (0 keeps the card visible)`,
-        code: 'VALIDATION_ERROR',
-      })
-    }
-
-    return await commit({
-      titanId,
-      meta: m,
-      intent: {
-        type: 'task.retention',
-        card: ref,
-      },
-      decide: ({ state }) => {
-        const task = findCard({
-          state,
-          ref,
-        })
-
-        if (isManagedTask({ card: task })) {
-          throw new TitanError({
-            message: 'choose a task',
-            code: 'VALIDATION_ERROR',
-          })
-        }
-
-        const before = task.doneAfterHours ?? null
-
-        return before === after && !task.keepDone ? { skipped: 'unchanged' }
-          : titanEvent({
-            state,
-            meta: m,
-            cardId: task.id,
-            change: {
-              type: 'task.retention',
-              data: {
-                before,
-                after,
-              },
-            },
-          })
-      },
-    })
-  }
-
-  if (action === 'intent') {
-    throw new TitanError({
-      message: 'task intent is now task owner-ask <task> --text <owner words>; the card\'s Intent changes with task brief --intent',
-      code: 'VALIDATION_ERROR',
-    })
   }
 
   if (action === 'hide' || action === 'unhide') {

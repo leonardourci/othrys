@@ -91,7 +91,6 @@ function cardDetail({
 
   detail.sessions = card.sessionIds?.length ? card.sessionIds : 'none'
   detail.visibility = card.hidden ? 'history' : 'titan'
-  detail.hideAfterHours = card.doneAfterHours ?? 'shared setting'
 
   if (card.settings) {
     detail.settings = card.settings

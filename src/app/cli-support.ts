@@ -554,10 +554,8 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'task.reminder-due': return event.data.message.text
     case 'task.held': return `Held for discussion: ${event.data.reason}`
     case 'task.released': return 'Discussion hold released'
-    case 'task.owner-ask':
-    case 'task.intent': return 'Owner ask added'
+    case 'task.owner-ask': return 'Owner ask added'
     case 'task.brief': return briefChange({ data: event.data })
-    case 'task.retention': return event.data.after === null ? 'Using the Titan hide time' : event.data.after === 0 ? 'Keeping the Done card visible' : `Done card hidden after ${event.data.after} hours`
     case 'task.visibility': return event.data.after ? 'Task hidden from Titan' : 'Task returned to Titan'
     case 'titan.helper-started': return 'Routine helper started'
     case 'titan.helper-finished': return event.data.error ? `Helper handed back: ${event.data.error}` : 'Routine helper outcomes recorded'
