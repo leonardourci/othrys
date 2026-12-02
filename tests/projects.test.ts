@@ -3443,7 +3443,7 @@ test(
 )
 
 test(
-  'a task discovers pull requests from its branch and keeps worker links deduplicated',
+  'a task discovers pull requests only from its own copy and keeps worker links deduplicated',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -3882,18 +3882,29 @@ test(
         'claude:outside-discovery',
       ],
     })
-    await until({
-      what: 'a PR from the new worker clone despite the removed copy record',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'discovered',
-          '--full',
-        ],
-      }))
-        .task.links.some((link: { url: string }) => link.url.endsWith('/904')),
+    await othrys.restart({
+      whileStopped: async () => {
+        await discoverPullRequests({
+          titanId: titan.id,
+          interval: 0,
+          checked: new Map(),
+          active: () => true,
+        })
+      },
     })
+    const afterOutside = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'discovered',
+        '--full',
+      ],
+    })
+    const outsideLinks = afterOutside.task.links.filter((link: { url: string }) => link.url.endsWith('/904'))
+    const outsideBranches = afterOutside.task.branches
+      .filter((known: { branch: string }) => known.branch === outsideBranch)
+    expect(outsideLinks).toEqual([])
+    expect(outsideBranches).toEqual([])
   },
 )
 
