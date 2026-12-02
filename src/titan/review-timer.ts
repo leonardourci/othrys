@@ -154,21 +154,9 @@ export function startReviewTimer({
       }
 
       if (route === 'main') {
-        const recorded = await withWriter({
+        await withWriter({
           titanId,
           fn: ({ writer }) => {
-            const current = writer.state
-            const enabled = readSettings().settings.reviewMinutes > 0
-            const titanAvailable = othrysRunsTitan({ state: current }) && !running({ state: current })
-
-            if (closed || !enabled || !titanAvailable || busy()) {
-              return false
-            }
-
-            if (!inProgress({ state: current }).length) {
-              return false
-            }
-
             const decision = titanEvent({
               state: writer.state,
               meta: {
@@ -185,20 +173,11 @@ export function startReviewTimer({
               },
             })
 
-            if (!('event' in decision)) {
-              return false
+            if ('event' in decision) {
+              writer.append({ event: decision.event })
             }
-
-            writer.append({ event: decision.event })
-
-            return true
           },
         })
-
-        if (!recorded) {
-          return
-        }
-
         wake()
       }
 
