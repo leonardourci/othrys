@@ -72,6 +72,8 @@ type ServerPayload =
     type: 'receipt'
     id: string
     thread?: ThreadPage
+    // An older page read answered as a change to the page the tab holds.
+    delta?: ThreadDelta
     [field: string]: unknown
   }
   | {

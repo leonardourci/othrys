@@ -884,15 +884,18 @@ export function createTitanConnection() {
     }
 
     const normalized = scope.threads.receive({ message })
+    const missedBase = !normalized || (message.type === 'receipt' && !!message.delta && !('thread' in normalized && normalized.thread))
 
-    if (!normalized) {
+    if (missedBase) {
       send({
         message: {
           type: 'resync',
           scope: scope.id,
         },
       })
+    }
 
+    if (!normalized) {
       return
     }
 

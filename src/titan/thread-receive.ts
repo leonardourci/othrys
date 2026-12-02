@@ -72,6 +72,27 @@ export function createThreadReceiver() {
         }
       }
 
+      if (message.type === 'receipt' && message.delta) {
+        const {
+          delta,
+          ...receipt
+        } = message
+        const thread = applyThreadDelta({
+          before: read({ card: delta.page.card }),
+          delta,
+        })
+
+        // The read still answers; the caller resyncs the page it could not extend.
+        if (!thread) {
+          return receipt
+        }
+
+        incoming = {
+          ...receipt,
+          thread,
+        }
+      }
+
       if ((incoming.type !== 'thread' && incoming.type !== 'receipt') || !incoming.thread) {
         return incoming
       }
