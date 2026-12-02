@@ -1,0 +1,59 @@
+name: Release
+
+# Merging a `release: <version>` pull request into release/<version> tags and publishes that version.
+on:
+  push:
+    branches: ['release/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag and publish the release
+    # Creating a release branch is not a release; the merge into it is.
+    if: ${{ !github.event.created }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          version=$(jq -r .version package.json)
+          tag="v$version"
+
+          if [ "$BRANCH" != "release/$version" ]; then
+            echo "::error::$BRANCH does not match the package.json version $version; expected release/$version."
+            exit 1
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" > "$RUNNER_TEMP/pulls.json"
+          merged='map(select(.merged_at and .base.ref == env.BRANCH)) | first'
+          # The tag goes on main's commit that the pull request carried, so every tag stays on main's history.
+          head=$(jq -r "$merged | .head.sha // empty" "$RUNNER_TEMP/pulls.json")
+
+          if [ -z "$head" ]; then
+            echo "::error::$SHA is not the merge of a pull request into $BRANCH."
+            exit 1
+          fi
+
+          jq -r "$merged | .body // \"\"" "$RUNNER_TEMP/pulls.json" > "$RUNNER_TEMP/notes.md"
+
+          # GitHub refuses to create a ref that already exists, so a tag is never moved.
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$head" --silent; then
+            echo "::error::Could not create $tag at $head; it may already exist."
+            exit 1
+          fi
+
+          gh release create "$tag" --verify-tag --latest --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
