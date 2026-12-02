@@ -67,15 +67,16 @@ export async function discoverPullRequests({
     }
 
     const cwd = copy.path
-    const prefix = await git({
+    const worktree = await git({
       cwd,
       args: [
         'rev-parse',
+        '--is-inside-work-tree',
         '--show-prefix',
       ],
     })
 
-    if (!prefix.ok || prefix.out) {
+    if (!worktree.ok || worktree.out !== 'true') {
       continue
     }
 
@@ -177,7 +178,7 @@ export async function discoverPullRequests({
             'POST',
             'graphql',
             '--field',
-            `query=query($owner:String!,$repo:String!,$branch:String!){repository(owner:$owner,name:$repo){pullRequests(first:${DISCOVERY_LIMIT},headRefName:$branch,states:[OPEN,CLOSED,MERGED],orderBy:{field:CREATED_AT,direction:DESC}){nodes{url}}}}`,
+            `query=query($owner:String!,$repo:String!,$branch:String!){repository(owner:$owner,name:$repo){pullRequests(first:${DISCOVERY_LIMIT},headRefName:$branch,states:[OPEN,CLOSED,MERGED],orderBy:{field:CREATED_AT,direction:DESC}){nodes{url headRepository{nameWithOwner}}}}}`,
             '--field',
             `owner=${owner}`,
             '--field',
@@ -192,10 +193,20 @@ export async function discoverPullRequests({
           throw new Error('Expected a pull request list')
         }
 
-        requests = output.map(request => {
+        requests = []
+
+        for (const request of output) {
           if (!request || typeof request !== 'object' || !('url' in request)
             || typeof request.url !== 'string') {
             throw new Error('Expected a pull request URL')
+          }
+
+          const headRepository = 'headRepository' in request ? request.headRepository : undefined
+
+          if (!headRepository || typeof headRepository !== 'object'
+            || !('nameWithOwner' in headRepository) || typeof headRepository.nameWithOwner !== 'string'
+            || headRepository.nameWithOwner.toLowerCase() !== repository.toLowerCase()) {
+            continue
           }
 
           const link = parseLink({ input: { url: request.url } })
@@ -204,8 +215,8 @@ export async function discoverPullRequests({
             throw new Error('Expected a GitHub pull request URL')
           }
 
-          return link
-        })
+          requests.push(link)
+        }
       } catch (error) {
         log({
           level: 'warn',
