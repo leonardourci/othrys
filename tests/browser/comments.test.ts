@@ -327,7 +327,9 @@ for (const engine of [
           'button',
           { name: LONG_PASSAGE },
         )
-        const dialogQuoteCut = () => dialogQuote.evaluate(line => line.scrollWidth > line.clientWidth)
+        const dialogQuoteCut = () => dialogQuote.evaluate(
+          line => line.scrollWidth > line.clientWidth,
+        )
         expect(await dialogQuote.getAttribute('aria-expanded')).toBe('false')
         expect(await dialogQuoteCut()).toBe(true)
         await press({ target: dialogQuote })
