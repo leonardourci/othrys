@@ -439,20 +439,13 @@ interface TitanFact {
 }
 
 function readTitan({ titanId }: { titanId: string }) {
-  const lines = readFileSync(
-    join(
-      home,
-      'titans',
-      titanId,
-      'titan.log',
-    ),
-    'utf8',
-  ).split('\n')
-  const facts = lines.slice(
-    0,
-    -1,
-  ).filter(Boolean)
-    .map(line => JSON.parse(line) as TitanFact)
+  const path = join(
+    home,
+    'titans',
+    titanId,
+    'titan.log',
+  )
+  const facts = readJsonLines<TitanFact>({ path })
   let name = titanId
   const projects = new Map<string, string>()
   const memory: Documents = new Map()

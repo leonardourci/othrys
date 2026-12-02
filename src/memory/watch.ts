@@ -23,7 +23,7 @@ const changedFiles = ({
   before: MemoryFile[]
   after: MemoryFile[]
 }) => {
-  const stamp = ({ entry }: { entry: MemoryFile }) => `${entry.bytes}:${entry.changed}`
+  const stamp = ({ entry }: { entry: MemoryFile }) => `${entry.bytes}:${entry.changed}:${entry.revision}`
   const previous = new Map(before.map(entry => [
     entry.file,
     stamp({ entry }),

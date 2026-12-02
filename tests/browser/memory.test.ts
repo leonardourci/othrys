@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { memoryDir } from '#memory/files.ts'
@@ -34,6 +34,12 @@ test(
     writeFileSync(
       path,
       'first',
+    )
+    const modified = new Date('2026-11-01T00:00:00.000Z')
+    utimesSync(
+      path,
+      modified,
+      modified,
     )
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -74,11 +80,21 @@ test(
     })
     await shows({ value: 'first' })
 
+    const replacement = `${path}.tmp`
     writeFileSync(
-      path,
-      'second, from an agent',
+      replacement,
+      'agent',
     )
-    await shows({ value: 'second, from an agent' })
+    utimesSync(
+      replacement,
+      modified,
+      modified,
+    )
+    renameSync(
+      replacement,
+      path,
+    )
+    await shows({ value: 'agent' })
 
     await text.fill('mine')
     writeFileSync(

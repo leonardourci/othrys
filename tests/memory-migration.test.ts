@@ -407,6 +407,26 @@ test(
       ],
     })
 
+    const titanLog = join(
+      home,
+      'titans',
+      'default',
+      'titan.log',
+    )
+    const completeTitanLog = readFileSync(
+      titanLog,
+      'utf8',
+    )
+    writeFileSync(
+      titanLog,
+      completeTitanLog.trimEnd(),
+    )
+    expect(() => migrate({ home })).toThrow(/Incomplete memory entry in .*titan\.log/)
+    writeFileSync(
+      titanLog,
+      completeTitanLog,
+    )
+
     const output = migrate({ home })
     const memory = ({ file }: { file: string }) => readFileSync(
       join(

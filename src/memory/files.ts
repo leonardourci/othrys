@@ -76,9 +76,7 @@ export function memoryPath({ file }: { file: string }): string {
   return path
 }
 
-export function readMemory({ file }: { file: string }): string {
-  const path = memoryPath({ file })
-
+function readMemoryPath({ path }: { path: string }): string {
   try {
     return readFileSync(
       path,
@@ -93,9 +91,13 @@ export function readMemory({ file }: { file: string }): string {
   }
 }
 
+export function readMemory({ file }: { file: string }): string {
+  return readMemoryPath({ path: memoryPath({ file }) })
+}
+
 export function memoryText({ file }: { file: string }): string {
   const path = memoryPath({ file })
-  const text = readMemory({ file })
+  const text = readMemoryPath({ path })
 
   return text ? `Memory file ${path}:\n${text}` : `Memory file ${path} is empty; create it to save memory there.`
 }
@@ -119,6 +121,7 @@ export interface MemoryFile {
   file: string
   bytes: number
   changed: number
+  revision: string
 }
 
 export function memoryFiles(): MemoryFile[] {
@@ -162,6 +165,7 @@ export function memoryFiles(): MemoryFile[] {
           file,
           bytes: stat.size,
           changed: stat.mtimeMs,
+          revision: `${stat.dev}:${stat.ino}:${stat.ctimeMs}`,
         },
       ]
     })

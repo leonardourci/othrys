@@ -66,6 +66,7 @@ function MemoryEditor({
   file,
   changed,
   bytes,
+  revision,
   command,
   connected,
   close,
@@ -73,6 +74,7 @@ function MemoryEditor({
   file: string
   changed?: number
   bytes?: number
+  revision?: string
   command: Command
   connected: boolean
   close(): void
@@ -133,6 +135,7 @@ function MemoryEditor({
       file,
       changed,
       bytes,
+      revision,
       connected,
       command,
       saving,
@@ -238,6 +241,7 @@ export function MemoryPage({
         file={open}
         changed={entry?.changed}
         bytes={entry?.bytes}
+        revision={entry?.revision}
         command={command}
         connected={connected}
         close={() => setOpen(undefined)}
@@ -250,6 +254,7 @@ export function MemoryPage({
       file: OWNER_FILE,
       bytes: 0,
       changed: 0,
+      revision: '',
     },
     ...files,
   ]
