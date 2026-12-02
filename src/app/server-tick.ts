@@ -297,11 +297,7 @@ export function createServerTick({
           pump()
         }
 
-        // One settle at a time; it reads the copies with git, off the event loop.
-        const copiesToSettle = Object.values(state().cards).some(card => settles({ card }))
-        const settleDue = startupCopySweepPending || copiesToSettle
-
-        if (!settling && settleDue) {
+        if (!settling && (startupCopySweepPending || Object.values(state().cards).some(card => settles({ card })))) {
           const recheckKeptCopies = startupCopySweepPending
 
           startupCopySweepPending = false

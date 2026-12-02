@@ -152,7 +152,6 @@ export async function settleCopy({
         state,
         copy,
       })
-      // The project's copy tool owns the folders it makes, so Othrys only lets them go.
       let failed: string | undefined
 
       if (copy.via === 'worktree' && anotherTaskRunsInCopy({
@@ -166,6 +165,7 @@ export async function settleCopy({
         failed = await removeCopy({
           copy,
           force: false,
+          checkedHead: 'reason' in check ? undefined : check.head,
           checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
         })
       }

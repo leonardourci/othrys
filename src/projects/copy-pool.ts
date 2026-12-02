@@ -7,9 +7,11 @@ import type { TitanProject, TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
+import { doneSince } from '#tasks/delivery/model.ts'
 import { titanIds } from '#app/home-migration.ts'
 import { loadTitan } from '#app/store.ts'
 import { withWriter } from '#app/writer.ts'
+import { log } from '#app/diagnostics.ts'
 import { othrysHome } from '#store/storage.ts'
 import { canonical, within } from '#store/paths.ts'
 import { TitanError } from '#store/errors.ts'
@@ -129,13 +131,13 @@ const runsIn = ({
   except?: string
 }) =>
   Object.values(state.cards).some(card => {
-    const cwd = canonical({ path: card.agent?.cwd })
-
-    if (card.id === except || ranInReleasedCopy({ card })) {
+    if (card.id === except || !card.sessionIds?.length || ranInReleasedCopy({ card })) {
       return false
     }
 
-    return card.sessionIds?.length && cwd !== undefined && within({
+    const cwd = canonical({ path: card.agent?.cwd })
+
+    return cwd !== undefined && within({
       root: path,
       path: cwd,
     })
@@ -404,7 +406,7 @@ export async function staysInPool({
     return false
   }
 
-  const spare: string[] = []
+  let spares = 0
 
   for (const slot of pooled) {
     if (slot !== path && idle({
@@ -414,11 +416,15 @@ export async function staysInPool({
       path: slot,
       common,
     })) {
-      spare.push(slot)
+      spares++
+
+      if (spares === POOL_IDLE) {
+        return false
+      }
     }
   }
 
-  return spare.length < POOL_IDLE
+  return true
 }
 
 export async function trimPool({ titanId }: { titanId: string }): Promise<void> {
@@ -483,11 +489,25 @@ export async function trimPool({ titanId }: { titanId: string }): Promise<void> 
           continue
         }
 
-        await removeCopy({
+        if (!doneSince({ card: owner })) {
+          continue
+        }
+
+        const failure = await removeCopy({
           copy: owner.copy,
           force: false,
+          checkedHead: check.head,
           checkedWorktrees: check.checkedWorktrees,
         })
+
+        if (failure) {
+          log({
+            level: 'error',
+            operation: 'trimming copy pool',
+            error: new Error(failure),
+            titanId,
+          })
+        }
       } finally {
         unclaim({ path })
       }

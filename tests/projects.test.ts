@@ -4267,7 +4267,7 @@ test(
         args: [
           'outcome',
           key,
-          'done',
+          key === 'third' ? 'cancelled' : 'done',
         ],
       })
     }
@@ -4476,24 +4476,23 @@ test(
       })
     }
 
-    const [
-      moved, , ,
-      nestedCopy,
-    ] = folders
+    const nestedCopy = folders.pop()
 
-    if (!moved || !nestedCopy) {
+    if (!nestedCopy) {
       throw new Error('The released copy fixtures were not created')
     }
 
-    git({
-      cwd: moved,
-      args: [
-        'checkout',
-        '-q',
-        '-b',
-        'worker-own-branch',
-      ],
-    })
+    for (const [index, moved] of folders.entries()) {
+      git({
+        cwd: moved,
+        args: [
+          'checkout',
+          '-q',
+          '-b',
+          `worker-own-branch-${index}`,
+        ],
+      })
+    }
     const nested = join(
       nestedCopy,
       'worker-worktree',
@@ -4508,12 +4507,11 @@ test(
         nested,
       ],
     })
-    expect(folders.every(folder => existsSync(folder))).toBe(true)
+    expect([...folders, nestedCopy].every(folder => existsSync(folder))).toBe(true)
     await othrys.restart()
     await until({
       what: 'the pool to keep only two released copies',
-      check: () => folders.filter(folder => existsSync(folder)).length === 2,
+      check: () => folders.filter(folder => existsSync(folder)).length === 2 && !existsSync(nestedCopy),
     })
-    expect(existsSync(nestedCopy)).toBe(false)
   },
 )

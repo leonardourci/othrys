@@ -23,6 +23,7 @@ export type CopyCheck = {
   gone?: boolean
   clean: true
   landed: true
+  head?: string
   checkedWorktrees?: CheckedWorktree[]
 } | UnsafeCopy
 
@@ -60,7 +61,7 @@ export async function innerWorktreesDeepestFirst({
     ) => right.length - left.length)
 }
 
-const statusOutsideInnerWorktrees = ({
+const statusOutsideInnerWorktrees = async ({
   path,
   inner,
 }: {
@@ -68,6 +69,25 @@ const statusOutsideInnerWorktrees = ({
   inner: string[]
 }) => {
   const root = canonical({ path }) ?? path
+  const descendants = inner.filter(worktree => worktree !== root && within({
+    root,
+    path: worktree,
+  }))
+
+  if (descendants.length) {
+    const tracked = await git({
+      cwd: path,
+      args: [
+        'status',
+        '--porcelain',
+        '--untracked-files=no',
+      ],
+    })
+
+    if (!tracked.ok || tracked.out !== '') {
+      return tracked
+    }
+  }
 
   return git({
     cwd: path,
@@ -77,10 +97,7 @@ const statusOutsideInnerWorktrees = ({
       '--untracked-files=normal',
       '--',
       '.',
-      ...inner.filter(worktree => worktree !== root && within({
-        root,
-        path: worktree,
-      })).map(worktree => `:(exclude,literal)${relative(
+      ...descendants.map(worktree => `:(exclude,literal)${relative(
         root,
         worktree,
       )}`),
@@ -245,6 +262,7 @@ export async function checkCopy({
   return {
     clean: true,
     landed: true,
+    head: own.head,
     checkedWorktrees,
   }
 }
@@ -252,10 +270,12 @@ export async function checkCopy({
 export async function removeCopy({
   copy,
   force,
+  checkedHead,
   checkedWorktrees = [],
 }: {
   copy: TaskCopy
   force: boolean
+  checkedHead?: string
   checkedWorktrees?: CheckedWorktree[]
 }): Promise<string | undefined> {
   const common = await commonDir({ cwd: copy.path })
@@ -285,22 +305,8 @@ export async function removeCopy({
   const existingWorktrees = inner.filter(path => isFolder({ path }))
 
   for (const path of existingWorktrees) {
-    const checked = checkedWorktrees.find(worktree => worktree.path === path)
-
-    if (!checked) {
+    if (!checkedWorktrees.some(worktree => worktree.path === path)) {
       return `the worktree ${path} appeared inside it after the landing check`
-    }
-
-    const head = await git({
-      cwd: path,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
-    })
-
-    if (!head.ok || head.out !== checked.head) {
-      return `the worktree ${path} changed after the landing check`
     }
   }
 
@@ -308,6 +314,28 @@ export async function removeCopy({
     ...existingWorktrees,
     copy.path,
   ]) {
+    const expectedHead = path === copy.path ? checkedHead : checkedWorktrees.find(tree => tree.path === path)?.head
+
+    if (expectedHead !== undefined) {
+      const head = await git({
+        cwd: path,
+        args: [
+          'rev-parse',
+          'HEAD',
+        ],
+      })
+
+      if (!head.ok || head.out !== expectedHead) {
+        return `the checkout at ${path} changed after the landing check`
+      }
+    }
+
+    const remaining = await innerWorktreesDeepestFirst({ path })
+
+    if (!remaining || remaining.some(path => isFolder({ path }))) {
+      return `the worktrees inside ${path} changed after the landing check`
+    }
+
     const run = await runProcess({
       command: 'git',
       args: [
