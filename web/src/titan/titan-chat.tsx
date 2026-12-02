@@ -757,6 +757,7 @@ export function TitanChat({
         className="max-phone:hidden"
         label="Resize Titan panel"
         grows
+        edge
         value={view.titanWidth}
         min={VIEW_SIZE_LIMITS.titanWidth.min}
         onPreview={({ value }) => setWidth(value)}

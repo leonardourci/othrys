@@ -1834,3 +1834,168 @@ test(
     })
   },
 )
+
+test(
+  'the whole right edge of the Titan panel and of a column resizes it',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'Edge project' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 900,
+      },
+    })
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    await workspace.locator(`[data-column="${project}"]`).waitFor()
+    const edges = [
+      {
+        panel: workspace.locator('.titan-chat'),
+        name: 'Resize Titan panel',
+        edge: 'top',
+      },
+      {
+        panel: workspace.locator(`[data-column="${project}"]`),
+        name: 'Resize Edge project',
+        edge: 'bottom',
+      },
+    ]
+
+    const requestedWidths = new Map<string, number>()
+
+    for (const {
+      panel,
+      name,
+      edge,
+    } of edges) {
+      const separator = workspace.getByRole(
+        'separator',
+        { name },
+      )
+      const box = await panel.boundingBox()
+
+      if (!box) {
+        throw new Error(`${name} has no panel`)
+      }
+
+      const dragDistance = 40
+      const expectedWidth = Math.round(box.width) - dragDistance
+      requestedWidths.set(
+        name,
+        expectedWidth,
+      )
+      const x = box.x + box.width - 0.5
+      const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
+      const lineColor = () => separator.evaluate(element =>
+        getComputedStyle(
+          element,
+          '::after',
+        ).backgroundColor)
+      const restingColor = await lineColor()
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await until({
+        what: `${name} to highlight on hover`,
+        check: async () => await lineColor() !== restingColor,
+      })
+      await page.mouse.down()
+      await page.mouse.move(
+        x - dragDistance,
+        y,
+      )
+      await until({
+        what: `a drag far from the middle of the edge to narrow ${name}`,
+        check: async () => Math.round(await panel.evaluate(element =>
+          element.getBoundingClientRect().width)) === expectedWidth,
+      })
+      await page.mouse.up()
+      await until({
+        what: `${name} to retain the requested width after release`,
+        check: async () => await separator.getAttribute('aria-valuenow') === String(expectedWidth),
+      })
+      await page.mouse.move(
+        0,
+        0,
+      )
+      await until({
+        what: `${name} to stop highlighting once the mouse leaves after a drag`,
+        check: async () => await lineColor() === restingColor,
+      })
+      await page.keyboard.press('Tab')
+      const resizedBox = await panel.boundingBox()
+
+      if (!resizedBox) {
+        throw new Error(`${name} has no resized panel`)
+      }
+
+      const resizedX = resizedBox.x + resizedBox.width - 0.5
+      const resizedY = edge === 'top' ? resizedBox.y + 0.5 : resizedBox.y + resizedBox.height - 0.5
+      await page.mouse.move(
+        resizedX,
+        resizedY,
+      )
+      await page.mouse.down()
+      await page.mouse.up()
+      await until({
+        what: `${name} to receive focus from the click`,
+        check: () => separator.evaluate(element => element === document.activeElement),
+      })
+      await page.mouse.move(
+        0,
+        0,
+      )
+      await until({
+        what: `${name} to stop highlighting once the mouse leaves after a click`,
+        check: async () => await lineColor() === restingColor,
+      })
+    }
+
+    for (const { name } of edges) {
+      const separator = workspace.getByRole(
+        'separator',
+        { name },
+      )
+      await separator.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await until({
+        what: `${name} to show the edge highlight on keyboard focus`,
+        check: async () => await separator.evaluate(element => {
+          const color = getComputedStyle(
+            element,
+            '::after',
+          ).backgroundColor
+
+          return element.matches(':focus-visible') && color !== 'rgba(0, 0, 0, 0)'
+        }),
+      })
+    }
+
+    await page.reload()
+
+    for (const [
+      name,
+      width,
+    ] of requestedWidths) {
+      const separator = workspace.getByRole(
+        'separator',
+        { name },
+      )
+      await until({
+        what: `${name} to restore the saved width after reload`,
+        check: async () => await separator.getAttribute('aria-valuenow') === String(width),
+      })
+    }
+  },
+)

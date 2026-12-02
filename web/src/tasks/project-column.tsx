@@ -155,6 +155,7 @@ export function ProjectColumn({
         <Resize
           label={`Resize ${column.title}`}
           grows
+          edge
           value={width}
           min={minimum}
           onPreview={({ value }) => setPreview(value)}
