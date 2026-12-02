@@ -113,6 +113,101 @@ describe(
     )
 
     it(
+      'runs the inscribe skill\'s commands',
+      async () => {
+        const scope = await app.titan()
+        await scope.chat({ text: 'Remember the release steps' })
+
+        const json = async ({ args }: { args: string[] }) => {
+          const result = await othrys({
+            args: [
+              ...args,
+              '--titan',
+              scope.id,
+              '--json',
+            ],
+            env: env(),
+          })
+          expect(
+            result.status,
+            result.stderr,
+          ).toBe(0)
+
+          return parsed(result)
+        }
+
+        const started = await json({
+          args: [
+            'titan',
+            'inscribe',
+            'start',
+          ],
+        })
+        const page = await json({
+          args: [
+            'titan',
+            'messages',
+            '--after',
+            String(started.after),
+          ],
+        })
+        expect(page.messages).toContainEqual(expect.objectContaining({ text: 'Remember the release steps' }))
+        const reply = await until({
+          what: 'Titan\'s recorded reply',
+          check: async () => (await json({
+            args: [
+              'titan',
+              'message',
+              '--from',
+              '1970-01-01T00:00:00Z',
+            ],
+          })).messages.find((item: { role: string }) => item.role === 'assistant'),
+        })
+        expect(await json({
+          args: [
+            'titan',
+            'message',
+            '--id',
+            reply.id,
+            '--before',
+            '1',
+            '--after',
+            '1',
+          ],
+        })).toMatchObject({ anchor: reply.id })
+        expect(await json({
+          args: [
+            'titan',
+            'inscribe',
+            'finish',
+            '--key',
+            started.milestone,
+            '--through',
+            String(started.through),
+          ],
+        })).toMatchObject({ milestone: started.milestone })
+        const next = await json({
+          args: [
+            'titan',
+            'inscribe',
+            'start',
+          ],
+        })
+        expect(await json({
+          args: [
+            'titan',
+            'inscribe',
+            'fail',
+            '--key',
+            next.milestone,
+            '--error',
+            'sweep stopped',
+          ],
+        })).toMatchObject({ milestone: next.milestone })
+      },
+    )
+
+    it(
       'creates and starts a task once, messages its worker and prints a plain Titan',
       async () => {
         const folder = titan.folder({ name: 'plain-cli-worker' })
