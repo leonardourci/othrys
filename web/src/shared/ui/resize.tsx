@@ -75,13 +75,13 @@ export function Resize({
     }
   }
 
-  const widthHandle = edge
+  const edgeHandle = axis === 'x' && edge
+  const widthHandle = edgeHandle
     ? '-inset-y-px -right-2.25 w-2.25 cursor-col-resize after:inset-y-3 after:left-0 after:w-0.5'
     : 'top-resize-handle -right-1.25 h-16 w-2.25 cursor-col-resize after:top-resize-grip after:left-0.75 after:h-11 after:w-0.5'
   const shape = axis === 'x' ? widthHandle : 'inset-x-0 -bottom-0.75 h-2.25 cursor-row-resize after:top-0.5 after:left-resize-grip after:h-0.5 after:w-11'
-  const showsGrip = axis === 'y' || !edge
-  const grip = showsGrip ? 'after:bg-muted after:opacity-70' : ''
-  const keyboardFocus = edge && !pointerFocused ? 'focus-visible:after:bg-gold' : ''
+  const grip = edgeHandle ? '' : 'after:bg-muted after:opacity-70'
+  const keyboardFocus = edgeHandle && !pointerFocused ? 'focus-visible:after:bg-gold' : ''
 
   return (
     <div
@@ -101,7 +101,10 @@ export function Resize({
         }
 
         e.preventDefault()
-        setPointerFocused(true)
+        if (edgeHandle) {
+          setPointerFocused(true)
+        }
+
         e.currentTarget.focus()
         e.currentTarget.setPointerCapture(e.pointerId)
         const panel = grows ? e.currentTarget.parentElement : null

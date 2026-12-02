@@ -1870,6 +1870,8 @@ test(
       },
     ]
 
+    const requestedWidths = new Map<string, number>()
+
     for (const {
       panel,
       name,
@@ -1887,6 +1889,7 @@ test(
 
       const dragDistance = 40
       const expectedWidth = Math.round(box.width) - dragDistance
+      requestedWidths.set(name, expectedWidth)
       const x = box.x + box.width - 0.5
       const y = edge === 'top' ? box.y + 0.5 : box.y + box.height - 0.5
       const lineColor = () => separator.evaluate(element =>
@@ -1926,12 +1929,25 @@ test(
         what: `${name} to stop highlighting once the mouse leaves after a drag`,
         check: async () => await lineColor() === restingColor,
       })
+      await page.keyboard.press('Tab')
+      const resizedBox = await panel.boundingBox()
+
+      if (!resizedBox) {
+        throw new Error(`${name} has no resized panel`)
+      }
+
+      const resizedX = resizedBox.x + resizedBox.width - 0.5
+      const resizedY = edge === 'top' ? resizedBox.y + 0.5 : resizedBox.y + resizedBox.height - 0.5
       await page.mouse.move(
-        x,
-        y,
+        resizedX,
+        resizedY,
       )
       await page.mouse.down()
       await page.mouse.up()
+      await until({
+        what: `${name} to receive focus from the click`,
+        check: () => separator.evaluate(element => element === document.activeElement),
+      })
       await page.mouse.move(
         0,
         0,
@@ -1960,6 +1976,19 @@ test(
 
           return element.matches(':focus-visible') && color !== 'rgba(0, 0, 0, 0)'
         }),
+      })
+    }
+
+    await page.reload()
+
+    for (const [name, width] of requestedWidths) {
+      const separator = workspace.getByRole(
+        'separator',
+        { name },
+      )
+      await until({
+        what: `${name} to restore the saved width after reload`,
+        check: async () => await separator.getAttribute('aria-valuenow') === String(width),
       })
     }
   },
