@@ -879,7 +879,11 @@ test(
       status: 0,
       stdout: '',
     })
-    for (const source of ['clear', 'compact']) {
+
+    for (const source of [
+      'clear',
+      'compact',
+    ]) {
       const reset = await hook({
         event: 'SessionStart',
         payload: {
