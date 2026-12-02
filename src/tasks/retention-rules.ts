@@ -8,7 +8,6 @@ export const DEFAULT_DONE_HOURS = 1
 export const MAX_DONE_HOURS = 876000
 export const HOUR_MS = 60 * 60 * 1000
 
-// The shared setting keeps Done cards visible with off; its 0 hides them right away.
 export function cardDoneDeadline({
   card,
   hours = DEFAULT_DONE_HOURS,
