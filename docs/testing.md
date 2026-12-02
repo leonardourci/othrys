@@ -93,7 +93,7 @@ Rules:
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
 - `inscribe.test.ts`: where an inscribe pass's sweep starts, and the three times Othrys asks Titan to inscribe: the owner's `/compact` held until the pass ends or the asked turn ends without one, with later messages behind it; a context reading at 80% of its window, once per compaction cycle and never while a pass runs; and a new session after an agent change, after the owner's message that opened it.
 - `memory-migration.test.ts`: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
-- `memory.test.ts`: the memory files a Titan turn carries, re-sending only a changed file, the note a running wake gets when one changes, and a worker's project memory file in its start prompt.
+- `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's project memory file in its start prompt.
 - `oracle.test.ts`: search, its project and date filters and what it never reads.
 - `paging.test.ts`: chat pages and a card's Activity pages.
 - `pickers.test.ts`: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
