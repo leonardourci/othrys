@@ -16,7 +16,16 @@ const WORKER_MESSAGES = 40
 const SETTLING_FRAMES = 10
 const ARRIVAL_FRAMES = 2
 const SHORT_VIEWPORT_HEIGHT = 600
-const tallParagraph = ({ label }: { label: string }) => `${label}\n\n${'A line of the release notes that fills the width. '.repeat(6)}`
+const tallParagraph = ({
+  label,
+  lines = 6,
+}: {
+  label: string
+  lines?: number
+}) => `${label}\n\n${'A line of the release notes that fills the width. '.repeat(lines)}`
+// Long enough that 32 Titan replies, or 190 notes in one worker turn, span several byte-cut pages.
+const PAGED_REPLY_LINES = 500
+const PAGED_NOTE_LINES = 100
 
 interface Frame {
   label: string | null
@@ -338,14 +347,19 @@ const shownText = ({
 const exchange = async ({
   titan,
   number,
+  lines,
 }: {
   titan: Titan
   number: number
+  lines?: number
 }) => {
   othrys.claude.plan({
     titan: titan.id,
     text: `question ${number}`,
-    reply: tallParagraph({ label: `answer ${number}` }),
+    reply: tallParagraph({
+      label: `answer ${number}`,
+      lines,
+    }),
   })
   const session = await titan.chat({ text: `question ${number}` })
   const turn = session.received.findLastIndex(text => text.includes(`question ${number}`))
@@ -358,9 +372,11 @@ const exchange = async ({
 async function titanWithLongConversation({
   exchanges = EXCHANGES,
   tieLast = false,
+  lines,
 }: {
   exchanges?: number
   tieLast?: boolean
+  lines?: number
 } = {}) {
   const titan = await othrys.titan()
 
@@ -372,6 +388,7 @@ async function titanWithLongConversation({
     await exchange({
       titan,
       number,
+      lines,
     })
   }
 
@@ -381,9 +398,11 @@ async function titanWithLongConversation({
 const workerNotes = ({
   from,
   count,
+  lines,
 }: {
   from: number
   count: number
+  lines?: number
 }) => Array.from(
   { length: count },
   (
@@ -391,7 +410,10 @@ const workerNotes = ({
     index,
   ) => ({
     type: 'assistant' as const,
-    content: tallParagraph({ label: `worker note ${from + index}` }),
+    content: tallParagraph({
+      label: `worker note ${from + index}`,
+      lines,
+    }),
   }),
 )
 
@@ -614,8 +636,25 @@ test(
       ).count()).toBe(calls.length)
 
       await expect.poll(() => labels.filter({ hasText: /^Sending/ }).count()).toBe(3)
-      await expect.poll(() => traces.filter({ hasText: 'message.txt' }).locator('.trace-label')
+      await expect.poll(() => traces.nth(calls.length - 1).locator('.trace-label')
         .textContent()).toMatch(/’s worker$/)
+      // A call arrives without its text; opening it reads the command and its output.
+      const fileCall = traces.nth(calls.length - 1)
+      await expect.poll(() => fileCall.textContent()).not.toContain('message.txt')
+      await fileCall.locator(':scope > summary').click({
+        position: {
+          x: 4,
+          y: 8,
+        },
+      })
+      await expect.poll(() => fileCall.getByRole(
+        'group',
+        { name: 'Input' },
+      ).textContent()).toContain(calls.at(-1))
+      await expect.poll(() => fileCall.getByRole(
+        'group',
+        { name: 'Output' },
+      ).textContent()).toContain('ok')
       const answer = labels.filter({ hasText: /^Answering the question from/ })
       await answer.getByRole(
         'button',
@@ -736,6 +775,7 @@ test(
     const titan = await titanWithLongConversation({
       tieLast: true,
       exchanges: 32,
+      lines: PAGED_REPLY_LINES,
     })
     const titanSession = othrys.claude.sessions.findLast(session =>
       session.env.OTHRYS_TITAN === titan.id)!
@@ -746,6 +786,7 @@ test(
       records: workerNotes({
         from: 1,
         count: 190,
+        lines: PAGED_NOTE_LINES,
       }),
     })
     let refusedFirstOlderRead = false
