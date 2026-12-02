@@ -6,7 +6,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the issue, review and merge proces
 
 ## Build and test
 
-Use Node 22.13 or newer (22.18 for `pnpm deslop`) and the pnpm version pinned in `package.json`. The browser checks in `tests/browser/` also need Google Chrome and Playwright's Chromium and WebKit (`pnpm exec playwright-core install chromium webkit`), which they open headless with a profile of their own. CI installs the Playwright browsers before the tests.
+Use Node 22.13 or newer (22.18 for `pnpm deslop`) and the pnpm version pinned in `package.json`. The browser checks in `tests/browser/` also need Google Chrome and Playwright's Chromium and WebKit (`pnpm exec playwright-core install chromium webkit`), which they open headless with a profile of their own. CI caches the browsers and downloaded Ubuntu packages by installed Playwright version, Ubuntu release, runner architecture, and runner image version. When an exact entry is missing, CI can restore an older cache for the same Ubuntu release and architecture. On pushes to `main`, the `Playwright cache` workflow populates the shared cache on a miss. Pull request runs can restore that cache and save misses to their own pull request. Both workflows give the browser installation step five minutes.
 
 ```sh
 pnpm install

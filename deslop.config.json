@@ -9,7 +9,8 @@
     {
       "name": "workflow",
       "match": [
-        ".github/workflows/*.{yml,yaml}"
+        ".github/workflows/*.{yml,yaml}",
+        ".github/actions/**"
       ],
       "commands": [
         "lint:fix",
