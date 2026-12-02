@@ -360,7 +360,10 @@ function ownerDocuments(): {
   })))
   const projectMoves = new Map<string, Entry[]>()
 
-  for (const { polis, entry } of localEntries) {
+  for (const {
+    polis,
+    entry,
+  } of localEntries) {
     const polisMove = entry?.polisMove
     const projectMove = entry?.projectMove
 
