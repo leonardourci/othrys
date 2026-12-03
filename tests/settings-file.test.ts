@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { appendOldProject } from './setup/old-home.ts'
+import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
@@ -206,7 +206,7 @@ test(
       ],
     })
     expect(savedSettings().projects.app).toEqual({
-      path: folder,
+      repo: folder,
       titans: [titan.id],
       merge: 'titan',
     })
@@ -327,6 +327,30 @@ test(
         merge: 'titan',
       },
     })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'old-card',
+        '--title',
+        'Old card',
+      ],
+    })
+    await appendOldCardProject({
+      titanId: titan.id,
+      card: (await titan.task({ key: 'old-card' })).id,
+      path: folder,
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { projectWidths: { [folder]: 411 } } }),
+      ],
+    })
     const home = othrysHome()
     const old = {
       settings: join(
@@ -444,11 +468,18 @@ test(
     })
     expect(Object.keys(document.accounts)).toContain('claude:test')
     expect(document.projects['old-app']).toEqual({
-      path: folder,
+      repo: folder,
       titans: [titan.id],
       landing: 'branch',
       merge: 'titan',
     })
+    expect((await titan.task({ key: 'old-card' })).project).toBe('old-app')
+    expect((await titan.owner({
+      args: [
+        'view',
+        'show',
+      ],
+    })).view.workspace.projectWidths).toMatchObject({ 'old-app': 411 })
     expect((await titan.owner({
       args: [
         'project',

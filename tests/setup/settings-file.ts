@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { settingsPath, type SettingsDocument } from '#settings/file.ts'
 
 type SavedSettings = SettingsDocument & Required<Pick<SettingsDocument, 'dispatch' | 'accounts'>>
@@ -26,4 +26,13 @@ export const editSettings = ({
       2,
     ),
   )
+}
+
+// The column a repository folder belongs to; names are shared by every Titan, so a taken one gets a prefix.
+export const columnOf = ({ path }: { path: string }) => {
+  const repo = realpathSync(path)
+
+  return Object.entries(savedSettings().projects).find(([
+    , project,
+  ]) => project.repo === repo)?.[0]
 }

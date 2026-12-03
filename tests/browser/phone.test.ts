@@ -1,6 +1,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { columnOf } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
@@ -96,7 +97,7 @@ for (const engine of ENGINES) {
             workspace: {
               collapsed: true,
               chatCollapsed: true,
-              foldedProjects: { [folder]: true },
+              foldedProjects: { [columnOf({ path: folder })!]: true },
             },
           }),
         ],
@@ -140,7 +141,7 @@ for (const engine of ENGINES) {
         'button',
         { name: new RegExp(`^orbit-${engine}`) },
       ).tap()
-      const column = workspace.locator(`[data-column="${folder}"]`)
+      const column = workspace.locator(`[data-column="${columnOf({ path: folder })}"]`)
       await until({
         what: 'the project to fill the screen',
         check: async () => {

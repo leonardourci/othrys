@@ -35,3 +35,39 @@ export async function appendOldProject({
     },
   })
 }
+
+// A card whose project a 0.1 log saved as the repository folder.
+export async function appendOldCardProject({
+  titanId,
+  card,
+  path,
+}: {
+  titanId: string
+  card: string
+  path: string
+}) {
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      const decision = titanEvent({
+        state: writer.state,
+        meta: {
+          at: new Date().toISOString(),
+          actor: 'web',
+        },
+        cardId: card,
+        change: {
+          type: 'task.project',
+          data: {
+            before: null,
+            after: path,
+          },
+        },
+      })
+
+      if ('event' in decision) {
+        writer.append({ event: decision.event })
+      }
+    },
+  })
+}
