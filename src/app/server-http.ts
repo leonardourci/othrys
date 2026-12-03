@@ -232,7 +232,7 @@ export function serveStatic({
         )
         const html = raw.replace(
           '</head>',
-          `<base href="${page.base}" />\n<meta name="othrys-token" content="${page.token}" />\n<meta name="othrys-build" content="${buildOf({ html: raw })}" />\n<meta name="othrys-version" content="${runningVersion()?.label ?? ''}" />\n<meta name="othrys-titan" content="${page.identity}" />\n<meta name="othrys-installation" content="${titanIdentity({ titanId: '' })}" />\n</head>`,
+          `<base href="${page.base}" />\n<meta name="othrys-token" content="${page.token}" />\n<meta name="othrys-build" content="${buildOf({ html: raw })}" />\n<meta name="othrys-version" content="${runningVersion.label}" />\n<meta name="othrys-titan" content="${page.identity}" />\n<meta name="othrys-installation" content="${titanIdentity({ titanId: '' })}" />\n</head>`,
         )
         res.writeHead(
           200,

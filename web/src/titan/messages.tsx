@@ -146,7 +146,6 @@ function MilestoneIcon({ text }: { text: string }) {
   return name ? <Icon name={name} size={ICON_SIZE.inline} /> : null
 }
 
-// An upgrade's line keeps its commit behind the version, on hover or a tap that focuses it.
 function MilestoneText({
   text,
   commit,

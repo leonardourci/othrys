@@ -3,16 +3,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-// A leaf module: `--version` reads it before the command graph loads.
-
 export interface OthrysVersion {
-  // v0.1.0 on a release tag's commit, v0.1.1-canary.14 fourteen commits after it.
   label: string
-  commit: string
+  commit?: string
 }
 
 const COMMIT_LENGTH = 7
-const RELEASE_TAGS = 'v[0-9]*.[0-9]*.[0-9]*'
+export const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const DESCRIBED = /^v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)$/
 const VERSION_FILE = 'version.json'
 
@@ -44,60 +41,78 @@ const canary = ({
 }: {
   major: string
   minor: string
-  patch: number
+  patch: bigint
   commits: string
 }) => `v${major}.${minor}.${patch}-canary.${commits}`
 
 function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
-  try {
-    const described = DESCRIBED.exec(git({
-      root,
-      args: [
-        'describe',
-        '--tags',
-        '--long',
-        `--abbrev=${COMMIT_LENGTH}`,
-        '--match',
-        RELEASE_TAGS,
-        'HEAD',
-      ],
-    }))
+  const releaseTags = git({
+    root,
+    args: [
+      'tag',
+      '--merged',
+      'HEAD',
+    ],
+  }).split('\n').filter(tag => RELEASE_TAG.test(tag))
 
-    if (!described) {
-      return undefined
-    }
-
-    const [
-      , major,
-      minor,
-      patch,
-      commits,
-      commit,
-    ] = described
-
-    return {
-      label: commits === '0' ? `v${major}.${minor}.${patch}` : canary({
-        major,
-        minor,
-        patch: Number(patch) + 1,
-        commits,
-      }),
-      commit,
-    }
-  } catch {
-    // No release tag reachable from HEAD.
+  if (!releaseTags.length) {
     return undefined
+  }
+
+  const described = DESCRIBED.exec(git({
+    root,
+    args: [
+      'describe',
+      '--tags',
+      '--long',
+      `--abbrev=${COMMIT_LENGTH}`,
+      ...releaseTags.map(tag => `--match=${tag}`),
+      'HEAD',
+    ],
+  }))
+
+  if (!described) {
+    return undefined
+  }
+
+  const [
+    , major,
+    minor,
+    patch,
+    commits,
+    commit,
+  ] = described
+
+  return {
+    label: commits === '0' ? `v${major}.${minor}.${patch}` : canary({
+      major,
+      minor,
+      patch: BigInt(patch) + 1n,
+      commits,
+    }),
+    commit,
   }
 }
 
-// What git says this checkout is: the release on a release tag's commit, else the next patch as a canary counting the commits since that tag.
 export function gitVersion({ root }: { root: string }): OthrysVersion | undefined {
   try {
+    const checkoutPrefix = git({
+      root,
+      args: [
+        'rev-parse',
+        '--show-prefix',
+      ],
+    })
+
+    if (checkoutPrefix) {
+      return undefined
+    }
+
     return sinceRelease({ root }) ?? {
       label: canary({
         major: '0',
         minor: '0',
-        patch: 1,
+        patch: 1n,
         commits: git({
           root,
           args: [
@@ -117,12 +132,10 @@ export function gitVersion({ root }: { root: string }): OthrysVersion | undefine
       }),
     }
   } catch {
-    // Not a git checkout.
     return undefined
   }
 }
 
-// The build saves its version beside the code it built, so a checkout pulled but not yet built still reports what runs.
 export const writeBuildVersion = ({
   root,
   out,
@@ -134,7 +147,7 @@ export const writeBuildVersion = ({
     out,
     VERSION_FILE,
   ),
-  JSON.stringify(gitVersion({ root }) ?? null),
+  JSON.stringify(gitVersion({ root }) ?? packageVersion()),
 )
 
 const OTHRYS_ROOT = join(
@@ -143,31 +156,33 @@ const OTHRYS_ROOT = join(
   '..',
 )
 
-// The running build's version: saved by the build, or read from git when Othrys runs from source.
-export function runningVersion(): OthrysVersion | undefined {
+function packageVersion(): OthrysVersion {
+  const { version } = createRequire(import.meta.url)('../../package.json') as { version: string }
+
+  return { label: `v${version}` }
+}
+
+function readRunningVersion(): OthrysVersion {
   try {
-    return JSON.parse(readFileSync(
+    const saved = JSON.parse(readFileSync(
       join(
         import.meta.dirname,
         '..',
         VERSION_FILE,
       ),
       'utf8',
-    )) as OthrysVersion | null ?? undefined
+    )) as OthrysVersion | null
+
+    return saved ?? packageVersion()
   } catch {
-    return gitVersion({ root: OTHRYS_ROOT })
+    return gitVersion({ root: OTHRYS_ROOT }) ?? packageVersion()
   }
 }
 
-// The label with the commit as SemVer build metadata, such as v0.1.1-canary.14+944ad43.
+export const runningVersion = readRunningVersion()
+
 export function installedVersion(): string {
-  const running = runningVersion()
+  const { label, commit } = runningVersion
 
-  if (!running) {
-    const { version } = createRequire(import.meta.url)('../../package.json') as { version: string }
-
-    return `v${version}`
-  }
-
-  return `${running.label}+${running.commit}`
+  return commit ? `${label}+${commit}` : label
 }

@@ -91,7 +91,6 @@ export interface UpgradeOperation {
   steps: UpgradeStep[]
   from?: string
   to?: string
-  // The version label of the build on to, such as v0.1.1-canary.14.
   version?: string
   // The step that failed or was stopped, and the last lines of its output.
   failed?: UpgradeStepName
@@ -145,7 +144,6 @@ const MILESTONES = {
 } as const
 
 // One line per upgrade, reworded as it goes; a queued upgrade and a /restart have none.
-// A finished upgrade names its version and keeps its commit for the line's tooltip.
 export function upgradeMilestone({ operation }: { operation: UpgradeOperation }): {
   text: string
   commit?: string

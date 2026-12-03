@@ -530,6 +530,9 @@ test(
       before: 'development',
       after: 'canary',
     })
+    const changes = changeLines().filter(line => line.key === 'global.upgradeChannel')
+    await othrys.restart()
+    expect(changeLines().filter(line => line.key === 'global.upgradeChannel')).toEqual(changes)
   },
 )
 

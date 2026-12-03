@@ -514,19 +514,23 @@ export function renameDevelopmentChannel(): string | undefined {
     return undefined
   }
 
-  let document: { global?: Fields }
+  const text = readFileSync(
+    path,
+    'utf8',
+  )
+  let document: { global?: Fields } | null
 
   try {
-    document = JSON.parse(readFileSync(
-      path,
-      'utf8',
-    )) as { global?: Fields }
-  } catch {
-    // The settings read reports a file that is not JSON.
+    document = JSON.parse(text) as { global?: Fields } | null
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error
+    }
+
     return undefined
   }
 
-  if (document.global?.upgradeChannel !== 'development') {
+  if (document?.global?.upgradeChannel !== 'development') {
     return undefined
   }
 

@@ -34,6 +34,7 @@ test(
       { exact: true },
     )
     await version.waitFor({ state: 'visible' })
+    await page.getByText(/^Version v\d+\.\d+\.\d+/).waitFor({ state: 'visible' })
 
     const search = page.getByRole(
       'textbox',

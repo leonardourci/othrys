@@ -39,7 +39,6 @@ export interface TitanMessage {
   // divider: Othrys's milestone line in the conversation.
   kind?: 'divider' | 'routine'
   text: string
-  // An upgrade milestone's commit, shown on hover or tap.
   commit?: string
   reminderQuestions?: string[]
   enteredText?: string

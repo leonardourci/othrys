@@ -3,7 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { log } from '#app/diagnostics.ts'
 import { runFile } from '#app/run-process.ts'
 import { replaceFile } from '#store/storage.ts'
-import { gitVersion } from '#cli/version.ts'
+import { gitVersion, RELEASE_TAG as RELEASE_VERSION_TAG } from '#cli/version.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
 
 export const OTHRYS_ROOT = join(
@@ -15,7 +15,7 @@ export const OTHRYS_ROOT = join(
 const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
 const MAIN = 'refs/heads/main'
-const RELEASE_TAG = /^refs\/tags\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)}`)
 const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary to follow main.'
 
 // The last lines of a failed command, enough to recognize the error.
@@ -592,7 +592,6 @@ async function upgrade({
           reasons.push(`Saved local work as ${saved}. Use git stash apply ${saved} in the Othrys folder to restore it.`)
         }
 
-        // The tags name the version the build reports.
         await git({
           root,
           args: [
