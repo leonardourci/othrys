@@ -852,6 +852,7 @@ export const TitanCard = memo(function TitanCard({
                   <KeptCopy
                     task={card.id}
                     reason={card.copy.reason ?? ''}
+                    canDiscard={card.copy.via === 'worktree'}
                     connected={connected}
                     command={command}
                     notify={notify}

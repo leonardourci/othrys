@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
@@ -6,16 +6,15 @@ import { git } from './git.ts'
 import type { TaskCopy } from './model.ts'
 
 const DISCARDED_REFS = 'refs/othrys/discarded/'
+const DISCARD_REF_ATTEMPTS = 100
 
-// The throwaway commit records who made it, whatever identity the project's Git has.
-const SAVER = {
+const DISCARD_COMMIT_IDENTITY = {
   GIT_AUTHOR_NAME: 'Othrys',
   GIT_AUTHOR_EMAIL: 'othrys@localhost',
   GIT_COMMITTER_NAME: 'Othrys',
   GIT_COMMITTER_EMAIL: 'othrys@localhost',
 }
 
-// Saves a copy's work, uncommitted changes included, under refs/othrys/discarded/<task> before the copy is removed.
 export async function saveDiscardedWork({
   task,
   copy,
@@ -27,13 +26,16 @@ export async function saveDiscardedWork({
 }): Promise<{
   ref: string
   head: string
-  commit: string
 }> {
   const scratch = mkdtempSync(join(
     tmpdir(),
     'othrys-discard-',
   ))
 
+  const index = join(
+    scratch,
+    'index',
+  )
   const run = async ({
     args,
     env = {},
@@ -45,10 +47,7 @@ export async function saveDiscardedWork({
       cwd: copy.path,
       args,
       env: {
-        GIT_INDEX_FILE: join(
-          scratch,
-          'index',
-        ),
+        GIT_INDEX_FILE: index,
         ...env,
       },
     })
@@ -63,6 +62,26 @@ export async function saveDiscardedWork({
     return result.out
   }
 
+  const saveTree = ({
+    tree,
+    parent,
+    description,
+  }: {
+    tree: string
+    parent: string
+    description: string
+  }) => run({
+    args: [
+      'commit-tree',
+      tree,
+      '-p',
+      parent,
+      '-m',
+      `${description} of ${task}, discarded ${at}`,
+    ],
+    env: DISCARD_COMMIT_IDENTITY,
+  })
+
   try {
     const head = await run({
       args: [
@@ -71,55 +90,100 @@ export async function saveDiscardedWork({
         'HEAD^{commit}',
       ],
     })
-    await run({
+    const headTree = await run({
       args: [
-        'read-tree',
-        head,
+        'rev-parse',
+        `${head}^{tree}`,
       ],
     })
+    const gitDirectory = await run({ args: ['rev-parse', '--absolute-git-dir'] })
+    copyFileSync(
+      join(
+        gitDirectory,
+        'index',
+      ),
+      index,
+    )
+    const stagedTree = await run({ args: ['write-tree'] })
     await run({
       args: [
         'add',
         '--all',
       ],
     })
-    const tree = await run({ args: ['write-tree'] })
-    const unchanged = tree === await run({
+    const entries = await run({
       args: [
-        'rev-parse',
-        `${head}^{tree}`,
+        'ls-files',
+        '--stage',
       ],
-    })
-    const commit = unchanged ? head : await run({
-      args: [
-        'commit-tree',
-        tree,
-        '-p',
-        head,
-        '-m',
-        `Uncommitted work of ${task}, discarded ${at}`,
-      ],
-      env: SAVER,
     })
 
-    for (let attempt = 1; ; attempt++) {
+    if (/^160000 /m.test(entries)) {
+      throw new TitanError({
+        code: 'COPY_FAILED',
+        message: `the copy of ${task} contains a nested repository whose work cannot be saved in the project's discard ref`,
+      })
+    }
+
+    const workingTree = await run({ args: ['write-tree'] })
+    let commit = head
+
+    if (stagedTree !== headTree && stagedTree !== workingTree) {
+      commit = await saveTree({
+        tree: stagedTree,
+        parent: head,
+        description: 'Staged work',
+      })
+    }
+
+    if (workingTree !== (commit === head ? headTree : stagedTree)) {
+      commit = await saveTree({
+        tree: workingTree,
+        parent: commit,
+        description: 'Uncommitted work',
+      })
+    }
+
+    for (let attempt = 1; attempt <= DISCARD_REF_ATTEMPTS; attempt++) {
       const ref = `${DISCARDED_REFS}${task}${attempt === 1 ? '' : `-${attempt}`}`
-      // The empty old value makes Git create the ref only when no earlier discard holds that name.
+      const missingOldValue = ''
       const saved = await git({
         cwd: copy.path,
         args: [
           'update-ref',
           ref,
           commit,
-          '',
+          missingOldValue,
         ],
       })
 
       if (saved.ok) {
+        copyFileSync(
+          join(
+            gitDirectory,
+            'index',
+          ),
+          index,
+        )
+        const currentStagedTree = await run({ args: ['write-tree'] })
+        await run({
+          args: [
+            'add',
+            '--all',
+          ],
+        })
+        const currentWorkingTree = await run({ args: ['write-tree'] })
+
+        if (currentStagedTree !== stagedTree || currentWorkingTree !== workingTree) {
+          throw new TitanError({
+            code: 'CONFLICT',
+            message: `the copy of ${task} changed while saving its work to ${ref}; the copy was kept`,
+          })
+        }
+
         return {
           ref,
           head,
-          commit,
         }
       }
 
@@ -140,6 +204,11 @@ export async function saveDiscardedWork({
         })
       }
     }
+
+    throw new TitanError({
+      code: 'COPY_FAILED',
+      message: `could not allocate a discarded-work ref for ${task}`,
+    })
   } finally {
     rmSync(
       scratch,

@@ -148,8 +148,7 @@ export async function settleCopy({
         reason: 'its folder was already gone',
       }
     } else if (mode === 'discard' || mode === 'safe' || !('reason' in check)) {
-      const discarded = 'reason' in check ? 'discarded' : 'removed after its work landed'
-      const why = mode === 'discard' ? discarded : mode === 'safe' ? 'confirmed safe' : 'its work landed'
+      const needsArchive = mode === 'discard' && 'reason' in check
       pooled = mode !== 'discard' && copy.via === 'worktree' && await staysInPool({
         titanId,
         state,
@@ -166,7 +165,7 @@ export async function settleCopy({
         pooled = false
         failed = 'another task uses it'
       } else if (copy.via === 'worktree' && !pooled) {
-        saved = mode === 'discard' && 'reason' in check
+        saved = needsArchive
           ? await saveDiscardedWork({
             task: card.id,
             copy,
@@ -187,6 +186,15 @@ export async function settleCopy({
       }
 
       const keptAt = saved ? `; its work is saved at ${saved.ref}` : ''
+      let why = 'its work landed'
+
+      if (saved) {
+        why = 'discarded'
+      } else if (mode === 'safe') {
+        why = 'confirmed safe'
+      } else if (mode === 'discard') {
+        why = 'removed after its work landed'
+      }
 
       after = failed
         ? {

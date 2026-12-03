@@ -1759,6 +1759,21 @@ test(
         cwd,
         'README.md',
       ),
+      'shop, staged\n',
+    )
+    git({
+      cwd,
+      args: [
+        'add',
+        '--',
+        'README.md',
+      ],
+    })
+    writeFileSync(
+      join(
+        cwd,
+        'README.md',
+      ),
       'shop, edited\n',
     )
     writeFileSync(
@@ -1801,9 +1816,16 @@ test(
       cwd: project,
       args: [
         'rev-parse',
-        `${saved}^`,
+        `${saved}~2`,
       ],
     })).toBe(committed)
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}^:README.md`,
+      ],
+    })).toBe('shop, staged')
     expect(git({
       cwd: project,
       args: [

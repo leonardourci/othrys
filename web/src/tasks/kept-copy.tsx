@@ -4,16 +4,17 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 
-// A copy Othrys kept because its work has not landed: why it stayed, and the owner's way to let it go.
 export function KeptCopy({
   task,
   reason,
+  canDiscard,
   connected,
   command,
   notify,
 }: {
   task: string
   reason: string
+  canDiscard: boolean
   connected: boolean
   command: Command
   notify({ text }: { text: string }): void
@@ -26,7 +27,6 @@ export function KeptCopy({
     discarding,
     setDiscarding,
   ] = useState(false)
-  const savedRef = `refs/othrys/discarded/${task}`
 
   const discard = async () => {
     setDiscarding(true)
@@ -52,14 +52,15 @@ export function KeptCopy({
   return (
     <div className="copy-warning flex flex-col items-start gap-1.5 text-meta text-gold">
       <RichText text={reason} />
-      <Button variant="surface" disabled={!connected} onClick={() => setConfirming(true)}>Discard work…</Button>
+      {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => setConfirming(true)}>Discard work…</Button>}
       {confirming && (
         <Dialog title="Discard this task's work?" close={() => setConfirming(false)}>
           <div className="dialog-body flex flex-col gap-3 px-4 pt-2 pb-3.5 text-ui">
             <p>
-              Othrys saves the copy's commits and uncommitted changes under
+              Othrys saves the copy's commits and uncommitted changes, excluding ignored files,
+              under a ref in
               {' '}
-              <code>{savedRef}</code>
+              <code>refs/othrys/discarded/</code>
               {' '}
               in the project, then removes the copy.
             </p>
