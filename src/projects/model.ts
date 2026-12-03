@@ -27,4 +27,11 @@ export interface TaskCopy {
   base?: string
   state: 'active' | 'flagged' | 'removed'
   reason?: string
+  merged?: {
+    into: string
+    before: string
+    commit: string
+    at: string
+    by: string
+  }
 }

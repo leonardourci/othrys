@@ -23,6 +23,7 @@ const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
 )) as T
 
 const LOWERED_CLAUDE_WINDOW = 400_000
+const MAX_STOP_BLOCKS = 8
 const claudeRecording = recording<{
   models: ModelInfo[]
   context: Pick<SDKControlGetContextUsageResponse, 'model' | 'rawMaxTokens'>
@@ -45,6 +46,7 @@ export interface AgentSession {
   received: string[]
   arrivedPrompts?: string[]
   contexts?: string[]
+  stopReminders?: string[]
   uuids: (string | undefined)[]
   // Received messages whose turn ended.
   answered: number
@@ -83,6 +85,8 @@ interface TurnPlan {
   window?: number
   background?: string[]
   folds?: boolean
+  reminded?(): Promise<void>
+  beforeStop?(): void
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   claudeTurnError?: string
@@ -207,6 +211,7 @@ export function fakeClaude() {
       received: [],
       arrivedPrompts: [],
       contexts: [],
+      stopReminders: [],
       uuids: [],
       answered: 0,
       closed: false,
@@ -348,6 +353,39 @@ export function fakeClaude() {
         nudge()
       }
     })()
+
+    const runStopHooks = async ({ plan }: { plan?: Plan }) => {
+      for (let blocks = 0; blocks < MAX_STOP_BLOCKS; blocks++) {
+        const reasons: string[] = []
+
+        for (const matcher of options.hooks?.Stop ?? []) {
+          for (const hook of matcher.hooks) {
+            const output = await hook(
+              {
+                hook_event_name: 'Stop',
+                stop_hook_active: blocks > 0,
+                session_id: id,
+                transcript_path: transcript,
+                cwd: session.cwd,
+              },
+              undefined,
+              { signal: new AbortController().signal },
+            )
+
+            if ('decision' in output && output.decision === 'block' && output.reason) {
+              reasons.push(output.reason)
+            }
+          }
+        }
+
+        if (!reasons.length) {
+          return
+        }
+
+        session.stopReminders?.push(...reasons)
+        await plan?.reminded?.()
+      }
+    }
 
     // Claude Code ends a stopped turn with an error result.
     const stoppedResult = ({ message }: { message: SDKUserMessage }) => ({
@@ -668,6 +706,8 @@ export function fakeClaude() {
               } as SDKMessage
             }
           } else if (recorded.type === 'result') {
+            plan?.beforeStop?.()
+            await runStopHooks({ plan })
             yield {
               ...recorded,
               session_id: id,

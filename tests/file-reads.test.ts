@@ -7,7 +7,7 @@ import { recordContext } from '#titan/file-context.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 
 test(
-  'a read grant allows the supplied record and transcript files without repairing them or granting other tools',
+  'a read grant allows reading, tailing and searching the supplied record and transcript files without repairing them or granting other tools',
   ({ onTestFinished }) => {
     const home = join(
       process.env.OTHRYS_HOME!,
@@ -129,7 +129,60 @@ test(
       { encoding: 'utf8' },
     )).toBe(content.split('\n')[0] + '\n')
 
+    const quoted = command.slice('cat -- '.length)
+
+    for (const [
+      lineCount,
+      expected,
+    ] of [
+        [
+          '1',
+          '{"partial":',
+        ],
+        [
+          '+1',
+          content,
+        ],
+      ]) {
+      const tail = `tail -n ${lineCount} -- ${quoted}`
+      expect(allow({
+        tool: 'Bash',
+        input: { command: tail },
+      })).toBe('allow')
+      expect(execFileSync(
+        'sh',
+        [
+          '-c',
+          tail,
+        ],
+        { encoding: 'utf8' },
+      )).toBe(expected)
+    }
+
+    const grep = `grep -nF -m 1 -e '"t":"config"' -- ${quoted}`
+    expect(allow({
+      tool: 'Bash',
+      input: { command: grep },
+    })).toBe('allow')
+    expect(execFileSync(
+      'sh',
+      [
+        '-c',
+        grep,
+      ],
+      { encoding: 'utf8' },
+    )).toBe(`1:${content.split('\n')[0]}\n`)
+
     for (const denied of [
+      `tail -n 1 -- ${quoted} > /tmp/untrusted`,
+      `tail -f -- ${quoted}`,
+      `grep -r -e 'config' -- ${quoted}`,
+      `grep -e 'config' -- ${quoted} /etc/passwd`,
+      `grep -e 'config' -- ${quoted} | sh`,
+      `grep -e 'config' -- ${quoted} > /tmp/untrusted`,
+      `grep -e 'a' -e '' -- ${quoted}`,
+      `grep -e 'a' -- ${quoted}; touch /tmp/untrusted`,
+      'grep -e \'config\' -- \'/etc/passwd\'',
       command + '; touch /tmp/untrusted',
       command + ' > /tmp/untrusted',
       'othrys titan history',

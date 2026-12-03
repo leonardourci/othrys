@@ -1,6 +1,7 @@
+import { appendFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { workerLine } from './setup/worker-log.ts'
+import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#app/store.ts'
 
 const MINUTE = 60_000
@@ -80,7 +81,7 @@ test(
       titan,
       main,
     } = await watchedTitan()
-    await titan.startTask({ key: 'silent' })
+    const { worker } = await titan.startTask({ key: 'silent' })
     const stopped = await stoppedLine({
       titan,
       key: 'silent',
@@ -98,6 +99,7 @@ test(
       received: main.received,
       text: stopped,
     })).toBe(1)
+    expect(worker.stopReminders).toHaveLength(1)
 
     stallClockOffsetMs += MINUTE
     await until({
@@ -339,5 +341,169 @@ test(
     expect(granted).toBeDefined()
     await observeStallPolls()
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
+  },
+)
+
+const REMINDER = 'You are ending your turn without a final line in '
+
+const createTask = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  const folder = titan.folder({ name: key })
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      `Task ${key}`,
+      '--key',
+      key,
+      '--folder',
+      folder,
+      '--brief',
+      `Brief for ${key}`,
+    ],
+  })
+
+  return folder
+}
+
+test(
+  'a Claude worker reports to Titan after a reminder and avoids the stall alarm',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const folder = await createTask({
+      titan,
+      key: 'reminded',
+    })
+    const task = await titan.task({ key: 'reminded' })
+    const log = prepareWorkerLogFile({ taskId: task.id })
+    othrys.claude.plan({
+      match: ({ text }) => text.includes('Brief for reminded'),
+      reminded: async () => appendFileSync(
+        log,
+        'done: Export written\n',
+      ),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'reminded',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the worker to end its reminded turn',
+      check: () => worker.answered === 1,
+    })
+    expect(worker.stopReminders).toEqual([expect.stringContaining(log)])
+
+    await until({
+      what: 'Titan to hear the done line',
+      check: () => main.received.some(message => message.includes('declared: done: Export written')),
+    })
+    stallClockOffsetMs += 2 * STALL_MS
+    await observeStallPolls()
+    expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
+  },
+)
+
+test.each([
+  { line: 'done: Export written' },
+  { line: 'waiting: CI' },
+])(
+  'a worker that writes "$line" just before it stops is not sent back',
+  async ({ line }) => {
+    const { titan } = await watchedTitan()
+    const folder = await createTask({
+      titan,
+      key: 'reported',
+    })
+    const task = await titan.task({ key: 'reported' })
+    const log = prepareWorkerLogFile({ taskId: task.id })
+    othrys.claude.plan({
+      match: ({ text }) => text.includes('Brief for reported'),
+      beforeStop: () => appendFileSync(
+        log,
+        `${line}\n`,
+      ),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'reported',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the worker to end its turn',
+      check: () => worker.answered === 1,
+    })
+    expect(worker.stopReminders).toEqual([])
+  },
+)
+
+test(
+  'a turn the owner started in the worker chat ends without a reminder',
+  async () => {
+    const { titan } = await watchedTitan()
+    const { worker } = await titan.startTask({ key: 'chatted' })
+    expect(worker.stopReminders).toHaveLength(1)
+
+    await titan.owner({
+      args: [
+        'reply',
+        'chatted',
+        '--text',
+        'Which file are you on?',
+      ],
+    })
+    await until({
+      what: 'the worker to answer the owner',
+      check: () => worker.answered === 2,
+    })
+    expect(worker.stopReminders).toHaveLength(1)
+  },
+)
+
+test(
+  'a Codex worker ending its turn without a final line gets one follow-up turn, and the stopped alarm stays the backstop',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const folder = await createTask({
+      titan,
+      key: 'codex-silent',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'codex-silent',
+        '--harness',
+        'codex',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    const task = await titan.task({ key: 'codex-silent' })
+    await until({
+      what: 'Titan to hear that the reminded worker stopped',
+      check: () => main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`)),
+    })
+    expect(worker.received).toHaveLength(2)
+    expect(worker.received[1]).toContain(REMINDER)
+    expect(worker.answered).toBe(2)
   },
 )

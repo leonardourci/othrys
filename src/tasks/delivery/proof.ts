@@ -241,6 +241,21 @@ export async function landedWork({
   refs: string[]
   reason?: string
 }> {
+  if (copy.merged && (await git({
+    cwd: copy.path,
+    args: [
+      'merge-base',
+      '--is-ancestor',
+      head,
+      `refs/heads/${copy.merged.into}`,
+    ],
+  })).ok) {
+    return {
+      landed: true,
+      refs: [copy.merged.into],
+    }
+  }
+
   const context = await landingContext({ copy })
 
   if (await provesLanding({

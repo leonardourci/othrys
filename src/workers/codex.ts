@@ -1169,6 +1169,7 @@ export function codexProvider({
       outputSchema,
       toolScope,
       context,
+      turnEnd,
       spawned,
     }) {
       let deferredInterrupt: {
@@ -1254,6 +1255,7 @@ export function codexProvider({
         let turnId: string | undefined, interrupted = false
         let stoppedCommands: Promise<number[]> | undefined
         let continuation: HostedInput | undefined
+        let reportFollowUp: HostedInput | undefined
         let latestSteering: HostedInput | undefined
         const carried: HostedInput[] = []
         let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
@@ -1359,6 +1361,8 @@ export function codexProvider({
                 incoming = messages.next()
               }
 
+              const reportingTurn = message === reportFollowUp
+              reportFollowUp = undefined
               processes.begin()
               stoppedCommands = undefined
               latestSteering = undefined
@@ -1722,8 +1726,31 @@ export function codexProvider({
                   queued: carried.length,
                 },
               })
+              const endedOnItsOwn = status === 'completed' && !interrupted
+              const canRequestReport = endedOnItsOwn && !manualCompact && !reportingTurn
               turnId = undefined
               interrupted = false
+
+              if (canRequestReport && turnEnd && !continuation && !carried.length) {
+                const followUp: HostedInput = {
+                  id: randomUUID(),
+                  text: '',
+                  images: [],
+                }
+                continuation = followUp
+                const text = await turnEnd()
+
+                if (continuation === followUp && text) {
+                  reportFollowUp = {
+                    ...followUp,
+                    text,
+                  }
+                  continuation = reportFollowUp
+                } else if (continuation === followUp) {
+                  continuation = undefined
+                }
+              }
+
               yield 'finished'
             }
           },
