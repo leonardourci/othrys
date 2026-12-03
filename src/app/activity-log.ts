@@ -10,7 +10,7 @@ import type { TitanEvent, TitanState } from './model.ts'
 import { author, nativeDecision, nativeReferences, type NativeFact } from './native-state.ts'
 import type { NativePositions } from './native-positions.ts'
 
-export const ACTIVITY_FILE = 'activity.log'
+const ACTIVITY_FILE = 'activity.log'
 
 // The session fields a turn record changes; a restart sets them on a saved session from its last record.
 const TURN_FIELDS = [
