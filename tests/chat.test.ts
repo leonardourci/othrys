@@ -1605,6 +1605,127 @@ test(
 )
 
 test(
+  'the routine helper gets only the owner conversation that is new to it, and all of the recent conversation when it starts over',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const first = 'Ship the invoice export with the third-quarter totals'
+    const second = 'Also include the credit notes in the export'
+    const main = await titan.chat({ text: first })
+    await until({
+      what: 'Titan to accept the export',
+      check: () => main.answered === 1,
+    })
+    const folder = titan.folder({ name: 'dialog' })
+    await titan.as({ session: main }).run({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'dialog',
+        '--title',
+        'Export invoices',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.agent({ cwd: folder })
+    const { id } = await titan.task({ key: 'dialog' })
+
+    const helperTurn = async ({
+      report,
+      reply,
+    }: {
+      report: string
+      reply: string
+    }) => {
+      othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Granted tasks:') && text.includes(report),
+        reply,
+      })
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--task',
+          'dialog',
+          '--actor',
+          `worker:${id}`,
+          '--text',
+          report,
+        ],
+      })
+
+      return await until({
+        what: `the helper to take "${report}"`,
+        check: () => othrys.claude.sessions
+          .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+          .flatMap(session => session.received)
+          .find(text => text.includes(report)),
+      })
+    }
+
+    const routine = JSON.stringify({
+      outcomes: [
+        {
+          task: id,
+          audience: 'routine',
+          summary: 'Nudged the worker.',
+        },
+      ],
+    })
+    const settled = async () => await until({
+      what: 'Titan and the helper to be idle',
+      check: () => queue({ titanId: titan.id })?.working === false
+        && Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {}).length === 0,
+    })
+
+    expect(await helperTurn({
+      report: 'Invoice rows counted',
+      reply: routine,
+    })).toContain(first)
+    await settled()
+    const next = await titan.chat({ text: second })
+    await until({
+      what: 'Titan to answer the second message',
+      check: () => next.received.some(text => text.includes(second))
+        && queue({ titanId: titan.id })?.working === false,
+    })
+    const resumed = await helperTurn({
+      report: 'Invoice totals checked',
+      reply: routine,
+    })
+    expect(resumed).toContain(second)
+    expect(resumed).not.toContain(first)
+    await settled()
+
+    await helperTurn({
+      report: 'Invoice totals rechecked',
+      reply: 'not JSON',
+    })
+    await until({
+      what: 'Titan to take back the failed batch',
+      check: () => queue({ titanId: titan.id })?.working === false
+        && Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {}).length === 0,
+    })
+    const restarted = await helperTurn({
+      report: 'Invoice export retried',
+      reply: routine,
+    })
+    expect(restarted).toContain(first)
+    expect(restarted).toContain(second)
+  },
+)
+
+test(
   'while the routine helper handles a worker\'s update, what the worker\'s transcript records still reaches its card',
   async () => {
     const titan = await othrys.titan()
