@@ -1089,6 +1089,17 @@ test(
         notice.reason.startsWith(otherNoticePrefix)),
     })
 
+    publish({
+      number: 72,
+      state: 'missing',
+    })
+    await until({
+      what: 'the card notice once the link stops being followed',
+      check: async () => (await notices()).some((notice: { reason: string }) =>
+        notice.reason === `Othrys could not read ${url({ number: 72 })}: its last 3 reads found no pull request, so Othrys stopped following it`),
+    })
+    expect(await notices()).toHaveLength(2)
+
     publish({ number: 72 })
     await refresh({ key: 'flaky' })
     await until({
@@ -1101,16 +1112,6 @@ test(
       },
     })
     expect(await notices()).toEqual([otherNotice])
-
-    publish({
-      number: 72,
-      state: 'missing',
-    })
-    await until({
-      what: 'the card notice once the link stops being followed',
-      check: async () => (await notices()).some((notice: { reason: string }) =>
-        notice.reason === `Othrys could not read ${url({ number: 72 })}: its last 3 reads found no pull request, so Othrys stopped following it`),
-    })
 
     const setupCheck = async ({ ghAxi }: { ghAxi: string }) => parsed(await operation({
       env: {

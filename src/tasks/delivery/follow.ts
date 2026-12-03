@@ -168,6 +168,8 @@ async function recordUnreadNotice({
   readStillCurrent: () => boolean
 }): Promise<void> {
   const at = new Date().toISOString()
+  const prefix = unreadNoticePrefix({ url: link.url })
+  const reason = `${prefix}${why}`
 
   await withWriter({
     titanId,
@@ -177,7 +179,13 @@ async function recordUnreadNotice({
       const current = latest?.links.find(l => l.url === link.url)
 
       if (!readStillCurrent() || !latest || !liveTask({ card: latest }) || !current
-        || current.state === 'closed' || current.state === 'merged' || current.unreadSince) {
+        || current.state === 'closed' || current.state === 'merged') {
+        return
+      }
+
+      const notices = latest.notices ?? []
+
+      if (notices.some(notice => notice.reason === reason)) {
         return
       }
 
@@ -203,10 +211,10 @@ async function recordUnreadNotice({
         event: {
           ...decision.event,
           notices: [
-            ...latest.notices ?? [],
+            ...notices.filter(notice => !notice.reason.startsWith(prefix)),
             {
               task: card.id,
-              reason: `${unreadNoticePrefix({ url: link.url })}${why}`,
+              reason,
               clear,
             },
           ],
@@ -333,7 +341,6 @@ export async function followPullRequests({
         error,
       })
 
-      // A failed blocker read keeps the status read before it; only a failed status read counts toward the streak.
       if (!status) {
         if (!readStillCurrent()) {
           continue
@@ -455,7 +462,7 @@ export async function followPullRequests({
         const current = latest?.links.find(l => l.url === link.url)
         const settled = current?.state === 'merged' || current?.state === 'closed'
 
-        if (!readStillCurrent() || !latest || !current || settled) {
+        if (!readStillCurrent() || !latest || !liveTask({ card: latest }) || !current || settled) {
           return undefined
         }
 
