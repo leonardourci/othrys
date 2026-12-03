@@ -173,6 +173,20 @@ test(
       { encoding: 'utf8' },
     )).toBe(`1:${content.split('\n')[0]}\n`)
 
+    const matches = `grep -n -F -m 1 -o -e '"t":"config"' -- ${quoted}`
+    expect(allow({
+      tool: 'Bash',
+      input: { command: matches },
+    })).toBe('allow')
+    expect(execFileSync(
+      'sh',
+      [
+        '-c',
+        matches,
+      ],
+      { encoding: 'utf8' },
+    )).toBe('1:"t":"config"\n')
+
     for (const denied of [
       `tail -n 1 -- ${quoted} > /tmp/untrusted`,
       `tail -f -- ${quoted}`,

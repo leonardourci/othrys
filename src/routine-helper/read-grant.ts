@@ -14,10 +14,10 @@ export const readCommand = ({ path }: { path: string }) => CAT_PREFIX + quotePat
 const SINGLE_FILE_READ_PREFIXES = [
   /^sed -n '[1-9][0-9]*,[1-9][0-9]*p' $/,
   /^tail -n \+?[0-9]+ -- $/,
-  /^grep(?: -[nicvwFE]+| -[mABC] [0-9]+)* -e '[^']*' -- $/,
+  /^grep(?: -[nicvwoFE]+| -[mABC] [0-9]+)* -e '[^']*' -- $/,
 ]
 
-export const READ_FORMS = "tail -n <N> -- '<path>' (or -n +<N> to start at line N) and grep -e '<pattern>' -- '<path>'. Before -e, grep accepts -n, -i, -c, -v, -w, either -F or -E, and numeric options -m <N>, -A <N>, -B <N> and -C <N>. Use one single-quoted pattern without embedded quotes and one granted path"
+export const READ_FORMS = "tail -n <N> -- '<path>' (or -n +<N> to start at line N) and grep -e '<pattern>' -- '<path>'. Before -e, grep accepts -n, -i, -c, -v, -w, -o, either -F or -E, and numeric options -m <N>, -A <N>, -B <N> and -C <N>. Use one single-quoted pattern without embedded quotes and one single-quoted granted path, and run each read as its own command, without pipes, ; or redirection"
 
 export function readGrant({
   paths,
