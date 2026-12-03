@@ -496,7 +496,6 @@ function titanClient({
     ],
   })).task
 
-  // Creates a task in its own folder, starts its worker and waits for the worker's first turn.
   const startTask = async ({
     key,
     harness = 'claude',

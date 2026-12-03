@@ -1718,12 +1718,12 @@ export function codexProvider({
                   queued: carried.length,
                 },
               })
+              const endedOnItsOwn = status === 'completed' && !interrupted
+              const canRequestReport = endedOnItsOwn && !manualCompact && !reportingTurn
               turnId = undefined
               interrupted = false
-              const endedOnItsOwn = status === 'completed' && !manualCompact && !reportingTurn
-                && !continuation && !carried.length
 
-              if (endedOnItsOwn && turnEnd) {
+              if (canRequestReport && turnEnd && !continuation && !carried.length) {
                 const followUp: HostedInput = {
                   id: randomUUID(),
                   text: '',

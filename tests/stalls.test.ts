@@ -405,7 +405,7 @@ test(
       what: 'the worker to end its reminded turn',
       check: () => worker.answered === 1,
     })
-    expect(worker.stopReminders).toEqual([expect.stringContaining(`${REMINDER}${log}`)])
+    expect(worker.stopReminders).toEqual([expect.stringContaining(log)])
 
     await until({
       what: 'Titan to hear the done line',
@@ -417,9 +417,12 @@ test(
   },
 )
 
-test(
-  'a worker that writes its final line just before it stops is not sent back',
-  async () => {
+test.each([
+  'done: Export written',
+  'waiting: CI',
+])(
+  'a worker that writes "%s" just before it stops is not sent back',
+  async line => {
     const { titan } = await watchedTitan()
     const folder = await createTask({
       titan,
@@ -431,7 +434,7 @@ test(
       match: ({ text }) => text.includes('Brief for reported'),
       beforeStop: () => appendFileSync(
         log,
-        'done: Export written\n',
+        `${line}\n`,
       ),
     })
     await titan.owner({

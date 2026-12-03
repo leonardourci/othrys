@@ -57,7 +57,7 @@ test('a reply reaches the worker once', async () => {
 })
 ```
 
-- `titan.task({ key })` reads a task as `task show` prints it, and `titan.startTask({ key, harness })` creates a task, starts its worker and waits for the worker's first turn.
+- `titan.task({ key })` reads a task as `task show` prints it. `titan.startTask({ key, harness })` creates a task, starts its worker and waits for the launch turn and the Codex report follow-up, when using Codex.
 - `titan.owner({ args, input })` calls internal server operations as the owner and returns their structured receipts; `titan.ownerRefused` returns a refusal's `code` and `error`. `titan.as({ session }).run` and `.refused` call them with the identity Othrys gave that agent.
 - `titan.chat({ text })` is the owner writing in Titan's chat; it resolves with Titan's session once Titan heard it. `titan.agent({ cwd })` waits for the worker Othrys started in a folder.
 - `titan.page()` opens the owner's page socket; `page.send({ name, args })` sends a command as the page does and resolves with its receipt or error.
