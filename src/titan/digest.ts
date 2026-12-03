@@ -532,6 +532,16 @@ export function titanDigest({
         continue
       }
 
+      // A full digest counts never-started cards in the totals and lists one only once it changes.
+      if (!before && !card.launch && cardStatus({
+        card,
+        cards: state.cards,
+        sessions: state.sessions,
+      }).kind === 'not-started') {
+        hashes[identity] = hash
+        continue
+      }
+
       if (before && hash !== previousHash && cards.length >= TASK_LIMIT) {
         hashes[identity] = previousHash ?? PENDING_CARD
         omitted++
