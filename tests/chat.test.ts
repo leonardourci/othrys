@@ -1707,15 +1707,12 @@ test(
     expect(resumed).not.toContain(first)
     await settled()
 
-    await helperTurn({
+    const withoutNewDialog = await helperTurn({
       report: 'Invoice totals rechecked',
       reply: 'not JSON',
     })
-    await until({
-      what: 'Titan to take back the failed batch',
-      check: () => queue({ titanId: titan.id })?.working === false
-        && Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {}).length === 0,
-    })
+    expect(withoutNewDialog).toContain('nothing new')
+    await settled()
     const restarted = await helperTurn({
       report: 'Invoice export retried',
       reply: routine,
