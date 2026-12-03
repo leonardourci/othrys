@@ -8,6 +8,7 @@ import { log } from '#app/diagnostics.ts'
 import { withWriter } from '#app/writer.ts'
 import { foldWorkerLog, workerLogPath } from './worker-log.ts'
 import { sessionId } from './session-attachments.ts'
+import { pendingPermissions } from './permission-rules.ts'
 
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
@@ -18,7 +19,7 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = card.hold || card.wait || card.queue || taskDone({ card })
 
-  if (parked || ownerGates({ card }).length || openAsks({ card }).length) {
+  if (parked || ownerGates({ card }).length || pendingPermissions({ card }).length || openAsks({ card }).length) {
     return false
   }
 
@@ -41,12 +42,16 @@ export function owesReport({ card }: { card: Card }): boolean {
 export async function reportReminder({
   titanId,
   task,
-  live,
+  entry,
 }: {
   titanId: string
   task: string
-  live: Map<string, Live>
+  entry?: Live
 }): Promise<string | undefined> {
+  if (!entry || entry.turnHasOwnerInput) {
+    return undefined
+  }
+
   try {
     const card = await withWriter({
       titanId,
@@ -64,13 +69,13 @@ export async function reportReminder({
       },
     })
 
-    if (!card?.agent) {
+    const owner = entry.owner
+
+    if (!card?.agent || owner?.titanId !== titanId || owner.live.get(sessionId({ agent: card.agent })) !== entry) {
       return undefined
     }
 
-    const entry = live.get(sessionId({ agent: card.agent }))
-
-    if (entry?.turnHasOwnerInput || !owesReport({ card })) {
+    if (entry.turnHasOwnerInput || !owesReport({ card })) {
       return undefined
     }
 

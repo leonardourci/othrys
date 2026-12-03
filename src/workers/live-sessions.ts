@@ -352,7 +352,7 @@ export function createLiveSessions({
           turnEnd: () => reportReminder({
             titanId: currentOwner().titanId,
             task: card.id,
-            live: currentOwner().live,
+            entry,
           }),
         }
 

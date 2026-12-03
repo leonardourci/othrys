@@ -120,13 +120,7 @@ test(
     })
     await until({
       what: 'the worker to be idle once its turn ends',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'export',
-        ],
-      })).task.status === 'idle',
+      check: async () => (await titan.task({ key: 'export' })).status === 'idle',
     })
 
     const other = await othrys.titan()

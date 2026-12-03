@@ -298,7 +298,7 @@ export function createWorkerStarts({
         turnEnd: () => reportReminder({
           titanId: entry?.owner?.titanId ?? titanId,
           task: target.id,
-          live: entry?.owner?.live ?? live,
+          entry,
         }),
         env: dispatch ? accountEnvironment({
           account: {
