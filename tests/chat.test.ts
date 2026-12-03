@@ -1322,7 +1322,8 @@ test(
     })
     await until({
       what: 'a later turn to show the outcome the failed turn was given',
-      check: () => shown({ text: ready }).length === 2 && queue({ titanId: titan.id })?.working === false,
+      check: () => shown({ text: ready }).length === 2
+        && queue({ titanId: titan.id })?.working === false,
     })
     await othrys.restart()
     const restored = loadTitan({ titanId: titan.id }).state.helper
@@ -1364,7 +1365,11 @@ test(
     })
     await until({
       what: 'the helper to record its outcome',
-      check: () => loadTitan({ titanId: titan.id }).state.helper?.outcomes.some(outcome => outcome.summary === blocked),
+      check: () => {
+        const { helper } = loadTitan({ titanId: titan.id }).state
+
+        return helper?.outcomes.some(outcome => outcome.summary === blocked)
+      },
     })
     expect(shown({ text: blocked })).toEqual([])
     await othrys.restart()
