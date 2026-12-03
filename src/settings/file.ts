@@ -326,8 +326,15 @@ function projectSettings({
 
   const github = input.github === undefined ? [] : input.github
 
-  if (!Array.isArray(github) || github.some(repository => typeof repository !== 'string' || !GITHUB_REPOSITORY.test(repository))
-    || new Set(github.map(repository => (repository as string).toLowerCase())).size !== github.length) {
+  const validGithubLinks = Array.isArray(github) && github.every(
+    (repository): repository is string =>
+      typeof repository === 'string' && GITHUB_REPOSITORY.test(repository),
+  )
+
+  const uniqueGithubLinks = validGithubLinks
+    && new Set(github.map(repository => repository.toLowerCase())).size === github.length
+
+  if (!uniqueGithubLinks) {
     invalid({
       path: `${path}.github`,
       detail: 'expected a list of GitHub repositories as owner/repo, each once',

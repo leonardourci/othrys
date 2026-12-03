@@ -121,7 +121,7 @@ export function attachProjectGroup({
           const saved = updateSettingsFile({
             meta: commandMeta,
             ifRevision: commandMeta.ifRevision,
-            update: ({ document }) => canonical.reduce(
+            update: ({ document }) => origins.reduce(
               (
                 saved,
                 [
