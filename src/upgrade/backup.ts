@@ -17,6 +17,7 @@ async function hasGitMarker({ folder }: { folder: string }): Promise<boolean> {
       folder,
       '.git',
     ))
+
     return true
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
