@@ -56,7 +56,7 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'task.worker-line'
-    data: Omit<import('#tasks/model.ts').WorkerLine, 'at'>
+    data: Omit<import('#tasks/model.ts').WorkerLine, 'at'> & { checkCopy?: boolean }
   }
   | {
     type: 'task.worker-log'
@@ -91,6 +91,10 @@ export type TitanChange = EventBase & (
   | {
     type: 'project.refreshed'
     data: ProjectRefresh
+  }
+  | {
+    type: 'task.done-checked'
+    data: import('#tasks/model.ts').DoneCheck & { text: string }
   }
   | {
     type: 'task.dependencies'
@@ -406,6 +410,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.source.alerted',
   'task.source.handled',
   'project.refreshed',
+  'task.done-checked',
   'task.steering.queued',
   'task.steering.notified',
   'task.steering.handled',

@@ -1232,6 +1232,27 @@ test.each([
       check: () => main.received.some(text => text.includes(summary))
         && queue({ titanId: titan.id })?.working === false,
     })
+    const finished = readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'titan.log',
+      ),
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line))
+      .filter(fact => fact.event?.type === 'titan.helper-finished')
+    expect(finished.map(fact => fact.event.data)).toEqual([
+      expect.objectContaining({
+        outcomes: [expect.objectContaining({ summary })],
+        usage: expect.objectContaining({
+          cost: 0.0002508,
+          conversationCost: 0.0002508,
+        }),
+      }),
+    ])
     const relayed = main.received.find(text => text.includes(summary)) ?? ''
     expect(relayed).toContain('Helper outcomes to relay')
     expect(relayed).not.toContain(`${id} [`)

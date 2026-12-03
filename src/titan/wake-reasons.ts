@@ -10,14 +10,24 @@ import { TITAN_ACTOR } from '#app/actors.ts'
 import { log } from '#app/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#app/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
-import { cardLanding, failedChecks, pendingChecks, ranChecks, type Link } from '#tasks/delivery/model.ts'
+import {
+  cardLanding,
+  failedChecks,
+  newChangeRequests,
+  newlyConflicting,
+  pendingChecks,
+  ranChecks,
+  type Link,
+} from '#tasks/delivery/model.ts'
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
+import { doneCheckText } from '#tasks/delivery/done-check.ts'
 
-export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'merged'
+export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
+  | 'changes requested' | 'merged'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
-  | 'project refresh'
+  | 'project refresh' | 'no outcome'
 
 export interface WakeReason {
   kind: WakeKind
@@ -148,7 +158,6 @@ export function mergeApproved({
 const checksDetail = ({ link }: { link: Link }) =>
   `${link.url} ${failedChecks({ checks: link.checks }) ? 'red' : 'green'} (${link.checks})`
 
-// A merge or settled checks need Titan; failed checks and new comments go to the task's worker, so they need Titan only when no worker can be woken.
 function linkReasons({
   state,
   card,
@@ -205,6 +214,30 @@ function linkReasons({
       kind: 'checks',
       card: card.id,
       detail: `${checksDetail({ link: after })}, and no worker watches it`,
+    })
+  }
+
+  if (unwatched && newlyConflicting({
+    before,
+    after,
+  })) {
+    reasons.push({
+      kind: 'conflicts',
+      card: card.id,
+      detail: `${after.url} conflicts with its base branch, and no worker watches it`,
+    })
+  }
+
+  const requested = newChangeRequests({
+    before,
+    after,
+  })
+
+  if (unwatched && requested.length) {
+    reasons.push({
+      kind: 'changes requested',
+      card: card.id,
+      detail: `by ${requested.join(', ')} on ${after.url}, and no worker watches it`,
     })
   }
 
@@ -380,6 +413,10 @@ function ordinaryReasons({
         ? ` Answer with \`othrys answer ${card.id} ${event.id} --text "<answer>"\`.`
         : ''
 
+      if (event.data.checkCopy) {
+        return []
+      }
+
       return [
         'needs-you',
         'blocked',
@@ -392,6 +429,14 @@ function ordinaryReasons({
           },
         ] : []
     }
+    case 'task.done-checked':
+      return [
+        {
+          kind: 'declared',
+          card: card.id,
+          detail: `done: ${event.data.text}. Git: ${doneCheckText({ check: event.data })}`,
+        },
+      ]
     case 'task.permission':
       return event.data.status === 'pending' ? [
         {
