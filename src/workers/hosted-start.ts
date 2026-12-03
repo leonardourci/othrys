@@ -279,6 +279,7 @@ export function createWorkerStarts({
     settings = options
     starting.add(target.id)
     let session: HostedSession | undefined
+    let entry: Live | undefined
 
     try {
       const prepared = await providerOf({
@@ -295,9 +296,9 @@ export function createWorkerStarts({
         settings,
         allow: WORKER_COMMANDS,
         turnEnd: () => reportReminder({
-          titanId,
+          titanId: entry?.owner?.titanId ?? titanId,
           task: target.id,
-          live,
+          live: entry?.owner?.live ?? live,
         }),
         env: dispatch ? accountEnvironment({
           account: {
@@ -592,7 +593,7 @@ export function createWorkerStarts({
       }
 
       const started = loadTitan({ titanId }).state.cards[claimed.task] as Card & { agent: AgentRef }
-      const entry = open({
+      entry = open({
         card: started,
         session,
       })

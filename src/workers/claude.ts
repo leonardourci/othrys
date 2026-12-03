@@ -524,20 +524,21 @@ export function claudeProvider({
                   Stop: [
                     {
                       hooks: [
-                        async ({
-                          hook_event_name,
-                          ...input
-                        }) => {
-                          if (hook_event_name !== 'Stop' || !('stop_hook_active' in input) || input.stop_hook_active !== false) {
+                        async (input) => {
+                          if (input.hook_event_name !== 'Stop' || input.stop_hook_active !== false) {
                             return {}
                           }
 
                           const reminder = await turnEnd()
 
-                          return reminder ? {
+                          if (!reminder) {
+                            return {}
+                          }
+
+                          return {
                             decision: 'block' as const,
                             reason: reminder,
-                          } : {}
+                          }
                         },
                       ],
                     },
