@@ -22,7 +22,10 @@ function Steps({ operation }: { operation: UpgradeOperation }) {
   const restartOnly = operation.steps.length === 1 && operation.steps[0]?.step === 'restart'
   const recorded = operation.steps.map(step => step.step)
   const upcoming = active && !restartOnly ? STEPS.filter(step => !recorded.includes(step)) : []
-  const shown = [...recorded, ...upcoming]
+  const shown = [
+    ...recorded,
+    ...upcoming,
+  ]
 
   return (
     <ol className="upgrade-steps m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-muted [&_li]:inline-flex [&_li]:items-center [&_li]:gap-1 [&_li[data-state=done]_svg]:text-green [&_li[data-state=failed]]:text-red [&_li[data-state=stopped]]:text-ink [&_li[data-state=todo]]:text-control">
