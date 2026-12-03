@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { schemaFile, schemaText } from '#settings/schema-file.ts'
+import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -497,5 +499,65 @@ test(
       path: folder,
       merge: 'titan',
     }))
+  },
+)
+
+test(
+  'settings.schema.json describes every setting with its type, default and description, settings.json names it, and an edit the schema refuses is reported at its key',
+  async () => {
+    const titan = await othrys.titan()
+    expect(readFileSync(
+      schemaFile(),
+      'utf8',
+    )).toBe(schemaText())
+    const schema = JSON.parse(schemaText()) as {
+      properties: Record<string, { properties?: Record<string, Record<string, unknown>> }>
+    }
+    const global = schema.properties.global!.properties!
+
+    for (const key of Object.keys(savedSettings().global)) {
+      expect(
+        global[key],
+        key,
+      ).toMatchObject({ description: expect.any(String) })
+      expect(
+        global[key]!.default,
+        key,
+      ).toEqual(DEFAULT_SETTINGS[key as keyof typeof DEFAULT_SETTINGS])
+    }
+
+    expect(savedSettings().$schema).toBe(schemaFile())
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'schema',
+      ],
+    })).schema).toBe(schemaFile())
+
+    editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document.global,
+          { logDays: 0 },
+        )
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toContain('global.logDays: takes at least 1')
+    editSettings({
+      change: ({ document }) => {
+        document.global.logDays = 7
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toBeUndefined()
   },
 )
