@@ -18,7 +18,7 @@ othrys task close-question <task> <question> --reason "Settled in the pull reque
 othrys task merge <task> --url <pull-request> --titan work
 ```
 
-`task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, projects, dispatch and view settings in the UI. Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
+`task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, projects, dispatch and view settings in the UI or by editing `settings.json` in the home; see [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
 
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
 
@@ -38,7 +38,7 @@ Stop the previous foreground server with Ctrl+C. If you installed its login serv
 
 The default home is `~/.othrys`. Set `OTHRYS_HOME` to select another home. Each Titan has `titans/<titan>/titan.log`, an optional `snapshot.json`, and a `tasks/<task>/` folder containing `task.log` and `worker.log`. Read these files directly with your harness's file tools. Logs are authoritative; the snapshot is a cached view and may be older or absent. Each native log numbers its own lines, so keep record IDs with their file scope rather than treating a line number as a global cursor. Follow recorded transcript paths for complete agent replies.
 
-Use the UI for configuration and general task edits. Reconcile saved instructions and delivery receipts before retrying a send. Acknowledge instructions with `othrys task ack`.
+Use the UI or `settings.json` for configuration, and the UI for general task edits. Reconcile saved instructions and delivery receipts before retrying a send. Acknowledge instructions with `othrys task ack`.
 
 Only the assigned worker appends to its `worker.log`, one complete line per update:
 
