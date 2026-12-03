@@ -37,8 +37,9 @@ export type UpgradeChannel = (typeof UPGRADE_CHANNELS)[number]
 
 export type UpgradeStepName = 'pull' | 'install' | 'build' | 'restart'
 
-// Each step's name before, while and after it runs.
-const STEP_WORDS: Record<UpgradeStepName, [string, string, string]> = {
+type StepWords = [todo: string, doing: string, done: string]
+
+const STEP_WORDS: Record<UpgradeStepName, StepWords> = {
   pull: [
     'Pull',
     'Pulling',
@@ -61,8 +62,7 @@ const STEP_WORDS: Record<UpgradeStepName, [string, string, string]> = {
   ],
 }
 
-// A step that an upgrade recorded by an older build ran, and this build no longer has, shows as its plain name.
-export const stepWords = ({ step }: { step: string }): [string, string, string] => Object.hasOwn(
+export const stepWords = ({ step }: { step: string }): StepWords => Object.hasOwn(
   STEP_WORDS,
   step,
 ) ? STEP_WORDS[step as UpgradeStepName] : [

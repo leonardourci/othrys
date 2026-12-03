@@ -1,6 +1,6 @@
 import { requestRestart } from '#upgrade/restart.ts'
 import { stepWords, type UpgradeStepName } from '#upgrade/model.ts'
-import { stoppedWhile } from '#web-upgrade/fix-prompt.ts'
+import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
 import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -801,7 +801,7 @@ test(
       'Building',
       'Built',
     ])
-    expect(stoppedWhile({
+    expect(fixPrompt({
       operation: {
         id: 'recorded-upgrade',
         state: 'failed',
@@ -810,6 +810,6 @@ test(
         steps: [],
         failed: 'backup' as UpgradeStepName,
       },
-    })).toBe('backup')
+    })).toContain('failed while backup:')
   },
 )
