@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#app/model.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { readSettingsFile, TITAN_IDENTITY_FIELDS, type SettingsDocument } from './file.ts'
@@ -93,6 +94,12 @@ export function withSettings({
     }
 
     next.config = config
+  }
+
+  if (next.projectsRevision === state.projectsRevision
+    && isDeepStrictEqual(next.projects, state.projects)
+    && isDeepStrictEqual(next.config, state.config)) {
+    return state
   }
 
   return next
