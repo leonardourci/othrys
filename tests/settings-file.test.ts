@@ -680,3 +680,63 @@ test(
     expect(savedSettings().global.theme).toBe(saved.settings.global.theme)
   },
 )
+
+test(
+  'setup check names a project memory file without a column, tasks whose column settings.json dropped, and a GitHub repository two columns claim',
+  async () => {
+    const titan = await othrys.titan()
+    saveMemory({
+      file: 'projects/orphan-notes.md',
+      text: 'No column has this name\n',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.projects['first-mirror'] = {
+          titans: [titan.id],
+          github: ['o/mirrored'],
+        }
+        document.projects['second-mirror'] = {
+          titans: [titan.id],
+          github: ['O/Mirrored'],
+        }
+      },
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.projects['missing-column'] = { titans: [titan.id] }
+      },
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'unlisted',
+        '--title',
+        'Work in a column settings.json drops',
+        '--project',
+        'missing-column',
+      ],
+    })
+    editSettings({
+      change: ({ document }) => {
+        delete document.projects['missing-column']
+      },
+    })
+    const names = (parsed(await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing as { name: string }[]).map(item => item.name)
+    expect(names).toEqual(expect.arrayContaining([
+      'memory:projects/orphan-notes.md',
+      'column:missing-column',
+      'github:o/mirrored',
+    ]))
+  },
+)

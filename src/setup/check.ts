@@ -13,6 +13,8 @@ import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
 import { loadTitan } from '#app/store.ts'
 import { readSettingsFile, settingsPath } from '#settings/file.ts'
+import { memoryFiles, projectFile } from '#memory/files.ts'
+import { liveTask } from '#tasks/select.ts'
 import { recordExitCode } from '#app/request-context.ts'
 
 export interface SetupItem {
@@ -227,6 +229,72 @@ export function setupCheck({
         missing: `repository ${project.path} is attached to Titans ${titans}`,
         by: 'owner',
         fix: `Choose a keeper for ${project.path} in the UI`,
+      })
+    }
+  }
+
+  return [
+    ...items,
+    ...unlinked({ titanId }),
+  ]
+}
+
+// Names that should meet and do not: a project memory file and its column, a task and its column, a GitHub repository
+// and the one column that owns it.
+function unlinked({ titanId }: { titanId: string }): SetupItem[] {
+  const { document } = readSettingsFile()
+  const names = Object.keys(document.projects)
+  const columnFiles = new Set(names.map(name => projectFile({ project: { name } })))
+  const items: SetupItem[] = memoryFiles().filter(({ file }) => file.startsWith('projects/') && !columnFiles.has(file))
+    .map(({ file }) => ({
+      name: `memory:${file}`,
+      missing: `memory/${file} has no column of that name in settings.json`,
+      by: 'titan',
+      fix: 'add the column under projects in settings.json, or rename the memory file to its column',
+    }))
+  const labels = new Set(Object.values(loadTitan({ titanId }).state.cards)
+    .flatMap(card => card.project && liveTask({ card }) && !Object.hasOwn(
+      document.projects,
+      card.project,
+    ) ? [card.project] : []))
+
+  for (const label of [...labels].toSorted()) {
+    items.push({
+      name: `column:${label}`,
+      missing: `tasks name column ${label}, which settings.json does not have`,
+      by: 'titan',
+      fix: `add projects.${label} to settings.json, or move the tasks to a column it has`,
+    })
+  }
+
+  const claims = new Map<string, string[]>()
+
+  for (const [
+    name,
+    project,
+  ] of Object.entries(document.projects)) {
+    for (const repository of project.github ?? []) {
+      const key = repository.toLowerCase()
+      claims.set(
+        key,
+        [
+          ...claims.get(key) ?? [],
+          name,
+        ],
+      )
+    }
+  }
+
+  for (const [
+    repository,
+    columns,
+  ] of claims) {
+    if (columns.length > 1) {
+      items.push({
+        name: `github:${repository}`,
+        missing: `${repository} is linked by columns ${columns.join(', ')}, so its pull requests join none`,
+        by: 'titan',
+        fix: `keep ${repository} under one column's github in settings.json`,
       })
     }
   }
