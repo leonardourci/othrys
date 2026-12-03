@@ -85,6 +85,8 @@ interface TurnPlan {
   folds?: boolean
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
+  // Claude Code ends the turn with this error, as when the API fails mid-turn.
+  fails?: string
   tool?: {
     id: string
     name: string
@@ -524,6 +526,16 @@ export function fakeClaude() {
             } as SDKMessage
           }
 
+          stop = undefined
+          session.answered = session.received.length
+          continue
+        }
+
+        if (plan?.fails) {
+          yield {
+            ...stoppedResult({ message }),
+            errors: [plan.fails],
+          } as SDKMessage
           stop = undefined
           session.answered = session.received.length
           continue
