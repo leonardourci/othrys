@@ -110,9 +110,9 @@ Workers report their state and send questions to Titan. Hooks also let you attac
 
 ### Projects and landing
 
-A project is a folder attached to a Titan. Workers normally get isolated project copies.
+A project is a board column with a plain name, the same name as its memory file. A column with a repository folder gives workers isolated copies and follows their pull requests; a column without one only tracks, asks and closes its tasks.
 
-Work lands through a ready pull request by default, with you deciding when to merge. A project can keep completed work on a branch.
+Work lands through a ready pull request or on a branch. Each project picks who merges: you, Titan once checks are green, or Othrys by itself once checks are green. No choice is the default when you add a project.
 
 ### Memory and Oracle
 
