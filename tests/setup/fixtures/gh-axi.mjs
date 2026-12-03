@@ -118,7 +118,7 @@ if (args[0] === 'api') {
           },
           base: { ref: 'main' },
           user: { login: 'author' },
-          mergeable: pr.state === 'open' ? !pr.conflicts : null,
+          mergeable: pr.state === 'open' && pr.conflicts !== null ? !pr.conflicts : null,
           merged,
           merge_commit_sha: merged ? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
@@ -270,7 +270,7 @@ if (args[0] === 'api') {
   draft: ${pr.draft ? 'yes' : 'no'}
   checks: ${JSON.stringify(pr.checks ?? '0 passed, 0 failed')}
   comment_count: ${pr.comments ?? 0}
-  review_count: 0`)
+  review_count: ${pr.reviews?.length ?? 0}`)
 }
 
 // The one repository folder the test wrote pull requests into, for a call that names only a number.

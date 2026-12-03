@@ -260,6 +260,7 @@ export interface PullRequestStatus {
   checks: PullRequestChecks
   // Conversation comments and reviews together.
   comments: number
+  reviewCount: number
 }
 
 // gh-axi's checks line ("3 passed, 1 failed, 1 skipped, 6 total").
@@ -322,6 +323,8 @@ export async function pullRequestStatus(
     return Number.isNaN(value) ? 0 : value
   }
 
+  const reviewCount = fieldCount({ key: 'review_count' })
+
   return {
     title: field({
       out: stdout,
@@ -338,7 +341,8 @@ export async function pullRequestStatus(
         key: 'checks',
       }) ?? '',
     }),
-    comments: fieldCount({ key: 'comment_count' }) + fieldCount({ key: 'review_count' }),
+    comments: fieldCount({ key: 'comment_count' }) + reviewCount,
+    reviewCount,
   }
 }
 

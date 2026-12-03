@@ -1225,11 +1225,13 @@ test(
     const publish = ({
       number,
       conflicts = false,
+      comments = 0,
       reviews = [],
       reviewsError = false,
     }: {
       number: number
-      conflicts?: boolean
+      conflicts?: boolean | null
+      comments?: number
       reviewsError?: boolean
       reviews?: {
         user: string
@@ -1250,7 +1252,7 @@ test(
         conflicts,
         reviews,
         reviewsError,
-        comments: reviews.length,
+        comments,
       }),
     )
     const reviews = [
@@ -1352,6 +1354,7 @@ test(
       publish({
         number,
         conflicts: key === 'unwatched',
+        comments: reviews.length,
       })
       await titan.owner({
         args: [
@@ -1370,6 +1373,7 @@ test(
         publish({
           number,
           conflicts: true,
+          comments: 1,
           reviews,
           reviewsError: true,
         })
@@ -1385,7 +1389,8 @@ test(
 
       publish({
         number,
-        conflicts: true,
+        conflicts: key === 'watched' ? null : true,
+        comments: key === 'watched' ? 1 : 0,
         reviews,
       })
       await refresh({ key })
@@ -1394,6 +1399,7 @@ test(
         check: async () => (await linkOf({ key }))?.changesRequested?.length > 0,
       })
       expect((await linkOf({ key })).changesRequested).toEqual(['reviewer'])
+      expect((await linkOf({ key })).conflicts).toBe(true)
     }
 
     await until({
@@ -1412,6 +1418,7 @@ test(
 
     publish({
       number: 61,
+      comments: 1,
       reviews: reviews.map(review => review.user === 'reviewer' && review.state === 'CHANGES_REQUESTED'
         ? {
           ...review,

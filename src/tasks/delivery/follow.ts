@@ -52,7 +52,6 @@ export function needsPullRequestFollow({ state }: { state: TitanState }): boolea
   })))
 }
 
-// What the task's own worker should hear about this change, if anything. Comments count from the first read, which only sets their baseline.
 function workerNews({
   card,
   link,
@@ -227,7 +226,7 @@ export async function followPullRequests({
 
       if (status?.state === 'open') {
         mergeability = await pullRequestMergeability({ url: link.url })
-        const reviewsDue = link.reviewedCommentCount !== status.comments
+        const reviewsDue = link.reviewedReviewCount !== status.reviewCount
           || Boolean(link.changesRequested?.length)
 
         if (reviewsDue) {
@@ -332,13 +331,13 @@ export async function followPullRequests({
       && (outcome?.outcome === 'merged' || link.mergeAttempt.detail === outcome?.detail))
     const conflicts = mergeability?.conflicts ?? link.conflicts
     const changesRequested = reviewedChangeRequests ?? link.changesRequested
-    const reviewedCommentCount = reviewedChangeRequests === undefined
-      ? link.reviewedCommentCount
-      : status.comments
+    const reviewedReviewCount = reviewedChangeRequests === undefined
+      ? link.reviewedReviewCount
+      : status.reviewCount
     const known = link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
-      && link.reviewedCommentCount === reviewedCommentCount
+      && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome
 
@@ -350,6 +349,10 @@ export async function followPullRequests({
     const recorded = await withWriter({
       titanId,
       fn: ({ writer }) => {
+        if (!active() || !currentGeneration()) {
+          return undefined
+        }
+
         drainSpool({ writer })
         const latest = writer.state.cards[card.id]
         const current = latest?.links.find(l => l.url === link.url)
@@ -378,7 +381,7 @@ export async function followPullRequests({
 
         if (reviewedChangeRequests !== undefined) {
           observedLink.changesRequested = reviewedChangeRequests
-          observedLink.reviewedCommentCount = status.comments
+          observedLink.reviewedReviewCount = status.reviewCount
         }
 
         if (outcome) {

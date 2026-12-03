@@ -39,7 +39,7 @@ export interface Link {
   comments?: number
   conflicts?: boolean
   changesRequested?: string[]
-  reviewedCommentCount?: number
+  reviewedReviewCount?: number
   mergeAttempt?: {
     outcome: 'merged' | 'queued' | 'unknown'
     head: string

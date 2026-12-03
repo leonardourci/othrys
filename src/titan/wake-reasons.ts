@@ -223,7 +223,7 @@ function linkReasons({
     reasons.push({
       kind: 'conflicts',
       card: card.id,
-      detail: `${after.url} conflicts with its base branch, so GitHub runs no checks on it, and no worker watches it`,
+      detail: `${after.url} conflicts with its base branch, and no worker watches it`,
     })
   }
 
