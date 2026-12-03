@@ -42,7 +42,10 @@ export const settings = guard({
 
     if (sub === 'schema') {
       const path = schemaFile()
-      const shellPath = `'${path.replaceAll("'", "'\\''")}'`
+      const shellPath = `'${path.replaceAll(
+        "'",
+        "'\\''",
+      )}'`
 
       return {
         schema: path,
