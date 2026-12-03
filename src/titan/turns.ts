@@ -283,6 +283,7 @@ export function createTitanTurns({
     return {
       instructions: titanInstructions(),
       allow: TITAN_COMMANDS,
+      toolScope: 'titan' as const,
       context: createDigestContext({
         agent,
         render: async ({ previousDigest }) => {
