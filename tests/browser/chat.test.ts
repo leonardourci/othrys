@@ -557,7 +557,10 @@ test.each([
   },
 ])(
   'on $device, pressing a reply at the end of Titan\'s chat keeps the chat at the end as new replies arrive',
-  async ({ touch, viewport }) => {
+  async ({
+    touch,
+    viewport,
+  }) => {
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -590,11 +593,13 @@ test.each([
         `answer ${EXCHANGES}`,
         { exact: true },
       )
+
     if (touch) {
       await reply.tap()
     } else {
       await reply.click()
     }
+
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
