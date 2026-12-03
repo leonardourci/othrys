@@ -103,6 +103,7 @@ export async function saveDiscardedWork({
         '--absolute-git-dir',
       ],
     })
+
     const snapshot = async () => {
       copyFileSync(
         join(
@@ -155,6 +156,7 @@ export async function saveDiscardedWork({
         workingTree,
       }
     }
+
     const {
       stagedTree,
       workingTree,
