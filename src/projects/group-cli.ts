@@ -9,8 +9,8 @@ import { withAsyncRegistryLock } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { TitanProject } from './model.ts'
-import { findProject, projectFolder } from './read.ts'
-import { attachProject } from './settings.ts'
+import { findProject, projectFolder, sharingTitans } from './read.ts'
+import { attachProject, projectEntry } from './settings.ts'
 import { updateSettingsFile } from '#settings/file.ts'
 import { checkProjectsRevision } from './ownership.ts'
 
@@ -114,8 +114,9 @@ export function attachProjectGroup({
         })
 
         if (attach) {
-          updateSettingsFile({
+          const saved = updateSettingsFile({
             meta: commandMeta,
+            ifRevision: commandMeta.ifRevision,
             update: ({ document }) => canonical.reduce(
               (
                 saved,
@@ -132,6 +133,14 @@ export function attachProjectGroup({
               document,
             ),
           })
+
+          for (const change of after) {
+            const entry = projectEntry({ document: saved.after, path: change.after.path })
+
+            if (entry) {
+              change.after.name = entry[0]
+            }
+          }
         }
 
         const changes = after.filter(change =>
@@ -159,7 +168,9 @@ export function attachProjectGroup({
               type: 'titan.project',
               data: {
                 ...change,
-                sharedWith: [],
+                sharedWith: attach && (!change.before || change.before.detached)
+                  ? sharingTitans({ titanId, path: change.after.path })
+                  : [],
               },
             },
           })

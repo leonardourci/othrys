@@ -240,6 +240,7 @@ export async function keepProject({
 
       updateSettingsFile({
         meta,
+        ifRevision: meta.ifRevision,
         update: ({ document }) => detachProject({
           document,
           titanIds: ids,

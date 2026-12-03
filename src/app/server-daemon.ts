@@ -30,7 +30,7 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, mountOwnedTitan } from './server.ts'
 import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
-import { forgetAppliedSettings, onHandEdit, settingsPath } from '#settings/file.ts'
+import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { migrateSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
@@ -108,7 +108,7 @@ export async function startServer({
   let epoch: string
 
   try {
-    forgetAppliedSettings()
+    resetSettingsReadCache()
     const migrated = migrateSettingsFile()
 
     if (migrated) {

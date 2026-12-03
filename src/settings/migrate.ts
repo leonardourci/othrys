@@ -1,15 +1,15 @@
-import { TITAN_SETTING_KEYS } from '#settings/model.ts'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanIds } from '#app/home-migration.ts'
 import { readNativeTitan } from '#app/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
 import { TitanError } from '#store/errors.ts'
-import { SETTING_KEYS, type Settings } from '#settings/model.ts'
+import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
 import { settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { canonicalProjectPath } from '#projects/identity.ts'
 import { freeName } from '#projects/settings.ts'
+import { templateDocument } from '#workers/dispatch-config.ts'
 
 type Fields = Record<string, unknown>
 
@@ -22,23 +22,33 @@ const jsonLines = ({ path }: { path: string }): Fields[] => existsSync(path)
     .map(line => {
       const entry: unknown = JSON.parse(line)
 
-      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-        throw new TitanError({
-          code: 'MIGRATION_FAILED',
-          message: `Expected an object in ${path}`,
-        })
-      }
-
-      return entry as Fields
+      return legacyRecord({ value: entry, path })
     })
   : []
 
-const json = ({ path }: { path: string }): Fields | undefined => existsSync(path)
-  ? JSON.parse(readFileSync(
+function json({ path }: { path: string }): Fields | undefined {
+  if (!existsSync(path)) {
+    return undefined
+  }
+
+  const value: unknown = JSON.parse(readFileSync(
     path,
     'utf8',
-  )) as Fields
-  : undefined
+  ))
+
+  return legacyRecord({ value, path })
+}
+
+function legacyRecord({ value, path }: { value: unknown, path: string }): Fields {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TitanError({
+      code: 'MIGRATION_FAILED',
+      message: `Expected an object in ${path}`,
+    })
+  }
+
+  return value as Fields
+}
 
 function storedSettings({ home }: { home: string }): Partial<Settings> {
   const stored: Fields = {}
@@ -50,12 +60,17 @@ function storedSettings({ home }: { home: string }): Partial<Settings> {
       'events.jsonl',
     ),
   })) {
-    if (entry.v === 1 && typeof entry.after === 'object' && entry.after) {
-      Object.assign(
-        stored,
-        entry.after,
-      )
+    if (entry.v !== 1) {
+      throw new TitanError({
+        code: 'MIGRATION_FAILED',
+        message: 'Expected a version 1 settings entry in settings/events.jsonl',
+      })
     }
+
+    Object.assign(
+      stored,
+      legacyRecord({ value: entry.after, path: 'settings/events.jsonl (after)' }),
+    )
   }
 
   return Object.fromEntries(Object.entries(stored)
@@ -72,13 +87,13 @@ function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dis
       config,
       'dispatch-changes.jsonl',
     ),
-  }).findLast(entry => entry.document)?.document as Fields | undefined
+  }).findLast(entry => Object.hasOwn(entry, 'document'))?.document
 
-  if (logged) {
+  if (logged !== undefined) {
     const {
       accounts,
       ...dispatch
-    } = logged
+    } = legacyRecord({ value: logged, path: 'config/dispatch-changes.jsonl (document)' })
 
     return {
       dispatch: dispatch as unknown as SettingsDocument['dispatch'],
@@ -93,15 +108,36 @@ function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dis
     ),
   })
 
-  return dispatch ? {
-    dispatch: dispatch as unknown as SettingsDocument['dispatch'],
-    accounts: (json({
-      path: join(
-        config,
-        'titan-accounts.json',
-      ),
-    })?.accounts ?? {}) as SettingsDocument['accounts'],
-  } : {}
+  const accountsFile = json({
+    path: join(
+      config,
+      'titan-accounts.json',
+    ),
+  })
+
+  if (!dispatch && !accountsFile) {
+    return {}
+  }
+
+  const {
+    accounts: defaults,
+    ...rules
+  } = templateDocument()
+  const overrides = Object.entries(dispatch ?? {}).filter(([, value]) => {
+    if (value === null || value === '') {
+      return false
+    }
+
+    return typeof value !== 'object' || Object.keys(value).length > 0
+  })
+
+  return {
+    dispatch: {
+      ...rules,
+      ...Object.fromEntries(overrides),
+    },
+    accounts: accountsFile ? (accountsFile.accounts ?? {}) as SettingsDocument['accounts'] : defaults,
+  }
 }
 
 const oldFiles = ({ home }: { home: string }) => [
@@ -120,9 +156,14 @@ const oldFiles = ({ home }: { home: string }) => [
     'config',
     'titan-dispatch.json',
   ),
+  join(
+    home,
+    'config',
+    'titan-accounts.json',
+  ),
 ].filter(path => existsSync(path))
 
-// One-time move of a 0.1 home that deletes the old files once settings.json is written; delete this file in 0.3.0.
+// Remove the 0.1 settings migration in 0.3.0.
 export function migrateSettingsFile({
   home = othrysHome(),
 }: { home?: string } = {}): string | undefined {
@@ -226,6 +267,7 @@ export function migrateSettingsFile({
 
   try {
     updateSettingsFile({
+      initialize: true,
       meta: {
         actor: 'othrys',
         at: new Date().toISOString(),

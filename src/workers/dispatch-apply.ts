@@ -428,6 +428,7 @@ export async function applyDispatch({
       saveDispatch({
         document: after,
         meta,
+        ifRevision: revision,
       })
       const id = meta.id ?? randomUUID()
       const receipt: Output = {

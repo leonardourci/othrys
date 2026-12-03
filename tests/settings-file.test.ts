@@ -212,6 +212,15 @@ test(
     })
     editSettings({
       change: ({ document }) => {
+        document.projects.duplicate = document.projects.app
+      },
+    })
+    const duplicate = await titan.owner({ args: ['settings', 'show'] })
+    expect(duplicate.issue).toContain('same folder')
+
+    editSettings({
+      change: ({ document }) => {
+        delete document.projects.duplicate
         document.projects.app.landing = 'branch'
       },
     })
@@ -395,6 +404,14 @@ test(
       old.settings,
       'utf8',
     )).toBe('{"v":1,"after":')
+    expect(existsSync(settingsPath())).toBe(false)
+
+    writeFileSync(
+      old.settings,
+      '{"v":1,"after":[]}\n',
+    )
+    await expect(othrys.start()).rejects.toMatchObject({ code: 'MIGRATION_FAILED' })
+    expect(existsSync(old.settings)).toBe(true)
     expect(existsSync(settingsPath())).toBe(false)
 
     writeOld({ theme: 'dark' })

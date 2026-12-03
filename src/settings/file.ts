@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#app/command-meta.ts'
 import { log } from '#app/diagnostics.ts'
 import { POLIS_NAME } from '#memory/owner-polis.ts'
+import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -136,8 +137,7 @@ const onlyFields = ({
   }
 }
 
-// The validators the settings commands use, with the failing key's place in the file.
-function checkedSettings({
+function checkSettingsAtPath({
   input,
   path,
 }: {
@@ -178,7 +178,7 @@ function globalSettings({ value }: { value: unknown }): GlobalSettings {
     })
   }
 
-  const global: Partial<Settings> = checkedSettings({
+  const global: Partial<Settings> = checkSettingsAtPath({
     input,
     path: 'global',
   })
@@ -213,7 +213,7 @@ function titanSettings({
     fields: TITAN_FIELDS,
     path,
   })
-  const shared = checkedSettings({
+  const shared = checkSettingsAtPath({
     input: Object.fromEntries(TITAN_SETTING_KEYS.filter(key => key in input).map(key => [
       key,
       input[key],
@@ -394,6 +394,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     value: input.projects === undefined ? {} : input.projects,
     path: 'projects',
   })
+  const projectNamesByPath = new Map<string, string>()
   const document: SettingsDocument = {
     global: globalSettings({ value: input.global }),
     titans: Object.fromEntries(Object.entries(titans).map(([
@@ -426,13 +427,23 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
         })
       }
 
-      return [
-        name,
-        projectSettings({
-          value: project,
-          path: `projects.${name}`,
-        }),
-      ]
+      const checked = projectSettings({
+        value: project,
+        path: `projects.${name}`,
+      })
+      const path = canonicalProjectPath({ path: checked.path }) ?? checked.path
+      const existing = projectNamesByPath.get(path)
+
+      if (existing !== undefined) {
+        invalid({
+          path: `projects.${name}.path`,
+          detail: `the same folder is already registered as ${existing}`,
+        })
+      }
+
+      projectNamesByPath.set(path, name)
+
+      return [name, checked]
     })),
   }
 
@@ -556,17 +567,17 @@ function changes({
       return
     }
 
-    const l = left as Record<string, unknown>
-    const r = right as Record<string, unknown>
+    const previous = left as Record<string, unknown>
+    const next = right as Record<string, unknown>
 
     for (const name of new Set([
-      ...Object.keys(l),
-      ...Object.keys(r),
+      ...Object.keys(previous),
+      ...Object.keys(next),
     ])) {
       compare({
         key: `${key}.${name}`,
-        left: l[name],
-        right: r[name],
+        left: Object.hasOwn(previous, name) ? previous[name] : undefined,
+        right: Object.hasOwn(next, name) ? next[name] : undefined,
         depth: depth - 1,
       })
     }
@@ -625,37 +636,38 @@ const fileStat = () => {
   }
 }
 
-// A starting server reads settings.json as it is on disk, not as an earlier server in this process last applied it.
-export function forgetAppliedSettings(): void {
+export function resetSettingsReadCache(): void {
   applied = undefined
   rejected = undefined
 }
 
 export function readSettingsFile(): SettingsFileRead {
   const home = othrysHome()
-  const {
-    key,
-    revision,
-  } = fileStat()
-
-  if (applied?.home === home && applied.key === key) {
-    return {
-      document: applied.document,
-      revision: applied.revision,
-    }
-  }
-
-  if (applied?.home === home && rejected?.key === key) {
-    return {
-      document: applied.document,
-      revision: applied.revision,
-      issue: rejected.issue,
-    }
-  }
-
   const previous = applied?.home === home ? applied : undefined
+  let stat: ReturnType<typeof fileStat> | undefined
 
   try {
+    stat = fileStat()
+    const {
+      key,
+      revision,
+    } = stat
+
+    if (previous?.key === key) {
+      return {
+        document: previous.document,
+        revision: previous.revision,
+      }
+    }
+
+    if (previous && rejected?.key === key) {
+      return {
+        document: previous.document,
+        revision: previous.revision,
+        issue: rejected.issue,
+      }
+    }
+
     const text = key === 'missing' ? '' : readFileSync(
       settingsPath(),
       'utf8',
@@ -697,15 +709,11 @@ export function readSettingsFile(): SettingsFileRead {
     }
   } catch (error) {
     const issue = error instanceof SyntaxError ? `settings.json is not valid JSON: ${error.message}` : (error as Error).message
+    const reported = rejected?.key === stat?.key && rejected?.issue === issue
     rejected = {
-      key,
+      key: stat?.key ?? 'unreadable',
       issue,
     }
-    log({
-      level: 'error',
-      operation: 'settings.invalid',
-      error: issue,
-    })
     const document = previous?.document ?? emptySettings()
 
     if (!previous) {
@@ -716,6 +724,14 @@ export function readSettingsFile(): SettingsFileRead {
         document,
         home,
       }
+    }
+
+    if (!reported) {
+      log({
+        level: 'error',
+        operation: 'settings.invalid',
+        error: issue,
+      })
     }
 
     return {
@@ -730,10 +746,12 @@ export function updateSettingsFile({
   meta,
   update,
   ifRevision,
+  initialize = false,
 }: {
   meta: Pick<Meta, 'actor' | 'at'>
   update({ document }: { document: SettingsDocument }): SettingsDocument
   ifRevision?: number
+  initialize?: boolean
 }): {
   before: SettingsDocument
   after: SettingsDocument
@@ -766,7 +784,7 @@ export function updateSettingsFile({
         after,
       })
 
-      if (!found.length) {
+      if (!found.length && !(initialize && sourceKey === 'missing')) {
         return {
           before,
           after: before,

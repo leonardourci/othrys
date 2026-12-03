@@ -83,7 +83,7 @@ function templateAccounts(): { accounts: Record<string, Account> } {
   return template
 }
 
-const templateDocument = (): DispatchDocument => ({
+export const templateDocument = (): DispatchDocument => ({
   ...templateRules(),
   workers: {},
   projects: {},
@@ -123,12 +123,15 @@ export function candidates({ value }: { value: unknown }): Candidate[] {
 export function saveDispatch({
   document,
   meta,
+  ifRevision,
 }: {
   document: DispatchDocument
   meta: Pick<Meta, 'actor' | 'at'>
+  ifRevision?: number
 }): void {
   updateSettingsFile({
     meta,
+    ifRevision,
     update: ({ document: settings }) => {
       const {
         accounts,

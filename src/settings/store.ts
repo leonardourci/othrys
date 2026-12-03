@@ -172,6 +172,7 @@ export async function saveSettings({
 
       updateSettingsFile({
         meta,
+        ifRevision: current.revision,
         update: ({ document }) => {
           for (const key of keys) {
             if (isTitanSettingKey({ key })) {

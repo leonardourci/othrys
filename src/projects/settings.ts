@@ -127,7 +127,7 @@ export function detachProject({
   return document
 }
 
-// Each Titan's log records project changes so history, wakes and review questions follow them; the file stays the truth.
+// Project facts drive history, wakes and owner review questions.
 export async function recordProjectChanges({
   before,
   after,
@@ -137,6 +137,10 @@ export async function recordProjectChanges({
   after: SettingsDocument
   meta: Pick<Meta, 'actor' | 'at' | 'id'>
 }): Promise<void> {
+  if (isDeepStrictEqual(before.projects, after.projects)) {
+    return
+  }
+
   const titanIds = new Set([
     ...Object.values(before.projects),
     ...Object.values(after.projects),
@@ -159,10 +163,11 @@ export async function recordProjectChanges({
         const old = shown({ document: before })
         const now = shown({ document: after })
 
-        for (const path of new Set([
+        const paths = new Set([
           ...old,
           ...now,
-        ].map(project => project.path))) {
+        ].map(project => project.path))
+        const changes = [...paths].flatMap(path => {
           const was = old.find(project => project.path === path)
           const is = now.find(project => project.path === path) ?? (was && {
             ...was,
@@ -173,12 +178,16 @@ export async function recordProjectChanges({
             was,
             is,
           )) {
-            continue
+            return []
           }
 
+          return [{ path, was, is }]
+        })
+
+        for (const [index, { path, was, is }] of changes.entries()) {
           const decision = titanEvent({
             state: writer.state,
-            meta,
+            meta: index === changes.length - 1 ? meta : { ...meta, id: undefined },
             cardId: '$projects',
             change: {
               type: 'titan.project',
