@@ -15,7 +15,8 @@ import { withAsyncRegistryLock } from '#store/storage.ts'
 import { storedOffers } from './model-catalog.ts'
 import type { DispatchProposal } from './model.ts'
 import { canonical, checkDispatch, mergePatch, outOfDate, patchChanges, type DispatchChange, type DispatchDocument, type DispatchIssue } from './dispatch-check.ts'
-import { commitChange, loginFolder, lockedDocument, readChanges, savedDocument, type Account, type ChangeEntry } from './dispatch-config.ts'
+import { loginFolder, lockedDocument, saveDispatch, type Account } from './dispatch-config.ts'
+import { readSettingsFile } from '#settings/file.ts'
 import { raisesPermission, workerMode } from './permission-level.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { titanActor, requestEnv } from '#app/request-context.ts'
@@ -107,10 +108,14 @@ export function parseEnvelope({ value: raw }: { value: unknown }): DispatchEnvel
   return value as unknown as DispatchEnvelope
 }
 
-const revisionOf = ({ entries }: { entries: ChangeEntry[] }) => entries
-  .filter(entry => !entry.unchanged).length
+export const dispatchRevision = () => readSettingsFile().revision
 
-export const dispatchRevision = () => revisionOf({ entries: readChanges() })
+// What each event id this process applied answered, so a resent patch answers the same and changes nothing.
+const appliedIds = new Map<string, {
+  digest: string
+  receipt: Output
+  changes: DispatchChange[]
+}>()
 
 // A save may keep an error the saved document already had, so an old or merged document can be fixed one patch at a time.
 function newErrors({
@@ -265,22 +270,24 @@ function changeDescription({ change }: { change: DispatchChange }): string {
 
 async function dispatchNotice({
   titanId,
-  entry,
+  id,
+  changes: changed,
   meta,
 }: {
   titanId: string
-  entry: ChangeEntry
+  id: string
+  changes: DispatchChange[]
   meta: Meta
 }): Promise<void> {
-  if (!entry.changes?.length) {
+  if (!changed.length) {
     return
   }
 
-  const changes = entry.changes.map(change => changeDescription({ change }))
+  const changes = changed.map(change => changeDescription({ change }))
   await settingsNotice({
     titanId,
     meta,
-    changeId: `dispatch:${entry.id}`,
+    changeId: `dispatch:${id}`,
     text: `Changed ${changes.join('; ')}`,
   })
 }
@@ -303,8 +310,7 @@ export async function applyDispatch({
   return withAsyncRegistryLock({
     fn: async () => {
       const document = lockedDocument()
-      const entries = readChanges()
-      const revision = revisionOf({ entries })
+      const revision = dispatchRevision()
       const digest = createHash('sha256').update(canonical({
         value: {
           envelope,
@@ -313,7 +319,7 @@ export async function applyDispatch({
         },
       }))
         .digest('hex')
-      const seen = meta.id === undefined ? undefined : entries.find(entry => entry.id === meta.id)
+      const seen = meta.id === undefined ? undefined : appliedIds.get(meta.id)
 
       if (seen) {
         if (seen.digest !== digest) {
@@ -325,7 +331,8 @@ export async function applyDispatch({
 
         await dispatchNotice({
           titanId,
-          entry: seen,
+          id: meta.id!,
+          changes: seen.changes,
           meta,
         })
 
@@ -378,17 +385,14 @@ export async function applyDispatch({
 
         // A retry of this id must answer the same, even after a later change makes the patch apply.
         if (meta.id !== undefined && !check) {
-          commitChange({
-            entry: {
-              v: 1,
-              id: meta.id,
-              at: meta.at,
-              actor: meta.actor,
+          appliedIds.set(
+            meta.id,
+            {
               digest,
               receipt: unchanged,
-              unchanged: true,
+              changes: [],
             },
-          })
+          )
         }
 
         return unchanged
@@ -422,32 +426,30 @@ export async function applyDispatch({
         })
       }
 
+      saveDispatch({
+        document: after,
+        meta,
+      })
+      const id = meta.id ?? randomUUID()
       const receipt: Output = {
         applied: true,
-        revision: revision + 1,
+        revision: dispatchRevision(),
         changes,
         issues: remaining,
         notices: commandNotices(),
       }
-      const entry: ChangeEntry = {
-        v: 1,
-        id: meta.id ?? randomUUID(),
-        at: meta.at,
-        actor: meta.actor,
-        digest,
-        changes,
-        receipt,
-        document: after,
-      }
-
-      if (meta.reason) {
-        entry.reason = meta.reason
-      }
-
-      commitChange({ entry })
+      appliedIds.set(
+        id,
+        {
+          digest,
+          receipt,
+          changes,
+        },
+      )
       await dispatchNotice({
         titanId,
-        entry,
+        id,
+        changes,
         meta,
       })
 
@@ -492,7 +494,7 @@ function proposalProblem({
 }
 
 export function proposalStatus({ state }: { state: TitanState }): ProposalStatus[] {
-  const document = savedDocument()
+  const document = lockedDocument()
 
   return (state.dispatchProposals ?? []).filter(proposal => proposal.kind !== 'command')
     .map(proposal => {
@@ -540,20 +542,21 @@ function saveProposal({
     })
   }
 
-  commitChange({
-    entry: {
-      v: 1,
-      id,
-      at: meta.at,
-      actor: meta.actor,
-      reason: proposal.summary,
-      changes,
-      document: mergePatch({
-        target: document,
-        patch: JSON.parse(proposal.value),
-      }) as DispatchDocument,
-    },
+  saveDispatch({
+    document: mergePatch({
+      target: document,
+      patch: JSON.parse(proposal.value),
+    }) as DispatchDocument,
+    meta,
   })
+  appliedIds.set(
+    id,
+    {
+      digest: '',
+      receipt: {},
+      changes,
+    },
+  )
 }
 
 export async function resolveProposal({
@@ -599,7 +602,7 @@ export async function resolveProposal({
         const id = `proposal-${token}`
 
         // A confirm whose save landed before recording the resolution failed only records it on retry.
-        if (!readChanges().some(entry => entry.id === id)) {
+        if (!appliedIds.has(id)) {
           saveProposal({
             proposal,
             id,
