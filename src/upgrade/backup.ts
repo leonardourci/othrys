@@ -5,8 +5,7 @@ import { othrysHome } from '#store/storage.ts'
 
 const PREFIX = 'pre-upgrade-'
 const BACKUPS_TO_KEEP = 5
-// The backup holds Othrys state only. It leaves out these home folders, which hold checkouts, worker runtime files,
-// diagnostic logs and older backups, and any git checkout anywhere in the home.
+// Only Othrys state is backed up: these rebuildable or volatile home folders and any git checkout in the home stay out.
 const EXCLUDED_HOME_ENTRIES = new Set([
   'copies',
   'runtime',
