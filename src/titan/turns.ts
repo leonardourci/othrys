@@ -855,8 +855,11 @@ export function createTitanTurns({
         const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
         let helperText = ''
         let outcomeText = ''
+        const presentedOutcomeTasks = helperLines.length
+          ? ownerOutcomes({ state: helperState }).map(outcome => outcome.task)
+          : []
         const presentedTasks = [
-          ...(helperLines.length ? ownerOutcomes({ state: helperState }).map(outcome => outcome.task) : []),
+          ...presentedOutcomeTasks,
           ...pendingBatches.flatMap(batch => batch.tasks),
         ]
 
