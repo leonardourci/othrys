@@ -2154,13 +2154,29 @@ test(
       ],
     })
 
+    const firstRef = `refs/othrys/discarded/${id}`
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        firstRef,
+        committed,
+      ],
+    })
     const discarded = await titan.owner({ args: discard })
-    const saved = `refs/othrys/discarded/${id}`
+    const saved = `${firstRef}-2`
     expect(discarded.copy).toMatchObject({
       state: 'removed',
       reason: expect.stringContaining(saved),
     })
     expect(existsSync(cwd)).toBe(false)
+    expect(git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        firstRef,
+      ],
+    })).toBe(committed)
     expect(git({
       cwd: project,
       args: [

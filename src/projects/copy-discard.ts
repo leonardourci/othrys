@@ -19,12 +19,14 @@ export async function saveDiscardedWork({
   task,
   copy,
   at,
+  landedHead,
 }: {
   task: string
   copy: TaskCopy
   at: string
+  landedHead?: string
 }): Promise<{
-  ref: string
+  ref?: string
   head: string
 }> {
   const scratch = mkdtempSync(join(
@@ -73,6 +75,8 @@ export async function saveDiscardedWork({
     description: string
   }) => run({
     args: [
+      '-c',
+      'commit.gpgSign=false',
       'commit-tree',
       tree,
       '-p',
@@ -139,11 +143,12 @@ export async function saveDiscardedWork({
           args: [
             'ls-tree',
             '-r',
+            '-z',
             tree,
           ],
         })
 
-        if (/^160000 /m.test(entries)) {
+        if (entries.split('\0').some(entry => entry.startsWith('160000 '))) {
           throw new TitanError({
             code: 'COPY_FAILED',
             message: `the copy of ${task} contains a nested repository whose work cannot be saved in the project's discard ref`,
@@ -161,6 +166,11 @@ export async function saveDiscardedWork({
       stagedTree,
       workingTree,
     } = await snapshot()
+
+    if (head === landedHead && stagedTree === headTree && workingTree === headTree) {
+      return { head }
+    }
+
     let commit = head
 
     if (stagedTree !== headTree && stagedTree !== workingTree) {
@@ -181,7 +191,6 @@ export async function saveDiscardedWork({
 
     for (let attempt = 1; attempt <= DISCARD_REF_ATTEMPTS; attempt++) {
       const ref = `${DISCARDED_REFS}${task}${attempt === 1 ? '' : `-${attempt}`}`
-      const missingOldValue = ''
       const saved = await git({
         cwd: copy.path,
         args: [
@@ -189,7 +198,7 @@ export async function saveDiscardedWork({
           '--no-deref',
           ref,
           commit,
-          missingOldValue,
+          '',
         ],
       })
 
