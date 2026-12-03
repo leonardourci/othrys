@@ -1,4 +1,5 @@
 import { runFile, runProcess } from '#app/run-process.ts'
+import { resolve } from 'node:path'
 import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState } from '#tasks/delivery/model.ts'
 
@@ -6,7 +7,11 @@ const VIEW_TIMEOUT_MS = 30_000
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 
-export const ghAxi = () => process.env.OTHRYS_GH_AXI || 'gh-axi'
+export function ghAxi() {
+  const override = process.env.OTHRYS_GH_AXI
+
+  return override ? resolve(override) : 'gh-axi'
+}
 
 export function ghAxiErrorCode({ error }: { error: unknown }): string | undefined {
   if (!error || typeof error !== 'object') {
@@ -340,7 +345,7 @@ export async function pullRequestStatus(
   })
 
   if (state !== 'open' && state !== 'merged' && state !== 'closed') {
-    return undefined
+    throw new Error('gh-axi returned no recognized pull request state')
   }
 
   const fieldCount = ({ key }: { key: string }) => {

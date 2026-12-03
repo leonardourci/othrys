@@ -51,7 +51,8 @@ export function ghAxiInstalled(): boolean {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
 
-      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM' || code === 'ELOOP') {
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM'
+        || code === 'ELOOP' || code === 'ENAMETOOLONG') {
         return false
       }
 

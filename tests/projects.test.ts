@@ -943,7 +943,7 @@ test(
       unreadable = false,
     }: {
       number: number
-      state?: 'open' | 'closed' | 'missing'
+      state?: 'open' | 'closed' | 'missing' | 'unknown'
       unreadable?: boolean
     }) => writeFileSync(
       join(
@@ -1069,7 +1069,7 @@ test(
 
     publish({
       number: 720,
-      unreadable: true,
+      state: 'unknown',
     })
     await titan.owner({
       args: [
@@ -1081,9 +1081,9 @@ test(
     })
     const otherNoticePrefix = `Othrys could not read ${url({ number: 720 })}: `
     const otherNotice = await until({
-      what: 'the notice for a second unreadable pull request on the same card',
+      what: 'the failed-read notice for an unrecognized response on the same card',
       check: async () => (await notices()).find((notice: { reason: string }) =>
-        notice.reason.startsWith(otherNoticePrefix)),
+        notice.reason === `${otherNoticePrefix}its last 3 reads failed`),
     })
 
     publish({
@@ -1132,6 +1132,16 @@ test(
       }),
     })).toContain('gh-axi')
     expect(named({ items: await setupCheck({ ghAxi: github }) })).toContain('gh-axi')
+    expect(named({
+      items: await setupCheck({
+        ghAxi: join(
+          github,
+          'o',
+          'shop',
+          '71.json',
+        ),
+      }),
+    })).toContain('gh-axi')
     const executable = process.env.OTHRYS_GH_AXI
 
     if (!executable) {
