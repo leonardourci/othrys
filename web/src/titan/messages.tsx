@@ -11,6 +11,7 @@ import { isEditing } from '#web-shared/ui/focus.ts'
 import { kept } from '#web-shared/stable.ts'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SavedTaskLabels,TaskReference,TaskReferencesProvider,type TaskReferenceData } from '#web-tasks/task-reference.tsx'
 import { columnLook } from '#web-tasks/view.ts'
@@ -145,6 +146,21 @@ function MilestoneIcon({ text }: { text: string }) {
   return name ? <Icon name={name} size={ICON_SIZE.inline} /> : null
 }
 
+// An upgrade's line keeps its commit behind the version, on hover or a tap that focuses it.
+function MilestoneText({
+  text,
+  commit,
+}: {
+  text: string
+  commit?: string
+}) {
+  if (!commit) {
+    return <span>{text}</span>
+  }
+
+  return <Tooltip content={commit}><span tabIndex={0}>{text}</span></Tooltip>
+}
+
 interface RowComment {
   comment: ChatComment
   number: number
@@ -238,7 +254,7 @@ const MessageRow = memo(function MessageRow({
       aria-label={entry.text}
     >
       <MilestoneIcon text={entry.text} />
-      <span>{entry.text}</span>
+      <MilestoneText text={entry.text} commit={entry.commit} />
     </div>
   ) : (
     <>

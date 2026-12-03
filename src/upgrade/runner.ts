@@ -3,6 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { log } from '#app/diagnostics.ts'
 import { runFile } from '#app/run-process.ts'
 import { replaceFile } from '#store/storage.ts'
+import { gitVersion } from '#cli/version.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
 
 export const OTHRYS_ROOT = join(
@@ -15,7 +16,7 @@ const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
 const MAIN = 'refs/heads/main'
 const RELEASE_TAG = /^refs\/tags\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
-const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to development to follow main.'
+const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary to follow main.'
 
 // The last lines of a failed command, enough to recognize the error.
 const excerpt = ({ text }: { text: string }) => text.split('\n').map(line => line.trimEnd())
@@ -373,7 +374,7 @@ function upgradeStart({ startFile }: { startFile: string }): {
 
 const cutCommit = ({ startFile }: { startFile: string }) => upgradeStart({ startFile })?.from
 
-export type UpgradeResult = Pick<UpgradeOperation, 'steps' | 'from' | 'to' | 'failed' | 'error' | 'reasons' | 'rolledBack'> & {
+export type UpgradeResult = Pick<UpgradeOperation, 'steps' | 'from' | 'to' | 'version' | 'failed' | 'error' | 'reasons' | 'rolledBack'> & {
   state: 'upgraded' | 'current' | 'failed' | 'refused' | 'stopped'
 }
 
@@ -591,10 +592,12 @@ async function upgrade({
           reasons.push(`Saved local work as ${saved}. Use git stash apply ${saved} in the Othrys folder to restore it.`)
         }
 
+        // The tags name the version the build reports.
         await git({
           root,
           args: [
             'fetch',
+            '--tags',
             'origin',
             target.ref,
           ],
@@ -666,6 +669,7 @@ async function upgrade({
         steps,
         from,
         to: pulled,
+        version: gitVersion({ root })?.label,
       },
     })
   } catch (error) {

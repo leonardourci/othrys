@@ -238,7 +238,7 @@ export const GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.allowedHosts,
   },
   upgradeChannel: choice({
-    description: 'Stable moves /upgrade to the newest release tag. Development follows main.',
+    description: 'Stable moves /upgrade to the newest release tag. Canary follows main, whose builds are labelled as the next patch’s canaries, such as v0.1.1-canary.14.',
     values: UPGRADE_CHANNELS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),

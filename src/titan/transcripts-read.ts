@@ -41,6 +41,8 @@ export interface ThreadEntry {
   // divider: a conversation milestone drawn as a line across the chat.
   kind: 'message' | 'tool' | 'thinking' | 'divider'
   text: string
+  // An upgrade milestone's commit, shown on hover or tap.
+  commit?: string
   at?: string
   session?: string
   streaming?: boolean

@@ -18,19 +18,19 @@ export function applyUpgrade({
     structuredClone(event.data),
   ]
 
-  const text = upgradeMilestone({ operation: event.data })
+  const milestone = upgradeMilestone({ operation: event.data })
   const id = `milestone:upgrade:${event.data.id}`
   const messages = state.titanMessages ?? []
 
   // The line moves to where the upgrade ended; each step in between leaves it where it started.
-  if (text && messages.find(message => message.id === id)?.text !== text) {
+  if (milestone && messages.find(message => message.id === id)?.text !== milestone.text) {
     state.titanMessages = [
       ...messages.filter(message => message.id !== id),
       {
         id,
         action: 'send',
         kind: 'divider',
-        text,
+        ...milestone,
         at: event.at,
         actor: 'othrys',
         titan: titanConfig({ state }).titan.id,

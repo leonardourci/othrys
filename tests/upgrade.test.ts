@@ -31,7 +31,7 @@ beforeAll(async () => {
   owner = await othrys.titan()
 })
 
-const follow = ({ channel }: { channel: 'development' | 'stable' }) => owner.owner({
+const follow = ({ channel }: { channel: 'canary' | 'stable' }) => owner.owner({
   args: [
     'settings',
     'set',
@@ -43,13 +43,21 @@ const follow = ({ channel }: { channel: 'development' | 'stable' }) => owner.own
 beforeEach(async () => {
   folder.reset()
   restarts = 0
-  await follow({ channel: 'development' })
+  await follow({ channel: 'canary' })
 })
 
 const upgrades = ({ titan }: { titan: Titan }) =>
   othrys.home().scopes[titan.id]?.state.upgrades ?? []
 
 const upgradeNotice = () => othrys.home().upgrade
+
+const milestone = ({
+  titan,
+  id,
+}: {
+  titan: Titan
+  id: string
+}) => loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.id === `milestone:upgrade:${id}`)
 
 const settled = ({
   titan,
@@ -595,7 +603,7 @@ test(
 )
 
 test(
-  'the stable channel upgrades to the newest release tag, not main, and the hint follows the channel',
+  'the stable channel upgrades to the newest release tag, not main, the hint follows the channel, and each upgrade names its version',
   async () => {
     const titan = await othrys.titan()
     const previous = folder.head()
@@ -662,24 +670,42 @@ test(
       titan,
       state: 'done',
     })
+    expect(milestone({
+      titan,
+      id: released.id,
+    })).toMatchObject({
+      text: 'Upgraded to v0.10.0',
+      commit: three.slice(
+        0,
+        7,
+      ),
+    })
     await until({
       what: 'the hint to clear on the newest release',
       check: () => upgradeNotice()?.available === false,
     })
 
-    await follow({ channel: 'development' })
+    await follow({ channel: 'canary' })
     await until({
       what: 'the hint to show main\'s newer commit',
       check: () => upgradeNotice()?.available === true,
     })
 
     await upgrade({ titan })
-    await settled({
+    const canary = await settled({
       titan,
       state: 'restarting',
     })
     await othrys.restart()
     expect(folder.head()).toBe(four)
+    await settled({
+      titan,
+      state: 'done',
+    })
+    expect(milestone({
+      titan,
+      id: canary.id,
+    })?.text).toBe('Upgraded to v0.10.1-canary.1')
 
     await follow({ channel: 'stable' })
     await until({
