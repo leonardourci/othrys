@@ -10,7 +10,7 @@ import { titanFastReaches, type Provider } from '#workers/provider.ts'
 import { providerIdOf, type ProviderId } from '#workers/providers.ts'
 import { helperAgent, helperChoice } from './route.ts'
 import { createRoutineHelper } from './runner.ts'
-import { coolingDown, outcomeLines, type HelperAgent } from './state.ts'
+import { coolingDown, failedBatches, outcomeLines, type HelperAgent } from './state.ts'
 
 // The routine helper as a Titan's server runs it: whether it may take work, and the agent, account and context it runs with.
 export function createHostedHelper({
@@ -42,13 +42,12 @@ export function createHostedHelper({
   armWake(): void
   host(): Host
 }) {
-  const helperFailed = ({ state }: { state: TitanState }) => Object.values(state.helper?.runs ?? {})
-    .some(batch => batch.error)
+  const hasPendingHandbacks = ({ state }: { state: TitanState }) => failedBatches({ state }).length > 0
 
   const helperPending = () => {
     const state = loadTitan({ titanId }).state
 
-    return outcomeLines({ state }).length > 0 || helperFailed({ state })
+    return outcomeLines({ state }).length > 0 || hasPendingHandbacks({ state })
   }
 
   // A helper on an account runs only while that account is still registered for its harness.
@@ -87,14 +86,12 @@ export function createHostedHelper({
     }) ? candidate : undefined
   }
 
-  // A failed batch sends routine work to main until main has seen the failure, and repeated failures for a cool-down.
-  // An automatic helper has no account, so its openness never reads the dispatch file.
   const helperOpen = ({ state }: { state: TitanState }) => {
     const choice = helperChoice()
 
     return choice !== undefined
       && (choice === 'auto' || accountKept({ candidate: choice }))
-      && !helperFailed({ state })
+      && !hasPendingHandbacks({ state })
       && !coolingDown({
         state,
         now: Date.now(),

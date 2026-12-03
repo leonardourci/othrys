@@ -19,7 +19,7 @@ import { createDigestContext } from '#titan/digest-context.ts'
 import { titanDigest } from '#titan/digest.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { applyHelper } from '#routine-helper/state.ts'
+import { applyHelper, coolingDown } from '#routine-helper/state.ts'
 import type { TitanEvent, TitanState } from '#app/model.ts'
 import type { ServerMessage } from '#app/server-transport.ts'
 import { TITAN_SKILLS, MANAGE_WORKERS_SKILL, ORCHESTRATE_SKILL } from '#setup/skill-names.ts'
@@ -1470,9 +1470,9 @@ test(
     expect(health.helper.cooldown).toMatchObject({
       failures: 2,
       ms: 300_000,
+      active: true,
     })
-    // A task Titan has not held, so only the cool-down keeps its update from the helper.
-    const other = await titan.owner({
+    const unheldTask = await titan.owner({
       args: [
         'task',
         'create',
@@ -1490,7 +1490,7 @@ test(
         '--task',
         'cooldown-other',
         '--actor',
-        `worker:${other.card.id}`,
+        `worker:${unheldTask.card.id}`,
         '--text',
         'Invoice export rerun',
       ],
@@ -1552,6 +1552,14 @@ test(
       ms: 300_000,
       until: '2026-12-03T00:06:00.000Z',
     })
+    expect(coolingDown({
+      state,
+      now: Date.parse('2026-12-03T00:05:59.999Z'),
+    })).toBe(true)
+    expect(coolingDown({
+      state,
+      now: Date.parse('2026-12-03T00:06:00.000Z'),
+    })).toBe(false)
     expect(finish({
       at: '2026-12-03T00:02:00.000Z',
       error: 'Othrys restarted during its helper turn',

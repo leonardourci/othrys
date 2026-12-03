@@ -394,7 +394,7 @@ export function createRoutineHelper({
     const actor = `helper:${batch.id}`
     const releases: (() => void)[] = []
     let cancelDeadline = () => {}
-    let agentTurn = false
+    let agentFailed = false
     const usage: HelperUsage = {}
 
     try {
@@ -461,31 +461,33 @@ export function createRoutineHelper({
       // Off unless chosen, so a login's own saved Fast default never turns it on.
       settings.fast = candidate.fast ? 'true' : 'false'
 
+      const paths = [
+        ...new Set(batch.tasks.flatMap(task => Object.values(recordFiles({
+          titanId,
+          task,
+        })))),
+      ].filter(path => lstatSync(
+        path,
+        { throwIfNoEntry: false },
+      )?.isFile())
+      const selectedProvider = provider({ harness: candidate.harness })
+      const env = environment({
+        harness: candidate.harness,
+        actor,
+        account: candidate.account,
+        loginFolder: candidate.loginFolder,
+      })
+
       const turn = async () => {
         if (closed || signal.aborted) {
           throw new Error('Helper turn was stopped')
         }
 
-        const paths = [
-          ...new Set(batch.tasks.flatMap(task => Object.values(recordFiles({
-            titanId,
-            task,
-          })))),
-        ]
-          .filter(path => lstatSync(
-            path,
-            { throwIfNoEntry: false },
-          )?.isFile())
-        const session = await provider({ harness: candidate.harness }).open({
+        const session = await selectedProvider.open({
           cwd,
           agent,
           settings,
-          env: environment({
-            harness: candidate.harness,
-            actor,
-            account: candidate.account,
-            loginFolder: candidate.loginFolder,
-          }),
+          env,
           instructions: 'You are the Othrys routine helper. Follow AGENTS.md in this folder and work only on the granted tasks.',
           toolScope: 'routine',
           outputSchema: outcomeSchema({ tasks: batch.tasks }),
@@ -637,12 +639,21 @@ export function createRoutineHelper({
           { once: true },
         )
       })
-      agentTurn = true
-      const outcomes = await Promise.race([
-        turn(),
-        timeout,
-        stopped,
-      ])
+      let outcomes: HelperOutcome[]
+
+      try {
+        outcomes = await Promise.race([
+          turn(),
+          timeout,
+          stopped,
+        ])
+      } catch (error) {
+        agentFailed = !closed
+        throw error
+      } finally {
+        cancelDeadline()
+        cancelDeadline = () => {}
+      }
       sessionTurns++
 
       if (sessionTurns >= HELPER_TURNS || (usage.used ?? 0) >= HELPER_CONTEXT_TOKENS) {
@@ -674,7 +685,7 @@ export function createRoutineHelper({
       }
     } catch (error) {
       agent = undefined
-      const failure = closed ? 'Helper turn was stopped' : (error as Error).message
+      const failure = closed ? 'Helper turn was stopped' : error instanceof Error ? error.message : String(error)
       log({
         level: 'warn',
         operation: 'helper.batch',
@@ -698,13 +709,13 @@ export function createRoutineHelper({
               outcomes: [],
               error: failure,
               usage,
-              ...agentTurn && !closed ? { agentFailed: true } : {},
+              agentFailed: agentFailed || undefined,
             },
           },
         })
         const after = loadTitan({ titanId }).state
 
-        if (agentTurn && !closed && coolingDown({
+        if (agentFailed && coolingDown({
           state: after,
           now: Date.now(),
         })) {

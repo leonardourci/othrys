@@ -53,7 +53,6 @@ export type HelperChange = {
     outcomes: HelperOutcome[]
     usage?: HelperUsage
     error?: string
-    // The helper agent itself failed (timeout, bad output, failed turn), not Othrys stopping or reclaiming the batch.
     agentFailed?: boolean
   }
 } | {
@@ -71,7 +70,6 @@ export interface HelperState {
   wakes: string[]
   delivered: number
   usage?: HelperUsageTotal
-  // Helper agent failures in a row, and the cool-down they started, as firstmate's broken-session latch.
   failures?: number
   cooldown?: {
     ms: number
@@ -146,7 +144,6 @@ export function applyHelper({
       if (event.data.agentFailed) {
         helper.failures = (helper.failures ?? 0) + 1
 
-        // Each failure once latched, such as the probe after a cool-down, doubles the cool-down.
         if (helper.failures >= COOLDOWN_FAILURES) {
           const ms = helper.cooldown ? Math.min(
             helper.cooldown.ms * 2,
