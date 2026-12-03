@@ -142,7 +142,14 @@ test(
       file: 'projects/digest-app.md',
       text: 'Project tests run with pnpm test:all',
     })
-    rmSync(memoryFile({ file: 'poleis/digest-polis.md' }))
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'other-polis',
+      ],
+    })
     const heard = session.received.length
     await workerLine({
       titan,
@@ -156,6 +163,8 @@ test(
     expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} changed; reread it before relying on memory.`)
     expect(wake).not.toContain('Project tests run with pnpm test:all')
     expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} is no longer in your context.`)
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/other-polis.md' })} changed; reread it before relying on memory.`)
+    expect(wake).not.toContain('Another polis memory')
     await until({
       what: 'the wake to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,

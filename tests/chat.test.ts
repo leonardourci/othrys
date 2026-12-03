@@ -2914,7 +2914,7 @@ test.each([
     expect(digest).toContain('https://example.com/lavish')
     expect(digest).toContain('https://example.com/preview')
     expect(digest).not.toContain('unchanged-card')
-    expect(digest).toContain('Open cards: 2 idle, 41 not started, no reason given')
+    expect(digest).not.toContain('Open cards:')
     await until({
       what: 'the changed turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -2929,7 +2929,7 @@ test.each([
     expect(nextDigest).not.toContain('Use the blue layout on the review page')
     expect(nextDigest).not.toContain('https://example.com/lavish')
     expect(nextDigest).not.toContain('more changed cards')
-    expect(nextDigest).toContain('Open cards: 2 idle, 41 not started, no reason given')
+    expect(nextDigest).not.toContain('Open cards:')
     await until({
       what: 'the unchanged turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
