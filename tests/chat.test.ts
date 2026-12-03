@@ -3166,6 +3166,7 @@ test(
     if (!session) {
       throw new Error('The started worker has no session')
     }
+
     const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
       titanId: titan.id,
       records: 'Read the records.',
