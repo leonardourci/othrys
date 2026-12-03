@@ -210,13 +210,20 @@ export function createStallChecks({
     const entry = live.get(key)
 
     if (entry?.activity !== 'working') {
-      return stoppedWithoutReport({
-        state,
-        card,
-        latest,
-        recheck,
-        now,
-      })
+      return [
+        ...stoppedWithoutReport({
+          state,
+          card,
+          latest,
+          recheck,
+          now,
+        }),
+        ...doneWithoutOutcome({
+          card,
+          recheck,
+          now,
+        }),
+      ]
     }
 
     const toolStarts = [...entry.tools.values()]
@@ -304,6 +311,40 @@ export function createStallChecks({
         detail: latest
           ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
           : 'the worker stopped without writing to its worker.log',
+        fixedRepeatMs: recheck,
+      },
+    ]
+  }
+
+  // A done line Titan gave no outcome comes back each recheck; an open pull request is followed by its own wakes instead.
+  const doneWithoutOutcome = ({
+    card,
+    recheck,
+    now,
+  }: {
+    card: Card
+    recheck: number
+    now: number
+  }): StallItem[] => {
+    const latest = card.workerLog?.latest
+
+    if (latest?.code !== 'done' || !recheck) {
+      return []
+    }
+
+    const openPullRequest = card.links.some(link => link.kind === 'github_pr' && link.state !== 'merged' && link.state !== 'closed')
+    const reviewDue = now - Date.parse(latest.at) >= recheck
+
+    if (openPullRequest || !reviewDue) {
+      return []
+    }
+
+    return [
+      {
+        id: `done:${card.id}:${latest.gen}:${latest.off}`,
+        card: card.id,
+        kind: 'no outcome',
+        detail: `the worker said "done: ${latest.text}" and the task has no outcome yet`,
         fixedRepeatMs: recheck,
       },
     ]
