@@ -2254,6 +2254,211 @@ test(
 )
 
 test(
+  'only the owner discards a kept copy, and Othrys first saves its commits and uncommitted changes under refs/othrys/discarded/<task>',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Abandoned idea',
+        '--key',
+        'abandoned',
+        '--project',
+        'shop',
+        '--ask',
+        'Work',
+      ],
+    })
+    const cwd = (await titan.owner({
+      args: [
+        'task',
+        'start',
+        'abandoned',
+      ],
+    })).agent.folder as string
+    git({
+      cwd,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Committed idea',
+      ],
+    })
+    const committed = git({
+      cwd,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    writeFileSync(
+      join(
+        cwd,
+        'README.md',
+      ),
+      'shop, staged\n',
+    )
+    git({
+      cwd,
+      args: [
+        'add',
+        '--',
+        'README.md',
+      ],
+    })
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--assume-unchanged',
+        'README.md',
+      ],
+    })
+    writeFileSync(
+      join(
+        cwd,
+        'README.md',
+      ),
+      'shop, edited\n',
+    )
+    writeFileSync(
+      join(
+        cwd,
+        'draft.txt',
+      ),
+      'unsaved draft\n',
+    )
+    const id = (await titan.task({ key: 'abandoned' })).id as string
+    const discard = [
+      'task',
+      'copy',
+      'abandoned',
+      'remove',
+      '--discard',
+    ]
+
+    expect(await titan.ownerRefused({
+      args: [
+        ...discard,
+        '--actor',
+        'titan',
+      ],
+    })).toMatchObject({ code: 'FORBIDDEN' })
+    expect(await titan.as({ session: await titan.agent({ cwd }) }).refused({ args: discard })).toMatchObject({ code: 'FORBIDDEN' })
+    expect(existsSync(join(
+      cwd,
+      'draft.txt',
+    ))).toBe(true)
+
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--skip-worktree',
+        'README.md',
+      ],
+    })
+    expect(await titan.ownerRefused({ args: discard })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('skip-worktree'),
+    })
+    expect(existsSync(cwd)).toBe(true)
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--no-skip-worktree',
+        'README.md',
+      ],
+    })
+
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        `160000,${committed},nested`,
+      ],
+    })
+    expect(await titan.ownerRefused({ args: discard })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('nested repository'),
+    })
+    expect(existsSync(cwd)).toBe(true)
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--force-remove',
+        'nested',
+      ],
+    })
+
+    const firstRef = `refs/othrys/discarded/${id}`
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        firstRef,
+        committed,
+      ],
+    })
+    const discarded = await titan.owner({ args: discard })
+    const saved = `${firstRef}-2`
+    expect(discarded.copy).toMatchObject({
+      state: 'removed',
+      reason: expect.stringContaining(saved),
+    })
+    expect(existsSync(cwd)).toBe(false)
+    expect(git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        firstRef,
+      ],
+    })).toBe(committed)
+    expect(git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        `${saved}~2`,
+      ],
+    })).toBe(committed)
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}^:README.md`,
+      ],
+    })).toBe('shop, staged')
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}:draft.txt`,
+      ],
+    })).toBe('unsaved draft')
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}:README.md`,
+      ],
+    })).toBe('shop, edited')
+  },
+)
+
+test(
   'attaching a repository to another Titan succeeds with its existing owner visible and keeps existing work',
   async () => {
     const owner = await othrys.titan()

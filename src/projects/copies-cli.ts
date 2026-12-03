@@ -61,10 +61,16 @@ export async function copyCommand({
     meta,
   })
 
+  const help = ['Land its current work and run task copy remove again.']
+
+  if (copy?.via === 'worktree') {
+    help.push('Only the owner can run task copy remove --discard to save its work under refs/othrys/discarded/ and remove the copy.')
+  }
+
   return {
     task: card.id,
     copy: copy ?? 'none: this task has no copy of its own',
     ...(check ? { check } : {}),
-    ...(copy?.state === 'flagged' ? { help: ['Land its current work and run task copy remove again; discarding it needs the owner'] } : {}),
+    ...(copy?.state === 'flagged' ? { help } : {}),
   }
 }

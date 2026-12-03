@@ -250,10 +250,12 @@ export async function git({
   cwd,
   args,
   timeout = COPY_TIMEOUT_MS,
+  env = {},
 }: {
   cwd: string
   args: string[]
   timeout?: number
+  env?: Record<string, string>
 }): Promise<{
   ok: boolean
   out: string
@@ -272,6 +274,7 @@ export async function git({
       LC_ALL: 'C',
       GIT_TERMINAL_PROMPT: '0',
       GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
+      ...env,
     },
   })
 
