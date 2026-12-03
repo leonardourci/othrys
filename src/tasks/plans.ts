@@ -21,6 +21,7 @@ export type TaskOperation = { reason?: string } & (
     key?: string
     title: string
     project?: string
+    base?: string
     brief?: string
     intent?: string
     folder?: string
@@ -188,6 +189,10 @@ export function planTaskChange({
 
     if (project) {
       created.project = project
+    }
+
+    if (operation.base) {
+      created.base = operation.base
     }
 
     if (parent) {
