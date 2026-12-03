@@ -56,7 +56,7 @@ import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskU
 import { createCardInputs, waitingCardInput } from '#workers/card-input.ts'
 import { createLiveSettings } from '#workers/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
-import { heldCompact } from '#titan/inscribe-asks.ts'
+import { heldInscribeCompact } from '#titan/inscribe-compact.ts'
 import { createWorkerStarts } from '#workers/hosted-start.ts'
 import { createHostedDelivery } from '#workers/hosted-delivery.ts'
 import { createTitanOperations, createTitanOutage } from '#titan/operations.ts'
@@ -1548,7 +1548,7 @@ export function createHost({
 
       await syncCompactions({ state })
 
-      if (heldCompact({ state })) {
+      if (heldInscribeCompact({ state })) {
         releaseCompact({ card: TITAN_CARD })
       }
 

@@ -956,16 +956,10 @@ export function createLiveSessions({
         }
 
         if (typeof activity !== 'string' && activity.type === 'usage') {
-          const reading = currentOwner().usageTracker.mergeUsage({
+          currentOwner().usageTracker.mergeUsage({
             key,
             activity,
           })
-
-          const contextChanged = activity.used !== undefined || activity.window !== undefined
-
-          if (card.id === TITAN_CARD && contextChanged) {
-            turns().contextRead(reading)
-          }
 
           continue
         }
