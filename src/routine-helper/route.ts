@@ -24,6 +24,8 @@ const UPDATES: WakeKind[] = [
   'declared',
   'checks',
   'comments',
+  'conflicts',
+  'changes requested',
   'permission',
 ]
 

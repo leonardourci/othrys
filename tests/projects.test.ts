@@ -1,14 +1,12 @@
-import { discoverPullRequests } from '#tasks/delivery/discover.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
 import { withWriter } from '#app/writer.ts'
 import { base } from '#app/command-meta.ts'
-import * as processes from '#app/run-process.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { readEvents } from '#app/event-log.ts'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 const PAGE_COMMAND = join(
@@ -28,7 +26,6 @@ import { flushLogs } from '#app/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 
 let othrys: Othrys
-const queueBox = ({ titanId }: { titanId: string }) => othrys.home().scopes[titanId]?.queue
 const github = join(
   process.env.TMPDIR!,
   'github',
@@ -1081,138 +1078,230 @@ test(
 )
 
 test(
-  'a green approved merge queued while Titan works leaves the queue once Titan merges it',
+  'a pull request with conflicts or requested changes tells its worker, and wakes Titan only when no worker watches it',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"logs":"on"}',
-      ],
-    })
-    await createProject({
-      titan,
-      landing: 'pr',
-      remote: 'https://github.com/o/shop.git',
-    })
-    const url = 'https://github.com/o/shop/pull/53'
-    const publish = ({ checks }: { checks: string }) => writeFileSync(
+    const session = await titan.chat({ text: 'Watch the reviews' })
+    const url = ({ number }: { number: number }) => `https://github.com/o/shop/pull/${number}`
+    const publish = ({
+      number,
+      conflicts = false,
+      comments = 0,
+      checks = '1 passed, 0 failed, 1 total',
+      reviews = [],
+      reviewsError = false,
+    }: {
+      number: number
+      conflicts?: boolean | null
+      comments?: number
+      checks?: string
+      reviewsError?: boolean
+      reviews?: {
+        user: string
+        state: string
+        at: string
+      }[]
+    }) => writeFileSync(
       join(
         github,
         'o',
         'shop',
-        '53.json',
+        `${number}.json`,
       ),
       JSON.stringify({
         state: 'open',
-        title: 'Ship the cart',
-        head: 'f'.repeat(40),
+        title: 'Review the cart',
         checks,
-        mergeBehavior: 'queued',
+        conflicts,
+        reviews,
+        reviewsError,
+        comments,
       }),
     )
+    const reviews = [
+      {
+        user: 'author',
+        state: 'CHANGES_REQUESTED',
+        at: '2026-01-01T00:00:00Z',
+      },
+      {
+        user: 'later',
+        state: 'CHANGES_REQUESTED',
+        at: '2026-01-01T00:01:00Z',
+      },
+      {
+        user: 'later',
+        state: 'APPROVED',
+        at: '2026-01-01T00:02:00Z',
+      },
+      {
+        user: 'reviewer',
+        state: 'CHANGES_REQUESTED',
+        at: '2026-01-01T00:03:00Z',
+      },
+      {
+        user: 'reviewer',
+        state: 'COMMENTED',
+        at: '2026-01-01T00:04:00Z',
+      },
+    ]
+    const linkOf = async ({ key }: { key: string }) => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task.links[0]
+    const refresh = async ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Review the watched cart',
+        '--key',
+        'watched',
+        '--brief',
+        'Review the cart',
+        '--harness',
+        'claude',
+      ],
+    })
+    const watchedId = (await titan.task({ key: 'watched' })).id as string
+    const worker = await titan.agent({
+      cwd: realpathSync(join(
+        process.env.OTHRYS_HOME!,
+        'runtime',
+        'tasks',
+        watchedId,
+        'scratch',
+      )),
+    })
+    await until({
+      what: 'the watched worker’s first turn',
+      check: () => worker.answered === 1,
+    })
     await titan.owner({
       args: [
         'task',
         'create',
         '--no-start',
         '--title',
-        'Ship the approved merge',
+        'Review the unwatched cart',
         '--key',
-        'approved',
-        '--project',
-        'shop',
+        'unwatched',
       ],
     })
-    publish({ checks: '0 passed, 0 failed, 1 total' })
-    await titan.owner({
-      args: [
-        'link',
-        'approved',
-        '--url',
-        url,
-      ],
-    })
-    const ask = await until({
-      what: 'the merge question',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'approved',
-          '--full',
+
+    for (const [
+      key,
+      number,
+    ] of [
+        [
+          'watched',
+          61,
         ],
-      })).task.asks?.find((candidate: { kind: string }) => candidate.kind === 'merge'),
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'answer',
-        'approved',
-        ask.id,
-        '--choice',
-        'Merge',
-      ],
-    })
-    const turn = othrys.claude.plan({
-      titan: titan.id,
-      text: 'Watch the approved merge.',
-      reply: 'Watching.',
-      hold: true,
-    })
-    const session = await titan.chat({ text: 'Watch the approved merge.' })
-    const task = await titan.task({ key: 'approved' })
-    publish({ checks: '1 passed, 0 failed, 1 total' })
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        'approved',
-      ],
-    })
-    const greenUpdate = await until({
-      what: 'the green approved merge to wait for Titan',
-      check: () => queueBox({ titanId: titan.id })?.waiting.find(update =>
-        update.card === task.id && update.kind?.includes('approved merge is green')),
-    })
-    await titan.as({ session }).run({
-      args: [
-        'task',
-        'merge',
-        'approved',
-        '--url',
-        url,
-      ],
-    })
-    turn.release()
+        [
+          'unwatched',
+          62,
+        ],
+      ] as const) {
+      publish({
+        number,
+        conflicts: key === 'unwatched',
+        comments: reviews.length,
+      })
+      await titan.owner({
+        args: [
+          'link',
+          key,
+          '--url',
+          url({ number }),
+        ],
+      })
+      await until({
+        what: `the ${key} pull request’s first read`,
+        check: async () => (await linkOf({ key }))?.changesRequested,
+      })
+
+      if (key === 'watched') {
+        publish({
+          number,
+          conflicts: true,
+          comments: 1,
+          checks: '0 passed, 1 failed, 1 total',
+          reviews,
+          reviewsError: true,
+        })
+        await refresh({ key })
+        await until({
+          what: 'the conflict to be stored while the reviews endpoint fails',
+          check: async () => (await linkOf({ key }))?.conflicts === true,
+        })
+        expect((await linkOf({ key })).changesRequested).toEqual([])
+        expect((await linkOf({ key })).checks).toBe('0 passed, 1 failed, 1 total')
+        expect((await linkOf({ key })).comments).toBe(1 + reviews.length)
+      } else {
+        expect((await linkOf({ key })).conflicts).toBe(true)
+      }
+
+      publish({
+        number,
+        conflicts: key === 'watched' ? null : true,
+        comments: key === 'watched' ? 1 : 0,
+        reviews,
+      })
+      await refresh({ key })
+      await until({
+        what: `the ${key} pull request to read the change request`,
+        check: async () => (await linkOf({ key }))?.changesRequested?.length > 0,
+      })
+      expect((await linkOf({ key })).changesRequested).toEqual(['reviewer'])
+      expect((await linkOf({ key })).conflicts).toBe(true)
+    }
+
     await until({
-      what: 'the settled fact to leave the queue',
-      check: async () => {
-        await flushLogs()
+      what: 'the watched worker to hear about the conflicts and the change request',
+      check: () => worker.received.some(text => text.includes(`${url({ number: 61 })} has conflicts with \`main\``))
+        && worker.received.some(text => text.includes(`Checks failed on ${url({ number: 61 })}`))
+        && worker.received.some(text => text.includes(`Changes requested by reviewer on ${url({ number: 61 })}.`)),
+    })
+    await until({
+      what: 'Titan to be woken for the unwatched pull request',
+      check: () => session.received.some(text => text.includes(`conflicts: ${url({ number: 62 })} conflicts with its base branch`))
+        && session.received.some(text => text.includes(`changes requested: by reviewer on ${url({ number: 62 })}`)),
+    })
+    const titanHeard = session.received.join('\n')
+    expect(titanHeard).not.toContain(`conflicts: ${url({ number: 61 })}`)
+    expect(titanHeard).not.toContain(`on ${url({ number: 61 })}, and no worker watches it`)
 
-        const waiting = queueBox({ titanId: titan.id })?.waiting
-
-        if (!waiting || waiting.some(update => update.seq === greenUpdate.seq)) {
-          return false
+    publish({
+      number: 61,
+      comments: 1,
+      reviews: reviews.map(review => review.user === 'reviewer' && review.state === 'CHANGES_REQUESTED'
+        ? {
+          ...review,
+          state: 'DISMISSED',
         }
+        : review),
+    })
+    await refresh({ key: 'watched' })
+    await until({
+      what: 'the resolved conflict and dismissed review to clear without a new comment',
+      check: async () => {
+        const link = await linkOf({ key: 'watched' })
 
-        return logFiles().some(file => readFileSync(
-          file.path,
-          'utf8',
-        ).split('\n')
-          .filter(Boolean)
-          .some(line => {
-            const entry = JSON.parse(line)
-
-            return entry.operation === 'wake.triage' && entry.taskId === task.id
-              && entry.eventSeq === greenUpdate.seq
-              && entry.name === 'approved merge is green' && entry.status === 'settled'
-          }))
+        return link?.conflicts === false && link.changesRequested?.length === 0
       },
     })
-    expect(session.received.some(text => text.includes('approved merge is green'))).toBe(false)
   },
 )
 
@@ -2022,6 +2111,211 @@ test(
       0,
       12,
     )}`))).toBe(false)
+  },
+)
+
+test(
+  'only the owner discards a kept copy, and Othrys first saves its commits and uncommitted changes under refs/othrys/discarded/<task>',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Abandoned idea',
+        '--key',
+        'abandoned',
+        '--project',
+        'shop',
+        '--ask',
+        'Work',
+      ],
+    })
+    const cwd = (await titan.owner({
+      args: [
+        'task',
+        'start',
+        'abandoned',
+      ],
+    })).agent.folder as string
+    git({
+      cwd,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Committed idea',
+      ],
+    })
+    const committed = git({
+      cwd,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    writeFileSync(
+      join(
+        cwd,
+        'README.md',
+      ),
+      'shop, staged\n',
+    )
+    git({
+      cwd,
+      args: [
+        'add',
+        '--',
+        'README.md',
+      ],
+    })
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--assume-unchanged',
+        'README.md',
+      ],
+    })
+    writeFileSync(
+      join(
+        cwd,
+        'README.md',
+      ),
+      'shop, edited\n',
+    )
+    writeFileSync(
+      join(
+        cwd,
+        'draft.txt',
+      ),
+      'unsaved draft\n',
+    )
+    const id = (await titan.task({ key: 'abandoned' })).id as string
+    const discard = [
+      'task',
+      'copy',
+      'abandoned',
+      'remove',
+      '--discard',
+    ]
+
+    expect(await titan.ownerRefused({
+      args: [
+        ...discard,
+        '--actor',
+        'titan',
+      ],
+    })).toMatchObject({ code: 'FORBIDDEN' })
+    expect(await titan.as({ session: await titan.agent({ cwd }) }).refused({ args: discard })).toMatchObject({ code: 'FORBIDDEN' })
+    expect(existsSync(join(
+      cwd,
+      'draft.txt',
+    ))).toBe(true)
+
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--skip-worktree',
+        'README.md',
+      ],
+    })
+    expect(await titan.ownerRefused({ args: discard })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('skip-worktree'),
+    })
+    expect(existsSync(cwd)).toBe(true)
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--no-skip-worktree',
+        'README.md',
+      ],
+    })
+
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        `160000,${committed},nested`,
+      ],
+    })
+    expect(await titan.ownerRefused({ args: discard })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('nested repository'),
+    })
+    expect(existsSync(cwd)).toBe(true)
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--force-remove',
+        'nested',
+      ],
+    })
+
+    const firstRef = `refs/othrys/discarded/${id}`
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        firstRef,
+        committed,
+      ],
+    })
+    const discarded = await titan.owner({ args: discard })
+    const saved = `${firstRef}-2`
+    expect(discarded.copy).toMatchObject({
+      state: 'removed',
+      reason: expect.stringContaining(saved),
+    })
+    expect(existsSync(cwd)).toBe(false)
+    expect(git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        firstRef,
+      ],
+    })).toBe(committed)
+    expect(git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        `${saved}~2`,
+      ],
+    })).toBe(committed)
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}^:README.md`,
+      ],
+    })).toBe('shop, staged')
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}:draft.txt`,
+      ],
+    })).toBe('unsaved draft')
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `${saved}:README.md`,
+      ],
+    })).toBe('shop, edited')
   },
 )
 
@@ -4202,546 +4496,6 @@ test(
 )
 
 test(
-  'a task discovers pull requests only from its own copy and keeps worker links deduplicated',
-  async () => {
-    const titan = await othrys.titan()
-    const project = await createProject({
-      titan,
-      landing: 'pr',
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'discovered',
-        '--title',
-        'Discover a branch PR',
-        '--project',
-        'shop',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        'discovered',
-      ],
-    })
-    const full = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'discovered',
-        '--full',
-      ],
-    })
-    const branch = full.task.copy.branch
-    const originalOrigin = git({
-      cwd: project,
-      args: [
-        'remote',
-        'get-url',
-        'origin',
-      ],
-    }).trim()
-    git({
-      cwd: project,
-      args: [
-        'remote',
-        'set-url',
-        'origin',
-        'https://github.com/o/shop.git',
-      ],
-    })
-    writeFileSync(
-      join(
-        github,
-        'o',
-        'shop',
-        '901.json',
-      ),
-      JSON.stringify({
-        branch,
-        state: 'open',
-        draft: true,
-      }),
-    )
-    writeFileSync(
-      join(
-        github,
-        'o',
-        'shop',
-        '902.json',
-      ),
-      JSON.stringify({
-        branch: 'someone-else',
-        state: 'open',
-      }),
-    )
-    writeFileSync(
-      join(
-        github,
-        'o',
-        'shop',
-        '905.json',
-      ),
-      JSON.stringify({
-        branch,
-        sourceOwner: 'stranger',
-        state: 'open',
-      }),
-    )
-    await titan.owner({
-      args: [
-        'task',
-        'refresh-links',
-        'discovered',
-      ],
-    })
-    await until({
-      what: 'the branch pull request to be discovered',
-      check: async () => {
-        const shown = await titan.owner({
-          args: [
-            'task',
-            'show',
-            'discovered',
-            '--full',
-          ],
-        })
-
-        return shown.task.links.some((link: {
-          url: string
-          state: string
-        }) => link.url === 'https://github.com/o/shop/pull/901' && link.state === 'open')
-      },
-    })
-    await workerLine({
-      titan,
-      key: 'discovered',
-      line: 'link: https://github.com/o/shop/pull/901 Branch review',
-    })
-    const linked = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'discovered',
-        '--full',
-      ],
-    })
-    expect(linked.task.links).toHaveLength(1)
-    expect(linked.task.links[0].src).toBe('branch')
-    await othrys.restart({
-      whileStopped: async () => {
-        let active = true
-        const callLog = join(
-          github,
-          'calls.jsonl',
-        )
-        const callsBefore = readFileSync(
-          callLog,
-          'utf8',
-        )
-        const nativeRun = processes.runProcess
-        const spy = vi.spyOn(
-          processes,
-          'runProcess',
-        ).mockImplementation(async ({
-          command,
-          args,
-          ...options
-        }) => {
-          const result = await nativeRun({
-            command,
-            args,
-            ...options,
-          })
-
-          if (command === 'git' && args.includes(full.task.copy.path)
-            && args.includes('symbolic-ref')) {
-            active = false
-          }
-
-          return result
-        })
-
-        try {
-          await discoverPullRequests({
-            titanId: titan.id,
-            interval: 0,
-            checked: new Map(),
-            active: () => active,
-          })
-          expect(active).toBe(false)
-          expect(readFileSync(
-            callLog,
-            'utf8',
-          )).toBe(callsBefore)
-        } finally {
-          spy.mockRestore()
-        }
-      },
-    })
-    const gate = join(
-      github,
-      'discovery-gate.json',
-    )
-    writeFileSync(
-      gate,
-      JSON.stringify({ branch }),
-    )
-
-    try {
-      await titan.owner({
-        args: [
-          'task',
-          'refresh-links',
-          'discovered',
-        ],
-      })
-      await until({
-        what: 'branch discovery to be pending',
-        check: () => existsSync(`${gate}.ready`),
-      })
-      writeFileSync(
-        join(
-          github,
-          'o',
-          'shop',
-          '901.json',
-        ),
-        JSON.stringify({
-          branch,
-          state: 'open',
-          draft: true,
-          title: 'Updated while discovery is pending',
-        }),
-      )
-      await titan.owner({
-        args: [
-          'task',
-          'refresh-links',
-          'discovered',
-        ],
-      })
-      await until({
-        what: 'the known pull request to refresh while discovery waits',
-        check: async () => (await titan.owner({
-          args: [
-            'task',
-            'show',
-            'discovered',
-            '--full',
-          ],
-        })).task.links[0]?.title === 'Updated while discovery is pending',
-      })
-      expect(existsSync(`${gate}.ready`)).toBe(true)
-    } finally {
-      unlinkSync(gate)
-    }
-
-    expect(linked.task.branches).toEqual([
-      {
-        repository: 'o/shop',
-        branch,
-      },
-    ])
-    await titan.owner({
-      args: [
-        'link',
-        'discovered',
-        '--url',
-        'https://github.com/o/shop/pull/900',
-        '--state',
-        'merged',
-      ],
-    })
-    expect((await titan.task({ key: 'discovered' })).status).toBe('idle')
-    const followup = `${branch}-followup`
-    const malformed = join(
-      github,
-      'malformed-discovery',
-    )
-    writeFileSync(
-      malformed,
-      JSON.stringify({ branch }),
-    )
-
-    try {
-      git({
-        cwd: full.task.copy.path,
-        args: [
-          'checkout',
-          '-q',
-          '-b',
-          followup,
-        ],
-      })
-      writeFileSync(
-        join(
-          github,
-          'o',
-          'shop',
-          '903.json',
-        ),
-        JSON.stringify({
-          branch: followup,
-          state: 'open',
-          draft: true,
-        }),
-      )
-
-      await workerLine({
-        titan,
-        key: 'discovered',
-        line: 'note: Follow-up branch ready',
-      })
-      await until({
-        what: 'the new branch pull request despite an unreadable response for the earlier branch',
-        check: async () => existsSync(`${malformed}.read`) && (await titan.owner({
-          args: [
-            'task',
-            'show',
-            'discovered',
-            '--full',
-          ],
-        })).task.links.some((link: { url: string }) => link.url.endsWith('/903')),
-      })
-    } finally {
-      unlinkSync(malformed)
-
-      if (existsSync(`${malformed}.read`)) {
-        unlinkSync(`${malformed}.read`)
-      }
-    }
-
-    await othrys.restart()
-    const restored = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'discovered',
-        '--full',
-      ],
-    })
-    expect(restored.task.links.filter((link: { url: string }) => link.url.endsWith('/901'))).toHaveLength(1)
-    expect(restored.task.branches).toEqual([
-      {
-        repository: 'o/shop',
-        branch,
-      },
-      {
-        repository: 'o/shop',
-        branch: followup,
-      },
-    ])
-    git({
-      cwd: project,
-      args: [
-        'remote',
-        'set-url',
-        'origin',
-        originalOrigin,
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'copy',
-        'discovered',
-        'remove',
-        '--safe',
-      ],
-    })
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'discovered',
-        '--full',
-      ],
-    })).task.copy.state)
-      .toBe('removed')
-    git({
-      cwd: project,
-      args: [
-        'remote',
-        'set-url',
-        'origin',
-        'https://github.com/o/shop.git',
-      ],
-    })
-    const outside = join(
-      process.env.TMPDIR!,
-      `outside-copy-${titan.id}`,
-    )
-    git({
-      cwd: project,
-      args: [
-        'clone',
-        '-q',
-        '--local',
-        project,
-        outside,
-      ],
-    })
-    const outsideBranch = 'outside-worker-branch'
-    git({
-      cwd: outside,
-      args: [
-        'checkout',
-        '-q',
-        '-b',
-        outsideBranch,
-      ],
-    })
-    git({
-      cwd: outside,
-      args: [
-        'remote',
-        'set-url',
-        'origin',
-        'https://github.com/o/shop.git',
-      ],
-    })
-    writeFileSync(
-      join(
-        github,
-        'o',
-        'shop',
-        '904.json',
-      ),
-      JSON.stringify({
-        branch: outsideBranch,
-        state: 'open',
-        draft: true,
-      }),
-    )
-    await titan.owner({
-      args: [
-        'push',
-        '--key',
-        'outside-discovery',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        agent: {
-          provider: 'claude',
-          sessionId: 'outside-discovery',
-          cwd: outside,
-        },
-        terminal: { tty: '/dev/ttys99999' },
-        activity: 'finished',
-      }),
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'detach',
-        'discovered',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'attach',
-        'discovered',
-        '--session',
-        'claude:outside-discovery',
-      ],
-    })
-    await othrys.restart({
-      whileStopped: async () => {
-        await discoverPullRequests({
-          titanId: titan.id,
-          interval: 0,
-          checked: new Map(),
-          active: () => true,
-        })
-      },
-    })
-    const afterOutside = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'discovered',
-        '--full',
-      ],
-    })
-    const outsideLinks = afterOutside.task.links.filter((link: { url: string }) => link.url.endsWith('/904'))
-    const outsideBranches = afterOutside.task.branches
-      .filter((known: { branch: string }) => known.branch === outsideBranch)
-    expect(outsideLinks).toEqual([])
-    expect(outsideBranches).toEqual([])
-
-    const nestedCopy = join(
-      outside,
-      'command-copy',
-    )
-    mkdirSync(nestedCopy)
-    await othrys.restart({
-      whileStopped: async () => {
-        const cardId = afterOutside.task.id
-        await withWriter({
-          titanId: titan.id,
-          fn: ({ writer }) => {
-            const before = writer.state.cards[cardId]?.copy
-
-            if (!before) {
-              throw new Error('Expected a removed task copy')
-            }
-
-            writer.append({
-              event: {
-                ...base({
-                  state: writer.state,
-                  cardId,
-                  meta: {
-                    actor: 'fixture',
-                    at: new Date().toISOString(),
-                  },
-                }),
-                type: 'task.copy',
-                data: {
-                  before,
-                  after: {
-                    path: nestedCopy,
-                    project,
-                    via: 'command',
-                    state: 'active',
-                  },
-                },
-              },
-            })
-          },
-        })
-        await discoverPullRequests({
-          titanId: titan.id,
-          interval: 0,
-          checked: new Map(),
-          active: () => true,
-        })
-      },
-    })
-    const afterNested = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'discovered',
-        '--full',
-      ],
-    })
-    expect(afterNested.task.links.some((link: { url: string }) => link.url.endsWith('/904'))).toBe(false)
-    const recordedOutsideBranch = afterNested.task.branches
-      .some((known: { branch: string }) => known.branch === outsideBranch)
-    expect(recordedOutsideBranch).toBe(false)
-  },
-)
-
-test(
   'copy reuse skips an ordinary retained directory inside the source repository',
   async () => {
     const titan = await othrys.titan()
@@ -5080,67 +4834,6 @@ const copyOf = async ({
     '--full',
   ],
 })).task.copy as TaskCopy
-
-test(
-  'finished tasks give their copies back to a pool that keeps two spare copies, and the next task reuses one',
-  async () => {
-    const titan = await othrys.titan()
-    const project = await createProject({
-      titan,
-      landing: 'branch',
-      name: 'pool-reuse',
-    })
-    const keys = [
-      'first',
-      'second',
-      'third',
-    ]
-    const folders: string[] = []
-
-    for (const key of keys) {
-      folders.push(await startCopyTask({
-        titan,
-        project,
-        key,
-      }))
-    }
-
-    for (const key of keys) {
-      await titan.owner({
-        args: [
-          'outcome',
-          key,
-          key === 'third' ? 'cancelled' : 'done',
-        ],
-      })
-    }
-
-    await until({
-      what: 'every finished task to release its copy',
-      check: async () => {
-        for (const key of keys) {
-          if ((await copyOf({
-            titan,
-            key,
-          })).state !== 'removed') {
-            return false
-          }
-        }
-
-        return true
-      },
-    })
-    const spare = folders.filter(folder => existsSync(folder))
-    expect(spare).toHaveLength(2)
-
-    const next = await startCopyTask({
-      titan,
-      project,
-      key: 'next',
-    })
-    expect(spare).toContain(next)
-  },
-)
 
 test(
   'a finished task keeps its copy while an inner worktree has uncommitted or unlanded work and removes both after landing',

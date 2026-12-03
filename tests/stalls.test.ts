@@ -1,8 +1,11 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#app/store.ts'
+import { createProject } from './setup/projects.ts'
+import { git } from './setup/upgrade.ts'
 
 const MINUTE = 60_000
 const FOUR_HOURS = 4 * 60 * MINUTE
@@ -505,5 +508,262 @@ test(
     expect(worker.received).toHaveLength(2)
     expect(worker.received[1]).toContain(REMINDER)
     expect(worker.answered).toBe(2)
+  },
+)
+
+const startInProject = async ({
+  titan,
+  key,
+  landing,
+}: {
+  titan: Titan
+  key: string
+  landing: 'branch' | 'pr'
+}) => {
+  await createProject({
+    titan,
+    landing,
+    name: key,
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      `Task ${key}`,
+      '--key',
+      key,
+      '--project',
+      key,
+    ],
+  })
+  const started = await titan.owner({
+    args: [
+      'task',
+      'start',
+      key,
+    ],
+  })
+  const copy = started.agent.folder as string
+  await titan.agent({ cwd: copy })
+
+  return copy
+}
+
+const commit = ({ copy }: { copy: string }) => {
+  writeFileSync(
+    join(
+      copy,
+      'export.txt',
+    ),
+    'export\n',
+  )
+  git({
+    cwd: copy,
+    args: [
+      'add',
+      '.',
+    ],
+  })
+  git({
+    cwd: copy,
+    args: [
+      'commit',
+      '-q',
+      '-m',
+      'export',
+    ],
+  })
+
+  return git({
+    cwd: copy,
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  }).trim()
+}
+
+test(
+  'a done line from a pull request task reaches Titan once, with what git shows is missing in its copy',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const copy = await startInProject({
+      titan,
+      key: 'pushless',
+      landing: 'pr',
+    })
+    const head = commit({ copy })
+    git({
+      cwd: copy,
+      args: [
+        'config',
+        'status.showUntrackedFiles',
+        'no',
+      ],
+    })
+    writeFileSync(
+      join(
+        copy,
+        'draft.txt',
+      ),
+      'draft\n',
+    )
+    await workerLine({
+      titan,
+      key: 'pushless',
+      line: 'done: Export written',
+    })
+
+    const done = 'declared: done: Export written. Git: '
+    const heard = await until({
+      what: 'Titan to hear the checked done line',
+      check: () => main.received.find(message => message.includes(done)),
+    })
+    expect(heard).toContain(`${done}uncommitted changes in the copy; head ${head.slice(
+      0,
+      7,
+    )} is on no origin branch; no pull request is linked`)
+
+    git({
+      cwd: copy,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'HEAD:refs/heads/export',
+      ],
+    })
+    await workerLine({
+      titan,
+      key: 'pushless',
+      line: 'done: Export pushed\ndone: Export ready for review',
+    })
+    await until({
+      what: 'Titan to hear the second checked done line',
+      check: () => main.received.some(message => message.includes('declared: done: Export pushed. Git: uncommitted changes in the copy; no pull request is linked')),
+    })
+    await until({
+      what: 'Titan to hear the next done line from the same append',
+      check: () => main.received.some(message => message.includes('declared: done: Export ready for review. Git: uncommitted changes in the copy; no pull request is linked')),
+    })
+    expect(main.received.filter(message => message.includes('declared: done: Export written'))).toHaveLength(1)
+  },
+)
+
+test(
+  'a done line from a branch task with its work committed tells Titan nothing is missing',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const copy = await startInProject({
+      titan,
+      key: 'committed',
+      landing: 'branch',
+    })
+    const head = commit({ copy })
+    await workerLine({
+      titan,
+      key: 'committed',
+      line: 'done: Export committed',
+    })
+    await until({
+      what: 'Titan to hear the checked done line',
+      check: () => main.received.some(message => message.includes(`declared: done: Export committed. Git: nothing missing at ${head.slice(
+        0,
+        7,
+      )}`)),
+    })
+  },
+)
+
+test(
+  'a done line Titan gives no outcome comes back at each recheck until the task gets one',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await titan.startTask({ key: 'unreviewed' })
+    const task = await titan.task({ key: 'unreviewed' })
+    await workerLine({
+      titan,
+      key: 'unreviewed',
+      line: 'done: Export written',
+    })
+    await until({
+      what: 'Titan to hear the done line',
+      check: () => main.received.some(message => message.includes('declared: done: Export written')),
+    })
+    const noOutcome = `(othrys-task:${task.id}) no outcome: the worker said "done: Export written" and the task has no outcome yet`
+    await observeStallPolls()
+    expect(mentions({
+      received: main.received,
+      text: noOutcome,
+    })).toBe(0)
+
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":0}',
+      ],
+    })
+    stallClockOffsetMs += MINUTE
+    await observeStallPolls()
+    expect(mentions({
+      received: main.received,
+      text: noOutcome,
+    })).toBe(0)
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":1}',
+      ],
+    })
+    await until({
+      what: 'the done line to come back after the recheck interval',
+      check: () => mentions({
+        received: main.received,
+        text: noOutcome,
+      }) === 1,
+    })
+
+    await observeStallPolls()
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the done line to come back while the task still has no outcome',
+      check: () => mentions({
+        received: main.received,
+        text: noOutcome,
+      }) === 2,
+    })
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'unreviewed',
+        'done',
+        '--note',
+        'Export written',
+        '--actor',
+        'titan',
+      ],
+    })
+    stallClockOffsetMs += 2 * MINUTE
+    await observeStallPolls()
+    expect(mentions({
+      received: main.received,
+      text: noOutcome,
+    })).toBe(2)
   },
 )

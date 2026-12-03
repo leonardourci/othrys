@@ -1232,6 +1232,27 @@ test.each([
       check: () => main.received.some(text => text.includes(summary))
         && queue({ titanId: titan.id })?.working === false,
     })
+    const finished = readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'titan.log',
+      ),
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line))
+      .filter(fact => fact.event?.type === 'titan.helper-finished')
+    expect(finished.map(fact => fact.event.data)).toEqual([
+      expect.objectContaining({
+        outcomes: [expect.objectContaining({ summary })],
+        usage: expect.objectContaining({
+          cost: 0.0002508,
+          conversationCost: 0.0002508,
+        }),
+      }),
+    ])
     const relayed = main.received.find(text => text.includes(summary)) ?? ''
     expect(relayed).toContain('Helper outcomes to relay')
     expect(relayed).not.toContain(`${id} [`)
@@ -1626,6 +1647,127 @@ test(
     ])
     expect(finish({ at: '2026-12-03T04:00:00.000Z' })).toBeUndefined()
     expect(state.helper?.failures).toBeUndefined()
+  },
+)
+
+test(
+  'the routine helper gets only the owner conversation that is new to it, and all of the recent conversation when it starts over',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const first = 'Ship the invoice export with the third-quarter totals'
+    const second = 'Also include the credit notes in the export'
+    const clipped = 'Earlier export details outside the recent dialog budget'
+    const main = await titan.chat({ text: `${clipped}\n${'x'.repeat(12_000)}\n${first}` })
+    await until({
+      what: 'Titan to accept the export',
+      check: () => main.answered === 1,
+    })
+    const folder = titan.folder({ name: 'dialog' })
+    await titan.as({ session: main }).run({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'dialog',
+        '--title',
+        'Export invoices',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.agent({ cwd: folder })
+    const { id } = await titan.task({ key: 'dialog' })
+
+    const helperTurn = async ({
+      report,
+      reply,
+    }: {
+      report: string
+      reply: string
+    }) => {
+      othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Granted tasks:') && text.includes(report),
+        reply,
+      })
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--task',
+          'dialog',
+          '--actor',
+          `worker:${id}`,
+          '--text',
+          report,
+        ],
+      })
+
+      return await until({
+        what: `the helper to take "${report}"`,
+        check: () => othrys.claude.sessions
+          .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+          .flatMap(session => session.received)
+          .find(text => text.includes(report)),
+      })
+    }
+
+    const routine = JSON.stringify({
+      outcomes: [
+        {
+          task: id,
+          audience: 'routine',
+          summary: 'Nudged the worker.',
+        },
+      ],
+    })
+    const settled = async () => await until({
+      what: 'Titan and the helper to be idle',
+      check: () => queue({ titanId: titan.id })?.working === false
+        && Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {}).length === 0,
+    })
+
+    const initial = await helperTurn({
+      report: 'Invoice rows counted',
+      reply: routine,
+    })
+    expect(initial).toContain(first)
+    expect(initial).not.toContain(clipped)
+    await settled()
+    const next = await titan.chat({ text: second })
+    await until({
+      what: 'Titan to answer the second message',
+      check: () => next.received.some(text => text.includes(second))
+        && queue({ titanId: titan.id })?.working === false,
+    })
+    const resumed = await helperTurn({
+      report: 'Invoice totals checked',
+      reply: routine,
+    })
+    expect(resumed).toContain(second)
+    expect(resumed).not.toContain(first)
+    await settled()
+
+    const withoutNewDialog = await helperTurn({
+      report: 'Invoice totals rechecked',
+      reply: 'not JSON',
+    })
+    expect(withoutNewDialog).toContain('nothing new')
+    await settled()
+    const restarted = await helperTurn({
+      report: 'Invoice export retried',
+      reply: routine,
+    })
+    expect(restarted).toContain(first)
+    expect(restarted).toContain(second)
   },
 )
 

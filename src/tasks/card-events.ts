@@ -257,6 +257,17 @@ export function applyCardEvent({
         card,
         event,
       })
+    } else if (event.type === 'task.done-checked') {
+      const {
+        line,
+        head,
+        facts,
+      } = event.data
+      card.doneCheck = {
+        line,
+        head,
+        facts: [...facts],
+      }
     } else if (event.type === 'project.refreshed') {
       card.projectRefresh = {
         ...card.projectRefresh,
