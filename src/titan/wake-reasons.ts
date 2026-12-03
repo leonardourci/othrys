@@ -157,7 +157,6 @@ export function mergeApproved({
 const checksDetail = ({ link }: { link: Link }) =>
   `${link.url} ${failedChecks({ checks: link.checks }) ? 'red' : 'green'} (${link.checks})`
 
-// A merge or settled checks need Titan; conflicts, requested changes, failed checks and new comments go to the task's worker, so they need Titan only when no worker can be woken.
 function linkReasons({
   state,
   card,

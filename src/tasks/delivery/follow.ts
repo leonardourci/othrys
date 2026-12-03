@@ -9,10 +9,11 @@ import type { Card } from '#tasks/model.ts'
 import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
 import { liveTask } from '#tasks/select.ts'
 import {
-  pullRequestBlockers,
+  pullRequestChangeRequests,
+  pullRequestMergeability,
   pullRequestRef,
   pullRequestStatus,
-  type PullRequestBlockers,
+  type PullRequestMergeability,
   type PullRequestStatus,
 } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
@@ -78,7 +79,7 @@ function workerNews({
     before: link,
     after: observed,
   })) {
-    news.push(`${link.url} has conflicts with \`${base}\`, and GitHub runs no checks on it until they are resolved. Merge the latest \`${base}\` into your branch (\`git fetch origin && git merge origin/${base}\`), resolve the conflicts, run the checks and push.`)
+    news.push(`${link.url} has conflicts with \`${base}\`. Fetch the latest base branch from the pull request's repository, merge it into your branch, resolve the conflicts, run the checks and push.`)
   }
 
   const requested = newChangeRequests({
@@ -149,11 +150,9 @@ async function tellWorker({
   }
 }
 
-// Reads each followed pull request once; a change is recorded on its link, and conflicts, requested changes, failed checks or new review comments go to the task's worker.
 export async function followPullRequests({
   titanId,
   readStatus = pullRequestStatus,
-  readBlockers = pullRequestBlockers,
   tell = tellWorker,
   active = () => true,
   readOutcome = pullRequestMergeOutcome,
@@ -161,7 +160,6 @@ export async function followPullRequests({
 }: {
   titanId: string
   readStatus?: typeof pullRequestStatus
-  readBlockers?: typeof pullRequestBlockers
   tell?: typeof tellWorker
   active?(): boolean
   schedule?: ReturnType<typeof followSchedule>
@@ -218,7 +216,8 @@ export async function followPullRequests({
     }
 
     let status: PullRequestStatus | undefined
-    let blockers: PullRequestBlockers | undefined
+    let mergeability: PullRequestMergeability | undefined
+    let reviewedChangeRequests: string[] | undefined
     const started = schedule?.generation({ task: card.id })
 
     const reading = performance.now()
@@ -227,10 +226,15 @@ export async function followPullRequests({
       status = await readStatus({ url: link.url })
 
       if (status?.state === 'open') {
-        blockers = await readBlockers({
-          url: link.url,
-          readReviews: link.changesRequested === undefined || link.comments !== status.comments,
-        })
+        mergeability = await pullRequestMergeability({ url: link.url })
+        const reviewsDue = link.reviewedCommentCount !== status.comments || Boolean(link.changesRequested?.length)
+
+        if (reviewsDue) {
+          reviewedChangeRequests = await pullRequestChangeRequests({
+            url: link.url,
+            author: mergeability.author,
+          })
+        }
       }
 
       log({
@@ -241,12 +245,6 @@ export async function followPullRequests({
         ms: performance.now() - reading,
       })
     } catch (error) {
-      schedule?.read({
-        card,
-        link,
-        result: 'failed',
-        started,
-      })
       log({
         level: 'warn',
         operation: 'follow.read',
@@ -255,7 +253,15 @@ export async function followPullRequests({
         taskId: card.id,
         error,
       })
-      continue
+      if (!status) {
+        schedule?.read({
+          card,
+          link,
+          result: 'failed',
+          started,
+        })
+        continue
+      }
     }
 
     const currentGeneration = () => !schedule || started === schedule.generation({ task: card.id })
@@ -322,11 +328,13 @@ export async function followPullRequests({
 
     const sameOutcome = !link.mergeAttempt || (link.mergeAttempt.outcome === outcome?.outcome
       && (outcome?.outcome === 'merged' || link.mergeAttempt.detail === outcome?.detail))
-    const conflicts = blockers?.conflicts ?? link.conflicts
-    const changesRequested = blockers?.changesRequested ?? link.changesRequested
+    const conflicts = mergeability?.conflicts ?? link.conflicts
+    const changesRequested = reviewedChangeRequests ?? link.changesRequested
+    const reviewedCommentCount = reviewedChangeRequests === undefined ? link.reviewedCommentCount : status.comments
     const known = link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
+      && link.reviewedCommentCount === reviewedCommentCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome
 
@@ -360,12 +368,13 @@ export async function followPullRequests({
           observedLink.title = status.title
         }
 
-        if (conflicts !== undefined) {
-          observedLink.conflicts = conflicts
+        if (mergeability?.conflicts !== undefined) {
+          observedLink.conflicts = mergeability.conflicts
         }
 
-        if (changesRequested) {
-          observedLink.changesRequested = changesRequested
+        if (reviewedChangeRequests !== undefined) {
+          observedLink.changesRequested = reviewedChangeRequests
+          observedLink.reviewedCommentCount = status.comments
         }
 
         if (outcome) {
@@ -424,7 +433,7 @@ export async function followPullRequests({
       link: recorded.link,
       observed: recorded.observed,
       status,
-      base: blockers?.base,
+      base: mergeability?.base,
     })
 
     if (news) {

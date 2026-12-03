@@ -1226,9 +1226,11 @@ test(
       number,
       conflicts = false,
       reviews = [],
+      reviewsError = false,
     }: {
       number: number
       conflicts?: boolean
+      reviewsError?: boolean
       reviews?: {
         user: string
         state: string
@@ -1247,10 +1249,10 @@ test(
         checks: '1 passed, 0 failed, 1 total',
         conflicts,
         reviews,
+        reviewsError,
         comments: reviews.length,
       }),
     )
-    // The author's own review, a reviewer who later approved and a comment hold no change request.
     const reviews = [
       {
         user: 'author',
@@ -1347,7 +1349,10 @@ test(
           62,
         ],
       ] as const) {
-      publish({ number })
+      publish({
+        number,
+        conflicts: key === 'unwatched',
+      })
       await titan.owner({
         args: [
           'link',
@@ -1360,15 +1365,22 @@ test(
         what: `the ${key} pull request’s first read`,
         check: async () => (await linkOf({ key }))?.changesRequested,
       })
-      publish({
-        number,
-        conflicts: true,
-      })
-      await refresh({ key })
-      await until({
-        what: `the ${key} pull request to read as conflicting`,
-        check: async () => (await linkOf({ key }))?.conflicts === true,
-      })
+      if (key === 'watched') {
+        publish({
+          number,
+          conflicts: true,
+          reviews,
+          reviewsError: true,
+        })
+        await refresh({ key })
+        await until({
+          what: 'the conflict to be stored while the reviews endpoint fails',
+          check: async () => (await linkOf({ key }))?.conflicts === true,
+        })
+        expect((await linkOf({ key })).changesRequested).toEqual([])
+      } else {
+        expect((await linkOf({ key })).conflicts).toBe(true)
+      }
       publish({
         number,
         conflicts: true,
@@ -1395,6 +1407,25 @@ test(
     const titanHeard = session.received.join('\n')
     expect(titanHeard).not.toContain(`conflicts: ${url({ number: 61 })}`)
     expect(titanHeard).not.toContain(`on ${url({ number: 61 })}, and no worker watches it`)
+
+    publish({
+      number: 61,
+      reviews: reviews.map(review => review.user === 'reviewer' && review.state === 'CHANGES_REQUESTED'
+        ? {
+            ...review,
+            state: 'DISMISSED',
+          }
+        : review),
+    })
+    await refresh({ key: 'watched' })
+    await until({
+      what: 'the resolved conflict and dismissed review to clear without a new comment',
+      check: async () => {
+        const link = await linkOf({ key: 'watched' })
+
+        return link?.conflicts === false && link.changesRequested?.length === 0
+      },
+    })
   },
 )
 

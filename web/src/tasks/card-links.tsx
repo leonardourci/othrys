@@ -23,8 +23,7 @@ export const LINK_ICONS: Record<string, string> = {
 const linkState = ({ link }: { link: Link }) =>
   link.state === 'open' && failedChecks({ checks: link.checks }) > 0 ? 'failing' : link.state
 
-// What keeps an open pull request from merging besides its checks.
-const blocker = ({ link }: { link: Link }) => {
+const blockerLabel = ({ link }: { link: Link }) => {
   if (link.state !== 'open') {
     return undefined
   }
@@ -63,7 +62,7 @@ export function LinkChip({
   const state = linkState({ link })
   const tone = LINK_TONES[state ?? ''] ?? 'bg-muted'
   const checks = link.checks && <span>Checks: {link.checks}</span>
-  const blocked = blocker({ link })
+  const blocked = blockerLabel({ link })
   let pending: string | undefined
 
   if (link.state !== 'merged' && link.mergeAttempt) {

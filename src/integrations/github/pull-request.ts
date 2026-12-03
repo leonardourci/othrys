@@ -342,12 +342,10 @@ export async function pullRequestStatus(
   }
 }
 
-export interface PullRequestBlockers {
+export interface PullRequestMergeability {
   base: string
-  // Undefined while GitHub is still computing mergeability.
   conflicts?: boolean
-  // Reviewers whose latest verdict requests changes; undefined when reviews were not read.
-  changesRequested?: string[]
+  author: unknown
 }
 
 interface Review {
@@ -356,8 +354,7 @@ interface Review {
   submitted_at?: unknown
 }
 
-// Each reviewer's latest approval, change request or dismissal; comments and the author's own reviews hold no verdict.
-function requestingChanges({
+function reviewersRequestingChanges({
   reviews,
   author,
 }: {
@@ -369,7 +366,9 @@ function requestingChanges({
   for (const review of reviews) {
     const login = review.user?.login
 
-    if (typeof login !== 'string' || login === author || review.state === 'COMMENTED' || review.state === 'PENDING') {
+    const verdict = review.state === 'APPROVED' || review.state === 'CHANGES_REQUESTED' || review.state === 'DISMISSED'
+
+    if (!verdict || typeof login !== 'string' || login === author || typeof review.submitted_at !== 'string') {
       continue
     }
 
@@ -390,14 +389,7 @@ function requestingChanges({
     .sort()
 }
 
-// Reviews cost a second read, so the caller asks for them only when it saw the review count change.
-export async function pullRequestBlockers({
-  url,
-  readReviews,
-}: {
-  url: string
-  readReviews: boolean
-}): Promise<PullRequestBlockers> {
+export async function pullRequestMergeability({ url }: { url: string }): Promise<PullRequestMergeability> {
   const pr = pullRequestRef({ url })
 
   if (!pr) {
@@ -415,28 +407,37 @@ export async function pullRequestBlockers({
     throw new Error('GitHub pull request metadata is unreadable')
   }
 
-  const blockers: PullRequestBlockers = { base }
+  return {
+    base,
+    author: details?.user?.login,
+    conflicts: typeof details?.mergeable === 'boolean' ? !details.mergeable : undefined,
+  }
+}
 
-  // `mergeable` rather than `mergeable_state`: a draft reports the state `draft` even when it conflicts.
-  if (typeof details?.mergeable === 'boolean') {
-    blockers.conflicts = !details.mergeable
+export async function pullRequestChangeRequests({
+  url,
+  author,
+}: {
+  url: string
+  author: unknown
+}): Promise<string[]> {
+  const pr = pullRequestRef({ url })
+
+  if (!pr) {
+    throw new Error(`not a GitHub pull request: ${url}`)
   }
 
-  if (readReviews) {
-    // One page holds 100 reviews; a pull request with more would need --paginate.
-    const reviews = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}/reviews?per_page=100`] })
+  // One page holds 100 reviews; a pull request with more would need --paginate.
+  const reviews = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}/reviews?per_page=100`] })
 
-    if (!Array.isArray(reviews)) {
-      throw new Error('GitHub pull request reviews are unreadable')
-    }
-
-    blockers.changesRequested = requestingChanges({
-      reviews: reviews as Review[],
-      author: details?.user?.login,
-    })
+  if (!Array.isArray(reviews)) {
+    throw new Error('GitHub pull request reviews are unreadable')
   }
 
-  return blockers
+  return reviewersRequestingChanges({
+    reviews: reviews as Review[],
+    author,
+  })
 }
 
 // Merges with a merge commit, so every commit of the pull request stays on the base branch.

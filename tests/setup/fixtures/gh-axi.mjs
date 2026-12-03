@@ -65,6 +65,11 @@ if (args[0] === 'api') {
     const head = pr.head ?? HEAD
 
     if (pulls[3] === '/reviews') {
+      if (pr.reviewsError) {
+        console.log('error: HTTP 503: Reviews unavailable')
+        process.exit(1)
+      }
+
       payload({
         value: (pr.reviews ?? []).map(review => ({
           user: { login: review.user },
