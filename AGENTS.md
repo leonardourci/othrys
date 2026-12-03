@@ -39,7 +39,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `src/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `src/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `src/preferences/` | view and layout preferences and their commands |
-| `src/settings/` | `settings.json`, the one file every setting lives in: reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
+| `src/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `src/oracle/` | on-demand Oracle search over tasks, events and notes |
 | `src/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
 | `src/routine-helper/` | the routine helper: its state, leases, runner and commands |
@@ -50,6 +50,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `setup/` | hook templates per harness |
 | `skills/` | the agent skills shipped with the CLI: `othrys-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`) |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed |
+| `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `src/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |

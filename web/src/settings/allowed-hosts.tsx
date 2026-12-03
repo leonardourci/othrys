@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Settings } from '#settings/model.ts'
-import { patchSettings } from '#settings/settings.ts'
+import { patchSettings } from '#settings/patch.ts'
 import { TitanError } from '#store/errors.ts'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { SettingField } from '#web-shared/ui/setting-row.tsx'

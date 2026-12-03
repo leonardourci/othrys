@@ -1,4 +1,5 @@
 import { tokens } from '#oracle/query.ts'
+import { GLOBAL_SCHEMA, TITAN_SCHEMA } from '#settings/schema.ts'
 
 export const SETTING_ICONS: Record<string, string> = {
   theme: 'theme',
@@ -139,7 +140,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'theme',
     section: 'appearance',
     label: 'Theme',
-    description: 'System follows your computer’s light or dark setting.',
+    description: GLOBAL_SCHEMA.theme.description,
     values: [
       'System',
       'Light',
@@ -156,21 +157,21 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'fontSize',
     section: 'appearance',
     label: 'Interface text size',
-    description: 'Cards and their tags, columns, menus and labels.',
+    description: GLOBAL_SCHEMA.fontSize.description,
     related: TEXT_SIZE,
   },
   {
     id: 'chatFontSize',
     section: 'appearance',
     label: 'Chat text size',
-    description: 'Messages in Titan’s chat and in task conversations. Task mentions, skills, commands, links and images scale with the text.',
+    description: GLOBAL_SCHEMA.chatFontSize.description,
     related: TEXT_SIZE,
   },
   {
     id: 'codeFontSize',
     section: 'appearance',
     label: 'Code text size',
-    description: 'Code blocks, commands and diffs.',
+    description: GLOBAL_SCHEMA.codeFontSize.description,
     related: [
       ...TEXT_SIZE,
       'monospace',
@@ -203,7 +204,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'lastMessageOnCards',
     section: 'cards',
     label: 'Agent updates on cards',
-    description: 'Show each worker’s latest message at the bottom of its card.',
+    description: GLOBAL_SCHEMA.lastMessageOnCards.description,
     related: [
       'preview',
       'status',
@@ -214,7 +215,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'focusMode',
     section: 'cards',
     label: 'Focus mode',
-    description: 'Hide tool calls and thinking so conversations read as messages only. A card can still show them on its own.',
+    description: GLOBAL_SCHEMA.focusMode.description,
     related: [
       'quiet',
       'clean',
@@ -225,7 +226,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'toolDetails',
     section: 'cards',
     label: 'Tool call details',
-    description: 'Open tool rows so their input and output show without a click.',
+    description: GLOBAL_SCHEMA.toolDetails.description,
     related: [
       'commands',
       'calls',
@@ -236,7 +237,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'thinkingDetails',
     section: 'cards',
     label: 'Thinking details',
-    description: 'Open thinking rows so the reasoning shows without a click.',
+    description: GLOBAL_SCHEMA.thinkingDetails.description,
     related: [
       'reasoning',
       'expand',
@@ -246,7 +247,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'doneAfterHours',
     section: 'titan',
     label: 'Hide Done cards',
-    description: 'Take finished cards off the Titan once they have been in Done this long.',
+    description: GLOBAL_SCHEMA.doneAfterHours.description,
     values: ['Off'],
     related: [
       'archive',
@@ -260,7 +261,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'reviewMinutes',
     section: 'reviews',
     label: 'Recheck interval',
-    description: 'How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck. Each Titan has its own.',
+    description: TITAN_SCHEMA.reviewMinutes.description,
     related: [
       'timer',
       'interval',
@@ -273,7 +274,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'helper',
     section: 'routine',
     label: 'Routine helper',
-    description: 'A lower-cost agent handles this Titan\'s routine worker updates and passes decisions to it, so the Titan spends its quota on your messages and decisions. Each Titan has its own.',
+    description: TITAN_SCHEMA.helper.description,
     values: [
       'Automatic',
       'Off',
@@ -339,7 +340,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'logs',
     section: 'logs',
     label: 'Logging',
-    description: 'Off keeps only warnings and errors in the logs. On writes one line per action. Detailed adds a line for every live chat update and frame, for debugging streaming.',
+    description: GLOBAL_SCHEMA.logs.description,
     values: [
       'Off',
       'On',
@@ -359,7 +360,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'logDays',
     section: 'logs',
     label: 'Keep logs for',
-    description: 'Days of logs kept, today included; older days are deleted automatically.',
+    description: GLOBAL_SCHEMA.logDays.description,
     related: [
       'retention',
       'days',
@@ -372,7 +373,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'logMaxMB',
     section: 'logs',
     label: 'Log size limit',
-    description: 'The most space the logs take together. Older days go first; today’s file stays, and past the limit it keeps only warnings and errors.',
+    description: GLOBAL_SCHEMA.logMaxMB.description,
     related: [
       'disk',
       'space',
@@ -385,7 +386,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'allowedHosts',
     section: 'access',
     label: 'Allowed host names',
-    description: 'Names besides this computer that may open Othrys, each also allowed as its https address. Anyone who can reach a listed name gets in, so list only names you control.',
+    description: GLOBAL_SCHEMA.allowedHosts.description,
     related: [
       'tailscale',
       'phone',
@@ -413,7 +414,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'upgradeChannel',
     section: 'about',
     label: 'Upgrade channel',
-    description: 'Stable follows the newest release tag. Development follows main.',
+    description: GLOBAL_SCHEMA.upgradeChannel.description,
     values: UPGRADE_CHANNEL_OPTIONS.map(({ label }) => label),
     related: ['update'],
   },

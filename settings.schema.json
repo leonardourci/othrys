@@ -1,0 +1,500 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Othrys settings.json",
+  "type": "object",
+  "description": "Every Othrys setting. Othrys applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "This schema’s path, which Othrys writes so editors and agents can find it."
+    },
+    "global": {
+      "type": "object",
+      "description": "The settings every Titan shares.",
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "type": "string",
+          "description": "System follows your computer’s light or dark setting.",
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ],
+          "default": "system"
+        },
+        "fontSize": {
+          "type": "integer",
+          "description": "Cards and their tags, columns, menus and labels.",
+          "minimum": 12,
+          "maximum": 20,
+          "default": 14
+        },
+        "chatFontSize": {
+          "type": "integer",
+          "description": "Messages in Titan’s chat and in task conversations. Task mentions, skills, commands, links and images scale with the text.",
+          "minimum": 12,
+          "maximum": 22,
+          "default": 16
+        },
+        "codeFontSize": {
+          "type": "integer",
+          "description": "Code blocks, commands and diffs.",
+          "minimum": 10,
+          "maximum": 20,
+          "default": 13
+        },
+        "focusMode": {
+          "type": "boolean",
+          "description": "Hide tool calls and thinking so conversations read as messages only. A card can still show them on its own.",
+          "default": true,
+          "affects": [
+            "global.toolDetails",
+            "global.thinkingDetails"
+          ]
+        },
+        "lastMessageOnCards": {
+          "type": "boolean",
+          "description": "Show each worker’s latest message at the bottom of its card.",
+          "default": true
+        },
+        "toolDetails": {
+          "type": "boolean",
+          "description": "Open tool rows so their input and output show without a click.",
+          "default": false,
+          "requires": [
+            "global.focusMode false"
+          ]
+        },
+        "thinkingDetails": {
+          "type": "boolean",
+          "description": "Open thinking rows so the reasoning shows without a click.",
+          "default": false,
+          "requires": [
+            "global.focusMode false"
+          ]
+        },
+        "defaultTitanWidth": {
+          "type": "integer",
+          "description": "The chat width in pixels a new Titan starts with.",
+          "minimum": 240,
+          "default": 520
+        },
+        "doneAfterHours": {
+          "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
+          "default": 1,
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "off"
+              ]
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 876000
+            }
+          ]
+        },
+        "oracleRememberFilters": {
+          "type": "boolean",
+          "description": "The Oracle opens with the filters it last had instead of only the current Titan’s.",
+          "default": false
+        },
+        "titanOrder": {
+          "type": "array",
+          "description": "The Titan list’s order; Titans it does not name go after it.",
+          "items": {
+            "type": "string",
+            "description": "A Titan id",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "default": []
+        },
+        "hiddenTitans": {
+          "type": "array",
+          "description": "Titans hidden from the page’s Titan list and switcher; their work keeps running.",
+          "items": {
+            "type": "string",
+            "description": "A Titan id",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "default": []
+        },
+        "logs": {
+          "type": "string",
+          "description": "Off keeps only warnings and errors in the logs. On writes one line per action. Detailed adds a line for every live chat update and frame, for debugging streaming.",
+          "enum": [
+            "off",
+            "on",
+            "detailed"
+          ],
+          "default": "on"
+        },
+        "logDays": {
+          "type": "integer",
+          "description": "Days of logs kept, today included; older days are deleted automatically.",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 7
+        },
+        "logMaxMB": {
+          "type": "integer",
+          "description": "The most space the logs take together, in MB. Older days go first; today’s file stays, and past the limit it keeps only warnings and errors.",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 500
+        },
+        "allowedHosts": {
+          "type": "array",
+          "description": "Names besides this computer that may open Othrys, each also allowed as its https address, such as a Tailscale name. Anyone who can reach a listed name gets in, so list only names you control; [] allows only this computer.",
+          "items": {
+            "type": "string",
+            "description": "A lowercase host name, with an optional port",
+            "minLength": 1,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\\d{1,5})?$"
+          },
+          "uniqueItems": true,
+          "default": []
+        },
+        "upgradeChannel": {
+          "type": "string",
+          "description": "Stable moves /upgrade to the newest release tag. Development follows main.",
+          "enum": [
+            "development",
+            "stable"
+          ],
+          "default": "stable"
+        }
+      }
+    },
+    "titans": {
+      "type": "object",
+      "description": "Each Titan’s own settings, by Titan id.",
+      "propertyNames": {
+        "type": "string",
+        "description": "A Titan id",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "description": "One Titan’s settings",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The Titan’s name in the Titan list and its chat.",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "icon": {
+            "type": "string",
+            "description": "The Titan’s icon; leave it out for the Titan mark.",
+            "enum": [
+              "athena",
+              "apollo",
+              "artemis",
+              "hermes",
+              "ares",
+              "hera",
+              "zeus",
+              "poseidon",
+              "hephaestus",
+              "persephone",
+              "demeter",
+              "atlas",
+              "prometheus",
+              "chronos",
+              "helios",
+              "selene",
+              "nyx",
+              "eos",
+              "iris",
+              "nike",
+              "aeolus",
+              "hades",
+              "themis",
+              "kratos",
+              "cronus",
+              "rhea",
+              "hyperion",
+              "mnemosyne"
+            ]
+          },
+          "polis": {
+            "type": "string",
+            "description": "The polis whose memory file the Titan reads, memory/poleis/<polis>.md.",
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          },
+          "command": {
+            "type": "string",
+            "description": "A shell command that starts the Titan’s workers instead of Othrys hosting them."
+          },
+          "commandOwnsFolder": {
+            "type": "boolean",
+            "description": "The command makes its own folder, so starts through it skip the task copy.",
+            "default": false,
+            "requires": [
+              "command"
+            ]
+          },
+          "helper": {
+            "description": "A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness, off sends every wake to Titan.",
+            "default": "auto",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "off"
+                ]
+              },
+              {
+                "type": "object",
+                "description": "A chosen helper agent",
+                "additionalProperties": false,
+                "required": [
+                  "harness",
+                  "model"
+                ],
+                "properties": {
+                  "harness": {
+                    "type": "string",
+                    "description": "The harness the helper runs on",
+                    "enum": [
+                      "claude",
+                      "codex"
+                    ]
+                  },
+                  "account": {
+                    "type": "string",
+                    "description": "A registered account of that harness, under accounts",
+                    "minLength": 1,
+                    "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "The model the harness runs",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "The effort the harness takes",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "fast": {
+                    "type": "boolean",
+                    "description": "Fast mode, where the harness offers it"
+                  }
+                }
+              }
+            ],
+            "requires": [
+              "accounts.<account> registered for its harness, when it names one"
+            ]
+          },
+          "reviewMinutes": {
+            "type": "number",
+            "description": "How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck, in minutes; 0 turns both off.",
+            "minimum": 0,
+            "maximum": 35791,
+            "default": 10,
+            "affects": [
+              "the reminder questions of this Titan’s tasks, which 0 also turns off"
+            ]
+          }
+        }
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "description": "Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
+      "affects": [
+        "which harness, model and account new workers and Titan start on"
+      ]
+    },
+    "accounts": {
+      "type": "object",
+      "description": "The Claude Code and Codex logins dispatch may use, by account name.",
+      "propertyNames": {
+        "type": "string",
+        "description": "An account name",
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "description": "One login",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "folder"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "The harness this login is for",
+            "enum": [
+              "claude",
+              "codex"
+            ]
+          },
+          "folder": {
+            "type": "string",
+            "description": "The login folder, such as ~/.claude",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "A name to show instead of the account name",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "projects": {
+      "type": "object",
+      "description": "The board columns by name, the same name as each one’s memory file, memory/projects/<name>.md.",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "description": "One column",
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "The column’s repository folder, an absolute path. A column without one only tracks, asks about and closes its tasks.",
+            "minLength": 1,
+            "pattern": "^\\/",
+            "affects": [
+              "task copies, pull request follow-up, landing and merging for the column"
+            ]
+          },
+          "github": {
+            "type": "array",
+            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.",
+            "items": {
+              "type": "string",
+              "description": "A GitHub repository as owner/repo",
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$"
+            },
+            "uniqueItems": true
+          },
+          "titans": {
+            "type": "array",
+            "description": "The Titans whose boards show the column; an empty list detaches it everywhere and keeps its settings.",
+            "items": {
+              "type": "string",
+              "description": "A Titan id",
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "uniqueItems": true,
+            "default": [],
+            "affects": [
+              "which Titans’ boards, memory lists and task pickers show the column"
+            ]
+          },
+          "landing": {
+            "type": "string",
+            "description": "How a task’s work lands: pr through a pull request, branch as a commit on the task’s branch that the base fast-forwards to.",
+            "enum": [
+              "pr",
+              "branch"
+            ],
+            "default": "pr",
+            "requires": [
+              "repo"
+            ]
+          },
+          "merge": {
+            "type": "string",
+            "description": "Who merges: owner (you), titan once every check is green, or auto, where Othrys merges a pull request by itself once every check is green, without waking Titan. Leaving it out reads as owner.",
+            "enum": [
+              "owner",
+              "titan",
+              "auto"
+            ],
+            "default": "owner",
+            "requires": [
+              "repo",
+              "landing pr, for auto"
+            ],
+            "affects": [
+              "owner merge questions, Titan’s “checks green: merge it” wakes and the worker brief’s landing line"
+            ]
+          },
+          "copy": {
+            "type": "string",
+            "description": "A shell command run in the repo that makes a task’s copy and prints its path; leave it out to copy with git worktree.",
+            "minLength": 1,
+            "pattern": "\\S",
+            "requires": [
+              "repo"
+            ]
+          },
+          "startCommand": {
+            "type": "object",
+            "description": "A named command that starts this column’s workers.",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "command"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The command’s name in the task composer",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "command": {
+                "type": "string",
+                "description": "The shell command",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "bringsOwnFolder": {
+                "type": "boolean",
+                "description": "The command makes its own folder, so the task gets no copy",
+                "default": false
+              }
+            },
+            "requires": [
+              "repo"
+            ]
+          }
+        },
+        "dependentRequired": {
+          "landing": [
+            "repo"
+          ],
+          "merge": [
+            "repo"
+          ],
+          "copy": [
+            "repo"
+          ],
+          "startCommand": [
+            "repo"
+          ]
+        }
+      }
+    }
+  }
+}

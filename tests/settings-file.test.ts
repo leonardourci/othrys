@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { schemaText } from '#settings/schema-file.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -497,5 +498,85 @@ test(
       path: folder,
       merge: 'titan',
     }))
+  },
+)
+
+test(
+  'settings.json and the CLI point to the shipped schema, and refused edits report the failing key',
+  async () => {
+    const titan = await othrys.titan()
+    const receipt = await titan.owner({
+      args: [
+        'settings',
+        'schema',
+      ],
+    })
+    expect(savedSettings().$schema).toBe(receipt.schema)
+    expect(readFileSync(
+      savedSettings().$schema,
+      'utf8',
+    )).toBe(schemaText())
+
+    const previousDays = savedSettings().global.logDays
+    const refusedPatch = await titan.ownerRefused({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logDays":0}',
+      ],
+    })
+    expect(refusedPatch.code).toBe('VALIDATION_ERROR')
+    expect(refusedPatch.error).toContain('logDays: takes at least 1')
+    expect(savedSettings().global.logDays).toBe(previousDays)
+
+    editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document.global,
+          { logDays: 0 },
+        )
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toContain('global.logDays: takes at least 1')
+    const previousTitan = savedSettings().titans[titan.id]
+    editSettings({
+      change: ({ document }) => {
+        document.global.logDays = previousDays
+        document.titans[titan.id] = {
+          ...previousTitan,
+          reviewMinutes: 0.5,
+          helper: {
+            harness: 'codex',
+            model: 'invalid model',
+          },
+        }
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toContain(`titans.${titan.id}.helper.model`)
+
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].helper = previousTitan?.helper ?? 'auto'
+      },
+    })
+    const repaired = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(repaired.issue).toBeUndefined()
+    expect(repaired.settings).toMatchObject({ reviewMinutes: 0.5 })
   },
 )

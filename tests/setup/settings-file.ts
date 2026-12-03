@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { settingsPath, type SettingsDocument } from '#settings/file.ts'
 
-type SavedSettings = SettingsDocument & Required<Pick<SettingsDocument, 'dispatch' | 'accounts'>>
+type SavedSettings = SettingsDocument & Required<Pick<SettingsDocument, 'dispatch' | 'accounts'>> & { $schema: string }
 type EditedSettings = Omit<SavedSettings, 'global'> & {
   global: Omit<SavedSettings['global'], 'theme'> & { theme: string }
 }

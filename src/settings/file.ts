@@ -1,21 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, statSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#app/command-meta.ts'
 import { log } from '#app/diagnostics.ts'
-import { POLIS_NAME } from '#memory/owner-polis.ts'
 import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
-import { LANDINGS, MERGERS, type Landing, type Merger } from '#tasks/delivery/model.ts'
-import { TITAN_ID } from '#titan/identity.ts'
-import { isTitanIcon, TITAN_MARK } from '#titan/titan-names.ts'
+import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
-import { DEFAULT_SETTINGS, patchSettings } from './settings.ts'
+import { DEFAULT_SETTINGS } from './settings.ts'
+import { SETTINGS_SCHEMA } from './schema.ts'
+import { schemaFile } from './schema-file.ts'
+import { firstSchemaIssue } from './schema-check.ts'
+import { normalizeHelper } from './patch.ts'
 import { TITAN_SETTING_KEYS, type HelperSetting, type Settings } from './model.ts'
 
 type GlobalSettings = Omit<Settings, (typeof TITAN_SETTING_KEYS)[number]>
@@ -77,128 +78,12 @@ export const TITAN_IDENTITY_FIELDS = [
   'commandOwnsFolder',
 ] as const
 
-const TITAN_FIELDS = [
-  'name',
-  ...TITAN_IDENTITY_FIELDS,
-  ...TITAN_SETTING_KEYS,
-]
-
-const GITHUB_REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
-
-const REPO_FIELDS = [
-  'landing',
-  'merge',
-  'copy',
-  'startCommand',
-] as const
-
-const PROJECT_FIELDS = [
-  'repo',
-  'github',
-  'titans',
-  'landing',
-  'merge',
-  'copy',
-  'startCommand',
-]
-
-const invalid = ({
-  path,
-  detail,
-}: {
-  path: string
-  detail: string
-}): never => {
+const invalid = ({ issue }: { issue: string }): never => {
   throw new TitanError({
-    message: `invalid setting ${path}: ${detail}`,
+    message: `invalid setting ${issue}`,
     code: 'VALIDATION_ERROR',
     help: ['Fix settings.json in the Othrys home; the last valid settings stay in use until then'],
   })
-}
-
-const record = ({
-  value,
-  path,
-}: {
-  value: unknown
-  path: string
-}): Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-  ? value as Record<string, unknown>
-  : invalid({
-    path,
-    detail: 'expected an object',
-  })
-
-const onlyFields = ({
-  value,
-  fields,
-  path,
-}: {
-  value: Record<string, unknown>
-  fields: string[]
-  path: string
-}) => {
-  const unknown = Object.keys(value).filter(key => !fields.includes(key))
-
-  if (unknown.length) {
-    invalid({
-      path,
-      detail: `unknown keys ${unknown.join(', ')}`,
-    })
-  }
-}
-
-function checkSettingsAtPath({
-  input,
-  path,
-}: {
-  input: Record<string, unknown>
-  path: string
-}): Settings {
-  try {
-    return patchSettings({
-      current: DEFAULT_SETTINGS,
-      input,
-    })
-  } catch (error) {
-    if (error instanceof TitanError) {
-      return invalid({
-        path,
-        detail: error.message.replace(
-          /^invalid setting: /,
-          '',
-        ),
-      })
-    }
-
-    throw error
-  }
-}
-
-function globalSettings({ value }: { value: unknown }): GlobalSettings {
-  const input = record({
-    value: value === undefined ? {} : value,
-    path: 'global',
-  })
-  const own = TITAN_SETTING_KEYS.filter(key => key in input)
-
-  if (own.length) {
-    invalid({
-      path: 'global',
-      detail: `${own.join(', ')} belong to each Titan, under titans.<id>`,
-    })
-  }
-
-  const global: Partial<Settings> = checkSettingsAtPath({
-    input,
-    path: 'global',
-  })
-
-  for (const key of TITAN_SETTING_KEYS) {
-    delete global[key]
-  }
-
-  return global as GlobalSettings
 }
 
 export function titanDefaults(): TitanSettings {
@@ -208,336 +93,135 @@ export function titanDefaults(): TitanSettings {
   }
 }
 
-function titanSettings({
-  value,
-  path,
-}: {
-  value: unknown
-  path: string
-}): TitanSettings {
-  const input = record({
-    value,
-    path,
-  })
-  onlyFields({
-    value: input,
-    fields: TITAN_FIELDS,
-    path,
-  })
-  const shared = checkSettingsAtPath({
-    input: Object.fromEntries(TITAN_SETTING_KEYS.filter(key => key in input).map(key => [
-      key,
-      input[key],
-    ])),
-    path,
-  })
-  const titan: TitanSettings = {
-    helper: shared.helper,
-    reviewMinutes: shared.reviewMinutes,
+const globalDefaults = (): GlobalSettings => {
+  const global: Partial<Settings> = structuredClone(DEFAULT_SETTINGS)
+
+  for (const key of TITAN_SETTING_KEYS) {
+    delete global[key]
   }
 
-  for (const key of [
-    'name',
-    'command',
-  ] as const) {
-    if (input[key] === undefined) {
-      continue
-    }
-
-    if (typeof input[key] !== 'string' || (key === 'name' && !input[key].trim())) {
-      invalid({
-        path: `${path}.${key}`,
-        detail: key === 'name' ? 'expected a name' : 'expected a shell command',
-      })
-    }
-
-    titan[key] = input[key] as string
-  }
-
-  if (input.icon !== undefined && (typeof input.icon !== 'string' || input.icon === TITAN_MARK || !isTitanIcon({ icon: input.icon }))) {
-    invalid({
-      path: `${path}.icon`,
-      detail: 'expected an icon id from the Titan icon list; leave it out for the Titan mark',
-    })
-  }
-
-  if (input.polis !== undefined && (typeof input.polis !== 'string' || !POLIS_NAME.test(input.polis))) {
-    invalid({
-      path: `${path}.polis`,
-      detail: 'expected a polis name of lowercase letters, digits and dashes',
-    })
-  }
-
-  if (input.commandOwnsFolder !== undefined && typeof input.commandOwnsFolder !== 'boolean') {
-    invalid({
-      path: `${path}.commandOwnsFolder`,
-      detail: 'expected true or false',
-    })
-  }
-
-  for (const key of [
-    'icon',
-    'polis',
-    'commandOwnsFolder',
-  ] as const) {
-    if (input[key] !== undefined) {
-      Object.assign(
-        titan,
-        { [key]: input[key] },
-      )
-    }
-  }
-
-  return titan
+  return global as GlobalSettings
 }
 
-function projectSettings({
-  value,
-  path,
-}: {
-  value: unknown
-  path: string
-}): ProjectSettings {
-  const input = record({
-    value,
-    path,
-  })
-  onlyFields({
-    value: input,
-    fields: PROJECT_FIELDS,
-    path,
-  })
+function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocument }) {
+  const repos = new Map<string, string>()
 
-  if (input.repo !== undefined && (typeof input.repo !== 'string' || !isAbsolute(input.repo))) {
-    invalid({
-      path: `${path}.repo`,
-      detail: 'expected an absolute repository folder path',
-    })
-  }
+  for (const [
+    name,
+    project,
+  ] of Object.entries(document.projects)) {
+    const repo = project.repo && (canonicalProjectPath({ path: project.repo }) ?? project.repo)
+    const sameRepo = repo && repos.get(repo)
 
-  const needsRepo = REPO_FIELDS.filter(key => input[key] !== undefined)
-
-  if (input.repo === undefined && needsRepo.length) {
-    invalid({
-      path,
-      detail: `${needsRepo.join(', ')} need a repo`,
-    })
-  }
-
-  const github = input.github === undefined ? [] : input.github
-
-  const validGithubLinks = Array.isArray(github) && github.every(
-    (repository): repository is string =>
-      typeof repository === 'string' && GITHUB_REPOSITORY.test(repository),
-  )
-
-  const uniqueGithubLinks = validGithubLinks
-    && new Set(github.map(repository => repository.toLowerCase())).size === github.length
-
-  if (!uniqueGithubLinks) {
-    invalid({
-      path: `${path}.github`,
-      detail: 'expected a list of GitHub repositories as owner/repo, each once',
-    })
-  }
-
-  const titans = input.titans === undefined ? [] : input.titans
-
-  if (!Array.isArray(titans) || titans.some(id => typeof id !== 'string' || !TITAN_ID.test(id)) || new Set(titans).size !== titans.length) {
-    invalid({
-      path: `${path}.titans`,
-      detail: 'expected a list of Titan ids, each once',
-    })
-  }
-
-  const project: ProjectSettings = {
-    titans: [...titans as string[]],
-  }
-
-  if (input.repo !== undefined) {
-    project.repo = input.repo as string
-  }
-
-  if ((github as string[]).length) {
-    project.github = [...github as string[]]
-  }
-
-  if (input.landing !== undefined) {
-    project.landing = LANDINGS.find(landing => landing === input.landing) ?? invalid({
-      path: `${path}.landing`,
-      detail: `expected ${LANDINGS.join(' or ')}`,
-    })
-  }
-
-  if (input.merge !== undefined) {
-    project.merge = MERGERS.find(merger => merger === input.merge) ?? invalid({
-      path: `${path}.merge`,
-      detail: `expected ${MERGERS.join(' or ')}`,
-    })
-  }
-
-  if (project.merge === 'auto' && project.landing === 'branch') {
-    invalid({
-      path: `${path}.merge`,
-      detail: 'auto merges pull requests once their checks are green, so it needs landing pr',
-    })
-  }
-
-  if (input.copy !== undefined) {
-    if (typeof input.copy !== 'string' || !input.copy.trim()) {
-      invalid({
-        path: `${path}.copy`,
-        detail: 'expected a shell command; leave it out to copy with git worktree',
-      })
+    if (sameRepo) {
+      invalid({ issue: `projects.${name}.repo: the same folder is already the repo of ${sameRepo}` })
     }
 
-    project.copy = input.copy as string
-  }
-
-  if (input.startCommand !== undefined) {
-    const start = record({
-      value: input.startCommand,
-      path: `${path}.startCommand`,
-    })
-    onlyFields({
-      value: start,
-      fields: [
-        'name',
-        'command',
-        'bringsOwnFolder',
-      ],
-      path: `${path}.startCommand`,
-    })
-
-    if (typeof start.name !== 'string' || !start.name.trim() || typeof start.command !== 'string' || !start.command.trim()
-      || (start.bringsOwnFolder !== undefined && typeof start.bringsOwnFolder !== 'boolean')) {
-      invalid({
-        path: `${path}.startCommand`,
-        detail: 'expected { name, command, bringsOwnFolder? }',
-      })
+    if (repo) {
+      repos.set(
+        repo,
+        name,
+      )
     }
 
-    project.startCommand = {
-      name: start.name as string,
-      command: start.command as string,
-      bringsOwnFolder: start.bringsOwnFolder === true,
+    if (project.merge === 'auto' && project.landing === 'branch') {
+      invalid({ issue: `projects.${name}.merge: auto merges pull requests once their checks are green, so it needs landing pr` })
+    }
+
+    const linked = new Set<string>()
+
+    for (const repository of project.github ?? []) {
+      const key = repository.toLowerCase()
+
+      if (linked.has(key)) {
+        invalid({ issue: `projects.${name}.github: lists ${repository} twice` })
+      }
+
+      linked.add(key)
     }
   }
 
-  return project
+  if (document.dispatch) {
+    const errors = checkDispatch({
+      document: {
+        ...document.dispatch,
+        accounts: document.accounts ?? {},
+      },
+    }).filter(found => found.level === 'error' && !found.readable)
+
+    if (errors.length) {
+      invalid({ issue: `dispatch: ${errors.map(found => `${found.path} ${found.problem}`).join('; ')}` })
+    }
+  }
 }
 
 function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
-  const input = record({
+  const issue = firstSchemaIssue({
+    schema: SETTINGS_SCHEMA,
     value,
-    path: 'settings.json',
+    path: '',
   })
-  onlyFields({
-    value: input,
-    fields: SECTIONS,
-    path: 'settings.json',
-  })
-  const titans = record({
-    value: input.titans === undefined ? {} : input.titans,
-    path: 'titans',
-  })
-  const projects = record({
-    value: input.projects === undefined ? {} : input.projects,
-    path: 'projects',
-  })
-  const projectNamesByPath = new Map<string, string>()
+
+  if (issue) {
+    invalid({ issue })
+  }
+
+  const input = structuredClone(value) as Partial<SettingsDocument> & { $schema?: string }
   const document: SettingsDocument = {
-    global: globalSettings({ value: input.global }),
-    titans: Object.fromEntries(Object.entries(titans).map(([
+    global: {
+      ...globalDefaults(),
+      ...input.global,
+    },
+    titans: Object.fromEntries(Object.entries(input.titans ?? {}).map(([
       id,
       titan,
-    ]) => {
-      if (!TITAN_ID.test(id)) {
-        invalid({
-          path: `titans.${id}`,
-          detail: 'not a Titan id',
-        })
-      }
-
-      return [
-        id,
-        titanSettings({
-          value: titan,
-          path: `titans.${id}`,
-        }),
-      ]
-    })),
-    projects: Object.fromEntries(Object.entries(projects).map(([
+    ]) => [
+      id,
+      {
+        ...titanDefaults(),
+        ...titan,
+        helper: normalizeHelper({ helper: titan.helper ?? DEFAULT_SETTINGS.helper }),
+      },
+    ])),
+    projects: Object.fromEntries(Object.entries(input.projects ?? {}).map(([
       name,
       project,
     ]) => {
-      if (!name.trim()) {
-        invalid({
-          path: 'projects',
-          detail: 'a project needs a name',
-        })
+      if (!project.github?.length) {
+        delete project.github
       }
 
-      const checked = projectSettings({
-        value: project,
-        path: `projects.${name}`,
-      })
-      const path = checked.repo && (canonicalProjectPath({ path: checked.repo }) ?? checked.repo)
-      const existing = path && projectNamesByPath.get(path)
-
-      if (existing) {
-        invalid({
-          path: `projects.${name}.repo`,
-          detail: `the same folder is already the repo of ${existing}`,
-        })
-      }
-
-      if (path) {
-        projectNamesByPath.set(
-          path,
-          name,
-        )
+      if (project.startCommand && project.startCommand.bringsOwnFolder === undefined) {
+        project.startCommand.bringsOwnFolder = false
       }
 
       return [
         name,
-        checked,
+        {
+          ...project,
+          titans: project.titans ?? [],
+        },
       ]
     })),
   }
 
   if (input.dispatch !== undefined || input.accounts !== undefined) {
-    const errors = checkDispatch({
-      document: {
-        ...record({
-          value: input.dispatch === undefined ? {} : input.dispatch,
-          path: 'dispatch',
-        }),
-        accounts: record({
-          value: input.accounts === undefined ? {} : input.accounts,
-          path: 'accounts',
-        }),
-      },
-    }).filter(found => found.level === 'error' && !found.readable)
-
-    if (errors.length) {
-      invalid({
-        path: 'dispatch',
-        detail: errors.map(found => `${found.path} ${found.problem}`).join('; '),
-      })
-    }
-
-    document.dispatch = structuredClone(input.dispatch ?? {}) as TitanDispatch
-    document.accounts = structuredClone(input.accounts ?? {}) as Record<string, Account>
+    document.dispatch = input.dispatch ?? {} as TitanDispatch
+    document.accounts = input.accounts ?? {}
   }
+
+  checkProjectConflictsAndDispatch({ document })
 
   return document
 }
 
 const emptySettings = (): SettingsDocument => checkSettingsDocument({ value: {} })
 
-const serialized = ({ document }: { document: SettingsDocument }) => `${JSON.stringify(
-  document,
+const serializeWithSchema = ({ document }: { document: SettingsDocument }) => `${JSON.stringify(
+  {
+    $schema: schemaFile(),
+    ...document,
+  },
   null,
   2,
 )}\n`
@@ -857,7 +541,7 @@ export function updateSettingsFile({
         }
       }
 
-      const text = serialized({ document: after })
+      const text = serializeWithSchema({ document: after })
       const path = settingsPath()
       privateDir({ dir: othrysHome() })
       const temp = `${path}.${randomUUID()}.tmp`

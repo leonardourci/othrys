@@ -137,7 +137,7 @@ test(
         '--landing',
         'branch',
       ],
-    })).error).toContain('need a repo')
+    })).error).toContain('needs repo')
   },
 )
 
