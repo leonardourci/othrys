@@ -18,6 +18,7 @@ import { randomInt } from 'node:crypto'
 import { replayOwned } from './reducer.ts'
 import { draft } from './draft.ts'
 import { reconcileAsks, retireableReviewQuestions } from '#tasks/delivery/merge-questions.ts'
+import { pullRequestColumn } from '#tasks/delivery/link-column.ts'
 import { log } from './diagnostics.ts'
 import { durableEvent } from './event-policy.ts'
 import { appendActivity, isTurnRecord, turnFact, turnSession } from './activity-log.ts'
@@ -1036,6 +1037,24 @@ export function eventWriter({
             actor: event.actor,
           },
         })
+      }
+
+      const linkedCard = state.cards[event.cardId]
+
+      if (event.type === 'card.linked' && !event.data.before && event.data.after?.kind === 'github_pr' && linkedCard) {
+        const column = pullRequestColumn({
+          state,
+          card: linkedCard,
+          url: event.data.after.url,
+          meta: {
+            at: event.at,
+            actor: 'othrys',
+          },
+        })
+
+        if (column) {
+          writer.append({ event: column })
+        }
       }
 
       for (const question of reconcileAsks({
