@@ -40,6 +40,10 @@ export async function titanInscribe({
     ...m,
     id: m.id ?? `operation:${operationId}:${operationState}`,
   }
+  const memory = action === 'fail' ? undefined : startupMemory({
+    titanId,
+    state,
+  })
   const result = await commit({
     titanId,
     meta: eventMeta,
@@ -71,16 +75,17 @@ export async function titanInscribe({
     && item.id !== operation.id && item.kind === 'inscribe' && item.state === 'finished'
     && item.through <= operation.through)
 
-  return {
+  const receipt = {
     ...result,
     milestone: operationId,
     historySince: operation.historySince,
     after: operation.after ?? previousPass?.through ?? 0,
     through: operation.through,
-    memory: startupMemory({
-      titanId,
-      state: updated,
-    }),
     records: recordContext({ titanId }),
+  }
+
+  return memory === undefined ? receipt : {
+    ...receipt,
+    memory,
   }
 }

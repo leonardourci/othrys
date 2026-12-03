@@ -111,7 +111,6 @@ export interface StartupMemory {
   }[]
 }
 
-// What Titan's memory files cost every session, estimated as the growth check does.
 export function startupMemory({
   titanId,
   state,
@@ -119,16 +118,37 @@ export function startupMemory({
   titanId: string
   state: TitanState
 }): StartupMemory {
+  const memory = surfaces({
+    titanId,
+    state,
+  }).filter(surface => surface.memory)
+
+  return summarizeStartupMemory({ files: sizedSurfaces({ surfaces: memory }) })
+}
+
+function* sizedSurfaces({ surfaces }: { surfaces: Surface[] }) {
+  for (const surface of surfaces) {
+    const bytes = fileSize({ path: surface.path })
+
+    if (bytes !== undefined) {
+      yield {
+        surface,
+        bytes,
+      }
+    }
+  }
+}
+
+function summarizeStartupMemory({
+  files: measured,
+}: {
+  files: Iterable<{ surface: Surface; bytes: number }>
+}): StartupMemory {
   let bytes = 0
   const files: StartupMemory['files'] = []
 
-  for (const surface of surfaces({
-    titanId,
-    state,
-  }).filter(surface => surface.memory)) {
-    const size = fileSize({ path: surface.path })
-
-    if (size === undefined) {
+  for (const { surface, bytes: size } of measured) {
+    if (!surface.memory) {
       continue
     }
 
@@ -202,16 +222,14 @@ export async function startupGrowthCheck({
       const baselines = { ...record.baselines }
       const findings: string[] = []
 
-      for (const surface of surfaces({
-        titanId,
-        state: writer.state,
-      })) {
-        const bytes = fileSize({ path: surface.path })
+      const measured = [...sizedSurfaces({
+        surfaces: surfaces({
+          titanId,
+          state: writer.state,
+        }),
+      })]
 
-        if (bytes === undefined) {
-          continue
-        }
-
+      for (const { surface, bytes } of measured) {
         const baseline = baselines[surface.name]
         const finding = baseline === undefined ? undefined : growthFinding({
           surface,
@@ -228,10 +246,7 @@ export async function startupGrowthCheck({
         }
       }
 
-      const memory = startupMemory({
-        titanId,
-        state: writer.state,
-      })
+      const memory = summarizeStartupMemory({ files: measured })
 
       if (findings.length || memory.overBudget) {
         const total = `Startup memory totals ${memory.tokens} estimated tokens${memory.overBudget ? ', over' : ' within'} the ${memory.budget} token budget.`

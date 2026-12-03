@@ -390,7 +390,7 @@ test(
       ],
     })
     expect(finished.memory.overBudget).toBe(false)
-    expect(finished.memory.tokens).toBeLessThan(started.memory.tokens)
+    expect(started.memory.tokens - finished.memory.tokens).toBe(9900)
     expect(finished.memory.files).toContainEqual({
       file,
       tokens: 100,
