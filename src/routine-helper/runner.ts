@@ -26,7 +26,7 @@ import { replaceFile } from '#store/storage.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { helperAgent, helperScope } from './route.ts'
 import { releaseTask, taskLease } from './leases.ts'
-import { coolingDown, handbackId, needsMain, type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
+import { handbackId, needsMain, type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
 
 type Completion = {
   change: Extract<HelperChange, { type: 'titan.helper-finished' }>
@@ -288,6 +288,7 @@ export function createRoutineHelper({
       digest: createHash('sha256').update(JSON.stringify(change))
         .digest('hex'),
     } : undefined
+    let recordedAgentFailure = false
 
     const save = ({ writer }: { writer: Writer }) => {
       const decision = titanEvent({
@@ -303,6 +304,7 @@ export function createRoutineHelper({
 
       if ('event' in decision) {
         writer.append({ event: decision.event })
+        recordedAgentFailure = change.type === 'titan.helper-finished' && change.data.agentFailed === true
       }
 
       if (transaction) {
@@ -338,6 +340,21 @@ export function createRoutineHelper({
         titanId,
         fn: save,
       })
+    }
+
+    if (recordedAgentFailure && change.type === 'titan.helper-finished') {
+      const helper = loadTitan({ titanId }).state.helper
+
+      if (helper?.cooldown) {
+        log({
+          level: 'warn',
+          operation: 'helper.cooldown',
+          titanId,
+          correlationId: change.data.batch,
+          count: helper.failures,
+          durationMs: helper.cooldown.ms,
+        })
+      }
     }
 
     background({
@@ -604,13 +621,13 @@ export function createRoutineHelper({
         throw new Error('Helper ended without finishing its turn')
       }
 
+      let expire = () => {}
       const timeout = new Promise<never>((
         _resolve,
         reject,
       ) => {
-        deadlineAt = Date.now() + bound
-
-        const expire = () => {
+        expire = () => {
+          reject(new Error('Helper turn reached its time bound'))
           background({
             name: 'helper deadline',
             run: () => {
@@ -618,19 +635,19 @@ export function createRoutineHelper({
               active?.close()
             },
           })
-          reject(new Error('Helper turn reached its time bound'))
-        }
-
-        if (deadline) {
-          cancelDeadline = deadline({ expire })
-        } else {
-          const timer = setTimeout(
-            expire,
-            bound,
-          )
-          cancelDeadline = () => clearTimeout(timer)
         }
       })
+      deadlineAt = Date.now() + bound
+
+      if (deadline) {
+        cancelDeadline = deadline({ expire })
+      } else {
+        const timer = setTimeout(
+          expire,
+          bound,
+        )
+        cancelDeadline = () => clearTimeout(timer)
+      }
       const stopped = new Promise<never>((
         _resolve,
         reject,
@@ -655,6 +672,7 @@ export function createRoutineHelper({
       } finally {
         cancelDeadline()
         cancelDeadline = () => {}
+        deadlineAt = undefined
       }
 
       sessionTurns++
@@ -717,21 +735,6 @@ export function createRoutineHelper({
             },
           },
         })
-        const after = loadTitan({ titanId }).state
-
-        if (agentFailed && coolingDown({
-          state: after,
-          now: Date.now(),
-        })) {
-          log({
-            level: 'warn',
-            operation: 'helper.cooldown',
-            titanId,
-            correlationId: batch.id,
-            count: after.helper?.failures,
-            durationMs: after.helper?.cooldown?.ms,
-          })
-        }
       }
 
       if (!closed) {

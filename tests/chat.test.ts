@@ -1518,19 +1518,37 @@ test(
       error?: string
       agentFailed?: boolean
     }) => {
-      seq++
+      const batch = `batch-${seq}`
+      const meta = {
+        v: 1 as const,
+        at,
+        actor: 'othrys',
+        cardId: TITAN_CARD,
+      }
       applyHelper({
         state,
         event: {
-          v: 1,
-          id: `helper-finished:batch-${seq}`,
-          seq,
-          at,
-          actor: 'othrys',
-          cardId: TITAN_CARD,
+          ...meta,
+          id: `helper-started:${batch}`,
+          seq: ++seq,
+          type: 'titan.helper-started',
+          data: {
+            id: batch,
+            tasks: ['invoice-export'],
+            prompt: 'Check the export',
+            seqs: [],
+          },
+        } as TitanEvent,
+      })
+      applyHelper({
+        state,
+        event: {
+          ...meta,
+          id: `helper-finished:${batch}`,
+          seq: ++seq,
           type: 'titan.helper-finished',
           data: {
-            batch: `batch-${seq}`,
+            batch,
             outcomes: [],
             error,
             agentFailed,
@@ -1565,7 +1583,7 @@ test(
       now: Date.parse('2026-12-03T00:06:00.000Z'),
     })).toBe(false)
     expect(finish({
-      at: '2026-12-03T00:02:00.000Z',
+      at: '2026-12-03T00:06:00.000Z',
       error: 'Othrys restarted during its helper turn',
     })?.ms).toBe(300_000)
     expect([
