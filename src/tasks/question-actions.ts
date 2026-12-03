@@ -22,12 +22,30 @@ export function clarificationText({ text }: { text: string }): boolean {
 export const clarificationMessage = ({ message }: { message: Pick<TitanMessage, 'text' | 'discusses'> }) =>
   !!message.discusses || clarificationText({ text: message.text })
 
+const STILL_NEEDED_TEXT = 'Still needed?'
+
+const stillNeededContext = ({
+  task,
+  id,
+  question,
+}: {
+  task: string
+  id: string
+  question: string
+}) => [
+  `The owner asks whether question ${id} on task ${task} is still needed: ${question}`,
+  'Check the current state before you decide. This is not an answer.',
+  `If it is moot, close it with \`othrys task close-question ${task} ${id} --reason "<why it no longer needs the owner>" --evidence "<what shows it>"\`.`,
+  'If it still needs the owner, keep it open and tell the owner in one line why it still matters.',
+].join(' ')
+
 export function decideQuestionAction({
   state,
   ref,
   id,
   until,
   text,
+  stillNeeded = false,
   fromMessage,
   meta,
 }: {
@@ -36,6 +54,7 @@ export function decideQuestionAction({
   id: string
   until?: string
   text?: string
+  stillNeeded?: boolean
   fromMessage?: string
   meta: Meta
 }) {
@@ -124,7 +143,7 @@ export function decideQuestionAction({
     })
   }
 
-  const discussion = text?.trim()
+  const discussion = text?.trim() || (stillNeeded ? STILL_NEEDED_TEXT : undefined)
 
   if (!discussion) {
     throw new TitanError({
@@ -145,7 +164,11 @@ export function decideQuestionAction({
         discusses: ask.id,
         action: 'send',
         text: discussion,
-        context: `Clarification on question ${id}: ${ask.question}. The question remains open; this is not an answer.`,
+        context: stillNeeded ? stillNeededContext({
+          task: card.id,
+          id,
+          question: ask.question,
+        }) : `Clarification on question ${id}: ${ask.question}. The question remains open; this is not an answer.`,
       },
     },
   })

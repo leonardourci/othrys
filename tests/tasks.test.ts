@@ -191,6 +191,72 @@ test(
 )
 
 test(
+  'a still-needed request asks Titan to verify an owner question and close it with evidence or keep it, and leaves the question open',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'report',
+        '--title',
+        'Monthly report',
+      ],
+    })
+    const card = await titan.task({ key: 'report' })
+    const session = await titan.chat({ text: 'plan the monthly report' })
+    const asked = await titan.as({ session }).run({
+      args: [
+        'task',
+        'ask',
+        'report',
+        '--to',
+        'owner',
+        '--question',
+        'Include refunds?',
+        '--context',
+        'Refunds change the totals.',
+        '--reason',
+        'Only the owner knows the accounting rule',
+      ],
+    })
+
+    const request = await titan.owner({
+      args: [
+        'task',
+        'discuss-question',
+        'report',
+        asked.ask,
+        '--still-needed',
+      ],
+    })
+    expect(request.clarification).toBe(asked.ask)
+    await until({
+      what: 'Titan to receive the still-needed request',
+      check: () => session.received.some(message => message.includes('Still needed?')),
+    })
+    const received = session.received.find(message => message.includes('Still needed?'))
+    expect(received).toContain(`othrys task close-question ${card.id} ${asked.ask}`)
+    expect(received).toContain('not an answer')
+
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'report',
+        '--full',
+      ],
+    })
+    const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
+    expect(question.answered).toBeUndefined()
+    expect(question.closed).toBeUndefined()
+    expect((await titan.task({ key: 'report' })).status).toBe('needs you')
+  },
+)
+
+test(
   'dependencies refuse a cycle or an unknown task and leave independent work ready',
   async () => {
     const titan = await othrys.titan()
