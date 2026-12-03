@@ -577,6 +577,12 @@ const SEQUENCE_FIELDS = new Set([
   'stateSeq',
   'titanHandledSeq',
 ])
+// The routine helper's sequence fields, which hold owner outcomes until Titan acknowledges them across a restart.
+const HELPER_SEQUENCES = new Set([
+  'handled',
+  'delivered',
+  'seqs',
+])
 const GENERATION_PARENTS = new Set([
   'claim',
   'queuedFor',
@@ -629,6 +635,7 @@ export function nativeReferences({
     const internal = enabled && !unknownRoot && !permissionPayload
     const fields = record({ value })
     const sequence = SEQUENCE_FIELDS.has(key) || (key === 'generation' && GENERATION_PARENTS.has(parent))
+      || (kind === 'state' && path[1] === 'helper' && HELPER_SEQUENCES.has(key))
       || (key === 'through' && THROUGH_PARENTS.has(parent))
       || (key === 'after' && (AFTER_PARENTS.has(parent)
         || (kind === 'event' && path.length === 2 && parent === 'data'
