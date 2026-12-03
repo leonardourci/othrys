@@ -1,5 +1,6 @@
 import { commit, type Output } from '#app/cli-support.ts'
 import type { Meta } from '#app/command-meta.ts'
+import { readChanges } from '#app/event-log.ts'
 import { TITAN_ACTOR, ownerActor } from '#app/actors.ts'
 import type { TitanState } from '#app/model.ts'
 import { git } from '#projects/git.ts'
@@ -70,7 +71,6 @@ function requireLander({
   }
 }
 
-// task merge <task> on a branch-landing task: fast-forwards the copy's base in the project checkout to the task branch.
 export async function mergeBranch({
   titanId,
   state,
@@ -102,48 +102,103 @@ export async function mergeBranch({
   const project = copy.project
   const branch = copy.branch
   const into = copy.base
-  const read = async ({ args }: { args: string[] }) => await git({
+  const intent = {
+    type: 'task.copy' as const,
+    card: card.id,
+  }
+
+  if (meta.id !== undefined && Object.hasOwn(
+    state.eventIds,
+    meta.id,
+  )) {
+    const original = readChanges({
+      titanId,
+      ids: [meta.id],
+    })[0]
+    const proof = original?.type === 'task.copy' ? original.data.after.merged : undefined
+
+    if (!proof || original?.cardId !== card.id || original.type !== 'task.copy'
+      || original.data.after.branch !== branch
+      || original.data.before?.merged?.commit === proof.commit) {
+      refuse({
+        message: `event id ${meta.id} was already used`,
+        code: 'IDEMPOTENCY_CONFLICT',
+      })
+    }
+
+    const receipt = await commit({
+      titanId,
+      meta,
+      intent,
+      decide: () => refuse({ message: 'the original landing receipt is no longer available' }),
+    })
+
+    return {
+      ...receipt,
+      merge: 'merged',
+      branch,
+      into: proof.into,
+      before: proof.before,
+      commit: proof.commit,
+    }
+  }
+
+  if (meta.ifRevision !== undefined && meta.ifRevision !== card.revision) {
+    refuse({
+      message: `task ${card.id} is at revision ${card.revision}, expected ${meta.ifRevision}`,
+      code: 'CONFLICT',
+    })
+  }
+
+  const baseRef = `refs/heads/${into}`
+  const inProject = ({ args }: { args: string[] }) => git({
     cwd: project,
     args,
   })
-  const current = await read({
+  const current = await inProject({
     args: [
       'symbolic-ref',
       '--quiet',
-      '--short',
       'HEAD',
     ],
   })
 
-  if (current.out !== into) {
+  if (current.out !== baseRef) {
     refuse({
-      message: `${project} is on ${current.out || 'a detached HEAD'}, not ${into}`,
+      message: `${project} must be checked out on ${into} before landing the branch`,
       help: [`Switch the project checkout to ${into}, then land the branch again`],
     })
   }
 
-  const status = await read({
+  const status = await inProject({
     args: [
       'status',
       '--porcelain',
+      '--untracked-files=all',
+      '--ignore-submodules=none',
     ],
   })
 
-  if (!status.ok || status.out) {
+  if (!status.ok) {
+    refuse({ message: `could not check the project checkout in ${project}: ${status.err}` })
+  }
+
+  if (status.out) {
     refuse({ message: `${project} has uncommitted changes; commit or clean them before landing the branch` })
   }
 
-  const tip = await read({
+  const tip = await inProject({
     args: [
       'rev-parse',
       '--verify',
       `refs/heads/${branch}^{commit}`,
     ],
   })
-  const before = await read({
+  const before = await inProject({
     args: [
       'rev-parse',
-      'HEAD',
+      '--verify',
+      baseRef,
     ],
   })
 
@@ -151,7 +206,7 @@ export async function mergeBranch({
     refuse({ message: `could not read ${branch} or ${into} in ${project}: ${tip.err || before.err}` })
   }
 
-  const fastForward = await read({
+  const fastForward = await inProject({
     args: [
       'merge-base',
       '--is-ancestor',
@@ -167,7 +222,7 @@ export async function mergeBranch({
     })
   }
 
-  const merged = await read({
+  const merged = await inProject({
     args: [
       'merge',
       '--ff-only',
@@ -183,7 +238,22 @@ export async function mergeBranch({
     })
   }
 
-  const proof = {
+  const landed = await inProject({
+    args: [
+      'rev-parse',
+      '--verify',
+      baseRef,
+    ],
+  })
+
+  if (!landed.ok || landed.out !== tip.out) {
+    refuse({
+      message: `could not confirm that ${into} reached ${tip.out} in ${project}`,
+      code: 'MERGE_FAILED',
+    })
+  }
+
+  const proof = copy.merged?.commit === tip.out && before.out === tip.out ? copy.merged : {
     into,
     before: before.out,
     commit: tip.out,
@@ -193,14 +263,16 @@ export async function mergeBranch({
   const receipt = await commit({
     titanId,
     meta,
-    intent: {
-      type: 'task.copy',
-      card: card.id,
-    },
+    intent,
     decide: ({ state }) => {
       const now = state.cards[card.id]?.copy
 
-      if (!now || now.path !== copy.path || now.branch !== branch) {
+      if (!now || now.state === 'removed' || now.path !== copy.path || now.branch !== branch
+        || now.base !== into || now.project !== project || now.via !== copy.via) {
+        refuse({ message: `the task copy changed before landing could be recorded for ${card.id}` })
+      }
+
+      if (now.merged?.into === into && now.merged.commit === tip.out && before.out === tip.out) {
         return { skipped: 'unchanged' }
       }
 

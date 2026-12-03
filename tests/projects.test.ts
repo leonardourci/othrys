@@ -1794,6 +1794,35 @@ test(
         'titan',
       ],
     })).toMatchObject({ code: 'FORBIDDEN' })
+    git({
+      cwd: project,
+      args: [
+        'switch',
+        '--detach',
+      ],
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'merge',
+        'first',
+      ],
+    })).toMatchObject({ code: 'CONFLICT', error: expect.stringContaining('checked out on main') })
+    git({
+      cwd: project,
+      args: [
+        'switch',
+        'main',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'config',
+        'status.showUntrackedFiles',
+        'no',
+      ],
+    })
     writeFileSync(
       join(
         project,

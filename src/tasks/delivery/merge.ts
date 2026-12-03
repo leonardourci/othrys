@@ -83,7 +83,6 @@ function mergeNotices({ status }: { status: PullRequestStatus }): void {
   }
 }
 
-// task merge <task> [--url <pull request>]: the owner, or Titan where the task's rule lets it, merges a green pull request or lands a branch task.
 export async function mergeCommand({
   titanId,
   ref,

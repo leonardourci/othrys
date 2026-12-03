@@ -27,7 +27,6 @@ export interface TaskCopy {
   base?: string
   state: 'active' | 'flagged' | 'removed'
   reason?: string
-  // Othrys fast-forwarded the project's base to the task branch here; the copy's work up to that commit has landed.
   merged?: {
     into: string
     before: string
