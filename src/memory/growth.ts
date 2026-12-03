@@ -142,12 +142,18 @@ function* sizedSurfaces({ surfaces }: { surfaces: Surface[] }) {
 function summarizeStartupMemory({
   files: measured,
 }: {
-  files: Iterable<{ surface: Surface; bytes: number }>
+  files: Iterable<{
+    surface: Surface
+    bytes: number
+  }>
 }): StartupMemory {
   let bytes = 0
   const files: StartupMemory['files'] = []
 
-  for (const { surface, bytes: size } of measured) {
+  for (const {
+    surface,
+    bytes: size,
+  } of measured) {
     if (!surface.memory) {
       continue
     }
@@ -222,14 +228,19 @@ export async function startupGrowthCheck({
       const baselines = { ...record.baselines }
       const findings: string[] = []
 
-      const measured = [...sizedSurfaces({
-        surfaces: surfaces({
-          titanId,
-          state: writer.state,
+      const measured = [
+        ...sizedSurfaces({
+          surfaces: surfaces({
+            titanId,
+            state: writer.state,
+          }),
         }),
-      })]
+      ]
 
-      for (const { surface, bytes } of measured) {
+      for (const {
+        surface,
+        bytes,
+      } of measured) {
         const baseline = baselines[surface.name]
         const finding = baseline === undefined ? undefined : growthFinding({
           surface,
