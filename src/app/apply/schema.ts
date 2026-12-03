@@ -49,6 +49,7 @@ const OPERATION_SCHEMAS: Record<Operation['op'], OperationSchema> = {
       key: 'text',
       title: 'text',
       project: 'text',
+      base: 'text',
       brief: 'string',
       intent: 'text',
       folder: 'text',
