@@ -83,7 +83,6 @@ const CREATE_OPTIONS: Options = {
   'in-place': { type: 'boolean' },
 }
 
-// Each command the CLI runs, with the only actions it takes when its handler has more; the help names the same actions.
 const ROUTES: Record<string, {
   run({ args }: { args: string[] }): unknown
   actions?: string[]
@@ -341,9 +340,8 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
   ) ? ROUTES[command] : undefined
   const action = subcommand?.kind === 'positional' ? subcommand : undefined
 
-  if (command && route && (!route.actions || route.actions.includes(action?.value ?? ''))) {
-    // The handler reads its action as the first argument.
-    const forwarded = action
+  if (command && route && (!route.actions || (action && route.actions.includes(action.value)))) {
+    const handlerArgs = command === 'task' && action
       ? [
         action.value,
         ...args.filter((
@@ -355,8 +353,8 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
 
     return runAction({
       name: command,
-      args: forwarded,
-      run: () => route.run({ args: forwarded }),
+      args: handlerArgs,
+      run: () => route.run({ args: handlerArgs }),
     })
   }
 

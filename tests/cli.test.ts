@@ -158,13 +158,13 @@ describe(
         await json({
           args: [
             'task',
+            '--actor',
+            'titan',
             'close-question',
             'plain-actions',
             asked.ask,
             '--reason',
             'Settled in review',
-            '--actor',
-            'titan',
           ],
         })
         expect((await titan.owner({
@@ -200,12 +200,19 @@ describe(
             'plain-actions',
           ],
         })
+        expect(merge.status).not.toBe(0)
         expect(merge.stderr).toContain('the task has no open linked pull request')
         expect(await json({ args: ['logs'] })).toHaveProperty('folder')
         await json({
           args: [
             'debug',
             'performance',
+          ],
+        })
+        await json({
+          args: [
+            'debug',
+            'timeline',
           ],
         })
       },
