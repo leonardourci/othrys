@@ -159,6 +159,10 @@ Branch discovery requires the task's active copy to be a Git worktree root. It s
 
 The scheduler drains the spool at startup, in the tick a hook socket line starts and after the spool folder's watcher fires; unrelated ticks do not list it. A failed drain retains the dirty flag and retries after one second. `debug cpu-profile --out <file>` samples the server's main thread without an inspector listener. Profile with an isolated daemon and private fixture data during development.
 
+## Settings schema
+
+`settings.schema.json` is written from `src/settings/schema.ts`, which builds it from the constants the code validates with. Run `pnpm settings-schema` after changing a setting; a test fails while the checked-in file differs from the code.
+
 ## Wakes
 
 Each saved change is sorted into facts that wake Titan and facts that only the triage log keeps. Owner messages, a worker's `done:`, `needs-you:` and `blocked:` lines, settled checks, a merge Titan did not make, a pull request closed without merging and the other kinds in `src/titan/wake-reasons.ts` wake it. What Titan did to a card does not wake it for that card, though what the change means for another card, such as a dependent task becoming ready, still does. A merge Titan asked for confirms quietly, and a green approved merge stays quiet once its merge was requested. A queued fact that no longer holds when the wake fires, such as a merge already made, is dropped. Worker notes stay out of wakes. A `done:` line from a task with an active copy wakes Titan once the server has read git in that copy, with what is missing for the task's landing rule: uncommitted changes, and under a pull request rule a head that no `origin` branch holds (read from the copy's remote-tracking refs, with no fetch) and no linked pull request; with nothing missing it names the head commit. The check runs after the worker log is read, including at server start for a done line that was never checked. With logging On, each quiet fact writes a `wake.triage` line with its task, event `eventSeq`, fact kind as `name` and the reason as `status`: `titan action`, `titan merge`, `merge requested` or `settled`.
