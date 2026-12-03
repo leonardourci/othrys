@@ -14,7 +14,10 @@ const state: TitanState = withSettings({
   state: readNativeTitan({ titanId }).state,
   titanId,
 })
-const columns = folder ? folderColumns({ state, folder }) : []
+const columns = folder ? folderColumns({
+  state,
+  folder,
+}) : []
 const column = columns.length === 1 ? columns[0] : undefined
 
 if (column) {
