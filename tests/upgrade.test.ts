@@ -1,5 +1,6 @@
 import { requestRestart } from '#upgrade/restart.ts'
 import { backupsFolder } from '#upgrade/backup.ts'
+import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -697,7 +698,7 @@ test(
 )
 
 test(
-  'Titan upgrades from the CLI; the build is backed up first, the newest five backups stay, and after the restart only a worker with background jobs is told to restart them',
+  'Titan upgrades from the CLI; the build is backed up first without any git checkout, the newest five backups stay, and after the restart only a worker with background jobs is told to restart them',
   async () => {
     const titan = await othrys.titan()
     othrys.claude.plan({
@@ -745,6 +746,43 @@ test(
     writeFileSync(
       unrelated,
       'Restore notes',
+    )
+
+    const checkout = join(
+      othrysHome(),
+      'worktrees',
+      'checkout',
+    )
+    mkdirSync(
+      checkout,
+      { recursive: true },
+    )
+    git({
+      cwd: checkout,
+      args: ['init'],
+    })
+    writeFileSync(
+      join(
+        checkout,
+        'big.bin',
+      ),
+      'checkout content',
+    )
+    const linked = join(
+      othrysHome(),
+      'worktrees',
+      'linked',
+    )
+    mkdirSync(linked)
+    writeFileSync(
+      join(
+        linked,
+        '.git',
+      ),
+      `gitdir: ${join(
+        checkout,
+        '.git',
+      )}\n`,
     )
 
     folder.publish({
@@ -813,6 +851,10 @@ test(
       backup,
       'runtime',
     ))).toBe(false)
+    expect(readdirSync(join(
+      backup,
+      'worktrees',
+    ))).toEqual([])
 
     await othrys.restart()
     await settled({

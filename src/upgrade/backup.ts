@@ -1,9 +1,12 @@
+import { existsSync } from 'node:fs'
 import { chmod, cp, lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { othrysHome } from '#store/storage.ts'
 
 const PREFIX = 'pre-upgrade-'
 const BACKUPS_TO_KEEP = 5
+// The backup holds Othrys state only. It leaves out these home folders, which hold checkouts, worker runtime files,
+// diagnostic logs and older backups, and any git checkout anywhere in the home.
 const EXCLUDED_HOME_ENTRIES = new Set([
   'copies',
   'runtime',
@@ -67,6 +70,13 @@ export async function backUpHome(): Promise<string> {
           }
 
           const entry = await lstat(source)
+
+          if (entry.isDirectory() && source !== home && existsSync(join(
+            source,
+            '.git',
+          ))) {
+            return false
+          }
 
           return entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()
         },
