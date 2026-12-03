@@ -9,7 +9,7 @@ const quoted = ({ path }: { path: string }) => `'${path.replace(
 
 export const readCommand = ({ path }: { path: string }) => `cat -- ${quoted({ path })}`
 
-// Each allowed command ends in `-- <one granted path>`; a single-quoted grep pattern cannot hold a quote, so nothing escapes it.
+// Each form must be followed by exactly one granted path; a single-quoted grep pattern cannot hold a quote, so nothing escapes it.
 const READ_PREFIXES = [
   /^sed -n '[1-9][0-9]*,[1-9][0-9]*p' $/,
   /^tail -n \+?[0-9]+ -- $/,
