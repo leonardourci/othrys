@@ -199,7 +199,7 @@ export function patchSettings({
     const minutes = patch.reviewMinutes
 
     if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0 || minutes > MAX_REVIEW_MINUTES) {
-      return invalid({ detail: `reviewMinutes takes a number from 0 to ${MAX_REVIEW_MINUTES} (0 turns reviews off)` })
+      return invalid({ detail: `reviewMinutes takes a number from 0 to ${MAX_REVIEW_MINUTES} (0 turns rechecks off)` })
     }
 
     next.reviewMinutes = minutes

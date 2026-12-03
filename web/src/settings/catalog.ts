@@ -61,7 +61,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'reviews',
-    label: 'Work reviews',
+    label: 'Rechecks',
     icon: 'reminder',
   },
   {
@@ -259,8 +259,8 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
   {
     id: 'reviewMinutes',
     section: 'reviews',
-    label: 'Review interval',
-    description: 'Base interval for reviews of work in progress. Set it to 0 to turn reviews off. The helper reviews eligible tasks. Unchanged work is reviewed less often.',
+    label: 'Recheck interval',
+    description: 'How long Titan waits before rechecking a worker that stopped without reporting, or a declared wait with no time of its own, and how often it rechecks while nothing changes. Set it to 0 to turn rechecks off.',
     related: [
       'timer',
       'interval',

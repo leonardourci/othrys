@@ -418,8 +418,8 @@ export function ReviewPreview({ minutes }: { minutes: number }) {
     ) => (index + 1) * minutes,
   )
 
-  const caption = minutes === 0 ? 'Timed reviews off. Titan still wakes for messages and worker updates.'
-    : minutes > TIMELINE_MINUTES ? `First review in ${minutes} min.` : `${ticks.length} reviews in the next 3 hours.`
+  const caption = minutes === 0 ? 'Rechecks off. Titan still wakes for messages and worker updates.'
+    : minutes > TIMELINE_MINUTES ? `First recheck in ${minutes} min.` : `Up to ${ticks.length} rechecks of an unchanged wait in the next 3 hours.`
 
   return (
     <Preview caption={caption}>

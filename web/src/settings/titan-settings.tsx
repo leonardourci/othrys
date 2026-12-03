@@ -106,7 +106,7 @@ export function ReviewCadence({
         onChange={({ value }) => save({ patch: { reviewMinutes: value } })}
         onSlide={slide}
       />
-      <Help text="0 turns timed reviews off." />
+      <Help text="0 turns rechecks off." />
     </SettingStack>
   )
 }
