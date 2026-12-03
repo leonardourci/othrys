@@ -13,7 +13,8 @@ import { inListOrder } from './titan-list-order.ts'
 
 export interface TitanProjectSummary {
   name: string
-  path: string
+  // The repository folder, for a column that has one.
+  path?: string
   live: number
   asks: number
 }

@@ -44,10 +44,7 @@ export async function home({ titanId = DEFAULT_TITAN }: { titanId?: string }): P
   out.cards = sorted.slice(
     0,
     HOME_LIMIT,
-  ).map(card => cardRow({
-    state,
-    card,
-  }))
+  ).map(card => cardRow({ card }))
 
   if (sorted.length > HOME_LIMIT) {
     out.more = `${sorted.length - HOME_LIMIT} more cards not shown`
