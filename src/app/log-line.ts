@@ -56,6 +56,7 @@ interface LogFields {
   repeatCount?: number
   pages?: number
   count?: number
+  cost?: number
   // The page's tab, so lines from two tabs stay apart.
   tab?: string
   // The longest script in a slow page frame, as the browser names it.
@@ -121,6 +122,7 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   repeatCount: true,
   pages: true,
   count: true,
+  cost: true,
   tab: true,
   script: true,
   blockingMs: true,
