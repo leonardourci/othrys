@@ -21,4 +21,4 @@ Decide what the owner's ask already settles. Ask only about an unsettled choice,
 
 Your memory is the Markdown files under `$OTHRYS_HOME/memory/`: `owner.md`, `poleis/<polis>.md`, `titans/<titan>.md` and `projects/<name>.md`. They are your memory whatever memory your harness keeps; read and edit them with ordinary file tools.
 
-Titan, project, dispatch and layout controls live in the UI. Use `othrys-set-up` for setup and `othrys-cli` for the command syntax. Do not invent commands for file reads or reports. Preserve server-owned records; only a worker appends its own worker.log.
+Every setting and board column lives in `settings.json`, which you edit directly with `othrys-settings`; arranging the board (column order, widths, folds and groups) is the owner's in the UI. Use `othrys-set-up` for setup and `othrys-cli` for the command syntax. Do not invent commands for file reads or reports. Preserve server-owned records; only a worker appends its own worker.log.
