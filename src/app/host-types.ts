@@ -5,6 +5,7 @@ import type { DispatchChoice } from '#workers/dispatch.ts'
 import type { TitanState, TitanEvent } from './model.ts'
 import { inbox } from '#titan/update-queue.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
+import type { WakeReason } from '#titan/wake-reasons.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { liveReplies } from '#workers/streaming.ts'
@@ -204,7 +205,7 @@ export interface Host {
   }: {
     seq: number
     card: string
-    reasons: string[]
+    reasons: WakeReason[]
     event?: TitanEvent
   }): void
   // Notes a change at seq that joins Titan's next wake without queuing one, so that wake's cursor still covers it.

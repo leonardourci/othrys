@@ -9,7 +9,7 @@ import { activeHelperBatches, failedBatches, ownerOutcomes } from '#routine-help
 import { INTERRUPTED } from '#workers/session-attachments.ts'
 import { othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
-import { eventReasons } from './wake-reasons.ts'
+import { eventReasons, logQuiet, reasonLine, settled, type WakeReason } from './wake-reasons.ts'
 import { wakeCursor, wakeText, type QueuedUpdate } from './wakes.ts'
 import { wakeId, WAKE_ID } from './wake-ids.ts'
 
@@ -42,8 +42,8 @@ export function createWakeQueue({
   let wakeTimer: ReturnType<typeof setTimeout> | undefined
   // Changes since Titan's last finished check turn; the ones through readThrough are in its running turn.
   let updates: QueuedUpdate[] = []
-  // Each queued change's reason lines, worked out from the state it landed in.
-  const wakeReasonsAt = new Map<number, string[]>()
+  // Each queued change's reasons, worked out from the state it landed in.
+  const wakeReasonsAt = new Map<number, WakeReason[]>()
   // ponytail: helper work main's wake passed over stays queued here in memory; a restart leaves it to the task's state and the timed review.
   const parked = new Set<number>()
   // Parked updates each main wake delivers, by its through seq; they leave the queue once that turn finishes.
@@ -78,6 +78,58 @@ export function createWakeQueue({
       .finally(() => wakeTasks.delete(id))
   }
 
+  const reasonLines = ({
+    state,
+    seqs,
+  }: {
+    state: TitanState
+    seqs: number[]
+  }) => [
+    ...new Set(seqs.flatMap(seq => wakeReasonsAt.get(seq) ?? [])
+      .filter(reason => !settled({
+        state,
+        reason,
+      }))
+      .map(reason => reasonLine({
+        state,
+        ...reason,
+      }))),
+  ]
+
+  // An update whose every fact settled while it waited, such as a green approved merge Titan already merged, leaves the queue.
+  const dropSettled = ({ state }: { state: TitanState }) => {
+    const stale = updates.filter(update => {
+      const reasons = wakeReasonsAt.get(update.seq) ?? []
+
+      return reasons.length > 0 && reasons.every(reason => settled({
+        state,
+        reason,
+      }))
+    })
+
+    if (!stale.length) {
+      return
+    }
+
+    for (const update of stale) {
+      for (const reason of wakeReasonsAt.get(update.seq) ?? []) {
+        logQuiet({
+          titanId,
+          seq: update.seq,
+          reason,
+          why: 'settled',
+        })
+      }
+
+      wakeReasonsAt.delete(update.seq)
+      parked.delete(update.seq)
+    }
+
+    const dropped = new Set(stale.map(update => update.seq))
+    updates = updates.filter(update => !dropped.has(update.seq))
+    queued()
+  }
+
   // One check turn at a time; a busy Titan is woken when its turn finishes.
   const armWake = () => {
     if (!closing() && !wakeTimer && (wakeThrough || helperPending())) {
@@ -108,7 +160,10 @@ export function createWakeQueue({
       titanId,
       state,
       now: Date.now(),
-      reasons: [...new Set(seqs.flatMap(seq => wakeReasonsAt.get(seq) ?? []))],
+      reasons: reasonLines({
+        state,
+        seqs,
+      }),
       reports,
       check: reports.length < chosen.size,
       reportSeqs: seqs,
@@ -253,6 +308,7 @@ export function createWakeQueue({
       return
     }
 
+    dropSettled({ state })
     const open = helperOpen({ state })
     // Updates the helper can take wait for its next batch rather than riding along with main's.
     const helperSeqs = new Set(open ? routeUpdates({
@@ -316,7 +372,10 @@ export function createWakeQueue({
       titanId,
       state,
       now: Date.now(),
-      reasons: [...new Set(batch.flatMap(update => wakeReasonsAt.get(update.seq) ?? []))],
+      reasons: reasonLines({
+        state,
+        seqs: batch.map(update => update.seq),
+      }),
       reports,
       check: batch.some(update => !reportSeqs.has(update.seq)) || !reports.length,
       review: reviewText,
