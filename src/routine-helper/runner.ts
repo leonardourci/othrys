@@ -555,7 +555,7 @@ export function createRoutineHelper({
 
       const dialogSources = recentOwnerDialog({
         titanId,
-        state,
+        state: loadTitan({ titanId }).state,
       })
       const includedDialog = dialogSources.flatMap(entries => unseenDialogWithinLimit({
         entries,

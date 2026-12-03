@@ -1643,7 +1643,8 @@ test(
     })
     const first = 'Ship the invoice export with the third-quarter totals'
     const second = 'Also include the credit notes in the export'
-    const main = await titan.chat({ text: first })
+    const clipped = 'Earlier export details outside the recent dialog budget'
+    const main = await titan.chat({ text: `${clipped}\n${'x'.repeat(12_000)}\n${first}` })
     await until({
       what: 'Titan to accept the export',
       check: () => main.answered === 1,
@@ -1713,10 +1714,12 @@ test(
         && Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {}).length === 0,
     })
 
-    expect(await helperTurn({
+    const initial = await helperTurn({
       report: 'Invoice rows counted',
       reply: routine,
-    })).toContain(first)
+    })
+    expect(initial).toContain(first)
+    expect(initial).not.toContain(clipped)
     await settled()
     const next = await titan.chat({ text: second })
     await until({
