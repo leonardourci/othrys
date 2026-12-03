@@ -2089,7 +2089,7 @@ test(
 )
 
 test(
-  'tapping Still needed? on an owner question asks Titan to check it and leaves the question open',
+  'tapping Still needed? on a deferred owner question asks Titan to check it and keeps it deferred',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -2120,16 +2120,26 @@ test(
         'Only the owner knows the accounting rule',
       ],
     })
+    await titan.owner({
+      args: [
+        'task',
+        'defer-question',
+        'refunds',
+        asked.ask,
+        '--until',
+        'in 2 hours',
+      ],
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
     await page.locator(`[data-task="${task.id}"]`).click()
-    await page.getByRole(
+    const panel = page.locator(`[data-task="${task.id}"] [aria-label="Deferred question"]`)
+    await panel.getByRole(
       'button',
       { name: 'Still needed?' },
-    ).first()
-      .click()
+    ).click()
     await until({
       what: 'Titan to receive the still-needed request',
       check: () => session.received.some(message => message.includes('Still needed?')),
@@ -2145,5 +2155,6 @@ test(
     const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
     expect(question.answered).toBeUndefined()
     expect(question.closed).toBeUndefined()
+    expect(question.deferredUntil).toBeDefined()
   },
 )

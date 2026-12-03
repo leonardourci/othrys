@@ -19,7 +19,6 @@ export function QuestionTiming({
   command: Command
   notify({ text }: { text: string }): void
   disabled?: boolean
-  // More actions about the question as a whole, shown beside Later.
   children?: ReactNode
 }) {
   const [

@@ -238,7 +238,7 @@ test(
       check: () => session.received.some(message => message.includes('Still needed?')),
     })
     const received = session.received.find(message => message.includes('Still needed?'))
-    expect(received).toContain(`othrys task close-question ${card.id} ${asked.ask}`)
+    expect(received).toMatch(new RegExp(`othrys task close-question ${card.id} ${asked.ask} --reason "[^"]+" --evidence "[^"]+"`))
     expect(received).toContain('not an answer')
 
     const shown = await titan.owner({

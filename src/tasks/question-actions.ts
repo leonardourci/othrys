@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { titanConfig } from '#titan/config.ts'
 import { findCard } from './push-rules.ts'
-import { openAsks, pendingAnswer } from './ask-state.ts'
+import { askWording, openAsks, pendingAnswer } from './ask-state.ts'
 import { reminderTime } from './time.ts'
 import type { AnswerMessage } from './model.ts'
 import type { TitanMessage } from '#titan/model.ts'
@@ -143,12 +143,19 @@ export function decideQuestionAction({
     })
   }
 
-  const discussion = text?.trim() || (stillNeeded ? STILL_NEEDED_TEXT : undefined)
+  if (stillNeeded && text !== undefined) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'Choose either --still-needed or --text',
+    })
+  }
+
+  const discussion = stillNeeded ? STILL_NEEDED_TEXT : text?.trim()
 
   if (!discussion) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: 'Discuss a question with the owner’s own --text',
+      message: 'Discuss a question with --text or ask Titan to check it with --still-needed',
     })
   }
 
@@ -167,7 +174,7 @@ export function decideQuestionAction({
         context: stillNeeded ? stillNeededContext({
           task: card.id,
           id,
-          question: ask.question,
+          question: askWording({ ask }).question,
         }) : `Clarification on question ${id}: ${ask.question}. The question remains open; this is not an answer.`,
       },
     },
