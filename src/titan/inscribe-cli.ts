@@ -6,6 +6,7 @@ import { loadTitan } from '#app/store.ts'
 import { TITAN_CARD } from './identity.ts'
 import { inscribeOperation } from './history.ts'
 import { operationEvent } from './operations.ts'
+import { startupMemory } from '#memory/growth.ts'
 
 export async function titanInscribe({
   values,
@@ -76,6 +77,10 @@ export async function titanInscribe({
     historySince: operation.historySince,
     after: operation.after ?? previousPass?.through ?? 0,
     through: operation.through,
+    memory: startupMemory({
+      titanId,
+      state: updated,
+    }),
     records: recordContext({ titanId }),
   }
 }
