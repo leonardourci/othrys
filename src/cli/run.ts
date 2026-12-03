@@ -11,7 +11,7 @@ import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#app/task-cli.ts'
 import { setup } from '#setup/cli.ts'
 import { serve } from '#app/server-cli.ts'
-import { debug } from '#diagnostics/cli.ts'
+import { debug, logs } from '#diagnostics/cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#app/request-context.ts'
 import { home } from './home.ts'
 import { version } from './version.ts'
@@ -25,6 +25,9 @@ const HELP = `usage: othrys <command> [--titan <id>] [--json]
 othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
+othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
+othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
+othrys task project <task> --project <name|path>
 othrys send --text <message> [--task <id>] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
 othrys answer <task> <question> --from-message <id> [--choice <label>]
@@ -39,7 +42,9 @@ othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys titan upgrade [--event-id <id>]
 othrys serve [--port <n>]
 othrys setup [check|hooks|skills] [--preview]
-othrys debug health
+othrys debug health|performance|timeline
+othrys debug cpu-profile --out <file> [--seconds <n>]
+othrys logs [clean]
 
 Task creation starts its worker. Use --harness, --account, --model, --effort,
 --mode, --fast or --rule to choose its settings. With neither --project nor
@@ -76,6 +81,34 @@ const CREATE_OPTIONS: Options = {
   rule: { type: 'string' },
   folder: { type: 'string' },
   'in-place': { type: 'boolean' },
+}
+
+const ROUTES: Record<string, {
+  run({ args }: { args: string[] }): unknown
+  actions?: string[]
+}> = {
+  task: {
+    run: taskCommand,
+    actions: [
+      'ask',
+      'close-question',
+      'merge',
+      'project',
+    ],
+  },
+  titan: {
+    run: ({ args }) => titanCommandHandler(args),
+    actions: [
+      'inscribe',
+      'messages',
+      'message',
+      'upgrade',
+    ],
+  },
+  outcome: { run: ({ args }) => outcome(args) },
+  setup: { run: ({ args }) => setup(args) },
+  debug: { run: ({ args }) => debug(args) },
+  logs: { run: ({ args }) => logs(args) },
 }
 
 export const invocationOf = ({ argv }: { argv: string[] }) => ({
@@ -168,22 +201,6 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         ...forwarded,
       ],
       run: () => acknowledgeInstruction({ args: forwarded }),
-    })
-  }
-
-  if (command === 'task' && subcommand?.kind === 'positional' && subcommand.value === 'ask') {
-    const forwarded = [
-      'ask',
-      ...args.filter((
-        _,
-        index,
-      ) => index + 1 !== subcommand.index),
-    ]
-
-    return runAction({
-      name: 'task',
-      args: forwarded,
-      run: () => taskCommand({ args: forwarded }),
     })
   }
 
@@ -307,20 +324,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     }
   }
 
-  if (command === 'titan') {
-    if (subcommand?.kind === 'positional' && [
-      'inscribe',
-      'messages',
-      'message',
-      'upgrade',
-    ].includes(subcommand.value)) {
-      return runAction({
-        name: 'titan',
-        args,
-        run: () => titanCommandHandler(args),
-      })
-    }
-
+  if (command === 'titan' && subcommand?.kind !== 'positional') {
     const { titanId } = parse({
       args,
       options: COMMON,
@@ -330,33 +334,37 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     return home({ titanId })
   }
 
-  if (command === 'outcome') {
-    return runAction({
-      name: 'outcome',
-      args,
-      run: () => outcome(args),
+  const action = subcommand?.kind === 'positional' ? subcommand : undefined
+  const route = command && Object.hasOwn(
+    ROUTES,
+    command,
+  ) ? ROUTES[command] : undefined
+  const allowed = route?.actions === undefined || (action && route.actions.includes(action.value))
+
+  if (!command || !route || !allowed) {
+    throw new TitanError({
+      message: `unknown command: ${argv.join(' ')}`,
+      code: 'VALIDATION_ERROR',
     })
   }
 
-  if (command === 'setup') {
-    return runAction({
-      name: 'setup',
-      args,
-      run: () => setup(args),
-    })
+  let handlerArgs = args
+
+  if (command === 'task' && action && action.index !== 1) {
+    const remaining = args.filter((
+      _,
+      index,
+    ) => index + 1 !== action.index)
+    handlerArgs = [
+      action.value,
+      ...remaining,
+    ]
   }
 
-  if (command === 'debug' && subcommand?.kind === 'positional' && subcommand.value === 'health') {
-    return runAction({
-      name: 'debug',
-      args,
-      run: () => debug(args),
-    })
-  }
-
-  throw new TitanError({
-    message: `unknown command: ${argv.join(' ')}`,
-    code: 'VALIDATION_ERROR',
+  return runAction({
+    name: command,
+    args: handlerArgs,
+    run: () => route.run({ args: handlerArgs }),
   })
 }
 

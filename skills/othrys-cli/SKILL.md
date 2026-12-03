@@ -14,6 +14,7 @@ Use `othrys --help` for syntax. Pass your assigned `--titan <id>` on actions.
 - `othrys send --text "<message>"` sends to Titan. Add `--task <id>` to address a worker. Give `--file <path|->` instead of `--text` to read a message from a file.
 - `othrys task ask <task> --to owner --question "<question>"` records a question for the owner.
 - `othrys answer <task> <question> --text "<answer>"` answers a saved question. Titan relaying an owner decision identifies its source with `--from-message <id>`.
+- `othrys task close-question <task> <question> --reason "<why>"` closes a saved question that no longer needs an answer.
 - `othrys task merge <task> --url <pull-request>` merges a task's pull request with a merge commit once its head is the one Othrys read, and records the merge as yours so its confirmation does not wake you. For a task that lands as a branch, `othrys task merge <task>` fast-forwards its base in the project checkout to the task branch and records the commit; only the owner, or Titan under Titan merge or with `--from-message <owner-message-id>`, may.
 - `othrys outcome <task> done|cancelled [--note <why>]` sets a task's state; only Titan and the owner may, and `--clear` reopens it.
 - `othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>'` records that the assigned worker read that exact instruction. Copy the assignment arguments from its notice or native record; acknowledgement is neither completion nor permission approval.

@@ -10,9 +10,12 @@ othrys debug health --titan work --json
 othrys titan --titan work
 othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>' --titan work
 othrys task create --title "Fix the empty state" --brief "Implement and check the empty state" --project app --titan work
+othrys task project <task> --project <name|path> --titan work
 othrys send --text "Review the open work" --titan work
 othrys send --task <task> --text "Also check mobile" --titan work
 othrys answer <task> <question> --text "Use the existing design" --titan work
+othrys task close-question <task> <question> --reason "Settled in the pull request" --titan work
+othrys task merge <task> --url <pull-request> --titan work
 ```
 
 `task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, projects, dispatch and view settings in the UI. Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
@@ -20,6 +23,8 @@ othrys answer <task> <question> --text "Use the existing design" --titan work
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
+
+`task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
 
 `answer` records an answer to a saved question and routes it to Titan or the task's worker according to who asked. Titan can identify an owner's answer using `--from-message <id>`.
 
@@ -33,7 +38,7 @@ Stop the previous foreground server with Ctrl+C. If you installed its login serv
 
 The default home is `~/.othrys`. Set `OTHRYS_HOME` to select another home. Each Titan has `titans/<titan>/titan.log`, an optional `snapshot.json`, and a `tasks/<task>/` folder containing `task.log` and `worker.log`. Read these files directly with your harness's file tools. Logs are authoritative; the snapshot is a cached view and may be older or absent. Each native log numbers its own lines, so keep record IDs with their file scope rather than treating a line number as a global cursor. Follow recorded transcript paths for complete agent replies.
 
-The CLI has no read, history, status, inbox or report commands. Use the UI for configuration and task edits. Reconcile saved instructions and delivery receipts before retrying a send; reading a file does not acknowledge or complete work.
+Use the UI for configuration and general task edits. Reconcile saved instructions and delivery receipts before retrying a send. Acknowledge instructions with `othrys task ack`.
 
 Only the assigned worker appends to its `worker.log`, one complete line per update:
 
