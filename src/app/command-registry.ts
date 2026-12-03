@@ -217,6 +217,8 @@ const COMMAND_REGISTRY = {
     repeatable: true,
   },
   'titan-agent': { repeatable: true },
+  export: {},
+  restore: {},
   setup: {
     scope: { reads: ['check'] },
     agentNotices: ({ args }) => args[0] !== 'check',

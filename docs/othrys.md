@@ -6,6 +6,8 @@ The `othrys` command handles immediate actions. Output is plain text by default.
 othrys serve --titan work
 othrys setup --preview
 othrys setup check
+othrys export --out othrys-export.json
+othrys restore othrys-export.json
 othrys debug health --titan work --json
 othrys titan --titan work
 othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>' --titan work
@@ -23,6 +25,10 @@ othrys task merge <task> --url <pull-request> --titan work
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
+
+`setup check` reports project memory files with no matching column, tasks whose columns are missing from `settings.json`, and GitHub repositories listed by more than one column.
+
+`export --out <file>` creates a new JSON file containing `settings.json`, every memory file and the installed Othrys version. The command requires an unused output path. `restore <file>` previews the settings keys that differ and lists the memory files it would overwrite, add or leave alone. Pass `--apply` to replace the settings and write new or changed memory files. Restore validates the exported settings before applying them. If the export came from another Othrys version, restore names both versions and directs you to your Titan. Only the owner and Titan can run these commands.
 
 `task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
 
