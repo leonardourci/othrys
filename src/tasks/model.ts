@@ -154,6 +154,13 @@ export interface WorkerLine {
   at: string
 }
 
+// What git showed when the worker reported its latest done line: what is missing for its landing rule, empty when nothing is.
+export interface DoneCheck {
+  line: string
+  head?: string
+  facts: string[]
+}
+
 interface WorkerLog {
   latest: WorkerLine
   status?: WorkerLine
@@ -176,6 +183,7 @@ export interface Card {
   }
   compaction?: import('#workers/compaction/model.ts').CompactionState
   projectRefresh?: Record<string, ProjectRefresh>
+  doneCheck?: DoneCheck
   prerequisites?: string[]
   hold?: TaskHold
   unstarted?: string

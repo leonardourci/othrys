@@ -93,6 +93,10 @@ export type TitanChange = EventBase & (
     data: ProjectRefresh
   }
   | {
+    type: 'task.done-checked'
+    data: import('#tasks/model.ts').DoneCheck & { text: string }
+  }
+  | {
     type: 'task.dependencies'
     data: {
       before: string[]
@@ -406,6 +410,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.source.alerted',
   'task.source.handled',
   'project.refreshed',
+  'task.done-checked',
   'task.steering.queued',
   'task.steering.notified',
   'task.steering.handled',
