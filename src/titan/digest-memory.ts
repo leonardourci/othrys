@@ -1,4 +1,4 @@
-import { memoryDir, memoryText, titanMemoryFiles } from '#memory/files.ts'
+import { memoryDir, readMemory, titanMemoryFiles } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
 import type { TitanState } from '#app/model.ts'
 
@@ -23,7 +23,7 @@ export const titanMemory = ({
 }).filter(file => !onlyOwner || ownerMemoryFile({ file }))
   .map(file => ({
     file,
-    text: memoryText({ file }),
+    text: readMemory({ file }),
   }))
 
 export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, string> {

@@ -538,6 +538,7 @@ export function createHostRecovery({
         }
 
         const reasons = wakeReasons({
+          titanId,
           state,
           events: [event],
         })

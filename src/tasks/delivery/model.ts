@@ -41,6 +41,7 @@ export interface Link {
     outcome: 'merged' | 'queued' | 'unknown'
     head: string
     requestedAt: string
+    by?: string
     detail?: string
   }
   mergeProof?: {

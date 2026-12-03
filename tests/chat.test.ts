@@ -2338,7 +2338,9 @@ test.each([
     }
 
     const session = await titan.chat({ text: 'Read the initial cards' })
-    expect(session.received[0]).toContain('Snapshot card 40')
+    expect(session.received[0]).toContain('review-page')
+    expect(session.received[0]).not.toContain('Snapshot card 40')
+    expect(session.received[0]).toMatch(/Open cards: .*41 not started/)
     await until({
       what: 'the initial turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -2524,8 +2526,8 @@ test.each([
     const afterCompact = session.received.find(text => text.endsWith('Read the full snapshot after compaction'))!
     const snapshot = harness === 'claude' ? session.contexts?.at(-1) : afterCompact
     expect(snapshot).toContain('Task cards (all open cards):')
-    expect(snapshot).toContain('Changed snapshot card 0')
-    expect(snapshot).toContain('Changed snapshot card 40')
+    expect(snapshot).not.toContain('Changed snapshot card 0')
+    expect(snapshot).not.toContain('Conversation context:')
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
     expect(snapshot).toContain('titan.log')

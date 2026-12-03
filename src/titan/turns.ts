@@ -285,13 +285,9 @@ export function createTitanTurns({
       allow: TITAN_COMMANDS,
       context: createDigestContext({
         agent,
-        render: async ({
-          previousDigest,
-          compacted,
-        }) => {
+        render: async ({ previousDigest }) => {
           const state = loadTitan({ titanId }).state
-          const sendsConversation = compacted || (opensNewSession && !contextSent)
-          const conversation = sendsConversation ? conversationContext({
+          const conversation = opensNewSession && !contextSent ? conversationContext({
             titanId,
             state,
           }) : ''
