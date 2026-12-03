@@ -170,6 +170,7 @@ export type TitanChange = EventBase & (
       folder?: string
       workerLogDir?: string
       project?: string
+      base?: string
       kind?: 'build' | 'investigation'
     }
   }
