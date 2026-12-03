@@ -213,6 +213,7 @@ export function applyTask({
       key,
       title,
       project,
+      base,
       brief,
       parentId,
       folder,
@@ -223,6 +224,7 @@ export function applyTask({
       key,
       title,
       ...(project ? { project } : {}),
+      ...(base ? { base } : {}),
       ...(brief !== undefined ? {
         brief,
         initialPrompt: brief,
