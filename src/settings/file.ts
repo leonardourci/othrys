@@ -491,6 +491,22 @@ export function readSettingsFile(): SettingsFileRead {
   }
 }
 
+// What settings.json would become, and which keys would change, if it held value: value passes the file's own checks.
+export function settingsReplacement({ value }: { value: unknown }): {
+  document: SettingsDocument
+  changed: string[]
+} {
+  const document = checkSettingsDocument({ value })
+
+  return {
+    document,
+    changed: changes({
+      before: readSettingsFile().document,
+      after: document,
+    }).map(change => change.key),
+  }
+}
+
 export function updateSettingsFile({
   meta,
   update,

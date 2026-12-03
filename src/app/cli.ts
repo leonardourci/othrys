@@ -13,6 +13,7 @@ import { decideUndo } from './undo.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { layout, view } from '#preferences/cli.ts'
 import { settings } from '#settings/cli.ts'
+import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { harvest } from '#integrations/cli.ts'
 import { link, outcome } from '#tasks/delivery/cli.ts'
 import { push, card } from '#tasks/cli.ts'
@@ -245,5 +246,7 @@ export const commands = supervisedCommands({
     history,
     undo,
     setup,
+    export: exportSettings,
+    restore: restoreSettings,
   },
 })

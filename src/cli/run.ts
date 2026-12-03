@@ -10,6 +10,7 @@ import { titanSend } from '#titan/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#app/task-cli.ts'
 import { setup } from '#setup/cli.ts'
+import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#app/server-cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#app/request-context.ts'
@@ -41,6 +42,8 @@ othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys titan upgrade [--event-id <id>]
 othrys serve [--port <n>]
+othrys export --out <file>
+othrys restore <file> [--apply]
 othrys setup [check|hooks|skills] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
@@ -109,6 +112,8 @@ const ROUTES: Record<string, {
   setup: { run: ({ args }) => setup(args) },
   debug: { run: ({ args }) => debug(args) },
   logs: { run: ({ args }) => logs(args) },
+  export: { run: ({ args }) => exportSettings(args) },
+  restore: { run: ({ args }) => restoreSettings(args) },
 }
 
 export const invocationOf = ({ argv }: { argv: string[] }) => ({

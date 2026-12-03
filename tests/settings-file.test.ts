@@ -4,6 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { schemaText } from '#settings/schema-file.ts'
+import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -578,5 +579,104 @@ test(
     })
     expect(repaired.issue).toBeUndefined()
     expect(repaired.settings).toMatchObject({ reviewMinutes: 0.5 })
+  },
+)
+
+test(
+  'an export holds settings.json and the memory files; restore shows what it would replace and changes nothing until --apply, and names another version',
+  async () => {
+    const titan = await othrys.titan()
+    saveMemory({
+      file: 'owner.md',
+      text: 'Exported owner notes\n',
+    })
+    const bundle = join(
+      titan.folder({ name: 'backup' }),
+      'othrys-export.json',
+    )
+    const exported = await titan.owner({
+      args: [
+        'export',
+        '--out',
+        bundle,
+      ],
+    })
+    expect(exported.exported).toBe(bundle)
+    const saved = JSON.parse(readFileSync(
+      bundle,
+      'utf8',
+    )) as {
+      othrys: string
+      settings: { global: { theme: string } }
+      memory: Record<string, string>
+    }
+    expect(saved.memory['owner.md']).toBe('Exported owner notes\n')
+    expect(saved.settings).toEqual(savedSettings())
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.theme = saved.settings.global.theme === 'dark' ? 'light' : 'dark'
+      },
+    })
+    saveMemory({
+      file: 'owner.md',
+      text: 'Changed since the export\n',
+    })
+    saveMemory({
+      file: 'polis-notes.md',
+      text: 'Not in the export\n',
+    })
+    writeFileSync(
+      bundle,
+      JSON.stringify({
+        ...saved,
+        othrys: '0.0.1 (aaaaaaa)',
+      }),
+    )
+    const preview = await titan.owner({
+      args: [
+        'restore',
+        bundle,
+      ],
+    })
+    expect(preview).toMatchObject({
+      applied: false,
+      settings: ['global.theme'],
+      overwritten: ['owner.md'],
+      leftAlone: expect.arrayContaining(['polis-notes.md']),
+      version: expect.stringContaining('Ask your Titan to help you sort out the differences'),
+    })
+    expect(readMemory({ file: 'owner.md' })).toBe('Changed since the export\n')
+    expect(savedSettings().global.theme).not.toBe(saved.settings.global.theme)
+
+    await titan.owner({
+      args: [
+        'restore',
+        bundle,
+        '--apply',
+      ],
+    })
+    expect(savedSettings().global.theme).toBe(saved.settings.global.theme)
+    expect(readMemory({ file: 'owner.md' })).toBe('Exported owner notes\n')
+    expect(readMemory({ file: 'polis-notes.md' })).toBe('Not in the export\n')
+
+    writeFileSync(
+      bundle,
+      JSON.stringify({
+        ...saved,
+        settings: {
+          ...saved.settings,
+          global: { logDays: 0 },
+        },
+      }),
+    )
+    expect((await titan.ownerRefused({
+      args: [
+        'restore',
+        bundle,
+        '--apply',
+      ],
+    })).error).toContain('global.logDays')
+    expect(savedSettings().global.theme).toBe(saved.settings.global.theme)
   },
 )
