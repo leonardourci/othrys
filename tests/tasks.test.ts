@@ -1410,9 +1410,9 @@ test(
       id: marked.event.id,
       reason: 'task marked done',
     })
-    const unanswered = expect.objectContaining({ reason: expect.stringContaining('without an answer') })
-    expect(marked.notices).toContainEqual(unanswered)
-    expect((await titan.task({ key: 'release' })).notices).toContainEqual(unanswered)
+    const unansweredWhenDone = expect.objectContaining({ reason: 'Owner question closed without an answer when Titan marked the task done' })
+    expect(marked.notices).toContainEqual(unansweredWhenDone)
+    expect((await titan.task({ key: 'release' })).notices).toContainEqual(unansweredWhenDone)
     expect(await status()).toBe('done')
     expect((await titan.task({ key: 'release-part' })).status).not.toBe('done')
 
@@ -1477,7 +1477,7 @@ test(
         cleared.event.id,
       ],
     })
-    expect(undone.notices ?? []).not.toContainEqual(unanswered)
+    expect(undone.notices ?? []).not.toContainEqual(expect.objectContaining({ reason: expect.stringContaining('Owner question closed without an answer') }))
     expect(await status()).toBe('done')
     const restored = await full()
     const question = restored.asks.find((ask: { id: string }) => ask.id === reopenedQuestion.ask)
