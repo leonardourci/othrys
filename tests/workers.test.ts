@@ -847,8 +847,8 @@ test(
       key: 'codex-scope',
       harness: 'codex',
     })
-    expect(codexWorker.config).not.toHaveProperty('features.multi_agent')
-    expect(codexWorker.config).not.toHaveProperty('features.multi_agent_v2')
+    expect(codexWorker.config).not.toHaveProperty(['features.multi_agent'])
+    expect(codexWorker.config).not.toHaveProperty(['features.multi_agent_v2'])
   },
 )
 
