@@ -9,6 +9,7 @@ import type { TitanProject } from '#projects/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { TITAN_CARD } from './identity.ts'
 import { BUILT_IN_SKILLS, withBuiltInSkills } from './built-in-skills.ts'
+import { repoProjects } from '#projects/model.ts'
 import { skillSource } from '#setup/skills.ts'
 
 export interface Suggestion {
@@ -475,7 +476,7 @@ async function readLocalCatalog({
 
   const prefix = skillPrefix({ provider })
 
-  const activeProjects = projects.filter(project => !project.detached)
+  const activeProjects = repoProjects({ projects }).filter(project => !project.detached)
   const attached = await Promise.all(activeProjects.map(async project => {
     try {
       return {

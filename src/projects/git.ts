@@ -1,7 +1,7 @@
 import { runProcess } from '#app/run-process.ts'
 import { log } from '#app/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
-import type { TitanProject } from './model.ts'
+import type { RepoProject } from './model.ts'
 
 export const COPY_TIMEOUT_MS = 120_000
 
@@ -326,7 +326,7 @@ async function namedBranchStart({
   base,
   hasOrigin,
 }: {
-  project: TitanProject
+  project: RepoProject
   base: string
   hasOrigin: boolean
 }): Promise<{
@@ -391,7 +391,7 @@ export async function branchStart({
   project,
   base,
 }: {
-  project: TitanProject
+  project: RepoProject
   base?: string
 }): Promise<{
   base?: string

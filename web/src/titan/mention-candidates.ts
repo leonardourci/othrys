@@ -12,6 +12,7 @@ import type { OtherTitan } from './composer-sources.tsx'
 import type { MentionItem } from './mention-picker.tsx'
 import { columnLook } from '#web-tasks/view.ts'
 import { projectTitle } from '#web-projects/view.ts'
+import { repoProjects } from '#projects/model.ts'
 import { taskStateIcon, type TaskReferenceData } from '#web-tasks/task-reference.tsx'
 
 type MentionRow = PreparedRow<MentionItem>
@@ -73,24 +74,25 @@ function taskRow({
   return row
 }
 
-export const projectRows = ({ projects }: { projects: TitanProject[] }): MentionRow[] => projects
-  .filter(project => !project.detached)
-  .map(project => prepareRow<MentionItem>({
-    item: {
-      key: `project:${project.path}`,
-      kind: 'project',
-      title: project.name,
-      detail: 'Project',
-      icons: ['project'],
-      insert: reference({
+export const projectRows = ({ projects }: { projects: TitanProject[] }): MentionRow[] =>
+  repoProjects({ projects })
+    .filter(project => !project.detached)
+    .map(project => prepareRow<MentionItem>({
+      item: {
+        key: `project:${project.path}`,
         kind: 'project',
-        value: project.path,
-        label: project.name,
-      }),
-      path: project.path,
-    },
-    fallback: project.path,
-  }))
+        title: project.name,
+        detail: 'Project',
+        icons: ['project'],
+        insert: reference({
+          kind: 'project',
+          value: project.path,
+          label: project.name,
+        }),
+        path: project.path,
+      },
+      fallback: project.path,
+    }))
 
 export const columnRows = ({ columns }: { columns: ProjectGroup[] }): MentionRow[] => columns
   .map(column => prepareRow<MentionItem>({

@@ -13,7 +13,7 @@ import { inListOrder } from './titan-list-order.ts'
 
 export interface TitanProjectSummary {
   name: string
-  path: string
+  path?: string
   live: number
   asks: number
 }
@@ -52,10 +52,10 @@ export function listTitans(): TitanSummary[] {
       }
 
       const key = homeScoped({ titanId: id })
-      const seq = String(state.seq)
+      const revision = `${state.seq}:${state.projectsRevision ?? 0}`
       const known = summaries.get(key)
 
-      if (known?.log === seq) {
+      if (known?.log === revision) {
         return known.summary
       }
 
@@ -66,7 +66,7 @@ export function listTitans(): TitanSummary[] {
       summaries.set(
         key,
         {
-          log: seq,
+          log: revision,
           summary,
         },
       )

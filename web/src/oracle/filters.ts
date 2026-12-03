@@ -166,12 +166,12 @@ export function filterOptions({
       values: [column.id],
     })),
     ...projects.map((project): Filter => ({
-      id: `project:${project.path}`,
+      id: `project:${project.name}`,
       type: 'project',
       label: project.name,
       icon: 'project',
-      values: [project.path],
-      words: project.path,
+      values: [project.name],
+      words: project.path ?? project.name,
     })),
     ...WHEN_FILTERS,
   ]

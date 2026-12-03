@@ -10,7 +10,7 @@ import { TitanError } from '#store/errors.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { TitanProject } from './model.ts'
 import { findProject, projectFolder, sharingTitans } from './read.ts'
-import { attachProject, projectEntry } from './settings.ts'
+import { attachProject, githubLinks, projectEntry } from './settings.ts'
 import { updateSettingsFile } from '#settings/file.ts'
 import { checkProjectsRevision } from './ownership.ts'
 
@@ -38,7 +38,7 @@ export function childRepositories({ path }: { path: string }) {
     .sort()
 }
 
-export function attachProjectGroup({
+export async function attachProjectGroup({
   titanId,
   paths,
   name,
@@ -57,6 +57,12 @@ export function attachProjectGroup({
   landing?: TitanProject['landing']
   merge?: TitanProject['merge']
 }) {
+  const canonical = [...new Set(paths.map(path => projectFolder({ path })))]
+  const githubLinksByPath = attach ? await Promise.all(canonical.map(async path => [
+    path,
+    await githubLinks({ path }),
+  ] as const)) : []
+
   return withAsyncRegistryLock({
     fn: () => withWriter({
       titanId,
@@ -75,7 +81,6 @@ export function attachProjectGroup({
           meta: commandMeta,
         })
 
-        const canonical = [...new Set(paths.map(path => projectFolder({ path })))]
         const knownGroup = state.projects?.find(project => project.group?.name === name)?.group
         const group = {
           id: groupId ?? knownGroup?.id ?? `group:${randomUUID()}`,
@@ -117,10 +122,13 @@ export function attachProjectGroup({
           const saved = updateSettingsFile({
             meta: commandMeta,
             ifRevision: commandMeta.ifRevision,
-            update: ({ document }) => canonical.reduce(
+            update: ({ document }) => githubLinksByPath.reduce(
               (
                 saved,
-                path,
+                [
+                  path,
+                  github,
+                ],
               ) => attachProject({
                 document: saved,
                 titanId,
@@ -128,6 +136,10 @@ export function attachProjectGroup({
                 change: {
                   ...landing === undefined ? {} : { landing },
                   ...merge === undefined ? {} : { merge },
+                  ...github.length && !projectEntry({
+                    document: saved,
+                    path,
+                  })?.[1].github ? { github } : {},
                 },
               }),
               document,
@@ -174,7 +186,7 @@ export function attachProjectGroup({
                 sharedWith: attach && (!change.before || change.before.detached)
                   ? sharingTitans({
                     titanId,
-                    path: change.after.path,
+                    name: change.after.name,
                   })
                   : [],
               },

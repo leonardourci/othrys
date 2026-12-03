@@ -43,7 +43,7 @@ export async function continueInProject({
       attached: true,
     })
 
-    if (attachedProject.path !== card.project) {
+    if (attachedProject.name !== card.project) {
       return {}
     }
 
@@ -73,7 +73,7 @@ export async function continueInProject({
 
       const current = loadTitan({ titanId }).state.cards[card.id]
 
-      if (current?.project !== attachedProject.path) {
+      if (current?.project !== attachedProject.name) {
         throw new TitanError({
           code: 'CONFLICT',
           message: 'the project changed while its folder was being prepared',

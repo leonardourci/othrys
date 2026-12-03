@@ -1,4 +1,5 @@
 export const TITAN_ACTOR = 'titan'
+export const OTHRYS_ACTOR = 'othrys'
 
 // The Titan page and an unlabelled CLI are usually the owner; workers Othrys runs write as `worker:<task>`.
 const OWNER_ACTORS = [

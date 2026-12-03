@@ -3,12 +3,18 @@ import { join } from 'node:path'
 import { titanIds } from '#app/home-migration.ts'
 import { readNativeTitan } from '#app/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
+import { writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
-import { settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
+import { readSettingsFile, settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
-import { canonicalProjectPath } from '#projects/identity.ts'
-import { freeName } from '#projects/settings.ts'
+import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
+import { repoProjects } from '#projects/model.ts'
+import { freeName, githubLinks } from '#projects/settings.ts'
+import { withWriter } from '#app/writer.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { decideView } from '#preferences/decisions.ts'
+import { viewFor } from '#preferences/view.ts'
 import { templateDocument } from '#workers/dispatch-config.ts'
 
 type Fields = Record<string, unknown>
@@ -186,10 +192,14 @@ const oldFiles = ({ home }: { home: string }) => [
   ),
 ].filter(path => existsSync(path))
 
-// Remove the 0.1 settings migration in 0.3.0.
-export function migrateSettingsFile({
+const pendingSettingsMove = ({ home }: { home: string }) => join(
+  home,
+  'settings-move.pending',
+)
+
+export async function moveSettingsFile({
   home = othrysHome(),
-}: { home?: string } = {}): string | undefined {
+}: { home?: string } = {}): Promise<string | undefined> {
   if (existsSync(settingsPath()) || (!oldFiles({ home }).length && !titanIds().length)) {
     return undefined
   }
@@ -206,7 +216,10 @@ export function migrateSettingsFile({
   }
 
   const titans: Record<string, TitanSettings> = {}
-  const projects = new Map<string, ProjectSettings & { name: string }>()
+  const projects = new Map<string, ProjectSettings & {
+    name: string
+    repo: string
+  }>()
 
   for (const titanId of titanIds()) {
     const { state } = readNativeTitan({ titanId })
@@ -240,11 +253,13 @@ export function migrateSettingsFile({
 
     titans[titanId] = titan
 
-    for (const project of state.projects ?? []) {
+    for (const project of repoProjects({ projects: state.projects ?? [] })) {
       const path = canonicalProjectPath({ path: project.path }) ?? project.path
+      const github = await githubLinks({ path: project.path })
       const saved = projects.get(path) ?? {
         name: project.name,
-        path: project.path,
+        repo: project.path,
+        ...github.length ? { github } : {},
         titans: [],
         ...project.landing ? { landing: project.landing } : {},
         ...project.merge ? { merge: project.merge } : {},
@@ -271,13 +286,13 @@ export function migrateSettingsFile({
   } of [...projects.values()].toSorted((
       a,
       b,
-    ) => a.path.localeCompare(b.path))) {
+    ) => a.repo.localeCompare(b.repo))) {
     const name = Object.hasOwn(
       named,
       base,
     ) ? freeName({
         names: Object.keys(named),
-        path: project.path,
+        path: project.repo,
       }) : base
 
     named[name] = project
@@ -289,6 +304,11 @@ export function migrateSettingsFile({
   }).filter(([key]) => !(TITAN_SETTING_KEYS as readonly string[]).includes(key)))
 
   try {
+    writeDurably({
+      path: pendingSettingsMove({ home }),
+      data: '',
+      flag: 'w',
+    })
     updateSettingsFile({
       initialize: true,
       meta: {
@@ -307,6 +327,130 @@ export function migrateSettingsFile({
       message: `Othrys could not move its settings into ${settingsPath()}: ${(error as Error).message}`,
       code: 'MIGRATION_FAILED',
       help: ['The old settings files are unchanged and Othrys did not start; ask your Titan to help fix them, then start Othrys again'],
+    })
+  }
+
+  return `Wrote ${settingsPath()}: ${Object.keys(titans).length} Titans, ${Object.keys(named).length} projects`
+}
+
+export async function finishSettingsMove({
+  home = othrysHome(),
+}: { home?: string } = {}): Promise<string | undefined> {
+  const pending = pendingSettingsMove({ home })
+
+  if (!existsSync(pending) && !oldFiles({ home }).length) {
+    return undefined
+  }
+
+  const {
+    document,
+    issue,
+  } = readSettingsFile()
+
+  if (issue) {
+    throw new TitanError({
+      code: 'MIGRATION_FAILED',
+      message: `Could not finish moving settings: ${issue}`,
+    })
+  }
+
+  const columns = Object.entries(document.projects).flatMap(([
+    name,
+    project,
+  ]) => project.repo ? [
+    {
+      name,
+      repo: project.repo,
+    },
+  ] : [])
+  let renamed = 0
+
+  for (const titanId of titanIds()) {
+    await withWriter({
+      titanId,
+      fn: ({ writer }) => {
+        if (writer.state.config?.removed) {
+          return
+        }
+
+        for (const card of Object.values(writer.state.cards)) {
+          const column = card.project && columns.find(project => sameProjectPath({
+            left: project.repo,
+            right: card.project,
+          }))
+
+          if (!column || column.name === card.project) {
+            continue
+          }
+
+          const decision = titanEvent({
+            state: writer.state,
+            meta: {
+              at: new Date().toISOString(),
+              actor: 'othrys',
+            },
+            cardId: card.id,
+            change: {
+              type: 'task.project',
+              data: {
+                before: card.project ?? null,
+                after: column.name,
+              },
+            },
+          })
+
+          if ('event' in decision) {
+            writer.append({ event: decision.event })
+            renamed++
+          }
+        }
+
+        const columnId = ({ id }: { id: string }) =>
+          columns.find(project => project.repo === id)?.name ?? id
+        const { workspace } = viewFor({ state: writer.state })
+        const folded = workspace.foldedProjects.filter(id => columnId({ id }) !== id)
+        const widths = Object.entries(workspace.projectWidths)
+          .filter(([id]) => columnId({ id }) !== id)
+        const layout = decideView({
+          state: writer.state,
+          patch: {
+            workspace: {
+              foldedProjects: Object.fromEntries(folded.flatMap(id => [
+                [
+                  id,
+                  false,
+                ],
+                [
+                  columnId({ id }),
+                  true,
+                ],
+              ])),
+              projectOrder: workspace.projectOrder.map(id => columnId({ id })),
+              projectWidths: Object.fromEntries(widths.flatMap(([
+                id,
+                width,
+              ]) => [
+                [
+                  id,
+                  null,
+                ],
+                [
+                  columnId({ id }),
+                  width,
+                ],
+              ])),
+            },
+          },
+          meta: {
+            at: new Date().toISOString(),
+            actor: 'othrys',
+          },
+        })
+
+        if ('event' in layout) {
+          writer.append({ event: layout.event })
+        }
+      },
     })
   }
 
@@ -348,8 +492,13 @@ export function migrateSettingsFile({
     )
   }
 
+  rmSync(
+    pending,
+    { force: true },
+  )
+
   return [
-    `Wrote ${settingsPath()}: ${Object.keys(titans).length} Titans, ${Object.keys(named).length} projects`,
+    `Moved ${renamed} cards to their column names`,
     ...!memoryMoved && existsSync(oldMemory) && readdirSync(oldMemory).length
       ? [`Kept ${oldMemory}: run pnpm migrate-memory-files first, then delete it`]
       : [],

@@ -1,6 +1,7 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#app/store.ts'
 import { git } from './setup/upgrade.ts'
+import { columnOf } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const MODEL_SEND = '5f8d0a42-7c6e-4a3d-9b94-8e0f2a3c4d56'
@@ -366,7 +367,7 @@ test(
     expect(worker!.received[0]).toContain('Find the parser failure')
     const repeated = await titan.owner({ args })
     expect(repeated.card.id).toBe(created.card.id)
-    expect(current.project).toBe(repository)
+    expect(current.project).toBe(columnOf({ path: repository }))
     expect(othrys.claude.sessions.filter(session => session.cwd === worker!.cwd)).toHaveLength(1)
   },
 )

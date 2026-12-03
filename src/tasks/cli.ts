@@ -1,6 +1,5 @@
 import { readInput } from '#app/request-context.ts'
-import type { TitanState, TitanEvent } from '#app/model.ts'
-import { projectsFor } from '#projects/read.ts'
+import type { TitanEvent } from '#app/model.ts'
 import { MAX_BRIEF_LENGTH, type Card } from './model.ts'
 import { clip, guard, parse, COMMON, WRITE, meta, required, commit, HISTORY_MAX, summarize, TEXT_CUT, type Output } from '#app/cli-support.ts'
 import { loadTitan } from '#app/store.ts'
@@ -13,47 +12,24 @@ import { movedHistory, type HistoryEntry } from './move-history.ts'
 
 const INTENT_LIMIT = 4000
 
-// A task records an attached project by path; rows show its name, and every row has the field
-// so lists stay tabular.
-function projectName({
-  state,
-  project,
-}: {
-  state: TitanState
-  project?: string | null
-}): string {
-  return project ? projectsFor({ state }).find(p => p.path === project)?.name ?? project : 'none'
-}
-
 export function attentionLabel({ card }: { card: Card }) {
   const kinds = card.attention.map(a => a.kind)
 
   return kinds.length > 0 ? kinds.join(' ') : 'none'
 }
 
-export function cardRow({
-  state,
-  card,
-}: {
-  state: TitanState
-  card: Card
-}) {
+export function cardRow({ card }: { card: Card }) {
   return {
     id: card.id,
     title: card.title,
-    project: projectName({
-      state,
-      project: card.project,
-    }),
+    project: card.project ?? 'none',
   }
 }
 
 function cardDetail({
-  state,
   card,
   full,
 }: {
-  state: TitanState
   card: Card
   full: boolean
 }): Output {
@@ -61,10 +37,7 @@ function cardDetail({
     id: card.id,
     key: card.key,
     title: card.title,
-    project: projectName({
-      state,
-      project: card.project,
-    }),
+    project: card.project ?? 'none',
     workspace: card.workspace,
     tags: card.tags.length ? card.tags : 'none',
   }
@@ -516,7 +489,6 @@ export const card = guard({
 
     return {
       card: cardDetail({
-        state,
         card: found,
         full: Boolean(values.full),
       }),

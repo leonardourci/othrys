@@ -31,7 +31,8 @@ export interface TitanSettings {
 }
 
 export interface ProjectSettings {
-  path: string
+  repo?: string
+  github?: string[]
   titans: string[]
   landing?: Landing
   merge?: Merger
@@ -82,8 +83,18 @@ const TITAN_FIELDS = [
   ...TITAN_SETTING_KEYS,
 ]
 
+const GITHUB_REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+
+const REPO_FIELDS = [
+  'landing',
+  'merge',
+  'copy',
+  'startCommand',
+] as const
+
 const PROJECT_FIELDS = [
-  'path',
+  'repo',
+  'github',
   'titans',
   'landing',
   'merge',
@@ -297,10 +308,36 @@ function projectSettings({
     path,
   })
 
-  if (typeof input.path !== 'string' || !isAbsolute(input.path)) {
+  if (input.repo !== undefined && (typeof input.repo !== 'string' || !isAbsolute(input.repo))) {
     invalid({
-      path: `${path}.path`,
-      detail: 'expected an absolute folder path',
+      path: `${path}.repo`,
+      detail: 'expected an absolute repository folder path',
+    })
+  }
+
+  const needsRepo = REPO_FIELDS.filter(key => input[key] !== undefined)
+
+  if (input.repo === undefined && needsRepo.length) {
+    invalid({
+      path,
+      detail: `${needsRepo.join(', ')} need a repo`,
+    })
+  }
+
+  const github = input.github === undefined ? [] : input.github
+
+  const validGithubLinks = Array.isArray(github) && github.every(
+    (repository): repository is string =>
+      typeof repository === 'string' && GITHUB_REPOSITORY.test(repository),
+  )
+
+  const uniqueGithubLinks = validGithubLinks
+    && new Set(github.map(repository => repository.toLowerCase())).size === github.length
+
+  if (!uniqueGithubLinks) {
+    invalid({
+      path: `${path}.github`,
+      detail: 'expected a list of GitHub repositories as owner/repo, each once',
     })
   }
 
@@ -314,8 +351,15 @@ function projectSettings({
   }
 
   const project: ProjectSettings = {
-    path: input.path as string,
     titans: [...titans as string[]],
+  }
+
+  if (input.repo !== undefined) {
+    project.repo = input.repo as string
+  }
+
+  if ((github as string[]).length) {
+    project.github = [...github as string[]]
   }
 
   if (input.landing !== undefined) {
@@ -329,6 +373,13 @@ function projectSettings({
     project.merge = MERGERS.find(merger => merger === input.merge) ?? invalid({
       path: `${path}.merge`,
       detail: `expected ${MERGERS.join(' or ')}`,
+    })
+  }
+
+  if (project.merge === 'auto' && project.landing === 'branch') {
+    invalid({
+      path: `${path}.merge`,
+      detail: 'auto merges pull requests once their checks are green, so it needs landing pr',
     })
   }
 
@@ -431,20 +482,22 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
         value: project,
         path: `projects.${name}`,
       })
-      const path = canonicalProjectPath({ path: checked.path }) ?? checked.path
-      const existing = projectNamesByPath.get(path)
+      const path = checked.repo && (canonicalProjectPath({ path: checked.repo }) ?? checked.repo)
+      const existing = path && projectNamesByPath.get(path)
 
-      if (existing !== undefined) {
+      if (existing) {
         invalid({
-          path: `projects.${name}.path`,
-          detail: `the same folder is already registered as ${existing}`,
+          path: `projects.${name}.repo`,
+          detail: `the same folder is already the repo of ${existing}`,
         })
       }
 
-      projectNamesByPath.set(
-        path,
-        name,
-      )
+      if (path) {
+        projectNamesByPath.set(
+          path,
+          name,
+        )
+      }
 
       return [
         name,

@@ -5,7 +5,8 @@ export interface TitanProject {
     id: string
     name: string
   }
-  path: string
+  path?: string
+  github?: string[]
   name: string
   detached: boolean
   landing?: Landing
@@ -35,3 +36,8 @@ export interface TaskCopy {
     by: string
   }
 }
+
+export type RepoProject = TitanProject & { path: string }
+
+export const repoProjects = ({ projects }: { projects: TitanProject[] }): RepoProject[] =>
+  projects.filter((project): project is RepoProject => project.path !== undefined)

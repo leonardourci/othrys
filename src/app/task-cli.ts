@@ -638,10 +638,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         }
 
         return {
-          ...cardRow({
-            state,
-            card: c,
-          }),
+          ...cardRow({ card: c }),
           ...Object.fromEntries(fields.map(field => [
             field,
             extra[field],
@@ -759,10 +756,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       help: string[]
     } = {
       task: {
-        ...cardRow({
-          state,
-          card: task,
-        }),
+        ...cardRow({ card: task }),
         attention: attentionLabel({ card: task }),
         key: task.key,
         ...(task.notices?.length ? { notices: task.notices } : {}),
@@ -935,7 +929,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
           state,
           ref: project,
           attached: true,
-        }).path
+        }).name
 
         return task.project === after ? { skipped: 'unchanged' }
           : titanEvent({

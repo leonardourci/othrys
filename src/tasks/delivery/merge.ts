@@ -4,9 +4,9 @@ import { commit, required, type Output } from '#app/cli-support.ts'
 import type { Meta } from '#app/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
-import { TITAN_ACTOR, ownerActor } from '#app/actors.ts'
+import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#app/actors.ts'
 import { TitanError } from '#store/errors.ts'
-import type { Link } from './model.ts'
+import { completedOutcome, type Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { loadTitan } from '#app/store.ts'
@@ -128,7 +128,7 @@ export async function mergeCommand({
 
   const owner = ownerActor({ actor: meta.actor })
 
-  if (!owner && meta.actor !== TITAN_ACTOR) {
+  if (!owner && meta.actor !== TITAN_ACTOR && meta.actor !== OTHRYS_ACTOR) {
     inform({
       task: card.id,
       reason: 'Merge requested by a worker',
@@ -141,7 +141,7 @@ export async function mergeCommand({
     url,
   })
 
-  if (!owner && rule?.merge !== 'titan' && !mergeApproval({
+  if (!owner && (rule?.merge ?? 'owner') === 'owner' && !mergeApproval({
     state,
     card,
     url: link.url,
@@ -197,11 +197,28 @@ export async function mergeCommand({
       fn: ({ writer }) => {
         const currentCard = writer.state.cards[card.id]
         const current = currentCard?.links.find(current => current.url === link.url)
-
-        if (currentCard && !owner && taskLanding({
+        const currentRule = currentCard && taskLanding({
           state: writer.state,
           card: currentCard,
-        })?.merge !== 'titan'
+        })
+
+        if (meta.actor === OTHRYS_ACTOR) {
+          if (!currentCard || completedOutcome({ outcome: currentCard.outcome })) {
+            throw new TitanError({
+              code: 'CONFLICT',
+              message: 'This task is no longer open for automatic pull request merging',
+            })
+          }
+
+          if (currentRule?.merge !== 'auto' || currentRule.landing !== 'pr') {
+            throw new TitanError({
+              code: 'CONFLICT',
+              message: 'This task no longer uses automatic pull request merging',
+            })
+          }
+        }
+
+        if (currentCard && !owner && (currentRule?.merge ?? 'owner') === 'owner'
           && !mergeApproval({
             state: writer.state,
             card: currentCard,

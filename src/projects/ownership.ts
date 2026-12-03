@@ -49,7 +49,7 @@ function migrationPlan({
     const state = stateFor({ id })
     const attached = findProject({
       state,
-      ref: project.path,
+      ref: project.name,
       attached: true,
     })
     const candidates = Object.values(state.cards).filter(card => !isManagedTask({ card }))
@@ -137,7 +137,7 @@ export async function keepProject({
   })
   const ids = sharingTitans({
     titanId,
-    path: project.path,
+    name: project.name,
   }).map(titan => titan.id)
   const sources = migrationPlan({
     to: titanId,
@@ -174,7 +174,7 @@ export async function keepProject({
     }) => {
       findProject({
         state: target.state,
-        ref: project.path,
+        ref: project.name,
         attached: true,
       })
 
@@ -244,7 +244,7 @@ export async function keepProject({
         update: ({ document }) => detachProject({
           document,
           titanIds: ids,
-          path: project.path,
+          name: project.name,
         }),
       })
 

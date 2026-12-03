@@ -8,7 +8,6 @@ import { ProfileSurface } from './profile-surface.tsx'
 import { timeUIFlow } from './ui-metrics.ts'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { projectTitle } from '#web-projects/view.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { createPortal } from 'react-dom'
 import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
@@ -507,7 +506,13 @@ export function TitanView({
   const revealPadding = phone ? 0 : WORKSPACE_SIZING.frameMargin / 2
   const titanFolded = view.workspace.collapsed && !phone
   const chatFolded = view.workspace.chatCollapsed && !phone
-  const requestedColumnId = columns.find(column => column.id === columnRequest?.id)?.id
+  const requestedProject = columnRequest
+    ? state.projects?.find(project => project.path === columnRequest.id)
+    : undefined
+  const requestedId = requestedProject
+    ? requestedProject.group?.id ?? requestedProject.name
+    : columnRequest?.id
+  const requestedColumnId = columns.find(column => column.id === requestedId)?.id
   useLayoutEffect(
     () => {
       if (!active) {
@@ -697,7 +702,7 @@ export function TitanView({
   const selectProject = ({ path }: { path: string }) => {
     setPage({ page: 'titan' })
     const project = state.projects?.find(project => project.path === path || project.name === path)
-    const id = project?.group?.id ?? project?.path ?? path
+    const id = project?.group?.id ?? project?.name ?? path
     revealProject({ id })
   }
 
@@ -849,17 +854,19 @@ export function TitanView({
   const retryLabel = titan.creating ? 'Retry creating Titan' : 'Retry loading Titan'
   const others = edits.titans.filter(h => h.id !== navigation.titanId)
   const otherTitans = askTargets.filter(target => target.id !== navigation.titanId)
-  const otherProjects = others.flatMap(h => h.projects.map(p => ({
-    name: p.name,
-    path: p.path,
-    titan: titanTitle(h),
-  })))
+  const otherProjects = others.flatMap(h => h.projects.flatMap(p => p.path ? [
+    {
+      name: p.name,
+      path: p.path,
+      titan: titanTitle(h),
+    },
+  ] : []))
 
   const repositoryOptions = (state.projects ?? [])
     .filter(project => !project.detached)
     .map(project => ({
-      value: project.path,
-      label: projectTitle({ project: project.path }),
+      value: project.name,
+      label: project.name,
     }))
 
   const allProjectsFolded = columns.every(column =>
@@ -1031,8 +1038,8 @@ export function TitanView({
     const opened = openInline || modalTask === item.id
     const parent = item.parentId ? state.cards[item.parentId] : undefined
     const crossProject = !!parent && parent.project !== item.project
-    const legacyProject = !!item.project && !state.projects?.some(project =>
-      project.path === item.project || project.name === item.project)
+    const legacyProject = !!item.project
+      && !state.projects?.some(project => project.name === item.project)
     const showProject = column.repositories.length > 1 || crossProject || legacyProject
     const priority = statusPriority({ status: family.status })
     const rootColumn = item.parentId ? taskProjectGroup({

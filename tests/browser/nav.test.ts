@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { columnOf } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
@@ -267,12 +268,12 @@ test(
       what: 'the chosen project to fill the screen',
       check: () => inView({
         page,
-        selector: `[data-titan-workspace="${titan.id}"] [data-column="${folders[2]}"]`,
+        selector: `[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[2]! })}"]`,
       }),
     })
     await expect(sheet.count()).resolves.toBe(0)
 
-    await workspace.locator(`[data-column="${folders[2]}"] .card-open`).click()
+    await workspace.locator(`[data-column="${columnOf({ path: folders[2]! })}"] .card-open`).click()
     const task = page.locator('dialog.task-modal')
     await task.getByRole(
       'tab',
@@ -318,8 +319,8 @@ test(
       'navigation',
       { name: 'Titan navigation' },
     ).waitFor()
-    await workspace.locator(`[data-column="${folders[0]}"] .card-open`).click()
-    await workspace.locator(`[data-column="${folders[0]}"] [role="tabpanel"]`).first()
+    await workspace.locator(`[data-column="${columnOf({ path: folders[0]! })}"] .card-open`).click()
+    await workspace.locator(`[data-column="${columnOf({ path: folders[0]! })}"] [role="tabpanel"]`).first()
       .waitFor()
     await expect(page.locator('dialog.task-modal').count()).resolves.toBe(0)
     await expect(workspace.getByRole(
@@ -346,7 +347,7 @@ test(
       viewport: PHONE,
       touch: true,
     })
-    const card = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="${folders[0]}"] [data-task]`)
+    const card = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[0]! })}"] [data-task]`)
     const actions = card.locator('.card-menu')
     await card.getByRole(
       'button',

@@ -23,6 +23,7 @@ import { loadTitan } from '#app/store.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { flushLogs } from '#app/diagnostics.ts'
+import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 
 let othrys: Othrys
@@ -3796,7 +3797,7 @@ execFileSync(process.execPath, ${JSON.stringify([
           '--full',
         ],
       })).task
-      expect(moved.project).toBe(other)
+      expect(moved.project).toBe(columnOf({ path: other }))
       expect(moved.copy).toBeUndefined()
       expect(moved.sessionIds ?? []).toEqual([])
     } finally {

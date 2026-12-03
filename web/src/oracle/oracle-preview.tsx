@@ -162,12 +162,12 @@ function ProjectPreview({
   state: TitanState
 }) {
   const tasks = Object.values(state.cards)
-    .filter(card => liveTask({ card }) && card.project === project.path)
+    .filter(card => liveTask({ card }) && card.project === project.name)
 
   return (
     <>
       <PreviewTitle><Icon name="project" size={ICON_SIZE.control} />{project.name}</PreviewTitle>
-      <p className="muted small"><code>{project.path}</code></p>
+      {project.path && <p className="muted small"><code>{project.path}</code></p>}
       <section className="oracle-project-tasks flex flex-col gap-1.5" aria-label="Live tasks">
         <h3 className="eyebrow">{tasks.length === 1 ? '1 live task' : `${tasks.length} live tasks`}</h3>
         {tasks.map(card => (

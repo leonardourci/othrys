@@ -27,6 +27,7 @@ import { taskPrompt } from './worker-brief.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from './reply.ts'
+import { projectRepo } from '#projects/read.ts'
 import { flagGiven } from './cli.ts'
 
 const VIAS = [
@@ -581,7 +582,10 @@ export async function startTask({
       })
 
       dispatch = await dispatchTask({
-        project: card.project,
+        project: projectRepo({
+          state: loadTitan({ titanId }).state,
+          name: card.project,
+        }),
         rule,
         harness,
         override,

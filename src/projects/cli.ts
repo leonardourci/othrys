@@ -1,10 +1,9 @@
 import { childRepositories, attachProjectGroup, projectGroupCommand } from './group-cli.ts'
 import { checkProjectsRevision, keepProject } from './ownership.ts'
-import { attachProject, detachProject, projectEntry, recordProjectChanges } from './settings.ts'
+import { attachProject, detachProject, githubLinks, projectEntry, recordProjectChanges } from './settings.ts'
 import type { Meta } from '#app/command-meta.ts'
 import { updateSettingsFile } from '#settings/file.ts'
 import { requestCwd } from '#app/request-context.ts'
-import { sameProjectPath } from './identity.ts'
 import { CLONE_TIMEOUT_MS } from './limits.ts'
 import { runFile } from '#app/run-process.ts'
 import { isAbsolute, resolve } from 'node:path'
@@ -90,7 +89,7 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     const shownState = loadTitan({ titanId }).state
     const shownProject = findProject({
       state: shownState,
-      ref: project.path,
+      ref: project.name,
     })
     const attachment = projectRows({
       state: shownState,
@@ -182,28 +181,21 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
 
     return await projectReceipt({
       titanId,
-      path: project.path,
+      name: project.name,
       meta: m,
       saved: updateSettingsFile({
         meta: m,
         ifRevision: m.ifRevision,
         update: ({ document }) => {
-          const entry = projectEntry({
-            document,
-            path: project.path,
-          })
+          const before = document.projects[project.name]
 
-          if (!entry) {
+          if (!before) {
             throw new TitanError({
               message: 'project not found',
               code: 'NOT_FOUND',
             })
           }
 
-          const [
-            name,
-            before,
-          ] = entry
           const command = String(values.command ?? before.startCommand?.command ?? '').trim()
           const commandName = String(values['command-name'] ?? before.startCommand?.name ?? '').trim()
 
@@ -245,7 +237,7 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
             }
           }
 
-          document.projects[name] = after
+          document.projects[project.name] = after
 
           return document
         },
@@ -257,6 +249,35 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     throw new TitanError({
       message: 'Enter an absolute laptop folder path',
       code: 'VALIDATION_ERROR',
+    })
+  }
+
+  if (action === 'remove') {
+    const { name } = findProject({
+      state: current,
+      ref: required({
+        value: ref,
+        what: 'project name or path',
+      }),
+    })
+    checkProjectsRevision({
+      state: current,
+      meta: m,
+    })
+
+    return await projectReceipt({
+      titanId,
+      name,
+      meta: m,
+      saved: updateSettingsFile({
+        meta: m,
+        ifRevision: m.ifRevision,
+        update: ({ document }) => detachProject({
+          document,
+          titanIds: [titanId],
+          name,
+        }),
+      }),
     })
   }
 
@@ -298,19 +319,12 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
 
     path = projectFolder({ path: destination })
   } else {
-    path = action === 'add' ? projectFolder({
+    path = projectFolder({
       path: required({
         value: ref,
         what: 'project path',
       }),
     })
-      : findProject({
-        state: current,
-        ref: required({
-          value: ref,
-          what: 'project name or path',
-        }),
-      }).path
   }
 
   if (action === 'add') {
@@ -334,39 +348,44 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     state: current,
     meta: m,
   })
+  const github = await githubLinks({ path })
+  const saved = updateSettingsFile({
+    meta: m,
+    ifRevision: m.ifRevision,
+    update: ({ document }) => attachProject({
+      document,
+      titanId,
+      path,
+      change: {
+        ...landing === undefined ? {} : { landing },
+        ...merge === undefined ? {} : { merge },
+        ...github.length && !projectEntry({
+          document,
+          path,
+        })?.[1].github ? { github } : {},
+      },
+    }),
+  })
 
   return await projectReceipt({
     titanId,
-    path,
+    name: projectEntry({
+      document: saved.after,
+      path,
+    })![0],
     meta: m,
-    saved: updateSettingsFile({
-      meta: m,
-      ifRevision: m.ifRevision,
-      update: ({ document }) => action === 'remove' ? detachProject({
-        document,
-        titanIds: [titanId],
-        path,
-      }) : attachProject({
-        document,
-        titanId,
-        path,
-        change: {
-          ...landing === undefined ? {} : { landing },
-          ...merge === undefined ? {} : { merge },
-        },
-      }),
-    }),
+    saved,
   })
 }
 
 async function projectReceipt({
   titanId,
-  path,
+  name,
   meta: change,
   saved,
 }: {
   titanId: string
-  path: string
+  name: string
   meta: Meta
   saved: ReturnType<typeof updateSettingsFile>
 }): Promise<Output> {
@@ -375,10 +394,7 @@ async function projectReceipt({
     meta: change,
   })
   const { state } = loadTitan({ titanId })
-  const shown = state.projects?.find(p => sameProjectPath({
-    left: p.path,
-    right: path,
-  }))
+  const shown = state.projects?.find(p => p.name === name)
 
   return {
     event: saved.changed.length ? 'saved' : 'none: unchanged',

@@ -25,13 +25,13 @@ export function RepositoryOwnership({
 
   for (const titan of titans) {
     for (const project of titan.projects) {
-      const repository = repositories.get(project.path) ?? {
+      const repository = repositories.get(project.name) ?? {
         name: project.name,
         titans: [],
       }
       repository.titans.push(titan)
       repositories.set(
-        project.path,
+        project.name,
         repository,
       )
     }

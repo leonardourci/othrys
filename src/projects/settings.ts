@@ -9,6 +9,8 @@ import { titanEvent } from '#titan/titan.ts'
 import type { ProjectSettings, SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { sameProjectPath } from './identity.ts'
+import { git } from './git.ts'
+import { githubRepository } from '#tasks/delivery/proof.ts'
 import { projectName, sharingTitans } from './read.ts'
 
 export function projectEntry({
@@ -21,9 +23,23 @@ export function projectEntry({
   return Object.entries(document.projects).find(([
     , project,
   ]) => sameProjectPath({
-    left: project.path,
+    left: project.repo,
     right: path,
   }))
+}
+
+export async function githubLinks({ path }: { path: string }): Promise<string[]> {
+  const origin = await git({
+    cwd: path,
+    args: [
+      'config',
+      '--get',
+      'remote.origin.url',
+    ],
+  })
+  const repository = origin.ok ? githubRepository({ url: origin.out }) : undefined
+
+  return repository ? [repository] : []
 }
 
 export function freeName({
@@ -44,7 +60,7 @@ export function freeName({
   return name
 }
 
-type ProjectChange = Partial<Pick<ProjectSettings, 'landing' | 'merge' | 'copy' | 'startCommand'>>
+type ProjectChange = Partial<Pick<ProjectSettings, 'landing' | 'merge' | 'copy' | 'startCommand' | 'github'>>
 
 export function attachProject({
   document,
@@ -66,14 +82,14 @@ export function attachProject({
     path,
   })
   const project: ProjectSettings = found?.[1] ?? {
-    path,
+    repo: path,
     titans: [],
   }
   const others = project.titans.filter(id => id !== titanId)
 
   if (!project.titans.includes(titanId) && others.length) {
     inform({
-      reason: `Project ${project.path} is also attached to Titan ${others.toSorted().join(', ')}`,
+      reason: `Project ${path} is also attached to Titan ${others.toSorted().join(', ')}`,
       clear: 'Choose which Titan should keep this project and detach it from the others in the UI',
     })
   }
@@ -97,28 +113,21 @@ export function attachProject({
 export function detachProject({
   document,
   titanIds,
-  path,
+  name,
 }: {
   document: SettingsDocument
   titanIds: string[]
-  path: string
+  name: string
 }): SettingsDocument {
-  const found = projectEntry({
-    document,
-    path,
-  })
+  const project = document.projects[name]
 
-  if (!found) {
+  if (!project) {
     throw new TitanError({
       message: 'project not found',
       code: 'NOT_FOUND',
     })
   }
 
-  const [
-    name,
-    project,
-  ] = found
   document.projects[name] = {
     ...project,
     titans: project.titans.filter(id => !titanIds.includes(id)),
@@ -127,7 +136,6 @@ export function detachProject({
   return document
 }
 
-// Project facts drive history, wakes and owner review questions.
 export async function recordProjectChanges({
   before,
   after,
@@ -166,13 +174,13 @@ export async function recordProjectChanges({
         const old = shown({ document: before })
         const now = shown({ document: after })
 
-        const paths = new Set([
+        const names = new Set([
           ...old,
           ...now,
-        ].map(project => project.path))
-        const changes = [...paths].flatMap(path => {
-          const was = old.find(project => project.path === path)
-          const is = now.find(project => project.path === path) ?? (was && {
+        ].map(project => project.name))
+        const changes = [...names].flatMap(name => {
+          const was = old.find(project => project.name === name)
+          const is = now.find(project => project.name === name) ?? (was && {
             ...was,
             detached: true,
           })
@@ -186,7 +194,7 @@ export async function recordProjectChanges({
 
           return [
             {
-              path,
+              name,
               was,
               is,
             },
@@ -196,7 +204,7 @@ export async function recordProjectChanges({
         for (const [
           index,
           {
-            path,
+            name,
             was,
             is,
           },
@@ -216,7 +224,7 @@ export async function recordProjectChanges({
                 sharedWith: !is.detached && (!was || was.detached)
                   ? sharingTitans({
                     titanId,
-                    path,
+                    name,
                   })
                   : [],
               },

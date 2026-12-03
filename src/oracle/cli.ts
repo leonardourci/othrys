@@ -40,15 +40,21 @@ function projectRefs({
   ref: string
 }): string[] {
   try {
-    const { path } = findProject({
+    const {
+      name,
+      path,
+    } = findProject({
       state,
       ref,
       projects,
     })
 
-    return path === ref ? [ref] : [
-      ref,
-      path,
+    return [
+      ...new Set([
+        ref,
+        name,
+        ...path ? [path] : [],
+      ]),
     ]
   } catch (error) {
     if (error instanceof TitanError && error.code === 'NOT_FOUND') {

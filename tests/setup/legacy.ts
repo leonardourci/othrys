@@ -1,6 +1,6 @@
 import { updateSettingsFile } from '#settings/file.ts'
 import { attachProject } from '#projects/settings.ts'
-import type { TitanProject } from '#projects/model.ts'
+import type { RepoProject } from '#projects/model.ts'
 import type { Othrys } from './othrys.ts'
 
 export async function legacyDuplicate({
@@ -10,7 +10,7 @@ export async function legacyDuplicate({
 }: {
   othrys: Othrys
   id: string
-  projects: Pick<TitanProject, 'path' | 'landing'>[]
+  projects: Pick<RepoProject, 'path' | 'landing'>[]
 }) {
   const titan = await othrys.titan({ id })
   updateSettingsFile({

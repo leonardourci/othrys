@@ -66,7 +66,7 @@ export function summarize({
     const groups = ownerQuestionGroups({ state })
     const projects = projectsFor({ state }).filter(p => !p.detached)
       .map(p => {
-        const tasks = cards.filter(c => c.project === p.path)
+        const tasks = cards.filter(c => c.project === p.name)
 
         const live = tasks.filter(c => c.agent && (c.sessionActivity ?? c.activity) === 'working')
         const taskIds = new Set(tasks.map(task => task.id))
@@ -75,7 +75,7 @@ export function summarize({
 
         return {
           name: p.name,
-          path: p.path,
+          ...p.path ? { path: p.path } : {},
           live: live.length,
           asks: asks.length,
         }

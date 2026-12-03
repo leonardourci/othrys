@@ -30,13 +30,13 @@ export function labelsForEvent({
       labels.push(event.data.card.project)
     }
   } else if (event.type === 'titan.project') {
-    labels.push(event.data.after.path)
+    labels.push(event.data.after.name)
   }
 
   return [
     ...new Set([
       ...labels,
-      ...(state.projects ?? []).map(project => project.path),
+      ...(state.projects ?? []).map(project => project.name),
     ]),
   ]
 }

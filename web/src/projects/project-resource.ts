@@ -149,7 +149,9 @@ function createProjects() {
         && row.startCommand.bringsOwnFolder === (option({ flag: '--brings-own-folder' }) === 'true')
     },
     read: ({ receipt }) => ({
-      rows: Array.isArray(receipt.projects) ? receipt.projects as ProjectRow[] : [],
+      rows: Array.isArray(receipt.projects)
+        ? (receipt.projects as Partial<ProjectRow>[]).filter((row): row is ProjectRow => !!row.path)
+        : [],
       revision: Number(receipt.revision ?? 0),
     }),
   })

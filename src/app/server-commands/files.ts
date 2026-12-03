@@ -1,6 +1,7 @@
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#app/model.ts'
 import type { createFileIndex } from '#projects/file-index.ts'
+import { repoProjects } from '#projects/model.ts'
 import type { CommandRequest } from './dispatch.ts'
 
 export async function filesCommand({
@@ -21,8 +22,10 @@ export async function filesCommand({
     })
   }
 
-  const attached = (state().projects ?? []).filter(project => !project.detached)
-  const projects = await fileIndex.projectFiles({ roots: attached.map(project => project.path) })
+  const roots = repoProjects({ projects: state().projects ?? [] })
+    .filter(project => !project.detached)
+    .map(project => project.path)
+  const projects = await fileIndex.projectFiles({ roots })
 
   send({
     ws,

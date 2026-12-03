@@ -24,10 +24,18 @@ export function titanProjects({
 
     const shown: TitanProject = {
       name,
-      path: project.path,
       detached,
     }
-    const group = layout.find(saved => saved.path === project.path)?.group
+
+    if (project.repo) {
+      shown.path = project.repo
+    }
+
+    if (project.github) {
+      shown.github = [...project.github]
+    }
+
+    const group = layout.find(saved => saved.name === name)?.group
 
     if (group) {
       shown.group = structuredClone(group)

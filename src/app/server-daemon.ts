@@ -32,7 +32,7 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { migrateSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
@@ -109,16 +109,21 @@ export async function startServer({
 
   try {
     resetSettingsReadCache()
-    const migrated = migrateSettingsFile()
-
-    if (migrated) {
-      log({
-        operation: 'settings.migrated',
-        name: migrated,
-      })
-    }
-
+    const moved = await moveSettingsFile()
     epoch = nativeHome().epoch
+    const finished = await finishSettingsMove()
+
+    for (const name of [
+      moved,
+      finished,
+    ]) {
+      if (name) {
+        log({
+          operation: 'settings.migrated',
+          name,
+        })
+      }
+    }
   } catch (error) {
     releaseClaim()
     throw error

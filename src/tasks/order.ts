@@ -27,8 +27,7 @@ export function taskProjectGroup({
   }
 
   const label = root.project
-  const project = state.projects?.find(project =>
-    project.path === label || project.name === label)
+  const project = state.projects?.find(project => project.name === label)
 
   return project ? projectGroup({ project }).id : 'ideas'
 }

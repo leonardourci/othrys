@@ -1,6 +1,14 @@
 import { text, invalid } from '#app/command-validation.ts'
+import type { TitanState } from '#app/model.ts'
+import { matchesProject } from './identity.ts'
 
-export function projectLabel({ value }: { value: unknown }): string | null {
+export function projectLabel({
+  value,
+  state,
+}: {
+  value: unknown
+  state: Pick<TitanState, 'projects'>
+}): string | null {
   if (value === null || value === '') {
     return null
   }
@@ -14,5 +22,8 @@ export function projectLabel({ value }: { value: unknown }): string | null {
     throw invalid({ message: 'project must be a single line of up to 100 characters' })
   }
 
-  return label
+  return (state.projects ?? []).find(project => !project.detached && matchesProject({
+    project,
+    ref: label,
+  }))?.name ?? label
 }

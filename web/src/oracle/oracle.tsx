@@ -463,7 +463,7 @@ export function Oracle({
         break
       case 'project':
         selectProject({
-          path: result.summary.path,
+          path: result.summary.name,
           titan: result.titan,
         })
         break
