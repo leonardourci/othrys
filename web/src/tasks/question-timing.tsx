@@ -1,5 +1,5 @@
 import { QuestionActions } from '#web-shared/ui/question-panel.tsx'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Ask, Card } from '#tasks/model.ts'
 import { reminderTime } from '#tasks/time.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -12,12 +12,14 @@ export function QuestionTiming({
   command,
   notify,
   disabled = false,
+  children,
 }: {
   card: Card
   ask: Ask
   command: Command
   notify({ text }: { text: string }): void
   disabled?: boolean
+  children?: ReactNode
 }) {
   const [
     editing,
@@ -157,6 +159,7 @@ export function QuestionTiming({
         >Answer now
         </Button>
       )}
+      {children}
     </QuestionActions>
   )
 }
