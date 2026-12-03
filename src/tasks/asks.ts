@@ -536,6 +536,7 @@ async function questionActionCommand({
   id,
   until,
   text,
+  stillNeeded,
   fromMessage,
   meta,
 }: {
@@ -544,6 +545,7 @@ async function questionActionCommand({
   id: string
   until?: string
   text?: string
+  stillNeeded?: boolean
   fromMessage?: string
   meta: Meta
 }): Promise<Output> {
@@ -560,6 +562,7 @@ async function questionActionCommand({
       id,
       until,
       text,
+      stillNeeded,
       fromMessage,
       meta,
     }),
@@ -617,6 +620,7 @@ export async function askCommand({
         what: '--until',
       }) : undefined,
       text: text({ value: values.text }),
+      stillNeeded: action === 'discuss-question' && values['still-needed'] === true,
       fromMessage: text({ value: values['from-message'] }),
       meta: m,
     })
