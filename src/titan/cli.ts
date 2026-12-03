@@ -26,6 +26,8 @@ import { titanResize } from '#preferences/cli.ts'
 import { startTitan } from './start.ts'
 import { TITAN_CARD } from './identity.ts'
 import { checkSettings, readSettings, saveSettings, settingsReceipt } from '#settings/store.ts'
+import { readSettingsFile, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type TitanSettings } from '#settings/file.ts'
+import type { Meta } from '#app/command-meta.ts'
 import { SETTING_FLAGS, sharedSettingFlags } from '#settings/cli.ts'
 import { titanActor } from '#app/request-context.ts'
 import { raisesPermission } from '#workers/permission-level.ts'
@@ -35,6 +37,43 @@ import { titanInscribe } from './inscribe-cli.ts'
 import { titanQuestion } from './questions-cli.ts'
 import type { UpgradeOperation } from '#upgrade/model.ts'
 import { randomUUID } from 'node:crypto'
+
+// The name, icon, polis and start command live in settings.json; the Titan's log keeps its identity and session.
+function saveTitanIdentity({
+  titanId,
+  config,
+  meta: change,
+}: {
+  titanId: string
+  config: TitanConfig
+  meta: Meta
+}) {
+  updateSettingsFile({
+    meta: change,
+    update: ({ document }) => {
+      const own: TitanSettings = {
+        ...titanDefaults(),
+        ...document.titans[titanId],
+        name: config.name,
+      }
+
+      for (const key of TITAN_IDENTITY_FIELDS) {
+        delete own[key]
+
+        if (config[key] !== undefined) {
+          Object.assign(
+            own,
+            { [key]: config[key] },
+          )
+        }
+      }
+
+      document.titans[titanId] = own
+
+      return document
+    },
+  })
+}
 
 async function titanConfigCommand({ args }: { args: string[] }): Promise<Output> {
   const {
@@ -164,9 +203,23 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
   const onlySettings = shared !== undefined && action === 'set' && !titanFlags
 
   if (shared) {
-    checkSettings({ patch: shared })
+    checkSettings({
+      patch: shared,
+      titanId: id,
+    })
   }
 
+  const fileIssue = readSettingsFile().issue
+
+  if (fileIssue) {
+    throw new TitanError({
+      message: fileIssue,
+      code: 'CONFLICT',
+      help: ['Fix settings.json before changing settings another way, so the edit in it is not lost'],
+    })
+  }
+
+  let decided: TitanConfig | undefined
   const committed = onlySettings ? undefined : await commit({
     titanId: id,
     create: action === 'create',
@@ -327,6 +380,8 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         delete data.commandOwnsFolder
       }
 
+      decided = data
+
       // Creating a Titan that already exists as asked is a no-op; other settings need titan set.
       if (action === 'create' && state.configured) {
         if (isDeepStrictEqual(
@@ -357,13 +412,22 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     },
   })
 
+  if (decided) {
+    saveTitanIdentity({
+      titanId: id,
+      config: decided,
+      meta: m,
+    })
+  }
+
   if (!shared) {
     return committed!
   }
 
   const saved = await saveSettings({
+    titanId: id,
     // A combined edit gets one chat notice from its Titan receipt.
-    titanId: onlySettings ? id : undefined,
+    notice: onlySettings,
     patch: shared,
     meta: {
       ...m,

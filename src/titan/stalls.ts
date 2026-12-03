@@ -513,7 +513,7 @@ export function createStallChecks({
       || titanCard?.attention.some(a => a.key === INTERRUPTED)
       || (session && live.get(session)?.activity === 'working')
     const now = clock()
-    const recheck = readSettings().settings.reviewMinutes * MINUTE_MS
+    const recheck = readSettings({ titanId }).settings.reviewMinutes * MINUTE_MS
     const stalls = Object.values(state.cards).flatMap(card => {
       if (card.id === TITAN_CARD || !card.agent) {
         return []

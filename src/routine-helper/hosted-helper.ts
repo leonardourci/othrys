@@ -88,7 +88,7 @@ export function createHostedHelper({
   }
 
   const helperOpen = ({ state }: { state: TitanState }) => {
-    const choice = helperChoice()
+    const choice = helperChoice({ state })
 
     return choice !== undefined
       && (choice === 'auto' || accountKept({ candidate: choice }))

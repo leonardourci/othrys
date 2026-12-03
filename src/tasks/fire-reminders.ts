@@ -22,7 +22,7 @@ export async function fireReminders({
   state?: TitanState
 }): Promise<number> {
   const time = Date.parse(at)
-  const questionsEnabled = readSettings().settings.reviewMinutes > 0
+  const questionsEnabled = readSettings({ titanId }).settings.reviewMinutes > 0
 
   const questions = ({ state }: { state: TitanState }) => {
     if (!questionsEnabled || !othrysRunsTitan({ state })) {
