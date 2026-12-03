@@ -1,4 +1,3 @@
-import { matchesProject } from '#projects/identity.ts'
 import type { TitanState } from '#app/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
@@ -23,18 +22,9 @@ export function taskLanding({
   state: TitanState
   card: Card
 }): LandingRule | undefined {
-  const projects = projectsFor({ state })
-  const project = projects.find(project => !project.detached && matchesProject({
-    project,
-    ref: card.project,
-  }))
-
   return cardLanding({
-    card: {
-      ...card,
-      project: project?.path ?? card.project,
-    },
-    projects,
+    card,
+    projects: projectsFor({ state }),
   })
 }
 

@@ -1,3 +1,4 @@
+import { inform } from '#app/command-notices.ts'
 import { taskRank } from './order.ts'
 import { randomUUID } from 'node:crypto'
 import type { Decision, TitanState } from '#app/model.ts'
@@ -6,7 +7,7 @@ import { explained } from '#app/cli-support.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TitanError, inField } from '#store/errors.ts'
 import { canonical } from '#store/paths.ts'
-import { taskProject } from '#projects/read.ts'
+import { folderColumns, taskProject } from '#projects/read.ts'
 import { findCard } from './push-rules.ts'
 import { taskBrief, taskIntent, type TaskCreated } from './cli.ts'
 import { ownerAsk } from './owner-ask.ts'
@@ -146,6 +147,28 @@ export function planTaskChange({
       })
     }
 
+    const folder = inField({
+      field: 'folder',
+      read: () => canonical({ path: operation.folder }),
+    })
+    const columns = !project && folder ? folderColumns({
+      state,
+      folder,
+    }) : []
+
+    if (columns.length > 1) {
+      inform({
+        reason: `${folder} is inside columns ${columns.join(', ')}, so the task stays in Ideas`,
+        clear: 'Pick its column with --project, or give the folder to one column in settings.json',
+      })
+    } else if (!project && folder && !columns.length) {
+      inform({
+        reason: `No column has ${folder} as its repository, so the task stays in Ideas`,
+        clear: 'Pick its column with --project, or set the repo of a column in settings.json',
+      })
+    }
+
+    const joined = project ?? (columns.length === 1 ? columns[0] : undefined)
     const createdId = cardId ?? `task-${randomUUID()}`
     const created: TaskCreated['data'] = {
       key,
@@ -157,7 +180,7 @@ export function planTaskChange({
         state,
         card: {
           id: createdId,
-          project,
+          project: joined,
           parentId: parent?.id,
           createdSeq: state.seq + 1,
         },
@@ -165,10 +188,6 @@ export function planTaskChange({
       })
     }
 
-    const folder = inField({
-      field: 'folder',
-      read: () => canonical({ path: operation.folder }),
-    })
     const brief = inField({
       field: 'brief',
       read: () => taskBrief({ value: operation.brief }),
@@ -187,8 +206,8 @@ export function planTaskChange({
       created.unstarted = reason
     }
 
-    if (project) {
-      created.project = project
+    if (joined) {
+      created.project = joined
     }
 
     if (operation.base) {

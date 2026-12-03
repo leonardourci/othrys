@@ -145,8 +145,8 @@ export function cardLanding({
     return card.landing
   }
 
-  const project = projects.find(p => !p.detached
-    && (p.path === card.project || p.name === card.project))
+  // A column without a repository lands nothing.
+  const project = projects.find(p => !p.detached && p.path && p.name === card.project)
 
   return project ? landingRule({ project }) : undefined
 }

@@ -98,7 +98,10 @@ export function decidePush({
   }
 
   if (input.project !== undefined) {
-    fields.project = projectLabel({ value: input.project })
+    fields.project = projectLabel({
+      value: input.project,
+      state,
+    })
   }
 
   if (workspace) {

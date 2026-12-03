@@ -16,7 +16,7 @@ import { withWriter, type Writer } from '#app/writer.ts'
 import { carryCursors, harvestTranscripts } from '#integrations/hooks/harvest.ts'
 import { TitanError } from '#store/errors.ts'
 import { projectsFor } from '#projects/read.ts'
-import { matchesProject, sameProjectPath } from '#projects/identity.ts'
+import { matchesProject } from '#projects/identity.ts'
 import { titanDir, titanIds } from '#app/home-migration.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import { workerQueue } from '#workers/queue.ts'
@@ -65,31 +65,17 @@ function projectOnTarget({
   target: TitanState
   label: string
 }): {
-  path: string
+  name: string
   attached: boolean
 } {
-  const own = projectsFor({ state: source }).find(p => matchesProject({
+  const name = projectsFor({ state: source }).find(p => matchesProject({
     project: p,
     ref: label,
-  }))
-  const attached = projectsFor({ state: target }).filter(p => !p.detached)
-
-  if (!own) {
-    return {
-      path: label,
-      attached: attached.some(p => matchesProject({
-        project: p,
-        ref: label,
-      })),
-    }
-  }
+  }))?.name ?? label
 
   return {
-    path: own.path,
-    attached: attached.some(p => sameProjectPath({
-      left: p.path,
-      right: own.path,
-    })),
+    name,
+    attached: projectsFor({ state: target }).some(p => !p.detached && p.name === name),
   }
 }
 
@@ -130,7 +116,7 @@ export function moveRefusal({
   if (project && !project.attached && !moving.includes(card.id)) {
     inform({
       task: card.id,
-      reason: `Moved with: Titan ${to} has no project ${project.path} attached`,
+      reason: `Moved with: Titan ${to} has no project ${project.name} attached`,
       clear: restoreRelationships,
     })
   }
