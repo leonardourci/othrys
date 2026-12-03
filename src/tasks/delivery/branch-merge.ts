@@ -80,11 +80,13 @@ function sameWorktree({
 }: {
   current?: TaskCopy
   copy: TaskCopy
-}): current is TaskCopy {
-  return Boolean(current && current.state !== 'removed' && current.path === copy.path
+}): TaskCopy | undefined {
+  const same = current && current.state !== 'removed' && current.path === copy.path
     && current.branch === copy.branch && current.base === copy.base
     && current.project === copy.project
-    && current.via === copy.via)
+    && current.via === copy.via
+
+  return same ? current : undefined
 }
 
 export async function mergeBranch({
@@ -341,12 +343,12 @@ export async function mergeBranch({
       state,
       meta,
     }) => {
-      const now = state.cards[card.id]?.copy
-
-      if (!sameWorktree({
-        current: now,
+      const now = sameWorktree({
+        current: state.cards[card.id]?.copy,
         copy,
-      })) {
+      })
+
+      if (!now) {
         refuse({ message: `the task copy changed before landing could be recorded for ${card.id}` })
       }
 
