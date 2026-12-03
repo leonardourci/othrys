@@ -52,7 +52,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 
 ## Pass
 
-1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after` and `through` fields. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
+1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after`, `through` and `memory` fields. `memory` is the startup memory every session loads: its estimated `tokens` (bytes / 3), the `budget`, `overBudget` and each file's tokens. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
 2. Read `owner.md`, the assigned polis file, this Titan's file, each attached project's file and `archive.md` in full before writing. Use the paths in the digest for active files and read the archive separately. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
@@ -70,12 +70,15 @@ Refresh a date only on evidence from the swept conversation that you can name in
    - Never drop a unique current fact: it stays, moves to a narrower file, or goes to `archive.md`.
    - In `archive.md`, add each moved entry under its source file's section with its tier, its last date and a one-line reason.
    - Restructure any file that does not match the layout above: move bullets under the right section, split multi-fact bullets, and give unmarked entries that are not pinned facts a dated marker when the sweep confirms them, or archive them when nothing current supports them.
-8. After saving all durable findings and curating the files, run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through>`. If any part of the sweep or save could not complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` to preserve the previous sweep cursor.
+   - Recalculate the startup total from the current active files after curation. Use the UTF-8 byte length of the full files, including headings, markers and newlines. Add the byte lengths before dividing by three and rounding up.
+   - If still over `memory.budget`, move any project-only, polis-only or Titan-only entries in `owner.md` to their proper files and recalculate. If still over, estimate the total from the active files as they would look with every aging entry archived. If that would still exceed the budget, leave the aging entries in place and report why. Otherwise archive aging entries across the active files in order of oldest marker date first, stopping as soon as the recalculated total fits. Pinned and perishable entries are ineligible for budget-driven archiving.
+8. After saving all durable findings and curating the files, run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through> --json` and keep its `memory` field, the total after this pass. If any part of the sweep or save could not complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` to preserve the previous sweep cursor.
 
 ## Report
 
 End with a short report the owner can read on a phone:
 
 - One line per file you read: `unchanged`, `added`, `rewritten`, `archived` or `moved`, with what changed.
+- Startup memory before and after the pass, from the start and finish `memory` fields, against the budget. If either measurement is unavailable, say which one and why. If the final total is over budget, say so and explain what kept it over.
 - Each finding you left out on purpose and why, when it is not obvious.
 - Say whether it is safe to reset. Say yes only after the sweep, file saves and finish command all succeed. If anything is missing, name it.

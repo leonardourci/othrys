@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { memoryPath } from '#memory/files.ts'
 import { loadTitan } from '#app/store.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
@@ -339,5 +342,58 @@ test(
       check: () => failure()?.includes('without finishing an inscribe pass') === true,
     })
     expect(compacts()).toBe(1)
+  },
+)
+
+test(
+  'inscribe start and finish report the startup memory each session loads against its budget',
+  async () => {
+    const titan = await othrys.titan()
+    const own = memoryPath({ file: `titans/${titan.id}.md` })
+    const file = `memory/titans/${titan.id}.md`
+    mkdirSync(
+      dirname(own),
+      { recursive: true },
+    )
+    writeFileSync(
+      own,
+      'x'.repeat(30_000),
+    )
+
+    const started = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    expect(started.memory).toMatchObject({
+      budget: 7500,
+      overBudget: true,
+    })
+    expect(started.memory.files).toContainEqual({
+      file,
+      tokens: 10_000,
+    })
+
+    writeFileSync(
+      own,
+      'x'.repeat(300),
+    )
+    const finished = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(started.through),
+      ],
+    })
+    expect(finished.memory.overBudget).toBe(false)
+    expect(started.memory.tokens - finished.memory.tokens).toBe(9900)
+    expect(finished.memory.files).toContainEqual({
+      file,
+      tokens: 100,
+    })
   },
 )
