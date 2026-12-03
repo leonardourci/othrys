@@ -825,7 +825,10 @@ export function createTitanConnection() {
         setLogMode({ mode: home.settings.settings.logs })
         sharedSettings().receive({
           state: {
-            settings: withDefaults({ stored: home.settings.settings }),
+            settings: {
+              ...withDefaults({ stored: home.settings.settings }),
+              titans: home.settings.settings.titans,
+            },
             revision: home.settings.revision,
           },
         })
