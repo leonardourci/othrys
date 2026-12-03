@@ -389,7 +389,9 @@ function reviewersRequestingChanges({
     .sort()
 }
 
-export async function pullRequestMergeability({ url }: { url: string }): Promise<PullRequestMergeability> {
+export async function pullRequestMergeability(
+  { url }: { url: string },
+): Promise<PullRequestMergeability> {
   const pr = pullRequestRef({ url })
 
   if (!pr) {

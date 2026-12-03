@@ -227,7 +227,8 @@ export async function followPullRequests({
 
       if (status?.state === 'open') {
         mergeability = await pullRequestMergeability({ url: link.url })
-        const reviewsDue = link.reviewedCommentCount !== status.comments || Boolean(link.changesRequested?.length)
+        const reviewsDue = link.reviewedCommentCount !== status.comments
+          || Boolean(link.changesRequested?.length)
 
         if (reviewsDue) {
           reviewedChangeRequests = await pullRequestChangeRequests({
@@ -331,7 +332,9 @@ export async function followPullRequests({
       && (outcome?.outcome === 'merged' || link.mergeAttempt.detail === outcome?.detail))
     const conflicts = mergeability?.conflicts ?? link.conflicts
     const changesRequested = reviewedChangeRequests ?? link.changesRequested
-    const reviewedCommentCount = reviewedChangeRequests === undefined ? link.reviewedCommentCount : status.comments
+    const reviewedCommentCount = reviewedChangeRequests === undefined
+      ? link.reviewedCommentCount
+      : status.comments
     const known = link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
