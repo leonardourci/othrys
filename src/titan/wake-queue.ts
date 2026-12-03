@@ -97,7 +97,9 @@ export function createWakeQueue({
     for (const { seq } of updates) {
       const reasons = reasonsBySequence.get(seq)
 
-      if (!reasons?.length || (seq <= readThrough && !parked.has(seq)) || readingParked.includes(seq)) {
+      const alreadyRead = seq <= readThrough && !parked.has(seq)
+
+      if (!reasons?.length || alreadyRead || readingParked.includes(seq)) {
         continue
       }
 

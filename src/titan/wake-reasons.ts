@@ -632,7 +632,8 @@ function quietBecause({
   if (reason.kind === 'merged' && event.type === 'card.linked') {
     const attempt = event.data.before?.mergeAttempt
     const mergedHead = event.data.after?.mergeProof?.head
-    const confirmedTitanAttempt = attempt?.by === TITAN_ACTOR && (!mergedHead || attempt.head === mergedHead)
+    const confirmedTitanAttempt = attempt?.by === TITAN_ACTOR
+      && (!mergedHead || attempt.head === mergedHead)
 
     return confirmedTitanAttempt ? 'titan merge' : undefined
   }

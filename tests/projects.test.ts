@@ -1175,7 +1175,7 @@ test(
     const greenUpdate = await until({
       what: 'the green approved merge to wait for Titan',
       check: () => queueBox({ titanId: titan.id })?.waiting.find(update =>
-        update.card === task.id && update.kind.includes('approved merge is green')),
+        update.card === task.id && update.kind?.includes('approved merge is green')),
     })
     await titan.as({ session }).run({
       args: [
