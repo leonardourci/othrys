@@ -218,6 +218,8 @@ export function fakeClaude() {
       model: options.model,
       config: {
         tools: options.tools,
+        allowedTools: options.allowedTools,
+        disallowedTools: options.disallowedTools,
         settingSources: options.settingSources,
         strictMcpConfig: options.strictMcpConfig,
         mcpServers: options.mcpServers,

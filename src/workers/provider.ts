@@ -348,6 +348,7 @@ export interface Provider {
     instructions,
     outputSchema,
     capabilities,
+    toolScope,
     allow,
     context,
     turnEnd,
@@ -357,7 +358,7 @@ export interface Provider {
     instructions?: string
     outputSchema?: Record<string, unknown>
     capabilities?: string[]
-    toolScope?: 'routine'
+    toolScope?: 'routine' | 'titan'
     context?({ compacted }: { compacted?: boolean }): Promise<string>
     turnEnd?(): Promise<string | undefined>
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
