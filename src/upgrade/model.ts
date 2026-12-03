@@ -35,10 +35,11 @@ export const UPGRADE_CHANNELS = [
 
 export type UpgradeChannel = (typeof UPGRADE_CHANNELS)[number]
 
-export type UpgradeStepName = 'pull' | 'install' | 'build' | 'data' | 'backup' | 'restart'
+export type UpgradeStepName = 'pull' | 'install' | 'build' | 'restart'
 
-// Each step's name before, while and after it runs.
-export const STEP_WORDS: Record<UpgradeStepName, [string, string, string]> = {
+type StepWords = [todo: string, doing: string, done: string]
+
+const STEP_WORDS: Record<UpgradeStepName, StepWords> = {
   pull: [
     'Pull',
     'Pulling',
@@ -54,22 +55,21 @@ export const STEP_WORDS: Record<UpgradeStepName, [string, string, string]> = {
     'Building',
     'Built',
   ],
-  backup: [
-    'Back up',
-    'Backing up',
-    'Backed up',
-  ],
-  data: [
-    'Check data',
-    'Checking data',
-    'Checked data',
-  ],
   restart: [
     'Restart',
     'Restarting',
     'Restarted',
   ],
 }
+
+export const stepWords = ({ step }: { step: string }): StepWords => Object.hasOwn(
+  STEP_WORDS,
+  step,
+) ? STEP_WORDS[step as UpgradeStepName] : [
+    step,
+    step,
+    step,
+  ]
 
 export interface UpgradeStep {
   step: UpgradeStepName

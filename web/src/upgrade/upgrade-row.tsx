@@ -1,6 +1,6 @@
 import { OperationLine } from '#web-shared/ui/operation-line.tsx'
 import type { ComponentProps } from 'react'
-import { STEP_WORDS, type UpgradeOperation, type UpgradeStepName } from '#upgrade/model.ts'
+import { stepWords, type UpgradeOperation, type UpgradeStepName } from '#upgrade/model.ts'
 import { useElapsed } from '#web-workers/compaction.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -14,15 +14,18 @@ const STEPS: UpgradeStepName[] = [
   'pull',
   'install',
   'build',
-  'backup',
   'restart',
 ]
 
-// Every step while it runs, so the ones still to come show too; only the steps that ran once it stopped.
 function Steps({ operation }: { operation: UpgradeOperation }) {
   const active = operation.state === 'running' || operation.state === 'waiting' || operation.state === 'restarting'
   const restartOnly = operation.steps.length === 1 && operation.steps[0]?.step === 'restart'
-  const shown = active && !restartOnly ? STEPS : operation.steps.map(step => step.step)
+  const recorded = operation.steps.map(step => step.step)
+  const upcoming = active && !restartOnly ? STEPS.filter(step => !recorded.includes(step)) : []
+  const shown = [
+    ...recorded,
+    ...upcoming,
+  ]
 
   return (
     <ol className="upgrade-steps m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-muted [&_li]:inline-flex [&_li]:items-center [&_li]:gap-1 [&_li[data-state=done]_svg]:text-green [&_li[data-state=failed]]:text-red [&_li[data-state=stopped]]:text-ink [&_li[data-state=todo]]:text-control">
@@ -32,7 +35,7 @@ function Steps({ operation }: { operation: UpgradeOperation }) {
           todo,
           doing,
           done,
-        ] = STEP_WORDS[name]
+        ] = stepWords({ step: name })
 
         return (
           <li key={name} data-state={step?.state ?? 'todo'}>
