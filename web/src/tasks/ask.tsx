@@ -198,11 +198,6 @@ export function AskPanel({
         <QuestionActions>
           <div className="muted small">{ask.escalated ? 'Titan passed this on' : 'Titan asks'}{ask.escalated?.reason && <CollapsibleText text={ask.escalated.reason} />}</div>
           <Button
-            disabled={busy}
-            onClick={askStillNeeded}
-          >Still needed?
-          </Button>
-          <Button
             disabled={busy || imagesLoading || !text.trim()}
             onClick={async () => {
               await send({ discuss: true })
@@ -225,7 +220,13 @@ export function AskPanel({
         command={command}
         notify={notify}
         disabled={busy}
-      />
+      >
+        <Button
+          disabled={busy}
+          onClick={askStillNeeded}
+        >Still needed?
+        </Button>
+      </QuestionTiming>
     </QuestionPanel>
   )
 }
