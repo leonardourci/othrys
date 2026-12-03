@@ -629,7 +629,8 @@ export function createRoutineHelper({
         state,
         tasks: batch.tasks,
       })
-      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. For the logs, use ${READ_FORMS}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${entries}\n${batch.prompt}`
+      const readCommands = paths.map(path => readCommand({ path })).join('\n')
+      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })}\nRead-only commands for this grant (run each separately):\n${readCommands}\nFor the logs, use ${READ_FORMS}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${entries}\n${batch.prompt}`
       const message = agentInput({
         id: batch.id,
         text,

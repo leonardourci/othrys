@@ -182,7 +182,6 @@ function sdkOptions({
 
   if (restricted) {
     sessionSettings.enabledPlugins = restricted.enabledPlugins
-    // The routine helper's read grant checks the command as written; a user hook such as RTK's rewrites `grep` to `rtk grep` first.
     sessionSettings.disableAllHooks = true
   }
 

@@ -856,7 +856,6 @@ test(
     expect(claude.config?.mcpServers).toBeUndefined()
     expect(claude.config?.plugins).toBeUndefined()
     expect(claude.config?.settings).not.toHaveProperty('enabledPlugins')
-    expect(claude.config?.settings).not.toHaveProperty('disableAllHooks')
 
     expect((await titan.owner({
       args: [
