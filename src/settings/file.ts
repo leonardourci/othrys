@@ -625,6 +625,12 @@ const fileStat = () => {
   }
 }
 
+// A starting server reads settings.json as it is on disk, not as an earlier server in this process last applied it.
+export function forgetAppliedSettings(): void {
+  applied = undefined
+  rejected = undefined
+}
+
 export function readSettingsFile(): SettingsFileRead {
   const home = othrysHome()
   const {
