@@ -274,8 +274,20 @@ export function fakeClaude() {
 
     let contextWindow = claudeRecording.context.rawMaxTokens
     const settings = options.settings
-    const usesAutomaticCompactWindow = typeof settings !== 'object' || settings.autoCompactWindow === undefined
+    const configuredCompactWindow = typeof settings === 'object' ? settings.autoCompactWindow : undefined
     let hasReplySinceCompaction = session.resumed
+
+    const reportedContextWindow = () => {
+      if (typeof configuredCompactWindow === 'number') {
+        return Math.min(contextWindow, configuredCompactWindow)
+      }
+
+      if (hasReplySinceCompaction) {
+        return contextWindow
+      }
+
+      return Math.min(contextWindow, LOWERED_CLAUDE_WINDOW)
+    }
 
     // Like the SDK, the fake reads Othrys's messages as they are sent, not one turn at a time.
     const waiting: SDKUserMessage[] = []
@@ -703,9 +715,7 @@ export function fakeClaude() {
         },
         getContextUsage: async () => ({
           ...claudeRecording.context,
-          rawMaxTokens: usesAutomaticCompactWindow && !hasReplySinceCompaction
-            ? LOWERED_CLAUDE_WINDOW
-            : contextWindow,
+          rawMaxTokens: reportedContextWindow(),
         }),
         // eslint-disable-next-line othrys/object-params -- Claude SDK owns setting signatures.
         setModel: async (model: string) => {
