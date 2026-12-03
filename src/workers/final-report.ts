@@ -38,7 +38,7 @@ export function owesReport({ card }: { card: Card }): boolean {
   return !(FINAL_REPORT_CODES.includes(latest.code) && reportedThisTurn)
 }
 
-// What a hosted worker hears once when it ends a turn it owes a report for; nothing when it owes none or the owner started the turn.
+// What a hosted worker hears once when it ends a turn it owes a report for; nothing when it owes none or the owner messaged it this turn.
 export async function reportReminder({
   titanId,
   task,
