@@ -491,7 +491,6 @@ export function readSettingsFile(): SettingsFileRead {
   }
 }
 
-// What settings.json would become, and which keys would change, if it held value: value passes the file's own checks.
 export function settingsReplacement({ value }: { value: unknown }): {
   document: SettingsDocument
   changed: string[]

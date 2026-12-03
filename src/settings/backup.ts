@@ -19,7 +19,6 @@ const clientPath = ({ path }: { path: string }) => resolve(
   path,
 )
 
-// settings.json and every memory file, with the Othrys version that wrote them.
 export const exportSettings = guard({
   handler: ({ args }) => {
     const { values } = parse({
