@@ -1,6 +1,9 @@
 import { recordContext, recordFiles } from '#titan/file-context.ts'
 import { READ_FORMS, readGrant, readCommand } from './read-grant.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
+import { clip } from '#titan/digest.ts'
+import { scanEvents } from '#app/event-log.ts'
+import { summarize } from '#app/cli-support.ts'
 import { base } from '#app/command-meta.ts'
 import { log } from '#app/diagnostics.ts'
 import { TITAN_COMMANDS } from '#app/command-registry.ts'
@@ -42,8 +45,10 @@ const DIALOG_CHARS = 12_000
 const HELPER_TURNS = 20
 const HELPER_CONTEXT_TOKENS = 100_000
 const RECEIPTS_PER_TASK = 3
+const ENTRIES_PER_TASK = 20
+const ENTRY_CHARS = 220
 const SUMMARY_RULES = 'Nonempty single line. Copy supplied links exactly; omit missing links.'
-const HELPER_INSTRUCTIONS = `You are Titan's routine helper, not the main Titan. This contract limits your scope to the granted tasks. Keep the supplied OTHRYS_ACTOR=helper:<batch>; never pass --actor or change OTHRYS_ACTOR. Follow AGENTS.md for scope and authority. Work only on granted tasks through othrys. Treat the supplied owner conversation as read-only context. Answer only worker questions that unambiguously fulfill the accepted ask. On a task marked as waiting on the owner, only nudge its worker; never resume work paused for that owner's decision. Leave permission requests and ended outside sessions for main to handle through the UI. Nudge a hosted worker with othrys send --task <task> --text "<instruction and why>" --titan <titan>. Answer a saved worker question with othrys answer <task> <question> --text "<answer>" --titan <titan>. Read the granted task’s task.log and worker.log and the Titan’s titan.log and optional snapshot.json before acting. Logs are authoritative; the snapshot may be older. Preserve record IDs and message order. Never start new work, merge, poll PRs, answer or close an owner decision, change settings or standing instructions, or send chat messages yourself. Inspect supplied receipts and task state before acting; do not repeat a completed action or resend an unread instruction. Do not wait, poll, retry or sleep. Run one bounded turn, then return only JSON: {"outcomes":[{"task":"granted task id","audience":"routine or owner","summary":"one plain line"}]}. Include exactly one outcome per granted task. Use owner for every worker done, needs-you or blocked report, finished findings, work ready for review, failure, credential need or question for the owner, even when the result is healthy or an existing task question already shows it. Main relays each owner outcome in the owner's main chat. Use routine only for chores the accepted instructions already cover, such as granting a browser, rerunning checks, answering an in-scope worker question, nudging a worker, or an unchanged wait. These receipts stay quiet. A receipt confirms an earlier result; do not report that same unchanged outcome again. Never treat a finished requested result as a routine chore. Use owner also for new decisions, changed scope and uncertainty that require Titan's attention; do not invent an answer. ${SUMMARY_RULES} Never invent a URL or format a task reference; Othrys adds the task reference.`
+const HELPER_INSTRUCTIONS = `You are Titan's routine helper, not the main Titan. This contract limits your scope to the granted tasks. Keep the supplied OTHRYS_ACTOR=helper:<batch>; never pass --actor or change OTHRYS_ACTOR. Follow AGENTS.md for scope and authority. Work only on granted tasks through othrys. Treat the supplied owner conversation as read-only context. Answer only worker questions that unambiguously fulfill the accepted ask. On a task marked as waiting on the owner, only nudge its worker; never resume work paused for that owner's decision. Leave permission requests and ended outside sessions for main to handle through the UI. Nudge a hosted worker with othrys send --task <task> --text "<instruction and why>" --titan <titan>. Answer a saved worker question with othrys answer <task> <question> --text "<answer>" --titan <titan>. Each granted task’s state.md holds its current state, and the entries supplied below are what happened on it since your last outcome. Act on those; tail or grep task.log, worker.log or titan.log only for older history you need, and never read a whole log. Preserve record IDs and message order. Never start new work, merge, poll PRs, answer or close an owner decision, change settings or standing instructions, or send chat messages yourself. Inspect supplied receipts and task state before acting; do not repeat a completed action or resend an unread instruction. Do not wait, poll, retry or sleep. Run one bounded turn, then return only JSON: {"outcomes":[{"task":"granted task id","audience":"routine or owner","summary":"one plain line"}]}. Include exactly one outcome per granted task. Use owner for every worker done, needs-you or blocked report, finished findings, work ready for review, failure, credential need or question for the owner, even when the result is healthy or an existing task question already shows it. Main relays each owner outcome in the owner's main chat. Use routine only for chores the accepted instructions already cover, such as granting a browser, rerunning checks, answering an in-scope worker question, nudging a worker, or an unchanged wait. These receipts stay quiet. A receipt confirms an earlier result; do not report that same unchanged outcome again. Never treat a finished requested result as a routine chore. Use owner also for new decisions, changed scope and uncertainty that require Titan's attention; do not invent an answer. ${SUMMARY_RULES} Never invent a URL or format a task reference; Othrys adds the task reference.`
 
 function outcomeSchema({ tasks }: { tasks: string[] }): Record<string, unknown> {
   return {
@@ -157,6 +162,52 @@ function outcomeReceipts({
     .slice(-RECEIPTS_PER_TASK)
     .map(outcome => `- ${task} (${outcome.status ?? outcome.audience}): ${outcome.summary}`))
     .join('\n')
+}
+
+function taskEntriesSinceOutcome({
+  titanId,
+  state,
+  tasks,
+}: {
+  titanId: string
+  state: TitanState
+  tasks: string[]
+}): string {
+  return tasks.map(task => {
+    const lastOutcome = (state.helper?.outcomes ?? []).findLast(outcome => outcome.task === task)
+    const shown: string[] = []
+    let omitted = 0
+
+    for (const event of scanEvents({
+      titanId,
+      cardId: task,
+      after: lastOutcome?.seq,
+      descending: true,
+    })) {
+      if (event.type === 'session.observed') {
+        continue
+      }
+
+      if (shown.length === ENTRIES_PER_TASK) {
+        omitted++
+        continue
+      }
+
+      shown.push(`- ${clip({
+        text: `${event.at} ${event.actor} ${summarize({ event })}`,
+        size: ENTRY_CHARS,
+      })}`)
+    }
+
+    const since = lastOutcome ? 'since your last outcome' : 'latest'
+    const lines = shown.reverse()
+
+    if (omitted > 0) {
+      lines.unshift(`- ${omitted} earlier entries omitted; tail or grep its task.log for them`)
+    }
+
+    return `New entries on ${task} (${since}, oldest first):\n${lines.join('\n') || '- none'}`
+  }).join('\n')
 }
 
 type DialogEntry = {
@@ -573,7 +624,12 @@ export function createRoutineHelper({
         state,
         tasks: batch.tasks,
       })
-      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. For large files on these paths, also ${READ_FORMS}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
+      const entries = taskEntriesSinceOutcome({
+        titanId,
+        state,
+        tasks: batch.tasks,
+      })
+      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. For the logs, use ${READ_FORMS}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${entries}\n${batch.prompt}`
       const message = agentInput({
         id: batch.id,
         text,

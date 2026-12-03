@@ -109,6 +109,27 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
     })
   }
 
+  const activityEntries = new Map<string, LogEntry[]>()
+
+  for (const {
+    scope,
+    activity,
+  } of home.turnLogs({ titan: titanId })) {
+    activityEntries.set(
+      activity.path,
+      activity.entries,
+    )
+    scopes.push({
+      foreign: false,
+      scope,
+      path: activity.path,
+      position: activity.position,
+      accepted: new Map(),
+      issue: undefined,
+      tasks: new Map(),
+    })
+  }
+
   const { state } = home.read({ titan: titanId })
   const moved = state.movedOut ?? {}
   const eventIds = state.eventIds
@@ -122,21 +143,36 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
     const located = home.files.locateTask({ task })
     const scope = located && home.files.positions({ titan: located.titan })?.tasks.get(task)
 
-    if (scope && !scope.issue) {
+    if (located && scope && !scope.issue) {
       scopes.push({
         foreign: true,
         scope: task,
         path: join(
-          located!.dir,
+          located.dir,
           'task.log',
         ),
         ...scope,
+        tasks: new Map(),
+      })
+      const activity = home.activityLog({ dir: located.dir })
+      activityEntries.set(
+        activity.path,
+        activity.entries,
+      )
+      scopes.push({
+        foreign: true,
+        scope: task,
+        path: activity.path,
+        position: activity.position,
+        accepted: new Map(),
+        issue: undefined,
         tasks: new Map(),
       })
     }
   }
 
   return scopes.flatMap(scope => {
+    const turns = activityEntries.get(scope.path)
     let cached = logs.get(scope.path)
 
     if (!cached || cached.position.bytes > scope.position.bytes) {
@@ -153,7 +189,7 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
       )
     }
 
-    if (cached.position.bytes < scope.position.bytes) {
+    if (!turns && cached.position.bytes < scope.position.bytes) {
       const appended: LogEntry[] = []
       const position = readLog({
         path: scope.path,
@@ -169,7 +205,7 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
       }
     }
 
-    return cached.entries.flatMap(entry => {
+    return (turns ?? cached.entries).flatMap(entry => {
       const departure = scope.foreign && entry.t === 'moved' && entry.from === titanId
       const decision = (entry as NativeFact).event
 

@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, titanFiles, taskFiles } from '#store/file-home.ts'
 import { readLog, type LogEntry } from '#store/log.ts'
@@ -7,6 +7,7 @@ import { othrysHome } from '#store/paths.ts'
 import { assembleNative, nativeId, nativeReferences, reduceNative, type NativeState } from './native-state.ts'
 import { NativePositions } from './native-positions.ts'
 import type { TitanState } from './model.ts'
+import { activityPath, readActivity, restoreTurns } from './activity-log.ts'
 
 function directories({ path }: { path: string }): string[] {
   if (!existsSync(path)) {
@@ -108,6 +109,14 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
     )
   }
 
+  const turns = publishedScopes.flatMap(scope => readActivity({
+    path: activityPath({ dir: dirname(scope.path) }),
+    readOnly: true,
+  }).entries.map(entry => ({
+    scope: scope.id,
+    entry,
+  })))
+  entries.push(...turns)
   entries.sort((
     a,
     b,
@@ -133,16 +142,31 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
     restore: true,
   }) as NativeState
 
+  const state = assembleNative({
+    positions,
+    titan: restored({ id: titanId }),
+    tasks: scopes.slice(1).filter(scope => projections.has(scope.id))
+      .map(scope => [
+        scope.id,
+        restored({ id: scope.id }),
+      ]),
+  })
+  const turnEntries = new Map<LogEntry, typeof turns[number]['entry']>(turns.map(({ entry }) => [
+    entry,
+    entry,
+  ]))
+  restoreTurns({
+    state,
+    entries: entries.flatMap(({ entry }) => {
+      const turn = turnEntries.get(entry)
+
+      return turn ? [turn] : []
+    }),
+    ids: positions,
+  })
+
   return {
     dir,
-    state: assembleNative({
-      positions,
-      titan: restored({ id: titanId }),
-      tasks: scopes.slice(1).filter(scope => projections.has(scope.id))
-        .map(scope => [
-          scope.id,
-          restored({ id: scope.id }),
-        ]),
-    }),
+    state,
   }
 }

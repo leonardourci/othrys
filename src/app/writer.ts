@@ -9,6 +9,7 @@ import { requireTitan, writableTitan, reloadTitan } from './store.ts'
 import { nativeHome, bindNativeTask, type NativeHeld } from './native-home.ts'
 import { nativeChanges, nativeDecision, nativeFact, nativeInscribe, nativeSessionSource, nativeJson, nativeReferences, nativeId, projectNative, reduceNative, type NativeFact, type NativeState } from './native-state.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
+import { writeTaskStates } from '#tasks/state-file.ts'
 import { agentActor } from '#titan/titan.ts'
 import { isHelper, guardTaskLease, deliveringMessage } from '#routine-helper/leases.ts'
 import { helperGrant } from '#routine-helper/route.ts'
@@ -19,6 +20,8 @@ import { draft } from './draft.ts'
 import { reconcileAsks, retireableReviewQuestions } from '#tasks/delivery/merge-questions.ts'
 import { log } from './diagnostics.ts'
 import { durableEvent } from './event-policy.ts'
+import { appendActivity, isTurnRecord, turnFact, turnSession } from './activity-log.ts'
+import type { LogFact } from '#store/log.ts'
 import { enqueueSteering } from '#workers/inbox.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { sessionFields } from '#workers/session-facts.ts'
@@ -75,6 +78,7 @@ interface Stage {
   pending: TitanEvent[]
   committed: (() => void)[]
   facts: Map<string, NativeFact[]>
+  turns: Map<string, LogFact[]>
   incoming: Map<string, NativeState>
   outgoing: Map<string, NativeState>
   projections: Map<string, NativeState>
@@ -152,6 +156,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           pending: [],
           committed: [],
           facts: new Map(),
+          turns: new Map(),
           incoming: new Map(),
           outgoing: new Map(),
           projections: new Map(),
@@ -246,6 +251,31 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                   })
                 }
               }
+            }
+
+            if (isTurnRecord({ event })) {
+              const session = turnSession({
+                event,
+                state: after,
+              })
+
+              if (session) {
+                const owner = session.taskId ?? session.originCardId
+                const scope = after.cards[owner] ? owner : TITAN_CARD
+                stage.turns.set(
+                  scope,
+                  [
+                    ...stage.turns.get(scope) ?? [],
+                    turnFact({
+                      event,
+                      session,
+                      ids: home.references({ titan: id }),
+                    }),
+                  ],
+                )
+              }
+
+              return
             }
 
             if (event.type === 'titan.operation' && event.data.kind === 'inscribe') {
@@ -508,6 +538,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               }),
             },
           })
+          home.writtenTaskStates.delete(event.cardId)
           const remaining = stage.facts.get(event.cardId)
 
           if (remaining?.length) {
@@ -516,6 +547,24 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               task: event.cardId,
               decide: () => remaining,
             })
+          }
+        }
+
+        for (const stage of stages) {
+          for (const [
+            scope,
+            facts,
+          ] of stage.turns) {
+            const taskDir = home.files.locateTask({ task: scope })?.dir
+            const dir = scope === TITAN_CARD ? stage.held.dir : taskDir
+
+            if (dir) {
+              attemptedWrite = true
+              appendActivity({
+                activity: home.activityLog({ dir }),
+                facts,
+              })
+            }
           }
         }
 
@@ -590,6 +639,13 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               card: state.cards[task]!,
             })
           }
+
+          writeTaskStates({
+            home: home.path,
+            titan: stage.id,
+            state,
+            written: home.writtenTaskStates,
+          })
         }
       } catch (error) {
         for (const stage of stages) {
@@ -632,6 +688,15 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
 
         if (attemptedWrite) {
           home.restoreMoves()
+
+          for (const stage of stages) {
+            writeTaskStates({
+              home: home.path,
+              titan: stage.id,
+              state: stage.held.state,
+              written: home.writtenTaskStates,
+            })
+          }
         }
 
         throw error
