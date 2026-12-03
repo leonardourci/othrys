@@ -27,6 +27,7 @@ const CODES = new Set<WorkerCode>([
   'done',
   'link',
   'note',
+  'waiting',
 ])
 
 export function workerTaskDir({
