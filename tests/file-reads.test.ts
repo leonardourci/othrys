@@ -135,9 +135,15 @@ test(
       lineCount,
       expected,
     ] of [
-      ['1', '{"partial":'],
-      ['+1', content],
-    ]) {
+        [
+          '1',
+          '{"partial":',
+        ],
+        [
+          '+1',
+          content,
+        ],
+      ]) {
       const tail = `tail -n ${lineCount} -- ${quoted}`
       expect(allow({
         tool: 'Bash',
