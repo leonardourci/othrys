@@ -16,6 +16,10 @@ const WORKER_MESSAGES = 40
 const SETTLING_FRAMES = 10
 const ARRIVAL_FRAMES = 2
 const SHORT_VIEWPORT_HEIGHT = 600
+const PHONE = {
+  width: 390,
+  height: 844,
+}
 const tallParagraph = ({
   label,
   lines = 6,
@@ -537,6 +541,93 @@ test(
         label: 'Task notes conversation',
       }),
     })).toEqual([])
+  },
+)
+
+test.each([
+  {
+    device: 'phone',
+    touch: true,
+    viewport: PHONE,
+  },
+  {
+    device: 'desktop',
+    touch: false,
+    viewport: undefined,
+  },
+])(
+  'on $device, pressing a reply at the end of Titan\'s chat keeps the chat at the end as new replies arrive',
+  async ({
+    touch,
+    viewport,
+  }) => {
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const titan = await titanWithLongConversation({ tieLast: true })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      viewport,
+      touch,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(recordPaintedChats)
+      },
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES}`,
+    })
+    vi.useRealTimers()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const reply = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+      .getByText(
+        `answer ${EXCHANGES}`,
+        { exact: true },
+      )
+
+    if (touch) {
+      await reply.tap()
+    } else {
+      await reply.click()
+    }
+
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const tapped = (await framesOf({
+      page,
+      label: 'Titan conversation',
+    })).length
+
+    await exchange({
+      titan,
+      number: EXCHANGES + 1,
+    })
+    await shownText({
+      page,
+      chat: 'Titan conversation',
+      text: `answer ${EXCHANGES + 1}`,
+    })
+    await nextFrames({
+      page,
+      count: ARRIVAL_FRAMES,
+    })
+    const arrivalFrames = (await framesOf({
+      page,
+      label: 'Titan conversation',
+    })).slice(tapped)
+    expect(arrivalFrames.length).toBeGreaterThan(0)
+    expect(offEnd({ frames: arrivalFrames })).toEqual([])
   },
 )
 
