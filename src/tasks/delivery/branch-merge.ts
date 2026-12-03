@@ -106,6 +106,7 @@ export async function mergeBranch({
       titanId,
       ids: [meta.id],
     })[0]
+
     if (!original) {
       refuse({
         message: `landing receipt expired: ${meta.id}`,
