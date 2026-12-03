@@ -283,7 +283,10 @@ export async function mergeBranch({
         refuse({ message: `the task copy changed before landing could be recorded for ${card.id}` })
       }
 
-      if (meta.id === undefined && now.merged?.into === into && now.merged.commit === tip.out && before.out === tip.out) {
+      const alreadyLanded = now.merged?.into === into
+        && now.merged.commit === tip.out && before.out === tip.out
+
+      if (meta.id === undefined && alreadyLanded) {
         return { skipped: 'unchanged' }
       }
 
