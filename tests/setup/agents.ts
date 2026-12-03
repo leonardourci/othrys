@@ -279,14 +279,20 @@ export function fakeClaude() {
 
     const reportedContextWindow = () => {
       if (typeof configuredCompactWindow === 'number') {
-        return Math.min(contextWindow, configuredCompactWindow)
+        return Math.min(
+          contextWindow,
+          configuredCompactWindow,
+        )
       }
 
       if (hasReplySinceCompaction) {
         return contextWindow
       }
 
-      return Math.min(contextWindow, LOWERED_CLAUDE_WINDOW)
+      return Math.min(
+        contextWindow,
+        LOWERED_CLAUDE_WINDOW,
+      )
     }
 
     // Like the SDK, the fake reads Othrys's messages as they are sent, not one turn at a time.
