@@ -505,7 +505,6 @@ export function claudeProvider({
               ...capabilities,
               ...(allow?.length ? { allowedTools: allow.map(command => `Bash(${command}:*)`) } : {}),
               hooks: {
-                // After a compaction, even mid-turn, the context comes back.
                 ...(context ? {
                   SessionStart: [
                     {
@@ -525,11 +524,12 @@ export function claudeProvider({
                   Stop: [
                     {
                       hooks: [
-                        // eslint-disable-next-line othrys/object-params -- The SDK owns this callback signature.
-                        async hookInput => {
-                          // Claude Code marks the stop after one it sent back, so the reminder comes once per turn.
-                          const remindedThisTurn = hookInput.hook_event_name === 'Stop' && hookInput.stop_hook_active
-                          const reminder = remindedThisTurn ? undefined : await turnEnd()
+                        async ({ hook_event_name, ...input }) => {
+                          if (hook_event_name !== 'Stop' || !('stop_hook_active' in input) || input.stop_hook_active) {
+                            return {}
+                          }
+
+                          const reminder = await turnEnd()
 
                           return reminder ? {
                             decision: 'block' as const,

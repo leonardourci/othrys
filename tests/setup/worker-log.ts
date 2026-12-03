@@ -2,20 +2,12 @@ import { appendFileSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { until, type Titan } from './othrys.ts'
 
-// The worker.log a task's worker appends, with its folder created.
-export async function workerLogFile({
-  titan,
-  key,
-}: {
-  titan: Titan
-  key: string
-}) {
-  const task = await titan.task({ key })
+export function prepareWorkerLogFile({ taskId }: { taskId: string }) {
   const dir = join(
     process.env.OTHRYS_HOME!,
     'runtime',
     'tasks',
-    task.id,
+    taskId,
   )
   mkdirSync(
     dir,
@@ -38,10 +30,7 @@ export async function workerLine({
   line: string
 }) {
   const task = await titan.task({ key })
-  const path = await workerLogFile({
-    titan,
-    key,
-  })
+  const path = prepareWorkerLogFile({ taskId: task.id })
   appendFileSync(
     path,
     `${line}\n`,

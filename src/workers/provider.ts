@@ -359,7 +359,6 @@ export interface Provider {
     capabilities?: string[]
     toolScope?: 'routine'
     context?({ compacted }: { compacted?: boolean }): Promise<string>
-    // Asked when the agent ends a turn on its own: a reminder it returns sends the agent on once more in that turn.
     turnEnd?(): Promise<string | undefined>
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]

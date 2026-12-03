@@ -23,7 +23,6 @@ const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
 )) as T
 
 const LOWERED_CLAUDE_WINDOW = 400_000
-// The fake ends a turn after this many Stop hook blocks in a row, so a hook that always blocks cannot hang a test.
 const MAX_STOP_BLOCKS = 8
 const claudeRecording = recording<{
   models: ModelInfo[]
@@ -47,7 +46,6 @@ export interface AgentSession {
   received: string[]
   arrivedPrompts?: string[]
   contexts?: string[]
-  // Claude: what each Stop hook that sent the turn back told the agent.
   stopReminders?: string[]
   uuids: (string | undefined)[]
   // Received messages whose turn ended.
@@ -87,8 +85,8 @@ interface TurnPlan {
   window?: number
   background?: string[]
   folds?: boolean
-  // Claude: what the agent does when a Stop hook sends its turn back, before it tries to stop again.
   reminded?(): Promise<void>
+  beforeStop?(): void
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   claudeTurnError?: string
@@ -354,8 +352,7 @@ export function fakeClaude() {
       }
     })()
 
-    // Claude Code runs the Stop hooks before a turn ends on its own; a block sends the agent on with the reason, and the next stop is marked active.
-    const stopHooks = async ({ plan }: { plan?: Plan }) => {
+    const runStopHooks = async ({ plan }: { plan?: Plan }) => {
       for (let blocks = 0; blocks < MAX_STOP_BLOCKS; blocks++) {
         const reasons: string[] = []
 
@@ -707,7 +704,8 @@ export function fakeClaude() {
               } as SDKMessage
             }
           } else if (recorded.type === 'result') {
-            await stopHooks({ plan })
+            plan?.beforeStop?.()
+            await runStopHooks({ plan })
             yield {
               ...recorded,
               session_id: id,

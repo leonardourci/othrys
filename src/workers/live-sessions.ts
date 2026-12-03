@@ -540,7 +540,10 @@ export function createLiveSessions({
               owner: ownerMessageId !== undefined,
             })
           } else {
-            entry.ownerTurn ||= ownerMessageId !== undefined
+            if (ownerMessageId !== undefined) {
+              entry.turnHasOwnerInput = true
+            }
+
             joined.push({
               id: item.id,
               owner: ownerMessageId !== undefined,
@@ -1097,7 +1100,7 @@ export function createLiveSessions({
           answering = answers
           joined = []
           turnRunning = true
-          entry.ownerTurn = opened.some(item => item.owner)
+          entry.turnHasOwnerInput = opened.some(item => item.owner)
           let ownerStarted: boolean | undefined
 
           if (card.id === TITAN_CARD) {

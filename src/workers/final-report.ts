@@ -15,7 +15,6 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'blocked',
 ]
 
-// A worker that ends its turn now owes Titan a worker.log line: nothing parks it, nobody owes it an answer, and it has not reported this turn.
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = card.hold || card.wait || card.queue || taskDone({ card })
 
@@ -33,12 +32,12 @@ export function owesReport({ card }: { card: Card }): boolean {
     return false
   }
 
-  const reportedThisTurn = !card.turnStartedAt || latest.at >= card.turnStartedAt
+  const lineIsFromThisTurn = !card.turnStartedAt || latest.at >= card.turnStartedAt
+  const hasFinalReport = FINAL_REPORT_CODES.includes(latest.code) && lineIsFromThisTurn
 
-  return !(FINAL_REPORT_CODES.includes(latest.code) && reportedThisTurn)
+  return !hasFinalReport
 }
 
-// What a hosted worker hears once when it ends a turn it owes a report for; nothing when it owes none or the owner messaged it this turn.
 export async function reportReminder({
   titanId,
   task,
@@ -49,7 +48,6 @@ export async function reportReminder({
   live: Map<string, Live>
 }): Promise<string | undefined> {
   try {
-    // The line the worker wrote just before stopping may not be folded yet, so the check reads the file first.
     const card = await withWriter({
       titanId,
       fn: ({ writer }) => {
@@ -70,9 +68,9 @@ export async function reportReminder({
       return undefined
     }
 
-    const ownerTurn = live.get(sessionId({ agent: card.agent }))?.ownerTurn
+    const entry = live.get(sessionId({ agent: card.agent }))
 
-    if (ownerTurn || !owesReport({ card })) {
+    if (entry?.turnHasOwnerInput || !owesReport({ card })) {
       return undefined
     }
 
@@ -84,7 +82,6 @@ export async function reportReminder({
 
     return `<othrys-wake>You are ending your turn without a final line in ${path}. If the work is not finished, keep going. Otherwise append one line now: done: <summary>, needs-you: <question>, blocked: <why>, or waiting: <what> [until <ISO time or minutes>].</othrys-wake>`
   } catch (error) {
-    // A failed check lets the turn end; the stopped-worker stall still wakes Titan.
     log({
       level: 'warn',
       operation: 'report reminder',

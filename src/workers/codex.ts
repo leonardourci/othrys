@@ -1247,8 +1247,7 @@ export function codexProvider({
         let turnId: string | undefined, interrupted = false
         let stoppedCommands: Promise<number[]> | undefined
         let continuation: HostedInput | undefined
-        // Codex has no hook that holds a turn open, so a turn ending without a report gets one follow-up turn.
-        let reminder: HostedInput | undefined
+        let reportFollowUp: HostedInput | undefined
         let latestSteering: HostedInput | undefined
         const carried: HostedInput[] = []
         let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
@@ -1354,8 +1353,8 @@ export function codexProvider({
                 incoming = messages.next()
               }
 
-              const reminderTurn = message === reminder
-              reminder = undefined
+              const reportingTurn = message === reportFollowUp
+              reportFollowUp = undefined
               processes.begin()
               stoppedCommands = undefined
               latestSteering = undefined
@@ -1721,19 +1720,26 @@ export function codexProvider({
               })
               turnId = undefined
               interrupted = false
-              const endedOnItsOwn = status === 'completed' && !manualCompact && !reminderTurn
+              const endedOnItsOwn = status === 'completed' && !manualCompact && !reportingTurn
                 && !continuation && !carried.length
 
               if (endedOnItsOwn && turnEnd) {
+                const followUp: HostedInput = {
+                  id: randomUUID(),
+                  text: '',
+                  images: [],
+                }
+                continuation = followUp
                 const text = await turnEnd()
 
-                if (text) {
-                  reminder = {
-                    id: randomUUID(),
+                if (continuation === followUp && text) {
+                  reportFollowUp = {
+                    ...followUp,
                     text,
-                    images: [],
                   }
-                  continuation = reminder
+                  continuation = reportFollowUp
+                } else if (continuation === followUp) {
+                  continuation = undefined
                 }
               }
 
