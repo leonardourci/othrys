@@ -434,7 +434,7 @@ export function foldWorkerLog({
             }),
             code,
             text,
-            checkCopy,
+            ...(checkCopy ? { checkCopy } : {}),
           },
         },
       })
