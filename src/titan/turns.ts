@@ -850,7 +850,8 @@ export function createTitanTurns({
         const inputText = recap?.text ?? text
 
         const helperState = loadTitan({ titanId }).state
-        const helperLines = outcomeLines({ state: helperState })
+        const compacting = compactCommand({ text })
+        const helperLines = compacting ? [] : outcomeLines({ state: helperState })
         let helperText = ''
         let outcomeText = ''
         // Main holds the tasks whose outcomes or hand-backs it is given, as it holds a wake's tasks.
@@ -872,7 +873,7 @@ export function createTitanTurns({
           outcomeText = `<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
         }
 
-        const pendingBatches = failedBatches({ state: helperState })
+        const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
 
         // Every failed batch reaches main as one notice naming its tasks, not one wake each.
         if (pendingBatches.length) {
@@ -932,7 +933,7 @@ export function createTitanTurns({
         }
 
         entry.input.push({
-          text: compactCommand({ text }) ? text : [
+          text: compacting ? text : [
             outcomeText,
             context,
             inputText + helperText,
@@ -1108,7 +1109,6 @@ export function createTitanTurns({
 
       const batches = [...helperBatchesPresented]
 
-      // Only a turn that completed acknowledges what it was shown; the next turn shows it again otherwise.
       if (outcome?.status === 'completed'
         && (batches.length || outcomesPresented > (writer.state.helper?.delivered ?? 0))) {
         applyDecision({

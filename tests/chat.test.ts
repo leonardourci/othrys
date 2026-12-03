@@ -1205,8 +1205,8 @@ test.each([
       check: () => main.received.some(text => text.includes(summary))
         && queue({ titanId: titan.id })?.working === false,
     })
-    // The helper's outcome is the one path, ahead of routine wakes: the worker's own report does not reach Titan raw beside it.
-    const relayed = main.received.find(text => text.includes(summary))!
+    const relayed = main.received.find(text => text.includes(summary)) ?? ''
+    expect(relayed).toContain('Helper outcomes to relay')
     expect(relayed).not.toContain(`${id} [`)
     expect(relayed.indexOf('Helper outcomes to relay')).toBeLessThan(relayed.indexOf('The routine helper left outcomes'))
     const page = await titan.page()
@@ -1312,7 +1312,7 @@ test(
     othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes(ready),
-      fails: 'API Error: 529 Overloaded',
+      claudeTurnError: 'API Error: 529 Overloaded',
     })
     await titan.agent({ cwd: folder })
     await workerLine({
@@ -1325,8 +1325,10 @@ test(
       check: () => shown({ text: ready }).length === 2 && queue({ titanId: titan.id })?.working === false,
     })
     await othrys.restart()
-    const restored = loadTitan({ titanId: titan.id }).state.helper!
-    expect(restored.delivered).toBe(restored.outcomes[0]!.seq)
+    const restored = loadTitan({ titanId: titan.id }).state.helper
+    const restoredOutcome = restored?.outcomes.find(outcome => outcome.summary === ready)
+    expect(restoredOutcome).toBeDefined()
+    expect(restored?.delivered).toBe(restoredOutcome?.seq)
     const next = await titan.chat({ text: 'Anything else?' })
     expect(next.received.find(text => text.includes('Anything else?'))).not.toContain(ready)
     await until({
@@ -1334,7 +1336,6 @@ test(
       check: () => queue({ titanId: titan.id })?.working === false,
     })
 
-    // A stopped Titan is not woken, so the next outcome waits unread through the restart.
     othrys.claude.plan({
       titan: titan.id,
       text: 'Hold on',
