@@ -12,6 +12,8 @@ import { titanEvent } from '#titan/titan.ts'
 import type { LandingRule } from './model.ts'
 import { taskLanding } from './rule.ts'
 
+const pendingLandings = new Map<string, Promise<Output>>()
+
 function refuse({
   message,
   code = 'CONFLICT',
@@ -90,6 +92,61 @@ function sameWorktree({
 }
 
 export async function mergeBranch({
+  titanId,
+  card,
+  meta,
+  fromMessage,
+}: {
+  titanId: string
+  card: Card
+  meta: Meta
+  fromMessage?: string
+}): Promise<Output> {
+  const project = card.copy?.project ?? card.project ?? card.id
+  const pending = pendingLandings.get(project)
+  const landing = (async () => {
+    if (pending) {
+      await Promise.allSettled([pending])
+    }
+
+    const state = loadTitan({ titanId }).state
+    const current = state.cards[card.id]
+
+    if (!current || (current.copy?.project ?? current.project ?? current.id) !== project) {
+      refuse({ message: `task ${card.id} changed while waiting to land the branch` })
+    }
+
+    const rule = taskLanding({
+      state,
+      card: current,
+    })
+
+    if (rule?.landing !== 'branch') {
+      refuse({ message: `task ${card.id} no longer lands as a branch` })
+    }
+
+    return await landBranch({
+      titanId,
+      state,
+      card: current,
+      rule,
+      meta,
+      fromMessage,
+    })
+  })()
+
+  pendingLandings.set(project, landing)
+
+  try {
+    return await landing
+  } finally {
+    if (pendingLandings.get(project) === landing) {
+      pendingLandings.delete(project)
+    }
+  }
+}
+
+async function landBranch({
   titanId,
   state,
   card,
@@ -280,7 +337,7 @@ export async function mergeBranch({
     latest.eventIds,
     meta.id,
   )) {
-    return await mergeBranch({
+    return await landBranch({
       titanId,
       state: latest,
       card: latestCard,
@@ -296,6 +353,7 @@ export async function mergeBranch({
       '--ff-only',
       '--quiet',
       '--no-autostash',
+      '--no-squash',
       '--no-overwrite-ignore',
       tip.out,
     ],

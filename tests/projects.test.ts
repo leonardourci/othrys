@@ -1920,7 +1920,15 @@ test(
         'Land the first branch',
       ],
     })).message as string
-    expect(await titan.owner({
+    git({
+      cwd: project,
+      args: [
+        'config',
+        'branch.main.mergeOptions',
+        '--squash',
+      ],
+    })
+    const landFirst = () => titan.owner({
       args: [
         'task',
         'merge',
@@ -1932,12 +1940,22 @@ test(
         '--event-id',
         'land-first',
       ],
-    })).toMatchObject({
-      merge: 'merged',
-      into: 'main',
-      before: start,
-      commit: first.head,
     })
+    const receipts = await Promise.all([
+      landFirst(),
+      landFirst(),
+    ])
+
+    for (const receipt of receipts) {
+      expect(receipt).toMatchObject({
+        merge: 'merged',
+        into: 'main',
+        before: start,
+        commit: first.head,
+      })
+    }
+
+    expect(receipts.filter(receipt => receipt.duplicate)).toHaveLength(1)
     expect(main()).toBe(first.head)
     expect(await titan.owner({
       args: [

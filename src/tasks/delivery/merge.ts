@@ -120,9 +120,7 @@ export async function mergeCommand({
   if (rule?.landing === 'branch' && url === undefined) {
     return await mergeBranch({
       titanId,
-      state,
       card,
-      rule,
       meta,
       fromMessage,
     })
