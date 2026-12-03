@@ -22,6 +22,7 @@ const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
   'utf8',
 )) as T
 
+const LOWERED_CLAUDE_WINDOW = 400_000
 const claudeRecording = recording<{
   models: ModelInfo[]
   context: Pick<SDKControlGetContextUsageResponse, 'model' | 'rawMaxTokens'>
@@ -272,6 +273,27 @@ export function fakeClaude() {
     )
 
     let contextWindow = claudeRecording.context.rawMaxTokens
+    const settings = options.settings
+    const configuredCompactWindow = typeof settings === 'object' ? settings.autoCompactWindow : undefined
+    let hasReplySinceCompaction = session.resumed
+
+    const reportedContextWindow = () => {
+      if (typeof configuredCompactWindow === 'number') {
+        return Math.min(
+          contextWindow,
+          configuredCompactWindow,
+        )
+      }
+
+      if (hasReplySinceCompaction) {
+        return contextWindow
+      }
+
+      return Math.min(
+        contextWindow,
+        LOWERED_CLAUDE_WINDOW,
+      )
+    }
 
     // Like the SDK, the fake reads Othrys's messages as they are sent, not one turn at a time.
     const waiting: SDKUserMessage[] = []
@@ -475,6 +497,7 @@ export function fakeClaude() {
               },
             })}\n`,
           )
+          hasReplySinceCompaction = false
           yield {
             type: 'system',
             subtype: 'compact_boundary',
@@ -570,6 +593,8 @@ export function fakeClaude() {
             if (interrupted) {
               break
             }
+
+            hasReplySinceCompaction = true
 
             yield {
               ...recorded,
@@ -696,7 +721,7 @@ export function fakeClaude() {
         },
         getContextUsage: async () => ({
           ...claudeRecording.context,
-          rawMaxTokens: contextWindow,
+          rawMaxTokens: reportedContextWindow(),
         }),
         // eslint-disable-next-line othrys/object-params -- Claude SDK owns setting signatures.
         setModel: async (model: string) => {
