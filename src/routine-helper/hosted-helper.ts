@@ -42,7 +42,8 @@ export function createHostedHelper({
   armWake(): void
   host(): Host
 }) {
-  const hasPendingHandbacks = ({ state }: { state: TitanState }) => failedBatches({ state }).length > 0
+  const hasPendingHandbacks = ({ state }: { state: TitanState }) =>
+    failedBatches({ state }).length > 0
 
   const helperPending = () => {
     const state = loadTitan({ titanId }).state
