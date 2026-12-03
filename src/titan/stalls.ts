@@ -1,3 +1,5 @@
+import { lstatSync, readdirSync, type Dirent } from 'node:fs'
+import { join } from 'node:path'
 import { recordContext } from './file-context.ts'
 import { log } from '#app/diagnostics.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -26,6 +28,68 @@ import { owesReport } from '#workers/final-report.ts'
 const MINUTE_MS = 60_000
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
+// A quiet worker's folder is read this many entries deep before an alarm, so a huge checkout stays a bounded stat.
+const WRITE_SCAN_ENTRIES = 2000
+const UNSCANNED_FOLDERS = new Set([
+  '.git',
+  'node_modules',
+])
+
+// When anything in the folder last changed, among the first WRITE_SCAN_ENTRIES entries read breadth first.
+function lastWrite({ folder }: { folder: string }): number {
+  const pending = [folder]
+  let newest = 0
+  let read = 0
+
+  while (pending.length && read < WRITE_SCAN_ENTRIES) {
+    const dir = pending.shift()!
+    let entries: Dirent[]
+
+    try {
+      newest = Math.max(
+        newest,
+        lstatSync(dir).mtimeMs,
+      )
+      entries = readdirSync(
+        dir,
+        { withFileTypes: true },
+      )
+    } catch {
+      // A folder removed or unreadable mid-scan adds nothing; the alarm decides on the rest.
+      continue
+    }
+
+    for (const entry of entries.slice(
+      0,
+      WRITE_SCAN_ENTRIES - read,
+    )) {
+      read++
+      const path = join(
+        dir,
+        entry.name,
+      )
+
+      if (entry.isDirectory()) {
+        if (!UNSCANNED_FOLDERS.has(entry.name)) {
+          pending.push(path)
+        }
+
+        continue
+      }
+
+      try {
+        newest = Math.max(
+          newest,
+          lstatSync(path).mtimeMs,
+        )
+      } catch {
+        // A file removed mid-scan, such as a test's temporary output, is skipped.
+      }
+    }
+  }
+
+  return newest
+}
 
 function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   const declaredAt = Date.parse(line.at)
@@ -233,12 +297,22 @@ export function createStallChecks({
         return []
       }
 
+      const written = folderWrite({
+        card,
+        since: busySince,
+        now,
+      })
+
+      if (written?.defer) {
+        return []
+      }
+
       return [
         {
           id: `stall:${card.id}:tool:${busySince}`,
           card: card.id,
           kind: 'quiet',
-          detail: `the worker has been inside one tool call for ${Math.round(busyFor / 1000)} s`,
+          detail: `the worker has been inside one tool call for ${Math.round(busyFor / 1000)} s${written?.detail ?? ''}`,
         },
       ]
     }
@@ -253,14 +327,58 @@ export function createStallChecks({
       return []
     }
 
+    const written = folderWrite({
+      card,
+      since: seen,
+      now,
+    })
+
+    if (written?.defer) {
+      return []
+    }
+
     return [
       {
         id: `stall:${card.id}:${seen}`,
         card: card.id,
         kind: 'quiet',
-        detail: `the worker has been working with no sign of life for ${Math.round((now - seen) / 1000)} s`,
+        detail: `the worker has been working with no sign of life for ${Math.round((now - seen) / 1000)} s${written?.detail ?? ''}`,
       },
     ]
+  }
+
+  // A worker whose folder changed while it was quiet, such as during a long test run, is busy: its alarm waits, up to WAIT_RECHECK_MS of quiet.
+  const folderWrite = ({
+    card,
+    since,
+    now,
+  }: {
+    card: Card & { agent: AgentRef }
+    since: number
+    now: number
+  }): {
+    defer: boolean
+    detail: string
+  } | undefined => {
+    const folder = card.agent.cwd ?? card.folder
+
+    if (!folder) {
+      return undefined
+    }
+
+    const writtenAt = lastWrite({ folder })
+
+    if (writtenAt <= since) {
+      return undefined
+    }
+
+    return {
+      defer: now - since < WAIT_RECHECK_MS,
+      detail: `; its folder was last written ${Math.round(Math.max(
+        0,
+        now - writtenAt,
+      ) / 1000)} s ago`,
+    }
   }
 
   const stoppedWithoutReport = ({
