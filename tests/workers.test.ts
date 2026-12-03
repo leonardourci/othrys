@@ -1750,6 +1750,18 @@ test(
       what: 'the resumed worker to receive the unread message from its inbox',
       check: () => resumed.received.some(message => message.includes('inbox') && message.includes('Also migrate the archive')),
     })
+    // The worker's own read acknowledges what is pending, so the wait reads as the owner.
+    await until({
+      what: 'the resumed worker to confirm it took the inbox message',
+      check: async () => /^none:/.test(String((await titan.owner({
+        args: [
+          'task',
+          'inbox',
+          'read',
+          'migration',
+        ],
+      })).messages)),
+    })
     expect((await titan.as({ session: resumed }).run({
       args: [
         'task',
