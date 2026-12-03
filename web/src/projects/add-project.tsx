@@ -75,11 +75,11 @@ export function AddProject({
       args: recovered.patch.args,
       flag: '--landing',
     }) as LandingChoice['landing']) ?? DEFAULT_LANDING.landing,
-    merge: (argument({
+    merge: argument({
       args: recovered.patch.args,
       flag: '--merge',
-    }) as LandingChoice['merge']) ?? DEFAULT_LANDING.merge,
-  } : DEFAULT_LANDING)
+    }) as LandingChoice['merge'],
+  } : { landing: DEFAULT_LANDING.landing })
   const result = useFolders({
     path,
     repository: mode === 'clone' ? repository : '',
@@ -87,7 +87,7 @@ export function AddProject({
   })
   const listing = result?.listing
   const disabled = !connected || busy
-  const canSubmit = !!path.trim() && !!(mode === 'clone' ? listing?.cloneInto : listing?.selected)
+  const canSubmit = !!path.trim() && !!landing.merge && !!(mode === 'clone' ? listing?.cloneInto : listing?.selected)
 
   const run = async ({ args }: { args: string[] }) => {
     const previousMode = mode

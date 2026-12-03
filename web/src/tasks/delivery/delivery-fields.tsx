@@ -3,10 +3,11 @@ import { Select } from '#web-shared/ui/controls.tsx'
 
 export interface LandingChoice {
   landing: Landing
-  merge: Merger
+  // Unset only while a new project waits for its owner to choose.
+  merge?: Merger
 }
 
-export const DEFAULT_LANDING: LandingChoice = {
+export const DEFAULT_LANDING: Required<LandingChoice> = {
   landing: 'pr',
   merge: 'owner',
 }
@@ -31,14 +32,24 @@ const MERGER_OPTIONS = [
     value: 'titan',
     label: 'Titan, once checks are green',
   },
+  {
+    value: 'auto',
+    label: 'Othrys by itself, once checks are green',
+  },
 ]
+
+// Othrys merges by itself only pull requests, once their checks are green; a branch has no checks.
+const mergers = ({ landing }: { landing: Landing }) =>
+  landing === 'branch' ? MERGER_OPTIONS.filter(option => option.value !== 'auto') : MERGER_OPTIONS
 
 export function landingArgs({ choice }: { choice: LandingChoice }): string[] {
   return [
     '--landing',
     choice.landing,
-    '--merge',
-    choice.merge,
+    ...choice.merge ? [
+      '--merge',
+      choice.merge,
+    ] : [],
   ]
 }
 
@@ -64,28 +75,25 @@ export function LandingFields({
         disabled={disabled}
         onChange={({ value }) => onChange({
           choice: {
-            ...choice,
             landing: value as Landing,
+            ...value === 'branch' && choice.merge === 'auto' ? {} : { merge: choice.merge },
           },
         })}
       />
-      {choice.landing === 'pr' && (
-        <>
-          <span className="small">Merged by</span>
-          <Select
-            label={`Who merges pull requests for ${name}`}
-            value={choice.merge}
-            options={MERGER_OPTIONS}
-            disabled={disabled}
-            onChange={({ value }) => onChange({
-              choice: {
-                ...choice,
-                merge: value as Merger,
-              },
-            })}
-          />
-        </>
-      )}
+      <span className="small">Merged by</span>
+      <Select
+        label={`Who merges work for ${name}`}
+        value={choice.merge ?? ''}
+        display={choice.merge ? undefined : 'Choose who merges'}
+        options={mergers({ landing: choice.landing })}
+        disabled={disabled}
+        onChange={({ value }) => onChange({
+          choice: {
+            ...choice,
+            merge: value as Merger,
+          },
+        })}
+      />
     </div>
   )
 }
