@@ -504,6 +504,7 @@ export function createRoutineHelper({
         original: batch.prompt,
         root: titansDir(),
       })
+
       const input = async function* () {
         yield message
       }
