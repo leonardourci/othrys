@@ -2,10 +2,21 @@ import { permissionCommand } from '#workers/permission-rules.ts'
 import type { PermissionRequest } from '#workers/model.ts'
 import type { PermissionDecision } from '#workers/provider.ts'
 
-export const readCommand = ({ path }: { path: string }) => `cat -- '${path.replace(
+const quoted = ({ path }: { path: string }) => `'${path.replace(
   /'/g,
   "'\\''",
 )}'`
+
+export const readCommand = ({ path }: { path: string }) => `cat -- ${quoted({ path })}`
+
+// Each allowed command ends in `-- <one granted path>`; a single-quoted grep pattern cannot hold a quote, so nothing escapes it.
+const READ_PREFIXES = [
+  /^sed -n '[1-9][0-9]*,[1-9][0-9]*p' $/,
+  /^tail -n \+?[0-9]+ -- $/,
+  /^grep(?: -[nicvwFE]+| -[mABC] [0-9]+)* -e '[^']*' -- $/,
+]
+
+export const READ_FORMS = "tail -n <N> -- '<path>' and grep [-nicvwFE] [-m|-A|-B|-C <N>] -e '<pattern>' -- '<path>'"
 
 export function readGrant({
   paths,
@@ -18,10 +29,22 @@ export function readGrant({
   })
   const read = (tool === 'Read' && typeof input.file_path === 'string' && paths.includes(input.file_path))
     || paths.some(path => {
-      const cat = readCommand({ path })
-      const range = command?.match(/^sed -n '[1-9][0-9]*,[1-9][0-9]*p' /)?.[0]
+      const file = quoted({ path })
 
-      return command === cat || (range !== undefined && command === range + cat.slice('cat -- '.length))
+      if (command === readCommand({ path })) {
+        return true
+      }
+
+      if (!command?.endsWith(file)) {
+        return false
+      }
+
+      const prefix = command.slice(
+        0,
+        -file.length,
+      )
+
+      return READ_PREFIXES.some(form => form.test(prefix))
     })
 
   return read ? { behavior: 'allow' } : {
