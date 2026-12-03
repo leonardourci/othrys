@@ -72,6 +72,7 @@ export const TASK_OPTIONS: Options = {
   'no-start': { type: 'boolean' },
   title: { type: 'string' },
   project: { type: 'string' },
+  base: { type: 'string' },
   brief: { type: 'string' },
   intent: { type: 'string' },
   ask: { type: 'string' },
