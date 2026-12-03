@@ -74,7 +74,13 @@ function requireLander({
   }
 }
 
-function sameWorktree({ current, copy }: { current?: TaskCopy, copy: TaskCopy }): current is TaskCopy {
+function sameWorktree({
+  current,
+  copy,
+}: {
+  current?: TaskCopy
+  copy: TaskCopy
+}): current is TaskCopy {
   return Boolean(current && current.state !== 'removed' && current.path === copy.path
     && current.branch === copy.branch && current.base === copy.base && current.project === copy.project
     && current.via === copy.via)
@@ -330,7 +336,10 @@ export async function mergeBranch({
       ifRevision: undefined,
     },
     intent,
-    decide: ({ state, meta }) => {
+    decide: ({
+      state,
+      meta,
+    }) => {
       const now = state.cards[card.id]?.copy
 
       if (!sameWorktree({
