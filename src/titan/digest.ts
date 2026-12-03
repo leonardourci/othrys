@@ -241,7 +241,7 @@ function digestParts({
   for (const project of state.projects ?? []) {
     const group = projectGroup({ project })
 
-    if (!project.detached || tasks.some(card => card.project === project.path)) {
+    if (!project.detached || tasks.some(card => card.project === project.name)) {
       groups.set(
         group.id,
         group.name,
