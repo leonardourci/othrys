@@ -15,6 +15,7 @@ import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
 
 export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'merged'
+  | 'closed'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
   | 'project refresh'
@@ -170,6 +171,16 @@ function linkReasons({
         kind: 'merged',
         card: card.id,
         detail: after.url,
+      },
+    ]
+  }
+
+  if (after.state === 'closed') {
+    return before?.state === 'closed' ? [] : [
+      {
+        kind: 'closed',
+        card: card.id,
+        detail: `${after.url} without merging`,
       },
     ]
   }
