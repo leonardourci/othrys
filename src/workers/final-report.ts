@@ -42,17 +42,17 @@ export function owesReport({ card }: { card: Card }): boolean {
 }
 
 export async function reportReminder({
-  titanId,
   task,
   entry,
 }: {
-  titanId: string
   task: string
   entry?: Live
 }): Promise<string | undefined> {
-  if (!entry || entry.turnHasOwnerInput) {
+  if (!entry?.owner || entry.stopping || entry.turnHasOwnerInput) {
     return undefined
   }
+
+  const { titanId } = entry.owner
 
   try {
     const card = await withWriter({
@@ -83,7 +83,7 @@ export async function reportReminder({
       return undefined
     }
 
-    if (entry.turnHasOwnerInput || !owesReport({ card })) {
+    if (entry.stopping || entry.turnHasOwnerInput || !owesReport({ card })) {
       return undefined
     }
 
@@ -93,7 +93,7 @@ export async function reportReminder({
       recorded: card.workerLogDir,
     })
 
-    return `<othrys-wake>You are ending your turn without a final line in ${path}. If the work is not finished, keep going. Otherwise append one line now: done: <summary>, needs-you: <question>, blocked: <why>, or waiting: <what> [until <ISO time or minutes>].</othrys-wake>`
+    return `<othrys-wake>You are ending your turn without a final line in ${path}. Before ending, append one line that describes the task's current state: done: <summary>, needs-you: <question>, blocked: <why>, or waiting: <what> [until <ISO time or minutes>].</othrys-wake>`
   } catch (error) {
     log({
       level: 'warn',

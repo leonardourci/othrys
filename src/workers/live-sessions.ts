@@ -350,7 +350,6 @@ export function createLiveSessions({
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
           turnEnd: () => reportReminder({
-            titanId: currentOwner().titanId,
             task: card.id,
             entry,
           }),

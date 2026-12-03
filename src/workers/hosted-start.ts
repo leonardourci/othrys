@@ -296,7 +296,6 @@ export function createWorkerStarts({
         settings,
         allow: WORKER_COMMANDS,
         turnEnd: () => reportReminder({
-          titanId: entry?.owner?.titanId ?? titanId,
           task: target.id,
           entry,
         }),
