@@ -444,6 +444,14 @@ test(
     expect(existsSync(settingsPath())).toBe(false)
 
     writeOld({ theme: 'dark' })
+    writeFileSync(
+      settingsPath(),
+      '{',
+    )
+    await expect(othrys.start()).rejects.toMatchObject({ code: 'MIGRATION_FAILED' })
+    expect(existsSync(old.settings)).toBe(true)
+    expect(existsSync(old.dispatch)).toBe(true)
+    rmSync(settingsPath())
     await othrys.start()
     expect(existsSync(join(
       home,

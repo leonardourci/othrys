@@ -6,7 +6,6 @@ import { titanEvent } from '#titan/titan.ts'
 const repositoryOf = ({ url }: { url: string }) =>
   /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1]?.toLowerCase()
 
-// A pull request's column is the one whose GitHub list holds its repository; with none or two, the card stays put.
 export function pullRequestColumn({
   state,
   card,
@@ -40,7 +39,9 @@ export function pullRequestColumn({
     return undefined
   }
 
-  if (claims.length !== 1) {
+  const [column] = claims
+
+  if (column === undefined || claims.length > 1) {
     inform({
       task: card.id,
       reason: claims.length ? `${repository} is linked by columns ${claims.join(', ')}, so ${url} joins none` : `No column links ${repository}, so the task stays in Ideas`,
@@ -58,7 +59,7 @@ export function pullRequestColumn({
       type: 'task.project',
       data: {
         before: null,
-        after: claims[0]!,
+        after: column,
       },
     },
   })

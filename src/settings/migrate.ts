@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { titanIds } from '#app/home-migration.ts'
 import { readNativeTitan } from '#app/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
+import { writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
 import { readSettingsFile, settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
@@ -191,7 +192,11 @@ const oldFiles = ({ home }: { home: string }) => [
   ),
 ].filter(path => existsSync(path))
 
-// One-time move of a 0.1 home, finished by finishSettingsMove once the home is open; delete this file in 0.3.0.
+const pendingSettingsMove = ({ home }: { home: string }) => join(
+  home,
+  'settings-move.pending',
+)
+
 export async function moveSettingsFile({
   home = othrysHome(),
 }: { home?: string } = {}): Promise<string | undefined> {
@@ -299,6 +304,11 @@ export async function moveSettingsFile({
   }).filter(([key]) => !(TITAN_SETTING_KEYS as readonly string[]).includes(key)))
 
   try {
+    writeDurably({
+      path: pendingSettingsMove({ home }),
+      data: '',
+      flag: 'w',
+    })
     updateSettingsFile({
       initialize: true,
       meta: {
@@ -323,15 +333,26 @@ export async function moveSettingsFile({
   return `Wrote ${settingsPath()}: ${Object.keys(titans).length} Titans, ${Object.keys(named).length} projects`
 }
 
-// Each card names its column instead of the repository folder a 0.1 log saved, then the old files go.
 export async function finishSettingsMove({
   home = othrysHome(),
 }: { home?: string } = {}): Promise<string | undefined> {
-  if (!oldFiles({ home }).length) {
+  const pending = pendingSettingsMove({ home })
+
+  if (!existsSync(pending) && !oldFiles({ home }).length) {
     return undefined
   }
 
-  const { document } = readSettingsFile()
+  const {
+    document,
+    issue,
+  } = readSettingsFile()
+
+  if (issue) {
+    throw new TitanError({
+      code: 'MIGRATION_FAILED',
+      message: `Could not finish moving settings: ${issue}`,
+    })
+  }
   const columns = Object.entries(document.projects).flatMap(([
     name,
     project,
@@ -383,7 +404,6 @@ export async function finishSettingsMove({
           }
         }
 
-        // Column order, widths and folds were keyed by repository folder too.
         const columnId = ({ id }: { id: string }) =>
           columns.find(project => project.repo === id)?.name ?? id
         const { workspace } = viewFor({ state: writer.state })
@@ -470,6 +490,11 @@ export async function finishSettingsMove({
       },
     )
   }
+
+  rmSync(
+    pending,
+    { force: true },
+  )
 
   return [
     `Moved ${renamed} cards to their column names`,

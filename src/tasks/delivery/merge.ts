@@ -197,11 +197,19 @@ export async function mergeCommand({
       fn: ({ writer }) => {
         const currentCard = writer.state.cards[card.id]
         const current = currentCard?.links.find(current => current.url === link.url)
-
-        if (currentCard && !owner && (taskLanding({
+        const currentRule = currentCard && taskLanding({
           state: writer.state,
           card: currentCard,
-        })?.merge ?? 'owner') === 'owner'
+        })
+
+        if (meta.actor === OTHRYS_ACTOR && (currentRule?.merge !== 'auto' || currentRule.landing !== 'pr')) {
+          throw new TitanError({
+            code: 'CONFLICT',
+            message: 'This task no longer uses automatic pull request merging',
+          })
+        }
+
+        if (currentCard && !owner && (currentRule?.merge ?? 'owner') === 'owner'
           && !mergeApproval({
             state: writer.state,
             card: currentCard,

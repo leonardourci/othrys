@@ -2,7 +2,6 @@ import { text, invalid } from '#app/command-validation.ts'
 import type { TitanState } from '#app/model.ts'
 import { matchesProject } from './identity.ts'
 
-// A label that names an attached project, by name or folder, becomes its column name; any other label stays as given.
 export function projectLabel({
   value,
   state,

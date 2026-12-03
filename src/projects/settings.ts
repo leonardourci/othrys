@@ -28,7 +28,6 @@ export function projectEntry({
   }))
 }
 
-// The GitHub repository a folder's origin remote names, so its pull requests find the column.
 export async function githubLinks({ path }: { path: string }): Promise<string[]> {
   const origin = await git({
     cwd: path,
@@ -137,7 +136,6 @@ export function detachProject({
   return document
 }
 
-// Project facts drive history, wakes and owner review questions.
 export async function recordProjectChanges({
   before,
   after,

@@ -182,7 +182,9 @@ export function createServerTick({
                 active: () => !closed(),
                 schedule: followChecks,
               })
-              await mergeGreenPullRequests({ titanId })
+              if (!closed()) {
+                await mergeGreenPullRequests({ titanId })
+              }
             } catch (error) {
               log({
                 level: 'error',

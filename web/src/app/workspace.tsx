@@ -506,8 +506,9 @@ export function TitanView({
   const revealPadding = phone ? 0 : WORKSPACE_SIZING.frameMargin / 2
   const titanFolded = view.workspace.collapsed && !phone
   const chatFolded = view.workspace.chatCollapsed && !phone
-  // A reveal asked for by folder before its project arrived finds the project's column once it does.
-  const requestedProject = state.projects?.find(project => project.path === columnRequest?.id)
+  const requestedProject = columnRequest
+    ? state.projects?.find(project => project.path === columnRequest.id)
+    : undefined
   const requestedId = requestedProject
     ? requestedProject.group?.id ?? requestedProject.name
     : columnRequest?.id

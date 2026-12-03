@@ -3,7 +3,6 @@ import { Select } from '#web-shared/ui/controls.tsx'
 
 export interface LandingChoice {
   landing: Landing
-  // Unset only while a new project waits for its owner to choose.
   merge?: Merger
 }
 
@@ -38,7 +37,6 @@ const MERGER_OPTIONS = [
   },
 ]
 
-// Othrys merges by itself only pull requests, once their checks are green; a branch has no checks.
 const mergers = ({ landing }: { landing: Landing }) =>
   landing === 'branch' ? MERGER_OPTIONS.filter(option => option.value !== 'auto') : MERGER_OPTIONS
 

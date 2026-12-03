@@ -5,9 +5,7 @@ export interface TitanProject {
     id: string
     name: string
   }
-  // The repository folder; a column without one only tracks its tasks.
   path?: string
-  // GitHub repositories, as owner/repo, whose pull requests belong to this column.
   github?: string[]
   name: string
   detached: boolean
@@ -39,7 +37,6 @@ export interface TaskCopy {
   }
 }
 
-// A column with a repository: the only kind copies, pull requests and merges work on.
 export type RepoProject = TitanProject & { path: string }
 
 export const repoProjects = ({ projects }: { projects: TitanProject[] }): RepoProject[] =>

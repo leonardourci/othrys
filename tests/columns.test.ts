@@ -27,7 +27,6 @@ beforeAll(async () => {
     )
   }
 
-  // Pull request state comes from this fake gh-axi, never GitHub.
   process.env.OTHRYS_FAKE_GITHUB = github
   process.env.OTHRYS_GH_AXI = join(
     import.meta.dirname,
@@ -194,6 +193,23 @@ test(
 
     editSettings({
       change: ({ document }) => {
+        document.projects[column].github = [
+          'o/shop',
+          'O/Shop',
+        ]
+      },
+    })
+    const invalidLinks = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(invalidLinks.issue).toContain(`projects.${column}.github`)
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects[column].github = ['o/shop']
         document.projects.mirror = {
           titans: [titan.id],
           github: ['o/shop'],
@@ -255,6 +271,25 @@ test(
       }),
     })).toContain('No column has')
     expect((await titan.task({ key: 'outside' })).project).toBe('none')
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects.docs = {
+          repo: inside,
+          titans: [titan.id],
+        }
+      },
+    })
+    const contested = await task({
+      titan,
+      key: 'nested',
+      args: [
+        '--folder',
+        inside,
+      ],
+    })
+    expect(reasons({ receipt: contested })).toContain('so the task stays in Ideas')
+    expect((await titan.task({ key: 'nested' })).project).toBe('none')
   },
 )
 
@@ -366,7 +401,6 @@ test(
           column,
         ],
       })
-      // Still running checks keep Othrys from merging under the automatic rule, so only Titan's merge runs.
       publish({
         number,
         checks: '0 passed, 0 failed, 1 total',

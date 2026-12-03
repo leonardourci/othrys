@@ -196,7 +196,6 @@ function linkReasons({
   const unwatched = unwatchedPullRequests({ card }).length > 0
   const failed = failedChecks({ checks: after.checks })
   const reasons: WakeReason[] = []
-  // Under the automatic rule green checks are Othrys's cue to merge, not news for Titan.
   const othrysMerges = !failed && cardLanding({
     card,
     projects: state.projects ?? [],

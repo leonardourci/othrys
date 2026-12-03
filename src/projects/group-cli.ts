@@ -10,7 +10,7 @@ import { TitanError } from '#store/errors.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { TitanProject } from './model.ts'
 import { findProject, projectFolder, sharingTitans } from './read.ts'
-import { attachProject, projectEntry } from './settings.ts'
+import { attachProject, githubLinks, projectEntry } from './settings.ts'
 import { updateSettingsFile } from '#settings/file.ts'
 import { checkProjectsRevision } from './ownership.ts'
 
@@ -60,7 +60,7 @@ export function attachProjectGroup({
   return withAsyncRegistryLock({
     fn: () => withWriter({
       titanId,
-      fn: ({ writer }) => {
+      fn: async ({ writer }) => {
         const state = writer.state
 
         if (commandMeta.id && Object.hasOwn(
@@ -114,13 +114,17 @@ export function attachProjectGroup({
         })
 
         if (attach) {
+          const origins = await Promise.all(canonical.map(async path => [
+            path,
+            await githubLinks({ path }),
+          ] as const))
           const saved = updateSettingsFile({
             meta: commandMeta,
             ifRevision: commandMeta.ifRevision,
             update: ({ document }) => canonical.reduce(
               (
                 saved,
-                path,
+                [path, github],
               ) => attachProject({
                 document: saved,
                 titanId,
@@ -128,6 +132,10 @@ export function attachProjectGroup({
                 change: {
                   ...landing === undefined ? {} : { landing },
                   ...merge === undefined ? {} : { merge },
+                  ...github.length && !projectEntry({
+                    document: saved,
+                    path,
+                  })?.[1].github ? { github } : {},
                 },
               }),
               document,

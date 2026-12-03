@@ -36,7 +36,6 @@ export async function appendOldProject({
   })
 }
 
-// A card whose project a 0.1 log saved as the repository folder.
 export async function appendOldCardProject({
   titanId,
   card,

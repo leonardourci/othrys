@@ -1,6 +1,6 @@
 import { canonicalProjectPath, sameProjectPath } from './identity.ts'
 import { statSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, isAbsolute, relative, sep } from 'node:path'
 import type { TitanState } from '#app/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { repoProjects, type TitanProject } from './model.ts'
@@ -69,7 +69,6 @@ export function findProject({
   return project
 }
 
-// A new task's project must be one attached to the Titan; the task records its name.
 export function taskProject({
   state,
   ref,
@@ -107,7 +106,6 @@ export function taskProject({
   return selected.name
 }
 
-// The repository folder of the column a task names, for the work that needs a folder.
 export const projectRepo = ({
   state,
   name,
@@ -117,7 +115,6 @@ export const projectRepo = ({
 }): string | undefined => repoProjects({ projects: state.projects ?? [] })
   .find(project => !project.detached && project.name === name)?.path
 
-// The columns whose repository is the folder or holds it; a task joins one only when exactly one claims it.
 export function folderColumns({
   state,
   folder,
@@ -125,8 +122,19 @@ export function folderColumns({
   state: TitanState
   folder: string
 }): string[] {
-  return repoProjects({ projects: projectsFor({ state }) }).filter(project => !project.detached
-    && (folder === project.path || folder.startsWith(`${project.path}/`)))
+  return repoProjects({ projects: projectsFor({ state }) }).filter(project => {
+    if (project.detached) {
+      return false
+    }
+
+    const root = canonicalProjectPath({ path: project.path }) ?? project.path
+    const fromRoot = relative(
+      root,
+      folder,
+    )
+
+    return !isAbsolute(fromRoot) && fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`)
+  })
     .map(project => project.name)
 }
 

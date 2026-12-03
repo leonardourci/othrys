@@ -28,7 +28,6 @@ export const editSettings = ({
   )
 }
 
-// The column a repository folder belongs to; names are shared by every Titan, so a taken one gets a prefix.
 export const columnOf = ({ path }: { path: string }) => {
   const repo = realpathSync(path)
 

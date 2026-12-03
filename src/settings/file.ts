@@ -30,11 +30,8 @@ export interface TitanSettings {
   reviewMinutes: number
 }
 
-// A project is a board column; with a repo it also gets copies, pull request follow-up and its merge rule.
 export interface ProjectSettings {
-  // The repository folder; a column without one only tracks its tasks.
   repo?: string
-  // The GitHub repositories, as owner/repo, whose pull requests belong to this column.
   github?: string[]
   titans: string[]
   landing?: Landing
@@ -327,10 +324,10 @@ function projectSettings({
     })
   }
 
-  const github = input.github ?? []
+  const github = input.github === undefined ? [] : input.github
 
   if (!Array.isArray(github) || github.some(repository => typeof repository !== 'string' || !GITHUB_REPOSITORY.test(repository))
-    || new Set(github).size !== github.length) {
+    || new Set(github.map(repository => (repository as string).toLowerCase())).size !== github.length) {
     invalid({
       path: `${path}.github`,
       detail: 'expected a list of GitHub repositories as owner/repo, each once',

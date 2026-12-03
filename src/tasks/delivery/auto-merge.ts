@@ -14,7 +14,6 @@ const green = ({ link }: { link: Link }) => link.kind === 'github_pr' && link.st
   && !link.draft && !link.mergeAttempt && ranChecks({ checks: link.checks })
   && !failedChecks({ checks: link.checks }) && !pendingChecks({ checks: link.checks })
 
-// Required checks count too: Othrys merges only what the branch would accept from Titan.
 export async function mergeGreenPullRequests({ titanId }: { titanId: string }): Promise<void> {
   const { state } = loadTitan({ titanId })
 

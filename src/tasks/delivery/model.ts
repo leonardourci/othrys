@@ -108,7 +108,6 @@ export const LANDINGS = [
 
 export type Landing = (typeof LANDINGS)[number]
 
-// Who merges a project's pull requests: the owner, Titan once every check is green, or Othrys by itself then.
 export const MERGERS = [
   'owner',
   'titan',
@@ -146,7 +145,6 @@ export function cardLanding({
     return card.landing
   }
 
-  // A column without a repository lands nothing.
   const project = projects.find(p => !p.detached && p.path && p.name === card.project)
 
   return project ? landingRule({ project }) : undefined
