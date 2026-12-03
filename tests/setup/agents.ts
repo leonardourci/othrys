@@ -703,7 +703,9 @@ export function fakeClaude() {
         },
         getContextUsage: async () => ({
           ...claudeRecording.context,
-          rawMaxTokens: usesAutomaticCompactWindow && !hasReplySinceCompaction ? LOWERED_CLAUDE_WINDOW : contextWindow,
+          rawMaxTokens: usesAutomaticCompactWindow && !hasReplySinceCompaction
+            ? LOWERED_CLAUDE_WINDOW
+            : contextWindow,
         }),
         // eslint-disable-next-line othrys/object-params -- Claude SDK owns setting signatures.
         setModel: async (model: string) => {
