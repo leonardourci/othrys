@@ -7,7 +7,9 @@ const quotePath = ({ path }: { path: string }) => `'${path.replace(
   "'\\''",
 )}'`
 
-export const readCommand = ({ path }: { path: string }) => `cat -- ${quotePath({ path })}`
+const CAT_PREFIX = 'cat -- '
+
+export const readCommand = ({ path }: { path: string }) => CAT_PREFIX + quotePath({ path })
 
 const SINGLE_FILE_READ_PREFIXES = [
   /^sed -n '[1-9][0-9]*,[1-9][0-9]*p' $/,
@@ -15,7 +17,7 @@ const SINGLE_FILE_READ_PREFIXES = [
   /^grep(?: -[nicvwFE]+| -[mABC] [0-9]+)* -e '[^']*' -- $/,
 ]
 
-export const READ_FORMS = "tail -n <N> -- '<path>' (or -n +<N> to start at line N) and grep -e '<pattern>' -- '<path>'. Before -e, grep accepts combinations of -n, -i, -c, -v, -w, -F and -E, and numeric options -m <N>, -A <N>, -B <N> and -C <N>. Use one single-quoted pattern without embedded quotes and one granted path"
+export const READ_FORMS = "tail -n <N> -- '<path>' (or -n +<N> to start at line N) and grep -e '<pattern>' -- '<path>'. Before -e, grep accepts -n, -i, -c, -v, -w, either -F or -E, and numeric options -m <N>, -A <N>, -B <N> and -C <N>. Use one single-quoted pattern without embedded quotes and one granted path"
 
 export function readGrant({
   paths,
@@ -30,10 +32,6 @@ export function readGrant({
     || paths.some(path => {
       const file = quotePath({ path })
 
-      if (command === readCommand({ path })) {
-        return true
-      }
-
       if (!command?.endsWith(file)) {
         return false
       }
@@ -43,7 +41,7 @@ export function readGrant({
         -file.length,
       )
 
-      return SINGLE_FILE_READ_PREFIXES.some(form => form.test(prefix))
+      return prefix === CAT_PREFIX || SINGLE_FILE_READ_PREFIXES.some(form => form.test(prefix))
     })
 
   return read ? { behavior: 'allow' } : {

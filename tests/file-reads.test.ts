@@ -131,9 +131,12 @@ test(
 
     const quoted = command.slice('cat -- '.length)
 
-    for (const lineCount of [
-      '1',
-      '+2',
+    for (const [
+      lineCount,
+      expected,
+    ] of [
+      ['1', '{"partial":'],
+      ['+1', content],
     ]) {
       const tail = `tail -n ${lineCount} -- ${quoted}`
       expect(allow({
@@ -147,7 +150,7 @@ test(
           tail,
         ],
         { encoding: 'utf8' },
-      )).toBe('{"partial":')
+      )).toBe(expected)
     }
 
     const grep = `grep -nF -m 1 -e '"t":"config"' -- ${quoted}`

@@ -1070,6 +1070,7 @@ test(
       }
 
       expect(helperSession.received.at(-1)).toContain("tail -n <N> -- '<path>'")
+      expect(helperSession.received.at(-1)).toContain("grep -e '<pattern>' -- '<path>'")
       expect(await helperSession.useTool!({
         tool: 'Bash',
         input: {
