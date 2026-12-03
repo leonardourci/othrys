@@ -5,6 +5,7 @@ import { titanIds } from '#app/home-migration.ts'
 import { loadTitan } from '#app/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { copiesDir, releasedCopyOwner, requireUnlinkedCopyFolder, reservedCopies } from './copy-pool.ts'
+import { repoProjects } from '#projects/model.ts'
 import { commonDir, git } from './git.ts'
 
 const canonicalPath = ({ path }: { path: string }) =>
@@ -43,7 +44,7 @@ export function protectedCopiesFolder({
 
   for (const id of titanIds()) {
     const current = loadTitan({ titanId: id }).state
-    const projects = current.projects ?? []
+    const projects = repoProjects({ projects: current.projects ?? [] })
     const sourcePaths = Object.values(current.cards).flatMap(card =>
       card.copy ? [card.copy.project] : [])
     const protectedPaths = [
@@ -106,7 +107,7 @@ export async function titanPool({ titanId }: { titanId: string }) {
     survivors,
   } = protectedCopiesFolder({ titanId })
   const state = loadTitan({ titanId }).state
-  const attachedProjects = state.projects ?? []
+  const attachedProjects = repoProjects({ projects: state.projects ?? [] })
   const copies = Object.values(state.cards).flatMap(card => card.copy ? [card.copy] : [])
   const projects = new Set([
     ...attachedProjects.map(project => project.path),

@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { TitanState } from '#app/model.ts'
 import { TitanError } from '#store/errors.ts'
-import type { TitanProject } from './model.ts'
+import { repoProjects, type TitanProject } from './model.ts'
 import { landingRule } from '#tasks/delivery/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { titanIds } from '#app/home-migration.ts'
@@ -14,7 +14,7 @@ export function projectsFor({ state }: { state: TitanState }): TitanProject[] {
     a,
     b,
   ) => Number(a.detached) - Number(b.detached)
-    || a.name.localeCompare(b.name) || a.path.localeCompare(b.path))
+    || a.name.localeCompare(b.name))
 }
 
 export function projectRows({
@@ -51,7 +51,7 @@ export function findProject({
     right: ref,
   })))
   const named = candidates.filter(p => p.name === ref)
-  const byFolder = () => candidates.filter(p => basename(p.path) === ref)
+  const byFolder = () => candidates.filter(p => p.path !== undefined && basename(p.path) === ref)
   const matches = exact ? [exact] : named.length ? named : byFolder()
 
   const [
@@ -69,7 +69,7 @@ export function findProject({
   return project
 }
 
-// A new task's project must be one attached to the Titan; the task records its path.
+// A new task's project must be one attached to the Titan; the task records its name.
 export function taskProject({
   state,
   ref,
@@ -104,7 +104,30 @@ export function taskProject({
     })
   }
 
-  return selected.path
+  return selected.name
+}
+
+// The repository folder of the column a task names, for the work that needs a folder.
+export const projectRepo = ({
+  state,
+  name,
+}: {
+  state: Pick<TitanState, 'projects'>
+  name?: string
+}): string | undefined => repoProjects({ projects: state.projects ?? [] })
+  .find(project => !project.detached && project.name === name)?.path
+
+// The columns whose repository is the folder or holds it; a task joins one only when exactly one claims it.
+export function folderColumns({
+  state,
+  folder,
+}: {
+  state: TitanState
+  folder: string
+}): string[] {
+  return repoProjects({ projects: projectsFor({ state }) }).filter(project => !project.detached
+    && (folder === project.path || folder.startsWith(`${project.path}/`)))
+    .map(project => project.name)
 }
 
 export function projectFolder({ path }: { path: string }): string {
@@ -124,19 +147,16 @@ export function projectFolder({ path }: { path: string }): string {
 
 export function sharingTitans({
   titanId,
-  path,
+  name,
 }: {
   titanId: string
-  path: string
+  name: string
 }) {
   return titanIds().filter(id => id !== titanId)
     .flatMap(id => {
       const state = loadTitan({ titanId: id }).state
 
-      if (!projectsFor({ state }).some(p => !p.detached && sameProjectPath({
-        left: p.path,
-        right: path,
-      }))) {
+      if (!projectsFor({ state }).some(p => !p.detached && p.name === name)) {
         return []
       }
 

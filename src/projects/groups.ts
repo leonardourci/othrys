@@ -3,7 +3,7 @@ import type { TitanProject } from './model.ts'
 
 export function projectGroup({ project }: { project: TitanProject }) {
   return project.group ?? {
-    id: project.path,
+    id: project.name,
     name: project.name,
   }
 }

@@ -174,7 +174,7 @@ export function attachProjectGroup({
                 sharedWith: attach && (!change.before || change.before.detached)
                   ? sharingTitans({
                     titanId,
-                    path: change.after.path,
+                    name: change.after.name,
                   })
                   : [],
               },

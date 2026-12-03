@@ -17,6 +17,7 @@ import { log } from '#app/diagnostics.ts'
 import { othrysHome } from '#store/storage.ts'
 import { canonical, within } from '#store/paths.ts'
 import { TitanError } from '#store/errors.ts'
+import { repoProjects } from '#projects/model.ts'
 import { isFolder } from '#workers/folders.ts'
 
 const claims = new Map<string, {
@@ -417,7 +418,8 @@ export async function staysInPool({
   state: TitanState
   copy: TaskCopy
 }): Promise<boolean> {
-  const project = projectsFor({ state }).find(p => !p.detached && matchesProject({
+  const projects = repoProjects({ projects: projectsFor({ state }) })
+  const project = projects.find(p => !p.detached && matchesProject({
     project: p,
     ref: copy.project,
   }))
@@ -458,7 +460,9 @@ export async function staysInPool({
 export async function trimPool({ titanId }: { titanId: string }): Promise<void> {
   const state = loadTitan({ titanId }).state
 
-  for (const project of projectsFor({ state }).filter(p => !p.detached)) {
+  const projects = repoProjects({ projects: projectsFor({ state }) })
+
+  for (const project of projects.filter(p => !p.detached)) {
     const pooled = slots({
       project,
     })

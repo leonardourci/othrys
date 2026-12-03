@@ -7,7 +7,7 @@ import { matchesProject, sameProjectPath } from './identity.ts'
 import { COPY_TIMEOUT_MS, branchExists, branchStart, clearDefaultUpstreams, commonDir, git, createTaskBranch, isGitFolder } from './git.ts'
 import { checkCopy } from './copy-check.ts'
 import { branchTitanName, checkout, copiesDir, freshSlot, liveCopy, recordedBranches, releasedCopyOwner, requireUnlinkedCopyFolder, reusable, slots, take, unclaim } from './copy-pool.ts'
-import type { TitanProject, TaskCopy } from './model.ts'
+import { repoProjects, type RepoProject, type TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import { runProcess } from '#app/run-process.ts'
 import type { TitanState } from '#app/model.ts'
@@ -36,8 +36,10 @@ function taskProject({
 }: {
   state: TitanState
   card: Card
-}): TitanProject | undefined {
-  return projectsFor({ state }).find(p => !p.detached && matchesProject({
+}): RepoProject | undefined {
+  const projects = repoProjects({ projects: projectsFor({ state }) })
+
+  return projects.find(p => !p.detached && matchesProject({
     project: p,
     ref: card.project,
   }))
@@ -100,7 +102,7 @@ async function landedSlotBranch({
   titanId: string
   path: string
   card: Card
-  project: TitanProject
+  project: RepoProject
   base?: string
   common: string
 }): Promise<string | undefined> {
@@ -231,7 +233,7 @@ async function worktreeCopy({
 }: {
   titanId: string
   card: Card
-  project: TitanProject
+  project: RepoProject
 }): Promise<TaskCopy> {
   const pool = copiesDir()
   requireUnlinkedCopyFolder({ path: pool })
@@ -476,7 +478,7 @@ async function commandCopy({
 }: {
   titanId: string
   card: Card
-  project: TitanProject
+  project: RepoProject
   command: string
 }): Promise<TaskCopy> {
   const run = await runProcess({
