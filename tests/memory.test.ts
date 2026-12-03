@@ -121,6 +121,7 @@ test(
     expect(second).not.toContain('Polis ships on Fridays')
     expect(second).not.toContain('Titan left off at the release notes')
     expect(second).not.toContain('Project tests run with pnpm test')
+    expect(second).not.toContain('Open cards:')
     await until({
       what: 'the second turn to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -141,6 +142,7 @@ test(
       file: 'projects/digest-app.md',
       text: 'Project tests run with pnpm test:all',
     })
+    rmSync(memoryFile({ file: 'poleis/digest-polis.md' }))
     const heard = session.received.length
     await workerLine({
       titan,
@@ -153,6 +155,7 @@ test(
     })
     expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} changed; reread it before relying on memory.`)
     expect(wake).not.toContain('Project tests run with pnpm test:all')
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} is no longer in your context.`)
     await until({
       what: 'the wake to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,

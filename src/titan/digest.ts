@@ -359,8 +359,7 @@ type DigestCheckpoints = Map<string, DigestHashes>
 
 const digestHashPattern = new RegExp(`^[A-Za-z0-9_-]{${DIGEST_HASH_CHARS}}$`)
 
-// The hashes one saved digest showed, or undefined when the entry is not a checkpoint this version wrote.
-function digestHashes({ value }: { value: unknown }): DigestHashes | undefined {
+function parseDigestHashes({ value }: { value: unknown }): DigestHashes | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(
     value,
     'totals',
@@ -407,9 +406,9 @@ function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpo
     id,
     hashes,
   ] of Object.entries(value.digests)) {
-    const valid = digestHashPattern.test(id) ? digestHashes({ value: hashes }) : undefined
+    const valid = parseDigestHashes({ value: hashes })
 
-    if (valid) {
+    if (valid && id === digestHash({ text: JSON.stringify(valid) })) {
       checkpoints.set(
         id,
         valid,
@@ -532,6 +531,13 @@ export function titanDigest({
   }
 
   if (before) {
+    for (const key of Object.keys(before)) {
+      if (key.startsWith(MEMORY_PART) && !parts.has(key)) {
+        const file = key.slice(MEMORY_PART.length)
+        changed.push(`Memory file ${memoryPath({ file })} is no longer in your context.`)
+      }
+    }
+
     for (const card of Object.values(state.cards)) {
       if (onlyTasks && !onlyTasks.includes(card.id)) {
         continue
@@ -576,8 +582,11 @@ export function titanDigest({
   lines.push(
     before ? 'Task cards (changed since your last turn):' : 'Task cards (all open cards):',
     ...cards,
-    parts.get('totals') ?? 'Open cards: none',
   )
+
+  if (hashes.totals !== before?.totals) {
+    lines.push(parts.get('totals') ?? 'Open cards: none')
+  }
 
   if (omitted) {
     lines.push(`${omitted} more changed cards. Read their task.log files for details.`)
