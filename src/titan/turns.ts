@@ -932,7 +932,6 @@ export function createTitanTurns({
         }
 
         entry.input.push({
-          // Owner outcomes come before routine context and wakes.
           text: compactCommand({ text }) ? text : [
             outcomeText,
             context,
