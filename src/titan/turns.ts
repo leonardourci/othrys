@@ -287,7 +287,6 @@ export function createTitanTurns({
         agent,
         render: async ({ previousDigest }) => {
           const state = loadTitan({ titanId }).state
-          // A compacted session keeps its harness's own summary, so only a newly opened one gets the saved conversation.
           const conversation = opensNewSession && !contextSent ? conversationContext({
             titanId,
             state,

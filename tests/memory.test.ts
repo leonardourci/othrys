@@ -100,8 +100,11 @@ test(
     expect(first).toContain(`Memory file ${memoryFile({ file: `titans/${titan.id}.md` })} holds saved memory; read it before relying on memory.`)
     expect(first).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} holds saved memory; read it before relying on memory.`)
     expect(first).toContain('whatever memory your harness keeps')
-    expect(first).not.toContain('Another polis memory')
+    expect(first).not.toContain(memoryFile({ file: 'poleis/other-polis.md' }))
     expect(first).not.toContain('Owner prefers short replies')
+    expect(first).not.toContain('Polis ships on Fridays')
+    expect(first).not.toContain('Titan left off at the release notes')
+    expect(first).not.toContain('Project tests run with pnpm test')
     await until({
       what: 'the first turn to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -118,10 +121,9 @@ test(
     })
     expect(second).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} changed; reread it before relying on memory.`)
     expect(second).not.toContain('Polis ships on Mondays')
-    expect(second).not.toContain('Owner prefers short replies')
-    expect(second).not.toContain('Polis ships on Fridays')
-    expect(second).not.toContain('Titan left off at the release notes')
-    expect(second).not.toContain('Project tests run with pnpm test')
+    expect(second).not.toContain(memoryFile({ file: 'owner.md' }))
+    expect(second).not.toContain(memoryFile({ file: `titans/${titan.id}.md` }))
+    expect(second).not.toContain(memoryFile({ file: 'projects/digest-app.md' }))
     expect(second).not.toContain('Open cards:')
     await until({
       what: 'the second turn to finish',
@@ -179,6 +181,10 @@ test(
     )
     rmSync(checkpoints)
     mkdirSync(checkpoints)
+    writeMemory({
+      file: 'projects/digest-app.md',
+      text: ' \n',
+    })
     await titan.chat({ text: 'Read memory after checkpoint storage failed' })
     const recovered = digestOf({
       received: session.received,
@@ -186,6 +192,7 @@ test(
     })
     expect(recovered).toContain('Task cards (all open cards)')
     expect(recovered).toContain(`Memory file ${memoryFile({ file: 'owner.md' })} holds saved memory; read it before relying on memory.`)
+    expect(recovered).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} is empty; create it to save memory there.`)
   },
 )
 

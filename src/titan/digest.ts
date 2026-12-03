@@ -27,9 +27,9 @@ const DIGEST_CHECKPOINT_VERSION = 3
 const SHARED_CHECKPOINT_LIMIT = 20
 const DIGEST_CHECKPOINTS = 'digest-checkpoints.json'
 const MEMORY_PART = 'memory:'
+const PENDING_CARD = '-'.repeat(DIGEST_HASH_CHARS)
 
-// A memory file is named, never quoted: Titan reads it with its own file tools when it needs it.
-function memoryLine({
+function memoryFileNotice({
   file,
   text,
   seen,
@@ -40,7 +40,7 @@ function memoryLine({
 }): string {
   const path = memoryPath({ file })
 
-  if (!text) {
+  if (!text.trim()) {
     return `Memory file ${path} is empty; create it to save memory there.`
   }
 
@@ -48,8 +48,6 @@ function memoryLine({
     ? `Memory file ${path} changed; reread it before relying on memory.`
     : `Memory file ${path} holds saved memory; read it before relying on memory.`
 }
-
-const PENDING_CARD = '-'.repeat(DIGEST_HASH_CHARS)
 
 export const clip = ({
   text,
@@ -503,6 +501,7 @@ export function titanDigest({
   const previousId = previousDigest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
   const before = previousId ? checkpoints.get(previousId) : undefined
+  const omitUnstartedCards = !before && !onlyTasks
   const hashes: DigestHashes = {}
   const changed: string[] = []
   const cards: string[] = []
@@ -532,15 +531,11 @@ export function titanDigest({
         continue
       }
 
-      // A full digest counts never-started cards in the totals and lists one only once it changes.
-      if (!before && !card.launch && cardStatus({
+      const omitBacklogCard = omitUnstartedCards && !card.launch && cardStatus({
         card,
         cards: state.cards,
         sessions: state.sessions,
-      }).kind === 'not-started') {
-        hashes[identity] = hash
-        continue
-      }
+      }).kind === 'not-started'
 
       if (before && hash !== previousHash && cards.length >= TASK_LIMIT) {
         hashes[identity] = previousHash ?? PENDING_CARD
@@ -548,12 +543,12 @@ export function titanDigest({
         continue
       }
 
-      if (hash !== previousHash) {
+      if (hash !== previousHash && !omitBacklogCard) {
         cards.push(text)
       }
     } else if (key.startsWith(MEMORY_PART)) {
       if (hash !== previousHash) {
-        changed.push(memoryLine({
+        changed.push(memoryFileNotice({
           file: key.slice(MEMORY_PART.length),
           text,
           seen: Boolean(before),
