@@ -72,7 +72,7 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
   }
 }
 
-// Whether the owner holds focus or a selection inside the messages, reported after each event that may change it.
+// Whether focus or a selection inside the messages holds the view, reported after each event that may change it.
 export function watchHistoryFocus({
   host,
   changed,
@@ -80,17 +80,42 @@ export function watchHistoryFocus({
   host(): Element | null | undefined
   changed({ selected }: { selected: boolean }): void
 }): () => void {
+  // A tap or click focuses the messages too, so only keyboard or editing focus entering them holds the view.
+  let focusHolds = false
+
+  const holdFocus = ({ event }: { event: FocusEvent }) => {
+    const messages = host()
+    const {
+      target,
+      relatedTarget,
+    } = event
+    const inside = ({ node }: { node: EventTarget | null }) =>
+      node instanceof Node && !!messages?.contains(node)
+
+    if (event.type === 'focusout') {
+      // The focusin that follows reports the new target.
+      if (!relatedTarget) {
+        focusHolds = false
+      }
+    } else if (!inside({ node: target })) {
+      focusHolds = false
+    } else if (!inside({ node: relatedTarget })) {
+      focusHolds = target instanceof Element && target.matches(':focus-visible')
+    }
+  }
+
   const update = (event: Event) => {
+    if (event instanceof FocusEvent) {
+      holdFocus({ event })
+    }
+
     const messages = host()
     const selection = document.getSelection()
     const anchorInside = messages?.contains(selection?.anchorNode ?? null)
     const focusInside = messages?.contains(selection?.focusNode ?? null)
     const inside = anchorInside || focusInside
-    const focusTarget = event instanceof FocusEvent && event.type === 'focusout'
-      ? event.relatedTarget : document.activeElement
-    const focused = focusTarget instanceof Node && !!messages?.contains(focusTarget)
     const selecting = !!inside && !selection?.isCollapsed
-    changed({ selected: focused || selecting })
+    changed({ selected: focusHolds || selecting })
   }
 
   for (const type of HISTORY_FOCUS_EVENTS) {
