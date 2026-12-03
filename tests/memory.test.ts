@@ -50,7 +50,7 @@ const digestOf = ({
 }
 
 test(
-  'a Titan turn carries the owner, polis, Titan and attached project memory files, and the next turn names only the file that changed',
+  'a Titan turn names the owner, polis, Titan and attached project memory files without quoting them, and the next turn names only the file that changed',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -95,12 +95,13 @@ test(
       received: session.received,
       text: 'Read your memory',
     })
-    expect(first).toContain(`Memory file ${memoryFile({ file: 'owner.md' })}:\nOwner prefers short replies`)
-    expect(first).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })}:\nPolis ships on Fridays`)
-    expect(first).toContain(`Memory file ${memoryFile({ file: `titans/${titan.id}.md` })}:\nTitan left off at the release notes`)
-    expect(first).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })}:\nProject tests run with pnpm test`)
+    expect(first).toContain(`Memory file ${memoryFile({ file: 'owner.md' })} holds saved memory; read it before relying on memory.`)
+    expect(first).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} holds saved memory; read it before relying on memory.`)
+    expect(first).toContain(`Memory file ${memoryFile({ file: `titans/${titan.id}.md` })} holds saved memory; read it before relying on memory.`)
+    expect(first).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} holds saved memory; read it before relying on memory.`)
     expect(first).toContain('whatever memory your harness keeps')
     expect(first).not.toContain('Another polis memory')
+    expect(first).not.toContain('Owner prefers short replies')
     await until({
       what: 'the first turn to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -184,7 +185,7 @@ test(
       text: 'Read memory after checkpoint storage failed',
     })
     expect(recovered).toContain('Task cards (all open cards)')
-    expect(recovered).toContain('Owner prefers short replies')
+    expect(recovered).toContain(`Memory file ${memoryFile({ file: 'owner.md' })} holds saved memory; read it before relying on memory.`)
   },
 )
 

@@ -28,8 +28,27 @@ const SHARED_CHECKPOINT_LIMIT = 20
 const DIGEST_CHECKPOINTS = 'digest-checkpoints.json'
 const MEMORY_PART = 'memory:'
 
-const memoryRereadNotice = ({ file }: { file: string }) =>
-  `Memory file ${memoryPath({ file })} changed; reread it before relying on memory.`
+// A memory file is named, never quoted: Titan reads it with its own file tools when it needs it.
+function memoryLine({
+  file,
+  text,
+  seen,
+}: {
+  file: string
+  text: string
+  seen: boolean
+}): string {
+  const path = memoryPath({ file })
+
+  if (!text) {
+    return `Memory file ${path} is empty; create it to save memory there.`
+  }
+
+  return seen
+    ? `Memory file ${path} changed; reread it before relying on memory.`
+    : `Memory file ${path} holds saved memory; read it before relying on memory.`
+}
+
 const PENDING_CARD = '-'.repeat(DIGEST_HASH_CHARS)
 
 export const clip = ({
@@ -522,9 +541,16 @@ export function titanDigest({
       if (hash !== previousHash) {
         cards.push(text)
       }
+    } else if (key.startsWith(MEMORY_PART)) {
+      if (hash !== previousHash) {
+        changed.push(memoryLine({
+          file: key.slice(MEMORY_PART.length),
+          text,
+          seen: Boolean(before),
+        }))
+      }
     } else if (text && hash !== previousHash && key !== 'totals') {
-      const memoryFile = key.startsWith(MEMORY_PART) ? key.slice(MEMORY_PART.length) : undefined
-      changed.push(before && memoryFile ? memoryRereadNotice({ file: memoryFile }) : text)
+      changed.push(text)
     }
 
     hashes[identity] = hash
