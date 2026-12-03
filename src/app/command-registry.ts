@@ -217,7 +217,6 @@ const COMMAND_REGISTRY = {
     repeatable: true,
   },
   'titan-agent': { repeatable: true },
-  // Owner and Titan only: no worker scope and no helper reads.
   export: {},
   restore: {},
   setup: {

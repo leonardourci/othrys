@@ -612,6 +612,19 @@ test(
     }
     expect(saved.memory['owner.md']).toBe('Exported owner notes\n')
     expect(saved.settings).toEqual(savedSettings())
+    await titan.ownerRefused({
+      args: [
+        'export',
+        '--out',
+        bundle,
+      ],
+    })
+    expect(JSON.parse(readFileSync(
+      bundle,
+      'utf8',
+    ))).toEqual(saved)
+
+    const addedFile = `projects/${titan.id}-restore.md`
 
     editSettings({
       change: ({ document }) => {
@@ -631,6 +644,10 @@ test(
       JSON.stringify({
         ...saved,
         othrys: '0.0.1 (aaaaaaa)',
+        memory: {
+          ...saved.memory,
+          [addedFile]: 'New project notes\n',
+        },
       }),
     )
     const preview = await titan.owner({
@@ -643,6 +660,7 @@ test(
       applied: false,
       settings: ['global.theme'],
       overwritten: ['owner.md'],
+      added: [addedFile],
       leftAlone: expect.arrayContaining(['polis-notes.md']),
       version: expect.stringContaining('Ask your Titan to help you sort out the differences'),
     })
@@ -658,6 +676,7 @@ test(
     })
     expect(savedSettings().global.theme).toBe(saved.settings.global.theme)
     expect(readMemory({ file: 'owner.md' })).toBe('Exported owner notes\n')
+    expect(readMemory({ file: addedFile })).toBe('New project notes\n')
     expect(readMemory({ file: 'polis-notes.md' })).toBe('Not in the export\n')
 
     writeFileSync(
@@ -670,14 +689,27 @@ test(
         },
       }),
     )
-    expect((await titan.ownerRefused({
+    const invalidSettings = await titan.ownerRefused({
       args: [
         'restore',
         bundle,
         '--apply',
       ],
-    })).error).toContain('global.logDays')
+    })
+    expect(invalidSettings.code).toBe('VALIDATION_ERROR')
+    expect(invalidSettings.error).toContain('global.logDays')
     expect(savedSettings().global.theme).toBe(saved.settings.global.theme)
+
+    writeFileSync(
+      bundle,
+      'null',
+    )
+    expect((await titan.ownerRefused({
+      args: [
+        'restore',
+        bundle,
+      ],
+    })).code).toBe('VALIDATION_ERROR')
   },
 )
 

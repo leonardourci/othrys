@@ -12,9 +12,8 @@ import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
 import { loadTitan } from '#app/store.ts'
-import { readSettingsFile, settingsPath } from '#settings/file.ts'
+import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings/file.ts'
 import { memoryFiles, projectFile } from '#memory/files.ts'
-import { liveTask } from '#tasks/select.ts'
 import { recordExitCode } from '#app/request-context.ts'
 
 export interface SetupItem {
@@ -77,7 +76,7 @@ export function setupCheck({
   readable: TitanProject[]
 }): SetupItem[] {
   const items: SetupItem[] = []
-  const { issue } = readSettingsFile()
+  const { issue, document } = readSettingsFile()
 
   if (issue) {
     items.push({
@@ -235,14 +234,21 @@ export function setupCheck({
 
   return [
     ...items,
-    ...unlinked({ titanId }),
+    ...columnLinkIssues({
+      titanId,
+      projects: document.projects,
+    }),
   ]
 }
 
-// Names that must match a column and do not: project memory files, task columns and GitHub repositories.
-function unlinked({ titanId }: { titanId: string }): SetupItem[] {
-  const { document } = readSettingsFile()
-  const names = Object.keys(document.projects)
+function columnLinkIssues({
+  titanId,
+  projects,
+}: {
+  titanId: string
+  projects: SettingsDocument['projects']
+}): SetupItem[] {
+  const names = Object.keys(projects)
   const columnFiles = new Set(names.map(name => projectFile({ project: { name } })))
   const items: SetupItem[] = memoryFiles().filter(({ file }) => file.startsWith('projects/') && !columnFiles.has(file))
     .map(({ file }) => ({
@@ -252,8 +258,8 @@ function unlinked({ titanId }: { titanId: string }): SetupItem[] {
       fix: 'add the column under projects in settings.json, or rename the memory file to its column',
     }))
   const labels = new Set(Object.values(loadTitan({ titanId }).state.cards)
-    .flatMap(card => card.project && liveTask({ card }) && !Object.hasOwn(
-      document.projects,
+    .flatMap(card => card.project && !Object.hasOwn(
+      projects,
       card.project,
     ) ? [card.project] : []))
 
@@ -271,15 +277,14 @@ function unlinked({ titanId }: { titanId: string }): SetupItem[] {
   for (const [
     name,
     project,
-  ] of Object.entries(document.projects)) {
+  ] of Object.entries(projects)) {
     for (const repository of project.github ?? []) {
       const key = repository.toLowerCase()
+      const columns = claims.get(key) ?? []
+      columns.push(name)
       claims.set(
         key,
-        [
-          ...claims.get(key) ?? [],
-          name,
-        ],
+        columns,
       )
     }
   }

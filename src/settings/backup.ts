@@ -6,7 +6,7 @@ import { installedVersion } from '#cli/version.ts'
 import { memoryFiles, readMemory, saveMemory } from '#memory/files.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { TitanError } from '#store/errors.ts'
-import { readSettingsFile, settingsPath, settingsReplacement, updateSettingsFile } from './file.ts'
+import { readSettingsFile, settingsReplacement, updateSettingsFile } from './file.ts'
 
 interface Bundle {
   othrys: string
@@ -35,11 +35,11 @@ export const exportSettings = guard({
         what: '--out <file>',
       }),
     })
-    const { issue } = readSettingsFile()
+    const { issue, text } = readSettingsFile()
 
-    if (issue) {
+    if (issue || !text) {
       throw new TitanError({
-        message: issue,
+        message: issue ?? 'settings.json is missing',
         code: 'CONFLICT',
         help: ['Fix settings.json before exporting it'],
       })
@@ -51,10 +51,7 @@ export const exportSettings = guard({
     ]))
     const bundle: Bundle = {
       othrys: installedVersion(),
-      settings: JSON.parse(readFileSync(
-        settingsPath(),
-        'utf8',
-      )) as unknown,
+      settings: JSON.parse(text) as unknown,
       memory,
     }
     writeFileSync(
@@ -64,7 +61,10 @@ export const exportSettings = guard({
         null,
         2,
       )}\n`,
-      { mode: 0o600 },
+      {
+        flag: 'wx',
+        mode: 0o600,
+      },
     )
 
     return {
@@ -90,21 +90,22 @@ function readBundle({ path }: { path: string }): Bundle {
     })
   }
 
-  const bundle = value as Partial<Bundle>
-  const memory = bundle.memory
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const { othrys, settings, memory } = value as Partial<Bundle>
+    const memoryIsObject = typeof memory === 'object' && memory !== null && !Array.isArray(memory)
 
-  if (typeof bundle.othrys !== 'string' || typeof memory !== 'object' || memory === null || Array.isArray(memory)
-    || Object.values(memory).some(text => typeof text !== 'string')) {
-    throw new TitanError({
-      message: `${path} is not an Othrys export: it needs othrys, settings and memory`,
-      code: 'VALIDATION_ERROR',
-    })
+    if (typeof othrys === 'string' && Object.hasOwn(value, 'settings') && memoryIsObject
+      && Object.values(memory).every(text => typeof text === 'string')) {
+      return { othrys, settings, memory }
+    }
   }
 
-  return bundle as Bundle
+  throw new TitanError({
+    message: `${path} is not an Othrys export: it needs othrys, settings and memory`,
+    code: 'VALIDATION_ERROR',
+  })
 }
 
-// Shows what an export would replace; with --apply it replaces settings.json and writes the export's memory files.
 export const restoreSettings = guard({
   handler: async ({ args }) => {
     const {
@@ -125,26 +126,31 @@ export const restoreSettings = guard({
       }),
     })
     const bundle = readBundle({ path })
-    const { changed } = settingsReplacement({ value: bundle.settings })
+    const { changed, document } = settingsReplacement({ value: bundle.settings })
     const current = new Set(memoryFiles().map(({ file }) => file))
     const memory = Object.entries(bundle.memory)
+    const existingText = new Map(memory.map(([file]) => [
+      file,
+      readMemory({ file }),
+    ]))
     const overwritten = memory.filter(([
       file,
       text,
-    ]) => current.has(file) && readMemory({ file }) !== text)
+    ]) => current.has(file) && existingText.get(file) !== text)
       .map(([file]) => file)
     const added = memory.filter(([file]) => !current.has(file)).map(([file]) => file)
-    const untouched = [...current].filter(file => !Object.hasOwn(
-      bundle.memory,
-      file,
-    ))
+    const replaced = new Set(overwritten)
+    const untouched = [...current].filter(file => !replaced.has(file))
     const here = installedVersion()
+    const version = bundle.othrys === here
+      ? undefined
+      : `This export is from Othrys ${bundle.othrys}; this is ${here}. Ask your Titan to help you sort out the differences.`
     const plan = {
       settings: changed.length ? changed : 'none: settings.json already holds these settings',
       overwritten: overwritten.length ? overwritten : 'none',
       added: added.length ? added : 'none',
       leftAlone: untouched.length ? untouched : 'none',
-      ...bundle.othrys === here ? {} : { version: `This export is from Othrys ${bundle.othrys}; this is ${here}. Ask your Titan to help you sort out the differences.` },
+      version,
     }
 
     if (!values.apply) {
@@ -158,7 +164,7 @@ export const restoreSettings = guard({
     const change = meta({ values })
     const saved = updateSettingsFile({
       meta: change,
-      update: () => settingsReplacement({ value: bundle.settings }).document,
+      update: () => document,
     })
     await recordProjectChanges({
       ...saved,
@@ -169,6 +175,10 @@ export const restoreSettings = guard({
       file,
       text,
     ] of memory) {
+      if (current.has(file) && !replaced.has(file)) {
+        continue
+      }
+
       saveMemory({
         file,
         text,

@@ -259,6 +259,7 @@ let rejected: {
 export interface SettingsFileRead {
   document: SettingsDocument
   revision: number
+  text?: string
   issue?: string
 }
 
@@ -406,6 +407,7 @@ export function readSettingsFile(): SettingsFileRead {
       return {
         document: previous.document,
         revision: previous.revision,
+        text: previous.text,
       }
     }
 
@@ -455,6 +457,7 @@ export function readSettingsFile(): SettingsFileRead {
     return {
       document,
       revision,
+      text,
     }
   } catch (error) {
     const issue = error instanceof SyntaxError ? `settings.json is not valid JSON: ${error.message}` : (error as Error).message

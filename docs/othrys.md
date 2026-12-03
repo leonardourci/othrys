@@ -26,9 +26,9 @@ othrys task merge <task> --url <pull-request> --titan work
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
 
-`setup check` also names what should link and does not: a `memory/projects/<name>.md` file with no column of that name in `settings.json`, tasks whose column `settings.json` does not have, and a GitHub repository two columns list.
+`setup check` reports project memory files with no matching column, tasks whose columns are missing from `settings.json`, and GitHub repositories listed by more than one column.
 
-`export --out <file>` writes `settings.json` and every memory file into one JSON file with the Othrys version that wrote it. `restore <file>` prints what it would change and changes nothing: the settings keys that differ, the memory files it would overwrite or add, and the memory files it leaves alone. `restore <file> --apply` replaces `settings.json`, refusing an invalid one and keeping the current settings, and writes each memory file in the export; memory files the export lacks stay as they are. An export from another Othrys version says so, and to ask your Titan to help you sort out the differences. Only the owner and Titan run either command.
+`export --out <file>` creates a new JSON file containing `settings.json`, every memory file and the installed Othrys version. The command requires an unused output path. `restore <file>` previews the settings keys that differ and lists the memory files it would overwrite, add or leave alone. Pass `--apply` to replace the settings and write new or changed memory files. Restore validates the exported settings before applying them. If the export came from another Othrys version, restore names both versions and directs you to your Titan. Only the owner and Titan can run these commands.
 
 `task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
 
