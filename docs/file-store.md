@@ -10,7 +10,8 @@ $OTHRYS_HOME/
     ├── titan.log
     ├── snapshot.json
     └── tasks/<task>/
-        └── task.log
+        ├── task.log
+        └── state.md
 ```
 
 Each line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `id`, followed by the fact's fields. Numbers belong to each file, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
