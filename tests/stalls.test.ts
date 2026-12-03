@@ -598,6 +598,14 @@ test(
       landing: 'pr',
     })
     const head = commit({ copy })
+    git({
+      cwd: copy,
+      args: [
+        'config',
+        'status.showUntrackedFiles',
+        'no',
+      ],
+    })
     writeFileSync(
       join(
         copy,
@@ -700,7 +708,28 @@ test(
       text: noOutcome,
     })).toBe(0)
 
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":0}',
+      ],
+    })
     stallClockOffsetMs += MINUTE
+    await observeStallPolls()
+    expect(mentions({
+      received: main.received,
+      text: noOutcome,
+    })).toBe(0)
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":1}',
+      ],
+    })
     await until({
       what: 'the done line to come back after the recheck interval',
       check: () => mentions({

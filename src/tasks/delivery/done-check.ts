@@ -36,10 +36,12 @@ export function doneCheckText({ check }: { check: Pick<DoneCheck, 'head' | 'fact
     return check.facts.join('; ')
   }
 
-  return `nothing missing at ${check.head?.slice(
+  const head = check.head?.slice(
     0,
     SHORT_SHA,
-  ) ?? 'the copy head'}`
+  )
+
+  return head ? `nothing missing at ${head}` : 'git could not resolve the copy head'
 }
 
 async function readLandingFacts({
@@ -64,8 +66,11 @@ async function readLandingFacts({
   const changes = await git({
     cwd,
     args: [
+      '--no-optional-locks',
       'status',
       '--porcelain',
+      '--untracked-files=normal',
+      '--ignore-submodules=none',
     ],
   })
 
@@ -92,7 +97,7 @@ async function readLandingFacts({
         '--contains',
         head.out,
         '--format=%(refname) %(symref)',
-        'refs/remotes/origin',
+        'refs/remotes/origin/',
       ],
     })
 
@@ -140,6 +145,7 @@ export async function checkDone({
     return
   }
 
+  const copyPath = card.copy.path
   const key = `${titanId}\0${line.id}`
 
   if (running.has(key)) {
@@ -155,7 +161,7 @@ export async function checkDone({
       found = await readLandingFacts({
         state,
         card,
-        cwd: card.copy.path,
+        cwd: copyPath,
       })
     } catch (error) {
       log({
@@ -177,6 +183,9 @@ export async function checkDone({
           return
         }
 
+        const facts = current.copy?.path === copyPath
+          ? found
+          : { facts: ['the active copy changed during the git check'] }
         const decision = titanEvent({
           state: writer.state,
           cardId: task,
@@ -190,7 +199,7 @@ export async function checkDone({
             data: {
               line: line.id,
               text: line.text,
-              ...found,
+              ...facts,
             },
           },
         })
