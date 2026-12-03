@@ -118,7 +118,7 @@ Work lands through a ready pull request by default, with you deciding when to me
 
 Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`). Each Titan reads `owner.md`, its polis file, its own file and its attached projects' files. A worker receives its project's file when it starts. **Inscribe** sweeps Titan's conversation since the last successful pass and saves durable preferences and project know-how into those files. Task state stays on the board and in task logs.
 
-If Titan needs an inscribe pass, Othrys holds your `/compact` and subsequent messages until the pass finishes, fails or the inscribe turn ends. Othrys also asks for a pass once per compaction cycle when a reading reaches 80% of the context window. After an agent change, Othrys asks the new session to sweep the previous session once its first turn ends.
+Nothing inscribes on its own: run the `inscribe` skill from Titan's chat when you want a pass. `/inscribe-compact` asks Titan for a pass and compacts its session once the pass finishes; messages you send meanwhile wait until after the compaction. If the pass fails, or Titan ends its turn without finishing one, Othrys does not compact and the command shows the error. A plain `/compact` compacts at once.
 
 The **Oracle** searches tasks, their events and notes by keyword, matching word forms, synonyms and near spellings. It reads new history into a derived SQLite cache when you search.
 

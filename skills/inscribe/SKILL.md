@@ -1,6 +1,6 @@
 ---
 name: inscribe
-description: Save durable preferences and project know-how when the owner or Othrys asks Titan to inscribe. Sweep from the last successful pass, curate the memory files, and report whether Titan can safely reset.
+description: Save durable preferences and project know-how when the owner asks Titan to inscribe, directly or through /inscribe-compact. Sweep from the last successful pass, curate the memory files, and report whether Titan can safely reset.
 user-invocable: true
 metadata:
   internal: true
@@ -8,7 +8,7 @@ metadata:
 
 # Inscribe
 
-Save durable preferences and project know-how directly to memory. Running inscribe authorizes the edits. Keep task state on the board and in task logs.
+Save durable preferences and project know-how directly to memory. Running inscribe authorizes the edits. Keep task state on the board and in task logs. Othrys never starts a pass on its own. When the owner sends `/inscribe-compact`, Othrys asks for a pass and compacts this session only after the finish command succeeds; a failed pass, or a turn that ends without finishing one, skips the compaction.
 
 ## The memory files
 

@@ -3,7 +3,7 @@ import type { TitanEvent, TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { touch } from '#tasks/touch.ts'
 
-export { compactCommand } from '#workers/compact-command.ts'
+export { COMPACT_COMMAND, compactCommand } from '#workers/compact-command.ts'
 
 export const activeCompaction = ({ card }: { card?: Card }) => card?.agent
   ? card.compaction?.operations.findLast(operation => operation.state === 'running'
