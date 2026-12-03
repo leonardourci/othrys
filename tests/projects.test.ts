@@ -2619,36 +2619,10 @@ test(
         path,
       ],
     })
-    const id = 'legacy-project-owner'
-    await withWriter({
-      titanId: id,
-      create: true,
-      fn: ({ writer }) => {
-        writer.append({
-          event: {
-            v: 1,
-            seq: 1,
-            id: 'legacy-project',
-            at: '2026-10-21T10:01:00Z',
-            actor: 'cli',
-            cardId: '$projects',
-            type: 'titan.project',
-            data: {
-              before: null,
-              after: {
-                path,
-                name: 'legacy-shared',
-                detached: false,
-              },
-              sharedWith: [],
-            },
-          },
-        })
-      },
-    })
-    const legacy = await othrys.titan({
-      id,
-      create: false,
+    const legacy = await legacyDuplicate({
+      othrys,
+      id: 'legacy-project-owner',
+      projects: [{ path }],
     })
     const task = await legacy.owner({
       args: [
@@ -2763,7 +2737,12 @@ test(
         'keep',
         path,
         '--if-revision',
-        '1',
+        String((await owner.owner({
+          args: [
+            'project',
+            'list',
+          ],
+        })).revision),
       ],
     })
     expect(kept.moved).toEqual(expect.arrayContaining([
@@ -2794,10 +2773,6 @@ test(
       expect.objectContaining({
         path: extra,
         state: 'attached',
-      }),
-      expect.objectContaining({
-        path,
-        state: 'detached',
       }),
     ])
     expect((await owner.owner({
@@ -2878,7 +2853,12 @@ test(
       '--merge',
       'titan',
       '--if-revision',
-      '0',
+      String((await titan.owner({
+        args: [
+          'project',
+          'list',
+        ],
+      })).revision),
       '--event-id',
       'constructor',
     ]

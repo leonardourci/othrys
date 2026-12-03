@@ -1,0 +1,429 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, test } from 'vitest'
+import { othrysHome } from '#store/paths.ts'
+import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { appendOldProject } from './setup/old-home.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- settings.json as a person edits it.
+type Edited = Record<string, any>
+
+const saved = (): Edited => JSON.parse(readFileSync(
+  settingsPath(),
+  'utf8',
+)) as Edited
+
+// Edits settings.json by hand, as the owner or an agent does with a text editor.
+const editSettings = ({ change }: { change({ document }: { document: Edited }): void }) => {
+  const document = saved()
+  change({ document })
+  writeFileSync(
+    settingsPath(),
+    JSON.stringify(
+      document,
+      null,
+      2,
+    ),
+  )
+}
+
+const changeLines = (): Edited[] => readFileSync(
+  settingsChangesPath(),
+  'utf8',
+).trim()
+  .split('\n')
+  .map(line => JSON.parse(line) as Edited)
+
+const settings = async ({ titan }: { titan: Titan }) => (await titan.owner({
+  args: [
+    'settings',
+    'show',
+  ],
+})).settings
+
+test(
+  'a hand edit of settings.json applies at once and is recorded, and an invalid one keeps the last valid settings until it is fixed',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.global.theme = 'light'
+        document.global.allowedHosts = ['mac.example.ts.net']
+      },
+    })
+    expect(await settings({ titan })).toMatchObject({
+      theme: 'light',
+      allowedHosts: ['mac.example.ts.net'],
+    })
+    await until({
+      what: 'the page to show the hand edit',
+      check: () => othrys.home().settings.settings.theme === 'light',
+    })
+    expect(changeLines()).toContainEqual(expect.objectContaining({
+      actor: 'file',
+      key: 'global.theme',
+      after: 'light',
+    }))
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.theme = 'purple'
+      },
+    })
+    const shown = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(shown.settings.theme).toBe('light')
+    expect(shown.issue).toContain('global')
+    const refused = await titan.ownerRefused({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"theme":"dark"}',
+      ],
+    })
+    expect(refused.code).toBe('CONFLICT')
+    expect(saved().global.theme).toBe('purple')
+    expect(parsed(await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing).toContainEqual(expect.objectContaining({
+      name: 'settings',
+      missing: expect.stringContaining('global'),
+    }))
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.theme = 'dark'
+      },
+    })
+    expect(await settings({ titan })).toMatchObject({ theme: 'dark' })
+  },
+)
+
+test(
+  'each Titan keeps its own helper and recheck interval in settings.json',
+  async () => {
+    const first = await othrys.titan()
+    const second = await othrys.titan()
+    const before = (await settings({ titan: second })).reviewMinutes
+    await first.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":45,"helper":"auto"}',
+      ],
+    })
+    expect(await settings({ titan: first })).toMatchObject({
+      reviewMinutes: 45,
+      helper: 'auto',
+    })
+    expect(await settings({ titan: second })).toMatchObject({
+      reviewMinutes: before,
+      helper: 'off',
+    })
+    expect(saved().titans[first.id]).toMatchObject({
+      reviewMinutes: 45,
+      helper: 'auto',
+    })
+    await until({
+      what: 'the page to show the first Titan its own interval',
+      check: () => othrys.home().settings.settings.titans[first.id]?.reviewMinutes === 45,
+    })
+    expect(changeLines()).toContainEqual(expect.objectContaining({
+      key: `titans.${first.id}.reviewMinutes`,
+      before,
+      after: 45,
+    }))
+  },
+)
+
+test(
+  'a Titan\'s name and icon and its projects with their merge rule live in settings.json',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Renamed',
+        '--icon',
+        'rhea',
+      ],
+    })
+    expect(saved().titans[titan.id]).toMatchObject({
+      name: 'Renamed',
+      icon: 'rhea',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].name = 'Edited by hand'
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })).titan.name).toBe('Edited by hand')
+    await until({
+      what: 'the Titan list to show the hand-edited name',
+      check: () => othrys.home().titans.find(row => row.id === titan.id)?.name === 'Edited by hand',
+    })
+
+    const folder = titan.folder({ name: 'app' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'set',
+        folder,
+        '--merge',
+        'titan',
+      ],
+    })
+    expect(saved().projects.app).toEqual({
+      path: folder,
+      titans: [titan.id],
+      merge: 'titan',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.projects.app.landing = 'branch'
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'project',
+        'list',
+      ],
+    })).projects).toContainEqual(expect.objectContaining({
+      path: folder,
+      landing: 'branch',
+      merge: 'titan',
+    }))
+
+    await titan.owner({
+      args: [
+        'project',
+        'remove',
+        folder,
+      ],
+    })
+    expect(saved().projects.app).toMatchObject({
+      titans: [],
+      landing: 'branch',
+      merge: 'titan',
+    })
+    expect((await titan.owner({
+      args: [
+        'project',
+        'list',
+      ],
+    })).projects).toContainEqual(expect.objectContaining({
+      path: folder,
+      state: 'detached',
+    }))
+  },
+)
+
+test(
+  'dispatch rules and accounts live in settings.json',
+  async () => {
+    const titan = await othrys.titan()
+    const { revision } = await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'rule',
+        'apply',
+        '--json',
+        JSON.stringify({
+          version: 1,
+          expected: { revision },
+          patch: {
+            rules: {
+              docs: {
+                when: 'Use for docs work',
+                candidates: [{ harness: 'claude' }],
+              },
+            },
+          },
+        }),
+      ],
+    })
+    expect(saved().dispatch.rules.docs).toEqual({
+      when: 'Use for docs work',
+      candidates: [{ harness: 'claude' }],
+    })
+    expect(Object.keys(saved().accounts)).toContain('claude:test')
+    editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.rules.docs
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })).document.rules.docs).toBeUndefined()
+  },
+)
+
+test(
+  'a home from before settings.json moves into it once at startup and its old files go; a move that cannot check refuses to start and keeps them',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'old-app' })
+    await appendOldProject({
+      titanId: titan.id,
+      project: {
+        path: folder,
+        name: 'old-app',
+        detached: false,
+        landing: 'branch',
+        merge: 'titan',
+      },
+    })
+    const home = othrysHome()
+    const old = {
+      settings: join(
+        home,
+        'settings',
+        'events.jsonl',
+      ),
+      dispatch: join(
+        home,
+        'config',
+        'dispatch-changes.jsonl',
+      ),
+    }
+
+    const current = saved()
+    const writeOld = ({ theme }: { theme: string }) => {
+      for (const path of Object.values(old)) {
+        mkdirSync(
+          join(
+            path,
+            '..',
+          ),
+          { recursive: true },
+        )
+      }
+
+      writeFileSync(
+        old.settings,
+        `${JSON.stringify({
+          v: 1,
+          id: 'old-settings',
+          at: new Date().toISOString(),
+          actor: 'web',
+          before: {},
+          after: {
+            theme,
+            allowedHosts: ['mac.example.ts.net'],
+            helper: 'off',
+            reviewMinutes: 25,
+          },
+        })}\n`,
+      )
+      writeFileSync(
+        old.dispatch,
+        `${JSON.stringify({
+          v: 1,
+          id: 'old-dispatch',
+          at: new Date().toISOString(),
+          actor: 'web',
+          document: {
+            ...current.dispatch,
+            rules: {
+              review: {
+                when: 'Use for reviews',
+                candidates: [{ harness: 'codex' }],
+              },
+            },
+            accounts: current.accounts,
+          },
+        })}\n`,
+      )
+      rmSync(
+        settingsPath(),
+        { force: true },
+      )
+    }
+
+    await expect(othrys.restart({ whileStopped: () => writeOld({ theme: 'purple' }) })).rejects.toMatchObject({ code: 'MIGRATION_FAILED' })
+    expect(existsSync(old.settings)).toBe(true)
+    expect(existsSync(old.dispatch)).toBe(true)
+    expect(existsSync(settingsPath())).toBe(false)
+
+    writeOld({ theme: 'dark' })
+    await othrys.start()
+    expect(existsSync(join(
+      home,
+      'settings',
+    ))).toBe(false)
+    expect(existsSync(join(
+      home,
+      'config',
+    ))).toBe(false)
+    const document = saved()
+    expect(document.global).toMatchObject({
+      theme: 'dark',
+      allowedHosts: ['mac.example.ts.net'],
+    })
+    expect(document.titans[titan.id]).toMatchObject({
+      helper: 'off',
+      reviewMinutes: 25,
+    })
+    expect(document.dispatch.rules.review).toEqual({
+      when: 'Use for reviews',
+      candidates: [{ harness: 'codex' }],
+    })
+    expect(Object.keys(document.accounts)).toContain('claude:test')
+    expect(document.projects['old-app']).toEqual({
+      path: folder,
+      titans: [titan.id],
+      landing: 'branch',
+      merge: 'titan',
+    })
+    expect((await titan.owner({
+      args: [
+        'project',
+        'list',
+      ],
+    })).projects).toContainEqual(expect.objectContaining({
+      path: folder,
+      merge: 'titan',
+    }))
+  },
+)

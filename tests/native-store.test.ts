@@ -287,50 +287,6 @@ test(
 )
 
 test(
-  'dispatch reads leave mirrors untouched and daemon startup repairs them from the journal',
-  () => {
-    const home = join(
-      process.env.TMPDIR!,
-      'dispatch-mirror-read',
-    )
-    const script = [
-      "import assert from 'node:assert/strict'",
-      "import {readFileSync, writeFileSync} from 'node:fs'",
-      "import {join} from 'node:path'",
-      "import {commitChange, savedDocument} from '#workers/dispatch-config.ts'",
-      "import {startServer} from '#app/server-daemon.ts'",
-      'const home = process.env.OTHRYS_HOME',
-      'const document = {rules: {}, default: [], workers: {}, projects: {}, accounts: {}}',
-      "commitChange({entry: {v: 1, id: 'dispatch-before-start', at: new Date().toISOString(), actor: 'web', document}})",
-      "const mirror = join(home, 'config', 'titan-dispatch.json')",
-      "writeFileSync(mirror, 'stale mirror bytes')",
-      'assert.deepEqual(savedDocument(), document)',
-      "assert.equal(readFileSync(mirror, 'utf8'), 'stale mirror bytes')",
-      "const server = await startServer({port: 0, upgradeRoot: join(home, 'no-upgrade')})",
-      "assert.deepEqual(JSON.parse(readFileSync(mirror, 'utf8')).default, [])",
-      'await server.close()',
-    ].join('\n')
-    execFileSync(
-      process.execPath,
-      [
-        '--conditions=source',
-        '--input-type=module',
-        '-e',
-        script,
-      ],
-      {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          OTHRYS_HOME: home,
-        },
-        timeout: 30_000,
-      },
-    )
-  },
-)
-
-test(
   'batch previews refuse an event id already accepted by an individual command',
   async () => {
     const titan = await othrys.titan()
@@ -730,13 +686,8 @@ test(
       },
     })
     await othrys.restart()
-    expect((await titan.owner({
-      args: [
-        'titan',
-        'show',
-      ],
-    })).titan.name).toBe('Corrected accepted change')
     const events = readEvents({ titanId: titan.id })
+    expect(events.findLast(event => event.type === 'titan.configured')?.data).toMatchObject({ name: 'Corrected accepted change' })
     expect(events.filter(event => event.id === 'accepted-before-failure')).toHaveLength(1)
     expect(events.filter(event => event.id === id)).toHaveLength(1)
   },
