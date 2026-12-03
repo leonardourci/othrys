@@ -123,18 +123,26 @@ test(
 )
 
 test(
-  'a declared wait keeps the stall checks quiet until its time, then wakes Titan to recheck it, and the next line ends it',
+  'a declared wait is rechecked at its time or after 4 hours, whichever is sooner, then every 4 hours, and the next line ends it',
   async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
     await titan.startTask({ key: 'polling' })
+    await titan.startTask({ key: 'release' })
     const task = await titan.task({ key: 'polling' })
+    const release = await titan.task({ key: 'release' })
+    const ended = ({ id }: { id: string }) => `(othrys-task:${id}) wait ended:`
     await workerLine({
       titan,
       key: 'polling',
       line: 'waiting: CI on the export pull request until 5',
+    })
+    await workerLine({
+      titan,
+      key: 'release',
+      line: 'waiting: the release window until 600',
     })
     stallClockOffsetMs += STALL_MS
     await observeStallPolls()
@@ -148,10 +156,25 @@ test(
       )),
     })
 
+    // reviewMinutes is 1; a declared wait keeps its own 4-hour cadence.
     stallClockOffsetMs += MINUTE
+    await observeStallPolls()
+    // A wake the polls fired reaches Titan before this later owner message does.
+    await titan.chat({ text: 'Anything due?' })
+    expect(mentions({
+      received: main.received,
+      text: ended({ id: task.id }),
+    })).toBe(1)
+    expect(mentions({
+      received: main.received,
+      text: ended({ id: release.id }),
+    })).toBe(0)
+
+    stallClockOffsetMs += 4 * 60 * MINUTE
     await until({
-      what: 'the expired wait to be rechecked again',
-      check: () => main.received.some(message => message.includes(`(othrys-task:${task.id}) wait ended:`) && message.includes('(alarm 2)')),
+      what: 'the 4-hour rechecks of both waits',
+      check: () => main.received.some(message => message.includes(ended({ id: task.id })) && message.includes('(alarm 2)'))
+        && main.received.some(message => message.includes(ended({ id: release.id }))),
     })
 
     await workerLine({
