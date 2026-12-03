@@ -36,6 +36,7 @@ export async function saveDiscardedWork({
     scratch,
     'index',
   )
+
   const run = async ({
     args,
     env = {},
@@ -96,7 +97,12 @@ export async function saveDiscardedWork({
         `${head}^{tree}`,
       ],
     })
-    const gitDirectory = await run({ args: ['rev-parse', '--absolute-git-dir'] })
+    const gitDirectory = await run({
+      args: [
+        'rev-parse',
+        '--absolute-git-dir',
+      ],
+    })
     copyFileSync(
       join(
         gitDirectory,
