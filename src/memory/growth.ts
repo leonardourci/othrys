@@ -101,6 +101,80 @@ const fileSize = ({ path }: { path: string }) => {
   return stat?.isFile() ? stat.size : undefined
 }
 
+export interface StartupMemory {
+  tokens: number
+  budget: number
+  overBudget: boolean
+  files: {
+    file: string
+    tokens: number
+  }[]
+}
+
+export function startupMemory({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): StartupMemory {
+  const memory = surfaces({
+    titanId,
+    state,
+  }).filter(surface => surface.memory)
+
+  return summarizeStartupMemory({ files: sizedSurfaces({ surfaces: memory }) })
+}
+
+function* sizedSurfaces({ surfaces }: { surfaces: Surface[] }) {
+  for (const surface of surfaces) {
+    const bytes = fileSize({ path: surface.path })
+
+    if (bytes !== undefined) {
+      yield {
+        surface,
+        bytes,
+      }
+    }
+  }
+}
+
+function summarizeStartupMemory({
+  files: measured,
+}: {
+  files: Iterable<{
+    surface: Surface
+    bytes: number
+  }>
+}): StartupMemory {
+  let bytes = 0
+  const files: StartupMemory['files'] = []
+
+  for (const {
+    surface,
+    bytes: size,
+  } of measured) {
+    if (!surface.memory) {
+      continue
+    }
+
+    bytes += size
+    files.push({
+      file: surface.name,
+      tokens: estimatedTokens({ bytes: size }),
+    })
+  }
+
+  const tokens = estimatedTokens({ bytes })
+
+  return {
+    tokens,
+    budget: STARTUP_BUDGET_TOKENS,
+    overBudget: tokens > STARTUP_BUDGET_TOKENS,
+    files,
+  }
+}
+
 function growthFinding({
   surface,
   bytes,
@@ -153,22 +227,20 @@ export async function startupGrowthCheck({
 
       const baselines = { ...record.baselines }
       const findings: string[] = []
-      let memoryBytes = 0
 
-      for (const surface of surfaces({
-        titanId,
-        state: writer.state,
-      })) {
-        const bytes = fileSize({ path: surface.path })
+      const measured = [
+        ...sizedSurfaces({
+          surfaces: surfaces({
+            titanId,
+            state: writer.state,
+          }),
+        }),
+      ]
 
-        if (bytes === undefined) {
-          continue
-        }
-
-        if (surface.memory) {
-          memoryBytes += bytes
-        }
-
+      for (const {
+        surface,
+        bytes,
+      } of measured) {
         const baseline = baselines[surface.name]
         const finding = baseline === undefined ? undefined : growthFinding({
           surface,
@@ -185,11 +257,10 @@ export async function startupGrowthCheck({
         }
       }
 
-      const memoryTokens = estimatedTokens({ bytes: memoryBytes })
-      const overBudget = memoryTokens > STARTUP_BUDGET_TOKENS
+      const memory = summarizeStartupMemory({ files: measured })
 
-      if (findings.length || overBudget) {
-        const total = `Startup memory totals ${memoryTokens} estimated tokens${overBudget ? ', over' : ' within'} the ${STARTUP_BUDGET_TOKENS} token budget.`
+      if (findings.length || memory.overBudget) {
+        const total = `Startup memory totals ${memory.tokens} estimated tokens${memory.overBudget ? ', over' : ' within'} the ${memory.budget} token budget.`
         const decision = titanEvent({
           state: writer.state,
           cardId: TITAN_CARD,

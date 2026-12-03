@@ -36,6 +36,8 @@ export const openAsks = ({
 }) => (card.asks ?? []).filter(a =>
   !a.answered && !a.closed && (!audience || a.audience === audience))
 
+export const isOrdinaryOwnerQuestion = ({ ask }: { ask: Ask }) => ask.audience === 'owner' && !ask.kind
+
 export const activeAsks = ({
   card,
   audience,
