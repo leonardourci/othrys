@@ -2733,7 +2733,7 @@ test(
 )
 
 test(
-  'branch creation skips cancelled work and gives concurrent starts distinct names',
+  'branch creation handles cancellation, concurrent starts, ref conflicts and an unavailable remote',
   async () => {
     const titan = await othrys.titan()
     const cwd = await createProject({
@@ -2782,17 +2782,6 @@ test(
       'iris/chart',
       'iris/chart-2',
     ])
-  },
-)
-
-test(
-  'a task start refuses an unavailable remote, avoids ref conflicts and reuses its branch after copy removal',
-  async () => {
-    const titan = await othrys.titan()
-    const cwd = await createProject({
-      titan,
-      landing: 'branch',
-    })
     git({
       cwd,
       args: [
@@ -2881,6 +2870,14 @@ test(
         '--show-current',
       ],
     })).toBe('poseidon-2/chart-2')
+    git({
+      cwd,
+      args: [
+        'branch',
+        '--set-upstream-to=origin/main',
+        'poseidon-2/chart-2',
+      ],
+    })
     await titan.owner({
       args: [
         'task',
@@ -2895,64 +2892,6 @@ test(
         'chart',
         'remove',
         '--safe',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'rename',
-        'chart',
-        '--title',
-        'Renamed chart',
-      ],
-    })
-    const reopened = await titan.owner({
-      args: [
-        'task',
-        'start',
-        'chart',
-      ],
-    })
-    expect(git({
-      cwd: reopened.agent.folder,
-      args: [
-        'branch',
-        '--show-current',
-      ],
-    })).toBe('poseidon-2/chart-2')
-  },
-)
-
-test(
-  'failed worktree checkouts reserve their branch names and keep existing branch heads',
-  async () => {
-    const titan = await othrys.titan()
-    const cwd = await createProject({
-      titan,
-      landing: 'branch',
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--name',
-        'Iris',
-      ],
-    })
-    git({
-      cwd,
-      args: [
-        'branch',
-        'othrys/previous-copy',
-        'origin/main',
-      ],
-    })
-    git({
-      cwd,
-      args: [
-        'branch',
-        '--set-upstream-to=origin/main',
-        'othrys/previous-copy',
       ],
     })
     const failingHooks = join(
@@ -2993,7 +2932,7 @@ test(
       cwd,
       args: [
         'rev-parse',
-        'refs/heads/othrys/previous-copy',
+        'refs/heads/poseidon-2/chart-2',
       ],
     })
     expect(await titan.ownerRefused({
@@ -3010,7 +2949,7 @@ test(
       cwd,
       args: [
         'rev-parse',
-        'refs/heads/othrys/previous-copy',
+        'refs/heads/poseidon-2/chart-2',
       ],
     })).toBe(keptHead)
     expect(git({
@@ -3019,14 +2958,14 @@ test(
         'branch',
         '--format=%(upstream:short)',
         '--list',
-        'othrys/previous-copy',
+        'poseidon-2/chart-2',
       ],
     })).toBe('')
     const reserved = git({
       cwd,
       args: [
         'rev-parse',
-        'refs/heads/iris/retry-allocation',
+        'refs/heads/poseidon-2/retry-allocation',
       ],
     })
     writeFileSync(
@@ -3044,7 +2983,7 @@ test(
       ],
     })).toMatchObject({
       code: 'COPY_FAILED',
-      error: expect.stringContaining('did not stay on branch iris/retry-allocation-2'),
+      error: expect.stringContaining('did not stay on branch poseidon-2/retry-allocation-2'),
     })
     git({
       cwd,
@@ -3067,40 +3006,14 @@ test(
         'branch',
         '--show-current',
       ],
-    })).toBe('iris/retry-allocation-3')
+    })).toBe('poseidon-2/retry-allocation-3')
     expect(git({
       cwd,
       args: [
         'rev-parse',
-        'refs/heads/iris/retry-allocation',
+        'refs/heads/poseidon-2/retry-allocation',
       ],
     })).toBe(reserved)
-  },
-)
-
-test(
-  'branch creation keeps names reserved by tasks in another Titan',
-  async () => {
-    const titan = await othrys.titan()
-    const cwd = await createProject({
-      titan,
-      landing: 'branch',
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--name',
-        'Poséidon',
-      ],
-    })
-    git({
-      cwd,
-      args: [
-        'branch',
-        'poseidon',
-      ],
-    })
     const other = await legacyDuplicate({
       othrys,
       id: 'legacy-branch-names',
@@ -3197,6 +3110,29 @@ test(
         '--show-current',
       ],
     })).toBe('poseidon-2/shared-name-2')
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        'chart',
+        '--title',
+        'Renamed chart',
+      ],
+    })
+    const reopened = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'chart',
+      ],
+    })
+    expect(git({
+      cwd: reopened.agent.folder,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })).toBe('poseidon-2/chart-2')
   },
 )
 
