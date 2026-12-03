@@ -935,6 +935,190 @@ test(
 )
 
 test(
+  'a pull request closed without merging wakes Titan, and a streak of failed reads leaves one card notice that a good read lifts',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch the pull requests' })
+    const url = ({ number }: { number: number }) => `https://github.com/o/shop/pull/${number}`
+    const publish = ({
+      number,
+      state = 'open',
+      unreadable = false,
+    }: {
+      number: number
+      state?: 'open' | 'closed'
+      unreadable?: boolean
+    }) => writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        `${number}.json`,
+      ),
+      JSON.stringify({
+        state,
+        title: 'Try the cart',
+        unreadable,
+      }),
+    )
+    const show = async ({ key }: { key: string }) => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task
+    const refresh = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+
+    for (const [
+      key,
+      number,
+    ] of [
+        [
+          'closing',
+          71,
+        ],
+        [
+          'flaky',
+          72,
+        ],
+      ] as const) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Try the ${key} cart`,
+          '--key',
+          key,
+        ],
+      })
+      publish({ number })
+      await titan.owner({
+        args: [
+          'link',
+          key,
+          '--url',
+          url({ number }),
+        ],
+      })
+      await until({
+        what: `the ${key} pull request’s first read`,
+        check: async () => (await show({ key })).links[0]?.state === 'open',
+      })
+    }
+
+    publish({
+      number: 71,
+      state: 'closed',
+    })
+    await refresh({ key: 'closing' })
+    await until({
+      what: 'Titan to be woken for the pull request closed without merging',
+      check: () => session.received.some(text => text.includes(`closed: ${url({ number: 71 })} without merging`)),
+    })
+
+    const statusReads = () => readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line === JSON.stringify([
+        'pr',
+        'view',
+        '72',
+        '--repo',
+        'o/shop',
+      ])).length
+    const notices = async () => (await show({ key: 'flaky' })).notices ?? []
+
+    publish({
+      number: 72,
+      unreadable: true,
+    })
+    const readsBefore = statusReads()
+    const unread = await until({
+      what: 'the card notice after a streak of failed reads',
+      check: async () => {
+        const current = await notices()
+
+        return current.length > 0 && current
+      },
+    })
+    expect(statusReads() - readsBefore).toBeGreaterThanOrEqual(3)
+    expect(unread).toEqual([
+      expect.objectContaining({
+        reason: `Othrys could not read ${url({ number: 72 })}: its last 3 reads failed (gh-axi: AUTH_REQUIRED)`,
+      }),
+    ])
+    expect((await show({ key: 'flaky' })).links[0].unreadSince).toEqual(expect.any(String))
+    const readsAtNotice = statusReads()
+    await refresh({ key: 'flaky' })
+    await until({
+      what: 'more failed reads after the notice',
+      check: () => statusReads() >= readsAtNotice + 3,
+    })
+    expect(await notices()).toEqual(unread)
+
+    publish({ number: 72 })
+    await refresh({ key: 'flaky' })
+    await until({
+      what: 'a good read to lift the notice',
+      check: async () => (await notices()).length === 0 && (await show({ key: 'flaky' })).links[0].unreadSince === undefined,
+    })
+
+    // A reply gh-axi reads as no pull request at all suspends the link after three reads.
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '72.json',
+      ),
+      JSON.stringify({ state: 'unknown' }),
+    )
+    await until({
+      what: 'the card notice once the link stops being followed',
+      check: async () => (await notices()).some((notice: { reason: string }) =>
+        notice.reason === `Othrys could not read ${url({ number: 72 })}: its last 3 reads found no pull request, so Othrys stopped following it`),
+    })
+
+    const setupCheck = async ({ ghAxi }: { ghAxi: string }) => parsed(await operation({
+      env: {
+        ...process.env,
+        OTHRYS_GH_AXI: ghAxi,
+      },
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing ?? []
+    const named = ({ items }: { items: { name: string }[] }) => items.map(item => item.name)
+    expect(named({
+      items: await setupCheck({
+        ghAxi: join(
+          github,
+          'no-gh-axi',
+        ),
+      }),
+    })).toContain('gh-axi')
+    expect(named({ items: await setupCheck({ ghAxi: process.env.OTHRYS_GH_AXI! }) })).not.toContain('gh-axi')
+  },
+)
+
+test(
   'a merge Titan asked for confirms without waking Titan, while a merge made outside Othrys wakes it',
   async () => {
     const titan = await othrys.titan()

@@ -248,6 +248,12 @@ if (args[0] === 'api') {
   }
 
   const pr = read({ file })
+
+  if (pr.unreadable) {
+    console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
+    process.exit(1)
+  }
+
   console.log(`pull_request:
   number: ${number}
   title: ${JSON.stringify(pr.title ?? `Pull request ${number}`)}
