@@ -577,6 +577,11 @@ const SEQUENCE_FIELDS = new Set([
   'stateSeq',
   'titanHandledSeq',
 ])
+const HELPER_SEQUENCE_FIELDS = new Set([
+  'handled',
+  'delivered',
+  'seqs',
+])
 const GENERATION_PARENTS = new Set([
   'claim',
   'queuedFor',
@@ -629,6 +634,7 @@ export function nativeReferences({
     const internal = enabled && !unknownRoot && !permissionPayload
     const fields = record({ value })
     const sequence = SEQUENCE_FIELDS.has(key) || (key === 'generation' && GENERATION_PARENTS.has(parent))
+      || (kind === 'state' && path[0] === 'fields' && path[1] === 'helper' && HELPER_SEQUENCE_FIELDS.has(key))
       || (key === 'through' && THROUGH_PARENTS.has(parent))
       || (key === 'after' && (AFTER_PARENTS.has(parent)
         || (kind === 'event' && path.length === 2 && parent === 'data'

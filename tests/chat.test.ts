@@ -1205,6 +1205,10 @@ test.each([
       check: () => main.received.some(text => text.includes(summary))
         && queue({ titanId: titan.id })?.working === false,
     })
+    const relayed = main.received.find(text => text.includes(summary)) ?? ''
+    expect(relayed).toContain('Helper outcomes to relay')
+    expect(relayed).not.toContain(`${id} [`)
+    expect(relayed.indexOf('Helper outcomes to relay')).toBeLessThan(relayed.indexOf('The routine helper left outcomes'))
     const page = await titan.page()
 
     try {
@@ -1243,6 +1247,138 @@ test.each([
     } finally {
       page.close()
     }
+  },
+)
+
+test(
+  'a helper owner outcome reaches Titan on every turn, across restarts, until a turn that showed it completes',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const main = await titan.chat({ text: 'Build the invoice export' })
+    await until({
+      what: 'Titan to accept the export',
+      check: () => main.answered === 1,
+    })
+    const folder = titan.folder({ name: 'invoices' })
+    await titan.as({ session: main }).run({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'invoices',
+        '--title',
+        'Build the invoice export',
+        '--folder',
+        folder,
+      ],
+    })
+    const { id } = await titan.task({ key: 'invoices' })
+    const helperReply = ({
+      report,
+      summary,
+    }: {
+      report: string
+      summary: string
+    }) => othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:') && text.includes(report),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: id,
+            audience: 'owner',
+            summary,
+          },
+        ],
+      }),
+    })
+    const shown = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text))
+    const ready = 'The invoice export is ready: https://example.com/pull/7'
+    helperReply({
+      report: 'done: Invoice export ready',
+      summary: ready,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(ready),
+      claudeTurnError: 'API Error: 529 Overloaded',
+    })
+    await titan.agent({ cwd: folder })
+    await workerLine({
+      titan,
+      key: 'invoices',
+      line: 'done: Invoice export ready https://example.com/pull/7',
+    })
+    await until({
+      what: 'a later turn to show the outcome the failed turn was given',
+      check: () => shown({ text: ready }).length === 2
+        && queue({ titanId: titan.id })?.working === false,
+    })
+    await othrys.restart()
+    const restored = loadTitan({ titanId: titan.id }).state.helper
+    const restoredOutcome = restored?.outcomes.find(outcome => outcome.summary === ready)
+    expect(restoredOutcome).toBeDefined()
+    expect(restored?.delivered).toBe(restoredOutcome?.seq)
+    const next = await titan.chat({ text: 'Anything else?' })
+    await until({
+      what: 'Titan to answer',
+      check: () => next.received.some(text => text.includes('Anything else?'))
+        && queue({ titanId: titan.id })?.working === false,
+    })
+    expect(next.received.find(text => text.includes('Anything else?'))).not.toContain(ready)
+
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Hold on',
+      hold: true,
+    })
+    await titan.chat({ text: 'Hold on' })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await until({
+      what: 'Titan to stop',
+      check: () => queue({ titanId: titan.id })?.working === false,
+    })
+    const blocked = 'The invoice totals need the tax table'
+    helperReply({
+      report: 'blocked: Invoice totals need the tax table',
+      summary: blocked,
+    })
+    await workerLine({
+      titan,
+      key: 'invoices',
+      line: 'blocked: Invoice totals need the tax table',
+    })
+    await until({
+      what: 'the helper to record its outcome',
+      check: () => {
+        const { helper } = loadTitan({ titanId: titan.id }).state
+
+        return helper?.outcomes.some(outcome => outcome.summary === blocked)
+      },
+    })
+    expect(shown({ text: blocked })).toEqual([])
+    await othrys.restart()
+    await titan.chat({ text: 'What is waiting?' })
+    await until({
+      what: 'Titan to be shown the outcome after the restart',
+      check: () => shown({ text: blocked }).length > 0,
+    })
   },
 )
 
@@ -1514,13 +1650,10 @@ test(
     }
 
     await until({
-      what: 'main to see the escalated report',
-      check: () => main.received.some(text => text.includes('[unhandled]: Invoice scope needs a decision')),
-    })
-    await until({
       what: 'main to read the helper\'s whole scope summary',
       check: () => main.received.some(text => text.includes(scopeSummary)),
     })
+    expect(main.received.find(text => text.includes(scopeSummary))).not.toContain('[unhandled]: Invoice scope needs a decision')
   },
 )
 
