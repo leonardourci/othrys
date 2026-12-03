@@ -11,6 +11,7 @@ const ACTION_FLAGS: Record<string, string[]> = {
   create: [
     'title',
     'project',
+    'base',
     'brief',
     'intent',
     'ask',

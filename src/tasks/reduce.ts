@@ -223,6 +223,7 @@ export function applyTask({
       key,
       title,
       ...(project ? { project } : {}),
+      ...(event.data.base ? { base: event.data.base } : {}),
       ...(brief !== undefined ? {
         brief,
         initialPrompt: brief,
