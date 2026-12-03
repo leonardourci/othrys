@@ -40,7 +40,12 @@ export interface Link {
   conflicts?: boolean
   changesRequested?: string[]
   reviewedReviewCount?: number
-  unreadSince?: string
+  // Set after a streak of failed reads, or when Othrys stops following the link; the next good read clears it.
+  unread?: {
+    since: string
+    reason: string
+    clear: string
+  }
   mergeAttempt?: {
     outcome: 'merged' | 'queued' | 'unknown'
     head: string

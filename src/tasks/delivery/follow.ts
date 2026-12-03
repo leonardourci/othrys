@@ -150,15 +150,13 @@ async function tellWorker({
   }
 }
 
-const unreadNoticePrefix = ({ url }: { url: string }) => `Othrys could not read ${url}: `
-
-async function recordUnreadNotice({
+// Saves on the link that reading it keeps failing, so its card says so until the next good read.
+async function recordUnread({
   titanId,
   card,
   link,
   why,
   clear,
-  suspended = false,
   readStillCurrent,
 }: {
   titanId: string
@@ -166,12 +164,10 @@ async function recordUnreadNotice({
   link: Link
   why: string
   clear: string
-  suspended?: boolean
   readStillCurrent: () => boolean
 }): Promise<void> {
   const at = new Date().toISOString()
-  const prefix = unreadNoticePrefix({ url: link.url })
-  const reason = `${prefix}${why}`
+  const reason = `Othrys could not read ${link.url}: ${why}`
 
   await withWriter({
     titanId,
@@ -181,13 +177,7 @@ async function recordUnreadNotice({
       const current = latest?.links.find(l => l.url === link.url)
 
       if (!readStillCurrent() || !latest || !liveTask({ card: latest }) || !current
-        || current.state === 'closed' || current.state === 'merged') {
-        return
-      }
-
-      const notices = latest.notices ?? []
-
-      if (current.unreadSince && (!suspended || notices.some(notice => notice.reason === reason))) {
+        || current.state === 'closed' || current.state === 'merged' || current.unread?.reason === reason) {
         return
       }
 
@@ -197,7 +187,11 @@ async function recordUnreadNotice({
         url: link.url,
         link: {
           ...current,
-          unreadSince: current.unreadSince ?? at,
+          unread: {
+            since: current.unread?.since ?? at,
+            reason,
+            clear,
+          },
         },
         meta: {
           actor: 'othrys',
@@ -205,23 +199,9 @@ async function recordUnreadNotice({
         },
       })
 
-      if (!('event' in decision)) {
-        return
+      if ('event' in decision) {
+        writer.append({ event: decision.event })
       }
-
-      writer.append({
-        event: {
-          ...decision.event,
-          notices: [
-            ...notices.filter(notice => !notice.reason.startsWith(prefix)),
-            {
-              task: card.id,
-              reason,
-              clear,
-            },
-          ],
-        },
-      })
     },
   })
 }
@@ -355,10 +335,10 @@ export async function followPullRequests({
           started,
         }) ?? { consecutiveFailures: 0 }
 
-        if (consecutiveFailures >= FAILED_READ_NOTICE_THRESHOLD && !link.unreadSince) {
+        if (consecutiveFailures >= FAILED_READ_NOTICE_THRESHOLD && !link.unread) {
           const code = ghAxiErrorCode({ error })
 
-          await recordUnreadNotice({
+          await recordUnread({
             titanId,
             card,
             link,
@@ -392,12 +372,11 @@ export async function followPullRequests({
           taskId: card.id,
           count: UNRESOLVED_RETRIES,
         })
-        await recordUnreadNotice({
+        await recordUnread({
           titanId,
           card,
           link,
           readStillCurrent,
-          suspended: true,
           why: `its last ${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
           clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
         })
@@ -450,7 +429,7 @@ export async function followPullRequests({
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
-      && sameOutcome && !link.unreadSince
+      && sameOutcome && !link.unread
 
     if (known) {
       continue
@@ -476,7 +455,7 @@ export async function followPullRequests({
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,
-          unreadSince: undefined,
+          unread: undefined,
         }
 
         if (status.title !== undefined) {
@@ -515,14 +494,7 @@ export async function followPullRequests({
           return undefined
         }
 
-        const event: typeof decision.event & { notices?: Card['notices'] } = { ...decision.event }
-
-        if (current.unreadSince) {
-          const prefix = unreadNoticePrefix({ url: link.url })
-          event.notices = (latest.notices ?? []).filter(notice => !notice.reason.startsWith(prefix))
-        }
-
-        writer.append({ event })
+        writer.append({ event: decision.event })
 
         return {
           card: latest,
