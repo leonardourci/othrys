@@ -11,7 +11,7 @@ import { WAIT_MS } from './setup/until.ts'
 import { once } from 'node:events'
 import { constants, openSync, statSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { base } from '#app/command-meta.ts'
 import type { TitanState } from '#app/model.ts'
@@ -68,6 +68,48 @@ beforeAll(async () => {
     },
   })
 })
+
+// A crash loses every write from a record on: the task.log lines from it and the turn records saved at or after its time.
+function crashBefore({
+  log,
+  record,
+}: {
+  log: string
+  record({ line }: { line: string }): boolean
+}) {
+  const lines = readFileSync(
+    log,
+    'utf8',
+  ).split('\n')
+  const lost = lines.findIndex(line => record({ line }))
+  expect(lost).toBeGreaterThan(0)
+  writeFileSync(
+    log,
+    `${lines.slice(
+      0,
+      lost,
+    ).join('\n')}\n`,
+  )
+  const cutAt: string = JSON.parse(lines[lost]!).at
+  const activity = join(
+    dirname(log),
+    'activity.log',
+  )
+  const turns = readFileSync(
+    activity,
+    'utf8',
+  ).trimEnd()
+    .split('\n')
+  const firstLost = turns.findIndex(line => JSON.parse(line).at >= cutAt)
+  const kept = firstLost === -1 ? turns : turns.slice(
+    0,
+    firstLost,
+  )
+  writeFileSync(
+    activity,
+    kept.map(line => `${line}\n`).join(''),
+  )
+}
 
 test(
   'replaying an attachment to a missing or occupied task preserves its sessions and undo state',
@@ -2110,22 +2152,10 @@ test(
       'task.log',
     )
 
-    const loseFoldedReceipt = () => {
-      const lines = readFileSync(
-        log,
-        'utf8',
-      ).split('\n')
-      const receipt = lines.findIndex(line => line.includes('"type":"task.steering.handled"')
-        && line.includes(instruction.id))
-      expect(receipt).toBeGreaterThan(0)
-      writeFileSync(
-        log,
-        `${lines.slice(
-          0,
-          receipt,
-        ).join('\n')}\n`,
-      )
-    }
+    const loseFoldedReceipt = () => crashBefore({
+      log,
+      record: ({ line }) => line.includes('"type":"task.steering.handled"') && line.includes(instruction.id),
+    })
 
     await othrys.restart({ whileStopped: loseFoldedReceipt })
     await until({
@@ -2151,21 +2181,21 @@ test(
       check: () => card().sessionActivity === 'finished',
     })
     const transcript = card().agent!.transcriptPath!
-    const taskLog = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      task.id,
-      'task.log',
-    )
-    const turnRecords = () => readFileSync(
-      taskLog,
+    const records = ({ file }: { file: string }) => readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'tasks',
+        task.id,
+        file,
+      ),
       'utf8',
     ).trimEnd()
       .split('\n')
       .map(line => JSON.parse(line))
-      .filter(record => record.t === 'activity')
+    const turnRecords = () => records({ file: 'activity.log' })
+    expect(records({ file: 'task.log' }).filter(record => record.t === 'activity')).toEqual([])
     const finished = turnRecords().findLast(record => record.event.data.fields.activity === 'finished')
     expect(finished.event.data.run).toMatchObject({
       session: card().sessionIds![0],
@@ -2488,21 +2518,10 @@ test(
       'task.log',
     )
 
-    const loseReceipt = () => {
-      const lines = readFileSync(
-        log,
-        'utf8',
-      ).split('\n')
-      const receipt = lines.findIndex(line => line.includes('"type":"task.steering.handled"'))
-      expect(receipt).toBeGreaterThan(0)
-      writeFileSync(
-        log,
-        `${lines.slice(
-          0,
-          receipt,
-        ).join('\n')}\n`,
-      )
-    }
+    const loseReceipt = () => crashBefore({
+      log,
+      record: ({ line }) => line.includes('"type":"task.steering.handled"'),
+    })
 
     await othrys.restart({ whileStopped: loseReceipt })
 
