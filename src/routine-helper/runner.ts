@@ -164,8 +164,7 @@ function outcomeReceipts({
     .join('\n')
 }
 
-// Each granted task's entries since the helper's last outcome on it, oldest first, without the turn activity state.md already shows.
-function newEntries({
+function taskEntriesSinceOutcome({
   titanId,
   state,
   tasks,
@@ -176,24 +175,32 @@ function newEntries({
 }): string {
   return tasks.map(task => {
     const lastOutcome = (state.helper?.outcomes ?? []).findLast(outcome => outcome.task === task)
-    const entries = [
-      ...scanEvents({
-        titanId,
-        cardId: task,
-        after: lastOutcome?.seq,
-        descending: true,
-      }),
-    ].filter(event => event.type !== 'session.observed')
-    const shown = entries.slice(
-      0,
-      ENTRIES_PER_TASK,
-    ).reverse()
+    const shown: string[] = []
+    let omitted = 0
+
+    for (const event of scanEvents({
+      titanId,
+      cardId: task,
+      after: lastOutcome?.seq,
+      descending: true,
+    })) {
+      if (event.type === 'session.observed') {
+        continue
+      }
+
+      if (shown.length === ENTRIES_PER_TASK) {
+        omitted++
+        continue
+      }
+
+      shown.push(`- ${clip({
+        text: `${event.at} ${event.actor} ${summarize({ event })}`,
+        size: ENTRY_CHARS,
+      })}`)
+    }
+
     const since = lastOutcome ? 'since your last outcome' : 'latest'
-    const lines = shown.map(event => `- ${clip({
-      text: `${event.at} ${event.actor} ${summarize({ event })}`,
-      size: ENTRY_CHARS,
-    })}`)
-    const omitted = entries.length - shown.length
+    const lines = shown.reverse()
 
     if (omitted > 0) {
       lines.unshift(`- ${omitted} earlier entries omitted; tail or grep its task.log for them`)
@@ -617,7 +624,7 @@ export function createRoutineHelper({
         state,
         tasks: batch.tasks,
       })
-      const entries = newEntries({
+      const entries = taskEntriesSinceOutcome({
         titanId,
         state,
         tasks: batch.tasks,

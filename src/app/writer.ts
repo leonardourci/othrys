@@ -509,6 +509,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               }),
             },
           })
+          home.writtenTaskStates.delete(event.cardId)
           const remaining = stage.facts.get(event.cardId)
 
           if (remaining?.length) {
@@ -596,7 +597,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             home: home.path,
             titan: stage.id,
             state,
-            written: home.taskStates,
+            written: home.writtenTaskStates,
           })
         }
       } catch (error) {

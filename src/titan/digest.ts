@@ -70,7 +70,6 @@ export const clip = ({
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
 
-// One task's current state as plain lines, headline first; the digest and the task's state.md both show them.
 export function taskStateLines({
   state,
   card,
@@ -161,7 +160,6 @@ export function taskStateLines({
   return lines
 }
 
-// The column name a task shows under: Ideas, its attached project's name, or its group id.
 function taskColumn({
   state,
   card,

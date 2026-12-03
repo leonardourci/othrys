@@ -1455,18 +1455,19 @@ test(
     expect(second?.header).toContain('since your last outcome')
     expect(second?.lines.some(line => line.includes('blocked: Invoice totals need the tax table'))).toBe(true)
     expect(second?.lines.some(line => line.includes('Invoice export ready'))).toBe(false)
-    expect(readFileSync(
-      join(
-        process.env.OTHRYS_HOME!,
-        'titans',
-        titan.id,
-        'tasks',
-        id,
-        'state.md',
-      ),
-      'utf8',
-    )).toContain('- latest: Invoice totals need the tax table')
+    const stateFile = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'tasks',
+      id,
+      'state.md',
+    )
+    const latestReport = '- latest: Invoice totals need the tax table'
+    expect(readFileSync(stateFile, 'utf8')).toContain(latestReport)
+    removeStateFile(stateFile)
     await othrys.restart()
+    expect(readFileSync(stateFile, 'utf8')).toContain(latestReport)
     await titan.chat({ text: 'What is waiting?' })
     await until({
       what: 'Titan to be shown the outcome after the restart',
@@ -3803,3 +3804,4 @@ test(
     })
   },
 )
+import { unlinkSync as removeStateFile } from 'node:fs'

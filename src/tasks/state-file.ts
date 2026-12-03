@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { log } from '#app/diagnostics.ts'
 import type { TitanState } from '#app/model.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { replaceFile } from '#store/storage.ts'
@@ -32,7 +33,6 @@ export function taskStateText({
   return `# ${card.title}\n\n${lines.map(line => `- ${line}`).join('\n')}\n`
 }
 
-// Rewrites each task's state.md whose text changed; written keeps the last text per task so unchanged tasks cost no read.
 export function writeTaskStates({
   home,
   titan,
@@ -55,10 +55,6 @@ export function writeTaskStates({
       task: card.id,
     })
 
-    if (!existsSync(folder)) {
-      continue
-    }
-
     const path = join(
       folder,
       STATE_FILE,
@@ -67,21 +63,31 @@ export function writeTaskStates({
       state,
       card,
     })
-    const known = written.get(path) ?? (existsSync(path) ? readFileSync(
-      path,
-      'utf8',
-    ) : undefined)
-
-    if (known !== text) {
-      replaceFile({
-        path,
-        text,
-      })
+    if (written.get(card.id) === text && existsSync(path)) {
+      continue
     }
 
-    written.set(
-      path,
-      text,
-    )
+    try {
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== text) {
+        replaceFile({
+          path,
+          text,
+        })
+      }
+
+      written.set(
+        card.id,
+        text,
+      )
+    } catch (error) {
+      written.delete(card.id)
+      log({
+        level: 'error',
+        operation: 'task.state-file',
+        titanId: titan,
+        taskId: card.id,
+        error,
+      })
+    }
   }
 }
