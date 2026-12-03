@@ -10,7 +10,7 @@ import type { Card } from './model.ts'
 
 export const STATE_FILE = 'state.md'
 
-export function taskStateText({
+function taskStateText({
   state,
   card,
 }: {
