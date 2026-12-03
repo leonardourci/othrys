@@ -508,7 +508,9 @@ export function TitanView({
   const chatFolded = view.workspace.chatCollapsed && !phone
   // A reveal asked for by folder before its project arrived finds the project's column once it does.
   const requestedProject = state.projects?.find(project => project.path === columnRequest?.id)
-  const requestedId = requestedProject ? requestedProject.group?.id ?? requestedProject.name : columnRequest?.id
+  const requestedId = requestedProject
+    ? requestedProject.group?.id ?? requestedProject.name
+    : columnRequest?.id
   const requestedColumnId = columns.find(column => column.id === requestedId)?.id
   useLayoutEffect(
     () => {
