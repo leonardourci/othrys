@@ -15,7 +15,6 @@ import type { CatalogLocations } from '#titan/transcripts-catalog.ts'
 import { agentsMidTurn, type QueryFn } from './host.ts'
 import type { SpawnCodex } from '#workers/codex.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
-import { startReviewTimer } from '#titan/review-timer.ts'
 import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
@@ -96,7 +95,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   reminderScheduler?: ReminderScheduler
-  reviewClock?: Pick<Parameters<typeof startReviewTimer>[0], 'now' | 'interval'>
+  stallNow?(): number
   // The Othrys folder the daily check and /upgrade read, and how /upgrade restarts the server.
   // Only serve checks the real folder, so a test server never asks GitHub.
   upgradeRoot?: string
@@ -1267,7 +1266,7 @@ async function mountTitan({
   followDelay,
   queueDelay,
   recoveryPause,
-  reviewClock,
+  stallNow,
   reminderScheduler,
   open,
   titansChanged,
@@ -1289,7 +1288,7 @@ async function mountTitan({
   queueDelay?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
-  reviewClock?: Pick<Parameters<typeof startReviewTimer>[0], 'now' | 'interval'>
+  stallNow?(): number
   open({ id }: { id: string }): Promise<string>
   titansChanged(): void
   upgradeRoot?: string
@@ -1310,7 +1309,7 @@ async function mountTitan({
     followDelay,
     queueDelay,
     recoveryPause,
-    reviewClock,
+    stallNow,
     reminderScheduler,
     open,
     titansChanged,

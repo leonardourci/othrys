@@ -15,7 +15,7 @@ import { taskMention } from './mentions.ts'
 
 export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'merged'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
-  | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free' | 'timed review'
+  | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
   | 'project refresh'
 
 export interface WakeReason {
@@ -264,10 +264,6 @@ function ordinaryReasons({
 }): WakeReason[] {
   if (event.actor.startsWith('helper:')) {
     return []
-  }
-
-  if (event.type === 'titan.review') {
-    return othrysRunsTitan({ state }) ? [{ kind: 'timed review' }] : []
   }
 
   if (event.type === 'task.session' && event.data.before && !event.data.after && hostedTitan({ state })) {
