@@ -1,6 +1,7 @@
 import type { TitanState } from '#app/model.ts'
 import { canonical } from '#store/paths.ts'
 import { readNativeTitan } from '#app/native-read.ts'
+import { withSettings } from '#settings/overlay.ts'
 import { projectsFor } from '#projects/read.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { recordContext } from '#titan/file-context.ts'
@@ -9,7 +10,10 @@ import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 const CONTEXT_TASKS = 5
 const titanId = process.argv[2] ?? 'default'
 const folder = canonical({ path: process.cwd() })
-const { state }: { state: TitanState } = readNativeTitan({ titanId })
+const state: TitanState = withSettings({
+  state: readNativeTitan({ titanId }).state,
+  titanId,
+})
 const project = projectsFor({ state }).find(project => !project.detached
   && folder && (folder === project.path || folder.startsWith(`${project.path}/`)))
 

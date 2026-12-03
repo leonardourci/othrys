@@ -1,18 +1,37 @@
 import { useSyncExternalStore } from 'react'
-import type { SettingKey, Settings } from '#settings/model.ts'
+import { isTitanSettingKey, type PageSettings, type SettingKey, type Settings } from '#settings/model.ts'
 import { patchSettings } from '#settings/settings.ts'
 import type { Command, Receipt } from '#web-app/connection.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
 interface SharedSettings {
-  settings: Settings
+  settings: PageSettings
   revision: number
 }
 
 interface SharedSettingsPatch {
   settings: Partial<Settings>
   settingsRevision?: number
+  titanId?: string
+}
+
+const titanSettings = ({
+  settings,
+  titanId,
+}: {
+  settings: PageSettings
+  titanId?: string
+}): Settings => {
+  const {
+    titans,
+    ...global
+  } = settings
+
+  return {
+    ...global,
+    ...titanId ? titans[titanId] : undefined,
+  }
 }
 
 const resources = new Map<string, ReturnType<typeof createShared>>()
@@ -20,13 +39,34 @@ const resources = new Map<string, ReturnType<typeof createShared>>()
 const applied = ({
   settings,
   patch,
+  titanId,
 }: {
-  settings: Settings
+  settings: PageSettings
   patch: Partial<Settings>
-}) => patchSettings({
-  current: settings,
-  input: patch,
-})
+  titanId?: string
+}): PageSettings => {
+  const next = patchSettings({
+    current: titanSettings({
+      settings,
+      titanId,
+    }),
+    input: patch,
+  })
+  const own = Object.keys(patch).some(key => isTitanSettingKey({ key }))
+
+  return {
+    ...next,
+    helper: settings.helper,
+    reviewMinutes: settings.reviewMinutes,
+    titans: titanId && own ? {
+      ...settings.titans,
+      [titanId]: {
+        helper: next.helper,
+        reviewMinutes: next.reviewMinutes,
+      },
+    } : settings.titans,
+  }
+}
 
 function createShared({ scope }: { scope: string }) {
   return createSettingsResource<SharedSettings, SharedSettingsPatch>({
@@ -40,19 +80,28 @@ function createShared({ scope }: { scope: string }) {
       settings: applied({
         settings: state.settings,
         patch: patch.settings,
+        titanId: patch.titanId,
       }),
     },
     represented: ({
       state,
       patch,
     }) => {
-      const after = applied({
-        settings: state.settings,
-        patch: patch.settings,
+      const shown = ({ settings }: { settings: PageSettings }) => titanSettings({
+        settings,
+        titanId: patch.titanId,
       })
+      const after = shown({
+        settings: applied({
+          settings: state.settings,
+          patch: patch.settings,
+          titanId: patch.titanId,
+        }),
+      })
+      const now = shown({ settings: state.settings })
 
       return Object.keys(patch.settings).every(key => JSON.stringify(after[key as SettingKey])
-        === JSON.stringify(state.settings[key as SettingKey]))
+        === JSON.stringify(now[key as SettingKey]))
     },
     read: ({ receipt }) => {
       // view set nests the settings receipt under settings when it also saves the Titan's own view.
@@ -60,7 +109,7 @@ function createShared({ scope }: { scope: string }) {
       const saved = nested?.settings ? nested : receipt
 
       return saved.settings ? {
-        settings: saved.settings as Settings,
+        settings: saved.settings as PageSettings,
         revision: saved.revision as number,
       } : undefined
     },
@@ -98,8 +147,13 @@ function useSharedSettingsState(): SharedSettings | undefined {
   ).view ?? undefined
 }
 
-export function useSharedSettings(): Settings | undefined {
-  return useSharedSettingsState()?.settings
+export function useSharedSettings({ titanId }: { titanId?: string } = {}): Settings | undefined {
+  const settings = useSharedSettingsState()?.settings
+
+  return settings && titanSettings({
+    settings,
+    titanId,
+  })
 }
 
 export function saveSharedSettings({
@@ -107,9 +161,11 @@ export function saveSharedSettings({
   patch,
   view,
   revision: settingsRevision,
+  titanId,
 }: {
   command: Command
   patch: Partial<Settings>
+  titanId?: string
   revision?: number
   view?: {
     patch: Record<string, unknown>
@@ -136,6 +192,7 @@ export function saveSharedSettings({
     patch: {
       settings: patch,
       settingsRevision: view ? undefined : settingsRevision,
+      titanId,
     },
     targets: Object.keys(patch),
   })

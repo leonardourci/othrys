@@ -1,0 +1,29 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { settingsPath, type SettingsDocument } from '#settings/file.ts'
+
+type SavedSettings = SettingsDocument & Required<Pick<SettingsDocument, 'dispatch' | 'accounts'>>
+type EditedSettings = Omit<SavedSettings, 'global'> & {
+  global: Omit<SavedSettings['global'], 'theme'> & { theme: string }
+}
+
+export const savedSettings = (): SavedSettings => JSON.parse(readFileSync(
+  settingsPath(),
+  'utf8',
+)) as SavedSettings
+
+export const editSettings = ({
+  change,
+}: {
+  change({ document }: { document: EditedSettings }): void
+}) => {
+  const document = savedSettings()
+  change({ document })
+  writeFileSync(
+    settingsPath(),
+    JSON.stringify(
+      document,
+      null,
+      2,
+    ),
+  )
+}

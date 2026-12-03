@@ -1,17 +1,17 @@
-import { inform } from '#app/command-notices.ts'
 import { childRepositories, attachProjectGroup, projectGroupCommand } from './group-cli.ts'
-import { keepProject } from './ownership.ts'
+import { checkProjectsRevision, keepProject } from './ownership.ts'
+import { attachProject, detachProject, projectEntry, recordProjectChanges } from './settings.ts'
+import type { Meta } from '#app/command-meta.ts'
+import { updateSettingsFile } from '#settings/file.ts'
 import { requestCwd } from '#app/request-context.ts'
 import { sameProjectPath } from './identity.ts'
 import { CLONE_TIMEOUT_MS } from './limits.ts'
 import { runFile } from '#app/run-process.ts'
 import { isAbsolute, resolve } from 'node:path'
 import { commit, guard, meta, parse, required, WRITE, type Output } from '#app/cli-support.ts'
-import { titanEvent } from '#titan/titan.ts'
 import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#app/store.ts'
-import { withAsyncRegistryLock } from '#store/storage.ts'
-import { findProject, projectFolder, projectName, projectRows, sharingTitans } from './read.ts'
+import { findProject, projectFolder, projectName, projectRows } from './read.ts'
 import { parseLanding, parseMerger } from '#tasks/delivery/rule.ts'
 
 async function projectCommand({ args }: { args: string[] }): Promise<Output> {
@@ -134,6 +134,21 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     })
   }
 
+  if (m.id && Object.hasOwn(
+    current.eventIds,
+    m.id,
+  )) {
+    return await commit({
+      titanId,
+      meta: m,
+      intent: {
+        type: 'titan.project',
+        card: '$projects',
+      },
+      decide: () => ({ skipped: 'duplicate' }),
+    })
+  }
+
   if (action === 'set') {
     const project = findProject({
       state: current,
@@ -160,89 +175,81 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
       })
     }
 
-    return await commit({
-      titanId,
+    checkProjectsRevision({
+      state: current,
       meta: m,
-      intent: {
-        type: 'titan.project',
-        card: '$projects',
-      },
-      decide: ({ state }) => {
-        const before = findProject({
-          state,
-          ref: project.path,
-        })
-        const command = String(values.command ?? before.startCommand?.command ?? '').trim()
-        const name = String(values['command-name'] ?? before.startCommand?.name ?? '').trim()
+    })
 
-        if (command && !name) {
-          throw new TitanError({
-            message: 'Give the project command a name with --command-name',
-            code: 'VALIDATION_ERROR',
+    return await projectReceipt({
+      titanId,
+      path: project.path,
+      meta: m,
+      saved: updateSettingsFile({
+        meta: m,
+        ifRevision: m.ifRevision,
+        update: ({ document }) => {
+          const entry = projectEntry({
+            document,
+            path: project.path,
           })
-        }
 
-        const after = { ...before }
-
-        if (landing !== undefined) {
-          after.landing = landing
-        }
-
-        if (merge !== undefined) {
-          after.merge = merge
-        }
-
-        if (values.copy !== undefined) {
-          const copy = String(values.copy).trim()
-          delete after.copy
-
-          if (copy) {
-            after.copy = copy
+          if (!entry) {
+            throw new TitanError({
+              message: 'project not found',
+              code: 'NOT_FOUND',
+            })
           }
-        }
 
-        if (settings) {
-          delete after.startCommand
+          const [
+            name,
+            before,
+          ] = entry
+          const command = String(values.command ?? before.startCommand?.command ?? '').trim()
+          const commandName = String(values['command-name'] ?? before.startCommand?.name ?? '').trim()
 
-          if (command) {
-            after.startCommand = {
-              name,
-              command,
-              bringsOwnFolder: values['brings-own-folder'] === undefined ? before.startCommand?.bringsOwnFolder ?? false : values['brings-own-folder'] === 'true',
+          if (command && !commandName) {
+            throw new TitanError({
+              message: 'Give the project command a name with --command-name',
+              code: 'VALIDATION_ERROR',
+            })
+          }
+
+          const after = { ...before }
+
+          if (landing !== undefined) {
+            after.landing = landing
+          }
+
+          if (merge !== undefined) {
+            after.merge = merge
+          }
+
+          if (values.copy !== undefined) {
+            const copy = String(values.copy).trim()
+            delete after.copy
+
+            if (copy) {
+              after.copy = copy
             }
           }
-        }
 
-        return JSON.stringify(before) === JSON.stringify(after) ? { skipped: 'unchanged' }
-          : titanEvent({
-            state,
-            meta: m,
-            cardId: '$projects',
-            change: {
-              type: 'titan.project',
-              data: {
-                before,
-                after,
-                sharedWith: [],
-              },
-            },
-          })
-      },
-    })
-  }
+          if (settings) {
+            delete after.startCommand
 
-  if (m.id && Object.hasOwn(
-    current.eventIds,
-    m.id,
-  )) {
-    return await commit({
-      titanId,
-      meta: m,
-      intent: {
-        type: 'titan.project',
-        card: '$projects',
-      },
-      decide: () => ({ skipped: 'duplicate' }),
+            if (command) {
+              after.startCommand = {
+                name: commandName,
+                command,
+                bringsOwnFolder: values['brings-own-folder'] === undefined ? before.startCommand?.bringsOwnFolder ?? false : values['brings-own-folder'] === 'true',
+              }
+            }
+          }
+
+          document.projects[name] = after
+
+          return document
+        },
+      }),
     })
   }
 
@@ -323,81 +330,61 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     }
   }
 
-  const result = await withAsyncRegistryLock({
-    fn: () => commit({
-      titanId,
-      meta: m,
-      intent: {
-        type: 'titan.project',
-        card: '$projects',
-      },
-      decide: ({ state }) => {
-        const before = state.projects?.find(p => sameProjectPath({
-          left: p.path,
-          right: path,
-        })) ?? null
-
-        const detached = action === 'remove'
-
-        if (detached && !before) {
-          throw new TitanError({
-            message: 'project not found',
-            code: 'NOT_FOUND',
-          })
-        }
-
-        const sharedWith = detached ? [] : sharingTitans({
-          titanId,
-          path,
-        })
-        const newlyAttached = !detached && (!before || before.detached)
-
-        if (newlyAttached && sharedWith.length) {
-          const owners = sharedWith.map(titan => titan.id).sort()
-            .join(', ')
-          inform({
-            reason: `Project ${path} is also attached to Titan ${owners}`,
-            clear: 'Choose which Titan should keep this project and detach it from the others in the UI',
-          })
-        }
-
-        const after = {
-          ...before,
-          path: before?.path ?? path,
-          name: before?.name ?? projectName({ path }),
-          detached,
-        }
-
-        if (landing !== undefined) {
-          after.landing = landing
-        }
-
-        if (merge !== undefined) {
-          after.merge = merge
-        }
-
-        if (before && JSON.stringify(before) === JSON.stringify(after)) {
-          return { skipped: 'unchanged' }
-        }
-
-        return titanEvent({
-          state,
-          meta: m,
-          cardId: '$projects',
-          change: {
-            type: 'titan.project',
-            data: {
-              before,
-              after,
-              sharedWith,
-            },
-          },
-        })
-      },
-    }),
+  checkProjectsRevision({
+    state: current,
+    meta: m,
   })
 
-  return result
+  return await projectReceipt({
+    titanId,
+    path,
+    meta: m,
+    saved: updateSettingsFile({
+      meta: m,
+      ifRevision: m.ifRevision,
+      update: ({ document }) => action === 'remove' ? detachProject({
+        document,
+        titanIds: [titanId],
+        path,
+      }) : attachProject({
+        document,
+        titanId,
+        path,
+        change: {
+          ...landing === undefined ? {} : { landing },
+          ...merge === undefined ? {} : { merge },
+        },
+      }),
+    }),
+  })
+}
+
+async function projectReceipt({
+  titanId,
+  path,
+  meta: change,
+  saved,
+}: {
+  titanId: string
+  path: string
+  meta: Meta
+  saved: ReturnType<typeof updateSettingsFile>
+}): Promise<Output> {
+  await recordProjectChanges({
+    ...saved,
+    meta: change,
+  })
+  const { state } = loadTitan({ titanId })
+  const shown = state.projects?.find(p => sameProjectPath({
+    left: p.path,
+    right: path,
+  }))
+
+  return {
+    event: saved.changed.length ? 'saved' : 'none: unchanged',
+    project: shown ?? 'none: detached from this Titan',
+    revision: state.projectsRevision,
+  }
 }
 
 export const project = guard({ handler: projectCommand })

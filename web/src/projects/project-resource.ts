@@ -113,7 +113,7 @@ function createProjects() {
       const row = state.rows.find(row => row.path === patch.path)
 
       if (patch.args[0] === 'remove') {
-        return row?.state === 'detached'
+        return !row || row.state === 'detached'
       }
 
       if (patch.args[0] === 'add') {

@@ -50,7 +50,9 @@ export function findProject({
     left: p.path,
     right: ref,
   })))
-  const matches = exact ? [exact] : candidates.filter(p => p.name === ref)
+  const named = candidates.filter(p => p.name === ref)
+  const byFolder = () => candidates.filter(p => basename(p.path) === ref)
+  const matches = exact ? [exact] : named.length ? named : byFolder()
 
   const [
     project,

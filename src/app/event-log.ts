@@ -392,18 +392,6 @@ export function* scanChanges({ ...selection }: Omit<EventSelection, 'limit'>): G
   yield* readChanges(selection)
 }
 
-export const eventsOrLegacy = ({
-  titanId,
-  types,
-}: {
-  titanId: string
-  types?: string[]
-}): TitanEvent[] =>
-  readEvents({
-    titanId,
-    types,
-  })
-
 interface EventClock {
   seq: number
   at: string

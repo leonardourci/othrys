@@ -7,7 +7,7 @@ import { loadTitan, requireTitan } from '#app/store.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { applyDispatch, DISPATCH_HELP_LINE, dispatchIssues, dispatchRevision, parseEnvelope, proposalStatus, resolveProposal } from './dispatch-apply.ts'
 import { harnessValues, HARNESSES, NAME, NAME_RULE, type DispatchDocument } from './dispatch-check.ts'
-import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, savedDocument, type Account, type AccountOrder, type Candidate, type Harness } from './dispatch-config.ts'
+import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type AccountOrder, type Candidate, type Harness } from './dispatch-config.ts'
 import { startsNow } from './dispatch.ts'
 import { storedOffers } from './model-catalog.ts'
 import { accountRegistration } from './account-choice.ts'
@@ -370,7 +370,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
   }
 
   requireTitan({ titanId })
-  const document = savedDocument()
+  const document = lockedDocument()
 
   if (action === 'accounts') {
     const patch: Record<string, unknown> = {}
@@ -516,7 +516,7 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
   }
 
   const patch: Record<string, unknown> = action === 'remove' ? withoutAccount({
-    document: savedDocument(),
+    document: lockedDocument(),
     name: key,
   }) : accountRegistration({
     effective: effectiveDispatch(),

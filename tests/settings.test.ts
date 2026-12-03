@@ -1,6 +1,5 @@
-import { readSettings, saveSettings, settingsLogPath } from '#settings/store.ts'
-import { appendFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { readSettings, saveSettings } from '#settings/store.ts'
+import { editSettings } from './setup/settings-file.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 
@@ -397,6 +396,7 @@ test(
   'concurrent settings saves keep the revision guard until their dependent write settles',
   async () => {
     await saveSettings({
+      titanId: 'default',
       patch: { theme: 'dark' },
       meta: {
         at: new Date().toISOString(),
@@ -407,6 +407,7 @@ test(
     const entered = Promise.withResolvers<void>()
     const gate = Promise.withResolvers<void>()
     const first = saveSettings({
+      titanId: 'default',
       patch: { theme: 'light' },
       meta: {
         id: 'concurrent-settings-a',
@@ -429,6 +430,7 @@ test(
       expect(phase).toBe('waiting')
       expect(readSettings().settings.theme).toBe('dark')
       const second = saveSettings({
+        titanId: 'default',
         patch: { theme: 'dark' },
         meta: {
           id: 'concurrent-settings-b',
@@ -461,27 +463,12 @@ test(
     const titan = await othrys.titan()
     const before = await settings({ titan })
     await othrys.restart({
-      whileStopped: () => {
-        const path = settingsLogPath()
-        mkdirSync(
-          dirname(path),
-          { recursive: true },
-        )
-        appendFileSync(
-          path,
-          `${JSON.stringify({
-            v: 1,
-            id: 'saved-preference-keys',
-            at: new Date().toISOString(),
-            actor: 'cli',
-            before: {},
-            after: {
-              defaultTitanWidth: 612,
-              hiddenTitans: [titan.id],
-            },
-          })}\n`,
-        )
-      },
+      whileStopped: () => editSettings({
+        change: ({ document }) => {
+          document.global.defaultTitanWidth = 612
+          document.global.hiddenTitans = [titan.id]
+        },
+      }),
     })
 
     try {

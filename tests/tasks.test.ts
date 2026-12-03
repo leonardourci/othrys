@@ -1802,21 +1802,6 @@ test(
     mkdirSync(path)
     const events = [
       {
-        seq: 1,
-        id: 'project',
-        cardId: '$projects',
-        type: 'titan.project',
-        data: {
-          before: null,
-          after: {
-            path,
-            name: 'reminder-repository',
-            detached: false,
-          },
-          sharedWith: [],
-        },
-      },
-      {
         seq: 2,
         id: 'task',
         cardId: 'reminded-task',
@@ -1874,6 +1859,13 @@ test(
     const titan = await othrys.titan({
       id,
       create: false,
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        path,
+      ],
     })
     await titan.owner({
       args: [

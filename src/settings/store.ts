@@ -1,239 +1,58 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { TitanEvent, TitanState } from '#app/model.ts'
-import type { ViewEvent } from '#preferences/model.ts'
+import type { TitanState } from '#app/model.ts'
 import type { Meta } from '#app/command-meta.ts'
 import type { Output } from '#app/cli-support.ts'
-import { eventsOrLegacy } from '#app/event-log.ts'
-import { titanIds } from '#app/home-migration.ts'
 import { viewFor } from '#preferences/view.ts'
 import { TitanError } from '#store/errors.ts'
-import { othrysHome } from '#store/paths.ts'
-import { withRegistryLock, withAsyncRegistryLock } from '#store/storage.ts'
-import { appendJournal, readJournal } from '#store/journal.ts'
-import { SETTING_KEYS, type PageSettings, type Settings, type SettingsEntry } from './model.ts'
-import { DEFAULT_SETTINGS, patchSettings, pickView, withDefaults } from './settings.ts'
-import { effectiveDispatch, lockedDocument, savedDocument } from '#workers/dispatch-config.ts'
+import { withAsyncRegistryLock } from '#store/storage.ts'
+import { isTitanSettingKey, SETTING_KEYS, type PageSettings, type Settings } from './model.ts'
+import { patchSettings, pickView } from './settings.ts'
+import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
 import { settingsNotice } from '#titan/settings-notice.ts'
-
-export const settingsLogPath = () => join(
-  othrysHome(),
-  'settings',
-  'events.jsonl',
-)
-
-const readEntries = () => readJournal<SettingsEntry>({
-  path: settingsLogPath(),
-  readable: ({ entry }) => entry?.v === 1 && typeof entry.after === 'object' && entry.after !== null,
-})
+import { readSettingsFile, titanDefaults, updateSettingsFile, type SettingsDocument } from './file.ts'
 
 export interface SettingsRead {
   settings: Settings
   revision: number
-  ids: Set<string>
+  issue?: string
 }
 
-function fold({ entries }: { entries: SettingsEntry[] }): SettingsRead {
-  const stored: Partial<Settings> = {}
-
-  for (const entry of entries) {
-    Object.assign(
-      stored,
-      entry.after,
-    )
+const merged = ({
+  document,
+  titanId,
+}: {
+  document: SettingsDocument
+  titanId?: string
+}): Settings => {
+  const own = {
+    ...titanDefaults(),
+    ...titanId ? document.titans[titanId] : undefined,
   }
+
+  return structuredClone({
+    ...document.global,
+    helper: own.helper,
+    reviewMinutes: own.reviewMinutes,
+  })
+}
+
+export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRead {
+  const {
+    document,
+    revision,
+    issue,
+  } = readSettingsFile()
 
   return {
-    settings: withDefaults({ stored }),
-    revision: entries.filter(entry => Object.keys(entry.after).length > 0).length,
-    ids: new Set(entries.map(entry => entry.id)),
+    settings: merged({
+      document,
+      titanId,
+    }),
+    revision,
+    ...issue ? { issue } : {},
   }
-}
-
-let folded: {
-  entries: SettingsEntry[]
-  read: SettingsRead
-} | undefined
-
-// The journal returns the same entries until the log changes, so their fold is reused until then.
-function readFolded(): SettingsRead {
-  const entries = readEntries()
-
-  if (folded?.entries !== entries) {
-    folded = {
-      entries,
-      read: fold({ entries }),
-    }
-  }
-
-  return folded.read
-}
-
-function append({
-  before,
-  after,
-  meta,
-}: {
-  before: Settings
-  after: Settings
-  meta: Meta
-}): SettingsEntry {
-  const changed = SETTING_KEYS.filter(key => !isDeepStrictEqual(
-    before[key],
-    after[key],
-  ))
-  const entry: SettingsEntry = {
-    v: 1,
-    id: meta.id ?? randomUUID(),
-    at: meta.at,
-    actor: meta.actor,
-    before: Object.fromEntries(changed.map(key => [
-      key,
-      before[key],
-    ])),
-    after: Object.fromEntries(changed.map(key => [
-      key,
-      after[key],
-    ])),
-  }
-
-  if (meta.reason) {
-    entry.reason = meta.reason
-  }
-
-  appendJournal({
-    path: settingsLogPath(),
-    entry,
-  })
-
-  return entry
-}
-
-type ConfiguredEvent = TitanEvent & { type: 'titan.configured' }
-
-const newest = <T extends { at: string }>({ events }: { events: T[] }) => events
-  .toSorted((
-    a,
-    b,
-  ) => a.at.localeCompare(b.at))
-  .at(-1)
-
-type Legacy = 'doneAfterHours' | 'reviewMinutes' | 'helper'
-
-// A Titan's last change to an old value; an old reset removed the value, so a removal counts as a change too.
-function lastChange<K extends Legacy>({
-  events,
-  key,
-}: {
-  events: ConfiguredEvent[]
-  key: K
-}): {
-  at: string
-  value: ConfiguredEvent['data'][K]
-} | undefined {
-  let previous: ConfiguredEvent['data'][K] | undefined
-  let change: {
-    at: string
-    value: ConfiguredEvent['data'][K]
-  } | undefined
-
-  for (const event of events) {
-    const value = event.data[key]
-
-    if (!isDeepStrictEqual(
-      value,
-      previous,
-    )) {
-      change = {
-        at: event.at,
-        value,
-      }
-    }
-
-    previous = value
-  }
-
-  return change
-}
-
-// Old per-Titan values: each one comes from the Titan that changed it last, and an old Hide Done 0 meant off.
-function migrate(): void {
-  if (existsSync(settingsLogPath())) {
-    return
-  }
-
-  const logs = titanIds().map(titanId => eventsOrLegacy({
-    titanId,
-    types: [
-      'titan.view',
-      'titan.configured',
-    ],
-  }))
-  const views = logs.flat().filter((event): event is ViewEvent => event.type === 'titan.view')
-  const view = newest({ events: views })
-  const changed = <K extends Legacy>({ key }: { key: K }) => newest({
-    events: logs.flatMap(events => lastChange({
-      events: events.filter((event): event is ConfiguredEvent => event.type === 'titan.configured'),
-      key,
-    }) ?? []),
-  })?.value
-  const after = structuredClone(DEFAULT_SETTINGS)
-
-  if (view) {
-    const migrated = pickView({ view: viewFor({ state: { view: view.data.after } }) })
-    Object.assign(
-      after,
-      migrated,
-    )
-  }
-
-  const hours = changed({ key: 'doneAfterHours' })
-
-  if (typeof hours === 'number') {
-    after.doneAfterHours = hours === 0 ? 'off' : hours
-  }
-
-  const minutes = changed({ key: 'reviewMinutes' })
-
-  if (typeof minutes === 'number') {
-    after.reviewMinutes = minutes
-  }
-
-  const helper = changed({ key: 'helper' })
-
-  if (helper !== undefined) {
-    after.helper = helper === false ? 'off' : helper
-  }
-
-  if (isDeepStrictEqual(
-    after,
-    DEFAULT_SETTINGS,
-  )) {
-    appendJournal({ path: settingsLogPath() })
-
-    return
-  }
-
-  append({
-    before: DEFAULT_SETTINGS,
-    after,
-    meta: {
-      at: new Date().toISOString(),
-      actor: 'othrys',
-      reason: 'Moved from each Titan when settings became shared by every Titan',
-    },
-  })
-}
-
-export function readSettings(): SettingsRead {
-  if (!existsSync(settingsLogPath()) && titanIds().length) {
-    withRegistryLock({ fn: migrate })
-  }
-
-  return readFolded()
 }
 
 // A helper account the patch changes must be registered for the helper's harness.
@@ -270,37 +89,38 @@ export type SettingsSave = {
 } & ({
   skipped: 'duplicate' | 'unchanged'
 } | {
-  entry: SettingsEntry
+  changed: Partial<Settings>
 })
+
+const appliedIds = new Map<string, string[]>()
 
 export async function saveSettings({
   patch,
   meta,
   beforeSave,
   titanId,
+  notice = true,
 }: {
   patch: unknown
   meta: Meta
-  // Runs inside the settings lock once the patch is valid or a repeat, before it is written, so a combined command changes its Titan only when the shared write goes ahead.
+  notice?: boolean
   beforeSave?(): void | Promise<void>
-  titanId?: string
+  titanId: string
 }): Promise<SettingsSave> {
   return withAsyncRegistryLock({
     fn: async () => {
-      migrate()
-      const current = readFolded()
+      const current = readSettings({ titanId })
+      const seen = meta.id === undefined ? undefined : appliedIds.get(meta.id)
 
-      if (meta.id && current.ids.has(meta.id)) {
+      if (seen) {
         await beforeSave?.()
 
-        const entry = readEntries().find(entry => entry.id === meta.id)
-
-        if (titanId && entry && Object.keys(entry.after).length) {
+        if (notice && seen.length) {
           await settingsNotice({
             titanId,
             meta,
-            changeId: `shared:${entry.id}`,
-            text: `Changed settings: ${Object.keys(entry.after).join(', ')}`,
+            changeId: `shared:${meta.id}`,
+            text: `Changed settings: ${seen.join(', ')}`,
           })
         }
 
@@ -330,18 +150,17 @@ export async function saveSettings({
       })
 
       await beforeSave?.()
+      const keys = SETTING_KEYS.filter(key => !isDeepStrictEqual(
+        after[key],
+        current.settings[key],
+      ))
 
-      if (isDeepStrictEqual(
-        after,
-        current.settings,
-      )) {
-        // An attempt that changed nothing keeps its id, so its retry after a newer edit is not applied again.
+      if (!keys.length) {
         if (meta.id) {
-          append({
-            before: current.settings,
-            after,
-            meta,
-          })
+          appliedIds.set(
+            meta.id,
+            keys,
+          )
         }
 
         return {
@@ -351,39 +170,85 @@ export async function saveSettings({
         }
       }
 
-      const entry = append({
-        before: current.settings,
-        after,
+      updateSettingsFile({
         meta,
+        ifRevision: current.revision,
+        update: ({ document }) => {
+          for (const key of keys) {
+            if (isTitanSettingKey({ key })) {
+              document.titans[titanId] = {
+                ...titanDefaults(),
+                ...document.titans[titanId],
+                [key]: after[key],
+              }
+            } else {
+              Object.assign(
+                document.global,
+                { [key]: after[key] },
+              )
+            }
+          }
+
+          return document
+        },
       })
 
-      if (titanId) {
+      if (meta.id) {
+        appliedIds.set(
+          meta.id,
+          keys,
+        )
+      }
+
+      if (notice) {
         await settingsNotice({
           titanId,
           meta,
-          changeId: `shared:${entry.id}`,
-          text: `Changed settings: ${Object.keys(entry.after).join(', ')}`,
+          changeId: `shared:${meta.id ?? randomUUID()}`,
+          text: `Changed settings: ${keys.join(', ')}`,
         })
       }
 
       return {
-        entry,
+        changed: Object.fromEntries(keys.map(key => [
+          key,
+          after[key],
+        ])),
         settings: after,
-        revision: current.revision + 1,
+        revision: readSettingsFile().revision,
       }
     },
   })
 }
 
-export function pageSettings({ settings }: { settings: Settings }): PageSettings {
-  return { ...settings }
+export function pageSettings(): PageSettings {
+  const { document } = readSettingsFile()
+
+  return {
+    ...merged({ document }),
+    titans: Object.fromEntries(Object.entries(document.titans).map(([
+      id,
+      titan,
+    ]) => [
+      id,
+      {
+        helper: structuredClone(titan.helper),
+        reviewMinutes: titan.reviewMinutes,
+      },
+    ])),
+  }
 }
 
 export const shownSettings = ({ settings }: { settings: Settings }): Settings => ({ ...settings })
 
-// A command that also writes a Titan checks its shared part first and saves it only once that write succeeds.
-export function checkSettings({ patch }: { patch: unknown }): void {
-  const current = readSettings().settings
+export function checkSettings({
+  patch,
+  titanId,
+}: {
+  patch: unknown
+  titanId: string
+}): void {
+  const current = readSettings({ titanId }).settings
   const after = patchSettings({
     current,
     input: patch,
@@ -392,12 +257,12 @@ export function checkSettings({ patch }: { patch: unknown }): void {
   checkHelperAccount({
     current,
     after,
-    document: savedDocument,
+    document: lockedDocument,
   })
 }
 
 export function settingsReceipt({ saved }: { saved: SettingsSave }): Output {
-  const settings = shownSettings({ settings: saved.settings })
+  const settings = pageSettings()
 
   if ('skipped' in saved) {
     return {
@@ -407,16 +272,13 @@ export function settingsReceipt({ saved }: { saved: SettingsSave }): Output {
     }
   }
 
-  const changed = { ...saved.entry.after }
-
   return {
-    changed,
+    changed: { ...saved.changed },
     settings,
     revision: saved.revision,
   }
 }
 
-// A caller about to take a Titan writer passes settings it read first, so the shared lock is never taken inside it.
 export function effectiveView({
   state,
   settings = readSettings().settings,

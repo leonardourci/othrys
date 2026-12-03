@@ -14,6 +14,8 @@ import { writeTaskStates } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
+import { withSettings } from '#settings/overlay.ts'
+import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { activityPath, readActivity, restoreTurns, type ActivityEntry, type ActivityLog } from './activity-log.ts'
 import type { Output } from './cli-support.ts'
 
@@ -26,7 +28,29 @@ export interface NativeHeld {
   changes: TitanEvent[]
   pending: TitanEvent[]
   stale?: boolean
+  appliedSettings?: SettingsDocument
   changed(): void
+}
+
+function refreshRecordSettings({
+  record,
+  titan,
+}: {
+  record: NativeHeld
+  titan: string
+}): NativeHeld {
+  const read = readSettingsFile()
+
+  if (record.appliedSettings !== read.document) {
+    record.state = withSettings({
+      state: record.state,
+      titanId: titan,
+      read,
+    })
+    record.appliedSettings = read.document
+  }
+
+  return record
 }
 
 type NativeFiles = ReturnType<typeof openFileStore<NativeState, NativeState>>
@@ -631,7 +655,10 @@ export class NativeHome {
     const current = this.records.get(titan)
 
     if (current && !current.stale) {
-      return current
+      return refreshRecordSettings({
+        record: current,
+        titan,
+      })
     }
 
     const view = this.files.read({ titan })
@@ -690,8 +717,12 @@ export class NativeHome {
         record,
         { stale: false },
       )
+      delete current.appliedSettings
 
-      return current
+      return refreshRecordSettings({
+        record: current,
+        titan,
+      })
     }
 
     this.records.set(
@@ -699,7 +730,10 @@ export class NativeHome {
       record,
     )
 
-    return record
+    return refreshRecordSettings({
+      record,
+      titan,
+    })
   }
 
   async ensure({ titan }: { titan: string }): Promise<void> {
@@ -750,9 +784,29 @@ export class NativeHome {
   }): void {
     const record = this.read({ titan })
     record.state = state
+    delete record.appliedSettings
+    refreshRecordSettings({
+      record,
+      titan,
+    })
     record.committed = state.seq
     record.pending = record.pending.concat(events)
     this.dirty = this.dirty || dirty
+  }
+
+  applySettings(): void {
+    for (const [
+      titan,
+      record,
+    ] of this.records) {
+      if (!record.stale) {
+        refreshRecordSettings({
+          record,
+          titan,
+        })
+        record.changed()
+      }
+    }
   }
 
   reload({ titan }: { titan: string }): void {

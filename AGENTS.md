@@ -39,7 +39,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `src/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `src/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `src/preferences/` | view and layout preferences and their commands |
-| `src/settings/` | the settings every Titan shares: their append-only log, validation, `settings` command and the move from per-Titan values |
+| `src/settings/` | `settings.json`, the one file every setting lives in: reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
 | `src/oracle/` | on-demand Oracle search over tasks, events and notes |
 | `src/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
 | `src/routine-helper/` | the routine helper: its state, leases, runner and commands |
@@ -73,4 +73,4 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 
 ## Runtime data
 
-An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `memory/` holds the Markdown memory files. Each `titans/<titan>/` holds `titan.log`, `activity.log`, `snapshot.json`, `tasks/<task>/task.log` and `activity.log`, the task's `worker.log`, derived `brief.md` and `state.md`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.
+An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `settings.json` holds every setting, which the owner and agents may edit directly, and `settings-changes.jsonl` one line per applied change. `memory/` holds the Markdown memory files. Each `titans/<titan>/` holds `titan.log`, `activity.log`, `snapshot.json`, `tasks/<task>/task.log` and `activity.log`, the task's `worker.log`, derived `brief.md` and `state.md`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.

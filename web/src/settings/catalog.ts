@@ -260,7 +260,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'reviewMinutes',
     section: 'reviews',
     label: 'Recheck interval',
-    description: 'How often a stopped worker or expired wait is rechecked, and how long a wait without a deadline lasts before its first recheck.',
+    description: 'How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck. Each Titan has its own.',
     related: [
       'timer',
       'interval',
@@ -273,7 +273,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'helper',
     section: 'routine',
     label: 'Routine helper',
-    description: 'A lower-cost agent handles routine worker updates and passes decisions to the main Titan, so the main Titan spends its quota on your messages and decisions.',
+    description: 'A lower-cost agent handles this Titan\'s routine worker updates and passes decisions to it, so the Titan spends its quota on your messages and decisions. Each Titan has its own.',
     values: [
       'Automatic',
       'Off',

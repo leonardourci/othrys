@@ -505,7 +505,7 @@ export function SettingsPage({
     live,
     setLive,
   ] = useState<Record<string, unknown>>({})
-  const settings = useSharedSettings() ?? DEFAULT_SETTINGS
+  const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
   const {
     effective,
     saveTitan,

@@ -12,6 +12,7 @@ import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
 import { loadTitan } from '#app/store.ts'
+import { readSettingsFile, settingsPath } from '#settings/file.ts'
 import { recordExitCode } from '#app/request-context.ts'
 
 export interface SetupItem {
@@ -74,6 +75,16 @@ export function setupCheck({
   readable: TitanProject[]
 }): SetupItem[] {
   const items: SetupItem[] = []
+  const { issue } = readSettingsFile()
+
+  if (issue) {
+    items.push({
+      name: 'settings',
+      missing: issue,
+      by: 'titan',
+      fix: `fix ${settingsPath()}; the last valid settings stay in use until then`,
+    })
+  }
 
   if (onTemplate()) {
     items.push({

@@ -49,7 +49,7 @@ export interface Settings extends SharedView {
   upgradeChannel: UpgradeChannel
 }
 
-export type PageSettings = Settings
+export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'reviewMinutes'>> }
 
 export const SETTING_KEYS = [
   ...SHARED_VIEW_KEYS,
@@ -68,16 +68,13 @@ export const SETTING_KEYS = [
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
 
+export const TITAN_SETTING_KEYS = [
+  'helper',
+  'reviewMinutes',
+] as const satisfies SettingKey[]
+
+export const isTitanSettingKey = ({ key }: { key: string }) =>
+  (TITAN_SETTING_KEYS as readonly string[]).includes(key)
+
 export const isSettingKey = ({ key }: { key: string }) =>
   SETTING_KEYS.includes(key as SettingKey)
-
-// One change to the shared settings; the log is only appended, so every old value stays.
-export interface SettingsEntry {
-  v: 1
-  id: string
-  at: string
-  actor: string
-  reason?: string
-  before: Partial<Settings>
-  after: Partial<Settings>
-}

@@ -5,7 +5,7 @@ import { serverOperation } from './operations.ts'
 import { afterAll } from 'vitest'
 import { startServer } from '#app/server-daemon.ts'
 import type { RunningServer } from '#app/server-transport.ts'
-import { writeDocument } from '#workers/dispatch-config.ts'
+import { saveDispatch } from '#workers/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
 import { until, WAIT_MS } from './until.ts'
 import { openPage } from './page-socket.ts'
@@ -197,7 +197,11 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
     0o755,
   )
   process.env.PATH = `${bin}:${process.env.PATH}`
-  writeDocument({
+  saveDispatch({
+    meta: {
+      actor: 'cli',
+      at: new Date().toISOString(),
+    },
     document: {
       rules: {},
       main: 'claude:test',

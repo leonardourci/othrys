@@ -86,7 +86,7 @@ for (const engine of ENGINES) {
       const {
         titan,
         folder,
-      } = await titanWithTasks({ project: 'orbit' })
+      } = await titanWithTasks({ project: `orbit-${engine}` })
       await titan.owner({
         args: [
           'view',
@@ -138,7 +138,7 @@ for (const engine of ENGINES) {
       )
       await sheet.getByRole(
         'button',
-        { name: /^orbit/ },
+        { name: new RegExp(`^orbit-${engine}`) },
       ).tap()
       const column = workspace.locator(`[data-column="${folder}"]`)
       await until({
@@ -156,7 +156,7 @@ for (const engine of ENGINES) {
       await expect(column.getByRole(
         'heading',
         {
-          name: 'orbit',
+          name: `orbit-${engine}`,
           exact: true,
         },
       ).isVisible()).resolves.toBe(true)

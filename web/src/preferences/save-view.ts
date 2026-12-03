@@ -30,6 +30,7 @@ export function useSaveView({
         writes.push(saveSharedSettings({
           command,
           patch: sharedPatch,
+          titanId: state.config?.id,
           view: resize ? {
             patch: applied,
             revision: state.viewRevision ?? 0,

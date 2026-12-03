@@ -1,17 +1,12 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import type { AgentConfig } from './model.ts'
-import { titanDir, titanIds } from '#app/home-migration.ts'
-import type { TitanEvent } from '#app/model.ts'
 import type { Meta } from '#app/command-meta.ts'
-import type { Output } from '#app/cli-support.ts'
-import { eventsOrLegacy } from '#app/event-log.ts'
-import { othrysHome, privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
-import { appendJournal, readJournal } from '#store/journal.ts'
-import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, mergePatch, type DispatchChange, type DispatchDocument } from './dispatch-check.ts'
+import { withRegistryLock } from '#store/storage.ts'
+import { readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
+import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
 
 export type Harness = AgentConfig['harness']
 export type Candidate = Omit<AgentConfig, 'quota'>
@@ -40,36 +35,6 @@ export interface EffectiveDispatch {
 }
 
 type Fields = Record<string, unknown>
-
-export interface ChangeEntry {
-  v: 1
-  id: string
-  at: string
-  actor: string
-  reason?: string
-  digest?: string
-  changes?: DispatchChange[]
-  receipt?: Output
-  // The whole document after this change; the last one logged is the saved heads dispatch.
-  document?: DispatchDocument
-  // A retry record for a patch that changed nothing; it does not count toward the revision.
-  unchanged?: true
-}
-
-function configPath({ accounts = false }: { accounts?: boolean } = {}): string {
-  return join(
-    othrysHome(),
-    'config',
-    accounts ? 'titan-accounts.json' : 'titan-dispatch.json',
-  )
-}
-
-// The change log is the saved heads dispatch: one line per change, each carrying the whole document.
-const changesPath = () => join(
-  othrysHome(),
-  'config',
-  'dispatch-changes.jsonl',
-)
 
 // Resolves the same from src/ and dist/, which sit at the same depth.
 const TEMPLATES = join(
@@ -118,6 +83,22 @@ function templateAccounts(): { accounts: Record<string, Account> } {
   return template
 }
 
+export const templateDocument = (): DispatchDocument => ({
+  ...templateRules(),
+  workers: {},
+  projects: {},
+  ...templateAccounts(),
+})
+
+function committedDocument(): DispatchDocument | undefined {
+  const { document } = readSettingsFile()
+
+  return document.dispatch ? structuredClone({
+    ...document.dispatch,
+    accounts: document.accounts ?? {},
+  }) : undefined
+}
+
 export function onTemplate(): boolean {
   return !committedDocument()
 }
@@ -139,191 +120,47 @@ export function candidates({ value }: { value: unknown }): Candidate[] {
   return value as Candidate[]
 }
 
-function readConfig({ path }: { path: string }): Fields {
-  try {
-    const value: unknown = JSON.parse(readFileSync(
-      path,
-      'utf8',
-    ))
-
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : invalid({ message: `${path} must hold a JSON object` })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return {}
-    }
-
-    if (error instanceof TitanError) {
-      throw error
-    }
-
-    return invalid({ message: `cannot read ${path}: ${error instanceof SyntaxError ? 'invalid JSON' : 'file is unreadable'}` })
-  }
-}
-
-const serialized = ({ value }: { value: unknown }) => `${JSON.stringify(
-  value,
-  null,
-  2,
-)}\n`
-
-function writeJson({
-  path,
-  value,
+export function saveDispatch({
+  document,
+  meta,
+  ifRevision,
 }: {
-  path: string
-  value: unknown
+  document: DispatchDocument
+  meta: Pick<Meta, 'actor' | 'at'>
+  ifRevision?: number
 }): void {
-  privateDir({ dir: dirname(path) })
-  const temp = `${path}.${randomUUID()}.tmp`
-  writeDurably({
-    path: temp,
-    data: serialized({ value }),
-    flag: 'w',
-  })
-  renameSync(
-    temp,
-    path,
-  )
-}
+  updateSettingsFile({
+    meta,
+    ifRevision,
+    update: ({ document: settings }) => {
+      const {
+        accounts,
+        ...dispatch
+      } = structuredClone(document)
 
-const mirrorFiles = ({ document }: { document: DispatchDocument }) => {
-  const {
-    accounts,
-    ...dispatch
-  } = document
-
-  return [
-    {
-      path: configPath({ accounts: true }),
-      value: { accounts },
+      return {
+        ...settings,
+        dispatch,
+        accounts,
+      }
     },
-    {
-      path: configPath(),
-      value: dispatch,
-    },
-  ]
-}
-
-export function writeDocument({ document }: { document: DispatchDocument }): void {
-  for (const file of mirrorFiles({ document })) {
-    writeJson(file)
-  }
-}
-
-function mirrored({ document }: { document: DispatchDocument }): boolean {
-  return mirrorFiles({ document }).every(({
-    path,
-    value,
-  }) => {
-    try {
-      return readFileSync(
-        path,
-        'utf8',
-      ) === serialized({ value })
-    } catch {
-      // A missing or unreadable file is rewritten like a stale one.
-      return false
-    }
   })
 }
 
-export const readChanges = () => readJournal<ChangeEntry>({
-  path: changesPath(),
-  readable: ({ entry }) => entry?.v === 1 && typeof entry.id === 'string',
-})
-
-// A copy, since the journal keeps the parsed entries for the next read.
-const committedDocument = () => structuredClone(readChanges()
-  .findLast(entry => entry.document)?.document)
-
-// The durable log line is the commit point: a failed append changes nothing, and the files follow it.
-export function commitChange({ entry }: { entry: ChangeEntry }): void {
-  appendJournal({
-    path: changesPath(),
-    entry,
-  })
-
-  if (entry.document) {
-    writeDocument({ document: entry.document })
-  }
-}
-
-// Saves the shipped templates as the first change, keeping either file that already exists; a saved document is never replaced.
-export function initConfig({ meta }: { meta: Meta }): {
-  dispatch: string
-  accounts: string
-} {
-  const paths = {
-    dispatch: configPath(),
-    accounts: configPath({ accounts: true }),
-  }
-
+export function initConfig({ meta }: { meta: Meta }): { settings: string } {
   withRegistryLock({
     fn: () => {
-      mergeTitanFiles()
-
-      if (committedDocument()) {
-        return
+      if (!committedDocument()) {
+        saveDispatch({
+          document: templateDocument(),
+          meta,
+        })
       }
-
-      commitChange({
-        entry: {
-          v: 1,
-          id: meta.id ?? randomUUID(),
-          at: meta.at,
-          actor: meta.actor,
-          reason: 'Saved the shipped heads dispatch templates',
-          document: compose({
-            dispatch: existsSync(paths.dispatch)
-              ? readConfig({ path: paths.dispatch })
-              : readTemplate(),
-            accounts: existsSync(paths.accounts)
-              ? readConfig({ path: paths.accounts })
-              : templateAccounts(),
-          }) as DispatchDocument,
-        },
-      })
     },
   })
 
-  return paths
+  return { settings: settingsPath() }
 }
-
-const nonempty = ({ value }: { value: unknown }) => value !== undefined && value !== '' && value !== null
-  && (typeof value !== 'object' || Object.keys(value).length > 0)
-
-// Before the first logged document, an empty section keeps the shipped template's rules and default list.
-function compose({
-  dispatch,
-  accounts,
-}: {
-  dispatch: Fields
-  accounts: Fields
-}): unknown {
-  const document: Fields = {
-    ...templateRules(),
-    workers: {},
-    projects: {},
-  }
-
-  for (const [
-    key,
-    value,
-  ] of Object.entries(dispatch)) {
-    if (nonempty({ value })) {
-      document[key] = value
-    }
-  }
-
-  document.accounts = accounts.accounts ?? {}
-
-  return document
-}
-
-const filesDocument = () => compose({
-  dispatch: readConfig({ path: configPath() }),
-  accounts: readConfig({ path: configPath({ accounts: true }) }),
-}) as DispatchDocument
 
 function checked({ document }: { document: unknown }): DispatchDocument {
   const errors = checkDispatch({ document }).filter(issue => issue.level === 'error' && !issue.readable)
@@ -339,223 +176,13 @@ function checked({ document }: { document: unknown }): DispatchDocument {
   return document as DispatchDocument
 }
 
-type AgentsEvent = TitanEvent & { type: 'titan.agents' }
-
-// A Titan's old agents, as `rule migrate` used to turn them into rules.
-function legacyAgents({ titanId }: { titanId: string }): Fields | undefined {
-  const agents = eventsOrLegacy({
-    titanId,
-    types: ['titan.agents'],
-  })
-    .filter((event): event is AgentsEvent => event.type === 'titan.agents')
-    .at(-1)?.data.agents ?? {}
-
-  const list = ({ agent }: { agent: AgentConfig }): Candidate[] => {
-    const candidate: AgentConfig = structuredClone(agent)
-    delete candidate.quota
-
-    return [candidate]
-  }
-
-  const rules = Object.fromEntries(Object.entries(agents).filter(([key]) => key !== 'default')
-    .map(([
-      key,
-      agent,
-    ]) => [
-      key,
-      {
-        when: `Use for ${key} work`,
-        candidates: list({ agent }),
-      },
-    ]))
-
-  if (!Object.keys(agents).length) {
-    return undefined
-  }
-
-  const legacy: Fields = { rules }
-
-  if (agents.default) {
-    legacy.default = list({ agent: agents.default })
-  }
-
-  return legacy
-}
-
-function sections({ value }: { value: Fields }): Fields {
-  return Object.fromEntries(Object.entries(value).filter(([
-    , section,
-  ]) => nonempty({ value: section })))
-}
-
-interface TitanFiles {
-  dispatch?: string
-  accounts?: string
-  legacy?: Fields
-  at: number
-}
-
-function titanFiles(): TitanFiles[] {
-  return titanIds().flatMap(titanId => {
-    const dir = titanDir({ titanId })
-    const dispatch = join(
-      dir,
-      'heads-dispatch.json',
-    )
-    const accounts = join(
-      dir,
-      'accounts.json',
-    )
-    const files: TitanFiles = {
-      at: 0,
-    }
-
-    for (const [
-      key,
-      path,
-    ] of [
-        [
-          'dispatch',
-          dispatch,
-        ],
-        [
-          'accounts',
-          accounts,
-        ],
-      ] as const) {
-      if (existsSync(path)) {
-        files[key] = path
-        files.at = Math.max(
-          files.at,
-          statSync(path).mtimeMs,
-        )
-      }
-    }
-
-    if (!files.dispatch) {
-      files.legacy = legacyAgents({ titanId })
-    }
-
-    return files.dispatch || files.accounts || files.legacy ? [files] : []
-  })
-    .toSorted((
-      a,
-      b,
-    ) => a.at - b.at)
-}
-
-// Each Titan's own dispatch and accounts merge into the shared ones once, the newest last; the shared Titan pin still wins.
-function mergeTitanFiles(): void {
-  if (existsSync(changesPath())) {
-    return
-  }
-
-  const found = titanFiles()
-
-  if (!found.length) {
-    appendJournal({ path: changesPath() })
-
-    return
-  }
-
-  const shared = readConfig({ path: configPath() })
-  let dispatch: unknown = sections({ value: shared })
-  let accounts: unknown = readConfig({ path: configPath({ accounts: true }) })
-
-  for (const files of found) {
-    const own = files.dispatch ? readConfig({ path: files.dispatch }) : files.legacy ?? {}
-    dispatch = mergePatch({
-      target: dispatch,
-      patch: sections({ value: own }),
-    })
-    accounts = mergePatch({
-      target: accounts,
-      patch: files.accounts ? readConfig({ path: files.accounts }) : {},
-    })
-  }
-
-  const pinned = (shared.rules as Fields | undefined)?.titan
-
-  if (pinned) {
-    dispatch = mergePatch({
-      target: dispatch,
-      patch: { rules: { titan: pinned } },
-    })
-  }
-
-  for (const path of [
-    configPath(),
-    configPath({ accounts: true }),
-  ]) {
-    if (existsSync(path)) {
-      copyFileSync(
-        path,
-        `${path}.before-merge`,
-      )
-    }
-  }
-
-  commitChange({
-    entry: {
-      v: 1,
-      id: randomUUID(),
-      at: new Date().toISOString(),
-      actor: 'othrys',
-      reason: 'Merged each Titan’s own heads dispatch and accounts into the shared files',
-      document: compose({
-        dispatch: dispatch as Fields,
-        accounts: accounts as Fields,
-      }) as DispatchDocument,
-    },
-  })
-
-  for (const files of found) {
-    for (const path of [
-      files.dispatch,
-      files.accounts,
-    ]) {
-      if (path) {
-        renameSync(
-          path,
-          `${path}.merged`,
-        )
-      }
-    }
-  }
-}
-
-export function repairDispatchMirrors(): DispatchDocument | undefined {
-  const committed = committedDocument()
-
-  if (committed && !mirrored({ document: committed })) {
-    writeDocument({ document: committed })
-  }
-
-  return committed
-}
-
-export function lockedDocument(): DispatchDocument {
-  mergeTitanFiles()
-
-  return repairDispatchMirrors() ?? filesDocument()
-}
-
 // The saved document with any errors it holds, so a patch can still repair it; readers take effectiveDispatch.
-export function savedDocument(): DispatchDocument {
-  const committed = committedDocument()
-
-  if (committed) {
-    return committed
-  }
-
-  const files = filesDocument()
-
-  // A first save logs its document before renaming either file, so files read before that line appears are one pair.
-  return committedDocument() ?? files
+export function lockedDocument(): DispatchDocument {
+  return committedDocument() ?? templateDocument()
 }
 
 export function effectiveDispatch({
-  document = savedDocument(),
+  document = lockedDocument(),
 }: { document?: unknown } = {}): EffectiveDispatch {
   const {
     accounts: registered,
