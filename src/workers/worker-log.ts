@@ -15,6 +15,7 @@ import { TitanError } from '#store/errors.ts'
 import { log } from '#app/diagnostics.ts'
 import { background } from '#app/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
+import { checkDone } from '#tasks/delivery/done-check.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -536,6 +537,13 @@ export function followWorkerLogs({
             }),
           })
           changed()
+          background({
+            name: 'done check',
+            run: () => checkDone({
+              titanId,
+              task: card.id,
+            }),
+          })
 
           if (more || again) {
             schedule()
