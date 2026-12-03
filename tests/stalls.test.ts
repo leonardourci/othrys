@@ -4,6 +4,7 @@ import { workerLine } from './setup/worker-log.ts'
 import { loadTitan } from '#app/store.ts'
 
 const MINUTE = 60_000
+const FOUR_HOURS = 4 * 60 * MINUTE
 const STALL_MS = 1000
 
 let othrys: Othrys
@@ -123,18 +124,26 @@ test(
 )
 
 test(
-  'a declared wait keeps the stall checks quiet until its time, then wakes Titan to recheck it, and the next line ends it',
+  'a declared wait is rechecked at its time or after 4 hours, whichever is sooner, then every 4 hours, and the next line ends it',
   async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
     await titan.startTask({ key: 'polling' })
+    await titan.startTask({ key: 'release' })
     const task = await titan.task({ key: 'polling' })
+    const release = await titan.task({ key: 'release' })
+    const ended = ({ id }: { id: string }) => `(othrys-task:${id}) wait ended:`
     await workerLine({
       titan,
       key: 'polling',
       line: 'waiting: CI on the export pull request until 5',
+    })
+    await workerLine({
+      titan,
+      key: 'release',
+      line: 'waiting: the release window until 600',
     })
     stallClockOffsetMs += STALL_MS
     await observeStallPolls()
@@ -149,9 +158,50 @@ test(
     })
 
     stallClockOffsetMs += MINUTE
+    await observeStallPolls()
+    const ownerMessage = 'Anything due?'
+    await titan.chat({ text: ownerMessage })
     await until({
-      what: 'the expired wait to be rechecked again',
-      check: () => main.received.some(message => message.includes(`(othrys-task:${task.id}) wait ended:`) && message.includes('(alarm 2)')),
+      what: 'Titan to receive the owner message after the stall polls',
+      check: () => main.received.some(message => message.includes(ownerMessage)),
+    })
+    expect(mentions({
+      received: main.received,
+      text: ended({ id: task.id }),
+    })).toBe(1)
+    expect(mentions({
+      received: main.received,
+      text: ended({ id: release.id }),
+    })).toBe(0)
+
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":0}',
+      ],
+    })
+    stallClockOffsetMs = FOUR_HOURS + STALL_MS
+    await until({
+      what: 'the first recheck of the long wait at the 4-hour cap',
+      check: () => mentions({
+        received: main.received,
+        text: ended({ id: release.id }),
+      }) === 1,
+    })
+    expect(mentions({
+      received: main.received,
+      text: ended({ id: task.id }),
+    })).toBe(1)
+
+    stallClockOffsetMs += 6 * MINUTE
+    await until({
+      what: 'the short wait to repeat four hours after its first recheck',
+      check: () => mentions({
+        received: main.received,
+        text: ended({ id: task.id }),
+      }) === 2,
     })
 
     await workerLine({
