@@ -29,11 +29,12 @@ export const settings = guard({
     })
 
     if (sub === 'show') {
-      const read = readSettings()
+      const read = readSettings({ titanId })
 
       return {
         settings: shownSettings({ settings: read.settings }),
         revision: read.revision,
+        ...read.issue ? { issue: read.issue } : {},
         help: ['settings set --json <patch> --if-revision <revision>'],
       }
     }
@@ -75,15 +76,13 @@ export const settings = guard({
 
     const change = meta({ values })
 
-    const receipt = settingsReceipt({
+    return settingsReceipt({
       saved: await saveSettings({
         titanId,
         patch,
         meta: change,
       }),
     })
-
-    return receipt
   },
 })
 
@@ -131,7 +130,7 @@ export function sharedSettingFlags({
   }
 
   if (HELPER_FLAGS.some(flag => values[flag] !== undefined)) {
-    const current = readSettings().settings.helper
+    const current = readSettings({ titanId }).settings.helper
     const agent = typeof current === 'object' ? current : undefined
     const harness = values.helper ?? agent?.harness ?? titanConfig({ state: loadTitan({ titanId }).state }).titan.agent?.harness ?? 'claude'
     const helperHarness = knownHarness({ name: harness })

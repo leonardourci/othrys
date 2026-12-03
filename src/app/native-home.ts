@@ -13,6 +13,8 @@ import type { Card } from '#tasks/model.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
+import { withSettings } from '#settings/overlay.ts'
+import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
@@ -24,7 +26,31 @@ export interface NativeHeld {
   changes: TitanEvent[]
   pending: TitanEvent[]
   stale?: boolean
+  // The settings.json document the state shows.
+  settings?: SettingsDocument
   changed(): void
+}
+
+// The record's state with the settings in use now; a hand edit or a command's write shows on the next read.
+function settled({
+  record,
+  titan,
+}: {
+  record: NativeHeld
+  titan: string
+}): NativeHeld {
+  const read = readSettingsFile()
+
+  if (record.settings !== read.document) {
+    record.state = withSettings({
+      state: record.state,
+      titanId: titan,
+      read,
+    })
+    record.settings = read.document
+  }
+
+  return record
 }
 
 type NativeFiles = ReturnType<typeof openFileStore<NativeState, NativeState>>
@@ -533,7 +559,10 @@ export class NativeHome {
     const current = this.records.get(titan)
 
     if (current && !current.stale) {
-      return current
+      return settled({
+        record: current,
+        titan,
+      })
     }
 
     const view = this.files.read({ titan })
@@ -591,8 +620,12 @@ export class NativeHome {
         record,
         { stale: false },
       )
+      delete current.settings
 
-      return current
+      return settled({
+        record: current,
+        titan,
+      })
     }
 
     this.records.set(
@@ -600,7 +633,10 @@ export class NativeHome {
       record,
     )
 
-    return record
+    return settled({
+      record,
+      titan,
+    })
   }
 
   async ensure({ titan }: { titan: string }): Promise<void> {
@@ -651,9 +687,30 @@ export class NativeHome {
   }): void {
     const record = this.read({ titan })
     record.state = state
+    delete record.settings
+    settled({
+      record,
+      titan,
+    })
     record.committed = state.seq
     record.pending = record.pending.concat(events)
     this.dirty = this.dirty || dirty
+  }
+
+  // settings.json changed: every loaded Titan shows the new settings.
+  applySettings(): void {
+    for (const [
+      titan,
+      record,
+    ] of this.records) {
+      if (!record.stale && record.settings !== readSettingsFile().document) {
+        settled({
+          record,
+          titan,
+        })
+        record.changed()
+      }
+    }
   }
 
   reload({ titan }: { titan: string }): void {

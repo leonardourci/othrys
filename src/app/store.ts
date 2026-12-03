@@ -4,6 +4,7 @@ import { nativeHome, openedNativeHome, type NativeHeld } from './native-home.ts'
 import { DEFAULT_TITAN } from './home-migration.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from './diagnostics.ts'
+import { withSettings } from '#settings/overlay.ts'
 
 export interface TitanSnapshot {
   dir: string
@@ -84,7 +85,15 @@ export function loadTitan({
   const home = openedNativeHome()
 
   if (!home) {
-    return readNativeTitan({ titanId })
+    const read = readNativeTitan({ titanId })
+
+    return {
+      ...read,
+      state: withSettings({
+        state: read.state,
+        titanId,
+      }),
+    }
   }
 
   const {
