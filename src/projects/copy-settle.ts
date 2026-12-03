@@ -19,6 +19,8 @@ import { applyDecision } from '#app/decision.ts'
 import { checkCopy, removeCopy, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
 import { anotherTaskUsesCopy, RELEASED_COPY_KEPT, staysInPool } from './copy-pool.ts'
+import { saveDiscardedWork } from './copy-discard.ts'
+import { ownerActor } from '#app/actors.ts'
 
 const quiet = ({ meta }: { meta: Meta }): Meta => ({
   ...meta,
@@ -65,6 +67,14 @@ export async function settleCopy({
   })
   const copy = card.copy
 
+  if (mode === 'discard' && !ownerActor({ actor: meta.actor })) {
+    throw new TitanError({
+      message: `only the owner discards the copy of ${card.id}`,
+      code: 'FORBIDDEN',
+      help: ['Ask the owner; the task card offers Discard work on a kept copy'],
+    })
+  }
+
   if (!copy || copy.state === 'removed') {
     return { copy: copy ?? null }
   }
@@ -92,14 +102,6 @@ export async function settleCopy({
     })
 
     const requireSafe = () => {
-      if (mode === 'discard' && (!check.clean || !check.landed)) {
-        throw new TitanError({
-          message: `The copy of ${card.id} contains unlanded work`,
-          code: 'CONFLICT',
-          help: ['Land its current work before removing the copy'],
-        })
-      }
-
       if (mode === 'safe' && copy.via === 'worktree' && (!check.clean || !check.landed)) {
         throw new TitanError({
           message: `the copy of ${card.id} has uncommitted changes or unproved work, so it is not safe to remove`,
@@ -146,13 +148,15 @@ export async function settleCopy({
         reason: 'its folder was already gone',
       }
     } else if (mode === 'discard' || mode === 'safe' || !('reason' in check)) {
-      const why = mode === 'discard' ? 'removed after its work landed' : mode === 'safe' ? 'confirmed safe' : 'its work landed'
+      const discarded = 'reason' in check ? 'discarded' : 'removed after its work landed'
+      const why = mode === 'discard' ? discarded : mode === 'safe' ? 'confirmed safe' : 'its work landed'
       pooled = mode !== 'discard' && copy.via === 'worktree' && await staysInPool({
         titanId,
         state,
         copy,
       })
       let failed: string | undefined
+      let saved: Awaited<ReturnType<typeof saveDiscardedWork>> | undefined
 
       if (copy.via === 'worktree' && anotherTaskUsesCopy({
         titanId,
@@ -162,10 +166,17 @@ export async function settleCopy({
         pooled = false
         failed = 'another task uses it'
       } else if (copy.via === 'worktree' && !pooled) {
+        saved = mode === 'discard' && 'reason' in check
+          ? await saveDiscardedWork({
+            task: card.id,
+            copy,
+            at: meta.at,
+          })
+          : undefined
         failed = await removeCopy({
           copy,
-          force: false,
-          checkedHead: 'reason' in check ? undefined : check.head,
+          force: saved !== undefined,
+          checkedHead: saved?.head ?? ('reason' in check ? undefined : check.head),
           checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
           stillAvailable: () => !anotherTaskUsesCopy({
             titanId,
@@ -175,11 +186,13 @@ export async function settleCopy({
         })
       }
 
+      const keptAt = saved ? `; its work is saved at ${saved.ref}` : ''
+
       after = failed
         ? {
           ...copy,
           state: 'flagged',
-          reason: failed,
+          reason: `${failed}${keptAt}`,
         }
         : {
           ...copy,
@@ -187,7 +200,7 @@ export async function settleCopy({
           reason: releaseReason({
             copy,
             pooled,
-            why,
+            why: `${why}${keptAt}`,
           }),
         }
     } else {

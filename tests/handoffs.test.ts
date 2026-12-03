@@ -87,19 +87,10 @@ test(
         'cart',
         'remove',
         '--discard',
-      ],
-    })).code).toBe('CONFLICT')
-    expect((await titan.ownerRefused({
-      args: [
-        'task',
-        'copy',
-        'cart',
-        'remove',
-        '--discard',
         '--actor',
         'worker:cart',
       ],
-    })).code).toBe('CONFLICT')
+    })).code).toBe('FORBIDDEN')
     expect(readFileSync(
       join(
         copy,

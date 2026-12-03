@@ -65,6 +65,6 @@ export async function copyCommand({
     task: card.id,
     copy: copy ?? 'none: this task has no copy of its own',
     ...(check ? { check } : {}),
-    ...(copy?.state === 'flagged' ? { help: ['Land its current work and run task copy remove again; discarding it needs the owner'] } : {}),
+    ...(copy?.state === 'flagged' ? { help: ['Land its current work and run task copy remove again; only the owner discards it, saving it under refs/othrys/discarded/<task>'] } : {}),
   }
 }
