@@ -1,6 +1,5 @@
 import { readSettings, saveSettings } from '#settings/store.ts'
-import { settingsPath } from '#settings/file.ts'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { editSettings } from './setup/settings-file.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 
@@ -18,26 +17,6 @@ const settings = async ({ titan }: { titan: Titan }) => (await titan.owner({
 })).settings
 
 const pageSettings = () => othrys.home().settings.settings
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- settings.json as a person edits it.
-type Edited = Record<string, any>
-
-// Edits settings.json by hand, as the owner or an agent does with a text editor.
-const editSettings = ({ change }: { change({ document }: { document: Edited }): void }) => {
-  const document = JSON.parse(readFileSync(
-    settingsPath(),
-    'utf8',
-  )) as Edited
-  change({ document })
-  writeFileSync(
-    settingsPath(),
-    JSON.stringify(
-      document,
-      null,
-      2,
-    ),
-  )
-}
 
 const projectWidth = async ({ titan }: { titan: Titan }) => {
   const { view } = await titan.owner({

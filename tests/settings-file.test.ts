@@ -5,34 +5,13 @@ import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldProject } from './setup/old-home.ts'
+import { editSettings, savedSettings, type Edited } from './setup/settings-file.ts'
 
 let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
 })
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- settings.json as a person edits it.
-type Edited = Record<string, any>
-
-const saved = (): Edited => JSON.parse(readFileSync(
-  settingsPath(),
-  'utf8',
-)) as Edited
-
-// Edits settings.json by hand, as the owner or an agent does with a text editor.
-const editSettings = ({ change }: { change({ document }: { document: Edited }): void }) => {
-  const document = saved()
-  change({ document })
-  writeFileSync(
-    settingsPath(),
-    JSON.stringify(
-      document,
-      null,
-      2,
-    ),
-  )
-}
 
 const changeLines = (): Edited[] => readFileSync(
   settingsChangesPath(),
@@ -94,7 +73,7 @@ test(
       ],
     })
     expect(refused.code).toBe('CONFLICT')
-    expect(saved().global.theme).toBe('purple')
+    expect(savedSettings().global.theme).toBe('purple')
     expect(parsed(await operation({
       env: process.env,
       args: [
@@ -139,10 +118,16 @@ test(
       reviewMinutes: before,
       helper: 'off',
     })
-    expect(saved().titans[first.id]).toMatchObject({
+    expect(savedSettings().titans[first.id]).toMatchObject({
       reviewMinutes: 45,
       helper: 'auto',
     })
+    expect((await first.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })).settings).toMatchObject({ reviewMinutes: 45 })
     await until({
       what: 'the page to show the first Titan its own interval',
       check: () => othrys.home().settings.settings.titans[first.id]?.reviewMinutes === 45,
@@ -169,7 +154,7 @@ test(
         'rhea',
       ],
     })
-    expect(saved().titans[titan.id]).toMatchObject({
+    expect(savedSettings().titans[titan.id]).toMatchObject({
       name: 'Renamed',
       icon: 'rhea',
     })
@@ -206,7 +191,7 @@ test(
         'titan',
       ],
     })
-    expect(saved().projects.app).toEqual({
+    expect(savedSettings().projects.app).toEqual({
       path: folder,
       titans: [titan.id],
       merge: 'titan',
@@ -234,7 +219,7 @@ test(
         folder,
       ],
     })
-    expect(saved().projects.app).toMatchObject({
+    expect(savedSettings().projects.app).toMatchObject({
       titans: [],
       landing: 'branch',
       merge: 'titan',
@@ -280,11 +265,11 @@ test(
         }),
       ],
     })
-    expect(saved().dispatch.rules.docs).toEqual({
+    expect(savedSettings().dispatch.rules.docs).toEqual({
       when: 'Use for docs work',
       candidates: [{ harness: 'claude' }],
     })
-    expect(Object.keys(saved().accounts)).toContain('claude:test')
+    expect(Object.keys(savedSettings().accounts)).toContain('claude:test')
     editSettings({
       change: ({ document }) => {
         delete document.dispatch.rules.docs
@@ -328,7 +313,8 @@ test(
       ),
     }
 
-    const current = saved()
+    const current = savedSettings()
+
     const writeOld = ({ theme }: { theme: string }) => {
       for (const path of Object.values(old)) {
         mkdirSync(
@@ -396,7 +382,7 @@ test(
       home,
       'config',
     ))).toBe(false)
-    const document = saved()
+    const document = savedSettings()
     expect(document.global).toMatchObject({
       theme: 'dark',
       allowedHosts: ['mac.example.ts.net'],
