@@ -69,7 +69,7 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 - No AI model calls or model tokens anywhere in the Titan's logic. Oracle searches tasks, events and notes with a derived SQLite index, never agent transcripts. Queries catch up only unread events; no index work runs in the background. The server's only token is a local per-install auth token for writes. The browser reads Titan state, shared settings, agent activity, conversation pages and command receipts through one authenticated WebSocket. Reconnect resumes retained home changes by epoch and sequence, with a fresh snapshot when the cursor is unavailable.
 - Hooks are fast and always exit 0, and they never wait on a network call, browser or model. They print nothing, except the session-start hook, which prints a short summary of the Titan's open work for the session's project.
 - GitHub pull request state comes from `gh-axi`.
-- The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first, and `titan.log`, `tasks/<task>/task.log`, `worker.log` and the optional snapshot directly for history; workers append their assigned `worker.log`.
+- The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first. For history, they read `titan.log`, `tasks/<task>/task.log`, the relevant `activity.log`, `worker.log` and the optional snapshot. Workers append their assigned `worker.log`.
 
 ## Runtime data
 

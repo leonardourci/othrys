@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
 import type { AgentSession } from '#workers/model.ts'
@@ -12,8 +13,7 @@ import type { NativePositions } from './native-positions.ts'
 
 const ACTIVITY_FILE = 'activity.log'
 
-// The session fields a turn record changes; a restart sets them on a saved session from its last record.
-const TURN_FIELDS = [
+const RESTORED_TURN_FIELDS = [
   'turn',
   'titanTurn',
   'turnFinishedSeq',
@@ -38,8 +38,7 @@ export interface ActivityLog {
   path: string
   position: LogPosition
   entries: ActivityEntry[]
-  // Set when the file could not be read; nothing more is appended to it.
-  broken?: boolean
+  unreadable?: boolean
 }
 
 export const isTurnRecord = ({ event }: { event: TitanEvent }) =>
@@ -50,7 +49,6 @@ export const activityPath = ({ dir }: { dir: string }) => join(
   ACTIVITY_FILE,
 )
 
-// The session a turn record belongs to, and the task or Titan whose activity.log holds it.
 export function turnSession({
   event,
   state,
@@ -96,17 +94,41 @@ export function turnFact({
 export function readActivity({
   path,
   readOnly,
+  cached,
 }: {
   path: string
   readOnly: boolean
+  cached?: ActivityLog
 }): ActivityLog {
+  if (cached?.unreadable) {
+    return cached
+  }
+
   const entries: ActivityEntry[] = []
 
   try {
+    if (cached) {
+      const size = lstatSync(
+        path,
+        { throwIfNoEntry: false },
+      )?.size ?? 0
+
+      if (cached.position.bytes === size) {
+        return cached
+      }
+    }
+
     const position = readLog({
       path,
       readOnly,
       accept: ({ entry }) => {
+        if (entry.t !== 'activity' || !entry.event || typeof entry.event !== 'object'
+          || !entry.sessions || typeof entry.sessions !== 'object' || Array.isArray(entry.sessions)
+          || Object.values(entry.sessions).some(session => !session || typeof session !== 'object'
+            || typeof session.id !== 'string' || !session.agent || typeof session.agent !== 'object')) {
+          throw new Error(`invalid turn record ${entry.id}`)
+        }
+
         entries.push(entry as ActivityEntry)
       },
     })
@@ -131,7 +153,7 @@ export function readActivity({
         n: 0,
       },
       entries: [],
-      broken: true,
+      unreadable: true,
     }
   }
 }
@@ -143,7 +165,7 @@ export function appendActivity({
   activity: ActivityLog
   facts: LogFact[]
 }): void {
-  if (activity.broken) {
+  if (activity.unreadable) {
     return
   }
 
@@ -164,7 +186,6 @@ export function appendActivity({
   })
 }
 
-// Sets each saved session's turn fields from its last turn record unless a later launch replaced it, adds sessions only turn records hold, and mirrors both onto their tasks.
 export function restoreTurns({
   state,
   entries,
@@ -221,7 +242,7 @@ export function restoreTurns({
       continue
     }
 
-    for (const field of TURN_FIELDS) {
+    for (const field of RESTORED_TURN_FIELDS) {
       if (record.session[field] === undefined) {
         delete session[field]
       } else {

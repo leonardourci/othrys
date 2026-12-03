@@ -151,19 +151,14 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
         restored({ id: scope.id }),
       ]),
   })
-  const seqOf = ({
-    scope,
-    entry,
-  }: typeof turns[number]) => positions.get(nativeId({
-    scope,
-    id: entry.id,
-  })) ?? 0
+  const turnEntries = new Map<LogEntry, typeof turns[number]['entry']>(turns.map(({ entry }) => [entry, entry]))
   restoreTurns({
     state,
-    entries: turns.sort((
-      a,
-      b,
-    ) => seqOf(a) - seqOf(b)).map(({ entry }) => entry),
+    entries: entries.flatMap(({ entry }) => {
+      const turn = turnEntries.get(entry)
+
+      return turn ? [turn] : []
+    }),
     ids: positions,
   })
 

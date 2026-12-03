@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { base } from '#app/command-meta.ts'
+import { appendActivity, readActivity } from '#app/activity-log.ts'
 import type { TitanState } from '#app/model.ts'
 import { emptyTitan, reduce, replay, replayOwned } from '#app/reducer.ts'
 import { cardStatus } from '#tasks/card-status.ts'
@@ -69,8 +70,7 @@ beforeAll(async () => {
   })
 })
 
-// A crash loses every write from a record on: the task.log lines from it and the turn records saved at or after its time.
-function crashBefore({
+function truncateLogsBeforeDecision({
   log,
   record,
 }: {
@@ -83,6 +83,12 @@ function crashBefore({
   ).split('\n')
   const lost = lines.findIndex(line => record({ line }))
   expect(lost).toBeGreaterThan(0)
+  const lostDecision = lines[lost]
+
+  if (lostDecision === undefined) {
+    throw new Error('Missing decision at crash boundary')
+  }
+
   writeFileSync(
     log,
     `${lines.slice(
@@ -90,11 +96,16 @@ function crashBefore({
       lost,
     ).join('\n')}\n`,
   )
-  const cutAt: string = JSON.parse(lines[lost]!).at
+  const cutAt: string = JSON.parse(lostDecision).at
   const activity = join(
     dirname(log),
     'activity.log',
   )
+
+  if (!existsSync(activity)) {
+    return
+  }
+
   const turns = readFileSync(
     activity,
     'utf8',
@@ -110,6 +121,43 @@ function crashBefore({
     kept.map(line => `${line}\n`).join(''),
   )
 }
+
+test(
+  'a malformed activity record leaves the file intact and stops further appends',
+  () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'othrys-activity-',
+    ))
+    onTestFinished(() => rmSync(
+      dir,
+      { recursive: true, force: true },
+    ))
+    const path = join(
+      dir,
+      'activity.log',
+    )
+    const fact = {
+      at: '2026-01-01T00:00:00.000Z',
+      by: 'daemon' as const,
+      t: 'activity',
+      id: 'missing-session',
+    }
+    const original = `${JSON.stringify({ ...fact, n: 1 })}\n${JSON.stringify({ ...fact, id: 'next', n: 2 })}\n`
+    writeFileSync(
+      path,
+      original,
+    )
+
+    const activity = readActivity({ path, readOnly: false })
+    expect(activity.entries).toEqual([])
+    appendActivity({ activity, facts: [{ ...fact, id: 'new-turn' }] })
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(original)
+  },
+)
 
 test(
   'replaying an attachment to a missing or occupied task preserves its sessions and undo state',
@@ -2152,7 +2200,7 @@ test(
       'task.log',
     )
 
-    const loseFoldedReceipt = () => crashBefore({
+    const loseFoldedReceipt = () => truncateLogsBeforeDecision({
       log,
       record: ({ line }) => line.includes('"type":"task.steering.handled"') && line.includes(instruction.id),
     })
@@ -2518,7 +2566,7 @@ test(
       'task.log',
     )
 
-    const loseReceipt = () => crashBefore({
+    const loseReceipt = () => truncateLogsBeforeDecision({
       log,
       record: ({ line }) => line.includes('"type":"task.steering.handled"'),
     })

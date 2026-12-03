@@ -341,6 +341,19 @@ export class NativeHome {
           scope: turns.scope,
           entries: turns.activity.entries,
         })
+
+        const previousTitans = new Set(turns.activity.entries.map(entry => entry.event.titanId))
+        previousTitans.delete(titan)
+
+        for (const previous of previousTitans) {
+          if (previous) {
+            add({
+              titan: previous,
+              scope: turns.scope,
+              entries: turns.activity.entries.filter(entry => entry.event.titanId === previous),
+            })
+          }
+        }
       }
 
       for (const [
@@ -549,22 +562,12 @@ export class NativeHome {
     return pending
   }
 
-  // The activity.log of a Titan's folder or a task's folder, read once and kept current by appendTurns.
   activityLog({ dir }: { dir: string }): ActivityLog {
     const path = activityPath({ dir })
-    const known = this.activity.get(path)
-    const size = lstatSync(
-      path,
-      { throwIfNoEntry: false },
-    )?.size ?? 0
-
-    if (known && (known.broken || known.position.bytes === size)) {
-      return known
-    }
-
     const activity = readActivity({
       path,
       readOnly: false,
+      cached: this.activity.get(path),
     })
     this.activity.set(
       path,
@@ -578,7 +581,7 @@ export class NativeHome {
     scope: string
     activity: ActivityLog
   }[] {
-    const view = this.files.read({ titan })
+    const view = this.files.positions({ titan })
 
     return [
       {
@@ -590,7 +593,7 @@ export class NativeHome {
           }),
         }),
       },
-      ...[...view?.tasks.keys() ?? []].map(task => ({
+      ...[...view?.tasks ?? []].filter(([, task]) => !task.issue).map(([task]) => ({
         scope: task,
         activity: this.activityLog({
           dir: taskFiles({
@@ -603,8 +606,7 @@ export class NativeHome {
     ]
   }
 
-  // Every turn record of a Titan in sequence order.
-  turnEntries({ titan }: { titan: string }): ActivityEntry[] {
+  private turnsInSequence({ titan }: { titan: string }): ActivityEntry[] {
     const positions = this.references({ titan })
     const entries = this.turnLogs({ titan }).flatMap(({
       scope,
@@ -634,7 +636,7 @@ export class NativeHome {
     const state = view ? loadedState({
       view,
       positions: this.references({ titan }),
-      turns: this.turnEntries({ titan }),
+      turns: this.turnsInSequence({ titan }),
     }) : assembleNative({ tasks: [] })
     const receipts = this.receipts.get(titan) ?? new Map<string, {
       digest: string
