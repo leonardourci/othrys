@@ -173,15 +173,16 @@ export const transcriptPath = ({
 
 function sdkOptions({
   settings,
-  enabledPlugins,
+  restricted,
 }: {
   settings: AgentSettings
-  enabledPlugins?: Record<string, boolean>
+  restricted?: { enabledPlugins: Record<string, boolean> }
 }): Partial<Options> {
   const sessionSettings: Settings = { autoCompactWindow: MAX_AUTO_COMPACT_WINDOW }
 
-  if (enabledPlugins) {
-    sessionSettings.enabledPlugins = enabledPlugins
+  if (restricted) {
+    sessionSettings.enabledPlugins = restricted.enabledPlugins
+    sessionSettings.disableAllHooks = true
   }
 
   if (settings.fast !== undefined) {
@@ -629,7 +630,7 @@ export function claudeProvider({
               env,
               ...sdkOptions({
                 settings,
-                enabledPlugins: restricted?.enabledPlugins,
+                restricted,
               }),
             },
           })
