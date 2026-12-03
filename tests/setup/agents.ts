@@ -22,6 +22,7 @@ const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
   'utf8',
 )) as T
 
+const LOWERED_CLAUDE_WINDOW = 400_000
 const claudeRecording = recording<{
   models: ModelInfo[]
   context: Pick<SDKControlGetContextUsageResponse, 'model' | 'rawMaxTokens'>
@@ -272,6 +273,10 @@ export function fakeClaude() {
     )
 
     let contextWindow = claudeRecording.context.rawMaxTokens
+    // Like Claude Code 2.1.334 with its compact window left on auto, a session with no reply yet, new or just compacted, reports a lowered window.
+    const settings = options.settings as { autoCompactWindow?: number } | undefined
+    const autoWindow = settings?.autoCompactWindow === undefined
+    let replied = session.resumed
 
     // Like the SDK, the fake reads Othrys's messages as they are sent, not one turn at a time.
     const waiting: SDKUserMessage[] = []
@@ -475,6 +480,7 @@ export function fakeClaude() {
               },
             })}\n`,
           )
+          replied = false
           yield {
             type: 'system',
             subtype: 'compact_boundary',
@@ -570,6 +576,8 @@ export function fakeClaude() {
             if (interrupted) {
               break
             }
+
+            replied = true
 
             yield {
               ...recorded,
@@ -696,7 +704,7 @@ export function fakeClaude() {
         },
         getContextUsage: async () => ({
           ...claudeRecording.context,
-          rawMaxTokens: contextWindow,
+          rawMaxTokens: autoWindow && !replied ? LOWERED_CLAUDE_WINDOW : contextWindow,
         }),
         // eslint-disable-next-line othrys/object-params -- Claude SDK owns setting signatures.
         setModel: async (model: string) => {
