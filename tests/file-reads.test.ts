@@ -130,23 +130,28 @@ test(
     )).toBe(content.split('\n')[0] + '\n')
 
     const quoted = command.slice('cat -- '.length)
-    const tail = `tail -n 1 -- ${quoted}`
-    expect(allow({
-      tool:'Bash',
-      input:{ command: tail },
-    })).toBe('allow')
-    expect(execFileSync(
-      'sh',
-      [
-        '-c',
-        tail,
-      ],
-      { encoding: 'utf8' },
-    )).toBe('{"partial":')
+    for (const lineCount of [
+      '1',
+      '+2',
+    ]) {
+      const tail = `tail -n ${lineCount} -- ${quoted}`
+      expect(allow({
+        tool: 'Bash',
+        input: { command: tail },
+      })).toBe('allow')
+      expect(execFileSync(
+        'sh',
+        [
+          '-c',
+          tail,
+        ],
+        { encoding: 'utf8' },
+      )).toBe('{"partial":')
+    }
     const grep = `grep -nF -m 1 -e '"t":"config"' -- ${quoted}`
     expect(allow({
-      tool:'Bash',
-      input:{ command: grep },
+      tool: 'Bash',
+      input: { command: grep },
     })).toBe('allow')
     expect(execFileSync(
       'sh',
@@ -164,7 +169,8 @@ test(
       `grep -e 'config' -- ${quoted} /etc/passwd`,
       `grep -e 'config' -- ${quoted} | sh`,
       `grep -e 'config' -- ${quoted} > /tmp/untrusted`,
-      `grep -e 'a' -e '' -- ${quoted}; touch /tmp/untrusted`,
+      `grep -e 'a' -e '' -- ${quoted}`,
+      `grep -e 'a' -- ${quoted}; touch /tmp/untrusted`,
       'grep -e \'config\' -- \'/etc/passwd\'',
       command + '; touch /tmp/untrusted',
       command + ' > /tmp/untrusted',
