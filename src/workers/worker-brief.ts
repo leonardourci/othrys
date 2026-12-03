@@ -28,13 +28,7 @@ function workerPrompt({
   id: string
   title: string
 }): string {
-  return [
-    `You are the Othrys worker for task ${id} "${title}" on Titan ${titanId}. Follow the ${REPORT_PROGRESS_SKILL} skill when it is installed.`,
-    `Append one line to "${workerTaskDir({
-      titanId,
-      task: id,
-    })}/worker.log" using needs-you: <question>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, or note: <progress>. When your turn ends on something outside your control, such as CI or a review, write waiting: instead of stopping silently. Othrys observes running and idle automatically.`,
-  ].join(' ')
+  return `You are the Othrys worker for task ${id} "${title}" on Titan ${titanId}.`
 }
 
 // Every worker Othrys starts opens with the same scope and authority, then where its job stops.
@@ -49,7 +43,13 @@ function workerHeader({
 }): string {
   return [
     `<othrys-worker task="${id}" titan="${titanId}">`,
-    `You are a worker that Titan supervises on Othrys Titan ${titanId}, for task ${id} only. Report through this task’s worker.log.`,
+    `You are a worker that Titan supervises on Othrys Titan ${titanId}, for task ${id} only.`,
+    `Follow the ${REPORT_PROGRESS_SKILL} skill when it is installed.`,
+    `Append one line to "${workerTaskDir({
+      titanId,
+      task: id,
+    })}/worker.log" using needs-you: <question>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, or note: <progress>.`,
+    'Write waiting: when your turn ends on something outside your control, such as CI or a review. Othrys observes running and idle automatically.',
     recordContext({
       titanId,
       task: id,
