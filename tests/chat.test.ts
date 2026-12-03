@@ -9,7 +9,7 @@ import { createTitanOperations, operationEvent } from '#titan/operations.ts'
 import { recordCompaction } from '#workers/compaction/record.ts'
 import { titanConversation } from '#titan/conversation.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { withWriter } from '#app/writer.ts'
@@ -1468,7 +1468,7 @@ test(
       stateFile,
       'utf8',
     )).toContain(latestReport)
-    removeStateFile(stateFile)
+    unlinkSync(stateFile)
     await othrys.restart()
     expect(readFileSync(
       stateFile,
@@ -3810,4 +3810,3 @@ test(
     })
   },
 )
-import { unlinkSync as removeStateFile } from 'node:fs'
