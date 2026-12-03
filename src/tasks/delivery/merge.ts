@@ -177,6 +177,7 @@ export async function mergeCommand({
       outcome: 'unknown',
       head: evidence.head,
       requestedAt: meta.at,
+      by: meta.actor,
       detail: 'merge requested; awaiting GitHub confirmation',
     }
     const claimed = await withWriter({
