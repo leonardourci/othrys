@@ -654,6 +654,7 @@ export function createRoutineHelper({
         cancelDeadline()
         cancelDeadline = () => {}
       }
+
       sessionTurns++
 
       if (sessionTurns >= HELPER_TURNS || (usage.used ?? 0) >= HELPER_CONTEXT_TOKENS) {
