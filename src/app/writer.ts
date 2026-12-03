@@ -9,6 +9,7 @@ import { requireTitan, writableTitan, reloadTitan } from './store.ts'
 import { nativeHome, bindNativeTask, type NativeHeld } from './native-home.ts'
 import { nativeChanges, nativeDecision, nativeFact, nativeInscribe, nativeSessionSource, nativeJson, nativeReferences, nativeId, projectNative, reduceNative, type NativeFact, type NativeState } from './native-state.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
+import { writeTaskStates } from '#tasks/state-file.ts'
 import { agentActor } from '#titan/titan.ts'
 import { isHelper, guardTaskLease, deliveringMessage } from '#routine-helper/leases.ts'
 import { helperGrant } from '#routine-helper/route.ts'
@@ -508,6 +509,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               }),
             },
           })
+          home.writtenTaskStates.delete(event.cardId)
           const remaining = stage.facts.get(event.cardId)
 
           if (remaining?.length) {
@@ -590,6 +592,13 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               card: state.cards[task]!,
             })
           }
+
+          writeTaskStates({
+            home: home.path,
+            titan: stage.id,
+            state,
+            written: home.writtenTaskStates,
+          })
         }
       } catch (error) {
         for (const stage of stages) {
@@ -632,6 +641,15 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
 
         if (attemptedWrite) {
           home.restoreMoves()
+
+          for (const stage of stages) {
+            writeTaskStates({
+              home: home.path,
+              titan: stage.id,
+              state: stage.held.state,
+              written: home.writtenTaskStates,
+            })
+          }
         }
 
         throw error
