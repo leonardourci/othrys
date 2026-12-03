@@ -72,7 +72,6 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
   }
 }
 
-// Whether the owner holds focus or a selection inside the messages, reported after each event that may change it.
 export function watchHistoryFocus({
   host,
   changed,
@@ -80,17 +79,31 @@ export function watchHistoryFocus({
   host(): Element | null | undefined
   changed({ selected }: { selected: boolean }): void
 }): () => void {
+  let enteredWithVisibleFocus = false
+
   const update = (event: Event) => {
     const messages = host()
+    const containsFocus = ({ target }: { target: EventTarget | null }) =>
+      target instanceof Node && !!messages?.contains(target)
+    let focusTarget: EventTarget | null = document.activeElement
+
+    if (event instanceof FocusEvent) {
+      focusTarget = event.type === 'focusout' ? event.relatedTarget : event.target
+
+      if (!containsFocus({ target: focusTarget })) {
+        enteredWithVisibleFocus = false
+      } else if (event.type === 'focusin' && !containsFocus({ target: event.relatedTarget })) {
+        enteredWithVisibleFocus = focusTarget instanceof Element && focusTarget.matches(':focus-visible')
+      }
+    }
+
     const selection = document.getSelection()
     const anchorInside = messages?.contains(selection?.anchorNode ?? null)
     const focusInside = messages?.contains(selection?.focusNode ?? null)
     const inside = anchorInside || focusInside
-    const focusTarget = event instanceof FocusEvent && event.type === 'focusout'
-      ? event.relatedTarget : document.activeElement
-    const focused = focusTarget instanceof Node && !!messages?.contains(focusTarget)
     const selecting = !!inside && !selection?.isCollapsed
-    changed({ selected: focused || selecting })
+    const focusHolds = enteredWithVisibleFocus && containsFocus({ target: focusTarget })
+    changed({ selected: focusHolds || selecting })
   }
 
   for (const type of HISTORY_FOCUS_EVENTS) {
