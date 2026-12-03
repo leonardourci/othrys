@@ -443,9 +443,8 @@ export const SETTINGS_SCHEMA: SettingSchema = {
     },
     dispatch: {
       type: 'object',
-      description: 'The heads dispatch rules: which agent and which login each worker gets. `othrys rule schema` describes every field; without it the shipped templates apply.',
+      description: 'Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
       affects: ['which harness, model and account new workers and Titan start on'],
-      requires: ['accounts beside it'],
     },
     accounts: {
       type: 'object',
@@ -474,7 +473,6 @@ export const SETTINGS_SCHEMA: SettingSchema = {
           },
         },
       },
-      requires: ['dispatch beside it'],
     },
     projects: {
       type: 'object',

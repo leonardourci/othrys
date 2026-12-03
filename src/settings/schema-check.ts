@@ -100,7 +100,7 @@ export function firstSchemaIssue({
     }
 
     if (schema.pattern && !new RegExp(schema.pattern).test(value)) {
-      return `${path || 'settings.json'}: ${schema.description ?? `does not match ${schema.pattern}`}`
+      return `${path || 'settings.json'}: must match ${schema.pattern}`
     }
   }
 

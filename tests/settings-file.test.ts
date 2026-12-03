@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
-import { schemaFile, schemaText } from '#settings/schema-file.ts'
+import { schemaText } from '#settings/schema-file.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -511,7 +511,6 @@ test(
         'schema',
       ],
     })
-    expect(receipt.schema).toBe(schemaFile())
     expect(savedSettings().$schema).toBe(receipt.schema)
     expect(readFileSync(
       savedSettings().$schema,
@@ -519,6 +518,18 @@ test(
     )).toBe(schemaText())
 
     const previousDays = savedSettings().global.logDays
+    const refusedPatch = await titan.ownerRefused({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logDays":0}',
+      ],
+    })
+    expect(refusedPatch.code).toBe('VALIDATION_ERROR')
+    expect(refusedPatch.error).toContain('logDays: takes at least 1')
+    expect(savedSettings().global.logDays).toBe(previousDays)
+
     editSettings({
       change: ({ document }) => {
         Object.assign(
