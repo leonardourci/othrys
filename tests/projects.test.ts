@@ -1559,6 +1559,191 @@ test(
 )
 
 test(
+  'a branch task lands by fast-forwarding its base in the project checkout, for the owner or for Titan relaying the owner\'s message but never a worker, refuses a dirty checkout or a diverged branch, and its copy then counts as landed',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+
+    const work = async ({ key }: { key: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Land ${key}`,
+          '--key',
+          key,
+          '--project',
+          'shop',
+          '--ask',
+          'Work',
+        ],
+      })
+      const cwd = (await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+        ],
+      })).agent.folder as string
+      git({
+        cwd,
+        args: [
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          `${key} work`,
+        ],
+      })
+
+      return {
+        cwd,
+        head: git({
+          cwd,
+          args: [
+            'rev-parse',
+            'HEAD',
+          ],
+        }),
+      }
+    }
+
+    const main = () => git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        'main',
+      ],
+    })
+    const first = await work({ key: 'first' })
+    const second = await work({ key: 'second' })
+    const start = main()
+    const session = await titan.chat({ text: 'Land the branches when they are ready.' })
+    await until({
+      what: 'Titan\'s first turn to finish',
+      check: () => session.answered === 1,
+    })
+
+    expect(await titan.as({ session: await titan.agent({ cwd: first.cwd }) }).refused({
+      args: [
+        'task',
+        'merge',
+        'first',
+      ],
+    })).toMatchObject({ code: 'FORBIDDEN' })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'merge',
+        'first',
+        '--actor',
+        'titan',
+      ],
+    })).toMatchObject({ code: 'FORBIDDEN' })
+    writeFileSync(
+      join(
+        project,
+        'scratch.txt',
+      ),
+      'not committed\n',
+    )
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'merge',
+        'first',
+      ],
+    })).toMatchObject({ error: expect.stringContaining('uncommitted changes') })
+    rmSync(join(
+      project,
+      'scratch.txt',
+    ))
+    expect(main()).toBe(start)
+
+    const go = (await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Land the first branch',
+      ],
+    })).message as string
+    expect(await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'first',
+        '--actor',
+        'titan',
+        '--from-message',
+        go,
+      ],
+    })).toMatchObject({
+      merge: 'merged',
+      into: 'main',
+      before: start,
+      commit: first.head,
+    })
+    expect(main()).toBe(first.head)
+    expect((await titan.owner({
+      args: [
+        'task',
+        'copy',
+        'first',
+      ],
+    })).check).toMatchObject({ landed: true })
+
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'merge',
+        'second',
+      ],
+    })).toMatchObject({ error: expect.stringContaining('has diverged from main') })
+    expect(main()).toBe(first.head)
+    git({
+      cwd: second.cwd,
+      args: [
+        'rebase',
+        '-q',
+        'main',
+      ],
+    })
+    const rebased = git({
+      cwd: second.cwd,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    expect(await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'second',
+      ],
+    })).toMatchObject({ commit: rebased })
+    expect(main()).toBe(rebased)
+    await until({
+      what: 'Titan to be woken for the owner\'s landing',
+      check: () => session.received.some(text => text.includes(`landed on main at ${rebased.slice(
+        0,
+        12,
+      )}`)),
+    })
+    expect(session.received.some(text => text.includes(`landed on main at ${first.head.slice(
+      0,
+      12,
+    )}`))).toBe(false)
+  },
+)
+
+test(
   'attaching a repository to another Titan succeeds with its existing owner visible and keeps existing work',
   async () => {
     const owner = await othrys.titan()

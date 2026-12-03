@@ -274,6 +274,21 @@ function ordinaryReasons({
     return slotFree({ state })
   }
 
+  const landed = event.type === 'task.copy' ? event.data.after.merged : undefined
+
+  if (event.type === 'task.copy' && landed && landed.commit !== event.data.before?.merged?.commit) {
+    return [
+      {
+        kind: 'merged',
+        card: event.cardId,
+        detail: `${event.data.after.branch} landed on ${landed.into} at ${landed.commit.slice(
+          0,
+          12,
+        )}`,
+      },
+    ]
+  }
+
   if (event.type === 'titan.message') {
     const {
       task,
