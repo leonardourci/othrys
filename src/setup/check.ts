@@ -239,8 +239,7 @@ export function setupCheck({
   ]
 }
 
-// Names that should meet and do not: a project memory file and its column, a task and its column, a GitHub repository
-// and the one column that owns it.
+// Names that must match a column and do not: project memory files, task columns and GitHub repositories.
 function unlinked({ titanId }: { titanId: string }): SetupItem[] {
   const { document } = readSettingsFile()
   const names = Object.keys(document.projects)
