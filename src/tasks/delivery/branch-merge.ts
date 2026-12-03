@@ -21,7 +21,7 @@ function refuse({
   throw new TitanError({
     message,
     code,
-    ...(help ? { help } : {}),
+    help,
   })
 }
 
@@ -93,15 +93,6 @@ export async function mergeBranch({
     meta,
     fromMessage,
   })
-  const copy = card.copy
-
-  if (!copy || copy.state === 'removed' || copy.via !== 'worktree' || !copy.branch || !copy.base) {
-    refuse({ message: `task ${card.id} has no task branch with a known base to land` })
-  }
-
-  const project = copy.project
-  const branch = copy.branch
-  const into = copy.base
   const intent = {
     type: 'task.copy' as const,
     card: card.id,
@@ -115,11 +106,17 @@ export async function mergeBranch({
       titanId,
       ids: [meta.id],
     })[0]
-    const proof = original?.type === 'task.copy' ? original.data.after.merged : undefined
+    if (!original) {
+      refuse({
+        message: `landing receipt expired: ${meta.id}`,
+        code: 'RECEIPT_EXPIRED',
+      })
+    }
 
-    if (!proof || original?.cardId !== card.id || original.type !== 'task.copy'
-      || original.data.after.branch !== branch
-      || original.data.before?.merged?.commit === proof.commit) {
+    const proof = original.type === 'task.copy' ? original.data.after.merged : undefined
+
+    if (original.type !== 'task.copy' || original.cardId !== card.id || !proof
+      || original.data.before?.merged?.at === proof.at) {
       refuse({
         message: `event id ${meta.id} was already used`,
         code: 'IDEMPOTENCY_CONFLICT',
@@ -136,12 +133,22 @@ export async function mergeBranch({
     return {
       ...receipt,
       merge: 'merged',
-      branch,
+      branch: original.data.after.branch,
       into: proof.into,
       before: proof.before,
       commit: proof.commit,
     }
   }
+
+  const copy = card.copy
+
+  if (!copy || copy.state === 'removed' || copy.via !== 'worktree' || !copy.branch || !copy.base) {
+    refuse({ message: `task ${card.id} has no task branch with a known base to land` })
+  }
+
+  const project = copy.project
+  const branch = copy.branch
+  const into = copy.base
 
   if (meta.ifRevision !== undefined && meta.ifRevision !== card.revision) {
     refuse({
@@ -227,6 +234,7 @@ export async function mergeBranch({
       'merge',
       '--ff-only',
       '--quiet',
+      '--no-autostash',
       tip.out,
     ],
   })
@@ -253,9 +261,11 @@ export async function mergeBranch({
     })
   }
 
-  const proof = copy.merged?.commit === tip.out && before.out === tip.out ? copy.merged : {
+  const previousLanding = before.out === tip.out && copy.merged?.into === into
+    && copy.merged.commit === tip.out ? copy.merged : undefined
+  const proof = {
     into,
-    before: before.out,
+    before: previousLanding?.before ?? before.out,
     commit: tip.out,
     at: meta.at,
     by: meta.actor,
@@ -272,7 +282,7 @@ export async function mergeBranch({
         refuse({ message: `the task copy changed before landing could be recorded for ${card.id}` })
       }
 
-      if (now.merged?.into === into && now.merged.commit === tip.out && before.out === tip.out) {
+      if (meta.id === undefined && now.merged?.into === into && now.merged.commit === tip.out && before.out === tip.out) {
         return { skipped: 'unchanged' }
       }
 

@@ -1846,6 +1846,20 @@ test(
     ))
     expect(main()).toBe(start)
 
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'merge',
+        'first',
+        '--if-revision',
+        '0',
+      ],
+    })).toMatchObject({
+      code: 'CONFLICT',
+      error: expect.stringContaining('expected 0'),
+    })
+    expect(main()).toBe(start)
+
     const go = (await titan.owner({
       args: [
         'titan',
@@ -1863,6 +1877,8 @@ test(
         'titan',
         '--from-message',
         go,
+        '--event-id',
+        'land-first',
       ],
     })).toMatchObject({
       merge: 'merged',
@@ -1871,6 +1887,21 @@ test(
       commit: first.head,
     })
     expect(main()).toBe(first.head)
+    expect(await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'first',
+        '--event-id',
+        'land-first',
+        '--if-revision',
+        '0',
+      ],
+    })).toMatchObject({
+      duplicate: expect.any(String),
+      before: start,
+      commit: first.head,
+    })
     expect((await titan.owner({
       args: [
         'task',
