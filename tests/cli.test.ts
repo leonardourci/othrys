@@ -53,7 +53,7 @@ describe(
     )
 
     it(
-      'sets and clears a task outcome and closes its owner question',
+      'sets and clears a task outcome while an owner question is open',
       async () => {
         const managedOutcome = await run({
           args: [
@@ -167,14 +167,16 @@ describe(
             'Settled in review',
           ],
         })
-        expect((await titan.owner({
+        const shown = await titan.owner({
           args: [
             'task',
             'show',
             'plain-actions',
             '--full',
           ],
-        })).task.asks.find((ask: { id: string }) => ask.id === asked.ask).closed).toMatchObject({ reason: 'Settled in review' })
+        })
+        const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
+        expect(question?.closed).toMatchObject({ reason: 'Settled in review' })
         const folder = titan.folder({ name: 'plain-actions-project' })
         await titan.owner({
           args: [
@@ -252,9 +254,9 @@ describe(
         const page = await json({
           args: [
             'titan',
-            'messages',
             '--after',
             String(started.after),
+            'messages',
           ],
         })
         expect(page.messages).toContainEqual(expect.objectContaining({ text: 'Remember the release steps' }))

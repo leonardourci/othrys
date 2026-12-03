@@ -26,7 +26,7 @@ othrys task create --title <title> --brief <instructions> [--project <name|path>
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
-othrys task merge <task> [--url <pull-request>]
+othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
 othrys task project <task> --project <name|path>
 othrys send --text <message> [--task <id>] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
@@ -334,33 +334,37 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     return home({ titanId })
   }
 
-  const route = command !== undefined && Object.hasOwn(
+  const action = subcommand?.kind === 'positional' ? subcommand : undefined
+  const route = command && Object.hasOwn(
     ROUTES,
     command,
   ) ? ROUTES[command] : undefined
-  const action = subcommand?.kind === 'positional' ? subcommand : undefined
+  const allowed = route?.actions === undefined || (action && route.actions.includes(action.value))
 
-  if (command && route && (!route.actions || (action && route.actions.includes(action.value)))) {
-    const handlerArgs = command === 'task' && action
-      ? [
-        action.value,
-        ...args.filter((
-          _,
-          index,
-        ) => index + 1 !== action.index),
-      ]
-      : args
-
-    return runAction({
-      name: command,
-      args: handlerArgs,
-      run: () => route.run({ args: handlerArgs }),
+  if (!command || !route || !allowed) {
+    throw new TitanError({
+      message: `unknown command: ${argv.join(' ')}`,
+      code: 'VALIDATION_ERROR',
     })
   }
 
-  throw new TitanError({
-    message: `unknown command: ${argv.join(' ')}`,
-    code: 'VALIDATION_ERROR',
+  let handlerArgs = args
+
+  if (route.actions && action && action.index !== 1) {
+    const remaining = args.filter((
+      _,
+      index,
+    ) => index + 1 !== action.index)
+    handlerArgs = [
+      action.value,
+      ...remaining,
+    ]
+  }
+
+  return runAction({
+    name: command,
+    args: handlerArgs,
+    run: () => route.run({ args: handlerArgs }),
   })
 }
 
