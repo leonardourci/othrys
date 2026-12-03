@@ -27,7 +27,6 @@ function uncheckedDone({ card }: { card: Card }): string | undefined {
   return card.doneCheck?.line === line ? undefined : line
 }
 
-// What Titan reads beside the done line.
 export function doneCheckText({ check }: { check: Pick<DoneCheck, 'head' | 'facts'> }): string {
   if (check.facts.length) {
     return check.facts.join('; ')
