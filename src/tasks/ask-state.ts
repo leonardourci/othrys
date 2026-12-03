@@ -36,6 +36,9 @@ export const openAsks = ({
 }) => (card.asks ?? []).filter(a =>
   !a.answered && !a.closed && (!audience || a.audience === audience))
 
+// A question the owner answers in words, as opposed to a merge or go decision.
+export const ownerQuestion = ({ ask }: { ask: Ask }) => ask.audience === 'owner' && !ask.kind
+
 export const activeAsks = ({
   card,
   audience,
