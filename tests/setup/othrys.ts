@@ -530,9 +530,11 @@ function titanClient({
       ],
     })
     const worker = await agent({ cwd: path })
+    // The brief's turn writes no worker.log line, so a Codex worker also takes the one reminder turn that follows it.
+    const turns = harness === 'codex' ? 2 : 1
     await until({
       what: `${key}'s first turn`,
-      check: () => worker.answered === 1,
+      check: () => worker.answered === turns,
     })
 
     return {
