@@ -135,7 +135,10 @@ export async function mergeBranch({
     })
   })()
 
-  pendingLandings.set(project, landing)
+  pendingLandings.set(
+    project,
+    landing,
+  )
 
   try {
     return await landing
