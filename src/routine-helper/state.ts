@@ -35,7 +35,6 @@ export interface HelperUsage {
   used?: number
   window?: number
   cost?: number
-  // The helper conversation's running cost after this turn.
   conversationCost?: number
   inputTokens?: number
 }

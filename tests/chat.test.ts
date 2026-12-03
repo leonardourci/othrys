@@ -1232,7 +1232,6 @@ test.each([
       check: () => main.received.some(text => text.includes(summary))
         && queue({ titanId: titan.id })?.working === false,
     })
-    // Each helper turn's result, turn cost and running conversation cost are saved in titan.log.
     const finished = readFileSync(
       join(
         process.env.OTHRYS_HOME!,

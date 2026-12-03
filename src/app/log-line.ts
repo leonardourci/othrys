@@ -56,7 +56,6 @@ interface LogFields {
   repeatCount?: number
   pages?: number
   count?: number
-  // A routine helper turn's cost in US dollars.
   cost?: number
   // The page's tab, so lines from two tabs stay apart.
   tab?: string

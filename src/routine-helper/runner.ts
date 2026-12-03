@@ -717,6 +717,7 @@ export function createRoutineHelper({
         titanId,
         correlationId: batch.id,
         count: batch.tasks.length,
+        cost: usage.cost,
         error,
         ms: performance.now() - started,
       })
