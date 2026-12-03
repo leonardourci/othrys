@@ -19,10 +19,11 @@ const columns = folder ? folderColumns({
   folder,
 }) : []
 const column = columns.length === 1 ? columns[0] : undefined
+const project = state.projects?.find(project => project.name === column)
 
-if (column) {
+if (project) {
   const open = Object.values(state.cards)
-    .filter(card => liveTask({ card }) && card.project === column
+    .filter(card => liveTask({ card }) && card.project === project.name
       && !taskDone({ card }))
     .map(card => ({
       card,
