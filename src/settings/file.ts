@@ -441,9 +441,15 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
         })
       }
 
-      projectNamesByPath.set(path, name)
+      projectNamesByPath.set(
+        path,
+        name,
+      )
 
-      return [name, checked]
+      return [
+        name,
+        checked,
+      ]
     })),
   }
 
@@ -576,8 +582,14 @@ function changes({
     ])) {
       compare({
         key: `${key}.${name}`,
-        left: Object.hasOwn(previous, name) ? previous[name] : undefined,
-        right: Object.hasOwn(next, name) ? next[name] : undefined,
+        left: Object.hasOwn(
+          previous,
+          name,
+        ) ? previous[name] : undefined,
+        right: Object.hasOwn(
+          next,
+          name,
+        ) ? next[name] : undefined,
         depth: depth - 1,
       })
     }

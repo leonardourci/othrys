@@ -22,7 +22,10 @@ const jsonLines = ({ path }: { path: string }): Fields[] => existsSync(path)
     .map(line => {
       const entry: unknown = JSON.parse(line)
 
-      return legacyRecord({ value: entry, path })
+      return legacyRecord({
+        value: entry,
+        path,
+      })
     })
   : []
 
@@ -36,10 +39,19 @@ function json({ path }: { path: string }): Fields | undefined {
     'utf8',
   ))
 
-  return legacyRecord({ value, path })
+  return legacyRecord({
+    value,
+    path,
+  })
 }
 
-function legacyRecord({ value, path }: { value: unknown, path: string }): Fields {
+function legacyRecord({
+  value,
+  path,
+}: {
+  value: unknown
+  path: string
+}): Fields {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new TitanError({
       code: 'MIGRATION_FAILED',
@@ -69,7 +81,10 @@ function storedSettings({ home }: { home: string }): Partial<Settings> {
 
     Object.assign(
       stored,
-      legacyRecord({ value: entry.after, path: 'settings/events.jsonl (after)' }),
+      legacyRecord({
+        value: entry.after,
+        path: 'settings/events.jsonl (after)',
+      }),
     )
   }
 
@@ -87,13 +102,19 @@ function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dis
       config,
       'dispatch-changes.jsonl',
     ),
-  }).findLast(entry => Object.hasOwn(entry, 'document'))?.document
+  }).findLast(entry => Object.hasOwn(
+    entry,
+    'document',
+  ))?.document
 
   if (logged !== undefined) {
     const {
       accounts,
       ...dispatch
-    } = legacyRecord({ value: logged, path: 'config/dispatch-changes.jsonl (document)' })
+    } = legacyRecord({
+      value: logged,
+      path: 'config/dispatch-changes.jsonl (document)',
+    })
 
     return {
       dispatch: dispatch as unknown as SettingsDocument['dispatch'],
@@ -123,7 +144,9 @@ function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dis
     accounts: defaults,
     ...rules
   } = templateDocument()
-  const overrides = Object.entries(dispatch ?? {}).filter(([, value]) => {
+  const overrides = Object.entries(dispatch ?? {}).filter(([
+    , value,
+  ]) => {
     if (value === null || value === '') {
       return false
     }

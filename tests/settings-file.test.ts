@@ -215,7 +215,12 @@ test(
         document.projects.duplicate = document.projects.app
       },
     })
-    const duplicate = await titan.owner({ args: ['settings', 'show'] })
+    const duplicate = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
     expect(duplicate.issue).toContain('same folder')
 
     editSettings({

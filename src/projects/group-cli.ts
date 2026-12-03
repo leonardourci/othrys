@@ -135,7 +135,10 @@ export function attachProjectGroup({
           })
 
           for (const change of after) {
-            const entry = projectEntry({ document: saved.after, path: change.after.path })
+            const entry = projectEntry({
+              document: saved.after,
+              path: change.after.path,
+            })
 
             if (entry) {
               change.after.name = entry[0]
@@ -169,7 +172,10 @@ export function attachProjectGroup({
               data: {
                 ...change,
                 sharedWith: attach && (!change.before || change.before.detached)
-                  ? sharingTitans({ titanId, path: change.after.path })
+                  ? sharingTitans({
+                    titanId,
+                    path: change.after.path,
+                  })
                   : [],
               },
             },

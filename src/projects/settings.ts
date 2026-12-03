@@ -137,7 +137,10 @@ export async function recordProjectChanges({
   after: SettingsDocument
   meta: Pick<Meta, 'actor' | 'at' | 'id'>
 }): Promise<void> {
-  if (isDeepStrictEqual(before.projects, after.projects)) {
+  if (isDeepStrictEqual(
+    before.projects,
+    after.projects,
+  )) {
     return
   }
 
@@ -181,13 +184,29 @@ export async function recordProjectChanges({
             return []
           }
 
-          return [{ path, was, is }]
+          return [
+            {
+              path,
+              was,
+              is,
+            },
+          ]
         })
 
-        for (const [index, { path, was, is }] of changes.entries()) {
+        for (const [
+          index,
+          {
+            path,
+            was,
+            is,
+          },
+        ] of changes.entries()) {
           const decision = titanEvent({
             state: writer.state,
-            meta: index === changes.length - 1 ? meta : { ...meta, id: undefined },
+            meta: index === changes.length - 1 ? meta : {
+              ...meta,
+              id: undefined,
+            },
             cardId: '$projects',
             change: {
               type: 'titan.project',
