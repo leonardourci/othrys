@@ -72,7 +72,6 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
   }
 }
 
-// Whether focus or a selection inside the messages holds the view, reported after each event that may change it.
 export function watchHistoryFocus({
   host,
   changed,
@@ -80,41 +79,30 @@ export function watchHistoryFocus({
   host(): Element | null | undefined
   changed({ selected }: { selected: boolean }): void
 }): () => void {
-  // A tap or click focuses the messages too, so only keyboard or editing focus entering them holds the view.
-  let focusHolds = false
-
-  const holdFocus = ({ event }: { event: FocusEvent }) => {
-    const messages = host()
-    const {
-      target,
-      relatedTarget,
-    } = event
-    const inside = ({ node }: { node: EventTarget | null }) =>
-      node instanceof Node && !!messages?.contains(node)
-
-    if (event.type === 'focusout') {
-      // The focusin that follows reports the new target.
-      if (!relatedTarget) {
-        focusHolds = false
-      }
-    } else if (!inside({ node: target })) {
-      focusHolds = false
-    } else if (!inside({ node: relatedTarget })) {
-      focusHolds = target instanceof Element && target.matches(':focus-visible')
-    }
-  }
+  let enteredWithVisibleFocus = false
 
   const update = (event: Event) => {
+    const messages = host()
+    const containsFocus = ({ target }: { target: EventTarget | null }) =>
+      target instanceof Node && !!messages?.contains(target)
+    let focusTarget: EventTarget | null = document.activeElement
+
     if (event instanceof FocusEvent) {
-      holdFocus({ event })
+      focusTarget = event.type === 'focusout' ? event.relatedTarget : event.target
+
+      if (!containsFocus({ target: focusTarget })) {
+        enteredWithVisibleFocus = false
+      } else if (event.type === 'focusin' && !containsFocus({ target: event.relatedTarget })) {
+        enteredWithVisibleFocus = focusTarget instanceof Element && focusTarget.matches(':focus-visible')
+      }
     }
 
-    const messages = host()
     const selection = document.getSelection()
     const anchorInside = messages?.contains(selection?.anchorNode ?? null)
     const focusInside = messages?.contains(selection?.focusNode ?? null)
     const inside = anchorInside || focusInside
     const selecting = !!inside && !selection?.isCollapsed
+    const focusHolds = enteredWithVisibleFocus && containsFocus({ target: focusTarget })
     changed({ selected: focusHolds || selecting })
   }
 

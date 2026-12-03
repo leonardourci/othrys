@@ -544,9 +544,20 @@ test(
   },
 )
 
-test(
-  'on a phone, tapping a reply at the end of Titan\'s chat keeps the chat at the end as new replies arrive',
-  async () => {
+test.each([
+  {
+    device: 'phone',
+    touch: true,
+    viewport: PHONE,
+  },
+  {
+    device: 'desktop',
+    touch: false,
+    viewport: undefined,
+  },
+])(
+  'on $device, pressing a reply at the end of Titan\'s chat keeps the chat at the end as new replies arrive',
+  async ({ touch, viewport }) => {
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -555,8 +566,8 @@ test(
       port: othrys.port(),
       titanId: titan.id,
       reducedMotion: true,
-      viewport: PHONE,
-      touch: true,
+      viewport,
+      touch,
       beforeLoad: async ({ page }) => {
         await page.addInitScript(recordPaintedChats)
       },
@@ -571,7 +582,7 @@ test(
       page,
       count: SETTLING_FRAMES,
     })
-    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+    const reply = page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'region',
       { name: 'Titan conversation' },
     )
@@ -579,7 +590,11 @@ test(
         `answer ${EXCHANGES}`,
         { exact: true },
       )
-      .tap()
+    if (touch) {
+      await reply.tap()
+    } else {
+      await reply.click()
+    }
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
@@ -602,12 +617,12 @@ test(
       page,
       count: ARRIVAL_FRAMES,
     })
-    expect(offEnd({
-      frames: (await framesOf({
-        page,
-        label: 'Titan conversation',
-      })).slice(tapped),
-    })).toEqual([])
+    const arrivalFrames = (await framesOf({
+      page,
+      label: 'Titan conversation',
+    })).slice(tapped)
+    expect(arrivalFrames.length).toBeGreaterThan(0)
+    expect(offEnd({ frames: arrivalFrames })).toEqual([])
   },
 )
 
