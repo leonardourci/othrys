@@ -15,7 +15,7 @@ export interface HistoryMilestone extends TitanOperation {
   summary?: string
 }
 
-export function lastMilestone({
+function lastMilestone({
   state,
   kind,
 }: {
