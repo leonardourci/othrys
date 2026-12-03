@@ -1559,7 +1559,7 @@ test(
 )
 
 test(
-  'a task created with a base starts its copy from origin\'s copy of that branch, records it as the copy\'s base and names it in the landing line, and a base missing from origin refuses the start even with a stale tracking ref',
+  'task starts fetch the requested base and refuse missing or invalid bases',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -1606,6 +1606,15 @@ test(
       })
     }
 
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        'refs/remotes/origin/release/1',
+        'refs/heads/main',
+      ],
+    })
+
     const create = async ({
       key,
       base,
@@ -1650,7 +1659,7 @@ test(
       ],
     })).toBe('Release work')
     const state = loadTitan({ titanId: titan.id }).state
-    expect(state.cards[state.keys['release-patch']!]!.copy?.base).toBe('release/1')
+    expect(state.cards[state.keys['release-patch']]?.copy?.base).toBe('release/1')
     expect((await titan.agent({ cwd })).received[0]).toContain('open a pull request against `release/1` as a draft')
 
     const release = git({
@@ -1683,6 +1692,18 @@ test(
       code: 'COPY_FAILED',
       error: expect.stringContaining('origin has no branch release/missing'),
     })
+
+    await create({
+      key: 'invalid-base',
+      base: 'release/1~1',
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'invalid-base',
+      ],
+    })).toMatchObject({ code: 'COPY_FAILED' })
   },
 )
 

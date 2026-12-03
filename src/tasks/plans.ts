@@ -192,7 +192,7 @@ export function planTaskChange({
     }
 
     if (operation.base) {
-      created.base = operation.base.trim()
+      created.base = operation.base
     }
 
     if (parent) {

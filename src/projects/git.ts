@@ -333,15 +333,16 @@ async function namedBranchStart({
   const localRef = `refs/heads/${base}`
   const start = hasOrigin ? `${ORIGIN_REFS}${base}` : localRef
   const where = hasOrigin ? 'origin' : 'the project'
-  const valid = await git({
-    cwd: project.path,
-    args: [
-      'check-ref-format',
-      localRef,
-    ],
-  })
+  const valid = !base.startsWith('-') && base !== 'HEAD' && !base.includes('\0')
+    && (await git({
+      cwd: project.path,
+      args: [
+        'check-ref-format',
+        localRef,
+      ],
+    })).ok
 
-  if (valid.ok && !base.startsWith('-') && base !== 'HEAD') {
+  if (valid) {
     const args = hasOrigin ? [
       'fetch',
       '--quiet',
