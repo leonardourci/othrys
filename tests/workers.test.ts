@@ -804,6 +804,51 @@ test(
 )
 
 test(
+  'Titan cannot start harness subagents, schedules or worktrees Othrys does not track, while its workers keep them',
+  async () => {
+    const titan = await othrys.titan()
+    const claudeTitan = await titan.chat({ text: 'Check the Claude Titan tool scope' })
+    expect(claudeTitan.config?.disallowedTools).toEqual(expect.arrayContaining([
+      'Agent',
+      'Task',
+      'Workflow',
+      'CronCreate',
+      'ScheduleWakeup',
+      'RemoteTrigger',
+      'Monitor',
+      'SendMessage',
+      'EnterWorktree',
+    ]))
+    expect(claudeTitan.config?.disallowedTools).not.toEqual(expect.arrayContaining(['Bash']))
+    expect(claudeTitan.config?.disallowedTools).not.toEqual(expect.arrayContaining(['TaskStop']))
+    expect(claudeTitan.config?.allowedTools).toEqual(expect.arrayContaining(['WebFetch']))
+
+    const { worker: claudeWorker } = await titan.startTask({ key: 'claude-scope' })
+    expect(claudeWorker.config?.disallowedTools).toBeUndefined()
+    expect(claudeWorker.config?.allowedTools).not.toEqual(expect.arrayContaining(['WebFetch']))
+
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    page.close()
+    const codexTitan = await titan.chat({ text: 'Check the Codex Titan tool scope' })
+    expect(codexTitan.provider).toBe('codex')
+    expect(codexTitan.config).toMatchObject({
+      'features.multi_agent': false,
+      'features.multi_agent_v2': false,
+    })
+
+    const { worker: codexWorker } = await titan.startTask({
+      key: 'codex-scope',
+      harness: 'codex',
+    })
+    expect(codexWorker.config).not.toHaveProperty('features.multi_agent')
+  },
+)
+
+test(
   'Codex routine helpers still disable configured services, skills and web search',
   async () => {
     const titan = await othrys.titan()
