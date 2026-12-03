@@ -165,7 +165,7 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     delete titan.doneAfterHours
     delete titan.reviewMinutes
     delete titan.helper
-    const shared = readSettings().settings
+    const shared = readSettings({ titanId: id }).settings
     const projects = projectsFor({ state })
 
     return {
