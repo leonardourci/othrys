@@ -1,8 +1,9 @@
 import { requestRestart } from '#upgrade/restart.ts'
-import { backupsFolder } from '#upgrade/backup.ts'
+import { stepWords, type UpgradeStepName } from '#upgrade/model.ts'
+import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
 import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
@@ -697,7 +698,7 @@ test(
 )
 
 test(
-  'Titan upgrades from the CLI; the build is backed up first, the newest five backups stay, and after the restart only a worker with background jobs is told to restart them',
+  'Titan upgrades from the CLI by pulling, installing, building and restarting, and after the restart only a worker with background jobs is told to restart them',
   async () => {
     const titan = await othrys.titan()
     othrys.claude.plan({
@@ -708,48 +709,9 @@ test(
     })
     await titan.startTask({ key: 'poller' })
     const { worker } = await titan.startTask({ key: 'quiet' })
-    const backups = backupsFolder()
-    rmSync(
-      backups,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-    const older = [
-      0,
-      1,
-      2,
-      3,
-      4,
-    ].map(day => `pre-upgrade-2020010${day + 1}T000000Z`)
-
-    for (const name of older) {
-      mkdirSync(
-        join(
-          backups,
-          name,
-        ),
-        { recursive: true },
-      )
-    }
-
-    chmodSync(
-      backups,
-      0o755,
-    )
-    const unrelated = join(
-      backups,
-      'pre-upgrade-notes.txt',
-    )
-    writeFileSync(
-      unrelated,
-      'Restore notes',
-    )
-
     folder.publish({
-      files: { 'build.sh': building({ version: 'backed up' }) },
-      message: 'backed up',
+      files: { 'build.sh': building({ version: 'from the CLI' }) },
+      message: 'from the CLI',
     })
     expect((await titan.as({ session: worker }).refused({
       args: [
@@ -777,42 +739,24 @@ test(
     expect(built.steps.map(step => [
       step.step,
       step.state,
-    ])).toContainEqual([
-      'backup',
-      'done',
+    ])).toEqual([
+      [
+        'pull',
+        'done',
+      ],
+      [
+        'install',
+        'done',
+      ],
+      [
+        'build',
+        'done',
+      ],
+      [
+        'restart',
+        'running',
+      ],
     ])
-    expect(statSync(backups).mode & 0o777).toBe(0o700)
-    expect(readFileSync(
-      unrelated,
-      'utf8',
-    )).toBe('Restore notes')
-    const kept = readdirSync(
-      backups,
-      { withFileTypes: true },
-    ).filter(entry => entry.isDirectory())
-      .map(entry => entry.name)
-      .sort()
-    expect(kept).toHaveLength(5)
-    expect(kept).not.toContain(older[0])
-    const backup = join(
-      backups,
-      kept[4],
-    )
-    expect(built.reasons).toContain(`Backed up the Othrys home to ${backup}.`)
-    expect(existsSync(join(
-      backup,
-      'titans',
-      titan.id,
-      'titan.log',
-    ))).toBe(true)
-    expect(existsSync(join(
-      backup,
-      'copies',
-    ))).toBe(false)
-    expect(existsSync(join(
-      backup,
-      'runtime',
-    ))).toBe(false)
 
     await othrys.restart()
     await settled({
@@ -840,45 +784,32 @@ test(
 )
 
 test(
-  'a backup that fails stops the upgrade before the restart and goes back to the previous build',
-  async () => {
-    const titan = await othrys.titan()
-    const previous = folder.head()
-    rmSync(
-      backupsFolder(),
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-    writeFileSync(
-      backupsFolder(),
-      'not a folder',
-    )
-
-    try {
-      folder.publish({
-        files: { 'build.sh': building({ version: 'unbacked' }) },
-        message: 'unbacked',
-      })
-      await upgrade({ titan })
-      const failed = await settled({
-        titan,
+  'an upgrade recorded with a step this build no longer has shows the step by its plain name',
+  () => {
+    expect(stepWords({ step: 'backup' })).toEqual([
+      'backup',
+      'backup',
+      'backup',
+    ])
+    expect(stepWords({ step: 'constructor' })).toEqual([
+      'constructor',
+      'constructor',
+      'constructor',
+    ])
+    expect(stepWords({ step: 'build' })).toEqual([
+      'Build',
+      'Building',
+      'Built',
+    ])
+    expect(fixPrompt({
+      operation: {
+        id: 'recorded-upgrade',
         state: 'failed',
-      })
-      expect(failed).toMatchObject({
-        failed: 'backup',
-        rolledBack: true,
-      })
-      expect(failed.error).toContain('Could not back up')
-      expect(folder.head()).toBe(previous)
-      expect(folder.built()).toBe('one')
-      expect(restarts).toBe(0)
-    } finally {
-      rmSync(
-        backupsFolder(),
-        { force: true },
-      )
-    }
+        folder: '~/othrys',
+        queuedAt: '2026-01-01T00:00:00.000Z',
+        steps: [],
+        failed: 'backup' as UpgradeStepName,
+      },
+    })).toContain('failed while backup:')
   },
 )
