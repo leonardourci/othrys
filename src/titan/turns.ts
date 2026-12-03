@@ -852,6 +852,7 @@ export function createTitanTurns({
         const helperState = loadTitan({ titanId }).state
         const helperLines = outcomeLines({ state: helperState })
         let helperText = ''
+        let outcomeText = ''
         // Main holds the tasks whose outcomes or hand-backs it is given, as it holds a wake's tasks.
         const presentedTasks = [
           ...ownerOutcomes({ state: helperState }).map(outcome => outcome.task),
@@ -868,8 +869,7 @@ export function createTitanTurns({
             ...helperState.helper!.outcomes.map(outcome => outcome.seq),
           )
           const replyRules = inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`
-          const outcomeText = sealed({ text: helperLines.join('\n') })
-          helperText += `\n<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${outcomeText}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
+          outcomeText = `<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
         }
 
         const pendingBatches = failedBatches({ state: helperState })
@@ -932,7 +932,9 @@ export function createTitanTurns({
         }
 
         entry.input.push({
+          // Owner outcomes come before routine context and wakes.
           text: compactCommand({ text }) ? text : [
+            outcomeText,
             context,
             inputText + helperText,
           ].filter(Boolean).join('\n'),
@@ -1107,7 +1109,9 @@ export function createTitanTurns({
 
       const batches = [...helperBatchesPresented]
 
-      if (batches.length || outcomesPresented > (writer.state.helper?.delivered ?? 0)) {
+      // Only a turn that completed acknowledges what it was shown; the next turn shows it again otherwise.
+      if (outcome?.status === 'completed'
+        && (batches.length || outcomesPresented > (writer.state.helper?.delivered ?? 0))) {
         applyDecision({
           writer,
           decision: titanEvent({
