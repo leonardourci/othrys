@@ -418,11 +418,11 @@ test(
 )
 
 test.each([
-  'done: Export written',
-  'waiting: CI',
+  { line: 'done: Export written' },
+  { line: 'waiting: CI' },
 ])(
-  'a worker that writes "%s" just before it stops is not sent back',
-  async line => {
+  'a worker that writes "$line" just before it stops is not sent back',
+  async ({ line }) => {
     const { titan } = await watchedTitan()
     const folder = await createTask({
       titan,
