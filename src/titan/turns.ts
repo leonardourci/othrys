@@ -852,11 +852,12 @@ export function createTitanTurns({
         const helperState = loadTitan({ titanId }).state
         const compacting = compactCommand({ text })
         const helperLines = compacting ? [] : outcomeLines({ state: helperState })
+        const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
         let helperText = ''
         let outcomeText = ''
         const presentedTasks = [
-          ...ownerOutcomes({ state: helperState }).map(outcome => outcome.task),
-          ...failedBatches({ state: helperState }).flatMap(batch => batch.tasks),
+          ...(helperLines.length ? ownerOutcomes({ state: helperState }).map(outcome => outcome.task) : []),
+          ...pendingBatches.flatMap(batch => batch.tasks),
         ]
 
         if (activeHelperBatches({ state: helperState }).length) {
@@ -872,9 +873,6 @@ export function createTitanTurns({
           outcomeText = `<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
         }
 
-        const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
-
-        // Every failed batch reaches main as one notice naming its tasks, not one wake each.
         if (pendingBatches.length) {
           const tasks = [...new Set(pendingBatches.flatMap(batch => batch.tasks))]
             .map(task => taskMention({
