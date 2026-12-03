@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -50,7 +50,7 @@ const digestOf = ({
 }
 
 test(
-  'a Titan turn carries the owner, polis, Titan and attached project memory files, and the next turn re-sends only the file that changed',
+  'a Titan turn carries the owner, polis, Titan and attached project memory files, and the next turn names only the file that changed',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -115,11 +115,13 @@ test(
       received: session.received,
       text: 'Read your changed memory',
     })
-    expect(second).toContain('Polis ships on Mondays')
+    expect(second).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} changed; reread it before relying on memory.`)
+    expect(second).not.toContain('Polis ships on Mondays')
     expect(second).not.toContain('Owner prefers short replies')
     expect(second).not.toContain('Polis ships on Fridays')
     expect(second).not.toContain('Titan left off at the release notes')
     expect(second).not.toContain('Project tests run with pnpm test')
+    expect(second).not.toContain('Open cards:')
     await until({
       what: 'the second turn to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -140,6 +142,14 @@ test(
       file: 'projects/digest-app.md',
       text: 'Project tests run with pnpm test:all',
     })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'other-polis',
+      ],
+    })
     const heard = session.received.length
     await workerLine({
       titan,
@@ -150,7 +160,31 @@ test(
       what: 'the wake for the worker report',
       check: () => session.received.slice(heard).find(text => text.includes('Need the deploy key')),
     })
-    expect(wake).toContain(`Memory files changed since your context: ${memoryFile({ file: 'projects/digest-app.md' })};`)
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-app.md' })} changed; reread it before relying on memory.`)
+    expect(wake).not.toContain('Project tests run with pnpm test:all')
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} is no longer in your context.`)
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/other-polis.md' })} changed; reread it before relying on memory.`)
+    expect(wake).not.toContain('Another polis memory')
+    await until({
+      what: 'the wake to finish',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
+
+    const checkpoints = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'digest-checkpoints.json',
+    )
+    rmSync(checkpoints)
+    mkdirSync(checkpoints)
+    await titan.chat({ text: 'Read memory after checkpoint storage failed' })
+    const recovered = digestOf({
+      received: session.received,
+      text: 'Read memory after checkpoint storage failed',
+    })
+    expect(recovered).toContain('Task cards (all open cards)')
+    expect(recovered).toContain('Owner prefers short replies')
   },
 )
 

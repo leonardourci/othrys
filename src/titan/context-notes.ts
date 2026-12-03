@@ -192,29 +192,6 @@ export function applyContextNotes({
     }
   }
 
-  if (event.type === 'titan.helper-finished' && !event.data.error) {
-    for (const outcome of event.data.outcomes) {
-      if (needsMain({ outcome }) || outcome.status === 'still_waiting') {
-        continue
-      }
-
-      const previous = state.helper?.outcomes.findLast(item => item.task === outcome.task)
-
-      const previousSummary = previous && line({ text: previous.summary })
-      const sameSummary = previousSummary === line({ text: outcome.summary })
-
-      if (previous && previous.status === outcome.status && sameSummary) {
-        continue
-      }
-
-      add({
-        id: `${event.id}:${outcome.task}`,
-        task: outcome.task,
-        text: `Routine helper, ${state.cards[outcome.task]?.title ?? outcome.task}: ${outcome.summary}`,
-      })
-    }
-  }
-
   let task = event.cardId
   let question: string | undefined
   let answer: string | undefined

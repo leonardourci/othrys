@@ -1,4 +1,10 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { titanDir } from '#app/home-migration.ts'
+import { replaceFile } from '#store/storage.ts'
+import { log } from '#app/diagnostics.ts'
+import { memoryPath } from '#memory/files.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
@@ -11,14 +17,19 @@ import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { cardStatus, currentState } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
-import { helperLeases } from '#routine-helper/state.ts'
 import { pendingPermissions } from '#workers/permission-rules.ts'
 
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
 
 const TASK_LIMIT = 40
 const DIGEST_HASH_CHARS = 12
-const DIGEST_CHECKPOINT_VERSION = 2
+const DIGEST_CHECKPOINT_VERSION = 3
+const SHARED_CHECKPOINT_LIMIT = 20
+const DIGEST_CHECKPOINTS = 'digest-checkpoints.json'
+const MEMORY_PART = 'memory:'
+
+const memoryRereadNotice = ({ file }: { file: string }) =>
+  `Memory file ${memoryPath({ file })} changed; reread it before relying on memory.`
 const PENDING_CARD = '-'.repeat(DIGEST_HASH_CHARS)
 
 export const clip = ({
@@ -61,12 +72,8 @@ function taskLine({
     workerOnly: true,
   })
   const ownerMessage = latestOwnerMessage({ card })
-  const helperOutcome = state.helper?.outcomes.findLast(outcome => outcome.task === card.id)
-  const session = card.sessionIds?.[0] ? state.sessions?.[card.sessionIds[0]] : undefined
   const activity = card.sessionActivity ?? card.activity
-  const worker = card.agent
-    ? `${card.agent.provider} ${activity ?? 'idle'}${session?.lastSeen ? `, seen ${session.lastSeen}` : ''}`
-    : 'no worker'
+  const worker = card.agent ? `${card.agent.provider} ${activity ?? 'idle'}` : 'no worker'
   const unwatched = unwatchedPullRequests({ card })
   const waiting = [
     ...taskReadiness({
@@ -116,10 +123,6 @@ function taskLine({
       text: latest.text,
       size: 160,
     })}`)
-  }
-
-  if (helperOutcome) {
-    lines.push(`helper: ${clip({ text: helperOutcome.summary })}`)
   }
 
   if (unwatched.length) {
@@ -263,10 +266,6 @@ function digestParts({
       'Counts include sub-tasks. Read titan.log or use the UI for project grouping and task order.',
     ].join('\n'),
   )
-  parts.set(
-    'helper',
-    helperLeases({ state }).join('\n'),
-  )
   const totals = new Map<string, number>()
 
   for (const card of open) {
@@ -350,67 +349,110 @@ function digestHash({ text }: { text: string }): string {
     )
 }
 
-function previousCheckpoint({
-  text,
-  titanId,
-}: {
-  text?: string
-  titanId: string
-}): {
-  parts: Record<string, string>
-} | undefined {
-  const encoded = text?.match(/^<othrys-digest\b[^>]* checkpoint="([A-Za-z0-9_-]+)"/)?.[1]
+const checkpointsPath = ({ titanId }: { titanId: string }) => join(
+  titanDir({ titanId }),
+  DIGEST_CHECKPOINTS,
+)
 
-  if (!encoded) {
-    return
+type DigestHashes = Record<string, string>
+type DigestCheckpoints = Map<string, DigestHashes>
+
+const digestHashPattern = new RegExp(`^[A-Za-z0-9_-]{${DIGEST_HASH_CHARS}}$`)
+
+function parseDigestHashes({ value }: { value: unknown }): DigestHashes | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(
+    value,
+    'totals',
+  )) {
+    return undefined
   }
 
+  const valid = Object.values(value).every(hash => typeof hash === 'string' && digestHashPattern.test(hash))
+
+  return valid ? value as DigestHashes : undefined
+}
+
+function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpoints {
+  const checkpoints: DigestCheckpoints = new Map()
   let value: unknown
 
   try {
-    value = JSON.parse(Buffer.from(
-      encoded,
-      'base64url',
-    ).toString('utf8'))
+    value = JSON.parse(readFileSync(
+      checkpointsPath({ titanId }),
+      'utf8',
+    ))
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      return
+    const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+
+    if (!missing) {
+      log({
+        level: 'warn',
+        operation: 'digest.checkpoint',
+        name: 'read',
+        titanId,
+        error,
+      })
     }
 
-    throw error
+    return checkpoints
   }
 
-  if (!value || typeof value !== 'object') {
-    return
+  if (!value || typeof value !== 'object' || !('v' in value) || value.v !== DIGEST_CHECKPOINT_VERSION
+    || !('digests' in value) || !value.digests || typeof value.digests !== 'object' || Array.isArray(value.digests)) {
+    return checkpoints
   }
-
-  if (!('v' in value) || value.v !== DIGEST_CHECKPOINT_VERSION) {
-    return
-  }
-
-  if (!('titan' in value) || value.titan !== titanId) {
-    return
-  }
-
-  if (!('parts' in value) || !value.parts || typeof value.parts !== 'object' || Array.isArray(value.parts)) {
-    return
-  }
-
-  const parts: Record<string, string> = {}
 
   for (const [
-    key,
-    hash,
-  ] of Object.entries(value.parts)) {
-    if (typeof hash !== 'string' || !new RegExp(`^[A-Za-z0-9_-]{${DIGEST_HASH_CHARS}}$`).test(hash)) {
-      return
-    }
+    id,
+    hashes,
+  ] of Object.entries(value.digests)) {
+    const valid = parseDigestHashes({ value: hashes })
 
-    parts[key] = hash
+    if (valid && id === digestHash({ text: JSON.stringify(valid) })) {
+      checkpoints.set(
+        id,
+        valid,
+      )
+    }
   }
 
-  return {
+  return checkpoints
+}
+
+function saveCheckpoint({
+  titanId,
+  id,
+  parts,
+  checkpoints,
+}: {
+  titanId: string
+  id: string
+  parts: DigestHashes
+  checkpoints: DigestCheckpoints
+}): void {
+  checkpoints.delete(id)
+  checkpoints.set(
+    id,
     parts,
+  )
+  const kept = [...checkpoints].slice(-SHARED_CHECKPOINT_LIMIT)
+
+  try {
+    replaceFile({
+      path: checkpointsPath({ titanId }),
+      text: JSON.stringify({
+        v: DIGEST_CHECKPOINT_VERSION,
+        digests: Object.fromEntries(kept),
+      }),
+    })
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'digest.checkpoint',
+      name: 'write',
+      titanId,
+      error,
+    })
   }
 }
 
@@ -439,12 +481,10 @@ export function titanDigest({
     memory,
     setup,
   })
-  const checkpointBefore = previousCheckpoint({
-    text: previousDigest,
-    titanId,
-  })
-  const before = checkpointBefore?.parts.totals ? checkpointBefore : undefined
-  const hashes: Record<string, string> = {}
+  const previousId = previousDigest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
+  const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
+  const before = previousId ? checkpoints.get(previousId) : undefined
+  const hashes: DigestHashes = {}
   const changed: string[] = []
   const cards: string[] = []
   let omitted = 0
@@ -466,7 +506,7 @@ export function titanDigest({
     }
 
     const hash = digestHash({ text: fingerprint })
-    const previousHash = before?.parts[identity]
+    const previousHash = before?.[identity]
 
     if (card) {
       if (!previousHash && taskDone({ card })) {
@@ -483,13 +523,21 @@ export function titanDigest({
         cards.push(text)
       }
     } else if (text && hash !== previousHash && key !== 'totals') {
-      changed.push(text)
+      const memoryFile = key.startsWith(MEMORY_PART) ? key.slice(MEMORY_PART.length) : undefined
+      changed.push(before && memoryFile ? memoryRereadNotice({ file: memoryFile }) : text)
     }
 
     hashes[identity] = hash
   }
 
   if (before) {
+    for (const key of Object.keys(before)) {
+      if (key.startsWith(MEMORY_PART) && !parts.has(key)) {
+        const file = key.slice(MEMORY_PART.length)
+        changed.push(`Memory file ${memoryPath({ file })} is no longer in your context.`)
+      }
+    }
+
     for (const card of Object.values(state.cards)) {
       if (onlyTasks && !onlyTasks.includes(card.id)) {
         continue
@@ -497,9 +545,9 @@ export function titanDigest({
 
       const key = `task:${digestHash({ text: card.id })}`
 
-      if (before.parts[key] && !parts.has(`task:${card.id}`)) {
+      if (before[key] && !parts.has(`task:${card.id}`)) {
         if (cards.length >= TASK_LIMIT) {
-          hashes[key] = before.parts[key]
+          hashes[key] = before[key]
           omitted++
         } else {
           cards.push(`- ${card.id} is no longer listed in this digest; read its task.log for its current state.`)
@@ -511,12 +559,14 @@ export function titanDigest({
   let checkpoint = ''
 
   if (checkpointed) {
-    const encoded = Buffer.from(JSON.stringify({
-      v: DIGEST_CHECKPOINT_VERSION,
-      titan: titanId,
+    const id = digestHash({ text: JSON.stringify(hashes) })
+    saveCheckpoint({
+      titanId,
+      id,
       parts: hashes,
-    })).toString('base64url')
-    checkpoint = ` checkpoint="${encoded}"`
+      checkpoints,
+    })
+    checkpoint = ` id="${id}"`
   }
 
   const config = titanConfig({
@@ -525,18 +575,20 @@ export function titanDigest({
   })
   const lines = [
     `<othrys-digest titan="${titanId}"${checkpoint}>`,
-    `Titan ${titanId} ("${config.name}"). ${records}`,
+    before ? 'Changes since your previous digest; unlisted context still applies.'
+      : `Titan ${titanId} ("${config.name}"). ${records}`,
   ]
-
-  if (before) {
-    lines.push('Changes since your previous digest; unlisted context still applies.')
-  }
 
   lines.push(
     before ? 'Task cards (changed since your last turn):' : 'Task cards (all open cards):',
     ...cards,
-    parts.get('totals') ?? 'Open cards: none',
   )
+
+  const totals = parts.get('totals')
+
+  if (totals && hashes.totals !== before?.totals) {
+    lines.push(totals)
+  }
 
   if (omitted) {
     lines.push(`${omitted} more changed cards. Read their task.log files for details.`)

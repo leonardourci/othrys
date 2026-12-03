@@ -16,6 +16,7 @@ import { withWriter } from '#app/writer.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
+import { titanDigest } from '#titan/digest.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { ServerMessage } from '#app/server-transport.ts'
@@ -365,6 +366,7 @@ test(
     expect(after.resumed).toBe(true)
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
+    expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
     expect(after.received[0]).toContain('Changes since your previous digest')
     expect(after.received[0]).not.toContain('Task cards (all open cards):')
     expect(heard({
@@ -1561,8 +1563,7 @@ test(
       })
       expect(main.received).toHaveLength(3)
       const delivered = main.received.find(text => text.includes('Summarize the invoice status'))!
-      expect(delivered.split('\n').find(line => line.startsWith(`- ${id} ·`)))
-        .toContain('helper: Reran invoice checks.')
+      expect(delivered).not.toContain('Reran invoice checks.')
       expect(delivered).toContain('[handled]')
       expect(delivered.split('Invoice checks rerun under existing instructions')).toHaveLength(2)
     } finally {
@@ -2913,7 +2914,7 @@ test.each([
     expect(digest).toContain('https://example.com/lavish')
     expect(digest).toContain('https://example.com/preview')
     expect(digest).not.toContain('unchanged-card')
-    expect(digest).toContain('Open cards: 2 idle, 41 not started, no reason given')
+    expect(digest).not.toContain('Open cards:')
     await until({
       what: 'the changed turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -2928,7 +2929,7 @@ test.each([
     expect(nextDigest).not.toContain('Use the blue layout on the review page')
     expect(nextDigest).not.toContain('https://example.com/lavish')
     expect(nextDigest).not.toContain('more changed cards')
-    expect(nextDigest).toContain('Open cards: 2 idle, 41 not started, no reason given')
+    expect(nextDigest).not.toContain('Open cards:')
     await until({
       what: 'the unchanged turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -3046,6 +3047,7 @@ test.each([
     expect(snapshot).toContain('Changed snapshot card 40')
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
+    expect(snapshot).toContain('titan.log')
     await until({
       what: 'the post-compaction turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
@@ -3078,7 +3080,6 @@ test.each([
     })
     page.close()
 
-    expect(lastHidden).toContain('titan.log')
     const logPath = join(
       process.env.OTHRYS_HOME!,
       'titans',
@@ -3149,6 +3150,39 @@ test(
       },
     })
     expect(await context()).toBe(digest)
+  },
+)
+
+test(
+  'a worker seen again with nothing else new leaves its card out of the next digest',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'seen-again' })
+    const card = await titan.task({ key: 'seen-again' })
+    const state = structuredClone(loadTitan({ titanId: titan.id }).state)
+    const sessionId = state.cards[card.id]?.sessionIds?.[0]
+    const session = sessionId && state.sessions?.[sessionId]
+
+    if (!session) {
+      throw new Error('The started worker has no session')
+    }
+
+    const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
+      titanId: titan.id,
+      records: 'Read the records.',
+      state,
+      memory: new Map(),
+      previousDigest,
+      checkpointed: true,
+    })
+    const first = render({})
+    expect(first).toContain(card.id)
+    session.lastSeen = session.lastSeen === '2000-01-01T00:00:00.000Z'
+      ? '2000-01-02T00:00:00.000Z'
+      : '2000-01-01T00:00:00.000Z'
+    const next = render({ previousDigest: first })
+    expect(next).toContain('Changes since your previous digest')
+    expect(next).not.toContain(card.id)
   },
 )
 
