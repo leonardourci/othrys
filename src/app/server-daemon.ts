@@ -1,11 +1,11 @@
-import { nativeHome } from './native-home.ts'
+import { nativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from './confirmations.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { mkdirSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
@@ -29,14 +29,16 @@ import { readBody } from './server-http.ts'
 import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, mountOwnedTitan } from './server.ts'
 import { watchPath } from './watch.ts'
-import { pageSettings, readSettings, settingsLogPath } from '#settings/store.ts'
-import { privateDir, replaceFile } from '#store/storage.ts'
+import { pageSettings, readSettings } from '#settings/store.ts'
+import { onHandEdit, settingsPath } from '#settings/file.ts'
+import { recordProjectChanges } from '#projects/settings.ts'
+import { migrateSettingsFile } from '#settings/migrate.ts'
+import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
-import { repairDispatchMirrors } from '#workers/dispatch-config.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 // Only the named and default Titans must load; any other Titan that fails is skipped and reported.
@@ -106,7 +108,15 @@ export async function startServer({
   let epoch: string
 
   try {
-    repairDispatchMirrors()
+    const migrated = migrateSettingsFile()
+
+    if (migrated) {
+      log({
+        operation: 'settings.migrated',
+        name: migrated,
+      })
+    }
+
     epoch = nativeHome().epoch
   } catch (error) {
     releaseClaim()
@@ -145,14 +155,9 @@ export async function startServer({
   const homeClients = new Set<({ message }: { message: HomeMessage }) => void>()
 
   const homeSettings = (): HomePage['settings'] => {
-    const {
-      settings,
-      revision,
-    } = readSettings()
-
     return {
-      settings: pageSettings({ settings }),
-      revision,
+      settings: pageSettings(),
+      revision: readSettings().revision,
     }
   }
 
@@ -1006,11 +1011,13 @@ export async function startServer({
       publishHome()
     },
   })
-  const settingsDir = dirname(settingsLogPath())
-  privateDir({ dir: settingsDir })
   let appliedRevision = readSettings().revision
 
-  const syncSettings = () => {
+  const syncSettings = ({ filename }: { filename?: string } = {}) => {
+    if (filename && filename !== basename(settingsPath())) {
+      return
+    }
+
     const {
       revision,
       settings,
@@ -1019,6 +1026,8 @@ export async function startServer({
     if (closed) {
       return
     }
+
+    openedNativeHome()?.applySettings()
 
     if (revision !== appliedRevision) {
       appliedRevision = revision
@@ -1036,8 +1045,25 @@ export async function startServer({
     publishHome()
   }
 
+  const stopHandEdits = onHandEdit({
+    listener: ({
+      before,
+      after,
+      at,
+    }) => background({
+      name: 'settings hand edit',
+      run: () => recordProjectChanges({
+        before,
+        after,
+        meta: {
+          actor: 'file',
+          at,
+        },
+      }),
+    }),
+  })
   const settingsWatcher = watchPath({
-    path: settingsDir,
+    path: dirname(settingsPath()),
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
@@ -1074,6 +1100,7 @@ export async function startServer({
     titanRemoval.finished = undefined
     watcher.close()
     settingsWatcher.close()
+    stopHandEdits()
     memory.close()
     stopMemory()
     clearInterval(retry)
