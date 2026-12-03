@@ -35,7 +35,7 @@ const DISCOVERY_GATE_BOUND_MS = 20_000
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
   const route = args.find(arg => arg.startsWith('/'))
-  const pulls = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)(\/merge)?$/.exec(route ?? '')
+  const pulls = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)(\/merge|\/reviews)?(?:\?.*)?$/.exec(route ?? '')
   const repository = /owner:\s*"([^"]+)",name:\s*"([^"]+)"/.exec(query)
   const routeRepo = route?.match(/^\/repos\/([^/]+\/[^/]+)/)?.[1]
   const queryOwner = args.find(arg => arg.startsWith('owner='))?.slice(6)
@@ -64,7 +64,15 @@ if (args[0] === 'api') {
     const pr = read({ file })
     const head = pr.head ?? HEAD
 
-    if (pulls[3]) {
+    if (pulls[3] === '/reviews') {
+      payload({
+        value: (pr.reviews ?? []).map(review => ({
+          user: { login: review.user },
+          state: review.state,
+          submitted_at: review.at,
+        })),
+      })
+    } else if (pulls[3]) {
       const sha = args.find(arg => arg.startsWith('sha='))?.slice(4)
 
       if (sha !== head) {
@@ -104,6 +112,8 @@ if (args[0] === 'api') {
             ref: pr.branch ?? 'feature',
           },
           base: { ref: 'main' },
+          user: { login: 'author' },
+          mergeable: pr.state === 'open' ? !pr.conflicts : null,
           merged,
           merge_commit_sha: merged ? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
