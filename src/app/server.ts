@@ -277,6 +277,7 @@ export async function mountOwnedTitan({
         touchLatest({ ids: [changedTask] })
 
         const reasons = wakeReasons({
+          titanId,
           state,
           events: [event],
         })

@@ -7,6 +7,7 @@ import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { agentActor, hostedTitan, othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { TITAN_ACTOR } from '#app/actors.ts'
+import { log } from '#app/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#app/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
 import { cardLanding, failedChecks, pendingChecks, ranChecks, type Link } from '#tasks/delivery/model.ts'
@@ -22,7 +23,10 @@ export interface WakeReason {
   kind: WakeKind
   card?: string
   detail?: string
+  pullRequestUrl?: string
 }
+
+type QuietReason = 'titan action' | 'titan merge' | 'merge requested' | 'settled'
 
 const QUOTE_CHARS = 200
 
@@ -187,6 +191,7 @@ function linkReasons({
         kind: 'approved merge is green',
         card: card.id,
         detail: `${after.url} (${after.checks})`,
+        pullRequestUrl: after.url,
       })
     } else {
       reasons.push({
@@ -254,7 +259,6 @@ function pushReasons({
   return reasons
 }
 
-// The facts in one change that need a hosted Titan's judgment; never Titan's own writes or card.
 function ordinaryReasons({
   state,
   event,
@@ -299,6 +303,7 @@ function ordinaryReasons({
           kind: 'approved merge is green',
           card: card.id,
           detail: `${link.url} (${link.checks})`,
+          pullRequestUrl: link.url,
         },
       ]
     }
@@ -334,8 +339,7 @@ function ordinaryReasons({
     ]
   }
 
-  if (event.actor === TITAN_ACTOR || event.cardId === TITAN_CARD || !card
-    || !hostedTitan({ state })) {
+  if (event.cardId === TITAN_CARD || !card || !hostedTitan({ state })) {
     return []
   }
 
@@ -485,7 +489,7 @@ function changesReadiness({
   }
 }
 
-export function eventReasons({
+function allReasons({
   state,
   event,
 }: {
@@ -506,7 +510,7 @@ export function eventReasons({
       return []
     }
 
-    return eventReasons({
+    return allReasons({
       state,
       event: {
         ...event,
@@ -616,21 +620,193 @@ export function eventReasons({
   return reasons
 }
 
-// Why Titan is woken by these changes: one line per fact, oldest first, each fact once.
+function quietBecause({
+  state,
+  event,
+  reason,
+}: {
+  state: TitanState
+  event: TitanEvent
+  reason: WakeReason
+}): QuietReason | undefined {
+  if (reason.kind === 'merged' && event.type === 'card.linked') {
+    const attempt = event.data.before?.mergeAttempt
+    const mergedHead = event.data.after?.mergeProof?.head
+    const confirmedTitanAttempt = attempt?.by === TITAN_ACTOR
+      && (!mergedHead || attempt.head === mergedHead)
+
+    return confirmedTitanAttempt ? 'titan merge' : undefined
+  }
+
+  const changedCard = event.type === 'titan.message' ? event.data.task : event.cardId
+
+  if (event.actor === TITAN_ACTOR && reason.card !== undefined && reason.card === changedCard) {
+    return 'titan action'
+  }
+
+  if (reason.kind === 'approved merge is green') {
+    const link = event.type === 'card.linked' ? event.data.after : pullRequestForFact({
+      state,
+      reason,
+    })
+
+    if (link?.mergeAttempt && link.state === 'open') {
+      return 'merge requested'
+    }
+  }
+
+  return undefined
+}
+
+function triageEvent({
+  state,
+  event,
+}: {
+  state: TitanState
+  event: TitanEvent
+}): {
+  wake: WakeReason[]
+  quiet: (WakeReason & { why: QuietReason })[]
+} {
+  const wake: WakeReason[] = []
+  const quiet: (WakeReason & { why: QuietReason })[] = []
+
+  for (const reason of allReasons({
+    state,
+    event,
+  })) {
+    const why = quietBecause({
+      state,
+      event,
+      reason,
+    })
+
+    if (why) {
+      quiet.push({
+        ...reason,
+        why,
+      })
+    } else {
+      wake.push(reason)
+    }
+  }
+
+  return {
+    wake,
+    quiet,
+  }
+}
+
+export const eventReasons = ({
+  state,
+  event,
+}: {
+  state: TitanState
+  event: TitanEvent
+}): WakeReason[] => triageEvent({
+  state,
+  event,
+}).wake
+
+export function logQuiet({
+  titanId,
+  seq,
+  reason,
+  why,
+}: {
+  titanId: string
+  seq?: number
+  reason: WakeReason
+  why: QuietReason
+}): void {
+  log({
+    operation: 'wake.triage',
+    titanId,
+    taskId: reason.card,
+    eventSeq: seq,
+    name: reason.kind,
+    status: why,
+  })
+}
+
+function pullRequestForFact({
+  state,
+  reason,
+}: {
+  state: TitanState
+  reason: WakeReason
+}): Link | undefined {
+  if (!reason.card || !reason.pullRequestUrl) {
+    return undefined
+  }
+
+  return state.cards[reason.card]?.links.find(link => link.url === reason.pullRequestUrl)
+}
+
+export function mergeFactSettled({
+  state,
+  reason,
+}: {
+  state: TitanState
+  reason: WakeReason
+}): boolean {
+  if (reason.kind !== 'approved merge is green') {
+    return false
+  }
+
+  const link = pullRequestForFact({
+    state,
+    reason,
+  })
+
+  if (link?.state !== 'open' || link.draft || link.mergeAttempt) {
+    return true
+  }
+
+  const { checks } = link
+
+  return !ranChecks({ checks }) || failedChecks({ checks }) > 0 || pendingChecks({ checks }) > 0
+}
+
 export function wakeReasons({
+  titanId,
   state,
   events,
 }: {
+  titanId: string
   state: TitanState
   events: TitanEvent[]
-}): string[] {
-  const lines = events.flatMap(event => eventReasons({
-    state,
-    event,
-  })).map(reason => reasonLine({
-    state,
-    ...reason,
-  }))
+}): WakeReason[] {
+  const seen = new Set<string>()
+  const reasons: WakeReason[] = []
 
-  return [...new Set(lines)]
+  for (const event of events) {
+    const triaged = triageEvent({
+      state,
+      event,
+    })
+
+    for (const quiet of triaged.quiet) {
+      logQuiet({
+        titanId,
+        seq: event.seq,
+        reason: quiet,
+        why: quiet.why,
+      })
+    }
+
+    for (const reason of triaged.wake) {
+      const line = reasonLine({
+        state,
+        ...reason,
+      })
+
+      if (!seen.has(line)) {
+        seen.add(line)
+        reasons.push(reason)
+      }
+    }
+  }
+
+  return reasons
 }

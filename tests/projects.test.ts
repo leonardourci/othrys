@@ -24,8 +24,11 @@ import { createProject } from './setup/projects.ts'
 import { loadTitan } from '#app/store.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
+import { flushLogs } from '#app/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 
 let othrys: Othrys
+const queueBox = ({ titanId }: { titanId: string }) => othrys.home().scopes[titanId]?.queue
 const github = join(
   process.env.TMPDIR!,
   'github',
@@ -928,6 +931,288 @@ test(
     await othrys.restart()
     await asTitan.run({ args: merge })
     expect(merges({ number: 21 })).toBe(2)
+  },
+)
+
+test(
+  'a merge Titan asked for confirms without waking Titan, while a merge made outside Othrys wakes it',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    const pulls = {
+      own: 51,
+      outside: 52,
+    }
+    const url = ({ key }: { key: keyof typeof pulls }) => `https://github.com/o/shop/pull/${pulls[key]}`
+    const publish = ({
+      key,
+      state,
+    }: {
+      key: keyof typeof pulls
+      state: 'open' | 'merged'
+    }) => writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        `${pulls[key]}.json`,
+      ),
+      JSON.stringify({
+        state,
+        title: 'Ship the cart',
+        head: 'e'.repeat(40),
+        checks: '1 passed, 0 failed, 1 total',
+        mergeBehavior: 'queued',
+      }),
+    )
+
+    const linkState = async ({ key }: { key: keyof typeof pulls }) => {
+      const { id } = await titan.task({ key })
+
+      const { links } = loadTitan({ titanId: titan.id }).state.cards[id]!
+
+      return links.find(link => link.url === url({ key }))
+    }
+
+    for (const key of [
+      'own',
+      'outside',
+    ] as const) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Ship the ${key} merge`,
+          '--key',
+          key,
+          '--project',
+          'shop',
+        ],
+      })
+      publish({
+        key,
+        state: 'open',
+      })
+      await titan.owner({
+        args: [
+          'link',
+          key,
+          '--url',
+          url({ key }),
+        ],
+      })
+    }
+
+    const session = await titan.chat({ text: 'Merge the cart pull request.' })
+    await until({
+      what: 'the first turn to finish',
+      check: () => session.answered === 1,
+    })
+    const submitted = await titan.as({ session }).run({
+      args: [
+        'task',
+        'merge',
+        'own',
+        '--url',
+        url({ key: 'own' }),
+      ],
+    })
+    expect([
+      'queued',
+      'unknown',
+    ]).toContain(submitted.merge)
+    const own = await titan.task({ key: 'own' })
+
+    for (const key of [
+      'own',
+      'outside',
+    ] as const) {
+      publish({
+        key,
+        state: 'merged',
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          key,
+        ],
+      })
+      await until({
+        what: `the ${key} pull request to read as merged`,
+        check: async () => (await linkState({ key }))?.state === 'merged',
+      })
+    }
+
+    await until({
+      what: 'Titan to be woken for the merge made outside Othrys',
+      check: () => session.received.some(text => text.includes(`merged: ${url({ key: 'outside' })}`)),
+    })
+    expect(session.received.some(text => text.includes(`merged: ${url({ key: 'own' })}`))).toBe(false)
+    await flushLogs()
+    const triage = logFiles().flatMap(file => readFileSync(
+      file.path,
+      'utf8',
+    ).split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line)))
+    expect(triage).toContainEqual(expect.objectContaining({
+      operation: 'wake.triage',
+      taskId: own.id,
+      eventSeq: expect.any(Number),
+      name: 'merged',
+      status: 'titan merge',
+    }))
+  },
+)
+
+test(
+  'a green approved merge queued while Titan works leaves the queue once Titan merges it',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    const url = 'https://github.com/o/shop/pull/53'
+    const publish = ({ checks }: { checks: string }) => writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '53.json',
+      ),
+      JSON.stringify({
+        state: 'open',
+        title: 'Ship the cart',
+        head: 'f'.repeat(40),
+        checks,
+        mergeBehavior: 'queued',
+      }),
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship the approved merge',
+        '--key',
+        'approved',
+        '--project',
+        'shop',
+      ],
+    })
+    publish({ checks: '0 passed, 0 failed, 1 total' })
+    await titan.owner({
+      args: [
+        'link',
+        'approved',
+        '--url',
+        url,
+      ],
+    })
+    const ask = await until({
+      what: 'the merge question',
+      check: async () => (await titan.owner({
+        args: [
+          'task',
+          'show',
+          'approved',
+          '--full',
+        ],
+      })).task.asks?.find((candidate: { kind: string }) => candidate.kind === 'merge'),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'answer',
+        'approved',
+        ask.id,
+        '--choice',
+        'Merge',
+      ],
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Watch the approved merge.',
+      reply: 'Watching.',
+      hold: true,
+    })
+    const session = await titan.chat({ text: 'Watch the approved merge.' })
+    const task = await titan.task({ key: 'approved' })
+    publish({ checks: '1 passed, 0 failed, 1 total' })
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        'approved',
+      ],
+    })
+    const greenUpdate = await until({
+      what: 'the green approved merge to wait for Titan',
+      check: () => queueBox({ titanId: titan.id })?.waiting.find(update =>
+        update.card === task.id && update.kind?.includes('approved merge is green')),
+    })
+    await titan.as({ session }).run({
+      args: [
+        'task',
+        'merge',
+        'approved',
+        '--url',
+        url,
+      ],
+    })
+    turn.release()
+    await until({
+      what: 'the settled fact to leave the queue',
+      check: async () => {
+        await flushLogs()
+
+        const waiting = queueBox({ titanId: titan.id })?.waiting
+
+        if (!waiting || waiting.some(update => update.seq === greenUpdate.seq)) {
+          return false
+        }
+
+        return logFiles().some(file => readFileSync(
+          file.path,
+          'utf8',
+        ).split('\n')
+          .filter(Boolean)
+          .some(line => {
+            const entry = JSON.parse(line)
+
+            return entry.operation === 'wake.triage' && entry.taskId === task.id
+              && entry.eventSeq === greenUpdate.seq
+              && entry.name === 'approved merge is green' && entry.status === 'settled'
+          }))
+      },
+    })
+    expect(session.received.some(text => text.includes('approved merge is green'))).toBe(false)
   },
 )
 
