@@ -280,14 +280,14 @@ export function oracleResults({
     ...taskChats,
   ]
 
-  const projectResults = projects.filter(project => words.every(word => `${project.name} ${project.path}`.toLowerCase().includes(word)))
+  const projectResults = projects.filter(project => words.every(word => `${project.name} ${project.path ?? ''}`.toLowerCase().includes(word)))
     .map((project): OracleResult => ({
-      id: `project:${project.path}`,
+      id: `project:${project.name}`,
       kind: 'project',
       title: project.name,
       titan: titan.id,
       titanName: titan.name,
-      project: project.path,
+      project: project.name,
       summary: project,
     }))
   const settings = searchSettings({ query: text }).map(match => settingResult({ match }))
@@ -402,7 +402,7 @@ export function resultMeta({
         now,
       })
     case 'project':
-      return result.summary.path
+      return result.summary.path ?? result.summary.name
     case 'setting':
       return SETTINGS_SECTIONS.find(section => section.id === result.match.entry.section)?.label ?? ''
     case 'panel':

@@ -251,8 +251,7 @@ export function projectColumns({
   ])
 
   for (const project of state.projects ?? []) {
-    const hasTasks = cards.some(card =>
-      card.project === project.path || card.project === project.name)
+    const hasTasks = cards.some(card => card.project === project.name)
 
     if (project.detached && !hasTasks) {
       continue
@@ -265,7 +264,7 @@ export function projectColumns({
       repositories: [],
       cards: [],
     }
-    column.repositories.push(project.path)
+    column.repositories.push(project.name)
     columns.set(
       group.id,
       column,

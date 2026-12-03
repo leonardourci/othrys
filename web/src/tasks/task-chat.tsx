@@ -73,8 +73,8 @@ export function TaskChat({
     command,
     connected,
   })
-  const project = state.projects?.find(project => !project.detached
-    && (project.path === card.project || project.name === card.project))
+  const project = state.projects?.find(project =>
+    !project.detached && project.name === card.project)
   const [
     chosenRepository,
     chooseRepository,
@@ -86,7 +86,7 @@ export function TaskChat({
   const showRepository = !outside && !project
   const repositories = (state.projects ?? []).filter(project => !project.detached)
     .map(project => ({
-      value: project.path,
+      value: project.name,
       label: project.name,
     }))
 

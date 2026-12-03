@@ -149,7 +149,10 @@ function createProjects() {
         && row.startCommand.bringsOwnFolder === (option({ flag: '--brings-own-folder' }) === 'true')
     },
     read: ({ receipt }) => ({
-      rows: Array.isArray(receipt.projects) ? receipt.projects as ProjectRow[] : [],
+      // A column without a repository has no folder to attach here; settings.json holds it.
+      rows: Array.isArray(receipt.projects)
+        ? (receipt.projects as Partial<ProjectRow>[]).filter((row): row is ProjectRow => !!row.path)
+        : [],
       revision: Number(receipt.revision ?? 0),
     }),
   })

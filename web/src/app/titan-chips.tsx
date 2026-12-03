@@ -169,14 +169,14 @@ function HoverProjects({
           <p className="px-2.5 pt-1 pb-1.5 text-meta font-semibold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
           {titan.projects.map(project => (
             <Button
-              key={project.path}
+              key={project.name}
               role="menuitem"
               variant="menu-choice"
               className="w-full"
               onClick={() => choose({
                 action: () => openProject({
                   titan: titan.id,
-                  path: project.path,
+                  path: project.name,
                 }),
               })}
             >
