@@ -27,10 +27,27 @@ const DIGEST_CHECKPOINT_VERSION = 3
 const SHARED_CHECKPOINT_LIMIT = 20
 const DIGEST_CHECKPOINTS = 'digest-checkpoints.json'
 const MEMORY_PART = 'memory:'
-
-const memoryRereadNotice = ({ file }: { file: string }) =>
-  `Memory file ${memoryPath({ file })} changed; reread it before relying on memory.`
 const PENDING_CARD = '-'.repeat(DIGEST_HASH_CHARS)
+
+function memoryFileNotice({
+  file,
+  text,
+  seen,
+}: {
+  file: string
+  text: string
+  seen: boolean
+}): string {
+  const path = memoryPath({ file })
+
+  if (!text.trim()) {
+    return `Memory file ${path} is empty; create it to save memory there.`
+  }
+
+  return seen
+    ? `Memory file ${path} changed; reread it before relying on memory.`
+    : `Memory file ${path} holds saved memory; read it before relying on memory.`
+}
 
 export const clip = ({
   text,
@@ -484,6 +501,7 @@ export function titanDigest({
   const previousId = previousDigest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
   const before = previousId ? checkpoints.get(previousId) : undefined
+  const omitUnstartedCards = !before && !onlyTasks
   const hashes: DigestHashes = {}
   const changed: string[] = []
   const cards: string[] = []
@@ -513,18 +531,31 @@ export function titanDigest({
         continue
       }
 
+      const omitBacklogCard = omitUnstartedCards && !card.launch && cardStatus({
+        card,
+        cards: state.cards,
+        sessions: state.sessions,
+      }).kind === 'not-started'
+
       if (before && hash !== previousHash && cards.length >= TASK_LIMIT) {
         hashes[identity] = previousHash ?? PENDING_CARD
         omitted++
         continue
       }
 
-      if (hash !== previousHash) {
+      if (hash !== previousHash && !omitBacklogCard) {
         cards.push(text)
       }
+    } else if (key.startsWith(MEMORY_PART)) {
+      if (hash !== previousHash) {
+        changed.push(memoryFileNotice({
+          file: key.slice(MEMORY_PART.length),
+          text,
+          seen: Boolean(before),
+        }))
+      }
     } else if (text && hash !== previousHash && key !== 'totals') {
-      const memoryFile = key.startsWith(MEMORY_PART) ? key.slice(MEMORY_PART.length) : undefined
-      changed.push(before && memoryFile ? memoryRereadNotice({ file: memoryFile }) : text)
+      changed.push(text)
     }
 
     hashes[identity] = hash
