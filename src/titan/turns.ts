@@ -31,7 +31,6 @@ import { readEvents } from '#app/event-log.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Writer } from '#app/writer.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
-import { memoryPath } from '#memory/files.ts'
 import { activeHelperBatches, failedBatches, helperLeases, outcomeLines, ownerOutcomes } from '#routine-helper/state.ts'
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
@@ -231,15 +230,11 @@ export function createTitanTurns({
   const titanInstructions = () =>
     `You are Titan for Othrys Titan "${titanId}". Your contract is AGENTS.md in your current folder; follow it. Use othrys with --titan ${titanId}; OTHRYS_ACTOR=titan is already set. Projects attach later; your current folder belongs to Titan.`
 
-  let memorySeen: Map<string, string> | undefined
-
   const digest = async ({
-    remember = true,
     previousDigest,
     checkpointed = false,
     onlyTasks,
   }: {
-    remember?: boolean
     previousDigest?: string
     checkpointed?: boolean
     onlyTasks?: string[]
@@ -269,13 +264,6 @@ export function createTitanTurns({
       readable: projectsFor({ state }),
     })
 
-    if (remember) {
-      memorySeen = new Map(memory.map(entry => [
-        entry.file,
-        entry.text,
-      ]))
-    }
-
     return titanDigest({
       records: recordContext({ titanId }),
       previousDigest,
@@ -285,27 +273,6 @@ export function createTitanTurns({
       memory: parts,
       setup: setupDigest({ items }),
     })
-  }
-
-  const memoryChangeNote = () => {
-    const memory = titanMemory({
-      titanId,
-      state: loadTitan({ titanId }).state,
-    })
-    const seen = memorySeen
-    memorySeen = new Map(memory.map(entry => [
-      entry.file,
-      entry.text,
-    ]))
-
-    if (!seen) {
-      return ''
-    }
-
-    const changed = memory.filter(entry => seen.get(entry.file) !== entry.text)
-      .map(entry => memoryPath({ file: entry.file }))
-
-    return changed.length ? ` Memory files changed since your context: ${changed.join(', ')}; reread them before relying on memory.` : ''
   }
 
   // Titan runs Othrys's own CLI without asking; every other prompt waits in Titan's chat.
@@ -868,8 +835,6 @@ export function createTitanTurns({
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
           },
         })
-        // Reopened sessions receive full context; a running wake only notes memory changes.
-        const opened = Boolean(prepared)
         const entry = open({
           card: claimed,
           session: prepared,
@@ -885,9 +850,8 @@ export function createTitanTurns({
           })
         }
 
-        const waking = /^(wake|stall|wait|unconfirmed):/.test(id) && !opened && Boolean(entry.session)
-        const memoryNote = waking ? memoryChangeNote() : ''
         const recap = takeRecap({ id })
+        const inputText = recap?.text ?? text
 
         const helperState = loadTitan({ titanId }).state
         const helperLines = outcomeLines({ state: helperState })
@@ -907,7 +871,9 @@ export function createTitanTurns({
             outcomesPresented,
             ...helperState.helper!.outcomes.map(outcome => outcome.seq),
           )
-          helperText += `\n<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.\n${REPLY_RULES}</othrys-wake>`
+          const replyRules = inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`
+          const outcomeText = sealed({ text: helperLines.join('\n') })
+          helperText += `\n<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${outcomeText}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
         }
 
         const pendingBatches = failedBatches({ state: helperState })
@@ -931,13 +897,14 @@ export function createTitanTurns({
           helperText += `\n<othrys-wake>${sealed({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed. The wakes it was given:\n${wakes}</othrys-wake>`
         }
 
-        const inputText = recap?.text ?? (memoryNote ? text.replace(
-          REPLY_RULES,
-          `${memoryNote}\n${REPLY_RULES}`,
-        ) : text)
         const continuingTurn = joinsTurn && running?.activity === 'working'
         const contextState = loadTitan({ titanId }).state
-        const pendingNotes = contextState.contextNotes ?? []
+        const pendingNotes = (contextState.contextNotes ?? []).filter(note => {
+          const legacyHelperOutcome = !note.report && note.task !== undefined
+            && note.id.endsWith(`:${note.task}`) && note.text.startsWith('Routine helper, ')
+
+          return !legacyHelperOutcome
+        })
         const notes = continuingTurn || compactCommand({ text }) ? [] : pendingNotes
         const context = contextNoteBlock({
           notes,
