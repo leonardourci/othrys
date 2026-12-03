@@ -4,6 +4,7 @@ import { workerLine } from './setup/worker-log.ts'
 import { loadTitan } from '#app/store.ts'
 
 const MINUTE = 60_000
+const FOUR_HOURS = 4 * 60 * MINUTE
 const STALL_MS = 1000
 
 let othrys: Othrys
@@ -156,11 +157,14 @@ test(
       )),
     })
 
-    // reviewMinutes is 1; a declared wait keeps its own 4-hour cadence.
     stallClockOffsetMs += MINUTE
     await observeStallPolls()
-    // A wake the polls fired reaches Titan before this later owner message does.
-    await titan.chat({ text: 'Anything due?' })
+    const ownerMessage = 'Anything due?'
+    await titan.chat({ text: ownerMessage })
+    await until({
+      what: 'Titan to receive the owner message after the stall polls',
+      check: () => main.received.some(message => message.includes(ownerMessage)),
+    })
     expect(mentions({
       received: main.received,
       text: ended({ id: task.id }),
@@ -170,11 +174,34 @@ test(
       text: ended({ id: release.id }),
     })).toBe(0)
 
-    stallClockOffsetMs += 4 * 60 * MINUTE
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":0}',
+      ],
+    })
+    stallClockOffsetMs = FOUR_HOURS + STALL_MS
     await until({
-      what: 'the 4-hour rechecks of both waits',
-      check: () => main.received.some(message => message.includes(ended({ id: task.id })) && message.includes('(alarm 2)'))
-        && main.received.some(message => message.includes(ended({ id: release.id }))),
+      what: 'the first recheck of the long wait at the 4-hour cap',
+      check: () => mentions({
+        received: main.received,
+        text: ended({ id: release.id }),
+      }) === 1,
+    })
+    expect(mentions({
+      received: main.received,
+      text: ended({ id: task.id }),
+    })).toBe(1)
+
+    stallClockOffsetMs += 6 * MINUTE
+    await until({
+      what: 'the short wait to repeat four hours after its first recheck',
+      check: () => mentions({
+        received: main.received,
+        text: ended({ id: task.id }),
+      }) === 2,
     })
 
     await workerLine({

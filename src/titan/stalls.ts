@@ -24,7 +24,6 @@ import { taskDone } from '#tasks/select.ts'
 import { openAsks } from '#tasks/ask-state.ts'
 
 const MINUTE_MS = 60_000
-// As firstmate's FM_PAUSE_RESURFACE_SECS: a declared wait resurfaces at least this often.
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
@@ -34,16 +33,20 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
 ]
 
 function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
-  const declared = Date.parse(line.at)
-  const latest = declared + WAIT_RECHECK_MS
+  const declaredAt = Date.parse(line.at)
+  const recheckBy = declaredAt + WAIT_RECHECK_MS
   const until = /\buntil\s+(.+)$/i.exec(line.text)?.[1]?.trim()
   const minutes = until && /^(\d+)\s*(?:m|min|mins|minutes)?$/i.exec(until)?.[1]
-  const at = minutes ? declared + Number(minutes) * MINUTE_MS : Date.parse(until ?? '')
+  const requestedTime = minutes ? declaredAt + Number(minutes) * MINUTE_MS : Date.parse(until ?? '')
 
-  return Number.isFinite(at) ? Math.min(
-    at,
-    latest,
-  ) : latest
+  if (!Number.isFinite(requestedTime)) {
+    return recheckBy
+  }
+
+  return Math.min(
+    requestedTime,
+    recheckBy,
+  )
 }
 
 // A stall, ended wait or unconfirmed reply the stall check found, as one reason line.
