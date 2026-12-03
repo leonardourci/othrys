@@ -35,7 +35,10 @@ export const exportSettings = guard({
         what: '--out <file>',
       }),
     })
-    const { issue, text } = readSettingsFile()
+    const {
+      issue,
+      text,
+    } = readSettingsFile()
 
     if (issue || !text) {
       throw new TitanError({
@@ -91,12 +94,23 @@ function readBundle({ path }: { path: string }): Bundle {
   }
 
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const { othrys, settings, memory } = value as Partial<Bundle>
+    const {
+      othrys,
+      settings,
+      memory,
+    } = value as Partial<Bundle>
     const memoryIsObject = typeof memory === 'object' && memory !== null && !Array.isArray(memory)
 
-    if (typeof othrys === 'string' && Object.hasOwn(value, 'settings') && memoryIsObject
+    if (typeof othrys === 'string' && Object.hasOwn(
+      value,
+      'settings',
+    ) && memoryIsObject
       && Object.values(memory).every(text => typeof text === 'string')) {
-      return { othrys, settings, memory }
+      return {
+        othrys,
+        settings,
+        memory,
+      }
     }
   }
 
@@ -126,7 +140,10 @@ export const restoreSettings = guard({
       }),
     })
     const bundle = readBundle({ path })
-    const { changed, document } = settingsReplacement({ value: bundle.settings })
+    const {
+      changed,
+      document,
+    } = settingsReplacement({ value: bundle.settings })
     const current = new Set(memoryFiles().map(({ file }) => file))
     const memory = Object.entries(bundle.memory)
     const existingText = new Map(memory.map(([file]) => [

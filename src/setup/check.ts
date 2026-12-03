@@ -76,7 +76,10 @@ export function setupCheck({
   readable: TitanProject[]
 }): SetupItem[] {
   const items: SetupItem[] = []
-  const { issue, document } = readSettingsFile()
+  const {
+    issue,
+    document,
+  } = readSettingsFile()
 
   if (issue) {
     items.push({
