@@ -38,7 +38,7 @@ export function childRepositories({ path }: { path: string }) {
     .sort()
 }
 
-export function attachProjectGroup({
+export async function attachProjectGroup({
   titanId,
   paths,
   name,
@@ -57,10 +57,17 @@ export function attachProjectGroup({
   landing?: TitanProject['landing']
   merge?: TitanProject['merge']
 }) {
+  const canonical = [...new Set(paths.map(path => projectFolder({ path })))]
+  // Read before the writer opens: its changes commit when its callback returns.
+  const origins = attach ? await Promise.all(canonical.map(async path => [
+    path,
+    await githubLinks({ path }),
+  ] as const)) : []
+
   return withAsyncRegistryLock({
     fn: () => withWriter({
       titanId,
-      fn: async ({ writer }) => {
+      fn: ({ writer }) => {
         const state = writer.state
 
         if (commandMeta.id && Object.hasOwn(
@@ -75,7 +82,6 @@ export function attachProjectGroup({
           meta: commandMeta,
         })
 
-        const canonical = [...new Set(paths.map(path => projectFolder({ path })))]
         const knownGroup = state.projects?.find(project => project.group?.name === name)?.group
         const group = {
           id: groupId ?? knownGroup?.id ?? `group:${randomUUID()}`,
@@ -114,10 +120,6 @@ export function attachProjectGroup({
         })
 
         if (attach) {
-          const origins = await Promise.all(canonical.map(async path => [
-            path,
-            await githubLinks({ path }),
-          ] as const))
           const saved = updateSettingsFile({
             meta: commandMeta,
             ifRevision: commandMeta.ifRevision,
