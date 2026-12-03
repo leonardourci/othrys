@@ -59,6 +59,7 @@ export function writeTaskStates({
       folder,
       STATE_FILE,
     )
+
     try {
       const text = taskStateText({
         state,
