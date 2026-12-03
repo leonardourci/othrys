@@ -288,6 +288,7 @@ export function createRoutineHelper({
       digest: createHash('sha256').update(JSON.stringify(change))
         .digest('hex'),
     } : undefined
+    let recordedAgentFailure = false
 
     const save = ({ writer }: { writer: Writer }) => {
       const decision = titanEvent({
@@ -303,6 +304,7 @@ export function createRoutineHelper({
 
       if ('event' in decision) {
         writer.append({ event: decision.event })
+        recordedAgentFailure = change.type === 'titan.helper-finished' && change.data.agentFailed === true
       }
 
       if (transaction) {
@@ -338,6 +340,21 @@ export function createRoutineHelper({
         titanId,
         fn: save,
       })
+    }
+
+    if (recordedAgentFailure && change.type === 'titan.helper-finished') {
+      const helper = loadTitan({ titanId }).state.helper
+
+      if (helper?.cooldown) {
+        log({
+          level: 'warn',
+          operation: 'helper.cooldown',
+          titanId,
+          correlationId: change.data.batch,
+          count: helper.failures,
+          durationMs: helper.cooldown.ms,
+        })
+      }
     }
 
     background({
@@ -394,6 +411,7 @@ export function createRoutineHelper({
     const actor = `helper:${batch.id}`
     const releases: (() => void)[] = []
     let cancelDeadline = () => {}
+    let agentFailed = false
     const usage: HelperUsage = {}
 
     try {
@@ -460,31 +478,64 @@ export function createRoutineHelper({
       // Off unless chosen, so a login's own saved Fast default never turns it on.
       settings.fast = candidate.fast ? 'true' : 'false'
 
+      const paths = [
+        ...new Set(batch.tasks.flatMap(task => Object.values(recordFiles({
+          titanId,
+          task,
+        })))),
+      ].filter(path => lstatSync(
+        path,
+        { throwIfNoEntry: false },
+      )?.isFile())
+      const selectedProvider = provider({ harness: candidate.harness })
+      const env = environment({
+        harness: candidate.harness,
+        actor,
+        account: candidate.account,
+        loginFolder: candidate.loginFolder,
+      })
+
+      const card = state.cards[TITAN_CARD]
+      const thread = card ? readThread({
+        titanId,
+        state,
+        card,
+      }).entries
+        .filter(entry => entry.kind === 'message' && (entry.role === 'user' || entry.role === 'assistant'))
+        .slice(-DIALOG_MESSAGES)
+        .map(entry => `[${entry.role}] ${entry.text}`)
+        .join('\n')
+        .slice(-DIALOG_CHARS) : ''
+      const granted = batch.tasks.map(task => helperScope({
+        state,
+        task,
+      }) === 'owner' ? `${task} (waiting on the owner)` : task)
+      const receipts = outcomeReceipts({
+        state,
+        tasks: batch.tasks,
+      })
+      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. Recent owner conversation (read-only context):\n${recentDialog({ state })}\n${thread}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
+      const message = agentInput({
+        id: batch.id,
+        text,
+        original: batch.prompt,
+        root: titansDir(),
+      })
+
+      const input = async function* () {
+        yield message
+      }
+
       const turn = async () => {
         if (closed || signal.aborted) {
           throw new Error('Helper turn was stopped')
         }
 
-        const paths = [
-          ...new Set(batch.tasks.flatMap(task => Object.values(recordFiles({
-            titanId,
-            task,
-          })))),
-        ]
-          .filter(path => lstatSync(
-            path,
-            { throwIfNoEntry: false },
-          )?.isFile())
-        const session = await provider({ harness: candidate.harness }).open({
+        const session = await selectedProvider.open({
           cwd,
           agent,
           settings,
-          env: environment({
-            harness: candidate.harness,
-            actor,
-            account: candidate.account,
-            loginFolder: candidate.loginFolder,
-          }),
+          env,
           instructions: 'You are the Othrys routine helper. Follow AGENTS.md in this folder and work only on the granted tasks.',
           toolScope: 'routine',
           outputSchema: outcomeSchema({ tasks: batch.tasks }),
@@ -514,35 +565,6 @@ export function createRoutineHelper({
           transcriptPath: active.path,
           account: candidate.account,
           loginFolder: candidate.loginFolder,
-        }
-
-        const input = async function* () {
-          const card = state.cards[TITAN_CARD]
-          const thread = card ? readThread({
-            titanId,
-            state,
-            card,
-          }).entries
-            .filter(entry => entry.kind === 'message' && (entry.role === 'user' || entry.role === 'assistant'))
-            .slice(-DIALOG_MESSAGES)
-            .map(entry => `[${entry.role}] ${entry.text}`)
-            .join('\n')
-            .slice(-DIALOG_CHARS) : ''
-          const granted = batch.tasks.map(task => helperScope({
-            state,
-            task,
-          }) === 'owner' ? `${task} (waiting on the owner)` : task)
-          const receipts = outcomeReceipts({
-            state,
-            tasks: batch.tasks,
-          })
-          const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. Recent owner conversation (read-only context):\n${recentDialog({ state })}\n${thread}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
-          yield agentInput({
-            id: batch.id,
-            text,
-            original: batch.prompt,
-            root: titansDir(),
-          })
         }
 
         for await (const event of active.run({
@@ -599,13 +621,13 @@ export function createRoutineHelper({
         throw new Error('Helper ended without finishing its turn')
       }
 
+      let expire = () => {}
       const timeout = new Promise<never>((
         _resolve,
         reject,
       ) => {
-        deadlineAt = Date.now() + bound
-
-        const expire = () => {
+        expire = () => {
+          reject(new Error('Helper turn reached its time bound'))
           background({
             name: 'helper deadline',
             run: () => {
@@ -613,19 +635,20 @@ export function createRoutineHelper({
               active?.close()
             },
           })
-          reject(new Error('Helper turn reached its time bound'))
-        }
-
-        if (deadline) {
-          cancelDeadline = deadline({ expire })
-        } else {
-          const timer = setTimeout(
-            expire,
-            bound,
-          )
-          cancelDeadline = () => clearTimeout(timer)
         }
       })
+      deadlineAt = Date.now() + bound
+
+      if (deadline) {
+        cancelDeadline = deadline({ expire })
+      } else {
+        const timer = setTimeout(
+          expire,
+          bound,
+        )
+        cancelDeadline = () => clearTimeout(timer)
+      }
+
       const stopped = new Promise<never>((
         _resolve,
         reject,
@@ -636,11 +659,23 @@ export function createRoutineHelper({
           { once: true },
         )
       })
-      const outcomes = await Promise.race([
-        turn(),
-        timeout,
-        stopped,
-      ])
+      let outcomes: HelperOutcome[]
+
+      try {
+        outcomes = await Promise.race([
+          turn(),
+          timeout,
+          stopped,
+        ])
+      } catch (error) {
+        agentFailed = !closed
+        throw error
+      } finally {
+        cancelDeadline()
+        cancelDeadline = () => {}
+        deadlineAt = undefined
+      }
+
       sessionTurns++
 
       if (sessionTurns >= HELPER_TURNS || (usage.used ?? 0) >= HELPER_CONTEXT_TOKENS) {
@@ -672,7 +707,8 @@ export function createRoutineHelper({
       }
     } catch (error) {
       agent = undefined
-      const failure = closed ? 'Helper turn was stopped' : (error as Error).message
+      const message = error instanceof Error ? error.message : String(error)
+      const failure = closed ? 'Helper turn was stopped' : message || 'Helper batch failed'
       log({
         level: 'warn',
         operation: 'helper.batch',
@@ -696,6 +732,7 @@ export function createRoutineHelper({
               outcomes: [],
               error: failure,
               usage,
+              agentFailed: agentFailed || undefined,
             },
           },
         })
