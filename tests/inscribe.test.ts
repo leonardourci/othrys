@@ -215,6 +215,7 @@ test(
       match: ({ text }) => text.includes(COMMAND_ASK),
       hold: true,
     })
+
     const inscribe = async ({ ending }: { ending: 'finish' | 'fail' }) => {
       const pass = await titan.owner({
         args: [
