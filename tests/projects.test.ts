@@ -1102,7 +1102,10 @@ test(
     })
     expect(await notices()).toEqual([otherNotice])
 
-    publish({ number: 72, state: 'missing' })
+    publish({
+      number: 72,
+      state: 'missing',
+    })
     await until({
       what: 'the card notice once the link stops being followed',
       check: async () => (await notices()).some((notice: { reason: string }) =>

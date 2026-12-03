@@ -269,6 +269,7 @@ export async function followPullRequests({
           throw error
         }
       }
+
       log({
         operation: 'follow.read',
         titanId,
@@ -364,7 +365,10 @@ export async function followPullRequests({
         started,
       })
     } else {
-      schedule?.clearFailures({ card, link })
+      schedule?.clearFailures({
+        card,
+        link,
+      })
     }
 
     let observedState = status.state

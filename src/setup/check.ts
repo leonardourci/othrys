@@ -31,7 +31,10 @@ const onPath = ({ name }: { name: string }) =>
 export function ghAxiInstalled(): boolean {
   const command = ghAxi()
   const candidates = command.includes(sep) ? [command] : (process.env.PATH ?? '').split(delimiter)
-    .map(directory => join(directory, command))
+    .map(directory => join(
+      directory,
+      command,
+    ))
 
   return candidates.some(path => {
     try {
@@ -39,7 +42,11 @@ export function ghAxiInstalled(): boolean {
         return false
       }
 
-      accessSync(path, constants.X_OK)
+      accessSync(
+        path,
+        constants.X_OK,
+      )
+
       return true
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code

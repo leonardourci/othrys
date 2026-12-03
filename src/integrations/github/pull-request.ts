@@ -13,9 +13,18 @@ export function ghAxiErrorCode({ error }: { error: unknown }): string | undefine
     return undefined
   }
 
-  const { stdout, stderr } = error as { stdout?: unknown; stderr?: unknown }
+  const {
+    stdout,
+    stderr,
+  } = error as {
+    stdout?: unknown
+    stderr?: unknown
+  }
 
-  for (const output of [stdout, stderr]) {
+  for (const output of [
+    stdout,
+    stderr,
+  ]) {
     const code = typeof output === 'string' ? /^code: (\S+)[ \t]*\r?$/m.exec(output)?.[1] : undefined
 
     if (code) {

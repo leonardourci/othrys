@@ -114,9 +114,15 @@ export function followSchedule({ interval }: { interval: number }) {
       result: ReadResult
       now?: number
       started?: number
-    }): { suspended: boolean; consecutiveFailures: number } {
+    }): {
+      suspended: boolean
+      consecutiveFailures: number
+    } {
       if (started !== generation({ task: card.id })) {
-        return { suspended: false, consecutiveFailures: 0 }
+        return {
+          suspended: false,
+          consecutiveFailures: 0,
+        }
       }
 
       const id = key({
