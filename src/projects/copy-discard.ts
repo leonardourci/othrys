@@ -116,6 +116,21 @@ export async function saveDiscardedWork({
         ),
         index,
       )
+      const indexedPaths = await run({
+        args: [
+          'ls-files',
+          '-t',
+          '-z',
+        ],
+      })
+
+      if (indexedPaths.split('\0').some(entry => entry.startsWith('S '))) {
+        throw new TitanError({
+          code: 'COPY_FAILED',
+          message: `the copy of ${task} has paths marked skip-worktree; restore those paths before discarding the copy`,
+        })
+      }
+
       const stagedTree = await run({ args: ['write-tree'] })
       rmSync(index)
       await run({

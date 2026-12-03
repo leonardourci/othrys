@@ -2363,6 +2363,28 @@ test(
       cwd,
       args: [
         'update-index',
+        '--skip-worktree',
+        'README.md',
+      ],
+    })
+    expect(await titan.ownerRefused({ args: discard })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('skip-worktree'),
+    })
+    expect(existsSync(cwd)).toBe(true)
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--no-skip-worktree',
+        'README.md',
+      ],
+    })
+
+    git({
+      cwd,
+      args: [
+        'update-index',
         '--add',
         '--cacheinfo',
         `160000,${committed},nested`,

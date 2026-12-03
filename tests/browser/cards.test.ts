@@ -1110,10 +1110,6 @@ test(
       titanId: titan.id,
     })
     const taskCard = page.locator(`[data-task="${task}"]`)
-    await page.setViewportSize({
-      width: 390,
-      height: 844,
-    })
     await taskCard.locator('.card-open').click()
     const held = await titan.owner({
       args: [
@@ -2056,6 +2052,10 @@ test(
       titanId: titan.id,
     })
     const taskCard = page.locator(`[data-task="${task}"]`)
+    await page.setViewportSize({
+      width: 390,
+      height: 844,
+    })
     await taskCard.locator('.card-open').click()
     await taskCard.getByRole(
       'button',
