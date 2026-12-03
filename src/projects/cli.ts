@@ -134,6 +134,21 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     })
   }
 
+  if (m.id && Object.hasOwn(
+    current.eventIds,
+    m.id,
+  )) {
+    return await commit({
+      titanId,
+      meta: m,
+      intent: {
+        type: 'titan.project',
+        card: '$projects',
+      },
+      decide: () => ({ skipped: 'duplicate' }),
+    })
+  }
+
   if (action === 'set') {
     const project = findProject({
       state: current,
@@ -171,14 +186,24 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
       meta: m,
       saved: updateSettingsFile({
         meta: m,
+        ifRevision: m.ifRevision,
         update: ({ document }) => {
+          const entry = projectEntry({
+            document,
+            path: project.path,
+          })
+
+          if (!entry) {
+            throw new TitanError({
+              message: 'project not found',
+              code: 'NOT_FOUND',
+            })
+          }
+
           const [
             name,
             before,
-          ] = projectEntry({
-            document,
-            path: project.path,
-          })!
+          ] = entry
           const command = String(values.command ?? before.startCommand?.command ?? '').trim()
           const commandName = String(values['command-name'] ?? before.startCommand?.name ?? '').trim()
 
@@ -225,21 +250,6 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
           return document
         },
       }),
-    })
-  }
-
-  if (m.id && Object.hasOwn(
-    current.eventIds,
-    m.id,
-  )) {
-    return await commit({
-      titanId,
-      meta: m,
-      intent: {
-        type: 'titan.project',
-        card: '$projects',
-      },
-      decide: () => ({ skipped: 'duplicate' }),
     })
   }
 
@@ -331,6 +341,7 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     meta: m,
     saved: updateSettingsFile({
       meta: m,
+      ifRevision: m.ifRevision,
       update: ({ document }) => action === 'remove' ? detachProject({
         document,
         titanIds: [titanId],

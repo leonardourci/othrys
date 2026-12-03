@@ -1027,10 +1027,9 @@ export async function startServer({
       return
     }
 
-    openedNativeHome()?.applySettings()
-
     if (revision !== appliedRevision) {
       appliedRevision = revision
+      openedNativeHome()?.applySettings()
       allowedHosts = settings.allowedHosts
       logs.apply({ settings })
       served.forEach(m => m.settings())

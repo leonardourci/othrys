@@ -110,7 +110,6 @@ export function parseEnvelope({ value: raw }: { value: unknown }): DispatchEnvel
 
 export const dispatchRevision = () => readSettingsFile().revision
 
-// What each event id this process applied answered, so a resent patch answers the same and changes nothing.
 const appliedIds = new Map<string, {
   digest: string
   receipt: Output

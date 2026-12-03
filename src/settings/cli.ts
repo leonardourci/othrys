@@ -43,7 +43,7 @@ export const settings = guard({
       return {
         defaults: DEFAULT_SETTINGS,
         help: [
-          'Every key applies to every Titan; a patch names only what changes',
+          'helper and reviewMinutes apply to the selected Titan. Other keys apply to every Titan. A patch names only what changes.',
           'doneAfterHours takes off or hours (0 hides right away); reviewMinutes sets the repeat interval for stopped workers and expired waits, and the first check for a wait without a deadline (0 disables both); helper takes auto, off or { harness, account?, model, effort?, fast? }',
           'oracleRememberFilters takes true or false; titanOrder takes the whole list of Titan ids, each once; hiddenTitans takes the Titan ids hidden from the page list and switcher',
           `logs takes off (warnings and errors only), on or detailed; logDays keeps 1 to ${MAX_LOG_DAYS} days of logs; logMaxMB caps their total size at 1 to ${MAX_LOG_MB} MB`,

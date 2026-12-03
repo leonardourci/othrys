@@ -19,12 +19,17 @@ const jsonLines = ({ path }: { path: string }): Fields[] => existsSync(path)
     'utf8',
   ).split('\n')
     .filter(Boolean)
-    .flatMap(line => {
-      try {
-        return [JSON.parse(line) as Fields]
-      } catch {
-        return []
+    .map(line => {
+      const entry: unknown = JSON.parse(line)
+
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+        throw new TitanError({
+          code: 'MIGRATION_FAILED',
+          message: `Expected an object in ${path}`,
+        })
       }
+
+      return entry as Fields
     })
   : []
 
@@ -35,7 +40,6 @@ const json = ({ path }: { path: string }): Fields | undefined => existsSync(path
   )) as Fields
   : undefined
 
-// The shared settings as their log folded them: each entry's after values, newest last.
 function storedSettings({ home }: { home: string }): Partial<Settings> {
   const stored: Fields = {}
 
@@ -58,7 +62,6 @@ function storedSettings({ home }: { home: string }): Partial<Settings> {
     .filter(([key]) => (SETTING_KEYS as readonly string[]).includes(key)))
 }
 
-// The saved heads dispatch: the last document its change log holds, or the two files before that log existed.
 function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dispatch' | 'accounts'> {
   const config = join(
     home,
@@ -127,7 +130,16 @@ export function migrateSettingsFile({
     return undefined
   }
 
-  const stored = storedSettings({ home })
+  let stored: Partial<Settings>
+
+  try {
+    stored = storedSettings({ home })
+  } catch (error) {
+    throw new TitanError({
+      code: 'MIGRATION_FAILED',
+      message: `Could not read old settings in ${home}: ${(error as Error).message}`,
+    })
+  }
   const titans: Record<string, TitanSettings> = {}
   const projects = new Map<string, ProjectSettings & { name: string }>()
 
@@ -186,7 +198,7 @@ export function migrateSettingsFile({
     }
   }
 
-  const named: SettingsDocument['projects'] = {}
+  const named = Object.create(null) as SettingsDocument['projects']
 
   for (const {
     name: base,
@@ -251,7 +263,6 @@ export function migrateSettingsFile({
     )
   }
 
-  // Project memory moved to memory/projects/*.md with migrate-memory-files; until then its old files stay.
   const oldMemory = join(
     home,
     'projects',

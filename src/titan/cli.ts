@@ -38,7 +38,6 @@ import { titanQuestion } from './questions-cli.ts'
 import type { UpgradeOperation } from '#upgrade/model.ts'
 import { randomUUID } from 'node:crypto'
 
-// The name, icon, polis and start command live in settings.json; the Titan's log keeps its identity and session.
 function saveTitanIdentity({
   titanId,
   config,

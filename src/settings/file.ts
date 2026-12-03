@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync, renameSync, statSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#app/command-meta.ts'
@@ -31,7 +31,6 @@ export interface TitanSettings {
 
 export interface ProjectSettings {
   path: string
-  // The Titans whose boards show the project; an empty list detaches it everywhere.
   titans: string[]
   landing?: Landing
   merge?: Merger
@@ -46,7 +45,6 @@ export interface ProjectSettings {
 export interface SettingsDocument {
   global: GlobalSettings
   titans: Record<string, TitanSettings>
-  // Missing until the first save: the shipped templates stand in.
   dispatch?: TitanDispatch
   accounts?: Record<string, Account>
   projects: Record<string, ProjectSettings>
@@ -70,7 +68,6 @@ const SECTIONS = [
   'projects',
 ]
 
-// What settings.json holds of each Titan's own setup beside its name; its identity and session stay in its log.
 export const TITAN_IDENTITY_FIELDS = [
   'icon',
   'polis',
@@ -169,7 +166,7 @@ function checkedSettings({
 
 function globalSettings({ value }: { value: unknown }): GlobalSettings {
   const input = record({
-    value: value ?? {},
+    value: value === undefined ? {} : value,
     path: 'global',
   })
   const own = TITAN_SETTING_KEYS.filter(key => key in input)
@@ -307,7 +304,7 @@ function projectSettings({
     })
   }
 
-  const titans = input.titans ?? []
+  const titans = input.titans === undefined ? [] : input.titans
 
   if (!Array.isArray(titans) || titans.some(id => typeof id !== 'string' || !TITAN_ID.test(id)) || new Set(titans).size !== titans.length) {
     invalid({
@@ -379,7 +376,6 @@ function projectSettings({
   return project
 }
 
-// Every key the file names, checked; a missing key reads as its default.
 function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
   const input = record({
     value,
@@ -391,11 +387,11 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     path: 'settings.json',
   })
   const titans = record({
-    value: input.titans ?? {},
+    value: input.titans === undefined ? {} : input.titans,
     path: 'titans',
   })
   const projects = record({
-    value: input.projects ?? {},
+    value: input.projects === undefined ? {} : input.projects,
     path: 'projects',
   })
   const document: SettingsDocument = {
@@ -444,10 +440,13 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     const errors = checkDispatch({
       document: {
         ...record({
-          value: input.dispatch ?? {},
+          value: input.dispatch === undefined ? {} : input.dispatch,
           path: 'dispatch',
         }),
-        accounts: input.accounts ?? {},
+        accounts: record({
+          value: input.accounts === undefined ? {} : input.accounts,
+          path: 'accounts',
+        }),
       },
     }).filter(found => found.level === 'error' && !found.readable)
 
@@ -485,14 +484,12 @@ type HandEdit = ({
 
 const handEditListeners = new Set<HandEdit>()
 
-// Runs after each edit made to the file outside Othrys is applied; commands handle their own changes.
 export function onHandEdit({ listener }: { listener: HandEdit }): () => void {
   handEditListeners.add(listener)
 
   return () => handEditListeners.delete(listener)
 }
 
-// The file as last applied, and what was wrong with a newer edit that could not be applied.
 let applied: {
   key: string
   revision: number
@@ -507,9 +504,7 @@ let rejected: {
 
 export interface SettingsFileRead {
   document: SettingsDocument
-  // Guards an edit: it grows with each change to the file, the file's own or a command's.
   revision: number
-  // Why the file on disk is not the one in use.
   issue?: string
 }
 
@@ -519,7 +514,6 @@ type Change = {
   after: unknown
 }
 
-// One entry per changed key, one level inside each Titan and project, so each line names one setting.
 function changes({
   before,
   after,
@@ -616,7 +610,6 @@ function recordChanges({
   }
 }
 
-// The file's size and modification time; the time in microseconds is the revision.
 const fileStat = () => {
   const stat = statSync(
     settingsPath(),
@@ -624,7 +617,7 @@ const fileStat = () => {
   )
 
   return stat ? {
-    key: `${stat.size}:${stat.mtimeMs}`,
+    key: `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`,
     revision: Math.round(stat.mtimeMs * 1000),
   } : {
     key: 'missing',
@@ -632,7 +625,6 @@ const fileStat = () => {
   }
 }
 
-// Reads the file once per change: a valid edit applies and is recorded as the file's; an invalid one keeps the last valid settings.
 export function readSettingsFile(): SettingsFileRead {
   const home = othrysHome()
   const {
@@ -662,9 +654,9 @@ export function readSettingsFile(): SettingsFileRead {
       settingsPath(),
       'utf8',
     )
-    const document = text
-      ? checkSettingsDocument({ value: JSON.parse(text) as unknown })
-      : emptySettings()
+    const document = key === 'missing' && !previous
+      ? emptySettings()
+      : checkSettingsDocument({ value: JSON.parse(text) as unknown })
 
     if (previous && previous.text !== text) {
       const at = new Date().toISOString()
@@ -722,19 +714,20 @@ export function readSettingsFile(): SettingsFileRead {
 
     return {
       document,
-      revision: applied!.revision,
+      revision: previous?.revision ?? 0,
       issue,
     }
   }
 }
 
-// Writes the whole file and records each changed key; it refuses while the file holds an edit it cannot apply.
 export function updateSettingsFile({
   meta,
   update,
+  ifRevision,
 }: {
   meta: Pick<Meta, 'actor' | 'at'>
   update({ document }: { document: SettingsDocument }): SettingsDocument
+  ifRevision?: number
 }): {
   before: SettingsDocument
   after: SettingsDocument
@@ -752,7 +745,15 @@ export function updateSettingsFile({
         })
       }
 
+      if (ifRevision !== undefined && read.revision !== ifRevision) {
+        throw new TitanError({
+          message: `revision ${read.revision}, not ${ifRevision}`,
+          code: 'REVISION_CONFLICT',
+        })
+      }
+
       const before = read.document
+      const sourceKey = applied?.key
       const after = checkSettingsDocument({ value: update({ document: structuredClone(before) }) })
       const found = changes({
         before,
@@ -771,15 +772,24 @@ export function updateSettingsFile({
       const path = settingsPath()
       privateDir({ dir: othrysHome() })
       const temp = `${path}.${randomUUID()}.tmp`
-      writeDurably({
-        path: temp,
-        data: text,
-        flag: 'w',
-      })
-      renameSync(
-        temp,
-        path,
-      )
+      try {
+        writeDurably({
+          path: temp,
+          data: text,
+          flag: 'w',
+        })
+
+        if (fileStat().key !== sourceKey) {
+          throw new TitanError({
+            message: 'settings.json changed during the save',
+            code: 'REVISION_CONFLICT',
+          })
+        }
+
+        renameSync(temp, path)
+      } finally {
+        rmSync(temp, { force: true })
+      }
       applied = {
         ...fileStat(),
         text,

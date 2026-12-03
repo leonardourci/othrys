@@ -9,9 +9,8 @@ import { titanEvent } from '#titan/titan.ts'
 import type { ProjectSettings, SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { sameProjectPath } from './identity.ts'
-import { projectName } from './read.ts'
+import { projectName, sharingTitans } from './read.ts'
 
-// The settings.json entry for a project folder, under the name it is saved as.
 export function projectEntry({
   document,
   path,
@@ -27,7 +26,6 @@ export function projectEntry({
   }))
 }
 
-// A folder's own name; when another project has it, the parent folder's name before it, then a number.
 export function freeName({
   names,
   path,
@@ -48,7 +46,6 @@ export function freeName({
 
 type ProjectChange = Partial<Pick<ProjectSettings, 'landing' | 'merge' | 'copy' | 'startCommand'>>
 
-// Lists the Titan on the project, saving the folder as a new project first when settings.json has none for it.
 export function attachProject({
   document,
   titanId,
@@ -81,7 +78,7 @@ export function attachProject({
     })
   }
 
-  document.projects[name] = {
+  const attached = {
     ...project,
     ...change,
     titans: project.titans.includes(titanId) ? project.titans : [
@@ -89,11 +86,14 @@ export function attachProject({
       titanId,
     ],
   }
+  document.projects = {
+    ...document.projects,
+    [name]: attached,
+  }
 
   return document
 }
 
-// Takes Titans off a project; a project no Titan lists stays in the file with its settings.
 export function detachProject({
   document,
   titanIds,
@@ -135,7 +135,7 @@ export async function recordProjectChanges({
 }: {
   before: SettingsDocument
   after: SettingsDocument
-  meta: Pick<Meta, 'actor' | 'at'>
+  meta: Pick<Meta, 'actor' | 'at' | 'id'>
 }): Promise<void> {
   const titanIds = new Set([
     ...Object.values(before.projects),
@@ -164,12 +164,12 @@ export async function recordProjectChanges({
           ...now,
         ].map(project => project.path))) {
           const was = old.find(project => project.path === path)
-          const is = now.find(project => project.path === path) ?? {
-            ...was!,
+          const is = now.find(project => project.path === path) ?? (was && {
+            ...was,
             detached: true,
-          }
+          })
 
-          if (isDeepStrictEqual(
+          if (!is || isDeepStrictEqual(
             was,
             is,
           )) {
@@ -185,7 +185,9 @@ export async function recordProjectChanges({
               data: {
                 before: was ?? null,
                 after: is,
-                sharedWith: [],
+                sharedWith: !is.detached && (!was || was.detached)
+                  ? sharingTitans({ titanId, path })
+                  : [],
               },
             },
           })

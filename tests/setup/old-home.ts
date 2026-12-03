@@ -2,7 +2,6 @@ import { withWriter } from '#app/writer.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 
-// A project as a Titan's log saved it before settings.json held projects.
 export async function appendOldProject({
   titanId,
   project,

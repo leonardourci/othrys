@@ -28,13 +28,11 @@ export interface NativeHeld {
   changes: TitanEvent[]
   pending: TitanEvent[]
   stale?: boolean
-  // The settings.json document the state shows.
-  settings?: SettingsDocument
+  appliedSettings?: SettingsDocument
   changed(): void
 }
 
-// The record's state with the settings in use now; a hand edit or a command's write shows on the next read.
-function settled({
+function refreshRecordSettings({
   record,
   titan,
 }: {
@@ -43,13 +41,13 @@ function settled({
 }): NativeHeld {
   const read = readSettingsFile()
 
-  if (record.settings !== read.document) {
+  if (record.appliedSettings !== read.document) {
     record.state = withSettings({
       state: record.state,
       titanId: titan,
       read,
     })
-    record.settings = read.document
+    record.appliedSettings = read.document
   }
 
   return record
@@ -657,7 +655,7 @@ export class NativeHome {
     const current = this.records.get(titan)
 
     if (current && !current.stale) {
-      return settled({
+      return refreshRecordSettings({
         record: current,
         titan,
       })
@@ -719,9 +717,9 @@ export class NativeHome {
         record,
         { stale: false },
       )
-      delete current.settings
+      delete current.appliedSettings
 
-      return settled({
+      return refreshRecordSettings({
         record: current,
         titan,
       })
@@ -732,7 +730,7 @@ export class NativeHome {
       record,
     )
 
-    return settled({
+    return refreshRecordSettings({
       record,
       titan,
     })
@@ -786,8 +784,8 @@ export class NativeHome {
   }): void {
     const record = this.read({ titan })
     record.state = state
-    delete record.settings
-    settled({
+    delete record.appliedSettings
+    refreshRecordSettings({
       record,
       titan,
     })
@@ -801,8 +799,8 @@ export class NativeHome {
       titan,
       record,
     ] of this.records) {
-      if (!record.stale && record.settings !== readSettingsFile().document) {
-        settled({
+      if (!record.stale) {
+        refreshRecordSettings({
           record,
           titan,
         })

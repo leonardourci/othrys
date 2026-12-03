@@ -2,7 +2,6 @@ import type { TitanState } from '#app/model.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { readSettingsFile, TITAN_IDENTITY_FIELDS, type SettingsDocument } from './file.ts'
 
-// A project no Titan lists shows as detached everywhere, so any Titan can attach it again; groups stay in titan.log.
 export function titanProjects({
   document,
   titanId,
@@ -54,7 +53,6 @@ export function titanProjects({
   })
 }
 
-// A Titan's state with what settings.json holds for it: its name, icon, polis and start command, and its projects.
 export function withSettings({
   state,
   titanId,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#app/model.ts'
 import type { Meta } from '#app/command-meta.ts'
@@ -15,7 +16,6 @@ import { readSettingsFile, titanDefaults, updateSettingsFile, type SettingsDocum
 export interface SettingsRead {
   settings: Settings
   revision: number
-  // Why settings.json is not what is in use.
   issue?: string
 }
 
@@ -38,7 +38,6 @@ const merged = ({
   })
 }
 
-// The settings one Titan runs with: every global key, and its own helper and recheck interval.
 export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRead {
   const {
     document,
@@ -93,7 +92,6 @@ export type SettingsSave = {
   changed: Partial<Settings>
 })
 
-// Event ids this process already applied, so a resent command answers the same without changing settings again.
 const appliedIds = new Map<string, string[]>()
 
 export async function saveSettings({
@@ -105,9 +103,7 @@ export async function saveSettings({
 }: {
   patch: unknown
   meta: Meta
-  // Off when the command's own receipt already tells Titan's chat.
   notice?: boolean
-  // Runs inside the settings lock once the patch is valid or a repeat, before it is written, so a combined command changes its Titan only when the settings write goes ahead.
   beforeSave?(): void | Promise<void>
   titanId: string
 }): Promise<SettingsSave> {
@@ -159,14 +155,11 @@ export async function saveSettings({
         current.settings[key],
       ))
 
-      if (meta.id) {
-        appliedIds.set(
-          meta.id,
-          keys,
-        )
-      }
-
       if (!keys.length) {
+        if (meta.id) {
+          appliedIds.set(meta.id, keys)
+        }
+
         return {
           skipped: 'unchanged' as const,
           settings: current.settings,
@@ -174,7 +167,7 @@ export async function saveSettings({
         }
       }
 
-      const saved = updateSettingsFile({
+      updateSettingsFile({
         meta,
         update: ({ document }) => {
           for (const key of keys) {
@@ -196,11 +189,15 @@ export async function saveSettings({
         },
       })
 
+      if (meta.id) {
+        appliedIds.set(meta.id, keys)
+      }
+
       if (notice) {
         await settingsNotice({
           titanId,
           meta,
-          changeId: `shared:${meta.id ?? saved.changed.join(',')}`,
+          changeId: `shared:${meta.id ?? randomUUID()}`,
           text: `Changed settings: ${keys.join(', ')}`,
         })
       }
@@ -217,7 +214,6 @@ export async function saveSettings({
   })
 }
 
-// What every page of the install shows: the global settings, and each Titan's own beside them.
 export function pageSettings(): PageSettings {
   const { document } = readSettingsFile()
 
@@ -238,7 +234,6 @@ export function pageSettings(): PageSettings {
 
 export const shownSettings = ({ settings }: { settings: Settings }): Settings => ({ ...settings })
 
-// A command that also writes a Titan checks its settings part first and saves it only once that write succeeds.
 export function checkSettings({
   patch,
   titanId,
@@ -259,7 +254,6 @@ export function checkSettings({
   })
 }
 
-// The receipt carries what every page shows, so the page that saved takes it as it is.
 export function settingsReceipt({ saved }: { saved: SettingsSave }): Output {
   const settings = pageSettings()
 
@@ -278,7 +272,6 @@ export function settingsReceipt({ saved }: { saved: SettingsSave }): Output {
   }
 }
 
-// A caller about to take a Titan writer passes settings it read first, so the settings lock is never taken inside it.
 export function effectiveView({
   state,
   settings = readSettings().settings,

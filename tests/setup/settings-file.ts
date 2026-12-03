@@ -1,16 +1,17 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { settingsPath } from '#settings/file.ts'
+import { settingsPath, type SettingsDocument } from '#settings/file.ts'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- settings.json as a person edits it.
-export type Edited = Record<string, any>
+type SavedSettings = SettingsDocument & Required<Pick<SettingsDocument, 'dispatch' | 'accounts'>>
+type EditedSettings = Omit<SavedSettings, 'global'> & {
+  global: Omit<SavedSettings['global'], 'theme'> & { theme: string }
+}
 
-export const savedSettings = (): Edited => JSON.parse(readFileSync(
+export const savedSettings = (): SavedSettings => JSON.parse(readFileSync(
   settingsPath(),
   'utf8',
-)) as Edited
+)) as SavedSettings
 
-// Edits settings.json by hand, as the owner or an agent does with a text editor.
-export const editSettings = ({ change }: { change({ document }: { document: Edited }): void }) => {
+export const editSettings = ({ change }: { change({ document }: { document: EditedSettings }): void }) => {
   const document = savedSettings()
   change({ document })
   writeFileSync(

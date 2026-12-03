@@ -49,7 +49,6 @@ export interface Settings extends SharedView {
   upgradeChannel: UpgradeChannel
 }
 
-// The page shows each Titan's own helper and recheck interval beside the global settings; the top-level ones are the defaults.
 export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'reviewMinutes'>> }
 
 export const SETTING_KEYS = [
@@ -69,7 +68,6 @@ export const SETTING_KEYS = [
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
 
-// The keys each Titan keeps for itself; every other setting key applies to every Titan.
 export const TITAN_SETTING_KEYS = [
   'helper',
   'reviewMinutes',

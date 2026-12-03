@@ -5,7 +5,7 @@ import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldProject } from './setup/old-home.ts'
-import { editSettings, savedSettings, type Edited } from './setup/settings-file.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 let othrys: Othrys
 
@@ -13,12 +13,12 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const changeLines = (): Edited[] => readFileSync(
+const changeLines = (): unknown[] => readFileSync(
   settingsChangesPath(),
   'utf8',
 ).trim()
   .split('\n')
-  .map(line => JSON.parse(line) as Edited)
+  .map(line => JSON.parse(line) as unknown)
 
 const settings = async ({ titan }: { titan: Titan }) => (await titan.owner({
   args: [
@@ -87,11 +87,14 @@ test(
       missing: expect.stringContaining('global'),
     }))
 
-    editSettings({
-      change: ({ document }) => {
-        document.global.theme = 'dark'
-      },
-    })
+    const repaired = savedSettings()
+    writeFileSync(settingsPath(), '')
+    const truncated = await titan.owner({ args: ['settings', 'show'] })
+    expect(truncated.issue).toContain('not valid JSON')
+    expect(truncated.settings.allowedHosts).toEqual(['mac.example.ts.net'])
+
+    repaired.global.theme = 'dark'
+    writeFileSync(settingsPath(), JSON.stringify(repaired))
     expect(await settings({ titan })).toMatchObject({ theme: 'dark' })
   },
 )
@@ -370,6 +373,11 @@ test(
     await expect(othrys.restart({ whileStopped: () => writeOld({ theme: 'purple' }) })).rejects.toMatchObject({ code: 'MIGRATION_FAILED' })
     expect(existsSync(old.settings)).toBe(true)
     expect(existsSync(old.dispatch)).toBe(true)
+    expect(existsSync(settingsPath())).toBe(false)
+
+    writeFileSync(old.settings, '{"v":1,"after":')
+    await expect(othrys.start()).rejects.toMatchObject({ code: 'MIGRATION_FAILED' })
+    expect(readFileSync(old.settings, 'utf8')).toBe('{"v":1,"after":')
     expect(existsSync(settingsPath())).toBe(false)
 
     writeOld({ theme: 'dark' })

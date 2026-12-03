@@ -3,7 +3,6 @@ import { attachProject } from '#projects/settings.ts'
 import type { TitanProject } from '#projects/model.ts'
 import type { Othrys } from './othrys.ts'
 
-// A Titan that also lists projects another Titan already shows, as older homes could hold.
 export async function legacyDuplicate({
   othrys,
   id,

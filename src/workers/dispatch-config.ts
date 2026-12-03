@@ -90,7 +90,6 @@ const templateDocument = (): DispatchDocument => ({
   ...templateAccounts(),
 })
 
-// The saved heads dispatch in settings.json, or nothing before its first save. A copy, since the file read is shared.
 function committedDocument(): DispatchDocument | undefined {
   const { document } = readSettingsFile()
 
@@ -145,7 +144,6 @@ export function saveDispatch({
   })
 }
 
-// Saves the shipped templates as the first heads dispatch; a saved one is never replaced.
 export function initConfig({ meta }: { meta: Meta }): { settings: string } {
   withRegistryLock({
     fn: () => {

@@ -13,11 +13,9 @@ interface SharedSettings {
 interface SharedSettingsPatch {
   settings: Partial<Settings>
   settingsRevision?: number
-  // The Titan whose own helper and recheck interval the patch changes.
   titanId?: string
 }
 
-// The settings one Titan runs with: the global ones, with its own helper and recheck interval.
 const titanSettings = ({
   settings,
   titanId,
