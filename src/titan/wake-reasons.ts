@@ -654,7 +654,7 @@ function quietBecause({
 }
 
 // Sorts one change's facts into those that wake Titan and those only the triage log keeps.
-export function triageEvent({
+function triageEvent({
   state,
   event,
 }: {
