@@ -14,6 +14,7 @@ import { isManagedTask } from '#tasks/select.ts'
 const NUDGES: WakeKind[] = [
   'turn ended',
   'quiet',
+  'stopped',
   'wait ended',
   'not confirmed',
 ]
