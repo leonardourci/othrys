@@ -130,6 +130,7 @@ test(
     )).toBe(content.split('\n')[0] + '\n')
 
     const quoted = command.slice('cat -- '.length)
+
     for (const lineCount of [
       '1',
       '+2',
@@ -148,6 +149,7 @@ test(
         { encoding: 'utf8' },
       )).toBe('{"partial":')
     }
+
     const grep = `grep -nF -m 1 -e '"t":"config"' -- ${quoted}`
     expect(allow({
       tool: 'Bash',
