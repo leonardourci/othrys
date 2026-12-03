@@ -19,6 +19,8 @@ import { createDigestContext } from '#titan/digest-context.ts'
 import { titanDigest } from '#titan/digest.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { applyHelper } from '#routine-helper/state.ts'
+import type { TitanEvent, TitanState } from '#app/model.ts'
 import type { ServerMessage } from '#app/server-transport.ts'
 import { TITAN_SKILLS, MANAGE_WORKERS_SKILL, ORCHESTRATE_SKILL } from '#setup/skill-names.ts'
 import { parse } from 'yaml'
@@ -1379,6 +1381,196 @@ test(
       what: 'Titan to be shown the outcome after the restart',
       check: () => shown({ text: blocked }).length > 0,
     })
+  },
+)
+
+test(
+  'after two helper failures in a row Titan takes every update until the cool-down ends',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const main = await titan.chat({ text: 'Keep the invoice export moving' })
+    await until({
+      what: 'Titan to accept the export',
+      check: () => main.answered === 1,
+    })
+    const folder = titan.folder({ name: 'cooldown' })
+    await titan.as({ session: main }).run({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'cooldown',
+        '--title',
+        'Export invoices',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.agent({ cwd: folder })
+    const got = ({
+      text,
+      helper,
+    }: {
+      text: string
+      helper: boolean
+    }) => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+      && !!session.env.OTHRYS_ACTOR?.startsWith('helper:') === helper
+      && session.received.some(received => received.includes(text)))
+    const helperGot = ({ text }: { text: string }) => got({
+      text,
+      helper: true,
+    })
+    const mainGot = ({ text }: { text: string }) => got({
+      text,
+      helper: false,
+    })
+
+    for (const report of [
+      'Invoice rows counted',
+      'Invoice totals checked',
+    ]) {
+      othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Granted tasks:') && text.includes(report),
+        reply: 'not JSON',
+      })
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--task',
+          'cooldown',
+          '--actor',
+          `worker:${(await titan.task({ key: 'cooldown' })).id}`,
+          '--text',
+          report,
+        ],
+      })
+      await until({
+        what: `Titan to take back the batch with "${report}"`,
+        check: () => helperGot({ text: report }) && mainGot({ text: report })
+          && queue({ titanId: titan.id })?.working === false,
+      })
+    }
+
+    const health = await titan.owner({
+      args: [
+        'debug',
+        'health',
+      ],
+    })
+    expect(health.helper.cooldown).toMatchObject({
+      failures: 2,
+      ms: 300_000,
+    })
+    // A task Titan has not held, so only the cool-down keeps its update from the helper.
+    const other = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'cooldown-other',
+        '--title',
+        'Export credit notes',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        'cooldown-other',
+        '--actor',
+        `worker:${other.card.id}`,
+        '--text',
+        'Invoice export rerun',
+      ],
+    })
+    await until({
+      what: 'Titan to get the update itself',
+      check: () => mainGot({ text: 'Invoice export rerun' }) && queue({ titanId: titan.id })?.working === false,
+    })
+    expect(helperGot({ text: 'Invoice export rerun' })).toBe(false)
+  },
+)
+
+test(
+  'the helper cool-down doubles with each failed probe up to an hour, ignores Othrys-side errors and clears on a finished batch',
+  () => {
+    const state = { eventIds: {} } as unknown as TitanState
+    let seq = 0
+
+    const finish = ({
+      at,
+      error,
+      agentFailed,
+    }: {
+      at: string
+      error?: string
+      agentFailed?: boolean
+    }) => {
+      seq++
+      applyHelper({
+        state,
+        event: {
+          v: 1,
+          id: `helper-finished:batch-${seq}`,
+          seq,
+          at,
+          actor: 'othrys',
+          cardId: TITAN_CARD,
+          type: 'titan.helper-finished',
+          data: {
+            batch: `batch-${seq}`,
+            outcomes: [],
+            error,
+            agentFailed,
+          },
+        } as TitanEvent,
+      })
+
+      return state.helper?.cooldown
+    }
+
+    const failed = ({ at }: { at: string }) => finish({
+      at,
+      error: 'Helper turn reached its time bound',
+      agentFailed: true,
+    })
+
+    expect(failed({ at: '2026-12-03T00:00:00.000Z' })).toBeUndefined()
+    expect(failed({ at: '2026-12-03T00:01:00.000Z' })).toEqual({
+      ms: 300_000,
+      until: '2026-12-03T00:06:00.000Z',
+    })
+    expect(finish({
+      at: '2026-12-03T00:02:00.000Z',
+      error: 'Othrys restarted during its helper turn',
+    })?.ms).toBe(300_000)
+    expect([
+      '2026-12-03T00:10:00.000Z',
+      '2026-12-03T00:30:00.000Z',
+      '2026-12-03T01:00:00.000Z',
+      '2026-12-03T02:00:00.000Z',
+      '2026-12-03T03:00:00.000Z',
+    ].map(at => failed({ at })?.ms)).toEqual([
+      600_000,
+      1_200_000,
+      2_400_000,
+      3_600_000,
+      3_600_000,
+    ])
+    expect(finish({ at: '2026-12-03T04:00:00.000Z' })).toBeUndefined()
+    expect(state.helper?.failures).toBeUndefined()
   },
 )
 
