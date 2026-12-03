@@ -63,12 +63,16 @@ export function writeTaskStates({
       state,
       card,
     })
+
     if (written.get(card.id) === text && existsSync(path)) {
       continue
     }
 
     try {
-      if (!existsSync(path) || readFileSync(path, 'utf8') !== text) {
+      if (!existsSync(path) || readFileSync(
+        path,
+        'utf8',
+      ) !== text) {
         replaceFile({
           path,
           text,

@@ -1464,10 +1464,16 @@ test(
       'state.md',
     )
     const latestReport = '- latest: Invoice totals need the tax table'
-    expect(readFileSync(stateFile, 'utf8')).toContain(latestReport)
+    expect(readFileSync(
+      stateFile,
+      'utf8',
+    )).toContain(latestReport)
     removeStateFile(stateFile)
     await othrys.restart()
-    expect(readFileSync(stateFile, 'utf8')).toContain(latestReport)
+    expect(readFileSync(
+      stateFile,
+      'utf8',
+    )).toContain(latestReport)
     await titan.chat({ text: 'What is waiting?' })
     await until({
       what: 'Titan to be shown the outcome after the restart',
