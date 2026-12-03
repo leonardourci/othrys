@@ -11,8 +11,6 @@ export function durableEvent({ event }: { event: TitanEvent }): boolean {
     case 'titan.delivered':
     case 'titan.agent-used':
     case 'titan.helper-started':
-    case 'titan.helper-finished':
-    case 'titan.helper-acknowledged':
     case 'titan.status':
     case 'titan.dispatch-progress':
     case 'task.steering.notified':

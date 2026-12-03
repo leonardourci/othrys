@@ -182,14 +182,22 @@ export function applyContextNotes({
   if (event.type === 'titan.helper-finished') {
     const batch = state.helper?.runs[event.data.batch]
 
-    for (const note of state.contextNotes ?? []) {
+    state.contextNotes = state.contextNotes?.filter(note => {
       if (!note.report || !batch?.seqs.includes(note.seq)) {
-        continue
+        return true
       }
 
-      const outcome = event.data.outcomes.find(outcome => outcome.task === note.task)
-      note.handled = !event.data.error && outcome !== undefined && !needsMain({ outcome })
-    }
+      const outcome = event.data.error ? undefined
+        : event.data.outcomes.find(outcome => outcome.task === note.task)
+
+      if (outcome && needsMain({ outcome })) {
+        return false
+      }
+
+      note.handled = outcome !== undefined
+
+      return true
+    })
   }
 
   let task = event.cardId

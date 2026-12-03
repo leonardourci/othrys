@@ -85,6 +85,7 @@ interface TurnPlan {
   folds?: boolean
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
+  claudeTurnError?: string
   tool?: {
     id: string
     name: string
@@ -524,6 +525,16 @@ export function fakeClaude() {
             } as SDKMessage
           }
 
+          stop = undefined
+          session.answered = session.received.length
+          continue
+        }
+
+        if (plan?.claudeTurnError) {
+          yield {
+            ...stoppedResult({ message }),
+            errors: [plan.claudeTurnError],
+          } as SDKMessage
           stop = undefined
           session.answered = session.received.length
           continue
