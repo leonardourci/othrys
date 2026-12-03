@@ -118,13 +118,16 @@ test(
       key: 'export',
       line: 'note: Reproduced the bad export',
     })
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'export',
-      ],
-    })).task.status).toBe('idle')
+    await until({
+      what: 'the worker to be idle once its turn ends',
+      check: async () => (await titan.owner({
+        args: [
+          'task',
+          'show',
+          'export',
+        ],
+      })).task.status === 'idle',
+    })
 
     const other = await othrys.titan()
     const moved = await titan.as({ session: worker }).run({
