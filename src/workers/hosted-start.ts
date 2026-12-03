@@ -10,6 +10,7 @@ import { transcriptPath } from './claude.ts'
 import { accountEnvironment } from './dispatch.ts'
 import { isFolder } from './folders.ts'
 import { WORKER_COMMANDS } from './host.ts'
+import { reportReminder } from './final-report.ts'
 import type { AgentRef, AgentSession } from './model.ts'
 import type { Presence } from './presence.ts'
 import type { HostedSession, Provider } from './provider.ts'
@@ -278,6 +279,7 @@ export function createWorkerStarts({
     settings = options
     starting.add(target.id)
     let session: HostedSession | undefined
+    let entry: Live | undefined
 
     try {
       const prepared = await providerOf({
@@ -293,6 +295,10 @@ export function createWorkerStarts({
         }) : undefined,
         settings,
         allow: WORKER_COMMANDS,
+        turnEnd: () => reportReminder({
+          task: target.id,
+          entry,
+        }),
         env: dispatch ? accountEnvironment({
           account: {
             provider: dispatch.provider,
@@ -586,7 +592,7 @@ export function createWorkerStarts({
       }
 
       const started = loadTitan({ titanId }).state.cards[claimed.task] as Card & { agent: AgentRef }
-      const entry = open({
+      entry = open({
         card: started,
         session,
       })

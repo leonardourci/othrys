@@ -1,5 +1,5 @@
 import { recordContext, recordFiles } from '#titan/file-context.ts'
-import { readGrant, readCommand } from './read-grant.ts'
+import { READ_FORMS, readGrant, readCommand } from './read-grant.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { base } from '#app/command-meta.ts'
 import { log } from '#app/diagnostics.ts'
@@ -573,7 +573,7 @@ export function createRoutineHelper({
         state,
         tasks: batch.tasks,
       })
-      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
+      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. For large files on these paths, also ${READ_FORMS}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
       const message = agentInput({
         id: batch.id,
         text,

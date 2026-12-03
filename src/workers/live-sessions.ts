@@ -38,6 +38,7 @@ import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
 import type { createSteeringDelivery } from './steering-delivery.ts'
 import { liveReplies } from './streaming.ts'
+import { reportReminder } from './final-report.ts'
 
 function firstOwnerMessage({
   state,
@@ -346,7 +347,13 @@ export function createLiveSessions({
 
     try {
       const contract = card.id === TITAN_CARD
-        ? turns().titanSession({ agent: card.agent }) : { allow: WORKER_COMMANDS }
+        ? turns().titanSession({ agent: card.agent }) : {
+          allow: WORKER_COMMANDS,
+          turnEnd: () => reportReminder({
+            task: card.id,
+            entry,
+          }),
+        }
 
       if (!entry.session) {
         entry.session = await providerOf({
@@ -396,12 +403,14 @@ export function createLiveSessions({
       // ponytail: the agent may split or merge what it read ahead, so a turn's answers can be credited one turn off; the agent naming what each turn took would make it exact.
       const opening: {
         id: string | undefined
+        owner: boolean
       }[] = []
       let answering: string[] = []
       let turnRunning = false
       // Messages taken mid-turn, so one the agent carries to its next turn can move there.
       let joined: {
         id: string | undefined
+        owner: boolean
       }[] = []
 
       const input = async function* () {
@@ -517,13 +526,26 @@ export function createLiveSessions({
             }
           }
 
+          const ownerMessageId = firstOwnerMessage({
+            state: loadTitan({ titanId: currentOwner().titanId }).state,
+            card: card.id,
+            input: item.id,
+            steering: inlineSteering,
+          })
+
           if (!turnRunning) {
             opening.push({
               id: item.id,
+              owner: ownerMessageId !== undefined,
             })
           } else {
+            if (ownerMessageId !== undefined) {
+              entry.turnHasOwnerInput = true
+            }
+
             joined.push({
               id: item.id,
+              owner: ownerMessageId !== undefined,
             })
             answering = item.id ? [
               ...answering,
@@ -557,12 +579,7 @@ export function createLiveSessions({
             text: item.text,
             original,
             root: titansDir(),
-            ownerMessageId: firstOwnerMessage({
-              state: loadTitan({ titanId: currentOwner().titanId }).state,
-              card: card.id,
-              input: item.id,
-              steering: inlineSteering,
-            }),
+            ownerMessageId,
           })
         }
       }
@@ -1082,6 +1099,7 @@ export function createLiveSessions({
           answering = answers
           joined = []
           turnRunning = true
+          entry.turnHasOwnerInput = opened.some(item => item.owner)
           let ownerStarted: boolean | undefined
 
           if (card.id === TITAN_CARD) {

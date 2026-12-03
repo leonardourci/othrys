@@ -328,6 +328,7 @@ export function claudeProvider({
       toolScope,
       allow,
       context,
+      turnEnd,
       spawned,
     }) {
       const restricted = toolScope === 'routine' ? await claudeTools({
@@ -526,9 +527,8 @@ export function claudeProvider({
               ...capabilities,
               ...(allowedTools.length ? { allowedTools } : {}),
               ...(disallowedTools ? { disallowedTools } : {}),
-              // After a compaction, even mid-turn, the context comes back.
-              ...(context ? {
-                hooks: {
+              hooks: {
+                ...(context ? {
                   SessionStart: [
                     {
                       matcher: 'compact',
@@ -542,8 +542,37 @@ export function claudeProvider({
                       ],
                     },
                   ],
-                },
-              } : {}),
+                } : {}),
+                ...(turnEnd ? {
+                  Stop: [
+                    {
+                      hooks: [
+                        async ({
+                          hook_event_name,
+                          ...input
+                        }) => {
+                          const firstStop = 'stop_hook_active' in input && input.stop_hook_active === false
+
+                          if (hook_event_name !== 'Stop' || !firstStop) {
+                            return {}
+                          }
+
+                          const reminder = await turnEnd()
+
+                          if (!reminder) {
+                            return {}
+                          }
+
+                          return {
+                            decision: 'block' as const,
+                            reason: reminder,
+                          }
+                        },
+                      ],
+                    },
+                  ],
+                } : {}),
+              },
               permissionPrompts: 'host',
               // eslint-disable-next-line othrys/object-params -- The SDK owns this callback signature.
               canUseTool: async (
