@@ -2340,14 +2340,14 @@ test(
       task.id,
       'task.log',
     )
-    const lineIds = () => readFileSync(
+    const lineRecords = () => readFileSync(
       taskLog,
       'utf8',
     ).trimEnd()
       .split('\n')
       .map(line => JSON.parse(line))
       .filter(record => record.event?.type === 'task.worker-line')
-      .map(record => record.id)
+    const lineIds = () => lineRecords().map(record => record.id)
     await workerLine({
       titan,
       key: task.id,
@@ -2382,6 +2382,19 @@ test(
       `worker:${task.id}:0:25`,
       `worker:${task.id}:0:37`,
     ])
+    const savedLines = lineRecords()
+
+    expect(savedLines.map(record => record.event.data.text)).toEqual([
+      'first',
+      'second',
+      'third',
+    ])
+
+    for (const record of savedLines) {
+      expect(record).not.toHaveProperty('text')
+      expect(record).not.toHaveProperty('identity')
+    }
+
     await othrys.restart({
       whileStopped: () => {
         writeFileSync(

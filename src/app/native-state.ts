@@ -898,7 +898,7 @@ export function nativeFact({
   ids?: NativePositions
   basis?: NativeState
 }): NativeFact {
-  const fact: NativeFact = {
+  return {
     at: event.at,
     by: author({ actor: event.actor }),
     t: factType({ event }),
@@ -925,24 +925,6 @@ export function nativeFact({
       }),
     }),
   }
-
-  if ((event.type === 'card.replied' || event.type === 'titan.message') && event.data.text !== undefined) {
-    fact.text = event.data.text
-  } else if (event.type === 'task.brief') {
-    fact.text = event.data.after
-  } else if (event.type === 'task.worker-line') {
-    Object.assign(
-      fact,
-      nativeJson({ value: event.data }),
-    )
-  } else if (event.type === 'task.created') {
-    Object.assign(
-      fact,
-      nativeJson({ value: event.data }),
-    )
-  }
-
-  return fact
 }
 
 export function nativeEvent({
