@@ -249,6 +249,10 @@ if (args[0] === 'api') {
 
   const pr = read({ file })
 
+  if (pr.state === 'missing') {
+    notFound({ number })
+  }
+
   if (pr.unreadable) {
     console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
     process.exit(1)

@@ -8,6 +8,24 @@ const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 
 export const ghAxi = () => process.env.OTHRYS_GH_AXI || 'gh-axi'
 
+export function ghAxiErrorCode({ error }: { error: unknown }): string | undefined {
+  if (!error || typeof error !== 'object') {
+    return undefined
+  }
+
+  const { stdout, stderr } = error as { stdout?: unknown; stderr?: unknown }
+
+  for (const output of [stdout, stderr]) {
+    const code = typeof output === 'string' ? /^code: (\S+)[ \t]*\r?$/m.exec(output)?.[1] : undefined
+
+    if (code) {
+      return code
+    }
+  }
+
+  return undefined
+}
+
 // One `  key: value` field of gh-axi's TOON output; a quoted value is a JSON string.
 function field({
   out,

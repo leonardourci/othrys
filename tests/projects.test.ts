@@ -946,7 +946,7 @@ test(
       unreadable = false,
     }: {
       number: number
-      state?: 'open' | 'closed'
+      state?: 'open' | 'closed' | 'missing'
       unreadable?: boolean
     }) => writeFileSync(
       join(
@@ -1070,23 +1070,39 @@ test(
     })
     expect(await notices()).toEqual(unread)
 
+    publish({
+      number: 720,
+      unreadable: true,
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'flaky',
+        '--url',
+        url({ number: 720 }),
+      ],
+    })
+    const otherNoticePrefix = `Othrys could not read ${url({ number: 720 })}: `
+    const otherNotice = await until({
+      what: 'the notice for a second unreadable pull request on the same card',
+      check: async () => (await notices()).find((notice: { reason: string }) =>
+        notice.reason.startsWith(otherNoticePrefix)),
+    })
+
     publish({ number: 72 })
     await refresh({ key: 'flaky' })
     await until({
       what: 'a good read to lift the notice',
-      check: async () => (await notices()).length === 0 && (await show({ key: 'flaky' })).links[0].unreadSince === undefined,
-    })
+      check: async () => {
+        const task = await show({ key: 'flaky' })
+        const link = task.links.find((link: { url: string }) => link.url === url({ number: 72 }))
 
-    // A reply gh-axi reads as no pull request at all suspends the link after three reads.
-    writeFileSync(
-      join(
-        github,
-        'o',
-        'shop',
-        '72.json',
-      ),
-      JSON.stringify({ state: 'unknown' }),
-    )
+        return link && link.unreadSince === undefined
+      },
+    })
+    expect(await notices()).toEqual([otherNotice])
+
+    publish({ number: 72, state: 'missing' })
     await until({
       what: 'the card notice once the link stops being followed',
       check: async () => (await notices()).some((notice: { reason: string }) =>
@@ -1114,7 +1130,14 @@ test(
         ),
       }),
     })).toContain('gh-axi')
-    expect(named({ items: await setupCheck({ ghAxi: process.env.OTHRYS_GH_AXI! }) })).not.toContain('gh-axi')
+    expect(named({ items: await setupCheck({ ghAxi: github }) })).toContain('gh-axi')
+    const executable = process.env.OTHRYS_GH_AXI
+
+    if (!executable) {
+      throw new Error('The test harness must provide OTHRYS_GH_AXI')
+    }
+
+    expect(named({ items: await setupCheck({ ghAxi: executable }) })).not.toContain('gh-axi')
   },
 )
 

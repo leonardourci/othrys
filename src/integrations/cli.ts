@@ -45,7 +45,7 @@ async function integrations({
       },
       {
         name: 'github',
-        status: ghAxiInstalled() ? 'ready' : 'gh-axi not on PATH',
+        status: ghAxiInstalled() ? 'ready' : 'gh-axi executable not found',
         setup: 'Install gh-axi',
         docs: 'https://axi.md',
       },

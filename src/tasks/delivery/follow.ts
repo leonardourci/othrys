@@ -8,11 +8,11 @@ import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { failedChecks, type Link } from './model.ts'
 import { liveTask } from '#tasks/select.ts'
-import { pullRequestRef, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
+import { ghAxiErrorCode, pullRequestRef, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { loadTitan } from '#app/store.ts'
-import { FAILED_READ_STREAK, UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
+import { FAILED_READ_NOTICE_THRESHOLD, UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
 import { withWriter } from '#app/writer.ts'
 
 // Active work and pending checks use this interval; idle links back off.
@@ -123,28 +123,22 @@ async function tellWorker({
   }
 }
 
-const unreadReason = ({ url }: { url: string }) => `Othrys could not read ${url}`
+const unreadNoticePrefix = ({ url }: { url: string }) => `Othrys could not read ${url}: `
 
-// gh-axi names what went wrong on a `code:` line, such as AUTH_REQUIRED or RATE_LIMITED.
-function ghAxiCode({ error }: { error: unknown }): string | undefined {
-  const output = (error as { stdout?: unknown }).stdout
-
-  return typeof output === 'string' ? /^code: (\S+)$/m.exec(output)?.[1] : undefined
-}
-
-// Saves on the link that its reads keep failing, and says so once on the card; single failures stay in the server log.
-async function markUnread({
+async function recordUnreadNotice({
   titanId,
   card,
   link,
   why,
   clear,
+  readStillCurrent,
 }: {
   titanId: string
   card: Card
   link: Link
   why: string
   clear: string
+  readStillCurrent: () => boolean
 }): Promise<void> {
   const at = new Date().toISOString()
 
@@ -155,7 +149,8 @@ async function markUnread({
       const latest = writer.state.cards[card.id]
       const current = latest?.links.find(l => l.url === link.url)
 
-      if (!latest || !current || current.unreadSince) {
+      if (!readStillCurrent() || !latest || !liveTask({ card: latest }) || !current
+        || current.state === 'closed' || current.state === 'merged' || current.unreadSince) {
         return
       }
 
@@ -184,7 +179,7 @@ async function markUnread({
             ...latest.notices ?? [],
             {
               task: card.id,
-              reason: `${unreadReason({ url: link.url })}: ${why}`,
+              reason: `${unreadNoticePrefix({ url: link.url })}${why}`,
               clear,
             },
           ],
@@ -262,11 +257,18 @@ export async function followPullRequests({
 
     let status: PullRequestStatus | undefined
     const started = schedule?.generation({ task: card.id })
+    const readStillCurrent = () => active() && (!schedule || started === schedule.generation({ task: card.id }))
 
     const reading = performance.now()
 
     try {
-      status = await readStatus({ url: link.url })
+      try {
+        status = await readStatus({ url: link.url })
+      } catch (error) {
+        if (ghAxiErrorCode({ error }) !== 'NOT_FOUND') {
+          throw error
+        }
+      }
       log({
         operation: 'follow.read',
         titanId,
@@ -275,12 +277,6 @@ export async function followPullRequests({
         ms: performance.now() - reading,
       })
     } catch (error) {
-      schedule?.read({
-        card,
-        link,
-        result: 'failed',
-        started,
-      })
       log({
         level: 'warn',
         operation: 'follow.read',
@@ -290,17 +286,26 @@ export async function followPullRequests({
         error,
       })
 
-      if (schedule?.failedReads({
+      if (!readStillCurrent()) {
+        continue
+      }
+
+      const { consecutiveFailures } = schedule?.read({
         card,
         link,
-      }) === FAILED_READ_STREAK) {
-        const code = ghAxiCode({ error })
+        result: 'failed',
+        started,
+      }) ?? { consecutiveFailures: 0 }
 
-        await markUnread({
+      if (consecutiveFailures >= FAILED_READ_NOTICE_THRESHOLD && !link.unreadSince) {
+        const code = ghAxiErrorCode({ error })
+
+        await recordUnreadNotice({
           titanId,
           card,
           link,
-          why: `its last ${FAILED_READ_STREAK} reads failed${code ? ` (gh-axi: ${code})` : ''}`,
+          readStillCurrent,
+          why: `its last ${FAILED_READ_NOTICE_THRESHOLD} reads failed${code ? ` (gh-axi: ${code})` : ''}`,
           clear: 'Run `othrys setup check` and check gh-axi’s GitHub login; the server log has each error as follow.read',
         })
       }
@@ -308,21 +313,19 @@ export async function followPullRequests({
       continue
     }
 
-    const currentGeneration = () => !schedule || started === schedule.generation({ task: card.id })
-
-    if (!currentGeneration()) {
+    if (!readStillCurrent()) {
       continue
     }
 
     if (!status) {
-      const suspended = schedule?.read({
+      const result = schedule?.read({
         card,
         link,
         result: 'missing',
         started,
       })
 
-      if (suspended) {
+      if (result?.suspended) {
         log({
           level: 'warn',
           operation: 'follow.suspend',
@@ -330,10 +333,11 @@ export async function followPullRequests({
           taskId: card.id,
           count: UNRESOLVED_RETRIES,
         })
-        await markUnread({
+        await recordUnreadNotice({
           titanId,
           card,
           link,
+          readStillCurrent,
           why: `its last ${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
           clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
         })
@@ -342,21 +346,13 @@ export async function followPullRequests({
       continue
     }
 
-    if (!active()) {
-      return
-    }
-
     let outcome: MergeOutcome | undefined
 
     if (status.state === 'merged' || link.mergeAttempt) {
       outcome = await readOutcome({ url: link.url })
     }
 
-    if (!active()) {
-      return
-    }
-
-    if (!currentGeneration()) {
+    if (!readStillCurrent()) {
       continue
     }
 
@@ -367,6 +363,8 @@ export async function followPullRequests({
         result: 'found',
         started,
       })
+    } else {
+      schedule?.clearFailures({ card, link })
     }
 
     let observedState = status.state
@@ -397,7 +395,7 @@ export async function followPullRequests({
         const current = latest?.links.find(l => l.url === link.url)
         const settled = current?.state === 'merged' || current?.state === 'closed'
 
-        if (!latest || !current || settled) {
+        if (!readStillCurrent() || !latest || !current || settled) {
           return undefined
         }
 
@@ -438,18 +436,14 @@ export async function followPullRequests({
           return undefined
         }
 
-        // A good read lifts the card notice its failed reads left.
-        const unread = unreadReason({ url: link.url })
-        const notices = current.unreadSince
-          ? (latest.notices ?? []).filter(notice => !notice.reason.startsWith(unread))
-          : undefined
+        const event: typeof decision.event & { notices?: Card['notices'] } = { ...decision.event }
 
-        writer.append({
-          event: notices ? {
-            ...decision.event,
-            notices,
-          } : decision.event,
-        })
+        if (current.unreadSince) {
+          const prefix = unreadNoticePrefix({ url: link.url })
+          event.notices = (latest.notices ?? []).filter(notice => !notice.reason.startsWith(prefix))
+        }
+
+        writer.append({ event })
 
         return {
           card: latest,

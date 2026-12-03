@@ -1,7 +1,7 @@
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
-import { existsSync } from 'node:fs'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { delimiter, join, sep } from 'node:path'
 import { ghAxi } from '#integrations/github/pull-request.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
@@ -28,11 +28,29 @@ const onPath = ({ name }: { name: string }) =>
     name,
   )))
 
-// OTHRYS_GH_AXI may name gh-axi by path instead of leaving it to PATH.
 export function ghAxiInstalled(): boolean {
   const command = ghAxi()
+  const candidates = command.includes(sep) ? [command] : (process.env.PATH ?? '').split(delimiter)
+    .map(directory => join(directory, command))
 
-  return command.includes(sep) ? existsSync(command) : onPath({ name: command })
+  return candidates.some(path => {
+    try {
+      if (!statSync(path).isFile()) {
+        return false
+      }
+
+      accessSync(path, constants.X_OK)
+      return true
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM' || code === 'ELOOP') {
+        return false
+      }
+
+      throw error
+    }
+  })
 }
 
 const SIGN_IN: Record<Harness, string> = {
@@ -158,7 +176,7 @@ export function setupCheck({
   if (!ghAxiInstalled()) {
     items.push({
       name: 'gh-axi',
-      missing: 'gh-axi not on PATH, so Othrys cannot follow or merge pull requests',
+      missing: 'gh-axi executable not found, so Othrys cannot follow or merge pull requests',
       by: 'owner',
       fix: 'install gh-axi (https://axi.md) and sign in with `gh auth login`',
     })

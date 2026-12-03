@@ -37,7 +37,6 @@ export interface Link {
   // A followed pull request's last seen checks summary and comment count, so only changes reach its worker.
   checks?: string
   comments?: number
-  // Set once a streak of reads failed or found no pull request; the next good read clears it.
   unreadSince?: string
   mergeAttempt?: {
     outcome: 'merged' | 'queued' | 'unknown'
