@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
+import { STATE_FILE } from '#tasks/state-file.ts'
 
 export function recordFiles({
   titanId,
@@ -10,6 +11,7 @@ export function recordFiles({
   task?: string
 }): {
   titan: string
+  state: string
   task: string
   worker: string
   snapshot: string
@@ -33,6 +35,10 @@ export function recordFiles({
     titan: join(
       dir,
       'titan.log',
+    ),
+    state: join(
+      records,
+      STATE_FILE,
     ),
     task: join(
       records,
@@ -58,5 +64,5 @@ export function recordContext({
     task,
   })
 
-  return `Read ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} directly. ${JSON.stringify(files.snapshot)} is an optional cached view; logs are authoritative and may be newer. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
+  return `A task's current state is in ${JSON.stringify(files.state)}; read it first. ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. ${JSON.stringify(files.snapshot)} is an optional cached view; logs are authoritative and may be newer. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
 }

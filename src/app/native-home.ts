@@ -10,6 +10,7 @@ import { TitanError } from '#store/errors.ts'
 import { generatedSeq } from '#store/ids.ts'
 import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
+import { writeTaskStates } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
@@ -274,6 +275,7 @@ export class NativeHome {
   readonly records = new Map<string, NativeHeld>()
   readonly held = new Set<string>()
   private readonly activity = new Map<string, ActivityLog>()
+  readonly writtenTaskStates = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
   readonly receipts = new Map<string, Map<string, {
@@ -857,6 +859,19 @@ export function nativeHome(): NativeHome {
     home,
   )
   home.restoreMoves()
+
+  for (const titan of home.files.titans()) {
+    if (home.files.positions({ titan })?.issue) {
+      continue
+    }
+
+    writeTaskStates({
+      home: path,
+      titan,
+      state: home.read({ titan }).state,
+      written: home.writtenTaskStates,
+    })
+  }
 
   return home
 }
