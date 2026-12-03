@@ -822,11 +822,14 @@ test.each([
       ),
       'utf8',
     )
-    expect(JSON.parse(log.split('\n')[0]!)).toMatchObject({
+    const createdRecord = JSON.parse(log.split('\n')[0]!)
+    expect(createdRecord).toMatchObject({
       n: 1,
       t: 'created',
       id: eventId,
+      event: { data: { title: 'Saved locally' } },
     })
+    expect(createdRecord).not.toHaveProperty('title')
     expect(readFileSync(
       join(
         folder,
