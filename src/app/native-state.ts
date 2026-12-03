@@ -616,6 +616,7 @@ export function nativeReferences({
   kind?: 'state' | 'card' | 'event' | 'inscribe' | 'receipt'
 }): unknown {
   const eventType = kind === 'event' ? record({ value })?.type : undefined
+
   const convert = ({
     value,
     path = [],

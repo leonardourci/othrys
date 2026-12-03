@@ -189,11 +189,13 @@ export function applyContextNotes({
 
       const outcome = event.data.error ? undefined
         : event.data.outcomes.find(outcome => outcome.task === note.task)
+
       if (outcome && needsMain({ outcome })) {
         return false
       }
 
       note.handled = outcome !== undefined
+
       return true
     })
   }
