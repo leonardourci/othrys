@@ -140,6 +140,7 @@ export function migrateSettingsFile({
       message: `Could not read old settings in ${home}: ${(error as Error).message}`,
     })
   }
+
   const titans: Record<string, TitanSettings> = {}
   const projects = new Map<string, ProjectSettings & { name: string }>()
 

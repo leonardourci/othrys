@@ -186,7 +186,10 @@ export async function recordProjectChanges({
                 before: was ?? null,
                 after: is,
                 sharedWith: !is.detached && (!was || was.detached)
-                  ? sharingTitans({ titanId, path })
+                  ? sharingTitans({
+                    titanId,
+                    path,
+                  })
                   : [],
               },
             },

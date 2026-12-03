@@ -88,13 +88,24 @@ test(
     }))
 
     const repaired = savedSettings()
-    writeFileSync(settingsPath(), '')
-    const truncated = await titan.owner({ args: ['settings', 'show'] })
+    writeFileSync(
+      settingsPath(),
+      '',
+    )
+    const truncated = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
     expect(truncated.issue).toContain('not valid JSON')
     expect(truncated.settings.allowedHosts).toEqual(['mac.example.ts.net'])
 
     repaired.global.theme = 'dark'
-    writeFileSync(settingsPath(), JSON.stringify(repaired))
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify(repaired),
+    )
     expect(await settings({ titan })).toMatchObject({ theme: 'dark' })
   },
 )
@@ -375,9 +386,15 @@ test(
     expect(existsSync(old.dispatch)).toBe(true)
     expect(existsSync(settingsPath())).toBe(false)
 
-    writeFileSync(old.settings, '{"v":1,"after":')
+    writeFileSync(
+      old.settings,
+      '{"v":1,"after":',
+    )
     await expect(othrys.start()).rejects.toMatchObject({ code: 'MIGRATION_FAILED' })
-    expect(readFileSync(old.settings, 'utf8')).toBe('{"v":1,"after":')
+    expect(readFileSync(
+      old.settings,
+      'utf8',
+    )).toBe('{"v":1,"after":')
     expect(existsSync(settingsPath())).toBe(false)
 
     writeOld({ theme: 'dark' })

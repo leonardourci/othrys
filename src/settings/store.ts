@@ -157,7 +157,10 @@ export async function saveSettings({
 
       if (!keys.length) {
         if (meta.id) {
-          appliedIds.set(meta.id, keys)
+          appliedIds.set(
+            meta.id,
+            keys,
+          )
         }
 
         return {
@@ -190,7 +193,10 @@ export async function saveSettings({
       })
 
       if (meta.id) {
-        appliedIds.set(meta.id, keys)
+        appliedIds.set(
+          meta.id,
+          keys,
+        )
       }
 
       if (notice) {

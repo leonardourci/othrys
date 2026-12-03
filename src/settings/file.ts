@@ -772,6 +772,7 @@ export function updateSettingsFile({
       const path = settingsPath()
       privateDir({ dir: othrysHome() })
       const temp = `${path}.${randomUUID()}.tmp`
+
       try {
         writeDurably({
           path: temp,
@@ -786,10 +787,17 @@ export function updateSettingsFile({
           })
         }
 
-        renameSync(temp, path)
+        renameSync(
+          temp,
+          path,
+        )
       } finally {
-        rmSync(temp, { force: true })
+        rmSync(
+          temp,
+          { force: true },
+        )
       }
+
       applied = {
         ...fileStat(),
         text,
