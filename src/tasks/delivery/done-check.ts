@@ -13,7 +13,10 @@ const running = new Set<string>()
 
 export const hasActiveCopy = ({ card }: { card: Card }): boolean => card.copy?.state === 'active'
 
-function uncheckedDoneLine({ card }: { card: Card }): { id: string; text: string } | undefined {
+function uncheckedDoneLine({ card }: { card: Card }): {
+  id: string
+  text: string
+} | undefined {
   const status = card.workerLog?.status
 
   if (status?.code !== 'done' || !hasActiveCopy({ card })) {
@@ -94,7 +97,10 @@ async function readLandingFacts({
     })
 
     const originHasBranch = originBranches.out.split('\n').some(ref => {
-      const [name, symbolicTarget] = ref.split(' ')
+      const [
+        name,
+        symbolicTarget,
+      ] = ref.split(' ')
 
       return name && !symbolicTarget
     })
