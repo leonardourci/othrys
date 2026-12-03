@@ -6,7 +6,9 @@ import type { Meta } from '#app/command-meta.ts'
 import { ownerActor } from '#app/actors.ts'
 import { loadTitan } from '#app/store.ts'
 import { withWriter } from '#app/writer.ts'
+import { updateSettingsFile } from '#settings/file.ts'
 import { titanEvent } from '#titan/titan.ts'
+import { detachProject } from './settings.ts'
 import { TitanError } from '#store/errors.ts'
 import { moveRefusal, releaseWorker, stageTaskMove } from '#tasks/move.ts'
 import { isManagedTask } from '#tasks/select.ts'
@@ -200,21 +202,6 @@ export async function keepProject({
         cards,
       } of current) {
         const source = writers.get(id)!
-
-        for (const card of cards) {
-          stageTaskMove({
-            titanId: id,
-            source,
-            target,
-            cardId: card.id,
-            to: titanId,
-            move: `${attempt}:${id}:${card.id}`,
-            meta: sourceMeta,
-            moving,
-          })
-          moved.push(card.id)
-        }
-
         const detached = titanEvent({
           state: source.state,
           meta: sourceMeta,
@@ -235,7 +222,30 @@ export async function keepProject({
         if ('event' in detached) {
           source.append({ event: detached.event })
         }
+
+        for (const card of cards) {
+          stageTaskMove({
+            titanId: id,
+            source,
+            target,
+            cardId: card.id,
+            to: titanId,
+            move: `${attempt}:${id}:${card.id}`,
+            meta: sourceMeta,
+            moving,
+          })
+          moved.push(card.id)
+        }
       }
+
+      updateSettingsFile({
+        meta,
+        update: ({ document }) => detachProject({
+          document,
+          titanIds: ids,
+          path: project.path,
+        }),
+      })
 
       return {
         keeper: titanId,

@@ -9,7 +9,9 @@ import { withAsyncRegistryLock } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { TitanProject } from './model.ts'
-import { findProject, projectFolder, sharingTitans } from './read.ts'
+import { findProject, projectFolder } from './read.ts'
+import { attachProject } from './settings.ts'
+import { updateSettingsFile } from '#settings/file.ts'
 import { checkProjectsRevision } from './ownership.ts'
 
 export function childRepositories({ path }: { path: string }) {
@@ -90,18 +92,6 @@ export function attachProjectGroup({
             })
           }
 
-          const others = sharingTitans({
-            titanId,
-            path,
-          })
-
-          if ((!before || before.detached) && others.length) {
-            inform({
-              reason: `${path} is also attached to Titan ${others.map(titan => titan.id).join(', ')}`,
-              clear: `Review the repository keeper for ${path} in the UI.`,
-            })
-          }
-
           if (before?.group && before.group.id !== group.id) {
             inform({
               reason: `${path} moved from project ${before.group.name}`,
@@ -122,6 +112,27 @@ export function attachProjectGroup({
             },
           }
         })
+
+        if (attach) {
+          updateSettingsFile({
+            meta: commandMeta,
+            update: ({ document }) => canonical.reduce(
+              (
+                saved,
+                path,
+              ) => attachProject({
+                document: saved,
+                titanId,
+                path,
+                change: {
+                  ...landing === undefined ? {} : { landing },
+                  ...merge === undefined ? {} : { merge },
+                },
+              }),
+              document,
+            ),
+          })
+        }
 
         const changes = after.filter(change =>
           JSON.stringify(change.before) !== JSON.stringify(change.after))

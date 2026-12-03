@@ -12,6 +12,7 @@ import { titanRemoval } from '#app/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { checkCopy, removeCopy } from '#projects/copy-check.ts'
 import { titanConfig } from './config.ts'
+import { updateSettingsFile } from '#settings/file.ts'
 import { titanEvent } from './titan.ts'
 
 const removing = new Set<string>()
@@ -407,32 +408,19 @@ export async function finishTitanRemoval({ id }: { id: string }): Promise<Output
       titanId: id,
       removal: true,
       fn: ({ writer }) => {
-        for (const project of writer.state.projects ?? []) {
-          if (project.detached) {
-            continue
-          }
+        // A removed Titan leaves every project it listed and its own settings; projects no Titan lists stay saved.
+        updateSettingsFile({
+          meta: actor,
+          update: ({ document }) => {
+            for (const project of Object.values(document.projects)) {
+              project.titans = project.titans.filter(titan => titan !== id)
+            }
 
-          const detached = titanEvent({
-            state: writer.state,
-            meta: actor,
-            cardId: '$projects',
-            change: {
-              type: 'titan.project',
-              data: {
-                before: project,
-                after: {
-                  ...project,
-                  detached: true,
-                },
-                sharedWith: [],
-              },
-            },
-          })
+            delete document.titans[id]
 
-          if ('event' in detached) {
-            writer.append({ event: detached.event })
-          }
-        }
+            return document
+          },
+        })
 
         const decision = titanEvent({
           state: writer.state,

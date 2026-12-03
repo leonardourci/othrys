@@ -50,7 +50,10 @@ export function findProject({
     left: p.path,
     right: ref,
   })))
-  const matches = exact ? [exact] : candidates.filter(p => p.name === ref)
+  const named = candidates.filter(p => p.name === ref)
+  // Names are shared by every Titan, so a Titan's own repository also answers to its folder's name.
+  const byFolder = () => candidates.filter(p => basename(p.path) === ref)
+  const matches = exact ? [exact] : named.length ? named : byFolder()
 
   const [
     project,
