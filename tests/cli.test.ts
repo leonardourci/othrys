@@ -254,9 +254,9 @@ describe(
         const page = await json({
           args: [
             'titan',
+            'messages',
             '--after',
             String(started.after),
-            'messages',
           ],
         })
         expect(page.messages).toContainEqual(expect.objectContaining({ text: 'Remember the release steps' }))
