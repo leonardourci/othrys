@@ -748,8 +748,24 @@ test(
       'Restore notes',
     )
 
+    const home = othrysHome()
+    mkdirSync(
+      join(
+        home,
+        '.git',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(
+      join(
+        home,
+        'copies',
+        'disposable',
+      ),
+      { recursive: true },
+    )
     const checkout = join(
-      othrysHome(),
+      home,
       'worktrees',
       'checkout',
     )
@@ -769,7 +785,7 @@ test(
       'checkout content',
     )
     const linked = join(
-      othrysHome(),
+      home,
       'worktrees',
       'linked',
     )
@@ -851,10 +867,16 @@ test(
       backup,
       'runtime',
     ))).toBe(false)
-    expect(readdirSync(join(
+    expect(existsSync(join(
       backup,
       'worktrees',
-    ))).toEqual([])
+      'checkout',
+    ))).toBe(false)
+    expect(existsSync(join(
+      backup,
+      'worktrees',
+      'linked',
+    ))).toBe(false)
 
     await othrys.restart()
     await settled({

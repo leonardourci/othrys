@@ -1,17 +1,31 @@
-import { existsSync } from 'node:fs'
 import { chmod, cp, lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { othrysHome } from '#store/storage.ts'
 
 const PREFIX = 'pre-upgrade-'
 const BACKUPS_TO_KEEP = 5
-// Only Othrys state is backed up: these rebuildable or volatile home folders and any git checkout in the home stay out.
 const EXCLUDED_HOME_ENTRIES = new Set([
   'copies',
   'runtime',
   'logs',
   'backups',
 ])
+
+async function hasGitMarker({ folder }: { folder: string }): Promise<boolean> {
+  try {
+    await lstat(join(
+      folder,
+      '.git',
+    ))
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false
+    }
+
+    throw error
+  }
+}
 
 export const backupsFolder = () => `${resolve(othrysHome())}-backups`
 
@@ -70,10 +84,7 @@ export async function backUpHome(): Promise<string> {
 
           const entry = await lstat(source)
 
-          if (entry.isDirectory() && source !== home && existsSync(join(
-            source,
-            '.git',
-          ))) {
+          if (entry.isDirectory() && source !== home && await hasGitMarker({ folder: source })) {
             return false
           }
 
