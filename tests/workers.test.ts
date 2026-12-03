@@ -813,11 +813,14 @@ test(
       'Task',
       'Workflow',
       'CronCreate',
+      'CronDelete',
+      'CronList',
       'ScheduleWakeup',
       'RemoteTrigger',
       'Monitor',
       'SendMessage',
       'EnterWorktree',
+      'ExitWorktree',
     ]))
     expect(claudeTitan.config?.disallowedTools).not.toEqual(expect.arrayContaining(['Bash']))
     expect(claudeTitan.config?.disallowedTools).not.toEqual(expect.arrayContaining(['TaskStop']))
@@ -845,6 +848,7 @@ test(
       harness: 'codex',
     })
     expect(codexWorker.config).not.toHaveProperty('features.multi_agent')
+    expect(codexWorker.config).not.toHaveProperty('features.multi_agent_v2')
   },
 )
 

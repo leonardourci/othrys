@@ -29,8 +29,7 @@ const METHOD_NOT_FOUND = -32601
 // Codex's never with full access is Othrys's bypass permissions.
 const NEVER = 'never', ON_REQUEST = 'on-request', BYPASS = 'bypassPermissions'
 const FULL_ACCESS = 'danger-full-access', WORKSPACE_WRITE = 'workspace-write'
-// Titan starts work only as Othrys tasks, so Codex's own subagents stay off.
-const TITAN_OVERRIDES = {
+const TITAN_MULTI_AGENT_OVERRIDES = {
   'features.multi_agent': false,
   'features.multi_agent_v2': false,
 }
@@ -970,7 +969,7 @@ async function scopedConfig({
   toolScope?: 'routine' | 'titan'
 }): Promise<Record<string, unknown>> {
   if (toolScope === 'titan') {
-    return TITAN_OVERRIDES
+    return TITAN_MULTI_AGENT_OVERRIDES
   }
 
   if (toolScope !== 'routine') {

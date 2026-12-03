@@ -24,8 +24,7 @@ export type QueryFn = typeof query
 export type ReadSettings = ({ cwd }: { cwd: string }) => Promise<Settings>
 const BLOCK_PREFIX_BYTES = 4096
 const SHADOWED_PERMISSION_WARNING = 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED'
-// Tools that start agents, schedules or worktrees Othrys would not track. Titan keeps Bash and TaskStop for its own background jobs.
-const TITAN_DENIED_TOOLS = [
+const TITAN_DISALLOWED_TOOLS = [
   'Agent',
   'Task',
   'Workflow',
@@ -495,7 +494,7 @@ export function claudeProvider({
           let disallowedTools: string[] | undefined
 
           if (toolScope === 'titan') {
-            disallowedTools = TITAN_DENIED_TOOLS
+            disallowedTools = TITAN_DISALLOWED_TOOLS
             allowedTools.push('WebFetch')
           }
 
