@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, type Dirent } from 'node:fs'
+import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordContext } from './file-context.ts'
 import { log } from '#app/diagnostics.ts'
@@ -28,62 +28,88 @@ import { owesReport } from '#workers/final-report.ts'
 const MINUTE_MS = 60_000
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
-// A quiet worker's folder is read this many entries deep before an alarm, so a huge checkout stays a bounded stat.
-const WRITE_SCAN_ENTRIES = 2000
-const UNSCANNED_FOLDERS = new Set([
+const MAX_WRITE_SCAN_ENTRIES = 2000
+const UNSCANNED_NAMES = new Set([
   '.git',
   'node_modules',
 ])
+const UNAVAILABLE_ENTRY_CODES = new Set<unknown>([
+  'EACCES',
+  'EIO',
+  'ELOOP',
+  'ENOENT',
+  'ENOTDIR',
+  'EPERM',
+  'ESTALE',
+])
 
-// When anything in the folder last changed, among the first WRITE_SCAN_ENTRIES entries read breadth first.
-function lastWrite({ folder }: { folder: string }): number {
-  const pending = [folder]
-  let newest = 0
-  let read = 0
+function folderEntryUnavailable({ error }: { error: unknown }): boolean {
+  return error instanceof Error && 'code' in error && UNAVAILABLE_ENTRY_CODES.has(error.code)
+}
 
-  while (pending.length && read < WRITE_SCAN_ENTRIES) {
-    const dir = pending.shift()!
-    let entries: Dirent[]
+function newestFolderWrite({ folder }: { folder: string }): number {
+  let newest: number
 
-    try {
-      newest = Math.max(
-        newest,
-        lstatSync(dir).mtimeMs,
-      )
-      entries = readdirSync(
-        dir,
-        { withFileTypes: true },
-      )
-    } catch {
-      // A folder removed or unreadable mid-scan adds nothing; the alarm decides on the rest.
-      continue
+  try {
+    newest = statSync(folder).mtimeMs
+  } catch (error) {
+    if (folderEntryUnavailable({ error })) {
+      return 0
     }
 
-    for (const entry of entries.slice(
-      0,
-      WRITE_SCAN_ENTRIES - read,
-    )) {
-      read++
-      const path = join(
-        dir,
-        entry.name,
-      )
+    throw error
+  }
 
-      if (entry.isDirectory()) {
-        if (!UNSCANNED_FOLDERS.has(entry.name)) {
-          pending.push(path)
-        }
+  const pending = [folder]
+  let read = 0
 
-        continue
-      }
+  for (const directory of pending) {
+    if (read >= MAX_WRITE_SCAN_ENTRIES) {
+      break
+    }
+
+    try {
+      const entries = opendirSync(directory)
 
       try {
-        newest = Math.max(
-          newest,
-          lstatSync(path).mtimeMs,
-        )
-      } catch {
-        // A file removed mid-scan, such as a test's temporary output, is skipped.
+        while (read < MAX_WRITE_SCAN_ENTRIES) {
+          const entry = entries.readSync()
+
+          if (!entry) {
+            break
+          }
+
+          read++
+
+          if (UNSCANNED_NAMES.has(entry.name)) {
+            continue
+          }
+
+          const path = join(
+            directory,
+            entry.name,
+          )
+          try {
+            const stat = lstatSync(path)
+            newest = Math.max(
+              newest,
+              stat.mtimeMs,
+            )
+            if (stat.isDirectory()) {
+              pending.push(path)
+            }
+          } catch (error) {
+            if (!folderEntryUnavailable({ error })) {
+              throw error
+            }
+          }
+        }
+      } finally {
+        entries.closeSync()
+      }
+    } catch (error) {
+      if (!folderEntryUnavailable({ error })) {
+        throw error
       }
     }
   }
@@ -297,24 +323,13 @@ export function createStallChecks({
         return []
       }
 
-      const written = folderWrite({
+      return quietStall({
         card,
+        id: `stall:${card.id}:tool:${busySince}`,
         since: busySince,
         now,
+        detail: `the worker has been inside one tool call for ${Math.round(busyFor / 1000)} s`,
       })
-
-      if (written?.defer) {
-        return []
-      }
-
-      return [
-        {
-          id: `stall:${card.id}:tool:${busySince}`,
-          card: card.id,
-          kind: 'quiet',
-          detail: `the worker has been inside one tool call for ${Math.round(busyFor / 1000)} s${written?.detail ?? ''}`,
-        },
-      ]
     }
 
     const agent = state.sessions?.[key]
@@ -327,58 +342,60 @@ export function createStallChecks({
       return []
     }
 
-    const written = folderWrite({
+    return quietStall({
       card,
+      id: `stall:${card.id}:${seen}`,
       since: seen,
       now,
+      detail: `the worker has been working with no sign of life for ${Math.round((now - seen) / 1000)} s`,
     })
+  }
 
-    if (written?.defer) {
+  const quietStall = ({
+    card,
+    id,
+    since,
+    now,
+    detail,
+  }: {
+    card: Card & { agent: AgentRef }
+    id: string
+    since: number
+    now: number
+    detail: string
+  }): StallItem[] => {
+    const stall: StallItem = {
+      id,
+      card: card.id,
+      kind: 'quiet',
+      detail,
+    }
+
+    if (!stallDue({
+      stall,
+      now,
+    })) {
       return []
     }
 
-    return [
-      {
-        id: `stall:${card.id}:${seen}`,
-        card: card.id,
-        kind: 'quiet',
-        detail: `the worker has been working with no sign of life for ${Math.round((now - seen) / 1000)} s${written?.detail ?? ''}`,
-      },
-    ]
-  }
-
-  // A worker whose folder changed while it was quiet, such as during a long test run, is busy: its alarm waits, up to WAIT_RECHECK_MS of quiet.
-  const folderWrite = ({
-    card,
-    since,
-    now,
-  }: {
-    card: Card & { agent: AgentRef }
-    since: number
-    now: number
-  }): {
-    defer: boolean
-    detail: string
-  } | undefined => {
     const folder = card.agent.cwd ?? card.folder
-
-    if (!folder) {
-      return undefined
-    }
-
-    const writtenAt = lastWrite({ folder })
+    const writtenAt = folder ? newestFolderWrite({ folder }) : 0
 
     if (writtenAt <= since) {
-      return undefined
+      return [stall]
     }
 
-    return {
-      defer: now - since < WAIT_RECHECK_MS,
-      detail: `; its folder was last written ${Math.round(Math.max(
-        0,
-        now - writtenAt,
-      ) / 1000)} s ago`,
+    if (now - since < WAIT_RECHECK_MS) {
+      return []
     }
+
+    const secondsSinceWrite = Math.round(Math.max(
+      0,
+      now - writtenAt,
+    ) / 1000)
+    stall.detail += `; its folder was last written ${secondsSinceWrite} s ago`
+
+    return [stall]
   }
 
   const stoppedWithoutReport = ({
@@ -513,7 +530,7 @@ export function createStallChecks({
         recheck,
       })
     })
-      .filter(stall => stallDue({
+      .filter(stall => stall.kind === 'quiet' || stallDue({
         stall,
         now,
       }))
