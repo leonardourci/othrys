@@ -108,10 +108,11 @@ export const LANDINGS = [
 
 export type Landing = (typeof LANDINGS)[number]
 
-// Who merges a project's pull requests: the owner, or Titan once every check is green.
+// Who merges a project's pull requests: the owner, Titan once every check is green, or Othrys by itself then.
 export const MERGERS = [
   'owner',
   'titan',
+  'auto',
 ] as const
 
 export type Merger = (typeof MERGERS)[number]

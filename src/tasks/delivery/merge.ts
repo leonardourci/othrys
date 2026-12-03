@@ -4,7 +4,7 @@ import { commit, required, type Output } from '#app/cli-support.ts'
 import type { Meta } from '#app/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
-import { TITAN_ACTOR, ownerActor } from '#app/actors.ts'
+import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#app/actors.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
@@ -128,7 +128,7 @@ export async function mergeCommand({
 
   const owner = ownerActor({ actor: meta.actor })
 
-  if (!owner && meta.actor !== TITAN_ACTOR) {
+  if (!owner && meta.actor !== TITAN_ACTOR && meta.actor !== OTHRYS_ACTOR) {
     inform({
       task: card.id,
       reason: 'Merge requested by a worker',
@@ -141,7 +141,7 @@ export async function mergeCommand({
     url,
   })
 
-  if (!owner && rule?.merge !== 'titan' && !mergeApproval({
+  if (!owner && (rule?.merge ?? 'owner') === 'owner' && !mergeApproval({
     state,
     card,
     url: link.url,
@@ -198,10 +198,10 @@ export async function mergeCommand({
         const currentCard = writer.state.cards[card.id]
         const current = currentCard?.links.find(current => current.url === link.url)
 
-        if (currentCard && !owner && taskLanding({
+        if (currentCard && !owner && (taskLanding({
           state: writer.state,
           card: currentCard,
-        })?.merge !== 'titan'
+        })?.merge ?? 'owner') === 'owner'
           && !mergeApproval({
             state: writer.state,
             card: currentCard,

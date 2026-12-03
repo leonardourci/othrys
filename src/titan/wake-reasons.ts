@@ -6,7 +6,7 @@ import { clip } from './digest.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { agentActor, hostedTitan, othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
-import { TITAN_ACTOR } from '#app/actors.ts'
+import { OTHRYS_ACTOR, TITAN_ACTOR } from '#app/actors.ts'
 import { log } from '#app/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#app/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
@@ -196,11 +196,16 @@ function linkReasons({
   const unwatched = unwatchedPullRequests({ card }).length > 0
   const failed = failedChecks({ checks: after.checks })
   const reasons: WakeReason[] = []
+  // Under the automatic rule green checks are Othrys's cue to merge, not news for Titan.
+  const othrysMerges = !failed && cardLanding({
+    card,
+    projects: state.projects ?? [],
+  })?.merge === 'auto'
 
   if (checksSettled({
     before,
     after,
-  })) {
+  }) && !othrysMerges) {
     if (!failed && mergeApproved({
       state,
       card,
@@ -698,7 +703,7 @@ function quietBecause({
   if (reason.kind === 'merged' && event.type === 'card.linked') {
     const attempt = event.data.before?.mergeAttempt
     const mergedHead = event.data.after?.mergeProof?.head
-    const confirmedTitanAttempt = attempt?.by === TITAN_ACTOR
+    const confirmedTitanAttempt = (attempt?.by === TITAN_ACTOR || attempt?.by === OTHRYS_ACTOR)
       && (!mergedHead || attempt.head === mergedHead)
 
     return confirmedTitanAttempt ? 'titan merge' : undefined

@@ -61,9 +61,11 @@ function landingLine({
     return `Landing: commit your work on your branch in this copy, then append your completion to worker.log. Do not push or open a pull request; ${rule.merge === 'titan' ? 'Titan' : 'the owner'} lands the branch${base ? ` onto \`${base}\`` : ''} as a fast-forward, so keep it rebased on its base.`
   }
 
-  const merger = rule.merge === 'titan'
-    ? 'Titan merges it once every check is green'
-    : 'the owner merges it'
+  const merger = {
+    owner: 'the owner merges it',
+    titan: 'Titan merges it once every check is green',
+    auto: 'Othrys merges it by itself once every check is green',
+  }[rule.merge]
 
   return `Landing: commit on your branch, push with \`git push -u origin HEAD:refs/heads/<your-branch>\` to track its own remote branch, open a pull request${base ? ` against \`${base}\`` : ''} as a draft if the readiness requirements above are not yet met, and mark it ready after meeting those requirements. Othrys discovers it from this task's branch; ${merger}. Never merge it yourself. Othrys sends you failed checks and new review comments to fix.`
 }

@@ -7,6 +7,7 @@ import type { createSourceRunner } from '#task-sources/runner.ts'
 import { sourceDeadline } from '#task-sources/state.ts'
 import { followSchedule } from '#tasks/delivery/follow-schedule.ts'
 import { followPullRequests, followedLinks, needsPullRequestFollow } from '#tasks/delivery/follow.ts'
+import { mergeGreenPullRequests } from '#tasks/delivery/auto-merge.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
 import { resumeWaits, waitResumesPending, notifyWaitResumes } from '#tasks/resume-waits.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
@@ -181,6 +182,7 @@ export function createServerTick({
                 active: () => !closed(),
                 schedule: followChecks,
               })
+              await mergeGreenPullRequests({ titanId })
             } catch (error) {
               log({
                 level: 'error',
