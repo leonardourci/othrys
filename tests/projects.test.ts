@@ -1807,7 +1807,10 @@ test(
         'merge',
         'first',
       ],
-    })).toMatchObject({ code: 'CONFLICT', error: expect.stringContaining('checked out on main') })
+    })).toMatchObject({
+      code: 'CONFLICT',
+      error: expect.stringContaining('checked out on main'),
+    })
     git({
       cwd: project,
       args: [
