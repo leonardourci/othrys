@@ -1014,6 +1014,8 @@ test(
           && session.env.OTHRYS_ACTOR?.startsWith('helper:') && session.received.length > 0),
       })
       expect(helperSession.received.at(-1)).toContain('Only handle the granted tasks and selected updates')
+      // A user hook such as RTK's would rewrite `grep` to `rtk grep` before the read grant sees it.
+      expect(helperSession.config?.settings).toMatchObject({ disableAllHooks: true })
       const pendingReports = JSON.parse(helperSession.received.at(-1)!.match(/Pending reports: ([^\n]+)/)![1]!)
       expect(pendingReports.length).toBeGreaterThan(0)
       const withinGrant = pendingReports.every(
