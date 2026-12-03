@@ -6,9 +6,15 @@ import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#app/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { failedChecks, type Link } from './model.ts'
+import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
 import { liveTask } from '#tasks/select.ts'
-import { pullRequestRef, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
+import {
+  pullRequestBlockers,
+  pullRequestRef,
+  pullRequestStatus,
+  type PullRequestBlockers,
+  type PullRequestStatus,
+} from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { loadTitan } from '#app/store.ts'
@@ -49,11 +55,15 @@ export function needsPullRequestFollow({ state }: { state: TitanState }): boolea
 function workerNews({
   card,
   link,
+  observed,
   status,
+  base,
 }: {
   card: Card
   link: Link
+  observed: Link
   status: PullRequestStatus
+  base?: string
 }): string | undefined {
   if (status.state !== 'open') {
     return undefined
@@ -63,6 +73,22 @@ function workerNews({
   const repo = pr ? ` --repo ${pr.repo}` : ''
   const number = pr ? pr.number : link.url
   const news: string[] = []
+
+  if (base && newlyConflicting({
+    before: link,
+    after: observed,
+  })) {
+    news.push(`${link.url} has conflicts with \`${base}\`, and GitHub runs no checks on it until they are resolved. Merge the latest \`${base}\` into your branch (\`git fetch origin && git merge origin/${base}\`), resolve the conflicts, run the checks and push.`)
+  }
+
+  const requested = newChangeRequests({
+    before: link,
+    after: observed,
+  })
+
+  if (requested.length) {
+    news.push(`Changes requested by ${requested.join(', ')} on ${link.url}. Read the review with \`gh-axi pr view ${number}${repo} --reviews\`, address it on your branch and push.`)
+  }
 
   if (status.checks.failed > failedChecks({ checks: link.checks })) {
     news.push(`Checks failed on ${link.url}: ${status.checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
@@ -123,10 +149,11 @@ async function tellWorker({
   }
 }
 
-// Reads each followed pull request once; a change is recorded on its link, and failed checks or new review comments go to the task's worker.
+// Reads each followed pull request once; a change is recorded on its link, and conflicts, requested changes, failed checks or new review comments go to the task's worker.
 export async function followPullRequests({
   titanId,
   readStatus = pullRequestStatus,
+  readBlockers = pullRequestBlockers,
   tell = tellWorker,
   active = () => true,
   readOutcome = pullRequestMergeOutcome,
@@ -134,6 +161,7 @@ export async function followPullRequests({
 }: {
   titanId: string
   readStatus?: typeof pullRequestStatus
+  readBlockers?: typeof pullRequestBlockers
   tell?: typeof tellWorker
   active?(): boolean
   schedule?: ReturnType<typeof followSchedule>
@@ -190,12 +218,21 @@ export async function followPullRequests({
     }
 
     let status: PullRequestStatus | undefined
+    let blockers: PullRequestBlockers | undefined
     const started = schedule?.generation({ task: card.id })
 
     const reading = performance.now()
 
     try {
       status = await readStatus({ url: link.url })
+
+      if (status?.state === 'open') {
+        blockers = await readBlockers({
+          url: link.url,
+          readReviews: link.changesRequested === undefined || link.comments !== status.comments,
+        })
+      }
+
       log({
         operation: 'follow.read',
         titanId,
@@ -285,8 +322,11 @@ export async function followPullRequests({
 
     const sameOutcome = !link.mergeAttempt || (link.mergeAttempt.outcome === outcome?.outcome
       && (outcome?.outcome === 'merged' || link.mergeAttempt.detail === outcome?.detail))
+    const conflicts = blockers?.conflicts ?? link.conflicts
+    const changesRequested = blockers?.changesRequested ?? link.changesRequested
     const known = link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
+      && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && (status.title === undefined || link.title === status.title)
       && sameOutcome
 
@@ -320,6 +360,14 @@ export async function followPullRequests({
           observedLink.title = status.title
         }
 
+        if (conflicts !== undefined) {
+          observedLink.conflicts = conflicts
+        }
+
+        if (changesRequested) {
+          observedLink.changesRequested = changesRequested
+        }
+
         if (outcome) {
           observedLink = mergeObservation({
             link: observedLink,
@@ -348,6 +396,7 @@ export async function followPullRequests({
         return {
           card: latest,
           link: current,
+          observed: observedLink,
           event: decision.event.id,
         }
       },
@@ -373,7 +422,9 @@ export async function followPullRequests({
     const news = workerNews({
       card: recorded.card,
       link: recorded.link,
+      observed: recorded.observed,
       status,
+      base: blockers?.base,
     })
 
     if (news) {
