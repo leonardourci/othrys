@@ -2087,3 +2087,74 @@ test(
     expect(shown).toEqual([])
   },
 )
+
+test(
+  'tapping Still needed? on a deferred owner question asks Titan to check it and keeps it deferred',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'refunds',
+        '--title',
+        'Refund report',
+      ],
+    })
+    const task = await titan.task({ key: 'refunds' })
+    const session = await titan.chat({ text: `Plan [the refund report](othrys-task:${task.id})` })
+    const asked = await titan.as({ session }).run({
+      args: [
+        'task',
+        'ask',
+        'refunds',
+        '--to',
+        'owner',
+        '--question',
+        'Include partial refunds?',
+        '--context',
+        'Partial refunds change the totals.',
+        '--reason',
+        'Only the owner knows the accounting rule',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'defer-question',
+        'refunds',
+        asked.ask,
+        '--until',
+        'in 2 hours',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.locator(`[data-task="${task.id}"]`).click()
+    const panel = page.locator(`[data-task="${task.id}"] [aria-label="Deferred question"]`)
+    await panel.getByRole(
+      'button',
+      { name: 'Still needed?' },
+    ).click()
+    await until({
+      what: 'Titan to receive the still-needed request',
+      check: () => session.received.some(message => message.includes('Still needed?')),
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'refunds',
+        '--full',
+      ],
+    })
+    const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
+    expect(question.answered).toBeUndefined()
+    expect(question.closed).toBeUndefined()
+    expect(question.deferredUntil).toBeDefined()
+  },
+)
