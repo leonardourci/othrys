@@ -6,6 +6,8 @@ const VIEW_TIMEOUT_MS = 30_000
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 
+export const ghAxi = () => process.env.OTHRYS_GH_AXI || 'gh-axi'
+
 // One `  key: value` field of gh-axi's TOON output; a quoted value is a JSON string.
 function field({
   out,
@@ -74,7 +76,7 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
     number,
   ] = pr
   const result = await runProcess({
-    command: process.env.OTHRYS_GH_AXI || 'gh-axi',
+    command: ghAxi(),
     args: [
       'pr',
       'view',
@@ -168,7 +170,7 @@ function landingFromDetails({ details }: {
 
 export async function githubApi({ args }: { args: string[] }): Promise<unknown> {
   const { stdout } = await runFile({
-    command: process.env.OTHRYS_GH_AXI || 'gh-axi',
+    command: ghAxi(),
     args: [
       'api',
       ...args,
@@ -294,7 +296,7 @@ export async function pullRequestStatus(
   }
 
   const { stdout } = await runFile({
-    command: process.env.OTHRYS_GH_AXI || 'gh-axi',
+    command: ghAxi(),
     args: [
       'pr',
       'view',

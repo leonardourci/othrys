@@ -3,7 +3,7 @@ import { titanConfig } from '#titan/config.ts'
 import { hookStatus } from '#setup/hooks.ts'
 import { skillStatus } from '#setup/skills.ts'
 import { loadTitan } from '#app/store.ts'
-import { onPath } from '#setup/check.ts'
+import { ghAxiInstalled } from '#setup/check.ts'
 import { COMMON, guard, parse, type Output } from '#app/cli-support.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { pullRequestNote } from '#integrations/github/pull-request.ts'
@@ -45,7 +45,7 @@ async function integrations({
       },
       {
         name: 'github',
-        status: onPath({ name: 'gh-axi' }) ? 'ready' : 'gh-axi not on PATH',
+        status: ghAxiInstalled() ? 'ready' : 'gh-axi not on PATH',
         setup: 'Install gh-axi',
         docs: 'https://axi.md',
       },
