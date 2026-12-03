@@ -1365,6 +1365,7 @@ test(
         what: `the ${key} pull request’s first read`,
         check: async () => (await linkOf({ key }))?.changesRequested,
       })
+
       if (key === 'watched') {
         publish({
           number,
@@ -1381,6 +1382,7 @@ test(
       } else {
         expect((await linkOf({ key })).conflicts).toBe(true)
       }
+
       publish({
         number,
         conflicts: true,
@@ -1412,9 +1414,9 @@ test(
       number: 61,
       reviews: reviews.map(review => review.user === 'reviewer' && review.state === 'CHANGES_REQUESTED'
         ? {
-            ...review,
-            state: 'DISMISSED',
-          }
+          ...review,
+          state: 'DISMISSED',
+        }
         : review),
     })
     await refresh({ key: 'watched' })

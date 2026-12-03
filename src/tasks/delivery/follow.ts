@@ -253,6 +253,7 @@ export async function followPullRequests({
         taskId: card.id,
         error,
       })
+
       if (!status) {
         schedule?.read({
           card,
