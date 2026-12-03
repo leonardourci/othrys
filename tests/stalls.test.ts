@@ -1,6 +1,6 @@
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#app/store.ts'
@@ -10,6 +10,7 @@ import { git } from './setup/upgrade.ts'
 const MINUTE = 60_000
 const FOUR_HOURS = 4 * 60 * MINUTE
 const STALL_MS = 1000
+const TEST_RUN_WRITE_MS = 100
 
 let othrys: Othrys
 let stallClockOffsetMs = 0
@@ -765,5 +766,100 @@ test(
       received: main.received,
       text: noOutcome,
     })).toBe(2)
+  },
+)
+
+const startHeld = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  const folder = titan.folder({ name: key })
+  othrys.claude.plan({
+    match: ({ text }) => text.includes(`Brief for ${key}`),
+    hold: true,
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      `Task ${key}`,
+      '--key',
+      key,
+      '--folder',
+      folder,
+      '--brief',
+      `Brief for ${key}`,
+    ],
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'start',
+      key,
+    ],
+  })
+  const task = await titan.task({ key })
+
+  return {
+    folder,
+    quiet: `(othrys-task:${task.id}) quiet: the worker has been working with no sign of life`,
+  }
+}
+
+test(
+  'a quiet worker whose folder is being written, as during a long test run, is not escalated until 4 hours of quiet',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const testing = await startHeld({
+      titan,
+      key: 'testing',
+    })
+    // The test run keeps writing its results while the worker is quiet.
+    const writing = setInterval(
+      () => writeFileSync(
+        join(
+          testing.folder,
+          'test-results.json',
+        ),
+        `${Date.now()}\n`,
+      ),
+      TEST_RUN_WRITE_MS,
+    )
+    onTestFinished(() => clearInterval(writing))
+    const resting = await startHeld({
+      titan,
+      key: 'resting',
+    })
+
+    await until({
+      what: 'the quiet alarm for the worker whose folder stays unchanged',
+      check: () => mentions({
+        received: main.received,
+        text: resting.quiet,
+      }) > 0,
+    })
+    expect(mentions({
+      received: main.received,
+      text: testing.quiet,
+    })).toBe(0)
+
+    await until({
+      what: 'Titan to finish its turn, so the next alarm is not held behind it',
+      check: () => main.answered === main.received.length,
+    })
+    stallClockOffsetMs += FOUR_HOURS
+    const escalated = await until({
+      what: 'the alarm for the writing worker once its quiet has lasted 4 hours',
+      check: () => main.received.find(message => message.includes(testing.quiet)),
+    })
+    expect(escalated).toContain('its folder was last written')
   },
 )
