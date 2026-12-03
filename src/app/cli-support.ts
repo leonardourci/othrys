@@ -1,4 +1,5 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util'
+import { doneCheckText } from '#tasks/delivery/done-check.ts'
 import { requestEnv } from '#app/request-context.ts'
 import { withCommandNotices, inform } from './command-notices.ts'
 import type { EventType, TitanState, TitanEvent, Decision } from './model.ts'
@@ -529,6 +530,7 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'task.source.result': return `External source ${event.data.source} result ${event.data.result.sequence}: ${event.data.result.outcome}`
     case 'task.source.alerted': return event.data.detail
     case 'task.source.handled': return `External source ${event.data.source} result ${event.data.sequence} handled`
+    case 'task.done-checked': return `Done checked against git: ${doneCheckText({ check: event.data })}`
     case 'project.refreshed': return `Project copy ${event.data.state}: ${event.data.path}${event.data.reason ? ` (${event.data.reason})` : ''}`
     case 'task.steering.recovery': return `Steering ${event.data.message} recovery: ${event.data.recovery.result}${event.data.recovery.detail ? `: ${event.data.recovery.detail}` : ''}`
     case 'task.steering.queued': return `Steering ${event.data.message.order} queued: ${event.data.message.id}`

@@ -21,12 +21,13 @@ import {
 } from '#tasks/delivery/model.ts'
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
+import { doneCheckText } from '#tasks/delivery/done-check.ts'
 
 export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
-  | 'project refresh'
+  | 'project refresh' | 'no outcome'
 
 export interface WakeReason {
   kind: WakeKind
@@ -412,6 +413,10 @@ function ordinaryReasons({
         ? ` Answer with \`othrys answer ${card.id} ${event.id} --text "<answer>"\`.`
         : ''
 
+      if (event.data.checkCopy) {
+        return []
+      }
+
       return [
         'needs-you',
         'blocked',
@@ -424,6 +429,14 @@ function ordinaryReasons({
           },
         ] : []
     }
+    case 'task.done-checked':
+      return [
+        {
+          kind: 'declared',
+          card: card.id,
+          detail: `done: ${event.data.text}. Git: ${doneCheckText({ check: event.data })}`,
+        },
+      ]
     case 'task.permission':
       return event.data.status === 'pending' ? [
         {
