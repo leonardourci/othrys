@@ -4,6 +4,8 @@ import { pendingChecks } from './model.ts'
 
 export const IDLE_FOLLOW_MULTIPLIER = 15
 export const UNRESOLVED_RETRIES = 3
+// Consecutive failed reads of one link before its card says so; fewer stay in the server log.
+export const FAILED_READ_STREAK = 3
 
 export function workingTask({ card }: { card: Card }): boolean {
   return (card.sessionActivity ?? card.activity) === 'working'
@@ -19,6 +21,8 @@ type Check = {
 
 export function followSchedule({ interval }: { interval: number }) {
   const checks = new Map<string, Check>()
+  // Kept apart from checks, which a touch clears to make a read due.
+  const failures = new Map<string, number>()
   const generations = new Map<string, number>()
   let nextGeneration = 0
 
@@ -137,7 +141,28 @@ export function followSchedule({ interval }: { interval: number }) {
         },
       )
 
+      if (result === 'failed') {
+        failures.set(
+          id,
+          (failures.get(id) ?? 0) + 1,
+        )
+      } else {
+        failures.delete(id)
+      }
+
       return misses === UNRESOLVED_RETRIES && previous < UNRESOLVED_RETRIES
+    },
+    failedReads({
+      card,
+      link,
+    }: {
+      card: Card
+      link: Link
+    }): number {
+      return failures.get(key({
+        card,
+        link,
+      })) ?? 0
     },
     prune({ links }: {
       links: {
@@ -157,6 +182,12 @@ export function followSchedule({ interval }: { interval: number }) {
       for (const id of checks.keys()) {
         if (!wanted.has(id)) {
           checks.delete(id)
+        }
+      }
+
+      for (const id of failures.keys()) {
+        if (!wanted.has(id)) {
+          failures.delete(id)
         }
       }
     },

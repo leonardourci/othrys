@@ -12,7 +12,7 @@ import { pullRequestRef, pullRequestStatus, type PullRequestStatus } from '#inte
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { loadTitan } from '#app/store.ts'
-import { UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
+import { FAILED_READ_STREAK, UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
 import { withWriter } from '#app/writer.ts'
 
 // Active work and pending checks use this interval; idle links back off.
@@ -123,6 +123,77 @@ async function tellWorker({
   }
 }
 
+const unreadReason = ({ url }: { url: string }) => `Othrys could not read ${url}`
+
+// gh-axi names what went wrong on a `code:` line, such as AUTH_REQUIRED or RATE_LIMITED.
+function ghAxiCode({ error }: { error: unknown }): string | undefined {
+  const output = (error as { stdout?: unknown }).stdout
+
+  return typeof output === 'string' ? /^code: (\S+)$/m.exec(output)?.[1] : undefined
+}
+
+// Saves on the link that its reads keep failing, and says so once on the card; single failures stay in the server log.
+async function markUnread({
+  titanId,
+  card,
+  link,
+  why,
+  clear,
+}: {
+  titanId: string
+  card: Card
+  link: Link
+  why: string
+  clear: string
+}): Promise<void> {
+  const at = new Date().toISOString()
+
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      drainSpool({ writer })
+      const latest = writer.state.cards[card.id]
+      const current = latest?.links.find(l => l.url === link.url)
+
+      if (!latest || !current || current.unreadSince) {
+        return
+      }
+
+      const decision = decideLink({
+        state: writer.state,
+        ref: card.id,
+        url: link.url,
+        link: {
+          ...current,
+          unreadSince: at,
+        },
+        meta: {
+          actor: 'othrys',
+          at,
+        },
+      })
+
+      if (!('event' in decision)) {
+        return
+      }
+
+      writer.append({
+        event: {
+          ...decision.event,
+          notices: [
+            ...latest.notices ?? [],
+            {
+              task: card.id,
+              reason: `${unreadReason({ url: link.url })}: ${why}`,
+              clear,
+            },
+          ],
+        },
+      })
+    },
+  })
+}
+
 // Reads each followed pull request once; a change is recorded on its link, and failed checks or new review comments go to the task's worker.
 export async function followPullRequests({
   titanId,
@@ -218,6 +289,22 @@ export async function followPullRequests({
         taskId: card.id,
         error,
       })
+
+      if (schedule?.failedReads({
+        card,
+        link,
+      }) === FAILED_READ_STREAK) {
+        const code = ghAxiCode({ error })
+
+        await markUnread({
+          titanId,
+          card,
+          link,
+          why: `its last ${FAILED_READ_STREAK} reads failed${code ? ` (gh-axi: ${code})` : ''}`,
+          clear: 'Run `othrys setup check` and check gh-axi’s GitHub login; the server log has each error as follow.read',
+        })
+      }
+
       continue
     }
 
@@ -242,6 +329,13 @@ export async function followPullRequests({
           titanId,
           taskId: card.id,
           count: UNRESOLVED_RETRIES,
+        })
+        await markUnread({
+          titanId,
+          card,
+          link,
+          why: `its last ${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
+          clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
         })
       }
 
@@ -288,7 +382,7 @@ export async function followPullRequests({
     const known = link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && (status.title === undefined || link.title === status.title)
-      && sameOutcome
+      && sameOutcome && !link.unreadSince
 
     if (known) {
       continue
@@ -314,6 +408,7 @@ export async function followPullRequests({
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,
+          unreadSince: undefined,
         }
 
         if (status.title !== undefined) {
@@ -343,7 +438,18 @@ export async function followPullRequests({
           return undefined
         }
 
-        writer.append({ event: decision.event })
+        // A good read lifts the card notice its failed reads left.
+        const unread = unreadReason({ url: link.url })
+        const notices = current.unreadSince
+          ? (latest.notices ?? []).filter(notice => !notice.reason.startsWith(unread))
+          : undefined
+
+        writer.append({
+          event: notices ? {
+            ...decision.event,
+            notices,
+          } : decision.event,
+        })
 
         return {
           card: latest,
