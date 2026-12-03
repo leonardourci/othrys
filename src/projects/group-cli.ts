@@ -58,8 +58,7 @@ export async function attachProjectGroup({
   merge?: TitanProject['merge']
 }) {
   const canonical = [...new Set(paths.map(path => projectFolder({ path })))]
-  // Read before the writer opens: its changes commit when its callback returns.
-  const origins = attach ? await Promise.all(canonical.map(async path => [
+  const githubLinksByPath = attach ? await Promise.all(canonical.map(async path => [
     path,
     await githubLinks({ path }),
   ] as const)) : []
@@ -123,7 +122,7 @@ export async function attachProjectGroup({
           const saved = updateSettingsFile({
             meta: commandMeta,
             ifRevision: commandMeta.ifRevision,
-            update: ({ document }) => origins.reduce(
+            update: ({ document }) => githubLinksByPath.reduce(
               (
                 saved,
                 [

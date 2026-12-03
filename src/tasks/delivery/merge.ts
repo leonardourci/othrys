@@ -6,7 +6,7 @@ import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
 import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#app/actors.ts'
 import { TitanError } from '#store/errors.ts'
-import type { Link } from './model.ts'
+import { completedOutcome, type Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { MergeRejectedError, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#integrations/github/pull-request.ts'
 import { loadTitan } from '#app/store.ts'
@@ -202,11 +202,20 @@ export async function mergeCommand({
           card: currentCard,
         })
 
-        if (meta.actor === OTHRYS_ACTOR && (currentRule?.merge !== 'auto' || currentRule.landing !== 'pr')) {
-          throw new TitanError({
-            code: 'CONFLICT',
-            message: 'This task no longer uses automatic pull request merging',
-          })
+        if (meta.actor === OTHRYS_ACTOR) {
+          if (!currentCard || completedOutcome({ outcome: currentCard.outcome })) {
+            throw new TitanError({
+              code: 'CONFLICT',
+              message: 'This task is no longer open for automatic pull request merging',
+            })
+          }
+
+          if (currentRule?.merge !== 'auto' || currentRule.landing !== 'pr') {
+            throw new TitanError({
+              code: 'CONFLICT',
+              message: 'This task no longer uses automatic pull request merging',
+            })
+          }
         }
 
         if (currentCard && !owner && (currentRule?.merge ?? 'owner') === 'owner'

@@ -168,6 +168,32 @@ test(
     })
     expect((await titan.task({ key: 'linked' })).project).toBe(column)
 
+    editSettings({
+      change: ({ document }) => {
+        document.projects.notes = { titans: [titan.id] }
+      },
+    })
+    publish({ number: 63 })
+    await task({
+      titan,
+      key: 'already-assigned',
+      args: [
+        '--project',
+        'notes',
+      ],
+    })
+    expect(reasons({
+      receipt: await titan.owner({
+        args: [
+          'link',
+          'already-assigned',
+          '--url',
+          url({ number: 63 }),
+        ],
+      }),
+    })).toContain('the task stays in notes')
+    expect((await titan.task({ key: 'already-assigned' })).project).toBe('notes')
+
     publish({
       repository: 'other',
       number: 7,
