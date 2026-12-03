@@ -10,6 +10,7 @@ import { transcriptPath } from './claude.ts'
 import { accountEnvironment } from './dispatch.ts'
 import { isFolder } from './folders.ts'
 import { WORKER_COMMANDS } from './host.ts'
+import { reportReminder } from './final-report.ts'
 import type { AgentRef, AgentSession } from './model.ts'
 import type { Presence } from './presence.ts'
 import type { HostedSession, Provider } from './provider.ts'
@@ -293,6 +294,11 @@ export function createWorkerStarts({
         }) : undefined,
         settings,
         allow: WORKER_COMMANDS,
+        turnEnd: () => reportReminder({
+          titanId,
+          task: target.id,
+          live,
+        }),
         env: dispatch ? accountEnvironment({
           account: {
             provider: dispatch.provider,

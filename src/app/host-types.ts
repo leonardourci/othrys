@@ -263,6 +263,8 @@ export interface Live {
   toolsRevision?: string
   // The owner stopped the running turn, so a new message waits for it to end.
   stopping?: boolean
+  // The owner sent a message the running turn took, so the worker answers them rather than owing Titan a report.
+  ownerTurn?: boolean
   idle?: ReturnType<typeof setTimeout>
   thinking: Set<string>
   // The tool calls running now, by id, with when each started.
