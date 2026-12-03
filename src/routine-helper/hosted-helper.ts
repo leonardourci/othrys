@@ -10,7 +10,7 @@ import { titanFastReaches, type Provider } from '#workers/provider.ts'
 import { providerIdOf, type ProviderId } from '#workers/providers.ts'
 import { helperAgent, helperChoice } from './route.ts'
 import { createRoutineHelper } from './runner.ts'
-import { outcomeLines, type HelperAgent } from './state.ts'
+import { coolingDown, outcomeLines, type HelperAgent } from './state.ts'
 
 // The routine helper as a Titan's server runs it: whether it may take work, and the agent, account and context it runs with.
 export function createHostedHelper({
@@ -87,7 +87,7 @@ export function createHostedHelper({
     }) ? candidate : undefined
   }
 
-  // A failed batch sends routine work to main until main has seen the failure.
+  // A failed batch sends routine work to main until main has seen the failure, and repeated failures for a cool-down.
   // An automatic helper has no account, so its openness never reads the dispatch file.
   const helperOpen = ({ state }: { state: TitanState }) => {
     const choice = helperChoice()
@@ -95,6 +95,10 @@ export function createHostedHelper({
     return choice !== undefined
       && (choice === 'auto' || accountKept({ candidate: choice }))
       && !helperFailed({ state })
+      && !coolingDown({
+        state,
+        now: Date.now(),
+      })
   }
 
   const helper = createRoutineHelper({

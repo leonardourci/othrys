@@ -26,7 +26,7 @@ import { replaceFile } from '#store/storage.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { helperAgent, helperScope } from './route.ts'
 import { releaseTask, taskLease } from './leases.ts'
-import { handbackId, needsMain, type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
+import { coolingDown, handbackId, needsMain, type HelperAgent, type HelperBatch, type HelperChange, type HelperOutcome, type HelperUsage } from './state.ts'
 
 type Completion = {
   change: Extract<HelperChange, { type: 'titan.helper-finished' }>
@@ -394,6 +394,7 @@ export function createRoutineHelper({
     const actor = `helper:${batch.id}`
     const releases: (() => void)[] = []
     let cancelDeadline = () => {}
+    let agentTurn = false
     const usage: HelperUsage = {}
 
     try {
@@ -636,6 +637,7 @@ export function createRoutineHelper({
           { once: true },
         )
       })
+      agentTurn = true
       const outcomes = await Promise.race([
         turn(),
         timeout,
@@ -696,9 +698,25 @@ export function createRoutineHelper({
               outcomes: [],
               error: failure,
               usage,
+              ...agentTurn && !closed ? { agentFailed: true } : {},
             },
           },
         })
+        const after = loadTitan({ titanId }).state
+
+        if (agentTurn && !closed && coolingDown({
+          state: after,
+          now: Date.now(),
+        })) {
+          log({
+            level: 'warn',
+            operation: 'helper.cooldown',
+            titanId,
+            correlationId: batch.id,
+            count: after.helper?.failures,
+            durationMs: after.helper?.cooldown?.ms,
+          })
+        }
       }
 
       if (!closed) {
