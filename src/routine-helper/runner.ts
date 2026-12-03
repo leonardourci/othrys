@@ -159,13 +159,41 @@ function outcomeReceipts({
     .join('\n')
 }
 
-function recentDialog({ state }: { state: TitanState }): string {
-  return (state.titanMessages ?? [])
+// The owner conversation from Titan's messages and Titan's thread, newest last, each entry under a key that stays the same across turns.
+function dialogEntries({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): {
+  key: string
+  text: string
+}[] {
+  const messages = (state.titanMessages ?? [])
     .filter(message => ownerActor({ actor: message.actor }) || message.actor === 'titan')
     .slice(-DIALOG_MESSAGES)
-    .map(message => `[${message.actor === 'titan' ? 'Titan' : 'owner'}] ${message.text}`)
-    .join('\n')
-    .slice(-DIALOG_CHARS)
+    .map(message => ({
+      key: `message:${message.id}`,
+      text: `[${message.actor === 'titan' ? 'Titan' : 'owner'}] ${message.text}`,
+    }))
+  const card = state.cards[TITAN_CARD]
+  const thread = card ? readThread({
+    titanId,
+    state,
+    card,
+  }).entries
+    .filter(entry => entry.kind === 'message' && (entry.role === 'user' || entry.role === 'assistant'))
+    .slice(-DIALOG_MESSAGES)
+    .map(entry => ({
+      key: `thread:${entry.id}`,
+      text: `[${entry.role}] ${entry.text}`,
+    })) : []
+
+  return [
+    ...messages,
+    ...thread,
+  ]
 }
 
 export function createRoutineHelper({
@@ -223,6 +251,8 @@ export function createRoutineHelper({
   let selection = ''
   let sessionCost = 0
   let sessionTurns = 0
+  // Dialog entries the current helper conversation already received in an accepted turn.
+  let dialogSent = new Set<string>()
   let batchId: string | undefined
   let deadlineAt: number | undefined
 
@@ -495,17 +525,17 @@ export function createRoutineHelper({
         loginFolder: candidate.loginFolder,
       })
 
-      const card = state.cards[TITAN_CARD]
-      const thread = card ? readThread({
+      // A new conversation re-anchors on the newest entries; a resumed one gets only what it has not seen.
+      const known = agent ? dialogSent : new Set<string>()
+      const entries = dialogEntries({
         titanId,
         state,
-        card,
-      }).entries
-        .filter(entry => entry.kind === 'message' && (entry.role === 'user' || entry.role === 'assistant'))
-        .slice(-DIALOG_MESSAGES)
-        .map(entry => `[${entry.role}] ${entry.text}`)
+      })
+      const dialog = entries.filter(entry => !known.has(entry.key))
+        .map(entry => entry.text)
         .join('\n')
-        .slice(-DIALOG_CHARS) : ''
+        .slice(-DIALOG_CHARS)
+      const dialogLabel = agent ? 'Owner conversation since your last turn' : 'Recent owner conversation'
       const granted = batch.tasks.map(task => helperScope({
         state,
         task,
@@ -514,7 +544,7 @@ export function createRoutineHelper({
         state,
         tasks: batch.tasks,
       })
-      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. Recent owner conversation (read-only context):\n${recentDialog({ state })}\n${thread}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
+      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. ${dialogLabel} (read-only context):\n${dialog || 'nothing new'}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
       const message = agentInput({
         id: batch.id,
         text,
@@ -677,6 +707,10 @@ export function createRoutineHelper({
       }
 
       sessionTurns++
+      dialogSent = new Set([
+        ...known,
+        ...entries.map(entry => entry.key),
+      ])
 
       if (sessionTurns >= HELPER_TURNS || (usage.used ?? 0) >= HELPER_CONTEXT_TOKENS) {
         agent = undefined
