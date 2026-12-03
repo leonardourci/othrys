@@ -1035,6 +1035,12 @@ test(
           root,
           'tasks',
           availableTask.id,
+          'state.md',
+        ),
+        join(
+          root,
+          'tasks',
+          availableTask.id,
           'task.log',
         ),
         join(
@@ -1352,6 +1358,25 @@ test(
       .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
       .flatMap(session => session.received)
       .filter(received => received.includes(text))
+    const helperEntries = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+      .flatMap(session => session.received)
+      .filter(received => received.includes('Granted tasks:'))
+      .map(received => {
+        const [
+          header = '',
+          ...lines
+        ] = received.slice(received.indexOf(`New entries on ${id} (`)).split('\n')
+        const end = lines.findIndex(line => !line.startsWith('- '))
+
+        return {
+          header,
+          lines: lines.slice(
+            0,
+            end,
+          ),
+        }
+      })
     const ready = 'The invoice export is ready: https://example.com/pull/7'
     helperReply({
       report: 'done: Invoice export ready',
@@ -1421,6 +1446,26 @@ test(
       },
     })
     expect(shown({ text: blocked })).toEqual([])
+    const [
+      first,
+      second,
+    ] = helperEntries()
+    expect(first?.header).toContain('latest')
+    expect(first?.lines.some(line => line.includes('done: Invoice export ready'))).toBe(true)
+    expect(second?.header).toContain('since your last outcome')
+    expect(second?.lines.some(line => line.includes('blocked: Invoice totals need the tax table'))).toBe(true)
+    expect(second?.lines.some(line => line.includes('Invoice export ready'))).toBe(false)
+    expect(readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'tasks',
+        id,
+        'state.md',
+      ),
+      'utf8',
+    )).toContain('- latest: Invoice totals need the tax table')
     await othrys.restart()
     await titan.chat({ text: 'What is waiting?' })
     await until({
