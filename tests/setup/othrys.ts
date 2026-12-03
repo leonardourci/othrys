@@ -496,7 +496,6 @@ function titanClient({
     ],
   })).task
 
-  // Creates a task in its own folder, starts its worker and waits for the worker's first turn.
   const startTask = async ({
     key,
     harness = 'claude',
@@ -530,9 +529,10 @@ function titanClient({
       ],
     })
     const worker = await agent({ cwd: path })
+    const launchTurns = harness === 'codex' ? 2 : 1
     await until({
-      what: `${key}'s first turn`,
-      check: () => worker.answered === 1,
+      what: `${key}'s launch turns to finish`,
+      check: () => worker.answered === launchTurns,
     })
 
     return {

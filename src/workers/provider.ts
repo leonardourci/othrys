@@ -351,6 +351,7 @@ export interface Provider {
     toolScope,
     allow,
     context,
+    turnEnd,
     spawned,
   }: {
     cwd: string
@@ -359,6 +360,7 @@ export interface Provider {
     capabilities?: string[]
     toolScope?: 'routine' | 'titan'
     context?({ compacted }: { compacted?: boolean }): Promise<string>
+    turnEnd?(): Promise<string | undefined>
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
     agent?: AgentRef

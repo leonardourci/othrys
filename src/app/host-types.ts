@@ -263,6 +263,7 @@ export interface Live {
   toolsRevision?: string
   // The owner stopped the running turn, so a new message waits for it to end.
   stopping?: boolean
+  turnHasOwnerInput?: boolean
   idle?: ReturnType<typeof setTimeout>
   thinking: Set<string>
   // The tool calls running now, by id, with when each started.
