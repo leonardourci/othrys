@@ -8,7 +8,7 @@ import type { Meta } from '#app/command-meta.ts'
 import { findCard } from './push-rules.ts'
 import { titanEvent, reportActor } from '#titan/titan.ts'
 import { isManagedTask } from './select.ts'
-import { askWording, openAsks, pendingAnswer } from './ask-state.ts'
+import { askWording, isOrdinaryOwnerQuestion, openAsks, pendingAnswer } from './ask-state.ts'
 import { clarificationMessage } from './question-actions.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
@@ -788,7 +788,7 @@ export function decideAskClosure({
     ask,
   })
 
-  if (ask.audience === 'owner' && !ask.kind) {
+  if (isOrdinaryOwnerQuestion({ ask })) {
     inform({
       task: card.id,
       reason: 'Owner question closed explicitly without an answer',

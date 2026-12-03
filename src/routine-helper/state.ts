@@ -53,6 +53,7 @@ export type HelperChange = {
     outcomes: HelperOutcome[]
     usage?: HelperUsage
     error?: string
+    agentFailed?: boolean
   }
 } | {
   type: 'titan.helper-acknowledged'
@@ -69,7 +70,16 @@ export interface HelperState {
   wakes: string[]
   delivered: number
   usage?: HelperUsageTotal
+  failures?: number
+  cooldown?: {
+    ms: number
+    until: string
+  }
 }
+
+const COOLDOWN_FAILURES = 2
+const COOLDOWN_MS = 5 * 60_000
+const COOLDOWN_MAX_MS = 60 * 60_000
 
 export function applyHelper({
   state,
@@ -130,6 +140,24 @@ export function applyHelper({
       helper.usage = total
       helper.handled.push(...batch?.seqs ?? [])
       helper.wakes.push(...batch?.once ?? [])
+
+      if (event.data.agentFailed) {
+        helper.failures = (helper.failures ?? 0) + 1
+
+        if (helper.failures >= COOLDOWN_FAILURES) {
+          const ms = helper.cooldown ? Math.min(
+            helper.cooldown.ms * 2,
+            COOLDOWN_MAX_MS,
+          ) : COOLDOWN_MS
+          helper.cooldown = {
+            ms,
+            until: new Date(Date.parse(event.at) + ms).toISOString(),
+          }
+        }
+      } else if (!event.data.error) {
+        delete helper.failures
+        delete helper.cooldown
+      }
     }
 
     if (batch && event.data.error) {
@@ -184,6 +212,14 @@ export const wakeHandled = ({
   id: string
 }) =>
   `${id}:hosted` in state.eventIds || (state.helper?.wakes ?? []).includes(id)
+
+export const coolingDown = ({
+  state,
+  now,
+}: {
+  state: TitanState
+  now: number
+}) => Date.parse(state.helper?.cooldown?.until ?? '') > now
 
 export function activeHelperBatches({ state }: { state: TitanState }): HelperBatch[] {
   return Object.values(state.helper?.runs ?? {}).filter(batch => !batch.error)
