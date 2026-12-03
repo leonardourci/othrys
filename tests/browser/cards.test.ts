@@ -6,6 +6,9 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
+import { createProject } from '../setup/projects.ts'
+import { git } from '../setup/upgrade.ts'
+import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
 const PROJECTS = 8
@@ -1997,5 +2000,92 @@ test(
         check: async () => await separator.getAttribute('aria-valuenow') === String(width),
       })
     }
+  },
+)
+
+test(
+  'the owner discards a kept copy from its card after confirming, and its work is saved first',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'kept-copy',
+        '--title',
+        'Kept copy',
+        '--project',
+        'shop',
+      ],
+    })
+    const task = (await titan.task({ key: 'kept-copy' })).id as string
+    const copy = (await titan.owner({
+      args: [
+        'task',
+        'start',
+        task,
+      ],
+    })).agent.folder as string
+    writeFileSync(
+      join(
+        copy,
+        'draft.txt',
+      ),
+      'unsaved draft\n',
+    )
+    expect((await titan.owner({
+      args: [
+        'task',
+        'copy',
+        task,
+        'remove',
+      ],
+    })).copy.state).toBe('flagged')
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    await taskCard.getByRole(
+      'button',
+      { name: 'Discard work…' },
+    ).click()
+    const dialog = page.getByRole(
+      'dialog',
+      { name: 'Discard this task\'s work?' },
+    )
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    await dialog.waitFor({ state: 'detached' })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task]!.copy!.state).toBe('flagged')
+
+    await taskCard.getByRole(
+      'button',
+      { name: 'Discard work…' },
+    ).click()
+    await dialog.getByRole(
+      'button',
+      { name: 'Save and discard' },
+    ).click()
+    await until({
+      what: 'the copy to be discarded',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task]!.copy!.state === 'removed',
+    })
+    expect(git({
+      cwd: project,
+      args: [
+        'show',
+        `refs/othrys/discarded/${task}:draft.txt`,
+      ],
+    })).toBe('unsaved draft')
   },
 )

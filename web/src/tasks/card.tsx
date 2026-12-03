@@ -33,6 +33,7 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
+import { KeptCopy } from './kept-copy.tsx'
 import { CardState } from './card-state.tsx'
 import { ACTIONS_TRIGGER, HoverActions } from '#web-shared/ui/hover-actions.tsx'
 import type { CurrentAction } from '#titan/calls.ts'
@@ -847,7 +848,15 @@ export const TitanCard = memo(function TitanCard({
                     <RichText text={`${notice.reason}. ${notice.clear}`} />
                   </div>
                 ))}
-                {card.copy?.state === 'flagged' && <div className="copy-warning text-meta text-gold"><RichText text={card.copy.reason ?? ''} /></div>}
+                {card.copy?.state === 'flagged' && (
+                  <KeptCopy
+                    task={card.id}
+                    reason={card.copy.reason ?? ''}
+                    connected={connected}
+                    command={command}
+                    notify={notify}
+                  />
+                )}
                 {waiting.length > 0 && (card.intent || factual) && (
                   <ContextIndex
                     questions={waiting.length}
