@@ -3159,8 +3159,13 @@ test(
     const titan = await othrys.titan()
     await titan.startTask({ key: 'seen-again' })
     const card = await titan.task({ key: 'seen-again' })
-    const state = loadTitan({ titanId: titan.id }).state
-    const session = state.cards[card.id]!.sessionIds![0]!
+    const state = structuredClone(loadTitan({ titanId: titan.id }).state)
+    const sessionId = state.cards[card.id]?.sessionIds?.[0]
+    const session = sessionId && state.sessions?.[sessionId]
+
+    if (!session) {
+      throw new Error('The started worker has no session')
+    }
     const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
       titanId: titan.id,
       records: 'Read the records.',
@@ -3171,7 +3176,9 @@ test(
     })
     const first = render({})
     expect(first).toContain(card.id)
-    state.sessions![session]!.lastSeen = new Date(Date.now() + 60_000).toISOString()
+    session.lastSeen = session.lastSeen === '2000-01-01T00:00:00.000Z'
+      ? '2000-01-02T00:00:00.000Z'
+      : '2000-01-01T00:00:00.000Z'
     const next = render({ previousDigest: first })
     expect(next).toContain('Changes since your previous digest')
     expect(next).not.toContain(card.id)

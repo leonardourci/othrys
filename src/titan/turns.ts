@@ -899,7 +899,12 @@ export function createTitanTurns({
 
         const continuingTurn = joinsTurn && running?.activity === 'working'
         const contextState = loadTitan({ titanId }).state
-        const pendingNotes = contextState.contextNotes ?? []
+        const pendingNotes = (contextState.contextNotes ?? []).filter(note => {
+          const legacyHelperOutcome = !note.report && note.task !== undefined
+            && note.id.endsWith(`:${note.task}`) && note.text.startsWith('Routine helper, ')
+
+          return !legacyHelperOutcome
+        })
         const notes = continuingTurn || compactCommand({ text }) ? [] : pendingNotes
         const context = contextNoteBlock({
           notes,

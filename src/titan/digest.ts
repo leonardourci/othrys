@@ -584,8 +584,10 @@ export function titanDigest({
     ...cards,
   )
 
-  if (hashes.totals !== before?.totals) {
-    lines.push(parts.get('totals') ?? 'Open cards: none')
+  const totals = parts.get('totals')
+
+  if (totals && hashes.totals !== before?.totals) {
+    lines.push(totals)
   }
 
   if (omitted) {
