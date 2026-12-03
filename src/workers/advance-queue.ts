@@ -27,6 +27,7 @@ import { scanEvents } from '#app/event-log.ts'
 import { withWriter } from '#app/writer.ts'
 import { QUEUE_CONTEXT_BYTES, QUEUE_MAX_TASKS, QUEUE_STALL_MS, workerQueue } from './queue.ts'
 import { pendingPermissions } from './permission-rules.ts'
+import { projectRepo } from '#projects/read.ts'
 import { applyDecision } from '#app/decision.ts'
 
 const meta = () => ({
@@ -228,8 +229,12 @@ async function landedBranch({
   session: AgentSession
 }) {
   const cwd = session.agent.cwd
+  const projectPath = card.copy?.project ?? projectRepo({
+    state: loadTitan({ titanId }).state,
+    name: card.project,
+  })
 
-  if (!cwd || !card.project) {
+  if (!cwd || !projectPath) {
     throw new Error('The worker needs an isolated project folder')
   }
 
@@ -238,7 +243,7 @@ async function landedBranch({
     projectRoot,
   ] = await Promise.all([
     checkoutRoot({ cwd }),
-    checkoutRoot({ cwd: card.project }),
+    checkoutRoot({ cwd: projectPath }),
   ])
 
   if (!root || !projectRoot || root === projectRoot) {
@@ -276,7 +281,7 @@ async function landedBranch({
 
   const copy = card.copy ?? {
     path: cwd,
-    project: card.project,
+    project: projectPath,
     via: 'worktree' as const,
     state: 'active' as const,
     branch: previousBranch,
