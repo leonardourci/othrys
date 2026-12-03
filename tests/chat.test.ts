@@ -1373,7 +1373,7 @@ test(
           header,
           lines: lines.slice(
             0,
-            end,
+            end === -1 ? lines.length : end,
           ),
         }
       })

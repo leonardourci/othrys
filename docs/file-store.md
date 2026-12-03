@@ -14,7 +14,7 @@ $OTHRYS_HOME/
         └── state.md
 ```
 
-Each line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `id`, followed by the fact's fields. Numbers belong to each file, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
+Each log line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `id`, followed by the fact's fields. Numbers belong to each log, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
 
 Reference conversion applies to application sequence fields and history boundaries. Permission tool inputs and answer values remain opaque JSON, including literal fields named `native` or `seq`. Compaction and current inscribe cutoffs use their durable decisions as anchors when the preceding live observation has no log entry.
 

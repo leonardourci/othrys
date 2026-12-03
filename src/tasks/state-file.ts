@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#app/diagnostics.ts'
 import type { TitanState } from '#app/model.ts'
@@ -59,25 +59,25 @@ export function writeTaskStates({
       folder,
       STATE_FILE,
     )
-    const text = taskStateText({
-      state,
-      card,
-    })
-
-    if (written.get(card.id) === text && existsSync(path)) {
-      continue
-    }
-
     try {
-      if (!existsSync(path) || readFileSync(
+      const text = taskStateText({
+        state,
+        card,
+      })
+
+      const current = lstatSync(
         path,
-        'utf8',
-      ) !== text) {
-        replaceFile({
-          path,
-          text,
-        })
+        { throwIfNoEntry: false },
+      )
+
+      if (written.get(card.id) === text && current?.isFile()) {
+        continue
       }
+
+      replaceFile({
+        path,
+        text,
+      })
 
       written.set(
         card.id,

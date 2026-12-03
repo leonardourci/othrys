@@ -641,6 +641,15 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
 
         if (attemptedWrite) {
           home.restoreMoves()
+
+          for (const stage of stages) {
+            writeTaskStates({
+              home: home.path,
+              titan: stage.id,
+              state: stage.held.state,
+              written: home.writtenTaskStates,
+            })
+          }
         }
 
         throw error
