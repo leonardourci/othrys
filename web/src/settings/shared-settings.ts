@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { isTitanSettingKey, type PageSettings, type SettingKey, type Settings } from '#settings/model.ts'
-import { patchSettings } from '#settings/settings.ts'
+import { patchSettings } from '#settings/patch.ts'
 import type { Command, Receipt } from '#web-app/connection.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'

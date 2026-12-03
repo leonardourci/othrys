@@ -1,7 +1,8 @@
 import { TitanError } from '#store/errors.ts'
 import { guard, meta, parse, required, WRITE } from '#app/cli-support.ts'
 import { readSettings, saveSettings, settingsReceipt, shownSettings } from './store.ts'
-import { DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB } from './settings.ts'
+import { DEFAULT_SETTINGS } from './settings.ts'
+import { schemaFile } from './schema-file.ts'
 import { HELPER_MODELS, type Settings } from './model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { knownHarness } from '#workers/providers.ts'
@@ -41,14 +42,12 @@ export const settings = guard({
 
     if (sub === 'schema') {
       return {
+        schema: schemaFile(),
         defaults: DEFAULT_SETTINGS,
         help: [
-          'helper and reviewMinutes apply to the selected Titan. Other keys apply to every Titan. A patch names only what changes.',
-          'doneAfterHours takes off or hours (0 hides right away); reviewMinutes sets the repeat interval for stopped workers and expired waits, and the first check for a wait without a deadline (0 disables both); helper takes auto, off or { harness, account?, model, effort?, fast? }',
-          'oracleRememberFilters takes true or false; titanOrder takes the whole list of Titan ids, each once; hiddenTitans takes the Titan ids hidden from the page list and switcher',
-          `logs takes off (warnings and errors only), on or detailed; logDays keeps 1 to ${MAX_LOG_DAYS} days of logs; logMaxMB caps their total size at 1 to ${MAX_LOG_MB} MB`,
-          'allowedHosts takes the host names beside this computer that may open Othrys, such as a Tailscale name served by tailscale serve; [] allows only this computer',
-          'upgradeChannel takes stable (/upgrade moves to the newest vX.Y.Z release tag) or development (/upgrade follows main)',
+          'The schema describes every key of settings.json: its type, allowed values, default, description, what else it affects and what it requires',
+          `Look one up with jq, such as jq '.properties.global.properties.logDays' ${schemaFile()}`,
+          'settings set --json <patch> --if-revision <revision> changes the global keys and this Titan’s helper and reviewMinutes',
         ],
       }
     }
