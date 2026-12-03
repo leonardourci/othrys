@@ -53,7 +53,8 @@ function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
       '--merged',
       'HEAD',
     ],
-  }).split('\n').filter(tag => RELEASE_TAG.test(tag))
+  }).split('\n')
+    .filter(tag => RELEASE_TAG.test(tag))
 
   if (!releaseTags.length) {
     return undefined
@@ -182,7 +183,10 @@ function readRunningVersion(): OthrysVersion {
 export const runningVersion = readRunningVersion()
 
 export function installedVersion(): string {
-  const { label, commit } = runningVersion
+  const {
+    label,
+    commit,
+  } = runningVersion
 
   return commit ? `${label}+${commit}` : label
 }
