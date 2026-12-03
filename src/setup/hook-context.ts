@@ -14,12 +14,12 @@ const state: TitanState = withSettings({
   state: readNativeTitan({ titanId }).state,
   titanId,
 })
-const project = projectsFor({ state }).find(project => !project.detached
+const project = projectsFor({ state }).find(project => !project.detached && project.path
   && folder && (folder === project.path || folder.startsWith(`${project.path}/`)))
 
 if (project) {
   const open = Object.values(state.cards)
-    .filter(card => liveTask({ card }) && card.project === project.path
+    .filter(card => liveTask({ card }) && card.project === project.name
       && !taskDone({ card }))
     .map(card => ({
       card,

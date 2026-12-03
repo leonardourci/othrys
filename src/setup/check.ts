@@ -214,7 +214,7 @@ export function setupCheck({
   for (const project of readable.filter(project => !project.detached)) {
     const duplicates = sharingTitans({
       titanId,
-      path: project.path,
+      name: project.name,
     })
 
     if (duplicates.length) {
