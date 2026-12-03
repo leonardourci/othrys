@@ -2087,6 +2087,14 @@ test(
         'README.md',
       ],
     })
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--assume-unchanged',
+        'README.md',
+      ],
+    })
     writeFileSync(
       join(
         cwd,
@@ -2122,6 +2130,29 @@ test(
       cwd,
       'draft.txt',
     ))).toBe(true)
+
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        `160000,${committed},nested`,
+      ],
+    })
+    expect(await titan.ownerRefused({ args: discard })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('nested repository'),
+    })
+    expect(existsSync(cwd)).toBe(true)
+    git({
+      cwd,
+      args: [
+        'update-index',
+        '--force-remove',
+        'nested',
+      ],
+    })
 
     const discarded = await titan.owner({ args: discard })
     const saved = `refs/othrys/discarded/${id}`

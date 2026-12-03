@@ -28,6 +28,12 @@ export function KeptCopy({
     setDiscarding,
   ] = useState(false)
 
+  const closeConfirmation = () => {
+    if (!discarding) {
+      setConfirming(false)
+    }
+  }
+
   const discard = async () => {
     setDiscarding(true)
 
@@ -54,7 +60,7 @@ export function KeptCopy({
       <RichText text={reason} />
       {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => setConfirming(true)}>Discard work…</Button>}
       {confirming && (
-        <Dialog title="Discard this task's work?" close={() => setConfirming(false)}>
+        <Dialog title="Discard this task's work?" close={closeConfirmation}>
           <div className="dialog-body flex flex-col gap-3 px-4 pt-2 pb-3.5 text-ui">
             <p>
               Othrys saves the copy's commits and uncommitted changes, excluding ignored files,
@@ -65,8 +71,10 @@ export function KeptCopy({
               in the project, then removes the copy.
             </p>
             <div className="flex justify-end gap-2">
-              <Button onClick={() => setConfirming(false)}>Keep</Button>
-              <Button variant="primary" disabled={discarding || !connected} onClick={discard}>Save and discard</Button>
+              <Button disabled={discarding} onClick={closeConfirmation}>Keep</Button>
+              <Button variant="primary" disabled={discarding || !connected} onClick={discard}>
+                {discarding ? 'Saving and discarding…' : 'Save and discard'}
+              </Button>
             </div>
           </div>
         </Dialog>

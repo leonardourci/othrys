@@ -103,35 +103,62 @@ export async function saveDiscardedWork({
         '--absolute-git-dir',
       ],
     })
-    copyFileSync(
-      join(
-        gitDirectory,
-        'index',
-      ),
-      index,
-    )
-    const stagedTree = await run({ args: ['write-tree'] })
-    await run({
-      args: [
-        'add',
-        '--all',
-      ],
-    })
-    const entries = await run({
-      args: [
-        'ls-files',
-        '--stage',
-      ],
-    })
-
-    if (/^160000 /m.test(entries)) {
-      throw new TitanError({
-        code: 'COPY_FAILED',
-        message: `the copy of ${task} contains a nested repository whose work cannot be saved in the project's discard ref`,
+    const snapshot = async () => {
+      copyFileSync(
+        join(
+          gitDirectory,
+          'index',
+        ),
+        index,
+      )
+      const stagedTree = await run({ args: ['write-tree'] })
+      rmSync(index)
+      await run({
+        args: [
+          '-c',
+          'core.sparseCheckout=false',
+          'read-tree',
+          stagedTree,
+        ],
       })
-    }
+      await run({
+        args: [
+          'add',
+          '--all',
+          '--sparse',
+        ],
+      })
+      const workingTree = await run({ args: ['write-tree'] })
 
-    const workingTree = await run({ args: ['write-tree'] })
+      for (const tree of new Set([
+        stagedTree,
+        workingTree,
+      ])) {
+        const entries = await run({
+          args: [
+            'ls-tree',
+            '-r',
+            tree,
+          ],
+        })
+
+        if (/^160000 /m.test(entries)) {
+          throw new TitanError({
+            code: 'COPY_FAILED',
+            message: `the copy of ${task} contains a nested repository whose work cannot be saved in the project's discard ref`,
+          })
+        }
+      }
+
+      return {
+        stagedTree,
+        workingTree,
+      }
+    }
+    const {
+      stagedTree,
+      workingTree,
+    } = await snapshot()
     let commit = head
 
     if (stagedTree !== headTree && stagedTree !== workingTree) {
@@ -157,6 +184,7 @@ export async function saveDiscardedWork({
         cwd: copy.path,
         args: [
           'update-ref',
+          '--no-deref',
           ref,
           commit,
           missingOldValue,
@@ -164,23 +192,9 @@ export async function saveDiscardedWork({
       })
 
       if (saved.ok) {
-        copyFileSync(
-          join(
-            gitDirectory,
-            'index',
-          ),
-          index,
-        )
-        const currentStagedTree = await run({ args: ['write-tree'] })
-        await run({
-          args: [
-            'add',
-            '--all',
-          ],
-        })
-        const currentWorkingTree = await run({ args: ['write-tree'] })
+        const current = await snapshot()
 
-        if (currentStagedTree !== stagedTree || currentWorkingTree !== workingTree) {
+        if (current.stagedTree !== stagedTree || current.workingTree !== workingTree) {
           throw new TitanError({
             code: 'CONFLICT',
             message: `the copy of ${task} changed while saving its work to ${ref}; the copy was kept`,

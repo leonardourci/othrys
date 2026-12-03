@@ -102,6 +102,14 @@ export async function settleCopy({
     })
 
     const requireSafe = () => {
+      if (mode === 'discard' && copy.via === 'command' && (!check.clean || !check.landed)) {
+        throw new TitanError({
+          message: `The copy of ${card.id} contains unlanded work`,
+          code: 'CONFLICT',
+          help: ['Land its current work before removing the copy'],
+        })
+      }
+
       if (mode === 'safe' && copy.via === 'worktree' && (!check.clean || !check.landed)) {
         throw new TitanError({
           message: `the copy of ${card.id} has uncommitted changes or unproved work, so it is not safe to remove`,
