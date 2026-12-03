@@ -66,6 +66,29 @@ export function AskPanel({
   const imagesLoading = hasPendingImage({ text })
   const sendLabel = failed ? 'Send answer again' : 'Send answer'
 
+  const askStillNeeded = async () => {
+    setBusy(true)
+
+    try {
+      await command({
+        name: 'task',
+        args: [
+          'discuss-question',
+          card.id,
+          ask.id,
+          '--still-needed',
+          '--event-id',
+          crypto.randomUUID(),
+        ],
+      })
+      notify({ text: 'Asked Titan to check whether this question is still needed. It stays open.' })
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const send = async ({ discuss = false }: { discuss?: boolean } = {}) => {
     setBusy(true)
 
@@ -197,7 +220,13 @@ export function AskPanel({
         command={command}
         notify={notify}
         disabled={busy}
-      />
+      >
+        <Button
+          disabled={busy}
+          onClick={askStillNeeded}
+        >Still needed?
+        </Button>
+      </QuestionTiming>
     </QuestionPanel>
   )
 }
