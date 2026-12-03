@@ -257,7 +257,11 @@ export async function followPullRequests({
 
     let status: PullRequestStatus | undefined
     const started = schedule?.generation({ task: card.id })
-    const readStillCurrent = () => active() && (!schedule || started === schedule.generation({ task: card.id }))
+    const readStillCurrent = () => {
+      const currentGeneration = schedule?.generation({ task: card.id })
+
+      return active() && started === currentGeneration
+    }
 
     const reading = performance.now()
 
