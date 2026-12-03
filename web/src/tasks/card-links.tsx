@@ -23,6 +23,19 @@ export const LINK_ICONS: Record<string, string> = {
 const linkState = ({ link }: { link: Link }) =>
   link.state === 'open' && failedChecks({ checks: link.checks }) > 0 ? 'failing' : link.state
 
+// What keeps an open pull request from merging besides its checks.
+const blocker = ({ link }: { link: Link }) => {
+  if (link.state !== 'open') {
+    return undefined
+  }
+
+  if (link.conflicts) {
+    return 'conflicts'
+  }
+
+  return link.changesRequested?.length ? 'changes requested' : undefined
+}
+
 // A link without a number or title shows the end of its path; the tooltip keeps the full URL.
 const shortUrl = ({ url }: { url: string }) => {
   try {
@@ -50,6 +63,7 @@ export function LinkChip({
   const state = linkState({ link })
   const tone = LINK_TONES[state ?? ''] ?? 'bg-muted'
   const checks = link.checks && <span>Checks: {link.checks}</span>
+  const blocked = blocker({ link })
   let pending: string | undefined
 
   if (link.state !== 'merged' && link.mergeAttempt) {
@@ -73,7 +87,7 @@ export function LinkChip({
       >
         <Icon name={icon} size={ICON_SIZE.inline} />
         {state && <i className={`link-state size-1.5 shrink-0 rounded-full ${tone} link-${state}`} aria-label={state === 'failing' ? 'checks failed' : state} />}
-        <span>{label}{pending && ` · ${pending}`}</span>
+        <span>{label}{blocked && ` · ${blocked}`}{pending && ` · ${pending}`}</span>
       </a>
     </Tooltip>
   )
