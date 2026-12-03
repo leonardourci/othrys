@@ -1739,12 +1739,26 @@ test(
           key,
         ],
       })).agent.folder as string
+      const file = `${key}.txt`
+      writeFileSync(
+        join(
+          cwd,
+          file,
+        ),
+        `${key} work\n`,
+      )
+      git({
+        cwd,
+        args: [
+          'add',
+          file,
+        ],
+      })
       git({
         cwd,
         args: [
           'commit',
           '-q',
-          '--allow-empty',
           '-m',
           `${key} work`,
         ],
@@ -1859,6 +1873,44 @@ test(
       error: expect.stringContaining('expected 0'),
     })
     expect(main()).toBe(start)
+
+    git({
+      cwd: project,
+      args: [
+        'config',
+        'core.excludesFile',
+        join(
+          project,
+          '.git',
+          'landing-excludes',
+        ),
+      ],
+    })
+    writeFileSync(
+      join(
+        project,
+        '.git',
+        'landing-excludes',
+      ),
+      'first.txt\n',
+    )
+    const ignored = join(
+      project,
+      'first.txt',
+    )
+    writeFileSync(
+      ignored,
+      'local work\n',
+    )
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'merge',
+        'first',
+      ],
+    })).toMatchObject({ code: 'MERGE_FAILED' })
+    expect(main()).toBe(start)
+    rmSync(ignored)
 
     const go = (await titan.owner({
       args: [

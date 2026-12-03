@@ -3,11 +3,14 @@ import type { Meta } from '#app/command-meta.ts'
 import { readChanges } from '#app/event-log.ts'
 import { TITAN_ACTOR, ownerActor } from '#app/actors.ts'
 import type { TitanState } from '#app/model.ts'
+import { loadTitan } from '#app/store.ts'
 import { git } from '#projects/git.ts'
+import type { TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { LandingRule } from './model.ts'
+import { taskLanding } from './rule.ts'
 
 function refuse({
   message,
@@ -53,7 +56,7 @@ function requireLander({
     return
   }
 
-  const source = state.titanMessages?.find(message => fromMessage && message.id === fromMessage)
+  const source = state.titanMessages?.find(message => message.id === fromMessage)
 
   if (fromMessage && !source) {
     refuse({
@@ -69,6 +72,12 @@ function requireLander({
       help: ['Pass --from-message <id> with the owner\'s message that asks for it'],
     })
   }
+}
+
+function sameWorktree({ current, copy }: { current?: TaskCopy, copy: TaskCopy }): current is TaskCopy {
+  return Boolean(current && current.state !== 'removed' && current.path === copy.path
+    && current.branch === copy.branch && current.base === copy.base && current.project === copy.project
+    && current.via === copy.via)
 }
 
 export async function mergeBranch({
@@ -163,21 +172,6 @@ export async function mergeBranch({
     cwd: project,
     args,
   })
-  const current = await inProject({
-    args: [
-      'symbolic-ref',
-      '--quiet',
-      'HEAD',
-    ],
-  })
-
-  if (current.out !== baseRef) {
-    refuse({
-      message: `${project} must be checked out on ${into} before landing the branch`,
-      help: [`Switch the project checkout to ${into}, then land the branch again`],
-    })
-  }
-
   const status = await inProject({
     args: [
       'status',
@@ -206,7 +200,7 @@ export async function mergeBranch({
     args: [
       'rev-parse',
       '--verify',
-      baseRef,
+      'HEAD^{commit}',
     ],
   })
 
@@ -223,10 +217,67 @@ export async function mergeBranch({
     ],
   })
 
+  const current = await inProject({
+    args: [
+      'symbolic-ref',
+      '--quiet',
+      'HEAD',
+    ],
+  })
+
+  if (!current.ok || current.out !== baseRef) {
+    refuse({
+      message: `${project} must be checked out on ${into} before landing the branch`,
+      help: [`Switch the project checkout to ${into}, then land the branch again`],
+    })
+  }
+
   if (!fastForward.ok) {
     refuse({
       message: `${branch} has diverged from ${into}, so it cannot land as a fast-forward`,
       help: [`Have the worker rebase ${branch} onto ${into}, then land it again`],
+    })
+  }
+
+  const latest = loadTitan({ titanId }).state
+  const latestCard = latest.cards[card.id]
+
+  if (!latestCard || !sameWorktree({
+    current: latestCard.copy,
+    copy,
+  })
+    || (meta.ifRevision !== undefined && latestCard.revision !== meta.ifRevision)) {
+    refuse({ message: `task ${card.id} changed while preparing to land the branch` })
+  }
+
+  const latestRule = taskLanding({
+    state: latest,
+    card: latestCard,
+  })
+
+  if (latestRule?.landing !== 'branch') {
+    refuse({ message: `task ${card.id} no longer lands as a branch` })
+  }
+
+  requireLander({
+    state: latest,
+    card: latestCard,
+    rule: latestRule,
+    meta,
+    fromMessage,
+  })
+
+  if (meta.id !== undefined && Object.hasOwn(
+    latest.eventIds,
+    meta.id,
+  )) {
+    return await mergeBranch({
+      titanId,
+      state: latest,
+      card: latestCard,
+      rule: latestRule,
+      meta,
+      fromMessage,
     })
   }
 
@@ -236,6 +287,7 @@ export async function mergeBranch({
       '--ff-only',
       '--quiet',
       '--no-autostash',
+      '--no-overwrite-ignore',
       tip.out,
     ],
   })
@@ -273,13 +325,18 @@ export async function mergeBranch({
   }
   const receipt = await commit({
     titanId,
-    meta,
+    meta: {
+      ...meta,
+      ifRevision: undefined,
+    },
     intent,
-    decide: ({ state }) => {
+    decide: ({ state, meta }) => {
       const now = state.cards[card.id]?.copy
 
-      if (!now || now.state === 'removed' || now.path !== copy.path || now.branch !== branch
-        || now.base !== into || now.project !== project || now.via !== copy.via) {
+      if (!sameWorktree({
+        current: now,
+        copy,
+      })) {
         refuse({ message: `the task copy changed before landing could be recorded for ${card.id}` })
       }
 
