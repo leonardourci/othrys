@@ -2290,10 +2290,12 @@ test(
       'second',
       'third',
     ])
+
     for (const record of savedLines) {
       expect(record).not.toHaveProperty('text')
       expect(record).not.toHaveProperty('identity')
     }
+
     await othrys.restart({
       whileStopped: () => {
         writeFileSync(
