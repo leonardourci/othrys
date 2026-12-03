@@ -387,18 +387,36 @@ export async function finishSettingsMove({
         const columnId = ({ id }: { id: string }) =>
           columns.find(project => project.repo === id)?.name ?? id
         const { workspace } = viewFor({ state: writer.state })
+        const folded = workspace.foldedProjects.filter(id => columnId({ id }) !== id)
+        const widths = Object.entries(workspace.projectWidths)
+          .filter(([id]) => columnId({ id }) !== id)
         const layout = decideView({
           state: writer.state,
           patch: {
             workspace: {
-              foldedProjects: workspace.foldedProjects.map(id => columnId({ id })),
+              foldedProjects: Object.fromEntries(folded.flatMap(id => [
+                [
+                  id,
+                  false,
+                ],
+                [
+                  columnId({ id }),
+                  true,
+                ],
+              ])),
               projectOrder: workspace.projectOrder.map(id => columnId({ id })),
-              projectWidths: Object.fromEntries(Object.entries(workspace.projectWidths).map(([
+              projectWidths: Object.fromEntries(widths.flatMap(([
                 id,
                 width,
               ]) => [
-                columnId({ id }),
-                width,
+                [
+                  id,
+                  null,
+                ],
+                [
+                  columnId({ id }),
+                  width,
+                ],
               ])),
             },
           },
