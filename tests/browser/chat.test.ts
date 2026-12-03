@@ -2087,3 +2087,63 @@ test(
     expect(shown).toEqual([])
   },
 )
+
+test(
+  'tapping Still needed? on an owner question asks Titan to check it and leaves the question open',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'refunds',
+        '--title',
+        'Refund report',
+      ],
+    })
+    const task = await titan.task({ key: 'refunds' })
+    const session = await titan.chat({ text: `Plan [the refund report](othrys-task:${task.id})` })
+    const asked = await titan.as({ session }).run({
+      args: [
+        'task',
+        'ask',
+        'refunds',
+        '--to',
+        'owner',
+        '--question',
+        'Include partial refunds?',
+        '--context',
+        'Partial refunds change the totals.',
+        '--reason',
+        'Only the owner knows the accounting rule',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.locator(`[data-task="${task.id}"]`).click()
+    await page.getByRole(
+      'button',
+      { name: 'Still needed?' },
+    ).first()
+      .click()
+    await until({
+      what: 'Titan to receive the still-needed request',
+      check: () => session.received.some(message => message.includes('Still needed?')),
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'refunds',
+        '--full',
+      ],
+    })
+    const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
+    expect(question.answered).toBeUndefined()
+    expect(question.closed).toBeUndefined()
+  },
+)
