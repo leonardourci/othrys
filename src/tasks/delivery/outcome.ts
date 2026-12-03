@@ -5,7 +5,7 @@ import { decided } from '#app/decision.ts'
 import { ownerActor, TITAN_ACTOR } from '#app/actors.ts'
 import { TitanError } from '#store/errors.ts'
 import { inform } from '#app/command-notices.ts'
-import { openAsks, ownerQuestion } from '#tasks/ask-state.ts'
+import { isOrdinaryOwnerQuestion, openAsks } from '#tasks/ask-state.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import type { Outcome } from './model.ts'
 
@@ -47,7 +47,7 @@ export function decideOutcome(
   }
 
   const closes = outcome ? openAsks({ card }) : undefined
-  const closesOwnerQuestion = closes?.some(ask => ownerQuestion({ ask }))
+  const closesOwnerQuestion = closes?.some(ask => isOrdinaryOwnerQuestion({ ask }))
 
   if (outcome && closesOwnerQuestion && meta.actor === TITAN_ACTOR) {
     inform({
