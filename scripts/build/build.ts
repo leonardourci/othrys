@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
+import { writeBuildVersion } from '#cli/version.ts'
 import { stagedBuild } from './staged.ts'
 
 const EXECUTABLE_MODE = 0o755
@@ -83,6 +84,10 @@ try {
         ),
         EXECUTABLE_MODE,
       )
+      writeBuildVersion({
+        root,
+        out,
+      })
 
       const alias = join(
         out,

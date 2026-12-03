@@ -20,7 +20,7 @@
     }
   },
   "scripts": {
-    "build": "node scripts/build/build.ts",
+    "build": "node --conditions=source scripts/build/build.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css",
     "test": "pnpm run build && vitest run",
