@@ -648,6 +648,7 @@ export function createRoutineHelper({
         )
         cancelDeadline = () => clearTimeout(timer)
       }
+
       const stopped = new Promise<never>((
         _resolve,
         reject,
