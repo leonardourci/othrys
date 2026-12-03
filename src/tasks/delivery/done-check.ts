@@ -11,20 +11,21 @@ const SHORT_SHA = 7
 
 const running = new Set<string>()
 
-// A done line on a task with an active copy wakes Titan once git has been read for it.
-export const doneCheckable = ({ card }: { card: Card }): boolean => card.copy?.state === 'active'
+export const hasActiveCopy = ({ card }: { card: Card }): boolean => card.copy?.state === 'active'
 
-// The worker's latest done line that git has not been read for yet, by the id its worker-line event has.
-function uncheckedDone({ card }: { card: Card }): string | undefined {
+function uncheckedDoneLine({ card }: { card: Card }): { id: string; text: string } | undefined {
   const status = card.workerLog?.status
 
-  if (status?.code !== 'done' || !doneCheckable({ card })) {
+  if (status?.code !== 'done' || !hasActiveCopy({ card })) {
     return undefined
   }
 
-  const line = `worker:${card.id}:${status.gen}:${status.off}`
+  const id = `worker:${card.id}:${status.gen}:${status.off}`
 
-  return card.doneCheck?.line === line ? undefined : line
+  return card.doneCheck?.line === id ? undefined : {
+    id,
+    text: status.text,
+  }
 }
 
 export function doneCheckText({ check }: { check: Pick<DoneCheck, 'head' | 'facts'> }): string {
@@ -38,8 +39,7 @@ export function doneCheckText({ check }: { check: Pick<DoneCheck, 'head' | 'fact
   ) ?? 'the copy head'}`
 }
 
-// What the copy lacks for the task's landing rule: uncommitted work, a head no origin branch holds, no pull request.
-async function readFacts({
+async function readLandingFacts({
   state,
   card,
   cwd,
@@ -56,10 +56,6 @@ async function readFacts({
       'HEAD^{commit}',
     ],
   })
-
-  if (!head.ok) {
-    return { facts: ['the copy has no commit'] }
-  }
 
   const facts: string[] = []
   const changes = await git({
@@ -81,38 +77,48 @@ async function readFacts({
     card,
   })
 
-  if (rule?.landing === 'pr') {
-    // A push updates the copy's remote-tracking refs, so no fetch is needed.
-    const pushed = await git({
+  if (!head.ok) {
+    facts.push('git could not resolve the copy head')
+  }
+
+  if (rule?.landing === 'pr' && head.ok) {
+    const originBranches = await git({
       cwd,
       args: [
         'for-each-ref',
         '--contains',
         head.out,
-        '--format=%(refname)',
+        '--format=%(refname) %(symref)',
         'refs/remotes/origin',
       ],
     })
 
-    if (!pushed.out) {
+    const originHasBranch = originBranches.out.split('\n').some(ref => {
+      const [name, symbolicTarget] = ref.split(' ')
+
+      return name && !symbolicTarget
+    })
+
+    if (!originBranches.ok) {
+      facts.push('git could not read origin branches')
+    } else if (!originHasBranch) {
       facts.push(`head ${head.out.slice(
         0,
         SHORT_SHA,
       )} is on no origin branch`)
     }
+  }
 
-    if (!card.links.some(link => link.kind === 'github_pr')) {
-      facts.push('no pull request is linked')
-    }
+  if (rule?.landing === 'pr' && !card.links.some(link => link.kind === 'github_pr')) {
+    facts.push('no pull request is linked')
   }
 
   return {
-    head: head.out,
+    head: head.ok ? head.out : undefined,
     facts,
   }
 }
 
-// Reads git for the task's unchecked done line and records what it found; that record wakes Titan.
 export async function checkDone({
   titanId,
   task,
@@ -122,10 +128,15 @@ export async function checkDone({
 }): Promise<void> {
   const state = loadTitan({ titanId }).state
   const card = state.cards[task]
-  const line = card && uncheckedDone({ card })
-  const key = `${titanId}\0${line}`
+  const line = card && uncheckedDoneLine({ card })
 
-  if (!card?.copy || !line || running.has(key)) {
+  if (!card?.copy || !line) {
+    return
+  }
+
+  const key = `${titanId}\0${line.id}`
+
+  if (running.has(key)) {
     return
   }
 
@@ -135,7 +146,7 @@ export async function checkDone({
     let found: Pick<DoneCheck, 'head' | 'facts'>
 
     try {
-      found = await readFacts({
+      found = await readLandingFacts({
         state,
         card,
         cwd: card.copy.path,
@@ -156,7 +167,7 @@ export async function checkDone({
       fn: ({ writer }) => {
         const current = writer.state.cards[task]
 
-        if (!current || uncheckedDone({ card: current }) !== line) {
+        if (!current || uncheckedDoneLine({ card: current })?.id !== line.id) {
           return
         }
 
@@ -164,15 +175,15 @@ export async function checkDone({
           state: writer.state,
           cardId: task,
           meta: {
-            id: `${line}:done-check`,
+            id: `${line.id}:done-check`,
             actor: 'othrys',
             at: new Date().toISOString(),
           },
           change: {
             type: 'task.done-checked',
             data: {
-              line,
-              text: current.workerLog!.status!.text,
+              line: line.id,
+              text: line.text,
               ...found,
             },
           },

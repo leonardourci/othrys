@@ -13,7 +13,7 @@ import type { Card, PushedEvent } from '#tasks/model.ts'
 import { cardLanding, failedChecks, pendingChecks, ranChecks, type Link } from '#tasks/delivery/model.ts'
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
-import { doneCheckText, doneCheckable } from '#tasks/delivery/done-check.ts'
+import { doneCheckText } from '#tasks/delivery/done-check.ts'
 
 export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'merged'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
@@ -366,8 +366,7 @@ function ordinaryReasons({
         ? ` Answer with \`othrys answer ${card.id} ${event.id} --text "<answer>"\`.`
         : ''
 
-      // The git check's record carries a done line from a task copy, so Titan hears it with what git showed.
-      if (code === 'done' && doneCheckable({ card })) {
+      if (event.data.checkCopy) {
         return []
       }
 
@@ -454,8 +453,6 @@ function changesReadiness({
   switch (event.type) {
     case 'task.worker-line':
       return event.data.code === 'done'
-    case 'task.done-checked':
-      return true
     case 'card.linked':
       return Boolean(event.data.before) !== Boolean(event.data.after)
         || event.data.before?.state !== event.data.after?.state

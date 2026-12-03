@@ -210,20 +210,22 @@ export function createStallChecks({
     const entry = live.get(key)
 
     if (entry?.activity !== 'working') {
-      return [
-        ...stoppedWithoutReport({
-          state,
+      if (latest?.code === 'done' && (!card.turnStartedAt || latest.at >= card.turnStartedAt)) {
+        return doneWithoutOutcome({
           card,
           latest,
           recheck,
           now,
-        }),
-        ...doneWithoutOutcome({
-          card,
-          recheck,
-          now,
-        }),
-      ]
+        })
+      }
+
+      return stoppedWithoutReport({
+        state,
+        card,
+        latest,
+        recheck,
+        now,
+      })
     }
 
     const toolStarts = [...entry.tools.values()]
@@ -316,23 +318,22 @@ export function createStallChecks({
     ]
   }
 
-  // A done line Titan gave no outcome comes back each recheck; an open pull request is followed by its own wakes instead.
   const doneWithoutOutcome = ({
     card,
+    latest,
     recheck,
     now,
   }: {
     card: Card
+    latest: WorkerLine
     recheck: number
     now: number
   }): StallItem[] => {
-    const latest = card.workerLog?.latest
-
-    if (latest?.code !== 'done' || !recheck) {
+    if (card.outcome || !recheck) {
       return []
     }
 
-    const openPullRequest = card.links.some(link => link.kind === 'github_pr' && link.state !== 'merged' && link.state !== 'closed')
+    const openPullRequest = card.links.some(link => link.kind === 'github_pr' && link.state === 'open')
     const reviewDue = now - Date.parse(latest.at) >= recheck
 
     if (openPullRequest || !reviewDue) {

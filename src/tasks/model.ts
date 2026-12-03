@@ -154,7 +154,6 @@ export interface WorkerLine {
   at: string
 }
 
-// What git showed when the worker reported its latest done line: what is missing for its landing rule, empty when nothing is.
 export interface DoneCheck {
   line: string
   head?: string

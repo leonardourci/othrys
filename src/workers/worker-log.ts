@@ -15,7 +15,7 @@ import { TitanError } from '#store/errors.ts'
 import { log } from '#app/diagnostics.ts'
 import { background } from '#app/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
-import { checkDone } from '#tasks/delivery/done-check.ts'
+import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -386,6 +386,7 @@ export function foldWorkerLog({
       const lineOff = off + end + 1
       const id = `worker:${task}:${gen}:${lineOff}`
       const at = new Date().toISOString()
+      const checkCopy = code === 'done' && hasActiveCopy({ card })
       let link
 
       if (code === 'link') {
@@ -433,6 +434,7 @@ export function foldWorkerLog({
             }),
             code,
             text,
+            checkCopy,
           },
         },
       })
@@ -456,6 +458,10 @@ export function foldWorkerLog({
 
       start = end + 1
       lines++
+
+      if (checkCopy) {
+        return lineOff < stat.size
+      }
     }
 
     return stat.size > off + count || lines === BATCH_LINES && start < count
@@ -529,6 +535,10 @@ export function followWorkerLogs({
         again = false
 
         try {
+          await checkDone({
+            titanId,
+            task: card.id,
+          })
           const more = await withWriter({
             titanId,
             fn: ({ writer }) => foldWorkerLog({
@@ -537,12 +547,9 @@ export function followWorkerLogs({
             }),
           })
           changed()
-          background({
-            name: 'done check',
-            run: () => checkDone({
-              titanId,
-              task: card.id,
-            }),
+          await checkDone({
+            titanId,
+            task: card.id,
           })
 
           if (more || again) {

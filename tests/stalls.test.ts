@@ -468,11 +468,15 @@ test(
     await workerLine({
       titan,
       key: 'pushless',
-      line: 'done: Export pushed',
+      line: 'done: Export pushed\ndone: Export ready for review',
     })
     await until({
       what: 'Titan to hear the second checked done line',
       check: () => main.received.some(message => message.includes('declared: done: Export pushed. Git: uncommitted changes in the copy; no pull request is linked')),
+    })
+    await until({
+      what: 'Titan to hear the next done line from the same append',
+      check: () => main.received.some(message => message.includes('declared: done: Export ready for review. Git: uncommitted changes in the copy; no pull request is linked')),
     })
     expect(main.received.filter(message => message.includes('declared: done: Export written'))).toHaveLength(1)
   },
@@ -540,6 +544,16 @@ test(
       }) === 1,
     })
 
+    await observeStallPolls()
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the done line to come back while the task still has no outcome',
+      check: () => mentions({
+        received: main.received,
+        text: noOutcome,
+      }) === 2,
+    })
+
     await titan.owner({
       args: [
         'outcome',
@@ -556,6 +570,6 @@ test(
     expect(mentions({
       received: main.received,
       text: noOutcome,
-    })).toBe(1)
+    })).toBe(2)
   },
 )
