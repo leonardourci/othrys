@@ -108,6 +108,7 @@ export function createStallChecks({
   wakeStart(): number | undefined
 }) {
   let checking = false
+
   const checkStalls = async () => {
     if (checking) {
       return
