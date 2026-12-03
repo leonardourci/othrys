@@ -2523,7 +2523,7 @@ test(
     })
     await until({
       what: 'the reply to reach Codex',
-      check: () => worker.answered === 2,
+      check: () => worker.answered === 3,
     })
     const sent = await until({
       what: 'the reply to show as delivered once its read receipt is saved',
@@ -2621,7 +2621,7 @@ test(
       what: 'the refused answer to show failed',
       check: async () => await receipt() === 'failed' && 'failed',
     })).toBe('failed')
-    expect(worker.answered).toBe(1)
+    expect(worker.answered).toBe(2)
 
     await othrys.restart()
     expect(await receipt()).toBe('failed')

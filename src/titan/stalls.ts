@@ -21,16 +21,11 @@ import { pendingPermissions } from '#workers/permission-rules.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { readSettings } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
-import { openAsks } from '#tasks/ask-state.ts'
+import { owesReport } from '#workers/final-report.ts'
 
 const MINUTE_MS = 60_000
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
-const FINAL_REPORT_CODES: WorkerLine['code'][] = [
-  'done',
-  'needs-you',
-  'blocked',
-]
 
 function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   const declaredAt = Date.parse(line.at)
@@ -287,14 +282,7 @@ export function createStallChecks({
       sessions: state.sessions,
     })
 
-    const finalReport = latest && FINAL_REPORT_CODES.includes(latest.code)
-      && (!card.turnStartedAt || latest.at >= card.turnStartedAt)
-
-    if (activity === 'working' || activity === undefined || finalReport) {
-      return []
-    }
-
-    if (openAsks({ card }).length) {
+    if (activity === 'working' || activity === undefined || !owesReport({ card })) {
       return []
     }
 

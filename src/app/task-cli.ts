@@ -289,6 +289,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       titanId,
       ref: positionals[1],
       url: values.url as string | undefined,
+      fromMessage: values['from-message'] as string | undefined,
       meta: m,
     })
   }
