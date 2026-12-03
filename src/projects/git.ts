@@ -318,7 +318,44 @@ export async function isGitFolder({ path }: { path: string }): Promise<boolean> 
   })
 }
 
-export async function branchStart({ project }: { project: TitanProject }): Promise<{
+async function requireBase({
+  project,
+  ref,
+  where,
+  base,
+}: {
+  project: TitanProject
+  ref: string
+  where: string
+  base: string
+}): Promise<void> {
+  const found = await git({
+    cwd: project.path,
+    args: [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `${ref}^{commit}`,
+    ],
+  })
+
+  if (!found.ok) {
+    throw new TitanError({
+      message: `${where} has no branch ${base}`,
+      code: 'COPY_FAILED',
+      help: [`Create branch ${base} on ${where}, or create the task again with another --base`],
+    })
+  }
+}
+
+// The task's own base when it names one, otherwise the project's default branch.
+export async function branchStart({
+  project,
+  base,
+}: {
+  project: TitanProject
+  base?: string
+}): Promise<{
   base?: string
   start: string
 }> {
@@ -359,6 +396,21 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
       }
     }
 
+    if (base) {
+      const start = `${ORIGIN_REFS}${base}`
+      await requireBase({
+        project,
+        ref: start,
+        where: 'origin',
+        base,
+      })
+
+      return {
+        base,
+        start,
+      }
+    }
+
     const remote = await originHead({ cwd: project.path })
 
     if (!remote) {
@@ -374,6 +426,21 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
     }
   }
 
+  if (base) {
+    const start = `refs/heads/${base}`
+    await requireBase({
+      project,
+      ref: start,
+      where: 'the project',
+      base,
+    })
+
+    return {
+      base,
+      start,
+    }
+  }
+
   const local = (await git({
     cwd: project.path,
     args: [
@@ -382,7 +449,6 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
       'HEAD',
     ],
   })).out
-  const base = local
   const start = (await git({
     cwd: project.path,
     args: [
@@ -392,7 +458,7 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
   })).out
 
   return {
-    ...(base && base !== 'HEAD' ? { base } : {}),
+    ...(local && local !== 'HEAD' ? { base: local } : {}),
     start,
   }
 }
