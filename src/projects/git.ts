@@ -326,7 +326,10 @@ async function namedBranchStart({
   project: TitanProject
   base: string
   hasOrigin: boolean
-}): Promise<{ base: string, start: string }> {
+}): Promise<{
+  base: string
+  start: string
+}> {
   const localRef = `refs/heads/${base}`
   const start = hasOrigin ? `${ORIGIN_REFS}${base}` : localRef
   const where = hasOrigin ? 'origin' : 'the project'
