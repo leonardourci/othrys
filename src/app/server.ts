@@ -337,7 +337,6 @@ export async function mountOwnedTitan({
       resendReply,
       agents: () => agents,
       sources: () => sources,
-      reminders: () => reminders,
       recover: async () => await recovery.reconcile(),
     })
     const workerLogs = followWorkerLogs({

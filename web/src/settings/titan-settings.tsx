@@ -93,7 +93,7 @@ export function ReviewCadence({
   return (
     <SettingStack >
       <NumberField
-        label="Review cadence"
+        label="Recheck interval"
         value={minutes}
         min={0}
         max={MAX_REVIEW_MINUTES}
@@ -106,7 +106,7 @@ export function ReviewCadence({
         onChange={({ value }) => save({ patch: { reviewMinutes: value } })}
         onSlide={slide}
       />
-      <Help text="0 turns rechecks off." />
+      <Help text="0 turns off repeat rechecks and rechecks of waits without a deadline." />
     </SettingStack>
   )
 }

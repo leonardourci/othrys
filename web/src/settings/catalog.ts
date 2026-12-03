@@ -260,7 +260,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'reviewMinutes',
     section: 'reviews',
     label: 'Recheck interval',
-    description: 'How long Titan waits before rechecking a worker that stopped without reporting, or a declared wait with no time of its own, and how often it rechecks while nothing changes. Set it to 0 to turn rechecks off.',
+    description: 'How often a stopped worker or expired wait is rechecked, and how long a wait without a deadline lasts before its first recheck.',
     related: [
       'timer',
       'interval',

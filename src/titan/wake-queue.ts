@@ -43,7 +43,6 @@ export function createWakeQueue({
   // Changes since Titan's last finished check turn; the ones through readThrough are in its running turn.
   let updates: QueuedUpdate[] = []
   const reasonsBySequence = new Map<number, WakeReason[]>()
-  // ponytail: helper work main's wake passed over stays queued here in memory; a restart leaves it to the task's state and the stall checks.
   const parked = new Set<number>()
   // Parked updates each main wake delivers, by its through seq; they leave the queue once that turn finishes.
   const wakeParked = new Map<number, number[]>()

@@ -7,20 +7,27 @@ const MINUTE = 60_000
 const STALL_MS = 1000
 
 let othrys: Othrys
-// Added to the stall checks' clock, so a test moves past a recheck without waiting for it.
-let skipped = 0
+let stallClockOffsetMs = 0
+let stallPolls = 0
 
 beforeAll(async () => {
   othrys = await startOthrys({
     stallDelay: STALL_MS,
-    stallNow: () => Date.now() + skipped,
+    stallNow: () => {
+      stallPolls++
+
+      return Date.now() + stallClockOffsetMs
+    },
   })
 })
 
-const pause = async ({ ms }: { ms: number }) => await new Promise(resolve => setTimeout(
-  resolve,
-  ms,
-))
+const observeStallPolls = async () => {
+  const started = stallPolls
+  await until({
+    what: 'the stall clock to advance through two polls',
+    check: () => stallPolls >= started + 2,
+  })
+}
 
 const mentions = ({
   received,
@@ -31,7 +38,7 @@ const mentions = ({
 }) => received.filter(message => message.includes(text)).length
 
 const watchedTitan = async () => {
-  skipped = 0
+  stallClockOffsetMs = 0
   const titan = await othrys.titan()
   await titan.owner({
     args: [
@@ -85,13 +92,13 @@ test(
         text: stopped,
       }) === 1,
     })
-    await pause({ ms: 2 * STALL_MS })
+    await observeStallPolls()
     expect(mentions({
       received: main.received,
       text: stopped,
     })).toBe(1)
 
-    skipped += MINUTE
+    stallClockOffsetMs += MINUTE
     await until({
       what: 'the recheck a minute later',
       check: () => main.received.some(message => message.includes(`${stopped} (alarm 2)`)),
@@ -106,8 +113,8 @@ test(
       what: 'Titan to hear the done line',
       check: () => main.received.some(message => message.includes('declared: done: Export written')),
     })
-    skipped += 2 * MINUTE
-    await pause({ ms: 2 * STALL_MS })
+    stallClockOffsetMs += 2 * MINUTE
+    await observeStallPolls()
     expect(mentions({
       received: main.received,
       text: stopped,
@@ -129,15 +136,22 @@ test(
       key: 'polling',
       line: 'waiting: CI on the export pull request until 5',
     })
-    await pause({ ms: 2 * STALL_MS })
+    stallClockOffsetMs += STALL_MS
+    await observeStallPolls()
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) `))).toBe(false)
 
-    skipped += 5 * MINUTE
+    stallClockOffsetMs += 5 * MINUTE
     await until({
       what: 'Titan to recheck the declared wait',
       check: () => main.received.some(message => message.includes(
         `(othrys-task:${task.id}) wait ended: the worker said "waiting: CI on the export pull request until 5" and has written nothing since`,
       )),
+    })
+
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the expired wait to be rechecked again',
+      check: () => main.received.some(message => message.includes(`(othrys-task:${task.id}) wait ended:`) && message.includes('(alarm 2)')),
     })
 
     await workerLine({
@@ -203,17 +217,17 @@ test(
       2,
       3,
     ]) {
-      skipped += STALL_MS * 2 ** alarm
+      stallClockOffsetMs += STALL_MS * 2 ** alarm
       await until({
         what: `quiet alarm ${alarm}`,
         check: () => main.received.some(message => message.includes(quiet) && message.includes(`(alarm ${alarm}`)),
       })
     }
 
-    const third = main.received.find(message => message.includes(quiet) && message.includes('(alarm 3'))!
+    const third = main.received.find(message => message.includes(quiet) && message.includes('(alarm 3'))
     expect(third).toContain('read its transcript and check its processes before nudging it again')
-    const second = main.received.find(message => message.includes(quiet) && message.includes('(alarm 2'))!
-    expect(second).not.toContain('read its transcript')
+    const second = main.received.find(message => message.includes(quiet) && message.includes('(alarm 2'))
+    expect(second).toEqual(expect.not.stringContaining('read its transcript'))
   },
 )
 
@@ -273,7 +287,7 @@ test(
         .find(run => run.tasks.includes(task.id)),
     })
     expect(granted).toBeDefined()
-    await pause({ ms: 2 * STALL_MS })
+    await observeStallPolls()
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
   },
 )

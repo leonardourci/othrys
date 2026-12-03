@@ -1,5 +1,4 @@
 import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
-import type { startReminderTimer } from '#titan/reminder-timer.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
 import { startupGrowthCheck } from '#memory/growth.ts'
 import { settleDone, settles } from '#projects/copies.ts'
@@ -44,7 +43,6 @@ export function createServerTick({
   resendReply,
   agents,
   sources,
-  reminders,
   recover,
 }: {
   titanId: string
@@ -59,7 +57,6 @@ export function createServerTick({
   resendReply: ServerWorkers['resendReply']
   agents(): Pick<ReturnType<typeof createHost>, 'unconfirmed'>
   sources(): ReturnType<typeof createSourceRunner>
-  reminders(): ReturnType<typeof startReminderTimer>
   recover(): void | Promise<void>
 }) {
   const discoveredAt = new Map<string, number>()
@@ -257,14 +254,6 @@ export function createServerTick({
         background({
           name: 'diagnostic reconcile',
           run: recover,
-          context: {
-            titanId,
-            eventSeq: state().seq,
-          },
-        })
-        background({
-          name: 'reminders',
-          run: reminders().check,
           context: {
             titanId,
             eventSeq: state().seq,

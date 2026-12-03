@@ -5,7 +5,6 @@ import { background } from '#app/background.ts'
 
 const REMINDER_POLL_MS = 15_000
 
-// Fires due task reminders on a short poll and whenever the server tick asks.
 export function startReminderTimer({
   titanId,
   state,
@@ -13,7 +12,7 @@ export function startReminderTimer({
   titanId: string
   state(): TitanState
 }) {
-  let previous = Promise.resolve()
+  let pendingReminderCheck = Promise.resolve()
   let closed = false
 
   const fire = async () => {
@@ -37,23 +36,19 @@ export function startReminderTimer({
     }
   }
 
-  // ponytail: a call during a check runs after it rather than being dropped, so ticks may queue a few quick checks.
-  const check = () => {
-    previous = previous.then(fire)
-
-    return previous
-  }
-
   const timer = setInterval(
     () => background({
       name: 'reminders',
-      run: check,
+      run: () => {
+        pendingReminderCheck = pendingReminderCheck.then(fire)
+
+        return pendingReminderCheck
+      },
     }),
     REMINDER_POLL_MS,
   ).unref()
 
   return {
-    check,
     close() {
       closed = true
       clearInterval(timer)
