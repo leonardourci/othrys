@@ -97,8 +97,14 @@ export function withSettings({
   }
 
   if (next.projectsRevision === state.projectsRevision
-    && isDeepStrictEqual(next.projects, state.projects)
-    && isDeepStrictEqual(next.config, state.config)) {
+    && isDeepStrictEqual(
+      next.projects,
+      state.projects,
+    )
+    && isDeepStrictEqual(
+      next.config,
+      state.config,
+    )) {
     return state
   }
 
