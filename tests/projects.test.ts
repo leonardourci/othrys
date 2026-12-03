@@ -1073,6 +1073,7 @@ test(
     expect(triage).toContainEqual(expect.objectContaining({
       operation: 'wake.triage',
       taskId: own.id,
+      eventSeq: expect.any(Number),
       name: 'merged',
       status: 'titan merge',
     }))
@@ -1171,9 +1172,10 @@ test(
         'approved',
       ],
     })
-    await until({
+    const greenUpdate = await until({
       what: 'the green approved merge to wait for Titan',
-      check: () => queueBox({ titanId: titan.id })?.waiting.some(update => update.card === task.id),
+      check: () => queueBox({ titanId: titan.id })?.waiting.find(update =>
+        update.card === task.id && update.kind.includes('approved merge is green')),
     })
     await titan.as({ session }).run({
       args: [
@@ -1190,6 +1192,11 @@ test(
       check: async () => {
         await flushLogs()
 
+        const waiting = queueBox({ titanId: titan.id })?.waiting
+        if (!waiting || waiting.some(update => update.seq === greenUpdate.seq)) {
+          return false
+        }
+
         return logFiles().some(file => readFileSync(
           file.path,
           'utf8',
@@ -1199,6 +1206,7 @@ test(
             const entry = JSON.parse(line)
 
             return entry.operation === 'wake.triage' && entry.taskId === task.id
+              && entry.eventSeq === greenUpdate.seq
               && entry.name === 'approved merge is green' && entry.status === 'settled'
           }))
       },

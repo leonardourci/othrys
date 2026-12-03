@@ -41,7 +41,6 @@ export interface Link {
     outcome: 'merged' | 'queued' | 'unknown'
     head: string
     requestedAt: string
-    // Who asked for the merge, so its confirmation does not wake Titan for a merge it made.
     by?: string
     detail?: string
   }

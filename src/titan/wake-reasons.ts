@@ -23,12 +23,10 @@ export interface WakeReason {
   kind: WakeKind
   card?: string
   detail?: string
-  // The pull request a link fact is about, so a later check can see that it settled.
-  url?: string
+  pullRequestUrl?: string
 }
 
-// Why a fact stays out of Titan's wake: it went to the triage log instead.
-export type QuietReason = 'titan action' | 'titan merge' | 'merge requested' | 'settled'
+type QuietReason = 'titan action' | 'titan merge' | 'merge requested' | 'settled'
 
 const QUOTE_CHARS = 200
 
@@ -172,7 +170,6 @@ function linkReasons({
         kind: 'merged',
         card: card.id,
         detail: after.url,
-        url: after.url,
       },
     ]
   }
@@ -194,7 +191,7 @@ function linkReasons({
         kind: 'approved merge is green',
         card: card.id,
         detail: `${after.url} (${after.checks})`,
-        url: after.url,
+        pullRequestUrl: after.url,
       })
     } else {
       reasons.push({
@@ -262,7 +259,6 @@ function pushReasons({
   return reasons
 }
 
-// The facts in one change that could need a hosted Titan's judgment; never facts about Titan's own card.
 function ordinaryReasons({
   state,
   event,
@@ -307,7 +303,7 @@ function ordinaryReasons({
           kind: 'approved merge is green',
           card: card.id,
           detail: `${link.url} (${link.checks})`,
-          url: link.url,
+          pullRequestUrl: link.url,
         },
       ]
     }
@@ -625,35 +621,38 @@ function allReasons({
 }
 
 function quietBecause({
+  state,
   event,
   reason,
 }: {
+  state: TitanState
   event: TitanEvent
   reason: WakeReason
 }): QuietReason | undefined {
-  const card = event.type === 'titan.message' ? event.data.task : event.cardId
+  if (reason.kind === 'merged' && event.type === 'card.linked') {
+    const attempt = event.data.before?.mergeAttempt
+    const mergedHead = event.data.after?.mergeProof?.head
+    const confirmedTitanAttempt = attempt?.by === TITAN_ACTOR && (!mergedHead || attempt.head === mergedHead)
 
-  // Titan already knows what it did to a card; what that changes on other cards is still news.
-  if (event.actor === TITAN_ACTOR && reason.card !== undefined && reason.card === card) {
+    return confirmedTitanAttempt ? 'titan merge' : undefined
+  }
+
+  const changedCard = event.type === 'titan.message' ? event.data.task : event.cardId
+  if (event.actor === TITAN_ACTOR && reason.card !== undefined && reason.card === changedCard) {
     return 'titan action'
   }
 
-  if (event.type !== 'card.linked') {
-    return undefined
-  }
+  if (reason.kind === 'approved merge is green') {
+    const link = event.type === 'card.linked' ? event.data.after : pullRequestForFact({ state, reason })
 
-  if (reason.kind === 'merged' && event.data.before?.mergeAttempt?.by === TITAN_ACTOR) {
-    return 'titan merge'
-  }
-
-  if (reason.kind === 'approved merge is green' && event.data.after?.mergeAttempt) {
-    return 'merge requested'
+    if (link?.mergeAttempt && link.state === 'open') {
+      return 'merge requested'
+    }
   }
 
   return undefined
 }
 
-// Sorts one change's facts into those that wake Titan and those only the triage log keeps.
 function triageEvent({
   state,
   event,
@@ -672,6 +671,7 @@ function triageEvent({
     event,
   })) {
     const why = quietBecause({
+      state,
       event,
       reason,
     })
@@ -724,24 +724,41 @@ export function logQuiet({
   })
 }
 
-// A queued fact that no longer holds when the wake fires: the merge it asks for was already requested or made.
-export function settled({
+function pullRequestForFact({
+  state,
+  reason,
+}: {
+  state: TitanState
+  reason: WakeReason
+}): Link | undefined {
+  if (!reason.card || !reason.pullRequestUrl) {
+    return undefined
+  }
+
+  return state.cards[reason.card]?.links.find(link => link.url === reason.pullRequestUrl)
+}
+
+export function mergeFactSettled({
   state,
   reason,
 }: {
   state: TitanState
   reason: WakeReason
 }): boolean {
-  if (reason.kind !== 'approved merge is green' || !reason.card || !reason.url) {
+  if (reason.kind !== 'approved merge is green') {
     return false
   }
 
-  const link = state.cards[reason.card]?.links.find(current => current.url === reason.url)
+  const link = pullRequestForFact({ state, reason })
 
-  return !link || link.state === 'merged' || Boolean(link.mergeAttempt)
+  if (link?.state !== 'open' || link.draft || link.mergeAttempt) {
+    return true
+  }
+
+  const { checks } = link
+  return !ranChecks({ checks }) || failedChecks({ checks }) > 0 || pendingChecks({ checks }) > 0
 }
 
-// Why Titan is woken by these changes: each fact once, oldest first; the facts that stay quiet go to the triage log.
 export function wakeReasons({
   titanId,
   state,
