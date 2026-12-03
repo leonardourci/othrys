@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { NativeWork } from '#workers/provider.ts'
 import { nativeIdle } from '#workers/native-work.ts'
-import { activeHelperBatches } from '#routine-helper/state.ts'
+import { activeHelperBatches, coolingDown } from '#routine-helper/state.ts'
 import { spoolFiles } from '#store/storage.ts'
 import { recoveryCandidates } from './recovery-state.ts'
 import type { TitanEvent, TitanState } from '#app/model.ts'
@@ -227,6 +227,14 @@ export function healthFacts({
         limit,
       ),
       total: batches.length,
+      cooldown: state.helper?.cooldown && {
+        ...state.helper.cooldown,
+        failures: state.helper.failures,
+        active: coolingDown({
+          state,
+          now,
+        }),
+      },
     },
     native,
     recovery: {
