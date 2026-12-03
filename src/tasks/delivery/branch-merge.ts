@@ -82,7 +82,8 @@ function sameWorktree({
   copy: TaskCopy
 }): current is TaskCopy {
   return Boolean(current && current.state !== 'removed' && current.path === copy.path
-    && current.branch === copy.branch && current.base === copy.base && current.project === copy.project
+    && current.branch === copy.branch && current.base === copy.base
+    && current.project === copy.project
     && current.via === copy.via)
 }
 
@@ -210,7 +211,7 @@ export async function mergeBranch({
     ],
   })
 
-  if (!tip.ok || !before.ok) {
+  if (!tip.ok || !tip.out || !before.ok || !before.out) {
     refuse({ message: `could not read ${branch} or ${into} in ${project}: ${tip.err || before.err}` })
   }
 
