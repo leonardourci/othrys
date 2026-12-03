@@ -348,8 +348,6 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
   })
 }
 
-// A project change's receipt, once each Titan showing it recorded the change: the project as this Titan now shows it,
-// and the revision to guard the next edit.
 async function projectReceipt({
   titanId,
   path,

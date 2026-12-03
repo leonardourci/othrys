@@ -408,7 +408,6 @@ export async function finishTitanRemoval({ id }: { id: string }): Promise<Output
       titanId: id,
       removal: true,
       fn: ({ writer }) => {
-        // A removed Titan leaves every project it listed and its own settings; projects no Titan lists stay saved.
         updateSettingsFile({
           meta: actor,
           update: ({ document }) => {

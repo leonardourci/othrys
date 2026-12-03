@@ -127,8 +127,7 @@ export function detachProject({
   return document
 }
 
-// settings.json changed projects: each Titan that shows them records the change in its log, so its history, wakes and
-// review questions follow it as they follow any project change. The file stays the truth; the log only records.
+// Each Titan's log records project changes so history, wakes and review questions follow them; the file stays the truth.
 export async function recordProjectChanges({
   before,
   after,

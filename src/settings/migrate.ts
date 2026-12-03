@@ -119,8 +119,7 @@ const oldFiles = ({ home }: { home: string }) => [
   ),
 ].filter(path => existsSync(path))
 
-// One-time move of a 0.1 home's settings, Titans and projects into settings.json: it runs only while settings.json is
-// missing, and deletes the old files once settings.json is written, so nothing reads both. Delete this file in 0.3.0.
+// One-time move of a 0.1 home that deletes the old files once settings.json is written; delete this file in 0.3.0.
 export function migrateSettingsFile({
   home = othrysHome(),
 }: { home?: string } = {}): string | undefined {

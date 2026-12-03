@@ -121,7 +121,6 @@ export function candidates({ value }: { value: unknown }): Candidate[] {
   return value as Candidate[]
 }
 
-// Saves the whole heads dispatch and its accounts into settings.json.
 export function saveDispatch({
   document,
   meta,

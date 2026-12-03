@@ -1,4 +1,3 @@
-import { TITAN_SETTING_KEYS } from '#settings/model.ts'
 import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#app/model.ts'
 import type { Meta } from '#app/command-meta.ts'
@@ -6,7 +5,7 @@ import type { Output } from '#app/cli-support.ts'
 import { viewFor } from '#preferences/view.ts'
 import { TitanError } from '#store/errors.ts'
 import { withAsyncRegistryLock } from '#store/storage.ts'
-import { SETTING_KEYS, type PageSettings, type Settings } from './model.ts'
+import { isTitanSettingKey, SETTING_KEYS, type PageSettings, type Settings } from './model.ts'
 import { patchSettings, pickView } from './settings.ts'
 import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
@@ -19,9 +18,6 @@ export interface SettingsRead {
   // Why settings.json is not what is in use.
   issue?: string
 }
-
-const titanKey = ({ key }: { key: string }) =>
-  (TITAN_SETTING_KEYS as readonly string[]).includes(key)
 
 const merged = ({
   document,
@@ -182,7 +178,7 @@ export async function saveSettings({
         meta,
         update: ({ document }) => {
           for (const key of keys) {
-            if (titanKey({ key })) {
+            if (isTitanSettingKey({ key })) {
               document.titans[titanId] = {
                 ...titanDefaults(),
                 ...document.titans[titanId],

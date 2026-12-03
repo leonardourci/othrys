@@ -697,7 +697,6 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  // settings.json changed: every loaded Titan shows the new settings.
   applySettings(): void {
     for (const [
       titan,

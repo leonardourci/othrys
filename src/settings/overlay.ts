@@ -2,8 +2,7 @@ import type { TitanState } from '#app/model.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { readSettingsFile, TITAN_IDENTITY_FIELDS, type SettingsDocument } from './file.ts'
 
-// The projects a Titan shows: the ones listing it, and as detached every project no Titan lists, so any Titan may
-// attach it again. Their groups are board layout, which stays in the Titan's log.
+// A project no Titan lists shows as detached everywhere, so any Titan can attach it again; groups stay in titan.log.
 export function titanProjects({
   document,
   titanId,
