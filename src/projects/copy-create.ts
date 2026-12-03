@@ -243,7 +243,10 @@ async function worktreeCopy({
   const {
     base,
     start,
-  } = await branchStart({ project })
+  } = await branchStart({
+    project,
+    base: card.base,
+  })
   const state = loadTitan({ titanId }).state
   const branches = recordedBranches({
     titanId,
