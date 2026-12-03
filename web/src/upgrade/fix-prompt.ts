@@ -1,4 +1,4 @@
-import { STEP_WORDS, type UpgradeOperation } from '#upgrade/model.ts'
+import { stepWords, type UpgradeOperation } from '#upgrade/model.ts'
 
 const short = ({ commit }: { commit?: string }) => commit?.slice(
   0,
@@ -8,7 +8,7 @@ const short = ({ commit }: { commit?: string }) => commit?.slice(
 // The step a failed or refused upgrade stopped at, as the row and the fix prompt name it.
 export const stoppedWhile = ({ operation }: { operation: UpgradeOperation }) => operation.state === 'refused'
   ? 'checking the Othrys folder'
-  : operation.failed ? STEP_WORDS[operation.failed][1].toLowerCase() : 'upgrading'
+  : operation.failed ? stepWords({ step: operation.failed })[1].toLowerCase() : 'upgrading'
 
 // What Ask Titan to fix puts in the composer; Titan handles it as a usual task.
 export function fixPrompt({ operation }: { operation: UpgradeOperation }): string {

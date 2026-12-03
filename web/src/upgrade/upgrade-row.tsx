@@ -1,6 +1,6 @@
 import { OperationLine } from '#web-shared/ui/operation-line.tsx'
 import type { ComponentProps } from 'react'
-import { STEP_WORDS, type UpgradeOperation, type UpgradeStepName } from '#upgrade/model.ts'
+import { stepWords, type UpgradeOperation, type UpgradeStepName } from '#upgrade/model.ts'
 import { useElapsed } from '#web-workers/compaction.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -32,7 +32,7 @@ function Steps({ operation }: { operation: UpgradeOperation }) {
           todo,
           doing,
           done,
-        ] = STEP_WORDS[name]
+        ] = stepWords({ step: name })
 
         return (
           <li key={name} data-state={step?.state ?? 'todo'}>

@@ -1,4 +1,6 @@
 import { requestRestart } from '#upgrade/restart.ts'
+import { stepWords, type UpgradeStepName } from '#upgrade/model.ts'
+import { stoppedWhile } from '#web-upgrade/fix-prompt.ts'
 import { backupsFolder } from '#upgrade/backup.ts'
 import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#app/store.ts'
@@ -944,5 +946,36 @@ test(
         { force: true },
       )
     }
+  },
+)
+
+test(
+  'an upgrade recorded with a step this build no longer has shows the step by its plain name',
+  () => {
+    expect(stepWords({ step: 'backup' })).toEqual([
+      'backup',
+      'backup',
+      'backup',
+    ])
+    expect(stepWords({ step: 'constructor' })).toEqual([
+      'constructor',
+      'constructor',
+      'constructor',
+    ])
+    expect(stepWords({ step: 'build' })).toEqual([
+      'Build',
+      'Building',
+      'Built',
+    ])
+    expect(stoppedWhile({
+      operation: {
+        id: 'recorded-upgrade',
+        state: 'failed',
+        folder: '~/othrys',
+        queuedAt: '2026-01-01T00:00:00.000Z',
+        steps: [],
+        failed: 'backup' as UpgradeStepName,
+      },
+    })).toBe('backup')
   },
 )
