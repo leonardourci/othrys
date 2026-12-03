@@ -15,7 +15,8 @@ import { checkDispatch } from '#workers/dispatch-check.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
-import { schemaIssue } from './schema-check.ts'
+import { firstSchemaIssue } from './schema-check.ts'
+import { normalizeHelper } from './patch.ts'
 import { TITAN_SETTING_KEYS, type HelperSetting, type Settings } from './model.ts'
 
 type GlobalSettings = Omit<Settings, (typeof TITAN_SETTING_KEYS)[number]>
@@ -102,11 +103,8 @@ const globalDefaults = (): GlobalSettings => {
   return global as GlobalSettings
 }
 
-// What settings.schema.json cannot say: one column per repository and per GitHub repository, auto with pull
-// requests only, and dispatch's own checks.
-function checkAcrossSettings({ document }: { document: SettingsDocument }) {
+function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocument }) {
   const repos = new Map<string, string>()
-  const linked = new Map<string, string>()
 
   for (const [
     name,
@@ -130,17 +128,16 @@ function checkAcrossSettings({ document }: { document: SettingsDocument }) {
       invalid({ issue: `projects.${name}.merge: auto merges pull requests once their checks are green, so it needs landing pr` })
     }
 
+    const linked = new Set<string>()
+
     for (const repository of project.github ?? []) {
       const key = repository.toLowerCase()
 
-      if (linked.get(key) === name) {
+      if (linked.has(key)) {
         invalid({ issue: `projects.${name}.github: lists ${repository} twice` })
       }
 
-      linked.set(
-        key,
-        name,
-      )
+      linked.add(key)
     }
   }
 
@@ -158,9 +155,8 @@ function checkAcrossSettings({ document }: { document: SettingsDocument }) {
   }
 }
 
-// Every key the file names, checked against settings.schema.json; a missing key reads as its default.
 function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
-  const issue = schemaIssue({
+  const issue = firstSchemaIssue({
     schema: SETTINGS_SCHEMA,
     value,
     path: '',
@@ -184,18 +180,29 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
       {
         ...titanDefaults(),
         ...titan,
+        helper: normalizeHelper({ helper: titan.helper ?? DEFAULT_SETTINGS.helper }),
       },
     ])),
     projects: Object.fromEntries(Object.entries(input.projects ?? {}).map(([
       name,
       project,
-    ]) => [
-      name,
-      {
-        ...project,
-        titans: project.titans ?? [],
-      },
-    ])),
+    ]) => {
+      if (!project.github?.length) {
+        delete project.github
+      }
+
+      if (project.startCommand && project.startCommand.bringsOwnFolder === undefined) {
+        project.startCommand.bringsOwnFolder = false
+      }
+
+      return [
+        name,
+        {
+          ...project,
+          titans: project.titans ?? [],
+        },
+      ]
+    })),
   }
 
   if (input.dispatch !== undefined || input.accounts !== undefined) {
@@ -203,15 +210,14 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     document.accounts = input.accounts ?? {}
   }
 
-  checkAcrossSettings({ document })
+  checkProjectConflictsAndDispatch({ document })
 
   return document
 }
 
 const emptySettings = (): SettingsDocument => checkSettingsDocument({ value: {} })
 
-// The file names its schema first, so an editor or an agent finds every key's meaning from it.
-const serialized = ({ document }: { document: SettingsDocument }) => `${JSON.stringify(
+const serializeWithSchema = ({ document }: { document: SettingsDocument }) => `${JSON.stringify(
   {
     $schema: schemaFile(),
     ...document,
@@ -535,7 +541,7 @@ export function updateSettingsFile({
         }
       }
 
-      const text = serialized({ document: after })
+      const text = serializeWithSchema({ document: after })
       const path = settingsPath()
       privateDir({ dir: othrysHome() })
       const temp = `${path}.${randomUUID()}.tmp`

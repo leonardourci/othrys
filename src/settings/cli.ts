@@ -41,12 +41,15 @@ export const settings = guard({
     }
 
     if (sub === 'schema') {
+      const path = schemaFile()
+      const shellPath = `'${path.replaceAll("'", "'\\''")}'`
+
       return {
-        schema: schemaFile(),
+        schema: path,
         defaults: DEFAULT_SETTINGS,
         help: [
           'The schema describes every key of settings.json: its type, allowed values, default, description, what else it affects and what it requires',
-          `Look one up with jq, such as jq '.properties.global.properties.logDays' ${schemaFile()}`,
+          `Look one up with jq, such as jq '.properties.projects.additionalProperties.properties.merge' ${shellPath}`,
           'settings set --json <patch> --if-revision <revision> changes the global keys and this Titan’s helper and reviewMinutes',
         ],
       }

@@ -4,7 +4,6 @@ import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { schemaFile, schemaText } from '#settings/schema-file.ts'
-import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -503,37 +502,23 @@ test(
 )
 
 test(
-  'settings.schema.json describes every setting with its type, default and description, settings.json names it, and an edit the schema refuses is reported at its key',
+  'settings.json and the CLI point to the shipped schema, and refused edits report the failing key',
   async () => {
     const titan = await othrys.titan()
-    expect(readFileSync(
-      schemaFile(),
-      'utf8',
-    )).toBe(schemaText())
-    const schema = JSON.parse(schemaText()) as {
-      properties: Record<string, { properties?: Record<string, Record<string, unknown>> }>
-    }
-    const global = schema.properties.global!.properties!
-
-    for (const key of Object.keys(savedSettings().global)) {
-      expect(
-        global[key],
-        key,
-      ).toMatchObject({ description: expect.any(String) })
-      expect(
-        global[key]!.default,
-        key,
-      ).toEqual(DEFAULT_SETTINGS[key as keyof typeof DEFAULT_SETTINGS])
-    }
-
-    expect(savedSettings().$schema).toBe(schemaFile())
-    expect((await titan.owner({
+    const receipt = await titan.owner({
       args: [
         'settings',
         'schema',
       ],
-    })).schema).toBe(schemaFile())
+    })
+    expect(receipt.schema).toBe(schemaFile())
+    expect(savedSettings().$schema).toBe(receipt.schema)
+    expect(readFileSync(
+      savedSettings().$schema,
+      'utf8',
+    )).toBe(schemaText())
 
+    const previousDays = savedSettings().global.logDays
     editSettings({
       change: ({ document }) => {
         Object.assign(
@@ -548,9 +533,18 @@ test(
         'show',
       ],
     })).issue).toContain('global.logDays: takes at least 1')
+    const previousTitan = savedSettings().titans[titan.id]
     editSettings({
       change: ({ document }) => {
-        document.global.logDays = 7
+        document.global.logDays = previousDays
+        document.titans[titan.id] = {
+          ...previousTitan,
+          reviewMinutes: 0.5,
+          helper: {
+            harness: 'codex',
+            model: 'invalid model',
+          },
+        }
       },
     })
     expect((await titan.owner({
@@ -558,6 +552,20 @@ test(
         'settings',
         'show',
       ],
-    })).issue).toBeUndefined()
+    })).issue).toContain(`titans.${titan.id}.helper.model`)
+
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].helper = previousTitan?.helper ?? 'auto'
+      },
+    })
+    const repaired = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(repaired.issue).toBeUndefined()
+    expect(repaired.settings).toMatchObject({ reviewMinutes: 0.5 })
   },
 )

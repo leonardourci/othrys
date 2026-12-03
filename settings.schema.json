@@ -191,7 +191,8 @@
           "name": {
             "type": "string",
             "description": "The Titan’s name in the Titan list and its chat.",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "\\S"
           },
           "icon": {
             "type": "string",
@@ -235,8 +236,7 @@
           },
           "command": {
             "type": "string",
-            "description": "A shell command that starts the Titan’s workers instead of Othrys hosting them.",
-            "minLength": 1
+            "description": "A shell command that starts the Titan’s workers instead of Othrys hosting them."
           },
           "commandOwnsFolder": {
             "type": "boolean",
@@ -304,7 +304,7 @@
             ]
           },
           "reviewMinutes": {
-            "type": "integer",
+            "type": "number",
             "description": "How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck, in minutes; 0 turns both off.",
             "minimum": 0,
             "maximum": 35791,
@@ -374,7 +374,7 @@
       "description": "The board columns by name, the same name as each one’s memory file, memory/projects/<name>.md.",
       "propertyNames": {
         "type": "string",
-        "minLength": 1
+        "pattern": "\\S"
       },
       "additionalProperties": {
         "type": "object",
@@ -392,7 +392,7 @@
           },
           "github": {
             "type": "array",
-            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this column; each repository belongs to one column.",
+            "description": "The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.",
             "items": {
               "type": "string",
               "description": "A GitHub repository as owner/repo",
@@ -449,6 +449,7 @@
             "type": "string",
             "description": "A shell command run in the repo that makes a task’s copy and prints its path; leave it out to copy with git worktree.",
             "minLength": 1,
+            "pattern": "\\S",
             "requires": [
               "repo"
             ]
@@ -465,12 +466,14 @@
               "name": {
                 "type": "string",
                 "description": "The command’s name in the task composer",
-                "minLength": 1
+                "minLength": 1,
+                "pattern": "\\S"
               },
               "command": {
                 "type": "string",
                 "description": "The shell command",
-                "minLength": 1
+                "minLength": 1,
+                "pattern": "\\S"
               },
               "bringsOwnFolder": {
                 "type": "boolean",

@@ -1,10 +1,9 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { SettingSchema } from './schema.ts'
 
 const isObject = ({ value }: { value: unknown }) =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const typeOk = ({
+const matchesType = ({
   type,
   value,
 }: {
@@ -14,14 +13,13 @@ const typeOk = ({
   switch (type) {
     case 'object': return isObject({ value })
     case 'array': return Array.isArray(value)
-    case 'integer': return Number.isSafeInteger(value)
+    case 'integer': return Number.isInteger(value)
     case 'number': return typeof value === 'number' && Number.isFinite(value)
     default: return typeof value === type
   }
 }
 
-// A key's place in the file, such as projects.app.repo.
-const at = ({
+const fieldPath = ({
   path,
   key,
 }: {
@@ -38,8 +36,7 @@ const TYPE_WORDS: Record<NonNullable<SettingSchema['type']>, string> = {
   boolean: 'true or false',
 }
 
-// The first place a value breaks its schema, as "<path>: <what it takes>", for the keywords settings.schema.json uses.
-export function schemaIssue({
+export function firstSchemaIssue({
   schema,
   value,
   path,
@@ -49,28 +46,35 @@ export function schemaIssue({
   path: string
 }): string | undefined {
   if (schema.oneOf) {
-    const fits = schema.oneOf.filter(option => !schemaIssue({
+    const matchingTypes = schema.oneOf.filter(option => !option.type || matchesType({
+      type: option.type,
+      value,
+    }))
+    const issues = matchingTypes.map(option => firstSchemaIssue({
       schema: option,
       value,
       path,
     }))
 
-    if (fits.length !== 1) {
-      return `${path || 'settings.json'}: ${schema.description ?? 'takes one of its allowed forms'}`
+    const soleIssue = matchingTypes.length === 1 ? issues[0] : undefined
+
+    if (soleIssue) {
+      return soleIssue
+    }
+
+    if (issues.filter(issue => issue === undefined).length !== 1) {
+      return `${path || 'settings.json'}: takes one of its allowed forms`
     }
   }
 
-  if (schema.type && !typeOk({
+  if (schema.type && !matchesType({
     type: schema.type,
     value,
   })) {
     return `${path || 'settings.json'}: takes ${TYPE_WORDS[schema.type]}`
   }
 
-  if (schema.enum && !schema.enum.some(allowed => isDeepStrictEqual(
-    allowed,
-    value,
-  ))) {
+  if (schema.enum && !schema.enum.some(allowed => allowed === value)) {
     return `${path || 'settings.json'}: takes ${schema.enum.join(', ')}`
   }
 
@@ -85,11 +89,13 @@ export function schemaIssue({
   }
 
   if (typeof value === 'string') {
-    if (schema.minLength !== undefined && value.trim().length < schema.minLength) {
+    const length = [...value].length
+
+    if (schema.minLength !== undefined && length < schema.minLength) {
       return `${path || 'settings.json'}: takes non-empty text`
     }
 
-    if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+    if (schema.maxLength !== undefined && length > schema.maxLength) {
       return `${path || 'settings.json'}: takes at most ${schema.maxLength} characters`
     }
 
@@ -99,17 +105,11 @@ export function schemaIssue({
   }
 
   if (Array.isArray(value)) {
-    const distinct = new Set(value.map(item => JSON.stringify(item))).size
-
-    if (schema.uniqueItems && distinct !== value.length) {
-      return `${path || 'settings.json'}: takes each item once`
-    }
-
     for (const [
       index,
       item,
     ] of value.entries()) {
-      const issue = schema.items && schemaIssue({
+      const issue = schema.items && firstSchemaIssue({
         schema: schema.items,
         value: item,
         path: `${path}[${index}]`,
@@ -118,6 +118,10 @@ export function schemaIssue({
       if (issue) {
         return issue
       }
+    }
+
+    if (schema.uniqueItems && new Set(value).size !== value.length) {
+      return `${path || 'settings.json'}: takes each item once`
     }
   }
 
@@ -129,7 +133,7 @@ export function schemaIssue({
     ))
 
     if (missing) {
-      return `${at({
+      return `${fieldPath({
         path,
         key: missing,
       })}: is required`
@@ -148,7 +152,7 @@ export function schemaIssue({
       ))
 
       if (absent) {
-        return `${at({
+        return `${fieldPath({
           path,
           key,
         })}: needs ${absent}`
@@ -163,33 +167,34 @@ export function schemaIssue({
         schema.properties,
         key,
       ) ? schema.properties[key] : undefined
-      const keyIssue = schema.propertyNames && schemaIssue({
+      const itemPath = fieldPath({
+        path,
+        key,
+      })
+      const keyIssue = schema.propertyNames && firstSchemaIssue({
         schema: schema.propertyNames,
         value: key,
-        path: at({
-          path,
-          key,
-        }),
+        path: itemPath,
       })
 
       if (keyIssue) {
         return keyIssue
       }
 
-      if (!own && schema.additionalProperties === false) {
-        return `${at({
-          path,
-          key,
-        })}: is not a setting`
+      const itemSchema = own ?? schema.additionalProperties
+
+      if (itemSchema === false) {
+        return `${itemPath}: is not a setting`
       }
 
-      const issue = schemaIssue({
-        schema: own ?? (schema.additionalProperties || {}),
+      if (!itemSchema) {
+        continue
+      }
+
+      const issue = firstSchemaIssue({
+        schema: itemSchema,
         value: item,
-        path: at({
-          path,
-          key,
-        }),
+        path: itemPath,
       })
 
       if (issue) {

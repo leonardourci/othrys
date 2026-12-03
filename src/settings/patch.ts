@@ -1,17 +1,27 @@
 import { TitanError } from '#store/errors.ts'
-import type { Settings } from './model.ts'
+import type { HelperSetting, Settings } from './model.ts'
 import { GLOBAL_SCHEMA, TITAN_SCHEMA, type SettingSchema } from './schema.ts'
-import { schemaIssue } from './schema-check.ts'
+import { firstSchemaIssue } from './schema-check.ts'
 
-// Every key a settings patch may name, each checked as settings.schema.json describes it.
 const PATCH_SCHEMA: SettingSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
     ...GLOBAL_SCHEMA,
-    helper: TITAN_SCHEMA.helper!,
-    reviewMinutes: TITAN_SCHEMA.reviewMinutes!,
+    helper: TITAN_SCHEMA.helper,
+    reviewMinutes: TITAN_SCHEMA.reviewMinutes,
   },
+}
+
+export function normalizeHelper({ helper }: { helper: HelperSetting }): HelperSetting {
+  if (typeof helper === 'object' && helper.fast === false) {
+    const normalized = { ...helper }
+    delete normalized.fast
+
+    return normalized
+  }
+
+  return helper
 }
 
 export function patchSettings({
@@ -21,7 +31,7 @@ export function patchSettings({
   current: Settings
   input: unknown
 }): Settings {
-  const issue = schemaIssue({
+  const issue = firstSchemaIssue({
     schema: PATCH_SCHEMA,
     value: input,
     path: '',
@@ -39,10 +49,7 @@ export function patchSettings({
     ...structuredClone(input as Partial<Settings>),
   }
 
-  // Fast is off unless chosen, so only true is kept.
-  if (typeof next.helper === 'object' && !next.helper.fast) {
-    delete next.helper.fast
-  }
+  next.helper = normalizeHelper({ helper: next.helper })
 
   return next
 }

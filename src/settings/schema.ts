@@ -10,15 +10,14 @@ import { ACCOUNT_LABEL_MAX } from '#workers/account-choice.ts'
 import { NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
+import type { Settings } from './model.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_REVIEW_MINUTES } from './settings.ts'
 
-// The keywords the validator reads, and the two this schema adds: affects (what else a change changes) and requires
-// (what the setting needs to take effect).
 export interface SettingSchema {
   type?: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean'
   description?: string
   default?: unknown
-  enum?: readonly unknown[]
+  enum?: readonly string[]
   minimum?: number
   maximum?: number
   minLength?: number
@@ -38,6 +37,8 @@ export interface SettingSchema {
   title?: string
 }
 
+type DescribedSetting = SettingSchema & { description: string }
+
 const bool = ({
   description,
   default: value,
@@ -46,7 +47,7 @@ const bool = ({
   description: string
   default: boolean
   affects?: string[]
-}): SettingSchema => ({
+}): DescribedSetting => ({
   type: 'boolean',
   description,
   default: value,
@@ -63,7 +64,7 @@ const whole = ({
   minimum: number
   maximum?: number
   default?: number
-}): SettingSchema => ({
+}): DescribedSetting => ({
   type: 'integer',
   description,
   minimum,
@@ -79,7 +80,7 @@ const choice = ({
   description: string
   values: readonly string[]
   default?: string
-}): SettingSchema => ({
+}): DescribedSetting => ({
   type: 'string',
   description,
   enum: values,
@@ -92,7 +93,7 @@ const text = ({
 }: {
   description: string
   pattern?: RegExp
-}): SettingSchema => ({
+}): DescribedSetting => ({
   type: 'string',
   description,
   minLength: 1,
@@ -112,7 +113,13 @@ const fontSize = ({
   default: DEFAULT_VIEW[key],
 })
 
-const titanIds = ({ description }: { description: string }): SettingSchema => ({
+const titanIds = ({
+  description,
+  defaults = [],
+}: {
+  description: string
+  defaults?: string[]
+}): DescribedSetting => ({
   type: 'array',
   description,
   items: text({
@@ -120,10 +127,10 @@ const titanIds = ({ description }: { description: string }): SettingSchema => ({
     pattern: TITAN_ID,
   }),
   uniqueItems: true,
-  default: [],
+  default: defaults,
 })
 
-export const GLOBAL_SCHEMA: Record<string, SettingSchema> = {
+export const GLOBAL_SCHEMA = {
   theme: choice({
     description: 'System follows your computer’s light or dark setting.',
     values: [
@@ -195,8 +202,14 @@ export const GLOBAL_SCHEMA: Record<string, SettingSchema> = {
     description: 'The Oracle opens with the filters it last had instead of only the current Titan’s.',
     default: DEFAULT_SETTINGS.oracleRememberFilters,
   }),
-  titanOrder: titanIds({ description: 'The Titan list’s order; Titans it does not name go after it.' }),
-  hiddenTitans: titanIds({ description: 'Titans hidden from the page’s Titan list and switcher; their work keeps running.' }),
+  titanOrder: titanIds({
+    description: 'The Titan list’s order; Titans it does not name go after it.',
+    defaults: DEFAULT_SETTINGS.titanOrder,
+  }),
+  hiddenTitans: titanIds({
+    description: 'Titans hidden from the page’s Titan list and switcher; their work keeps running.',
+    defaults: DEFAULT_SETTINGS.hiddenTitans,
+  }),
   logs: choice({
     description: 'Off keeps only warnings and errors in the logs. On writes one line per action. Detailed adds a line for every live chat update and frame, for debugging streaming.',
     values: LOG_MODES,
@@ -229,7 +242,7 @@ export const GLOBAL_SCHEMA: Record<string, SettingSchema> = {
     values: UPGRADE_CHANNELS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
-}
+} satisfies Record<Exclude<keyof Settings, 'helper' | 'reviewMinutes'>, DescribedSetting>
 
 const HELPER_AGENT: SettingSchema = {
   type: 'object',
@@ -263,8 +276,13 @@ const HELPER_AGENT: SettingSchema = {
   },
 }
 
-export const TITAN_SCHEMA: Record<string, SettingSchema> = {
-  name: text({ description: 'The Titan’s name in the Titan list and its chat.' }),
+const NON_BLANK = /\S/
+
+export const TITAN_SCHEMA = {
+  name: text({
+    description: 'The Titan’s name in the Titan list and its chat.',
+    pattern: NON_BLANK,
+  }),
   icon: choice({
     description: 'The Titan’s icon; leave it out for the Titan mark.',
     values: TITAN_ICONS,
@@ -273,7 +291,10 @@ export const TITAN_SCHEMA: Record<string, SettingSchema> = {
     description: 'The polis whose memory file the Titan reads, memory/poleis/<polis>.md.',
     pattern: POLIS_NAME,
   }),
-  command: text({ description: 'A shell command that starts the Titan’s workers instead of Othrys hosting them.' }),
+  command: {
+    type: 'string',
+    description: 'A shell command that starts the Titan’s workers instead of Othrys hosting them.',
+  },
   commandOwnsFolder: {
     ...bool({
       description: 'The command makes its own folder, so starts through it skip the task copy.',
@@ -297,15 +318,14 @@ export const TITAN_SCHEMA: Record<string, SettingSchema> = {
     requires: ['accounts.<account> registered for its harness, when it names one'],
   },
   reviewMinutes: {
-    ...whole({
-      description: 'How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck, in minutes; 0 turns both off.',
-      minimum: 0,
-      maximum: MAX_REVIEW_MINUTES,
-      default: DEFAULT_SETTINGS.reviewMinutes,
-    }),
+    type: 'number',
+    description: 'How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck, in minutes; 0 turns both off.',
+    minimum: 0,
+    maximum: MAX_REVIEW_MINUTES,
+    default: DEFAULT_SETTINGS.reviewMinutes,
     affects: ['the reminder questions of this Titan’s tasks, which 0 also turns off'],
   },
-}
+} satisfies Record<string, DescribedSetting>
 
 const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   repo: {
@@ -317,7 +337,7 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   },
   github: {
     type: 'array',
-    description: 'The GitHub repositories, as owner/repo, whose pull requests belong to this column; each repository belongs to one column.',
+    description: 'The GitHub repositories, as owner/repo, whose pull requests belong to this column. List each repository once, regardless of case. If multiple columns claim a repository, its pull requests are not assigned automatically.',
     items: text({
       description: 'A GitHub repository as owner/repo',
       pattern: /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/,
@@ -349,7 +369,10 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     affects: ['owner merge questions, Titan’s “checks green: merge it” wakes and the worker brief’s landing line'],
   },
   copy: {
-    ...text({ description: 'A shell command run in the repo that makes a task’s copy and prints its path; leave it out to copy with git worktree.' }),
+    ...text({
+      description: 'A shell command run in the repo that makes a task’s copy and prints its path; leave it out to copy with git worktree.',
+      pattern: NON_BLANK,
+    }),
     requires: ['repo'],
   },
   startCommand: {
@@ -361,8 +384,14 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
       'command',
     ],
     properties: {
-      name: text({ description: 'The command’s name in the task composer' }),
-      command: text({ description: 'The shell command' }),
+      name: text({
+        description: 'The command’s name in the task composer',
+        pattern: NON_BLANK,
+      }),
+      command: text({
+        description: 'The shell command',
+        pattern: NON_BLANK,
+      }),
       bringsOwnFolder: bool({
         description: 'The command makes its own folder, so the task gets no copy',
         default: false,
@@ -385,7 +414,6 @@ const object = ({
   properties,
 })
 
-// Every setting in settings.json: settings.schema.json in the repository is this, written out.
 export const SETTINGS_SCHEMA: SettingSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'Othrys settings.json',
@@ -453,7 +481,7 @@ export const SETTINGS_SCHEMA: SettingSchema = {
       description: 'The board columns by name, the same name as each one’s memory file, memory/projects/<name>.md.',
       propertyNames: {
         type: 'string',
-        minLength: 1,
+        pattern: NON_BLANK.source,
       },
       additionalProperties: {
         ...object({

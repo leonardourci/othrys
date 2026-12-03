@@ -140,7 +140,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'theme',
     section: 'appearance',
     label: 'Theme',
-    description: GLOBAL_SCHEMA.theme!.description!,
+    description: GLOBAL_SCHEMA.theme.description,
     values: [
       'System',
       'Light',
@@ -157,21 +157,21 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'fontSize',
     section: 'appearance',
     label: 'Interface text size',
-    description: GLOBAL_SCHEMA.fontSize!.description!,
+    description: GLOBAL_SCHEMA.fontSize.description,
     related: TEXT_SIZE,
   },
   {
     id: 'chatFontSize',
     section: 'appearance',
     label: 'Chat text size',
-    description: GLOBAL_SCHEMA.chatFontSize!.description!,
+    description: GLOBAL_SCHEMA.chatFontSize.description,
     related: TEXT_SIZE,
   },
   {
     id: 'codeFontSize',
     section: 'appearance',
     label: 'Code text size',
-    description: GLOBAL_SCHEMA.codeFontSize!.description!,
+    description: GLOBAL_SCHEMA.codeFontSize.description,
     related: [
       ...TEXT_SIZE,
       'monospace',
@@ -204,7 +204,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'lastMessageOnCards',
     section: 'cards',
     label: 'Agent updates on cards',
-    description: GLOBAL_SCHEMA.lastMessageOnCards!.description!,
+    description: GLOBAL_SCHEMA.lastMessageOnCards.description,
     related: [
       'preview',
       'status',
@@ -215,7 +215,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'focusMode',
     section: 'cards',
     label: 'Focus mode',
-    description: GLOBAL_SCHEMA.focusMode!.description!,
+    description: GLOBAL_SCHEMA.focusMode.description,
     related: [
       'quiet',
       'clean',
@@ -226,7 +226,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'toolDetails',
     section: 'cards',
     label: 'Tool call details',
-    description: GLOBAL_SCHEMA.toolDetails!.description!,
+    description: GLOBAL_SCHEMA.toolDetails.description,
     related: [
       'commands',
       'calls',
@@ -237,7 +237,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'thinkingDetails',
     section: 'cards',
     label: 'Thinking details',
-    description: GLOBAL_SCHEMA.thinkingDetails!.description!,
+    description: GLOBAL_SCHEMA.thinkingDetails.description,
     related: [
       'reasoning',
       'expand',
@@ -247,7 +247,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'doneAfterHours',
     section: 'titan',
     label: 'Hide Done cards',
-    description: GLOBAL_SCHEMA.doneAfterHours!.description!,
+    description: GLOBAL_SCHEMA.doneAfterHours.description,
     values: ['Off'],
     related: [
       'archive',
@@ -261,7 +261,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'reviewMinutes',
     section: 'reviews',
     label: 'Recheck interval',
-    description: TITAN_SCHEMA.reviewMinutes!.description!,
+    description: TITAN_SCHEMA.reviewMinutes.description,
     related: [
       'timer',
       'interval',
@@ -274,7 +274,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'helper',
     section: 'routine',
     label: 'Routine helper',
-    description: TITAN_SCHEMA.helper!.description!,
+    description: TITAN_SCHEMA.helper.description,
     values: [
       'Automatic',
       'Off',
@@ -340,7 +340,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'logs',
     section: 'logs',
     label: 'Logging',
-    description: GLOBAL_SCHEMA.logs!.description!,
+    description: GLOBAL_SCHEMA.logs.description,
     values: [
       'Off',
       'On',
@@ -360,7 +360,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'logDays',
     section: 'logs',
     label: 'Keep logs for',
-    description: GLOBAL_SCHEMA.logDays!.description!,
+    description: GLOBAL_SCHEMA.logDays.description,
     related: [
       'retention',
       'days',
@@ -373,7 +373,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'logMaxMB',
     section: 'logs',
     label: 'Log size limit',
-    description: GLOBAL_SCHEMA.logMaxMB!.description!,
+    description: GLOBAL_SCHEMA.logMaxMB.description,
     related: [
       'disk',
       'space',
@@ -386,7 +386,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'allowedHosts',
     section: 'access',
     label: 'Allowed host names',
-    description: GLOBAL_SCHEMA.allowedHosts!.description!,
+    description: GLOBAL_SCHEMA.allowedHosts.description,
     related: [
       'tailscale',
       'phone',
@@ -414,7 +414,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     id: 'upgradeChannel',
     section: 'about',
     label: 'Upgrade channel',
-    description: GLOBAL_SCHEMA.upgradeChannel!.description!,
+    description: GLOBAL_SCHEMA.upgradeChannel.description,
     values: UPGRADE_CHANNEL_OPTIONS.map(({ label }) => label),
     related: ['update'],
   },
