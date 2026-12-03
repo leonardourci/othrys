@@ -89,12 +89,14 @@ function newestFolderWrite({ folder }: { folder: string }): number {
             directory,
             entry.name,
           )
+
           try {
             const stat = lstatSync(path)
             newest = Math.max(
               newest,
               stat.mtimeMs,
             )
+
             if (stat.isDirectory()) {
               pending.push(path)
             }
