@@ -33,7 +33,7 @@ function workerPrompt({
     `Append one line to "${workerTaskDir({
       titanId,
       task: id,
-    })}/worker.log" using needs-you: <question>, blocked: <why>, done: <summary>, link: <url> <label>, or note: <progress>. Othrys observes running and idle automatically.`,
+    })}/worker.log" using needs-you: <question>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, or note: <progress>. When your turn ends on something outside your control, such as CI or a review, write waiting: instead of stopping silently. Othrys observes running and idle automatically.`,
   ].join(' ')
 }
 
