@@ -1331,11 +1331,12 @@ test(
     expect(restoredOutcome).toBeDefined()
     expect(restored?.delivered).toBe(restoredOutcome?.seq)
     const next = await titan.chat({ text: 'Anything else?' })
-    expect(next.received.find(text => text.includes('Anything else?'))).not.toContain(ready)
     await until({
       what: 'Titan to answer',
-      check: () => queue({ titanId: titan.id })?.working === false,
+      check: () => next.received.some(text => text.includes('Anything else?'))
+        && queue({ titanId: titan.id })?.working === false,
     })
+    expect(next.received.find(text => text.includes('Anything else?'))).not.toContain(ready)
 
     othrys.claude.plan({
       titan: titan.id,

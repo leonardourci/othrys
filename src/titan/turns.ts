@@ -854,7 +854,6 @@ export function createTitanTurns({
         const helperLines = compacting ? [] : outcomeLines({ state: helperState })
         let helperText = ''
         let outcomeText = ''
-        // Main holds the tasks whose outcomes or hand-backs it is given, as it holds a wake's tasks.
         const presentedTasks = [
           ...ownerOutcomes({ state: helperState }).map(outcome => outcome.task),
           ...failedBatches({ state: helperState }).flatMap(batch => batch.tasks),
@@ -867,7 +866,7 @@ export function createTitanTurns({
         if (helperLines.length) {
           outcomesPresented = Math.max(
             outcomesPresented,
-            ...helperState.helper!.outcomes.map(outcome => outcome.seq),
+            ...(helperState.helper?.outcomes ?? []).map(outcome => outcome.seq),
           )
           const replyRules = inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`
           outcomeText = `<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
