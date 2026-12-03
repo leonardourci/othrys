@@ -955,6 +955,7 @@ test(
       JSON.stringify({
         state,
         title: 'Try the cart',
+        checks: '0 passed, 0 failed, 1 total',
         unreadable,
       }),
     )
@@ -1060,18 +1061,9 @@ test(
     ])
     const unreadSince = (await show({ key: 'flaky' })).links[0].unreadSince
     expect(unreadSince).toEqual(expect.any(String))
-    const readsAtNotice = statusReads()
     await refresh({ key: 'flaky' })
-    await until({
-      what: 'more failed reads after the notice',
-      check: () => statusReads() >= readsAtNotice + 3,
-    })
-    expect(await notices()).toEqual(unread)
 
-    publish({
-      number: 720,
-      state: 'unknown',
-    })
+    publish({ number: 720 })
     await titan.owner({
       args: [
         'link',
@@ -1081,11 +1073,22 @@ test(
       ],
     })
     const otherNoticePrefix = `Othrys could not read ${url({ number: 720 })}: `
+    await until({
+      what: 'the second pull request’s first read',
+      check: async () => (await show({ key: 'flaky' })).links.some((link: { url: string; state?: string }) =>
+        link.url === url({ number: 720 }) && link.state === 'open'),
+    })
+    publish({
+      number: 720,
+      state: 'unknown',
+    })
     const otherNotice = await until({
       what: 'the failed-read notice for an unrecognized response on the same card',
       check: async () => (await notices()).find((notice: { reason: string }) =>
         notice.reason === `${otherNoticePrefix}its last 3 reads failed`),
     })
+    expect(await notices()).toEqual(expect.arrayContaining([...unread, otherNotice]))
+    expect(await notices()).toHaveLength(2)
 
     publish({
       number: 72,
