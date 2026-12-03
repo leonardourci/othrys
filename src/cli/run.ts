@@ -350,7 +350,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
 
   let handlerArgs = args
 
-  if (route.actions && action && action.index !== 1) {
+  if (command === 'task' && action && action.index !== 1) {
     const remaining = args.filter((
       _,
       index,
