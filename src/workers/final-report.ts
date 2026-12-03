@@ -19,7 +19,9 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = card.hold || card.wait || card.queue || taskDone({ card })
 
-  if (parked || ownerGates({ card }).length || pendingPermissions({ card }).length || openAsks({ card }).length) {
+  const waitingForOwner = ownerGates({ card }).length || pendingPermissions({ card }).length
+
+  if (parked || waitingForOwner || openAsks({ card }).length) {
     return false
   }
 
@@ -71,7 +73,13 @@ export async function reportReminder({
 
     const owner = entry.owner
 
-    if (!card?.agent || owner?.titanId !== titanId || owner.live.get(sessionId({ agent: card.agent })) !== entry) {
+    if (!card?.agent || owner?.titanId !== titanId) {
+      return undefined
+    }
+
+    const assignedWorker = owner.live.get(sessionId({ agent: card.agent }))
+
+    if (assignedWorker !== entry) {
       return undefined
     }
 
