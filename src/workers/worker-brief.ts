@@ -31,7 +31,6 @@ function workerPrompt({
   return `You are the Othrys worker for task ${id} "${title}" on Titan ${titanId}.`
 }
 
-// Every worker Othrys starts opens with the same scope and authority, then where its job stops.
 function workerHeader({
   titanId,
   id,
