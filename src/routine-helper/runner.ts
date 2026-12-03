@@ -644,6 +644,7 @@ export function createRoutineHelper({
                 event.cost - costBefore,
               )
               sessionCost = event.cost
+              usage.conversationCost = event.cost
             }
 
             for (const field of [
@@ -762,6 +763,7 @@ export function createRoutineHelper({
         titanId,
         correlationId: batch.id,
         count: batch.tasks.length,
+        cost: usage.cost,
         ms: performance.now() - started,
       })
 
@@ -778,6 +780,7 @@ export function createRoutineHelper({
         titanId,
         correlationId: batch.id,
         count: batch.tasks.length,
+        cost: usage.cost,
         error,
         ms: performance.now() - started,
       })

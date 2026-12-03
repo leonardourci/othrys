@@ -35,7 +35,7 @@ const DISCOVERY_GATE_BOUND_MS = 20_000
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
   const route = args.find(arg => arg.startsWith('/'))
-  const pulls = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)(\/merge)?$/.exec(route ?? '')
+  const pulls = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)(\/merge|\/reviews)?(?:\?.*)?$/.exec(route ?? '')
   const repository = /owner:\s*"([^"]+)",name:\s*"([^"]+)"/.exec(query)
   const routeRepo = route?.match(/^\/repos\/([^/]+\/[^/]+)/)?.[1]
   const queryOwner = args.find(arg => arg.startsWith('owner='))?.slice(6)
@@ -64,7 +64,20 @@ if (args[0] === 'api') {
     const pr = read({ file })
     const head = pr.head ?? HEAD
 
-    if (pulls[3]) {
+    if (pulls[3] === '/reviews') {
+      if (pr.reviewsError) {
+        console.log('error: HTTP 503: Reviews unavailable')
+        process.exit(1)
+      }
+
+      payload({
+        value: (pr.reviews ?? []).map(review => ({
+          user: { login: review.user },
+          state: review.state,
+          submitted_at: review.at,
+        })),
+      })
+    } else if (pulls[3]) {
       const sha = args.find(arg => arg.startsWith('sha='))?.slice(4)
 
       if (sha !== head) {
@@ -104,6 +117,8 @@ if (args[0] === 'api') {
             ref: pr.branch ?? 'feature',
           },
           base: { ref: 'main' },
+          user: { login: 'author' },
+          mergeable: pr.state === 'open' && pr.conflicts !== null ? !pr.conflicts : null,
           merged,
           merge_commit_sha: merged ? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
@@ -265,7 +280,7 @@ if (args[0] === 'api') {
   draft: ${pr.draft ? 'yes' : 'no'}
   checks: ${JSON.stringify(pr.checks ?? '0 passed, 0 failed')}
   comment_count: ${pr.comments ?? 0}
-  review_count: 0`)
+  review_count: ${pr.reviews?.length ?? 0}`)
 }
 
 // The one repository folder the test wrote pull requests into, for a call that names only a number.

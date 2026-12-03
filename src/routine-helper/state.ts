@@ -35,10 +35,11 @@ export interface HelperUsage {
   used?: number
   window?: number
   cost?: number
+  conversationCost?: number
   inputTokens?: number
 }
 
-export interface HelperUsageTotal extends HelperUsage {
+export interface HelperUsageTotal extends Omit<HelperUsage, 'conversationCost'> {
   batches: number
   measuredBatches: number
 }

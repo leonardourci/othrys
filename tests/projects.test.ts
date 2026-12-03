@@ -1427,6 +1427,234 @@ test(
 )
 
 test(
+  'a pull request with conflicts or requested changes tells its worker, and wakes Titan only when no worker watches it',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch the reviews' })
+    const url = ({ number }: { number: number }) => `https://github.com/o/shop/pull/${number}`
+    const publish = ({
+      number,
+      conflicts = false,
+      comments = 0,
+      checks = '1 passed, 0 failed, 1 total',
+      reviews = [],
+      reviewsError = false,
+    }: {
+      number: number
+      conflicts?: boolean | null
+      comments?: number
+      checks?: string
+      reviewsError?: boolean
+      reviews?: {
+        user: string
+        state: string
+        at: string
+      }[]
+    }) => writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        `${number}.json`,
+      ),
+      JSON.stringify({
+        state: 'open',
+        title: 'Review the cart',
+        checks,
+        conflicts,
+        reviews,
+        reviewsError,
+        comments,
+      }),
+    )
+    const reviews = [
+      {
+        user: 'author',
+        state: 'CHANGES_REQUESTED',
+        at: '2026-01-01T00:00:00Z',
+      },
+      {
+        user: 'later',
+        state: 'CHANGES_REQUESTED',
+        at: '2026-01-01T00:01:00Z',
+      },
+      {
+        user: 'later',
+        state: 'APPROVED',
+        at: '2026-01-01T00:02:00Z',
+      },
+      {
+        user: 'reviewer',
+        state: 'CHANGES_REQUESTED',
+        at: '2026-01-01T00:03:00Z',
+      },
+      {
+        user: 'reviewer',
+        state: 'COMMENTED',
+        at: '2026-01-01T00:04:00Z',
+      },
+    ]
+    const linkOf = async ({ key }: { key: string }) => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task.links[0]
+    const refresh = async ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Review the watched cart',
+        '--key',
+        'watched',
+        '--brief',
+        'Review the cart',
+        '--harness',
+        'claude',
+      ],
+    })
+    const watchedId = (await titan.task({ key: 'watched' })).id as string
+    const worker = await titan.agent({
+      cwd: realpathSync(join(
+        process.env.OTHRYS_HOME!,
+        'runtime',
+        'tasks',
+        watchedId,
+        'scratch',
+      )),
+    })
+    await until({
+      what: 'the watched worker’s first turn',
+      check: () => worker.answered === 1,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Review the unwatched cart',
+        '--key',
+        'unwatched',
+      ],
+    })
+
+    for (const [
+      key,
+      number,
+    ] of [
+        [
+          'watched',
+          61,
+        ],
+        [
+          'unwatched',
+          62,
+        ],
+      ] as const) {
+      publish({
+        number,
+        conflicts: key === 'unwatched',
+        comments: reviews.length,
+      })
+      await titan.owner({
+        args: [
+          'link',
+          key,
+          '--url',
+          url({ number }),
+        ],
+      })
+      await until({
+        what: `the ${key} pull request’s first read`,
+        check: async () => (await linkOf({ key }))?.changesRequested,
+      })
+
+      if (key === 'watched') {
+        publish({
+          number,
+          conflicts: true,
+          comments: 1,
+          checks: '0 passed, 1 failed, 1 total',
+          reviews,
+          reviewsError: true,
+        })
+        await refresh({ key })
+        await until({
+          what: 'the conflict to be stored while the reviews endpoint fails',
+          check: async () => (await linkOf({ key }))?.conflicts === true,
+        })
+        expect((await linkOf({ key })).changesRequested).toEqual([])
+        expect((await linkOf({ key })).checks).toBe('0 passed, 1 failed, 1 total')
+        expect((await linkOf({ key })).comments).toBe(1 + reviews.length)
+      } else {
+        expect((await linkOf({ key })).conflicts).toBe(true)
+      }
+
+      publish({
+        number,
+        conflicts: key === 'watched' ? null : true,
+        comments: key === 'watched' ? 1 : 0,
+        reviews,
+      })
+      await refresh({ key })
+      await until({
+        what: `the ${key} pull request to read the change request`,
+        check: async () => (await linkOf({ key }))?.changesRequested?.length > 0,
+      })
+      expect((await linkOf({ key })).changesRequested).toEqual(['reviewer'])
+      expect((await linkOf({ key })).conflicts).toBe(true)
+    }
+
+    await until({
+      what: 'the watched worker to hear about the conflicts and the change request',
+      check: () => worker.received.some(text => text.includes(`${url({ number: 61 })} has conflicts with \`main\``))
+        && worker.received.some(text => text.includes(`Checks failed on ${url({ number: 61 })}`))
+        && worker.received.some(text => text.includes(`Changes requested by reviewer on ${url({ number: 61 })}.`)),
+    })
+    await until({
+      what: 'Titan to be woken for the unwatched pull request',
+      check: () => session.received.some(text => text.includes(`conflicts: ${url({ number: 62 })} conflicts with its base branch`))
+        && session.received.some(text => text.includes(`changes requested: by reviewer on ${url({ number: 62 })}`)),
+    })
+    const titanHeard = session.received.join('\n')
+    expect(titanHeard).not.toContain(`conflicts: ${url({ number: 61 })}`)
+    expect(titanHeard).not.toContain(`on ${url({ number: 61 })}, and no worker watches it`)
+
+    publish({
+      number: 61,
+      comments: 1,
+      reviews: reviews.map(review => review.user === 'reviewer' && review.state === 'CHANGES_REQUESTED'
+        ? {
+          ...review,
+          state: 'DISMISSED',
+        }
+        : review),
+    })
+    await refresh({ key: 'watched' })
+    await until({
+      what: 'the resolved conflict and dismissed review to clear without a new comment',
+      check: async () => {
+        const link = await linkOf({ key: 'watched' })
+
+        return link?.conflicts === false && link.changesRequested?.length === 0
+      },
+    })
+  },
+)
+
+test(
   'Titan submits private-repository merges with unreadable or failing evidence and records each gap',
   async () => {
     const repo = 'private'

@@ -154,6 +154,12 @@ export interface WorkerLine {
   at: string
 }
 
+export interface DoneCheck {
+  line: string
+  head?: string
+  facts: string[]
+}
+
 interface WorkerLog {
   latest: WorkerLine
   status?: WorkerLine
@@ -176,6 +182,7 @@ export interface Card {
   }
   compaction?: import('#workers/compaction/model.ts').CompactionState
   projectRefresh?: Record<string, ProjectRefresh>
+  doneCheck?: DoneCheck
   prerequisites?: string[]
   hold?: TaskHold
   unstarted?: string

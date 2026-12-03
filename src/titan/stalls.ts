@@ -205,6 +205,15 @@ export function createStallChecks({
     const entry = live.get(key)
 
     if (entry?.activity !== 'working') {
+      if (latest?.code === 'done' && (!card.turnStartedAt || latest.at >= card.turnStartedAt)) {
+        return doneWithoutOutcome({
+          card,
+          latest,
+          recheck,
+          now,
+        })
+      }
+
       return stoppedWithoutReport({
         state,
         card,
@@ -292,6 +301,39 @@ export function createStallChecks({
         detail: latest
           ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
           : 'the worker stopped without writing to its worker.log',
+        fixedRepeatMs: recheck,
+      },
+    ]
+  }
+
+  const doneWithoutOutcome = ({
+    card,
+    latest,
+    recheck,
+    now,
+  }: {
+    card: Card
+    latest: WorkerLine
+    recheck: number
+    now: number
+  }): StallItem[] => {
+    if (card.outcome || !recheck) {
+      return []
+    }
+
+    const openPullRequest = card.links.some(link => link.kind === 'github_pr' && link.state === 'open')
+    const reviewDue = now - Date.parse(latest.at) >= recheck
+
+    if (openPullRequest || !reviewDue) {
+      return []
+    }
+
+    return [
+      {
+        id: `done:${card.id}:${latest.gen}:${latest.off}`,
+        card: card.id,
+        kind: 'no outcome',
+        detail: `the worker said "done: ${latest.text}" and the task has no outcome yet`,
         fixedRepeatMs: recheck,
       },
     ]

@@ -37,6 +37,9 @@ export interface Link {
   // A followed pull request's last seen checks summary and comment count, so only changes reach its worker.
   checks?: string
   comments?: number
+  conflicts?: boolean
+  changesRequested?: string[]
+  reviewedReviewCount?: number
   unreadSince?: string
   mergeAttempt?: {
     outcome: 'merged' | 'queued' | 'unknown'
@@ -54,6 +57,32 @@ export interface Link {
 
 export function readyForReview({ link }: { link: Link }): boolean {
   return link.kind === 'github_pr' && link.state === 'open' && link.draft === false
+}
+
+export function newlyConflicting({
+  before,
+  after,
+}: {
+  before?: Link | null
+  after: Link
+}): boolean {
+  return after.state === 'open' && after.conflicts === true && before?.conflicts !== true
+}
+
+export function newChangeRequests({
+  before,
+  after,
+}: {
+  before?: Link | null
+  after: Link
+}): string[] {
+  const baseline = before?.changesRequested
+
+  if (after.state !== 'open' || baseline === undefined) {
+    return []
+  }
+
+  return (after.changesRequested ?? []).filter(login => !baseline.includes(login))
 }
 
 export interface Outcome {

@@ -289,6 +289,7 @@ export interface PullRequestStatus {
   checks: PullRequestChecks
   // Conversation comments and reviews together.
   comments: number
+  reviewCount: number
 }
 
 // gh-axi's checks line ("3 passed, 1 failed, 1 skipped, 6 total").
@@ -351,6 +352,8 @@ export async function pullRequestStatus(
     return Number.isNaN(value) ? 0 : value
   }
 
+  const reviewCount = fieldCount({ key: 'review_count' })
+
   return {
     title: field({
       out: stdout,
@@ -367,8 +370,124 @@ export async function pullRequestStatus(
         key: 'checks',
       }) ?? '',
     }),
-    comments: fieldCount({ key: 'comment_count' }) + fieldCount({ key: 'review_count' }),
+    comments: fieldCount({ key: 'comment_count' }) + reviewCount,
+    reviewCount,
   }
+}
+
+export interface PullRequestMergeability {
+  base: string
+  conflicts?: boolean
+  author: unknown
+}
+
+interface Review {
+  state?: unknown
+  user?: { login?: unknown }
+  submitted_at?: unknown
+}
+
+function reviewersRequestingChanges({
+  reviews,
+  author,
+}: {
+  reviews: (Review | null)[]
+  author: unknown
+}): string[] {
+  const latest = new Map<string, {
+    submittedAt: string
+    requestsChanges: boolean
+  }>()
+
+  for (const review of reviews) {
+    if (review === null) {
+      throw new Error('GitHub pull request reviews are unreadable')
+    }
+
+    const login = review.user?.login
+    const submittedAt = review.submitted_at
+
+    if (typeof login !== 'string' || login === author || typeof submittedAt !== 'string') {
+      continue
+    }
+
+    const requestsChanges = review.state === 'CHANGES_REQUESTED'
+
+    if (!requestsChanges && review.state !== 'APPROVED' && review.state !== 'DISMISSED') {
+      continue
+    }
+
+    const seen = latest.get(login)
+
+    if (!seen || submittedAt >= seen.submittedAt) {
+      latest.set(
+        login,
+        {
+          submittedAt,
+          requestsChanges,
+        },
+      )
+    }
+  }
+
+  return [...latest].filter(([
+    , review,
+  ]) => review.requestsChanges)
+    .map(([login]) => login)
+    .sort()
+}
+
+export async function pullRequestMergeability(
+  { url }: { url: string },
+): Promise<PullRequestMergeability> {
+  const pr = pullRequestRef({ url })
+
+  if (!pr) {
+    throw new Error(`not a GitHub pull request: ${url}`)
+  }
+
+  const details = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) as {
+    mergeable?: unknown
+    base?: { ref?: unknown }
+    user?: { login?: unknown }
+  } | null
+  const base = details?.base?.ref
+
+  if (typeof base !== 'string' || !base) {
+    throw new Error('GitHub pull request metadata is unreadable')
+  }
+
+  return {
+    base,
+    author: details?.user?.login,
+    conflicts: typeof details?.mergeable === 'boolean' ? !details.mergeable : undefined,
+  }
+}
+
+export async function pullRequestChangeRequests({
+  url,
+  author,
+}: {
+  url: string
+  author: unknown
+}): Promise<string[]> {
+  const pr = pullRequestRef({ url })
+
+  if (!pr) {
+    throw new Error(`not a GitHub pull request: ${url}`)
+  }
+
+  // One page holds 100 reviews; a pull request with more would need --paginate.
+  const reviews = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}/reviews?per_page=100`] })
+
+  if (!Array.isArray(reviews)) {
+    throw new Error('GitHub pull request reviews are unreadable')
+  }
+
+  return reviewersRequestingChanges({
+    reviews: reviews as (Review | null)[],
+    author,
+  })
 }
 
 // Merges with a merge commit, so every commit of the pull request stays on the base branch.
