@@ -113,6 +113,105 @@ describe(
     )
 
     it(
+      'runs the task and diagnostic actions the docs name',
+      async () => {
+        await titan.owner({
+          args: [
+            'task',
+            'create',
+            '--no-start',
+            '--key',
+            'plain-actions',
+            '--title',
+            'Plain actions',
+          ],
+        })
+
+        const json = async ({ args }: { args: string[] }) => {
+          const result = await run({
+            args: [
+              ...args,
+              '--json',
+            ],
+          })
+          expect(
+            result.status,
+            result.stderr,
+          ).toBe(0)
+
+          return parsed(result)
+        }
+
+        const asked = await json({
+          args: [
+            'task',
+            'ask',
+            'plain-actions',
+            '--to',
+            'owner',
+            '--question',
+            'Keep the old flow?',
+            '--actor',
+            'titan',
+          ],
+        })
+        await json({
+          args: [
+            'task',
+            'close-question',
+            'plain-actions',
+            asked.ask,
+            '--reason',
+            'Settled in review',
+            '--actor',
+            'titan',
+          ],
+        })
+        expect((await titan.owner({
+          args: [
+            'task',
+            'show',
+            'plain-actions',
+            '--full',
+          ],
+        })).task.asks.find((ask: { id: string }) => ask.id === asked.ask).closed).toMatchObject({ reason: 'Settled in review' })
+        const folder = titan.folder({ name: 'plain-actions-project' })
+        await titan.owner({
+          args: [
+            'project',
+            'add',
+            folder,
+          ],
+        })
+        await json({
+          args: [
+            'task',
+            'project',
+            'plain-actions',
+            '--project',
+            folder,
+          ],
+        })
+        expect((await titan.task({ key: 'plain-actions' })).project).toBe('plain-actions-project')
+        const merge = await run({
+          args: [
+            'task',
+            'merge',
+            'plain-actions',
+          ],
+        })
+        expect(merge.stderr).toContain('the task has no open linked pull request')
+        expect(await json({ args: ['logs'] })).toHaveProperty('folder')
+        await json({
+          args: [
+            'debug',
+            'performance',
+          ],
+        })
+      },
+    )
+
+    it(
       'runs the inscribe skill\'s commands',
       async () => {
         const scope = await app.titan()
