@@ -3508,7 +3508,7 @@ const reply = ({
 })
 
 test(
-  'Claude\'s context reading takes the compacted size at once, keeps it across a restart, has its window while the resumed turn runs and follows a new window once a turn ends',
+  'Claude\'s context reading takes the compacted size at once, keeps it across a restart, has the same window live and after the restart even when a turn ends on its compaction, and follows a new window once a turn ends',
   async () => {
     const titan = await othrys.titan()
     const key = 'claude-context'
@@ -3546,6 +3546,12 @@ test(
     await until({
       what: 'the compaction turn to end',
       check: () => worker.answered === 2,
+    })
+    await contextReported({
+      titan,
+      key,
+      what: 'the model\'s window after compaction ends the turn without a reply',
+      check: ({ context }) => context.window === recorded.window,
     })
 
     await othrys.restart()
