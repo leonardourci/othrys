@@ -283,6 +283,13 @@ test(
     expect(compactIndex).toBeLessThan(behindIndex)
     await idle({ titan })
 
+    const earlierPass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
     const failing = askTurn()
     await send({
       titan,
@@ -294,6 +301,17 @@ test(
         session,
         ask: COMMAND_ASK,
       }) === 2,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--key',
+        String(earlierPass.milestone),
+        '--through',
+        String(earlierPass.through),
+      ],
     })
     await inscribe({ ending: 'fail' })
     failing.release()
@@ -309,6 +327,16 @@ test(
       check: () => held()?.length === 0,
     })
     await idle({ titan })
+    expect(compacts()).toBe(1)
+
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await until({
+      what: 'the command to fail when the ask turn ends without a pass',
+      check: () => failure()?.includes('without finishing an inscribe pass') === true,
+    })
     expect(compacts()).toBe(1)
   },
 )

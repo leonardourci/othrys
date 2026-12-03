@@ -368,7 +368,6 @@ export function createTitanTurns({
     return { state: 'cancelled' as const }
   }
 
-  // The owner's messages after a held /inscribe-compact wait behind it, so they reach Titan after the compaction.
   const waitsForInscribe = ({
     id,
     text,
@@ -387,7 +386,6 @@ export function createTitanTurns({
       return inputIndex < 0 || inputIndex > heldIndex
     }
 
-    // An outside agent refuses every message, this one included, so nothing waits for it.
     const agent = state.cards[TITAN_CARD]?.agent
     const othrysRunsTitan = !agent || agent.host === 'othrys'
 
@@ -483,6 +481,13 @@ export function createTitanTurns({
         })
 
         return { state: 'failed' }
+      }
+
+      if (outcome.state === 'running') {
+        throw new TitanError({
+          message: 'Titan must be hosted by Othrys to run /inscribe-compact',
+          code: 'VALIDATION_ERROR',
+        })
       }
 
       return await titan({
