@@ -150,8 +150,7 @@ async function tellWorker({
   }
 }
 
-// Saves on the link that reading it keeps failing, so its card says so until the next good read.
-async function recordUnread({
+async function recordUnreadLink({
   titanId,
   card,
   link,
@@ -338,7 +337,7 @@ export async function followPullRequests({
         if (consecutiveFailures >= FAILED_READ_NOTICE_THRESHOLD && !link.unread) {
           const code = ghAxiErrorCode({ error })
 
-          await recordUnread({
+          await recordUnreadLink({
             titanId,
             card,
             link,
@@ -372,12 +371,12 @@ export async function followPullRequests({
           taskId: card.id,
           count: UNRESOLVED_RETRIES,
         })
-        await recordUnread({
+        await recordUnreadLink({
           titanId,
           card,
           link,
           readStillCurrent,
-          why: `its last ${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
+          why: `${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
           clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
         })
       }

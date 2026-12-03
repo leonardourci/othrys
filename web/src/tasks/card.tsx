@@ -410,7 +410,6 @@ export const TitanCard = memo(function TitanCard({
   } : undefined
 
   const waiting = waitingQuestions({ card })
-  const unreadLinks = card.links.filter(link => link.unread)
   const canStop = connected && card.agent?.host === 'othrys'
     && (card.sessionActivity ?? card.activity) === 'working'
 
@@ -849,9 +848,9 @@ export const TitanCard = memo(function TitanCard({
                     <RichText text={`${notice.reason}. ${notice.clear}`} />
                   </div>
                 ))}
-                {unreadLinks.map(link => (
+                {card.links.map(link => link.unread && (
                   <div key={link.url} className="text-meta text-gold">
-                    <RichText text={`${link.unread?.reason}. ${link.unread?.clear}`} />
+                    <RichText text={`${link.unread.reason}. ${link.unread.clear}`} />
                   </div>
                 ))}
                 {card.copy?.state === 'flagged' && (

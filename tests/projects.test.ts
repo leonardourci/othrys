@@ -1038,7 +1038,6 @@ test(
         '--repo',
         'o/shop',
       ])).length
-    // What the card shows for its links that cannot be read.
     const notices = async () => (await show({ key: 'flaky' })).links.flatMap((link: {
       url: string
       unread?: object
@@ -1112,7 +1111,7 @@ test(
     await until({
       what: 'the card notice once the link stops being followed',
       check: async () => (await notices()).some((notice: { reason: string }) =>
-        notice.reason === `Othrys could not read ${url({ number: 72 })}: its last 3 reads found no pull request, so Othrys stopped following it`),
+        notice.reason === `Othrys could not read ${url({ number: 72 })}: 3 reads found no pull request, so Othrys stopped following it`),
     })
     expect(await notices()).toHaveLength(2)
     expect((await show({ key: 'flaky' })).links[0].unread?.since).toBe(unreadSince)
