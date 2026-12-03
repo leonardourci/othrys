@@ -1750,6 +1750,21 @@ test(
       what: 'the resumed worker to receive the unread message from its inbox',
       check: () => resumed.received.some(message => message.includes('inbox') && message.includes('Also migrate the archive')),
     })
+    await until({
+      what: 'the owner to see an empty inbox after the resumed worker confirms receipt',
+      check: async () => {
+        const { messages } = await titan.owner({
+          args: [
+            'task',
+            'inbox',
+            'read',
+            'migration',
+          ],
+        })
+
+        return typeof messages === 'string' && messages.startsWith('none:')
+      },
+    })
     expect((await titan.as({ session: resumed }).run({
       args: [
         'task',
