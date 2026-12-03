@@ -71,6 +71,7 @@ export function LinkChip({
 
   const tooltip = (
     <><strong>{title}</strong><span>{link.url}</span>{checks}
+      {blocked && <span>{blocked}</span>}
       {pending && <span>{link.mergeAttempt?.detail || pending}</span>}
     </>
   )

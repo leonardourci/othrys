@@ -362,33 +362,48 @@ function reviewersRequestingChanges({
   reviews,
   author,
 }: {
-  reviews: Review[]
+  reviews: (Review | null)[]
   author: unknown
 }): string[] {
-  const latest = new Map<string, Review>()
+  const latest = new Map<string, {
+    submittedAt: string
+    requestsChanges: boolean
+  }>()
 
   for (const review of reviews) {
+    if (review === null) {
+      throw new Error('GitHub pull request reviews are unreadable')
+    }
+
     const login = review.user?.login
+    const submittedAt = review.submitted_at
 
-    const verdict = review.state === 'APPROVED' || review.state === 'CHANGES_REQUESTED' || review.state === 'DISMISSED'
+    if (typeof login !== 'string' || login === author || typeof submittedAt !== 'string') {
+      continue
+    }
 
-    if (!verdict || typeof login !== 'string' || login === author || typeof review.submitted_at !== 'string') {
+    const requestsChanges = review.state === 'CHANGES_REQUESTED'
+
+    if (!requestsChanges && review.state !== 'APPROVED' && review.state !== 'DISMISSED') {
       continue
     }
 
     const seen = latest.get(login)
 
-    if (!seen || String(review.submitted_at) >= String(seen.submitted_at)) {
+    if (!seen || submittedAt >= seen.submittedAt) {
       latest.set(
         login,
-        review,
+        {
+          submittedAt,
+          requestsChanges,
+        },
       )
     }
   }
 
   return [...latest].filter(([
     , review,
-  ]) => review.state === 'CHANGES_REQUESTED')
+  ]) => review.requestsChanges)
     .map(([login]) => login)
     .sort()
 }
@@ -441,7 +456,7 @@ export async function pullRequestChangeRequests({
   }
 
   return reviewersRequestingChanges({
-    reviews: reviews as Review[],
+    reviews: reviews as (Review | null)[],
     author,
   })
 }

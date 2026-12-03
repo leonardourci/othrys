@@ -1226,12 +1226,14 @@ test(
       number,
       conflicts = false,
       comments = 0,
+      checks = '1 passed, 0 failed, 1 total',
       reviews = [],
       reviewsError = false,
     }: {
       number: number
       conflicts?: boolean | null
       comments?: number
+      checks?: string
       reviewsError?: boolean
       reviews?: {
         user: string
@@ -1248,7 +1250,7 @@ test(
       JSON.stringify({
         state: 'open',
         title: 'Review the cart',
-        checks: '1 passed, 0 failed, 1 total',
+        checks,
         conflicts,
         reviews,
         reviewsError,
@@ -1374,6 +1376,7 @@ test(
           number,
           conflicts: true,
           comments: 1,
+          checks: '0 passed, 1 failed, 1 total',
           reviews,
           reviewsError: true,
         })
@@ -1383,6 +1386,8 @@ test(
           check: async () => (await linkOf({ key }))?.conflicts === true,
         })
         expect((await linkOf({ key })).changesRequested).toEqual([])
+        expect((await linkOf({ key })).checks).toBe('0 passed, 1 failed, 1 total')
+        expect((await linkOf({ key })).comments).toBe(1 + reviews.length)
       } else {
         expect((await linkOf({ key })).conflicts).toBe(true)
       }
@@ -1405,6 +1410,7 @@ test(
     await until({
       what: 'the watched worker to hear about the conflicts and the change request',
       check: () => worker.received.some(text => text.includes(`${url({ number: 61 })} has conflicts with \`main\``))
+        && worker.received.some(text => text.includes(`Checks failed on ${url({ number: 61 })}`))
         && worker.received.some(text => text.includes(`Changes requested by reviewer on ${url({ number: 61 })}.`)),
     })
     await until({
