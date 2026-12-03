@@ -759,7 +759,7 @@ function factType({ event }: { event: TitanEvent }): string {
   }
 }
 
-function author({ actor }: { actor: string }): LogFact['by'] {
+export function author({ actor }: { actor: string }): LogFact['by'] {
   if (actor.startsWith('worker:')) {
     return 'worker'
   }

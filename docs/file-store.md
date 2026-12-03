@@ -8,11 +8,15 @@ The daemon keeps canonical state in memory and appends native facts to one Titan
 $OTHRYS_HOME/
 └── titans/<titan>/
     ├── titan.log
+    ├── activity.log
     ├── snapshot.json
     └── tasks/<task>/
         ├── task.log
+        ├── activity.log
         └── state.md
 ```
+
+`activity.log` uses the same line format as the other logs and holds the scope's turn records. The store does not fold it: the daemon reads it at open to place its records in the event sequence and to set each session's turn fields, and appends to it after the commit's decisions. A torn final line is truncated like any log tail; a file that cannot be read is reported and left alone, and Othrys stops appending to it.
 
 Each log line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `id`, followed by the fact's fields. Numbers belong to each log, starting at one. There is no cross-file append counter. Application facts can include an `event` containing the domain decision without its process-local sequence, a `change` containing projection updates, and a `receipt` containing an explicit command result. Sequence references in those values name a scope and native ID. The caller supplies the native ID, including the client or harness input ID for an owner message; the store keeps it unchanged.
 

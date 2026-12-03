@@ -56,7 +56,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 2. Read `owner.md`, the assigned polis file, this Titan's file, each attached project's file and `archive.md` in full before writing. Use the paths in the digest for active files and read the archive separately. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
-   - Your own replies in that range: follow the transcript path and position recorded in `titan.log`'s turn records from the milestone on, or read around one message with `othrys titan message --id <id> --before <n> --after <n>`.
+   - Your own replies in that range: follow the transcript path and position in the Titan's turn records from the milestone on. Read `activity.log` and include any older turn records in `titan.log`. To read around one message, use `othrys titan message --id <id> --before <n> --after <n>`.
    - Worker reports: the `worker.log` and `task.log` lines of tasks with activity in that range.
 
    Look for standing preferences, settled ways of working and project know-how, including build, CI, releases, deploys and the causes of recurring problems. When the owner names a project, give it priority within the sweep. Save a worker recommendation only if the owner or Titan adopted it.
