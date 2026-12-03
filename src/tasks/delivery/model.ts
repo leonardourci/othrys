@@ -40,6 +40,11 @@ export interface Link {
   conflicts?: boolean
   changesRequested?: string[]
   reviewedReviewCount?: number
+  unread?: {
+    since: string
+    reason: string
+    clear: string
+  }
   mergeAttempt?: {
     outcome: 'merged' | 'queued' | 'unknown'
     head: string

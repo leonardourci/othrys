@@ -1,10 +1,44 @@
 import { runFile, runProcess } from '#app/run-process.ts'
+import { resolve } from 'node:path'
 import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState } from '#tasks/delivery/model.ts'
 
 const VIEW_TIMEOUT_MS = 30_000
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
+
+export function ghAxi() {
+  const override = process.env.OTHRYS_GH_AXI
+
+  return override ? resolve(override) : 'gh-axi'
+}
+
+export function ghAxiErrorCode({ error }: { error: unknown }): string | undefined {
+  if (!error || typeof error !== 'object') {
+    return undefined
+  }
+
+  const {
+    stdout,
+    stderr,
+  } = error as {
+    stdout?: unknown
+    stderr?: unknown
+  }
+
+  for (const output of [
+    stdout,
+    stderr,
+  ]) {
+    const code = typeof output === 'string' ? /^code: (\S+)[ \t]*\r?$/m.exec(output)?.[1] : undefined
+
+    if (code) {
+      return code
+    }
+  }
+
+  return undefined
+}
 
 // One `  key: value` field of gh-axi's TOON output; a quoted value is a JSON string.
 function field({
@@ -74,7 +108,7 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
     number,
   ] = pr
   const result = await runProcess({
-    command: process.env.OTHRYS_GH_AXI || 'gh-axi',
+    command: ghAxi(),
     args: [
       'pr',
       'view',
@@ -168,7 +202,7 @@ function landingFromDetails({ details }: {
 
 export async function githubApi({ args }: { args: string[] }): Promise<unknown> {
   const { stdout } = await runFile({
-    command: process.env.OTHRYS_GH_AXI || 'gh-axi',
+    command: ghAxi(),
     args: [
       'api',
       ...args,
@@ -295,7 +329,7 @@ export async function pullRequestStatus(
   }
 
   const { stdout } = await runFile({
-    command: process.env.OTHRYS_GH_AXI || 'gh-axi',
+    command: ghAxi(),
     args: [
       'pr',
       'view',
@@ -311,7 +345,7 @@ export async function pullRequestStatus(
   })
 
   if (state !== 'open' && state !== 'merged' && state !== 'closed') {
-    return undefined
+    throw new Error('gh-axi returned no recognized pull request state')
   }
 
   const fieldCount = ({ key }: { key: string }) => {

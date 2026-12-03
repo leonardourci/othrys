@@ -4,6 +4,7 @@ import { pendingChecks } from './model.ts'
 
 export const IDLE_FOLLOW_MULTIPLIER = 15
 export const UNRESOLVED_RETRIES = 3
+export const FAILED_READ_NOTICE_THRESHOLD = 3
 
 export function workingTask({ card }: { card: Card }): boolean {
   return (card.sessionActivity ?? card.activity) === 'working'
@@ -19,6 +20,7 @@ type Check = {
 
 export function followSchedule({ interval }: { interval: number }) {
   const checks = new Map<string, Check>()
+  const consecutiveFailuresByLink = new Map<string, number>()
   const generations = new Map<string, number>()
   let nextGeneration = 0
 
@@ -100,8 +102,6 @@ export function followSchedule({ interval }: { interval: number }) {
 
       return now - check.at >= delay
     },
-    // A failed read (offline, expired auth, rate limit) keeps the normal schedule; only reads that
-    // find no pull request count toward suspension. Returns true when this read suspends the link.
     read({
       card,
       link,
@@ -114,9 +114,15 @@ export function followSchedule({ interval }: { interval: number }) {
       result: ReadResult
       now?: number
       started?: number
-    }): boolean {
+    }): {
+      suspended: boolean
+      consecutiveFailures: number
+    } {
       if (started !== generation({ task: card.id })) {
-        return false
+        return {
+          suspended: false,
+          consecutiveFailures: 0,
+        }
       }
 
       const id = key({
@@ -137,7 +143,33 @@ export function followSchedule({ interval }: { interval: number }) {
         },
       )
 
-      return misses === UNRESOLVED_RETRIES && previous < UNRESOLVED_RETRIES
+      const consecutiveFailures = result === 'failed' ? (consecutiveFailuresByLink.get(id) ?? 0) + 1 : 0
+
+      if (consecutiveFailures > 0) {
+        consecutiveFailuresByLink.set(
+          id,
+          consecutiveFailures,
+        )
+      } else {
+        consecutiveFailuresByLink.delete(id)
+      }
+
+      return {
+        suspended: misses === UNRESOLVED_RETRIES && previous < UNRESOLVED_RETRIES,
+        consecutiveFailures,
+      }
+    },
+    clearFailures({
+      card,
+      link,
+    }: {
+      card: Card
+      link: Link
+    }): void {
+      consecutiveFailuresByLink.delete(key({
+        card,
+        link,
+      }))
     },
     prune({ links }: {
       links: {
@@ -157,6 +189,12 @@ export function followSchedule({ interval }: { interval: number }) {
       for (const id of checks.keys()) {
         if (!wanted.has(id)) {
           checks.delete(id)
+        }
+      }
+
+      for (const id of consecutiveFailuresByLink.keys()) {
+        if (!wanted.has(id)) {
+          consecutiveFailuresByLink.delete(id)
         }
       }
     },

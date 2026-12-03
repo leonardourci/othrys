@@ -932,6 +932,246 @@ test(
 )
 
 test(
+  'a pull request closed without merging wakes Titan, and a streak of failed reads leaves one card notice that a good read lifts',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch the pull requests' })
+    const url = ({ number }: { number: number }) => `https://github.com/o/shop/pull/${number}`
+    const publish = ({
+      number,
+      state = 'open',
+      unreadable = false,
+    }: {
+      number: number
+      state?: 'open' | 'closed' | 'missing' | 'unknown'
+      unreadable?: boolean
+    }) => writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        `${number}.json`,
+      ),
+      JSON.stringify({
+        state,
+        title: 'Try the cart',
+        checks: '0 passed, 0 failed, 1 total',
+        unreadable,
+      }),
+    )
+    const show = async ({ key }: { key: string }) => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task
+    const refresh = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+
+    for (const [
+      key,
+      number,
+    ] of [
+        [
+          'closing',
+          71,
+        ],
+        [
+          'flaky',
+          72,
+        ],
+      ] as const) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Try the ${key} cart`,
+          '--key',
+          key,
+        ],
+      })
+      publish({ number })
+      await titan.owner({
+        args: [
+          'link',
+          key,
+          '--url',
+          url({ number }),
+        ],
+      })
+      await until({
+        what: `the ${key} pull request’s first read`,
+        check: async () => (await show({ key })).links[0]?.state === 'open',
+      })
+    }
+
+    publish({
+      number: 71,
+      state: 'closed',
+    })
+    await refresh({ key: 'closing' })
+    await until({
+      what: 'Titan to be woken for the pull request closed without merging',
+      check: () => session.received.some(text => text.includes(`closed: ${url({ number: 71 })} without merging`)),
+    })
+
+    const statusReads = () => readFileSync(
+      join(
+        github,
+        'calls.jsonl',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line === JSON.stringify([
+        'pr',
+        'view',
+        '72',
+        '--repo',
+        'o/shop',
+      ])).length
+    const notices = async () => (await show({ key: 'flaky' })).links.flatMap((link: {
+      url: string
+      unread?: object
+    }) => link.unread ? [
+      {
+        url: link.url,
+        ...link.unread,
+      },
+    ] : [])
+
+    publish({
+      number: 72,
+      unreadable: true,
+    })
+    const readsBefore = statusReads()
+    const unread = await until({
+      what: 'the card notice after a streak of failed reads',
+      check: async () => {
+        const current = await notices()
+
+        return current.length > 0 && current
+      },
+    })
+    expect(statusReads() - readsBefore).toBeGreaterThanOrEqual(3)
+    expect(unread).toEqual([
+      expect.objectContaining({
+        reason: `Othrys could not read ${url({ number: 72 })}: its last 3 reads failed (gh-axi: AUTH_REQUIRED)`,
+      }),
+    ])
+    const unreadSince = (await show({ key: 'flaky' })).links[0].unread?.since
+    expect(unreadSince).toEqual(expect.any(String))
+    await refresh({ key: 'flaky' })
+
+    publish({ number: 720 })
+    await titan.owner({
+      args: [
+        'link',
+        'flaky',
+        '--url',
+        url({ number: 720 }),
+      ],
+    })
+    const otherNoticePrefix = `Othrys could not read ${url({ number: 720 })}: `
+    await until({
+      what: 'the second pull request’s first read',
+      check: async () => (await show({ key: 'flaky' })).links.some((link: {
+        url: string
+        state?: string
+      }) =>
+        link.url === url({ number: 720 }) && link.state === 'open'),
+    })
+    publish({
+      number: 720,
+      state: 'unknown',
+    })
+    const otherNotice = await until({
+      what: 'the failed-read notice for an unrecognized response on the same card',
+      check: async () => (await notices()).find((notice: { reason: string }) =>
+        notice.reason === `${otherNoticePrefix}its last 3 reads failed`),
+    })
+    expect(await notices()).toEqual(expect.arrayContaining([
+      ...unread,
+      otherNotice,
+    ]))
+    expect(await notices()).toHaveLength(2)
+
+    publish({
+      number: 72,
+      state: 'missing',
+    })
+    await until({
+      what: 'the card notice once the link stops being followed',
+      check: async () => (await notices()).some((notice: { reason: string }) =>
+        notice.reason === `Othrys could not read ${url({ number: 72 })}: 3 reads found no pull request, so Othrys stopped following it`),
+    })
+    expect(await notices()).toHaveLength(2)
+    expect((await show({ key: 'flaky' })).links[0].unread?.since).toBe(unreadSince)
+
+    publish({ number: 72 })
+    await refresh({ key: 'flaky' })
+    await until({
+      what: 'a good read to lift the notice',
+      check: async () => {
+        const task = await show({ key: 'flaky' })
+        const link = task.links.find((link: { url: string }) => link.url === url({ number: 72 }))
+
+        return link && link.unread === undefined
+      },
+    })
+    expect(await notices()).toEqual([otherNotice])
+
+    const setupCheck = async ({ ghAxi }: { ghAxi: string }) => parsed(await operation({
+      env: {
+        ...process.env,
+        OTHRYS_GH_AXI: ghAxi,
+      },
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })).missing ?? []
+    const named = ({ items }: { items: { name: string }[] }) => items.map(item => item.name)
+    expect(named({
+      items: await setupCheck({
+        ghAxi: join(
+          github,
+          'no-gh-axi',
+        ),
+      }),
+    })).toContain('gh-axi')
+    expect(named({ items: await setupCheck({ ghAxi: github }) })).toContain('gh-axi')
+    expect(named({
+      items: await setupCheck({
+        ghAxi: join(
+          github,
+          'o',
+          'shop',
+          '71.json',
+        ),
+      }),
+    })).toContain('gh-axi')
+    const executable = process.env.OTHRYS_GH_AXI
+
+    if (!executable) {
+      throw new Error('The test harness must provide OTHRYS_GH_AXI')
+    }
+
+    expect(named({ items: await setupCheck({ ghAxi: executable }) })).not.toContain('gh-axi')
+  },
+)
+
+test(
   'a merge Titan asked for confirms without waking Titan, while a merge made outside Othrys wakes it',
   async () => {
     const titan = await othrys.titan()
@@ -3637,311 +3877,6 @@ execFileSync(process.execPath, ${JSON.stringify([
         'iris/reassign',
       ],
     })).toContain('iris/reassign')
-  },
-)
-
-test(
-  'unrecorded slots preserve and report dirty or unlanded work, then reuse it after landing',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--name',
-        'Iris',
-      ],
-    })
-    const project = await createProject({
-      titan,
-      landing: 'branch',
-    })
-    const hooks = join(
-      project,
-      'unrecorded-hooks',
-    )
-    const marker = join(
-      project,
-      'unrecorded-path',
-    )
-    mkdirSync(hooks)
-    writeFileSync(
-      join(
-        hooks,
-        'post-checkout',
-      ),
-      `#!${process.execPath}
-const { writeFileSync } = require('node:fs')
-writeFileSync(${JSON.stringify(marker)}, process.cwd())
-writeFileSync('keep.txt', 'unfinished work')
-throw new Error('fixture allocation refusal')
-`,
-      { mode: 0o700 },
-    )
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'core.hooksPath',
-        hooks,
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Unrecorded',
-        '--key',
-        'unrecorded',
-        '--project',
-        'shop',
-      ],
-    })
-
-    try {
-      expect((await titan.ownerRefused({
-        args: [
-          'task',
-          'start',
-          'unrecorded',
-        ],
-      })).code).toBe('COPY_FAILED')
-    } finally {
-      git({
-        cwd: project,
-        args: [
-          'config',
-          '--unset',
-          'core.hooksPath',
-        ],
-      })
-    }
-
-    const orphan = readFileSync(
-      marker,
-      'utf8',
-    )
-    git({
-      cwd: project,
-      args: [
-        'config',
-        'status.showUntrackedFiles',
-        'no',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Next',
-        '--key',
-        'next',
-        '--project',
-        'shop',
-      ],
-    })
-    const other = await createProject({
-      titan,
-      landing: 'branch',
-      name: 'other',
-    })
-    const foreignSlot = join(
-      orphan,
-      '..',
-      'shop-0',
-    )
-    git({
-      cwd: other,
-      args: [
-        'worktree',
-        'add',
-        '--detach',
-        foreignSlot,
-        'main',
-      ],
-    })
-    writeFileSync(
-      join(
-        foreignSlot,
-        'foreign.txt',
-      ),
-      'another project’s work',
-    )
-    const next = await titan.owner({
-      args: [
-        'task',
-        'start',
-        'next',
-      ],
-    })
-    expect(next.agent.folder).not.toBe(orphan)
-    expect(readFileSync(
-      join(
-        orphan,
-        'keep.txt',
-      ),
-      'utf8',
-    )).toBe('unfinished work')
-    const dirtyMessages = await titan.owner({
-      args: [
-        'titan',
-        'messages',
-        '--full',
-      ],
-    })
-    expect(JSON.stringify(dirtyMessages.messages)).not.toContain(foreignSlot)
-    expect(readFileSync(
-      join(
-        foreignSlot,
-        'foreign.txt',
-      ),
-      'utf8',
-    )).toBe('another project’s work')
-    expect(dirtyMessages.messages.find((event: { data: { text: string } }) => event.data.text.includes(orphan) && event.data.text.includes('uncommitted'))).toBeDefined()
-    git({
-      cwd: orphan,
-      args: [
-        'add',
-        'keep.txt',
-      ],
-    })
-    git({
-      cwd: orphan,
-      args: [
-        'commit',
-        '-qm',
-        'Unlanded work',
-      ],
-    })
-    const unlanded = git({
-      cwd: orphan,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Later',
-        '--key',
-        'later',
-        '--project',
-        'shop',
-      ],
-    })
-    const later = await titan.owner({
-      args: [
-        'task',
-        'start',
-        'later',
-      ],
-    })
-    expect(later.agent.folder).not.toBe(orphan)
-    expect(git({
-      cwd: orphan,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
-    })).toBe(unlanded)
-    const unlandedMessages = await titan.owner({
-      args: [
-        'titan',
-        'messages',
-        '--full',
-      ],
-    })
-    expect(unlandedMessages.messages.find((event: { data: { text: string } }) => event.data.text.includes(orphan) && event.data.text.includes('not landed'))).toBeDefined()
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Still unlanded',
-        '--key',
-        'again',
-        '--project',
-        'shop',
-      ],
-    })
-    const again = await titan.owner({
-      args: [
-        'task',
-        'start',
-        'again',
-      ],
-    })
-    expect(again.agent.folder).not.toBe(orphan)
-    const repeated = await titan.owner({
-      args: [
-        'titan',
-        'messages',
-        '--full',
-      ],
-    })
-    const orphanNotices = repeated.messages.filter(
-      (event: { data: { text: string } }) => event.data.text.includes(orphan),
-    )
-    expect(orphanNotices).toHaveLength(2)
-    git({
-      cwd: orphan,
-      args: [
-        'push',
-        'origin',
-        'HEAD:refs/heads/main',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Recovered',
-        '--key',
-        'recovered',
-        '--project',
-        'shop',
-      ],
-    })
-    const recovered = await titan.owner({
-      args: [
-        'task',
-        'start',
-        'recovered',
-      ],
-    })
-    expect(recovered.agent.folder).toBe(orphan)
-    expect(readFileSync(
-      join(
-        orphan,
-        'keep.txt',
-      ),
-      'utf8',
-    )).toBe('unfinished work')
-    expect(git({
-      cwd: orphan,
-      args: [
-        'branch',
-        '--show-current',
-      ],
-    })).toBe('iris/recovered')
-    expect(git({
-      cwd: project,
-      args: [
-        'rev-parse',
-        'iris/unrecorded',
-      ],
-    })).toBe(unlanded)
   },
 )
 

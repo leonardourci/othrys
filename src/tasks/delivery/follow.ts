@@ -9,6 +9,7 @@ import type { Card } from '#tasks/model.ts'
 import { failedChecks, newChangeRequests, newlyConflicting, type Link } from './model.ts'
 import { liveTask } from '#tasks/select.ts'
 import {
+  ghAxiErrorCode,
   pullRequestChangeRequests,
   pullRequestMergeability,
   pullRequestRef,
@@ -19,7 +20,7 @@ import {
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { loadTitan } from '#app/store.ts'
-import { UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
+import { FAILED_READ_NOTICE_THRESHOLD, UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
 import { withWriter } from '#app/writer.ts'
 
 // Active work and pending checks use this interval; idle links back off.
@@ -149,6 +150,61 @@ async function tellWorker({
   }
 }
 
+async function recordUnreadLink({
+  titanId,
+  card,
+  link,
+  why,
+  clear,
+  readStillCurrent,
+}: {
+  titanId: string
+  card: Card
+  link: Link
+  why: string
+  clear: string
+  readStillCurrent: () => boolean
+}): Promise<void> {
+  const at = new Date().toISOString()
+  const reason = `Othrys could not read ${link.url}: ${why}`
+
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      drainSpool({ writer })
+      const latest = writer.state.cards[card.id]
+      const current = latest?.links.find(l => l.url === link.url)
+
+      if (!readStillCurrent() || !latest || !liveTask({ card: latest }) || !current
+        || current.state === 'closed' || current.state === 'merged' || current.unread?.reason === reason) {
+        return
+      }
+
+      const decision = decideLink({
+        state: writer.state,
+        ref: card.id,
+        url: link.url,
+        link: {
+          ...current,
+          unread: {
+            since: current.unread?.since ?? at,
+            reason,
+            clear,
+          },
+        },
+        meta: {
+          actor: 'othrys',
+          at,
+        },
+      })
+
+      if ('event' in decision) {
+        writer.append({ event: decision.event })
+      }
+    },
+  })
+}
+
 export async function followPullRequests({
   titanId,
   readStatus = pullRequestStatus,
@@ -219,10 +275,22 @@ export async function followPullRequests({
     let reviewedChangeRequests: string[] | undefined
     const started = schedule?.generation({ task: card.id })
 
+    const readStillCurrent = () => {
+      const currentGeneration = schedule?.generation({ task: card.id })
+
+      return active() && started === currentGeneration
+    }
+
     const reading = performance.now()
 
     try {
-      status = await readStatus({ url: link.url })
+      try {
+        status = await readStatus({ url: link.url })
+      } catch (error) {
+        if (ghAxiErrorCode({ error }) !== 'NOT_FOUND') {
+          throw error
+        }
+      }
 
       if (status?.state === 'open') {
         mergeability = await pullRequestMergeability({ url: link.url })
@@ -255,31 +323,47 @@ export async function followPullRequests({
       })
 
       if (!status) {
-        schedule?.read({
+        if (!readStillCurrent()) {
+          continue
+        }
+
+        const { consecutiveFailures } = schedule?.read({
           card,
           link,
           result: 'failed',
           started,
-        })
+        }) ?? { consecutiveFailures: 0 }
+
+        if (consecutiveFailures >= FAILED_READ_NOTICE_THRESHOLD && !link.unread) {
+          const code = ghAxiErrorCode({ error })
+
+          await recordUnreadLink({
+            titanId,
+            card,
+            link,
+            readStillCurrent,
+            why: `its last ${FAILED_READ_NOTICE_THRESHOLD} reads failed${code ? ` (gh-axi: ${code})` : ''}`,
+            clear: 'Run `othrys setup check` and check gh-axi’s GitHub login; the server log has each error as follow.read',
+          })
+        }
+
         continue
       }
     }
 
-    const currentGeneration = () => !schedule || started === schedule.generation({ task: card.id })
-
-    if (!currentGeneration()) {
+    if (!readStillCurrent()) {
       continue
     }
 
     if (!status) {
-      const suspended = schedule?.read({
+      const result = schedule?.read({
         card,
         link,
         result: 'missing',
         started,
       })
 
-      if (suspended) {
+      if (result?.suspended) {
         log({
           level: 'warn',
           operation: 'follow.suspend',
@@ -287,13 +371,17 @@ export async function followPullRequests({
           taskId: card.id,
           count: UNRESOLVED_RETRIES,
         })
+        await recordUnreadLink({
+          titanId,
+          card,
+          link,
+          readStillCurrent,
+          why: `${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
+          clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
+        })
       }
 
       continue
-    }
-
-    if (!active()) {
-      return
     }
 
     let outcome: MergeOutcome | undefined
@@ -302,11 +390,7 @@ export async function followPullRequests({
       outcome = await readOutcome({ url: link.url })
     }
 
-    if (!active()) {
-      return
-    }
-
-    if (!currentGeneration()) {
+    if (!readStillCurrent()) {
       continue
     }
 
@@ -316,6 +400,11 @@ export async function followPullRequests({
         link,
         result: 'found',
         started,
+      })
+    } else {
+      schedule?.clearFailures({
+        card,
+        link,
       })
     }
 
@@ -339,7 +428,7 @@ export async function followPullRequests({
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
-      && sameOutcome
+      && sameOutcome && !link.unread
 
     if (known) {
       continue
@@ -349,16 +438,12 @@ export async function followPullRequests({
     const recorded = await withWriter({
       titanId,
       fn: ({ writer }) => {
-        if (!active() || !currentGeneration()) {
-          return undefined
-        }
-
         drainSpool({ writer })
         const latest = writer.state.cards[card.id]
         const current = latest?.links.find(l => l.url === link.url)
         const settled = current?.state === 'merged' || current?.state === 'closed'
 
-        if (!latest || !current || settled) {
+        if (!readStillCurrent() || !latest || !liveTask({ card: latest }) || !current || settled) {
           return undefined
         }
 
@@ -369,6 +454,7 @@ export async function followPullRequests({
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,
+          unread: undefined,
         }
 
         if (status.title !== undefined) {

@@ -848,6 +848,11 @@ export const TitanCard = memo(function TitanCard({
                     <RichText text={`${notice.reason}. ${notice.clear}`} />
                   </div>
                 ))}
+                {card.links.map(link => link.unread && (
+                  <div key={link.url} className="text-meta text-gold">
+                    <RichText text={`${link.unread.reason}. ${link.unread.clear}`} />
+                  </div>
+                ))}
                 {card.copy?.state === 'flagged' && (
                   <KeptCopy
                     task={card.id}

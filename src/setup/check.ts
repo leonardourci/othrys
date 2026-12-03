@@ -1,8 +1,9 @@
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
-import { existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
+import { delimiter, join, sep } from 'node:path'
+import { ghAxi } from '#integrations/github/pull-request.ts'
 import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Harness } from '#workers/dispatch-config.ts'
@@ -21,11 +22,44 @@ export interface SetupItem {
   fix: string
 }
 
-export const onPath = ({ name }: { name: string }) =>
+const onPath = ({ name }: { name: string }) =>
   (process.env.PATH ?? '').split(delimiter).some(dir => dir && existsSync(join(
     dir,
     name,
   )))
+
+export function ghAxiInstalled(): boolean {
+  const command = ghAxi()
+  const candidates = command.includes(sep) ? [command] : (process.env.PATH ?? '').split(delimiter)
+    .map(directory => join(
+      directory,
+      command,
+    ))
+
+  return candidates.some(path => {
+    try {
+      if (!statSync(path).isFile()) {
+        return false
+      }
+
+      accessSync(
+        path,
+        constants.X_OK,
+      )
+
+      return true
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM'
+        || code === 'ELOOP' || code === 'ENAMETOOLONG') {
+        return false
+      }
+
+      throw error
+    }
+  })
+}
 
 const SIGN_IN: Record<Harness, string> = {
   claude: 'sign in to Claude Code (`claude`, then /login)',
@@ -144,6 +178,15 @@ export function setupCheck({
       missing: 'quota-axi not on PATH, so dispatch cannot rank accounts by quota',
       by: 'owner',
       fix: 'install quota-axi (https://axi.md)',
+    })
+  }
+
+  if (!ghAxiInstalled()) {
+    items.push({
+      name: 'gh-axi',
+      missing: 'gh-axi executable not found, so Othrys cannot follow or merge pull requests',
+      by: 'owner',
+      fix: 'install gh-axi (https://axi.md) and sign in with `gh auth login`',
     })
   }
 
