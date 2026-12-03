@@ -356,7 +356,7 @@ interface Review {
   submitted_at?: unknown
 }
 
-// Each reviewer's latest approval, change request or dismissal, as firstmate's fm-pr-state reads it: comments and the author's own reviews hold no verdict.
+// Each reviewer's latest approval, change request or dismissal; comments and the author's own reviews hold no verdict.
 function requestingChanges({
   reviews,
   author,
@@ -390,8 +390,7 @@ function requestingChanges({
     .sort()
 }
 
-// What keeps an open pull request from merging beyond its checks: conflicts with its base and requested changes.
-// Reviews cost a second read, so they are read only when the caller saw the review count change.
+// Reviews cost a second read, so the caller asks for them only when it saw the review count change.
 export async function pullRequestBlockers({
   url,
   readReviews,
