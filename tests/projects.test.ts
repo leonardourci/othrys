@@ -1559,7 +1559,7 @@ test(
 )
 
 test(
-  'a task uses its requested origin branch and refuses a stale tracking ref',
+  'a task created with a base starts its copy from origin\'s copy of that branch, records it as the copy\'s base and names it in the landing line, and a base missing from origin refuses the start even with a stale tracking ref',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
