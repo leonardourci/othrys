@@ -264,6 +264,8 @@ export class NativeHome {
   readonly files: NativeFiles
   readonly records = new Map<string, NativeHeld>()
   readonly held = new Set<string>()
+  // The last state.md text written per task file, so a commit rewrites only the tasks whose state changed.
+  readonly taskStates = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
   readonly receipts = new Map<string, Map<string, {

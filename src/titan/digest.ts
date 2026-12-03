@@ -70,15 +70,14 @@ export const clip = ({
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
 
-function taskLine({
+// One task's current state as plain lines, headline first; the digest and the task's state.md both show them.
+export function taskStateLines({
   state,
   card,
-  column,
 }: {
   state: TitanState
   card: Card
-  column: string
-}): string {
+}): string[] {
   const status = cardStatus({
     card,
     cards: state.cards,
@@ -109,41 +108,44 @@ function taskLine({
   ]
 
   const lines = [
-    `- ${card.id} · ${clip({
+    `${card.id} · ${clip({
       text: card.title,
       size: 80,
-    })} · ${column} · ${status} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
+    })} · ${taskColumn({
+      state,
+      card,
+    })} · ${status} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
     ...(card.queue ? [
-      `  queue: next for ${card.queue.session}, position ${queuePosition({
+      `queue: next for ${card.queue.session}, position ${queuePosition({
         state,
         card,
       })?.position}`,
     ] : []),
     ...(card.sessionIds?.[0] ? [
-      `  next tasks: ${workerQueue({
+      `next tasks: ${workerQueue({
         state,
         session: card.sessionIds[0],
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
-    ...(card.hold ? [`  held for discussion: ${card.hold.reason}`] : []),
-    ...(card.queueNote ? [`  handoff: ${card.queueNote}`] : []),
-    ...(waiting.length ? [`  waiting: ${waiting.join('; ')}`] : []),
+    ...(card.hold ? [`held for discussion: ${card.hold.reason}`] : []),
+    ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
+    ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
   ]
 
   if (ownerMessage?.text) {
-    lines.push(`  owner: ${clip({ text: ownerMessage.text })}`)
+    lines.push(`owner: ${clip({ text: ownerMessage.text })}`)
   }
 
   if (latest) {
-    lines.push(`  latest: ${clip({
+    lines.push(`latest: ${clip({
       text: latest.text,
       size: 160,
     })}`)
   }
 
   if (unwatched.length) {
-    lines.push(`  unwatched pull request: ${unwatched.map(l => l.url).join(', ')} (no worker to wake with its news)`)
+    lines.push(`unwatched pull request: ${unwatched.map(l => l.url).join(', ')} (no worker to wake with its news)`)
   }
 
   for (const link of card.links) {
@@ -156,7 +158,29 @@ function taskLine({
     lines.push(`link: ${link.url}${details ? ` (${details})` : ''}`)
   }
 
-  return lines.map(line => line.trim()).join(' · ')
+  return lines
+}
+
+// The column name a task shows under: Ideas, its attached project's name, or its group id.
+function taskColumn({
+  state,
+  card,
+}: {
+  state: TitanState
+  card: Card
+}): string {
+  const group = taskProjectGroup({
+    state,
+    card,
+  })
+
+  if (group === 'ideas') {
+    return 'Ideas'
+  }
+
+  const project = (state.projects ?? []).find(item => projectGroup({ project: item }).id === group)
+
+  return project ? projectGroup({ project }).name : group
 }
 
 function digestParts({
@@ -315,14 +339,10 @@ function digestParts({
   for (const card of ordered) {
     parts.set(
       `task:${card.id}`,
-      taskLine({
+      `- ${taskStateLines({
         state,
         card,
-        column: groups.get(taskProjectGroup({
-          state,
-          card,
-        })) ?? card.project ?? 'Ideas',
-      }),
+      }).join(' · ')}`,
     )
   }
 
