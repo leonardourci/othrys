@@ -2283,27 +2283,17 @@ test(
       `worker:${task.id}:0:25`,
       `worker:${task.id}:0:37`,
     ])
-    expect(lineRecords().map(record => [
-      record.event.data.text,
-      'text' in record,
-      'identity' in record,
-    ])).toEqual([
-      [
-        'first',
-        false,
-        false,
-      ],
-      [
-        'second',
-        false,
-        false,
-      ],
-      [
-        'third',
-        false,
-        false,
-      ],
+    const savedLines = lineRecords()
+
+    expect(savedLines.map(record => record.event.data.text)).toEqual([
+      'first',
+      'second',
+      'third',
     ])
+    for (const record of savedLines) {
+      expect(record).not.toHaveProperty('text')
+      expect(record).not.toHaveProperty('identity')
+    }
     await othrys.restart({
       whileStopped: () => {
         writeFileSync(
