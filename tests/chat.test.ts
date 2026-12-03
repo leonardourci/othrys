@@ -1056,7 +1056,31 @@ test(
           input: { command: command + ' > /tmp/untrusted' },
         }))
           .toMatchObject({ behavior: 'deny' })
+
+        for (const search of [
+          `tail -n 50 -- '${path}'`,
+          `grep -n -e 'blocked' -- '${path}'`,
+        ]) {
+          expect(await helperSession.useTool!({
+            tool: 'Bash',
+            input: { command: search },
+          }))
+            .toMatchObject({ behavior: 'allow' })
+        }
       }
+
+      expect(helperSession.received.at(-1)).toContain("tail -n <N> -- '<path>'")
+      expect(await helperSession.useTool!({
+        tool: 'Bash',
+        input: {
+          command: `grep -n -e 'blocked' -- '${join(
+            root,
+            'tasks',
+            reservedTask.id,
+            'task.log',
+          )}'`,
+        },
+      })).toMatchObject({ behavior: 'deny' })
 
       expect(await helperSession.useTool!({
         tool: 'Bash',
