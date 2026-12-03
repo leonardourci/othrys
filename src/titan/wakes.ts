@@ -7,7 +7,6 @@ import type { TitanState } from '#app/model.ts'
 import { decisionsBlock } from '#tasks/decisions.ts'
 import { QUIET_REPLY, titanDelivery, reportActor } from './titan.ts'
 import type { TitanMessage } from './model.ts'
-import { clip } from './digest.ts'
 import { ownerActor } from '#app/actors.ts'
 import { taskMention } from './mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -71,8 +70,6 @@ export function wakeText({
   reasons,
   reports,
   check,
-  review,
-  reviewId,
   reportSeqs,
   pick,
 }: {
@@ -82,14 +79,11 @@ export function wakeText({
   reasons: string[]
   reports: TitanMessage[]
   check: boolean
-  review?: string
-  reviewId?: string
   reportSeqs?: number[]
   pick?: Parameters<typeof decisionsText>[0]['pick']
 }): string {
   const lines: string[] = []
   let overflow = false
-  let reviewOverflow = false
   let used = 0
 
   if (reasons.length) {
@@ -118,7 +112,6 @@ export function wakeText({
 
     if (pick || used + notice.length + 1 <= WAKE_UPDATE_CHARS) {
       lines.push(notice)
-      used += notice.length + 1
     } else {
       overflow = true
     }
@@ -130,31 +123,11 @@ export function wakeText({
     }
   }
 
-  if (review) {
-    const reviewText = sealed({ text: review })
-    const remaining = WAKE_UPDATE_CHARS - used - 1
-
-    if (pick || reviewText.length <= remaining) {
-      lines.push(reviewText)
-    } else {
-      overflow = true
-
-      if (remaining > 1) {
-        lines.push(clip({
-          text: reviewText,
-          size: remaining,
-        }))
-      }
-
-      reviewOverflow = true
-    }
-  }
-
   if (overflow) {
     lines.push('Some wake details were shortened or omitted.')
   }
 
-  if (check || overflow || reviewOverflow) {
+  if (check || overflow) {
     const notes = state.contextNotes ?? []
     const supplied = pick ? notes : contextTurnNotes({ notes })
     const pending = supplied.filter(note => {
@@ -217,10 +190,6 @@ export function wakeText({
       ]
     })
     lines.push(`Pending reports: ${JSON.stringify(savedReports)}`)
-
-    if (reviewOverflow) {
-      lines.push(`Read the full titan.review record ${JSON.stringify(reviewId)} in titan.log.`)
-    }
   }
 
   lines.push(decisionsText({

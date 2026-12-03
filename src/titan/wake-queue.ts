@@ -43,7 +43,6 @@ export function createWakeQueue({
   // Changes since Titan's last finished check turn; the ones through readThrough are in its running turn.
   let updates: QueuedUpdate[] = []
   const reasonsBySequence = new Map<number, WakeReason[]>()
-  // ponytail: helper work main's wake passed over stays queued here in memory; a restart leaves it to the task's state and the timed review.
   const parked = new Set<number>()
   // Parked updates each main wake delivers, by its through seq; they leave the queue once that turn finishes.
   const wakeParked = new Map<number, number[]>()
@@ -378,13 +377,6 @@ export function createWakeQueue({
         || (unread && !held.has(seq) && !helperSeqs.has(seq) && !parked.has(seq))
     })
     const reportSeqs = new Set(reports.map(message => state.eventIds[message.id]))
-    const review = state.titanReview
-    let reviewText: string | undefined
-
-    if (review && review.seq > after && review.seq <= through) {
-      reviewText = review.block
-    }
-
     const text = wakeText({
       titanId,
       state,
@@ -395,11 +387,6 @@ export function createWakeQueue({
       }),
       reports,
       check: batch.some(update => !reportSeqs.has(update.seq)) || !reports.length,
-      review: reviewText,
-      reviewId: reviewText && review ? readChanges({
-        titanId,
-        seqs: [review.seq],
-      })[0]?.id : undefined,
     })
 
     return wakeMain({

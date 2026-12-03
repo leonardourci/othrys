@@ -3,7 +3,7 @@ import { followWorkerLogs } from '#workers/worker-log.ts'
 import { captureCpuProfile } from '#diagnostics/cpu-profile.ts'
 import { followGit } from '#tasks/delivery/follow-git.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { startReviewTimer } from '#titan/review-timer.ts'
+import { startReminderTimer } from '#titan/reminder-timer.ts'
 import { FOLLOW_POLL_MS, followedLinks } from '#tasks/delivery/follow.ts'
 import { QUEUE_POLL_MS } from '#workers/queue.ts'
 import { createSourceRunner } from '#task-sources/runner.ts'
@@ -64,7 +64,7 @@ export async function mountOwnedTitan({
   followDelay = FOLLOW_POLL_MS,
   queueDelay = QUEUE_POLL_MS,
   recoveryPause,
-  reviewClock,
+  stallNow,
   reminderScheduler = systemReminderScheduler,
   open,
   titansChanged,
@@ -86,7 +86,7 @@ export async function mountOwnedTitan({
   queueDelay?: number
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
-  reviewClock?: Pick<Parameters<typeof startReviewTimer>[0], 'now' | 'interval'>
+  stallNow?(): number
   open({ id }: { id: string }): Promise<string>
   titansChanged(): void
   upgradeRoot?: string
@@ -337,7 +337,6 @@ export async function mountOwnedTitan({
       resendReply,
       agents: () => agents,
       sources: () => sources,
-      review: () => review,
       recover: async () => await recovery.reconcile(),
     })
     const workerLogs = followWorkerLogs({
@@ -362,6 +361,7 @@ export async function mountOwnedTitan({
       stallDelay,
       busyDelay,
       stallRepeatMax,
+      stallNow,
       compactionDelay,
       retryDelays,
       upgradeRoot,
@@ -476,14 +476,9 @@ export async function mountOwnedTitan({
       state: () => state,
     })
 
-    const review = startReviewTimer({
+    const reminders = startReminderTimer({
       titanId,
-      now: reviewClock?.now,
-      interval: reviewClock?.interval,
-      wake: kick,
-      busy: () => agents.queue().waiting.length > 0 || agents.queue().reading.length > 0,
       state: () => state,
-      deliverHeartbeat: agents.deliverHeartbeat,
     })
 
     const request = createServerRoutes({
@@ -659,7 +654,7 @@ export async function mountOwnedTitan({
 
     const stop = async () => {
       closed = true
-      review.close()
+      reminders.close()
       profileAbort.abort()
       workerLogs.close()
       gitFollow.close()

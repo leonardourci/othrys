@@ -227,7 +227,8 @@ export interface OthrysOptions {
   codexConfig?: Record<string, unknown>
   upgradeRoot?: string
   restart?(): void | Promise<void>
-  reviewClock?: Parameters<typeof startServer>[0]['reviewClock']
+  stallDelay?: number
+  stallNow?(): number
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -239,7 +240,8 @@ export async function startOthrys({
   codexConfig,
   upgradeRoot,
   restart,
-  reviewClock,
+  stallDelay,
+  stallNow,
 }: OthrysOptions = {}) {
   const root = join(
     process.env.TMPDIR!,
@@ -277,7 +279,8 @@ export async function startOthrys({
         'no-upgrade-folder',
       ),
       restart,
-      reviewClock,
+      stallDelay,
+      stallNow,
     })
     port = server.port
     homePage = await openHomePage({

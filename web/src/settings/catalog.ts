@@ -61,7 +61,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'reviews',
-    label: 'Work reviews',
+    label: 'Rechecks',
     icon: 'reminder',
   },
   {
@@ -259,8 +259,8 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
   {
     id: 'reviewMinutes',
     section: 'reviews',
-    label: 'Review interval',
-    description: 'Base interval for reviews of work in progress. Set it to 0 to turn reviews off. The helper reviews eligible tasks. Unchanged work is reviewed less often.',
+    label: 'Recheck interval',
+    description: 'How often a stopped worker or expired wait is rechecked, and how long a wait without a deadline lasts before its first recheck.',
     related: [
       'timer',
       'interval',
