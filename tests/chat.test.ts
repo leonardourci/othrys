@@ -1548,6 +1548,10 @@ test(
     })
 
     expect(failed({ at: '2026-12-03T00:00:00.000Z' })).toBeUndefined()
+    expect(finish({
+      at: '2026-12-03T00:00:30.000Z',
+      error: 'Othrys restarted during its helper turn',
+    })).toBeUndefined()
     expect(failed({ at: '2026-12-03T00:01:00.000Z' })).toEqual({
       ms: 300_000,
       until: '2026-12-03T00:06:00.000Z',

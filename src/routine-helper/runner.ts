@@ -478,6 +478,36 @@ export function createRoutineHelper({
         loginFolder: candidate.loginFolder,
       })
 
+      const card = state.cards[TITAN_CARD]
+      const thread = card ? readThread({
+        titanId,
+        state,
+        card,
+      }).entries
+        .filter(entry => entry.kind === 'message' && (entry.role === 'user' || entry.role === 'assistant'))
+        .slice(-DIALOG_MESSAGES)
+        .map(entry => `[${entry.role}] ${entry.text}`)
+        .join('\n')
+        .slice(-DIALOG_CHARS) : ''
+      const granted = batch.tasks.map(task => helperScope({
+        state,
+        task,
+      }) === 'owner' ? `${task} (waiting on the owner)` : task)
+      const receipts = outcomeReceipts({
+        state,
+        tasks: batch.tasks,
+      })
+      const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. Recent owner conversation (read-only context):\n${recentDialog({ state })}\n${thread}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
+      const message = agentInput({
+        id: batch.id,
+        text,
+        original: batch.prompt,
+        root: titansDir(),
+      })
+      const input = async function* () {
+        yield message
+      }
+
       const turn = async () => {
         if (closed || signal.aborted) {
           throw new Error('Helper turn was stopped')
@@ -517,35 +547,6 @@ export function createRoutineHelper({
           transcriptPath: active.path,
           account: candidate.account,
           loginFolder: candidate.loginFolder,
-        }
-
-        const input = async function* () {
-          const card = state.cards[TITAN_CARD]
-          const thread = card ? readThread({
-            titanId,
-            state,
-            card,
-          }).entries
-            .filter(entry => entry.kind === 'message' && (entry.role === 'user' || entry.role === 'assistant'))
-            .slice(-DIALOG_MESSAGES)
-            .map(entry => `[${entry.role}] ${entry.text}`)
-            .join('\n')
-            .slice(-DIALOG_CHARS) : ''
-          const granted = batch.tasks.map(task => helperScope({
-            state,
-            task,
-          }) === 'owner' ? `${task} (waiting on the owner)` : task)
-          const receipts = outcomeReceipts({
-            state,
-            tasks: batch.tasks,
-          })
-          const text = `Use othrys with --titan ${titanId}. ${recordContext({ titanId })} Read-only commands for this grant: ${paths.map(path => readCommand({ path })).join('; ')}. Recent owner conversation (read-only context):\n${recentDialog({ state })}\n${thread}\n\nGranted tasks: ${granted.join(', ')}\n${receipts ? `Your earlier outcomes on these tasks:\n${receipts}\n` : ''}${batch.prompt}`
-          yield agentInput({
-            id: batch.id,
-            text,
-            original: batch.prompt,
-            root: titansDir(),
-          })
         }
 
         for await (const event of active.run({
@@ -686,7 +687,8 @@ export function createRoutineHelper({
       }
     } catch (error) {
       agent = undefined
-      const failure = closed ? 'Helper turn was stopped' : error instanceof Error ? error.message : String(error)
+      const message = error instanceof Error ? error.message : String(error)
+      const failure = closed ? 'Helper turn was stopped' : message || 'Helper batch failed'
       log({
         level: 'warn',
         operation: 'helper.batch',
