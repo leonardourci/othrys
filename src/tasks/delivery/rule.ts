@@ -63,18 +63,20 @@ export function parseMerger({ value }: { value: string }): Merger {
 // The worker header's landing line, so a worker knows exactly where its job stops.
 function landingLine({
   rule,
+  base,
 }: {
   rule: LandingRule
+  base?: string
 }): string {
   if (rule.landing === 'branch') {
-    return 'Landing: commit your work on your branch in this copy, then append your completion to worker.log. Do not push or open a pull request; the owner lands the branch.'
+    return `Landing: commit your work on your branch in this copy, then append your completion to worker.log. Do not push or open a pull request; the owner lands the branch${base ? ` onto \`${base}\`` : ''}.`
   }
 
   const merger = rule.merge === 'titan'
     ? 'Titan merges it once every check is green'
     : 'the owner merges it'
 
-  return `Landing: commit on your branch, push with \`git push -u origin HEAD:refs/heads/<your-branch>\` to track its own remote branch, open a pull request as a draft if the readiness requirements above are not yet met, and mark it ready after meeting those requirements. Othrys discovers it from this task's branch; ${merger}. Never merge it yourself. Othrys sends you failed checks and new review comments to fix.`
+  return `Landing: commit on your branch, push with \`git push -u origin HEAD:refs/heads/<your-branch>\` to track its own remote branch, open a pull request${base ? ` against \`${base}\`` : ''} as a draft if the readiness requirements above are not yet met, and mark it ready after meeting those requirements. Othrys discovers it from this task's branch; ${merger}. Never merge it yourself. Othrys sends you failed checks and new review comments to fix.`
 }
 
 export function taskStops({
@@ -93,6 +95,7 @@ export function taskStops({
   if (rule) {
     stops.push(landingLine({
       rule,
+      base: card.base,
     }))
   }
 

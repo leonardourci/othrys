@@ -1559,6 +1559,111 @@ test(
 )
 
 test(
+  'a task created with a base starts its copy from that branch, records it as the copy\'s base and names it in the landing line, and a missing base refuses the start',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+
+    for (const args of [
+      [
+        'checkout',
+        '-q',
+        '-b',
+        'release/1',
+      ],
+      [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Release work',
+      ],
+      [
+        'push',
+        '-q',
+        'origin',
+        'release/1',
+      ],
+      [
+        'checkout',
+        '-q',
+        'main',
+      ],
+    ]) {
+      git({
+        cwd: project,
+        args,
+      })
+    }
+
+    const create = async ({
+      key,
+      base,
+    }: {
+      key: string
+      base: string
+    }) => await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        `Patch ${key}`,
+        '--key',
+        key,
+        '--project',
+        'shop',
+        '--base',
+        base,
+        '--ask',
+        'Work',
+      ],
+    })
+    await create({
+      key: 'release-patch',
+      base: 'release/1',
+    })
+    const started = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'release-patch',
+      ],
+    })
+    const cwd = started.agent.folder as string
+    expect(git({
+      cwd,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+      ],
+    })).toBe('Release work')
+    const state = loadTitan({ titanId: titan.id }).state
+    expect(state.cards[state.keys['release-patch']!]!.copy?.base).toBe('release/1')
+    expect((await titan.agent({ cwd })).received[0]).toContain('open a pull request against `release/1` as a draft')
+
+    await create({
+      key: 'missing-base',
+      base: 'release/missing',
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'missing-base',
+      ],
+    })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('origin has no branch release/missing'),
+    })
+  },
+)
+
+test(
   'attaching a repository to another Titan succeeds with its existing owner visible and keeps existing work',
   async () => {
     const owner = await othrys.titan()
