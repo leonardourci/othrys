@@ -524,7 +524,7 @@ export function claudeProvider({
                   Stop: [
                     {
                       hooks: [
-                        async (input) => {
+                        async input => {
                           if (input.hook_event_name !== 'Stop' || input.stop_hook_active !== false) {
                             return {}
                           }
