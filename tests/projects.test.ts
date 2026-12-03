@@ -1559,7 +1559,7 @@ test(
 )
 
 test(
-  'a task created with a base starts its copy from that branch, records it as the copy\'s base and names it in the landing line, and a missing base refuses the start',
+  'a task uses its requested origin branch and refuses a stale tracking ref',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -1586,6 +1586,13 @@ test(
         '-q',
         'origin',
         'release/1',
+      ],
+      [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Unpushed release work',
       ],
       [
         'checkout',
@@ -1645,6 +1652,22 @@ test(
     const state = loadTitan({ titanId: titan.id }).state
     expect(state.cards[state.keys['release-patch']!]!.copy?.base).toBe('release/1')
     expect((await titan.agent({ cwd })).received[0]).toContain('open a pull request against `release/1` as a draft')
+
+    const release = git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        'refs/remotes/origin/release/1',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        'refs/remotes/origin/release/missing',
+        release,
+      ],
+    })
 
     await create({
       key: 'missing-base',

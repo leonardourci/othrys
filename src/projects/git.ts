@@ -318,37 +318,68 @@ export async function isGitFolder({ path }: { path: string }): Promise<boolean> 
   })
 }
 
-async function requireBase({
+async function namedBranchStart({
   project,
-  ref,
-  where,
   base,
+  hasOrigin,
 }: {
   project: TitanProject
-  ref: string
-  where: string
   base: string
-}): Promise<void> {
-  const found = await git({
+  hasOrigin: boolean
+}): Promise<{ base: string, start: string }> {
+  const localRef = `refs/heads/${base}`
+  const start = hasOrigin ? `${ORIGIN_REFS}${base}` : localRef
+  const where = hasOrigin ? 'origin' : 'the project'
+  const valid = await git({
     cwd: project.path,
     args: [
-      'rev-parse',
-      '--verify',
-      '--quiet',
-      `${ref}^{commit}`,
+      'check-ref-format',
+      localRef,
     ],
   })
 
-  if (!found.ok) {
-    throw new TitanError({
-      message: `${where} has no branch ${base}`,
-      code: 'COPY_FAILED',
-      help: [`Create branch ${base} on ${where}, or create the task again with another --base`],
+  if (valid.ok && !base.startsWith('-') && base !== 'HEAD') {
+    const args = hasOrigin ? [
+      'fetch',
+      '--quiet',
+      '--no-tags',
+      'origin',
+      `+${localRef}:${start}`,
+    ] : [
+      'show-ref',
+      '--verify',
+      '--quiet',
+      start,
+    ]
+    const result = await git({
+      cwd: project.path,
+      args,
     })
+
+    if (result.ok) {
+      return {
+        base,
+        start,
+      }
+    }
+
+    const missing = hasOrigin ? result.err === `fatal: couldn't find remote ref ${localRef}` : !result.err
+
+    if (!missing) {
+      throw new TitanError({
+        message: `could not read branch ${base} from ${where}: ${result.err}`,
+        code: 'COPY_FAILED',
+      })
+    }
   }
+
+  throw new TitanError({
+    message: `${where} has no branch ${base}`,
+    code: 'COPY_FAILED',
+    help: [`Create branch ${base} on ${where}, or create the task again with another --base`],
+  })
 }
 
-// The task's own base when it names one, otherwise the project's default branch.
 export async function branchStart({
   project,
   base,
@@ -367,6 +398,14 @@ export async function branchStart({
       'origin',
     ],
   })
+
+  if (base) {
+    return namedBranchStart({
+      project,
+      base,
+      hasOrigin: origin.ok,
+    })
+  }
 
   if (origin.ok) {
     for (const args of [
@@ -396,21 +435,6 @@ export async function branchStart({
       }
     }
 
-    if (base) {
-      const start = `${ORIGIN_REFS}${base}`
-      await requireBase({
-        project,
-        ref: start,
-        where: 'origin',
-        base,
-      })
-
-      return {
-        base,
-        start,
-      }
-    }
-
     const remote = await originHead({ cwd: project.path })
 
     if (!remote) {
@@ -423,21 +447,6 @@ export async function branchStart({
     return {
       base: remote.slice(ORIGIN_REFS.length),
       start: remote,
-    }
-  }
-
-  if (base) {
-    const start = `refs/heads/${base}`
-    await requireBase({
-      project,
-      ref: start,
-      where: 'the project',
-      base,
-    })
-
-    return {
-      base,
-      start,
     }
   }
 

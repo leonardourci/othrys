@@ -193,7 +193,6 @@ export interface Card {
   intent?: string
   initialPrompt?: string
   project?: string
-  // The branch the task's copy starts from and lands on, over its project's default branch.
   base?: string
   // A rule the owner chose for this task only, over its project's.
   landing?: LandingRule

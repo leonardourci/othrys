@@ -60,7 +60,6 @@ export function parseMerger({ value }: { value: string }): Merger {
   return value as Merger
 }
 
-// The worker header's landing line, so a worker knows exactly where its job stops.
 function landingLine({
   rule,
   base,
