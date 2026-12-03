@@ -638,12 +638,16 @@ function quietBecause({
   }
 
   const changedCard = event.type === 'titan.message' ? event.data.task : event.cardId
+
   if (event.actor === TITAN_ACTOR && reason.card !== undefined && reason.card === changedCard) {
     return 'titan action'
   }
 
   if (reason.kind === 'approved merge is green') {
-    const link = event.type === 'card.linked' ? event.data.after : pullRequestForFact({ state, reason })
+    const link = event.type === 'card.linked' ? event.data.after : pullRequestForFact({
+      state,
+      reason,
+    })
 
     if (link?.mergeAttempt && link.state === 'open') {
       return 'merge requested'
@@ -749,13 +753,17 @@ export function mergeFactSettled({
     return false
   }
 
-  const link = pullRequestForFact({ state, reason })
+  const link = pullRequestForFact({
+    state,
+    reason,
+  })
 
   if (link?.state !== 'open' || link.draft || link.mergeAttempt) {
     return true
   }
 
   const { checks } = link
+
   return !ranChecks({ checks }) || failedChecks({ checks }) > 0 || pendingChecks({ checks }) > 0
 }
 

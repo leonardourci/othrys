@@ -102,7 +102,10 @@ export function createWakeQueue({
       }
 
       const pending = reasons.filter(reason => {
-        if (!mergeFactSettled({ state, reason })) {
+        if (!mergeFactSettled({
+          state,
+          reason,
+        })) {
           return true
         }
 
@@ -121,7 +124,10 @@ export function createWakeQueue({
       }
 
       if (pending.length) {
-        reasonsBySequence.set(seq, pending)
+        reasonsBySequence.set(
+          seq,
+          pending,
+        )
         continue
       }
 

@@ -1193,6 +1193,7 @@ test(
         await flushLogs()
 
         const waiting = queueBox({ titanId: titan.id })?.waiting
+
         if (!waiting || waiting.some(update => update.seq === greenUpdate.seq)) {
           return false
         }
