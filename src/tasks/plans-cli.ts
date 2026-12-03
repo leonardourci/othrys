@@ -11,6 +11,7 @@ const ACTION_FLAGS: Record<string, string[]> = {
   create: [
     'title',
     'project',
+    'base',
     'brief',
     'intent',
     'ask',
@@ -69,6 +70,13 @@ export function validateLocalTaskFlags({
   values: Record<string, unknown>
   positionals: string[]
 }): void {
+  if (action !== 'create' && values.base !== undefined) {
+    throw new TitanError({
+      message: '--base is only valid for task create',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
   const toolsOnly = [
     'grant',
     'revoke',
