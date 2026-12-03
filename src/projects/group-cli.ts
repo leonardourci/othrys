@@ -124,7 +124,10 @@ export function attachProjectGroup({
             update: ({ document }) => canonical.reduce(
               (
                 saved,
-                [path, github],
+                [
+                  path,
+                  github,
+                ],
               ) => attachProject({
                 document: saved,
                 titanId,

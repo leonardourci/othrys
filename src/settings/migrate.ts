@@ -353,6 +353,7 @@ export async function finishSettingsMove({
       message: `Could not finish moving settings: ${issue}`,
     })
   }
+
   const columns = Object.entries(document.projects).flatMap(([
     name,
     project,
