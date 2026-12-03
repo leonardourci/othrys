@@ -2326,11 +2326,6 @@ test(
 test(
   'readable branch names strip accents and punctuation, shorten at words, and avoid local and remote collisions',
   async () => {
-    const titan = await othrys.titan()
-    const cwd = await createProject({
-      titan,
-      landing: 'branch',
-    })
     const titleTitan = await othrys.titan()
     const titleProject = await createProject({
       titan: titleTitan,
@@ -2466,6 +2461,17 @@ test(
       title: 'Symref',
       key: 'symref',
     })).branch).toBe('head-2/symref')
+  },
+)
+
+test(
+  'branch creation handles cancellation, concurrent starts, ref conflicts and an unavailable remote',
+  async () => {
+    const titan = await othrys.titan()
+    const cwd = await createProject({
+      titan,
+      landing: 'branch',
+    })
     let active = true
     expect(await createTaskBranch({
       cwd,
