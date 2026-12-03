@@ -24,6 +24,8 @@ import { taskDone } from '#tasks/select.ts'
 import { openAsks } from '#tasks/ask-state.ts'
 
 const MINUTE_MS = 60_000
+// As firstmate's FM_PAUSE_RESURFACE_SECS: a declared wait resurfaces at least this often.
+const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
@@ -31,28 +33,17 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'blocked',
 ]
 
-function declaredWaitDeadline({
-  line,
-  recheck,
-}: {
-  line: WorkerLine
-  recheck: number
-}): number | undefined {
+function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   const declared = Date.parse(line.at)
+  const latest = declared + WAIT_RECHECK_MS
   const until = /\buntil\s+(.+)$/i.exec(line.text)?.[1]?.trim()
   const minutes = until && /^(\d+)\s*(?:m|min|mins|minutes)?$/i.exec(until)?.[1]
+  const at = minutes ? declared + Number(minutes) * MINUTE_MS : Date.parse(until ?? '')
 
-  if (minutes) {
-    return declared + Number(minutes) * MINUTE_MS
-  }
-
-  const at = until ? Date.parse(until) : NaN
-
-  if (Number.isFinite(at)) {
-    return at
-  }
-
-  return recheck ? declared + recheck : undefined
+  return Number.isFinite(at) ? Math.min(
+    at,
+    latest,
+  ) : latest
 }
 
 // A stall, ended wait or unconfirmed reply the stall check found, as one reason line.
@@ -201,18 +192,13 @@ export function createStallChecks({
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
-      const due = declaredWaitDeadline({
-        line: latest,
-        recheck,
-      })
-
-      return due !== undefined && now >= due ? [
+      return now >= declaredWaitDeadline({ line: latest }) ? [
         {
           id: `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`,
           card: card.id,
           kind: 'wait ended',
           detail: `the worker said "waiting: ${latest.text}" and has written nothing since`,
-          fixedRepeatMs: recheck,
+          fixedRepeatMs: WAIT_RECHECK_MS,
         },
       ] : []
     }
