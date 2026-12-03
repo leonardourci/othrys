@@ -5,10 +5,15 @@ import { readNativeTitan } from '#app/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
 import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
-import { settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
+import { readSettingsFile, settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
-import { canonicalProjectPath } from '#projects/identity.ts'
-import { freeName } from '#projects/settings.ts'
+import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
+import { repoProjects } from '#projects/model.ts'
+import { freeName, githubLinks } from '#projects/settings.ts'
+import { withWriter } from '#app/writer.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { decideView } from '#preferences/decisions.ts'
+import { viewFor } from '#preferences/view.ts'
 import { templateDocument } from '#workers/dispatch-config.ts'
 
 type Fields = Record<string, unknown>
@@ -186,10 +191,10 @@ const oldFiles = ({ home }: { home: string }) => [
   ),
 ].filter(path => existsSync(path))
 
-// Remove the 0.1 settings migration in 0.3.0.
-export function migrateSettingsFile({
+// One-time move of a 0.1 home, finished by finishSettingsMove once the home is open; delete this file in 0.3.0.
+export async function moveSettingsFile({
   home = othrysHome(),
-}: { home?: string } = {}): string | undefined {
+}: { home?: string } = {}): Promise<string | undefined> {
   if (existsSync(settingsPath()) || (!oldFiles({ home }).length && !titanIds().length)) {
     return undefined
   }
@@ -206,7 +211,10 @@ export function migrateSettingsFile({
   }
 
   const titans: Record<string, TitanSettings> = {}
-  const projects = new Map<string, ProjectSettings & { name: string }>()
+  const projects = new Map<string, ProjectSettings & {
+    name: string
+    repo: string
+  }>()
 
   for (const titanId of titanIds()) {
     const { state } = readNativeTitan({ titanId })
@@ -240,11 +248,13 @@ export function migrateSettingsFile({
 
     titans[titanId] = titan
 
-    for (const project of state.projects ?? []) {
+    for (const project of repoProjects({ projects: state.projects ?? [] })) {
       const path = canonicalProjectPath({ path: project.path }) ?? project.path
+      const github = await githubLinks({ path: project.path })
       const saved = projects.get(path) ?? {
         name: project.name,
-        path: project.path,
+        repo: project.path,
+        ...github.length ? { github } : {},
         titans: [],
         ...project.landing ? { landing: project.landing } : {},
         ...project.merge ? { merge: project.merge } : {},
@@ -271,13 +281,13 @@ export function migrateSettingsFile({
   } of [...projects.values()].toSorted((
       a,
       b,
-    ) => a.path.localeCompare(b.path))) {
+    ) => a.repo.localeCompare(b.repo))) {
     const name = Object.hasOwn(
       named,
       base,
     ) ? freeName({
         names: Object.keys(named),
-        path: project.path,
+        path: project.repo,
       }) : base
 
     named[name] = project
@@ -307,6 +317,101 @@ export function migrateSettingsFile({
       message: `Othrys could not move its settings into ${settingsPath()}: ${(error as Error).message}`,
       code: 'MIGRATION_FAILED',
       help: ['The old settings files are unchanged and Othrys did not start; ask your Titan to help fix them, then start Othrys again'],
+    })
+  }
+
+  return `Wrote ${settingsPath()}: ${Object.keys(titans).length} Titans, ${Object.keys(named).length} projects`
+}
+
+// Each card names its column instead of the repository folder a 0.1 log saved, then the old files go.
+export async function finishSettingsMove({
+  home = othrysHome(),
+}: { home?: string } = {}): Promise<string | undefined> {
+  if (!oldFiles({ home }).length) {
+    return undefined
+  }
+
+  const { document } = readSettingsFile()
+  const columns = Object.entries(document.projects).flatMap(([
+    name,
+    project,
+  ]) => project.repo ? [
+    {
+      name,
+      repo: project.repo,
+    },
+  ] : [])
+  let renamed = 0
+
+  for (const titanId of titanIds()) {
+    await withWriter({
+      titanId,
+      fn: ({ writer }) => {
+        if (writer.state.config?.removed) {
+          return
+        }
+
+        for (const card of Object.values(writer.state.cards)) {
+          const column = card.project && columns.find(project => sameProjectPath({
+            left: project.repo,
+            right: card.project,
+          }))
+
+          if (!column || column.name === card.project) {
+            continue
+          }
+
+          const decision = titanEvent({
+            state: writer.state,
+            meta: {
+              at: new Date().toISOString(),
+              actor: 'othrys',
+            },
+            cardId: card.id,
+            change: {
+              type: 'task.project',
+              data: {
+                before: card.project ?? null,
+                after: column.name,
+              },
+            },
+          })
+
+          if ('event' in decision) {
+            writer.append({ event: decision.event })
+            renamed++
+          }
+        }
+
+        // Column order, widths and folds were keyed by repository folder too.
+        const columnId = ({ id }: { id: string }) =>
+          columns.find(project => project.repo === id)?.name ?? id
+        const { workspace } = viewFor({ state: writer.state })
+        const layout = decideView({
+          state: writer.state,
+          patch: {
+            workspace: {
+              foldedProjects: workspace.foldedProjects.map(id => columnId({ id })),
+              projectOrder: workspace.projectOrder.map(id => columnId({ id })),
+              projectWidths: Object.fromEntries(Object.entries(workspace.projectWidths).map(([
+                id,
+                width,
+              ]) => [
+                columnId({ id }),
+                width,
+              ])),
+            },
+          },
+          meta: {
+            at: new Date().toISOString(),
+            actor: 'othrys',
+          },
+        })
+
+        if ('event' in layout) {
+          writer.append({ event: layout.event })
+        }
+      },
     })
   }
 
@@ -349,7 +454,7 @@ export function migrateSettingsFile({
   }
 
   return [
-    `Wrote ${settingsPath()}: ${Object.keys(titans).length} Titans, ${Object.keys(named).length} projects`,
+    `Moved ${renamed} cards to their column names`,
     ...!memoryMoved && existsSync(oldMemory) && readdirSync(oldMemory).length
       ? [`Kept ${oldMemory}: run pnpm migrate-memory-files first, then delete it`]
       : [],
