@@ -356,7 +356,8 @@ export interface Provider {
     instructions?: string
     outputSchema?: Record<string, unknown>
     capabilities?: string[]
-    toolScope?: 'routine'
+    // routine: the helper's Bash-only scope; titan: Titan, which starts work only as Othrys tasks.
+    toolScope?: 'routine' | 'titan'
     context?({ compacted }: { compacted?: boolean }): Promise<string>
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
