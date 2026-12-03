@@ -151,7 +151,10 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
         restored({ id: scope.id }),
       ]),
   })
-  const turnEntries = new Map<LogEntry, typeof turns[number]['entry']>(turns.map(({ entry }) => [entry, entry]))
+  const turnEntries = new Map<LogEntry, typeof turns[number]['entry']>(turns.map(({ entry }) => [
+    entry,
+    entry,
+  ]))
   restoreTurns({
     state,
     entries: entries.flatMap(({ entry }) => {

@@ -115,7 +115,10 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
     scope,
     activity,
   } of home.turnLogs({ titan: titanId })) {
-    activityEntries.set(activity.path, activity.entries)
+    activityEntries.set(
+      activity.path,
+      activity.entries,
+    )
     scopes.push({
       foreign: false,
       scope,
@@ -152,7 +155,10 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
         tasks: new Map(),
       })
       const activity = home.activityLog({ dir: located.dir })
-      activityEntries.set(activity.path, activity.entries)
+      activityEntries.set(
+        activity.path,
+        activity.entries,
+      )
       scopes.push({
         foreign: true,
         scope: task,

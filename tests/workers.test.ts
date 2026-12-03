@@ -131,7 +131,10 @@ test(
     ))
     onTestFinished(() => rmSync(
       dir,
-      { recursive: true, force: true },
+      {
+        recursive: true,
+        force: true,
+      },
     ))
     const path = join(
       dir,
@@ -143,15 +146,33 @@ test(
       t: 'activity',
       id: 'missing-session',
     }
-    const original = `${JSON.stringify({ ...fact, n: 1 })}\n${JSON.stringify({ ...fact, id: 'next', n: 2 })}\n`
+    const original = `${JSON.stringify({
+      ...fact,
+      n: 1,
+    })}\n${JSON.stringify({
+      ...fact,
+      id: 'next',
+      n: 2,
+    })}\n`
     writeFileSync(
       path,
       original,
     )
 
-    const activity = readActivity({ path, readOnly: false })
+    const activity = readActivity({
+      path,
+      readOnly: false,
+    })
     expect(activity.entries).toEqual([])
-    appendActivity({ activity, facts: [{ ...fact, id: 'new-turn' }] })
+    appendActivity({
+      activity,
+      facts: [
+        {
+          ...fact,
+          id: 'new-turn',
+        },
+      ],
+    })
     expect(readFileSync(
       path,
       'utf8',

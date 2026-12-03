@@ -593,7 +593,9 @@ export class NativeHome {
           }),
         }),
       },
-      ...[...view?.tasks ?? []].filter(([, task]) => !task.issue).map(([task]) => ({
+      ...[...view?.tasks ?? []].filter(([
+        , task,
+      ]) => !task.issue).map(([task]) => ({
         scope: task,
         activity: this.activityLog({
           dir: taskFiles({
