@@ -547,7 +547,12 @@ function summary({ event }: { event: TitanEvent }): string {
       : 'Follows its project\'s landing rule again'
     case 'task.moved-out': return `Moved to Titan ${event.data.to}`
     case 'task.moved-in': return `Moved here from Titan ${event.data.from}`
-    case 'task.copy': return `Task copy ${event.data.after.state}: ${event.data.after.path}${event.data.after.reason ? ` (${event.data.after.reason})` : ''}`
+    case 'task.copy': return event.data.after.merged && event.data.after.merged.commit !== event.data.before?.merged?.commit
+      ? `Landed ${event.data.after.branch} on ${event.data.after.merged.into} at ${event.data.after.merged.commit.slice(
+        0,
+        12,
+      )}`
+      : `Task copy ${event.data.after.state}: ${event.data.after.path}${event.data.after.reason ? ` (${event.data.after.reason})` : ''}`
     case 'task.created': return `Created ${event.data.parentId ? 'subtask' : 'task'}: ${event.data.title}`
     case 'task.permission': return `${event.data.tool} permission ${event.data.id}: ${event.data.status}`
     case 'task.reminder': return event.data.after ? `Reminder set for ${event.data.after}` : 'Reminder cleared'

@@ -14,6 +14,7 @@ import { withWriter } from '#app/writer.ts'
 import { mergeObservation } from './merge-observation.ts'
 import { refreshConfirmedProject } from '#projects/refresh-confirmed.ts'
 import { taskLanding } from './rule.ts'
+import { mergeBranch } from './branch-merge.ts'
 
 // gh-axi's last lines say why a merge failed; the rest is its usage noise.
 const MERGE_ERROR_TAIL_CHARS = 300
@@ -82,11 +83,12 @@ function mergeNotices({ status }: { status: PullRequestStatus }): void {
   }
 }
 
-// task merge <task> [--url <pull request>]: the owner, or Titan where the task's rule lets it, merges a green pull request.
+// task merge <task> [--url <pull request>]: the owner, or Titan where the task's rule lets it, merges a green pull request or lands a branch task.
 export async function mergeCommand({
   titanId,
   ref,
   url,
+  fromMessage,
   meta,
   readStatus = pullRequestStatus,
   merge = mergePullRequest,
@@ -96,6 +98,7 @@ export async function mergeCommand({
   titanId: string
   ref?: string
   url?: string
+  fromMessage?: string
   meta: Meta
   readStatus?: typeof pullRequestStatus
   merge?: typeof mergePullRequest
@@ -114,6 +117,18 @@ export async function mergeCommand({
     state,
     card,
   })
+
+  if (rule?.landing === 'branch' && url === undefined) {
+    return await mergeBranch({
+      titanId,
+      state,
+      card,
+      rule,
+      meta,
+      fromMessage,
+    })
+  }
+
   const owner = ownerActor({ actor: meta.actor })
 
   if (!owner && meta.actor !== TITAN_ACTOR) {
