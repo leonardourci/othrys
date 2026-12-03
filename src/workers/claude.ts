@@ -132,8 +132,7 @@ const MODES: readonly string[] = [
 const DEFAULT_EFFORT: EffortLevel = 'high'
 const DEFAULT_MODE: PermissionMode = 'default'
 const CATALOG_TIMEOUT_MS = 20_000
-// The largest compact window Claude Code accepts; it caps it at each model's own window.
-const FULL_COMPACT_WINDOW = 1_000_000
+const MAX_AUTO_COMPACT_WINDOW = 1_000_000
 
 // ponytail: folder names past 200 characters get a hash suffix we do not reproduce; the first hook corrects it.
 export const transcriptPath = ({
@@ -165,8 +164,7 @@ function sdkOptions({
   settings: AgentSettings
   enabledPlugins?: Record<string, boolean>
 }): Partial<Options> {
-  // Left on auto, Claude Code may lower the compact window of a session with no reply yet, as after a compaction.
-  const sessionSettings: Settings = { autoCompactWindow: FULL_COMPACT_WINDOW }
+  const sessionSettings: Settings = { autoCompactWindow: MAX_AUTO_COMPACT_WINDOW }
 
   if (enabledPlugins) {
     sessionSettings.enabledPlugins = enabledPlugins

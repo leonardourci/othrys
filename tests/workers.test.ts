@@ -3547,11 +3547,10 @@ test(
       what: 'the compaction turn to end',
       check: () => worker.answered === 2,
     })
-    // The turn ended with no reply after its compaction, when Claude Code on auto would report a lowered window.
     await contextReported({
       titan,
       key,
-      what: 'the model\'s window after a turn that ends on its compaction',
+      what: 'the model\'s window after compaction ends the turn without a reply',
       check: ({ context }) => context.window === recorded.window,
     })
 

@@ -273,10 +273,9 @@ export function fakeClaude() {
     )
 
     let contextWindow = claudeRecording.context.rawMaxTokens
-    // Like Claude Code 2.1.334 with its compact window left on auto, a session with no reply yet, new or just compacted, reports a lowered window.
-    const settings = options.settings as { autoCompactWindow?: number } | undefined
-    const autoWindow = settings?.autoCompactWindow === undefined
-    let replied = session.resumed
+    const settings = options.settings
+    const usesAutomaticCompactWindow = typeof settings !== 'object' || settings.autoCompactWindow === undefined
+    let hasReplySinceCompaction = session.resumed
 
     // Like the SDK, the fake reads Othrys's messages as they are sent, not one turn at a time.
     const waiting: SDKUserMessage[] = []
@@ -480,7 +479,7 @@ export function fakeClaude() {
               },
             })}\n`,
           )
-          replied = false
+          hasReplySinceCompaction = false
           yield {
             type: 'system',
             subtype: 'compact_boundary',
@@ -577,7 +576,7 @@ export function fakeClaude() {
               break
             }
 
-            replied = true
+            hasReplySinceCompaction = true
 
             yield {
               ...recorded,
@@ -704,7 +703,7 @@ export function fakeClaude() {
         },
         getContextUsage: async () => ({
           ...claudeRecording.context,
-          rawMaxTokens: autoWindow && !replied ? LOWERED_CLAUDE_WINDOW : contextWindow,
+          rawMaxTokens: usesAutomaticCompactWindow && !hasReplySinceCompaction ? LOWERED_CLAUDE_WINDOW : contextWindow,
         }),
         // eslint-disable-next-line othrys/object-params -- Claude SDK owns setting signatures.
         setModel: async (model: string) => {
