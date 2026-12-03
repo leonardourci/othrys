@@ -11,7 +11,11 @@ export const savedSettings = (): SavedSettings => JSON.parse(readFileSync(
   'utf8',
 )) as SavedSettings
 
-export const editSettings = ({ change }: { change({ document }: { document: EditedSettings }): void }) => {
+export const editSettings = ({
+  change,
+}: {
+  change({ document }: { document: EditedSettings }): void
+}) => {
   const document = savedSettings()
   change({ document })
   writeFileSync(
