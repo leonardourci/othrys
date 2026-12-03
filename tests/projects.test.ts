@@ -1058,7 +1058,8 @@ test(
         reason: `Othrys could not read ${url({ number: 72 })}: its last 3 reads failed (gh-axi: AUTH_REQUIRED)`,
       }),
     ])
-    expect((await show({ key: 'flaky' })).links[0].unreadSince).toEqual(expect.any(String))
+    const unreadSince = (await show({ key: 'flaky' })).links[0].unreadSince
+    expect(unreadSince).toEqual(expect.any(String))
     const readsAtNotice = statusReads()
     await refresh({ key: 'flaky' })
     await until({
@@ -1096,6 +1097,7 @@ test(
         notice.reason === `Othrys could not read ${url({ number: 72 })}: its last 3 reads found no pull request, so Othrys stopped following it`),
     })
     expect(await notices()).toHaveLength(2)
+    expect((await show({ key: 'flaky' })).links[0].unreadSince).toBe(unreadSince)
 
     publish({ number: 72 })
     await refresh({ key: 'flaky' })

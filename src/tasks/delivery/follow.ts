@@ -158,6 +158,7 @@ async function recordUnreadNotice({
   link,
   why,
   clear,
+  suspended = false,
   readStillCurrent,
 }: {
   titanId: string
@@ -165,6 +166,7 @@ async function recordUnreadNotice({
   link: Link
   why: string
   clear: string
+  suspended?: boolean
   readStillCurrent: () => boolean
 }): Promise<void> {
   const at = new Date().toISOString()
@@ -185,7 +187,7 @@ async function recordUnreadNotice({
 
       const notices = latest.notices ?? []
 
-      if (notices.some(notice => notice.reason === reason)) {
+      if (current.unreadSince && (!suspended || notices.some(notice => notice.reason === reason))) {
         return
       }
 
@@ -195,7 +197,7 @@ async function recordUnreadNotice({
         url: link.url,
         link: {
           ...current,
-          unreadSince: at,
+          unreadSince: current.unreadSince ?? at,
         },
         meta: {
           actor: 'othrys',
@@ -395,6 +397,7 @@ export async function followPullRequests({
           card,
           link,
           readStillCurrent,
+          suspended: true,
           why: `its last ${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
           clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
         })
