@@ -14,8 +14,7 @@ const green = ({ link }: { link: Link }) => link.kind === 'github_pr' && link.st
   && !link.draft && !link.mergeAttempt && ranChecks({ checks: link.checks })
   && !failedChecks({ checks: link.checks }) && !pendingChecks({ checks: link.checks })
 
-// Under the auto rule Othrys merges a pull request itself once every check is green and the branch's required checks
-// passed; Titan is not woken and reads one routine line in its chat afterwards.
+// Required checks count too: Othrys merges only what the branch would accept from Titan.
 export async function mergeGreenPullRequests({ titanId }: { titanId: string }): Promise<void> {
   const { state } = loadTitan({ titanId })
 

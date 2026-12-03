@@ -88,7 +88,6 @@ const TITAN_FIELDS = [
 
 const GITHUB_REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 
-// What only a column with a repo can use.
 const REPO_FIELDS = [
   'landing',
   'merge',
