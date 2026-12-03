@@ -318,7 +318,79 @@ export async function isGitFolder({ path }: { path: string }): Promise<boolean> 
   })
 }
 
-export async function branchStart({ project }: { project: TitanProject }): Promise<{
+async function namedBranchStart({
+  project,
+  base,
+  hasOrigin,
+}: {
+  project: TitanProject
+  base: string
+  hasOrigin: boolean
+}): Promise<{
+  base: string
+  start: string
+}> {
+  const localRef = `refs/heads/${base}`
+  const start = hasOrigin ? `${ORIGIN_REFS}${base}` : localRef
+  const where = hasOrigin ? 'origin' : 'the project'
+  const valid = !base.startsWith('-') && base !== 'HEAD' && !base.includes('\0')
+    && (await git({
+      cwd: project.path,
+      args: [
+        'check-ref-format',
+        localRef,
+      ],
+    })).ok
+
+  if (valid) {
+    const args = hasOrigin ? [
+      'fetch',
+      '--quiet',
+      '--no-tags',
+      'origin',
+      `+${localRef}:${start}`,
+    ] : [
+      'show-ref',
+      '--verify',
+      '--quiet',
+      start,
+    ]
+    const result = await git({
+      cwd: project.path,
+      args,
+    })
+
+    if (result.ok) {
+      return {
+        base,
+        start,
+      }
+    }
+
+    const missing = hasOrigin ? result.err === `fatal: couldn't find remote ref ${localRef}` : !result.err
+
+    if (!missing) {
+      throw new TitanError({
+        message: `could not read branch ${base} from ${where}: ${result.err}`,
+        code: 'COPY_FAILED',
+      })
+    }
+  }
+
+  throw new TitanError({
+    message: `${where} has no branch ${base}`,
+    code: 'COPY_FAILED',
+    help: [`Create branch ${base} on ${where}, or create the task again with another --base`],
+  })
+}
+
+export async function branchStart({
+  project,
+  base,
+}: {
+  project: TitanProject
+  base?: string
+}): Promise<{
   base?: string
   start: string
 }> {
@@ -330,6 +402,14 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
       'origin',
     ],
   })
+
+  if (base) {
+    return namedBranchStart({
+      project,
+      base,
+      hasOrigin: origin.ok,
+    })
+  }
 
   if (origin.ok) {
     for (const args of [
@@ -382,7 +462,6 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
       'HEAD',
     ],
   })).out
-  const base = local
   const start = (await git({
     cwd: project.path,
     args: [
@@ -392,7 +471,7 @@ export async function branchStart({ project }: { project: TitanProject }): Promi
   })).out
 
   return {
-    ...(base && base !== 'HEAD' ? { base } : {}),
+    ...(local && local !== 'HEAD' ? { base: local } : {}),
     start,
   }
 }

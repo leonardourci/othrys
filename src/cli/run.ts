@@ -22,7 +22,7 @@ import { agentNotices } from '#titan/titan-session.ts'
 
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
-othrys task create --title <title> --brief <instructions> [--project <name|path>]
+othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
 othrys send --text <message> [--task <id>] [--idempotency-key <key>]
@@ -62,6 +62,7 @@ const CREATE_OPTIONS: Options = {
   title: { type: 'string' },
   brief: { type: 'string' },
   project: { type: 'string' },
+  base: { type: 'string' },
   ask: { type: 'string' },
   intent: { type: 'string' },
   message: { type: 'string' },

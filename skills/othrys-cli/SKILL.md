@@ -10,7 +10,7 @@ metadata:
 
 Use `othrys --help` for syntax. Pass your assigned `--titan <id>` on actions.
 
-- `othrys task create --title "<work>" --brief "<instructions>"` saves a task and starts its worker. With neither `--project` nor `--folder`, the worker starts in its own scratch folder. `othrys task project <task> --project <name|path>` attaches a project and asks a scratch worker to continue there. A plain folder works as a project.
+- `othrys task create --title "<work>" --brief "<instructions>"` saves a task and starts its worker. With neither `--project` nor `--folder`, the worker starts in its own scratch folder. `othrys task project <task> --project <name|path>` attaches a project and asks a scratch worker to continue there. A plain folder works as a project. `--base <branch>` starts the task's copy from that branch instead of the project's default branch and makes it the branch the work lands on.
 - `othrys send --text "<message>"` sends to Titan. Add `--task <id>` to address a worker. Give `--file <path|->` instead of `--text` to read a message from a file.
 - `othrys task ask <task> --to owner --question "<question>"` records a question for the owner.
 - `othrys answer <task> <question> --text "<answer>"` answers a saved question. Titan relaying an owner decision identifies its source with `--from-message <id>`.

@@ -1559,6 +1559,155 @@ test(
 )
 
 test(
+  'task starts fetch the requested base and refuse missing or invalid bases',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+
+    for (const args of [
+      [
+        'checkout',
+        '-q',
+        '-b',
+        'release/1',
+      ],
+      [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Release work',
+      ],
+      [
+        'push',
+        '-q',
+        'origin',
+        'release/1',
+      ],
+      [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Unpushed release work',
+      ],
+      [
+        'checkout',
+        '-q',
+        'main',
+      ],
+    ]) {
+      git({
+        cwd: project,
+        args,
+      })
+    }
+
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        'refs/remotes/origin/release/1',
+        'refs/heads/main',
+      ],
+    })
+
+    const create = async ({
+      key,
+      base,
+    }: {
+      key: string
+      base: string
+    }) => await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        `Patch ${key}`,
+        '--key',
+        key,
+        '--project',
+        'shop',
+        '--base',
+        base,
+        '--ask',
+        'Work',
+      ],
+    })
+    await create({
+      key: 'release-patch',
+      base: 'release/1',
+    })
+    const started = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'release-patch',
+      ],
+    })
+    const cwd = started.agent.folder as string
+    expect(git({
+      cwd,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+      ],
+    })).toBe('Release work')
+    const state = loadTitan({ titanId: titan.id }).state
+    expect(state.cards[state.keys['release-patch']]?.copy?.base).toBe('release/1')
+    expect((await titan.agent({ cwd })).received[0]).toContain('open a pull request against `release/1` as a draft')
+
+    const release = git({
+      cwd: project,
+      args: [
+        'rev-parse',
+        'refs/remotes/origin/release/1',
+      ],
+    })
+    git({
+      cwd: project,
+      args: [
+        'update-ref',
+        'refs/remotes/origin/release/missing',
+        release,
+      ],
+    })
+
+    await create({
+      key: 'missing-base',
+      base: 'release/missing',
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'missing-base',
+      ],
+    })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('origin has no branch release/missing'),
+    })
+
+    await create({
+      key: 'invalid-base',
+      base: 'release/1~1',
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'invalid-base',
+      ],
+    })).toMatchObject({ code: 'COPY_FAILED' })
+  },
+)
+
+test(
   'a branch task lands by fast-forwarding its base in the project checkout, for the owner or for Titan relaying the owner\'s message but never a worker, refuses a dirty checkout or a diverged branch, and its copy then counts as landed',
   async () => {
     const titan = await othrys.titan()
