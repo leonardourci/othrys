@@ -13,6 +13,7 @@ import type { Card } from '#tasks/model.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
+import { activityPath, readActivity, restoreTurns, type ActivityEntry, type ActivityLog } from './activity-log.ts'
 import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
@@ -89,9 +90,11 @@ function errorCard({
 function loadedState({
   view,
   positions,
+  turns,
 }: {
   view: NativeView
   positions: NativePositions
+  turns: ActivityEntry[]
 }): TitanState {
   if (view.issue) {
     throw view.issue
@@ -131,6 +134,12 @@ function loadedState({
       state.keys[id] = id
     }
   }
+
+  restoreTurns({
+    state,
+    entries: turns,
+    ids: positions,
+  })
 
   return state
 }
@@ -264,6 +273,7 @@ export class NativeHome {
   readonly files: NativeFiles
   readonly records = new Map<string, NativeHeld>()
   readonly held = new Set<string>()
+  private readonly activity = new Map<string, ActivityLog>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
   readonly receipts = new Map<string, Map<string, {
@@ -322,6 +332,14 @@ export class NativeHome {
         scope: titan,
         entries: [...view.accepted.values()],
       })
+
+      for (const turns of this.turnLogs({ titan })) {
+        add({
+          titan,
+          scope: turns.scope,
+          entries: turns.activity.entries,
+        })
+      }
 
       for (const [
         task,
@@ -529,6 +547,80 @@ export class NativeHome {
     return pending
   }
 
+  // The activity.log of a Titan's folder or a task's folder, read once and kept current by appendTurns.
+  activityLog({ dir }: { dir: string }): ActivityLog {
+    const path = activityPath({ dir })
+    const known = this.activity.get(path)
+    const size = lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )?.size ?? 0
+
+    if (known && (known.broken || known.position.bytes === size)) {
+      return known
+    }
+
+    const activity = readActivity({
+      path,
+      readOnly: false,
+    })
+    this.activity.set(
+      path,
+      activity,
+    )
+
+    return activity
+  }
+
+  turnLogs({ titan }: { titan: string }): {
+    scope: string
+    activity: ActivityLog
+  }[] {
+    const view = this.files.read({ titan })
+
+    return [
+      {
+        scope: titan,
+        activity: this.activityLog({
+          dir: titanFiles({
+            home: this.path,
+            titan,
+          }),
+        }),
+      },
+      ...[...view?.tasks.keys() ?? []].map(task => ({
+        scope: task,
+        activity: this.activityLog({
+          dir: taskFiles({
+            home: this.path,
+            titan,
+            task,
+          }),
+        }),
+      })),
+    ]
+  }
+
+  // Every turn record of a Titan in sequence order.
+  turnEntries({ titan }: { titan: string }): ActivityEntry[] {
+    const positions = this.references({ titan })
+    const entries = this.turnLogs({ titan }).flatMap(({
+      scope,
+      activity,
+    }) => activity.entries.map(entry => ({
+      entry,
+      seq: positions.get(nativeId({
+        scope,
+        id: entry.id,
+      })) ?? 0,
+    })))
+
+    return entries.sort((
+      a,
+      b,
+    ) => a.seq - b.seq).map(({ entry }) => entry)
+  }
+
   read({ titan }: { titan: string }): NativeHeld {
     const current = this.records.get(titan)
 
@@ -540,6 +632,7 @@ export class NativeHome {
     const state = view ? loadedState({
       view,
       positions: this.references({ titan }),
+      turns: this.turnEntries({ titan }),
     }) : assembleNative({ tasks: [] })
     const receipts = this.receipts.get(titan) ?? new Map<string, {
       digest: string

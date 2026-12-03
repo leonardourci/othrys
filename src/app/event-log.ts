@@ -109,6 +109,21 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
     })
   }
 
+  for (const {
+    scope,
+    activity,
+  } of home.turnLogs({ titan: titanId })) {
+    scopes.push({
+      foreign: false,
+      scope,
+      path: activity.path,
+      position: activity.position,
+      accepted: new Map(),
+      issue: undefined,
+      tasks: new Map(),
+    })
+  }
+
   const { state } = home.read({ titan: titanId })
   const moved = state.movedOut ?? {}
   const eventIds = state.eventIds
