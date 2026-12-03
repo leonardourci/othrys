@@ -24,6 +24,20 @@ export type QueryFn = typeof query
 export type ReadSettings = ({ cwd }: { cwd: string }) => Promise<Settings>
 const BLOCK_PREFIX_BYTES = 4096
 const SHADOWED_PERMISSION_WARNING = 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED'
+const TITAN_DISALLOWED_TOOLS = [
+  'Agent',
+  'Task',
+  'Workflow',
+  'CronCreate',
+  'CronDelete',
+  'CronList',
+  'ScheduleWakeup',
+  'RemoteTrigger',
+  'Monitor',
+  'SendMessage',
+  'EnterWorktree',
+  'ExitWorktree',
+]
 let permissionWarningLogged = false
 
 function startQuery({
@@ -476,6 +490,14 @@ export function claudeProvider({
             capabilities.agents = {}
           }
 
+          const allowedTools = (allow ?? []).map(command => `Bash(${command}:*)`)
+          let disallowedTools: string[] | undefined
+
+          if (toolScope === 'titan') {
+            disallowedTools = TITAN_DISALLOWED_TOOLS
+            allowedTools.push('WebFetch')
+          }
+
           running = run({
             prompt: prompt(),
             options: {
@@ -502,7 +524,8 @@ export function claudeProvider({
               },
               tools,
               ...capabilities,
-              ...(allow?.length ? { allowedTools: allow.map(command => `Bash(${command}:*)`) } : {}),
+              ...(allowedTools.length ? { allowedTools } : {}),
+              ...(disallowedTools ? { disallowedTools } : {}),
               // After a compaction, even mid-turn, the context comes back.
               ...(context ? {
                 hooks: {
