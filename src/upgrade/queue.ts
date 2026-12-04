@@ -236,6 +236,7 @@ export function upgradeQueue({
     // The server is stopping anyway; the next one starts on the built code and records the upgrade done.
     if (closing()) {
       restartNow.delete(waiting.id)
+
       return
     }
 
@@ -257,6 +258,7 @@ export function upgradeQueue({
     } finally {
       restartNow.delete(waiting.id)
     }
+
     await monitorRestart({
       id: waiting.id,
       upgrade: true,
