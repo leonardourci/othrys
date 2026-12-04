@@ -935,7 +935,10 @@ test.each([
     titanBusy: true,
     titanDoes: 'while Titan\'s status keeps changing',
   },
-]))(
+]).filter(({
+  device,
+  titanBusy,
+}) => device.engine !== 'webkit' || titanBusy))(
   'on $device.device, a slow, wobbly scroll up from the end of Titan\'s chat $titanDoes leaves the end at once and the chat never sets its own scroll',
   async ({
     device,

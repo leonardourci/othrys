@@ -1703,6 +1703,36 @@ test(
       { exact: true },
     )
     await reply.waitFor()
+    const broadFocusSelectors = await page.evaluate(() => {
+      const selectors: string[] = []
+
+      const visit = ({ rules }: { rules: CSSRuleList }) => {
+        for (const rule of rules) {
+          if (rule instanceof CSSStyleRule) {
+            const selector = rule.selectorText
+            const traceCopy = selector.includes('.trace-copy') || selector.includes('.group\\/trace')
+            const disclosureChevron = selector.includes('.disclosure-chevron')
+            const compoundFocus = /:(?:is|has)\([^)]*:focus-within/.test(selector)
+
+            if ((traceCopy || disclosureChevron) && compoundFocus) {
+              selectors.push(selector)
+            }
+          }
+
+          if ('cssRules' in rule) {
+            visit({ rules: (rule as CSSGroupingRule).cssRules })
+          }
+        }
+      }
+
+      for (const sheet of document.styleSheets) {
+        visit({ rules: sheet.cssRules })
+      }
+
+      return selectors
+    })
+    // These compound focus selectors make WebKit walk the full chat before focus lands.
+    expect(broadFocusSelectors).toEqual([])
     const composer = workspace.getByRole(
       'textbox',
       {
