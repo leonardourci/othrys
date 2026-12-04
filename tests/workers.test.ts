@@ -15,12 +15,13 @@ import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { base } from '#app/command-meta.ts'
 import { appendActivity, readActivity } from '#app/activity-log.ts'
-import type { TitanState } from '#app/model.ts'
+import type { TitanEvent, TitanState } from '#app/model.ts'
 import { emptyTitan, reduce, replay, replayOwned } from '#app/reducer.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
 import { applySessionFacts, decideSessionFacts } from '#workers/session-facts.ts'
+import { spendFor, spendInputs } from '#workers/task-spend.ts'
 import { inbox } from '#titan/update-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { pendingSteering } from '#workers/steering.ts'
@@ -308,6 +309,61 @@ test(
     expect(state.sessions?.[current]?.taskId).toBe(task)
     expect(state.sessions?.[session]?.taskId).toBeNull()
     expect(state.undone).toEqual({})
+  },
+)
+
+test(
+  'a zero total from a crashed turn keeps a session\'s saved cost, while a session that only reported zero costs nothing',
+  () => {
+    const turn = ({
+      session,
+      cost,
+    }: {
+      session: string
+      cost: number
+    }) => ({
+      type: 'session.observed',
+      at: '2026-12-04T00:00:00.000Z',
+      data: {
+        task: 'priced',
+        run: {
+          session,
+          harness: 'claude-code',
+          cost,
+        },
+        fields: {
+          agent: {
+            provider: 'claude-code',
+            sessionId: session,
+          },
+          activity: 'finished',
+        },
+      },
+    }) as unknown as TitanEvent
+    const spend = spendFor({
+      inputs: spendInputs({
+        state: emptyTitan(),
+        events: [
+          turn({
+            session: 'crashed',
+            cost: 0.4,
+          }),
+          turn({
+            session: 'crashed',
+            cost: 0,
+          }),
+          turn({
+            session: 'free',
+            cost: 0,
+          }),
+        ],
+        tasks: ['priced'],
+      }),
+    }).priced
+    expect(spend).toMatchObject({
+      cost: 0.4,
+      costNotRecorded: 0,
+    })
   },
 )
 
