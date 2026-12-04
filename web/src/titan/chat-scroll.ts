@@ -18,7 +18,6 @@ export function useChatScroll() {
   const anchor = useRef<{
     id: string
     offset: number
-    scrollTopAtAnchor: number
   }>(undefined)
 
   const rememberAnchor = () => {
@@ -28,7 +27,6 @@ export function useChatScroll() {
       return
     }
 
-    scrollRemainder.current = 0
     const top = element.getBoundingClientRect().top
     const rows = element.querySelectorAll<HTMLElement>('[data-entry-id]')
     const first = [...rows].find(row => row.getBoundingClientRect().bottom > top)
@@ -36,7 +34,6 @@ export function useChatScroll() {
     anchor.current = first && id !== undefined ? {
       id,
       offset: first.getBoundingClientRect().top - top,
-      scrollTopAtAnchor: element.scrollTop,
     } : undefined
   }
 
@@ -67,28 +64,9 @@ export function useChatScroll() {
   const keepAnchor = () => {
     const element = scroller.current
     const held = anchor.current
+    const row = held && element?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(held.id)}"]`)
 
-    if (!element || !held) {
-      return
-    }
-
-    const maximumScrollTop = Math.max(
-      0,
-      element.scrollHeight - element.clientHeight,
-    )
-    const scrollTop = element.scrollTop
-    const clampedByLayout = held.scrollTopAtAnchor > maximumScrollTop && scrollTop === maximumScrollTop
-    const scrolledSinceAnchor = scrollTop !== held.scrollTopAtAnchor && !clampedByLayout
-
-    if (scrolledSinceAnchor) {
-      rememberAnchor()
-
-      return
-    }
-
-    const row = element.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(held.id)}"]`)
-
-    if (!row) {
+    if (!element || !held || !row) {
       return
     }
 
@@ -97,12 +75,11 @@ export function useChatScroll() {
 
     if (Math.abs(moved) >= 1) {
       // Carry rounding across reading anchors so successive prepends do not accumulate drift.
-      const requestedTop = scrollTop + moved + scrollRemainder.current
+      const requestedTop = element.scrollTop + moved + scrollRemainder.current
       element.scrollTop = requestedTop
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
       writtenTop.current = element.scrollTop
-      held.scrollTopAtAnchor = element.scrollTop
     }
   }
 
