@@ -72,7 +72,10 @@ export function useChatScroll() {
       return
     }
 
-    const maximumScrollTop = Math.max(0, element.scrollHeight - element.clientHeight)
+    const maximumScrollTop = Math.max(
+      0,
+      element.scrollHeight - element.clientHeight,
+    )
     const scrollTop = element.scrollTop
     const clampedByLayout = held.scrollTopAtAnchor > maximumScrollTop && scrollTop === maximumScrollTop
     const scrolledSinceAnchor = scrollTop !== held.scrollTopAtAnchor && !clampedByLayout
