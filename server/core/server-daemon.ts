@@ -109,7 +109,16 @@ export async function startServer({
   let epoch: string
 
   try {
-    refreshRenamedSkills()
+    try {
+      refreshRenamedSkills()
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'skills.refresh',
+        error: String(error),
+      })
+    }
+
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()

@@ -38,9 +38,9 @@ Node runs the source directly through its type stripping, so source must stay er
 
 Every change to behaviour adds or updates tests for it; instruction-only and behaviour-preserving changes need none. Integration tests go in `tests/<area>.test.ts`, run through real `othrys` commands and the page's data calls against a scratch home, with tricky edge cases in the same file. Shared setup goes in `tests/setup/`. A test must survive a rename or refactor that keeps behaviour; write no duplicate, cosmetic or snapshot tests. A bug fix starts with a test that reproduces the bug, and the PR shows that each new test of new or changed behaviour fails without its change.
 
-Name every skill as an action (a verb first, e.g. othrys-set-up, othrys-change-settings).
-
 ## Layout
+
+Name skills for the action they perform. Put the verb first after any required prefix, as in `othrys-set-up` or `othrys-change-settings`.
 
 One folder per feature. Code for a feature lives in its folder. Inside a feature, split a file when it holds unrelated concerns and keep closely related code together, as [follow-conventions](.agents/skills/follow-conventions/SKILL.md#files-and-concerns) describes. The root README introduces Othrys; usage and setup references live in `docs/`; tests and the test harness are described in `docs/testing.md`. Do not add speculative code.
 

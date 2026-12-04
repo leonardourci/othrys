@@ -15,7 +15,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 const LEGACY_TITAN_SKILLS = ['othrys-settings']
-const GLOBAL_SKILL_RENAMES: Record<string, string> = { 'othrys-cli': CLI_SKILL }
+const LEGACY_CLI_SKILL = 'othrys-cli'
 
 const SOURCE = join(
   import.meta.dirname,
@@ -369,38 +369,50 @@ function skillLinks(
   }))
 }
 
+function ownedLegacyCliLinks(location: SkillLocation) {
+  return skillLinks({
+    ...location,
+    names: [LEGACY_CLI_SKILL],
+  }).filter(link => link.owned)
+}
+
 export function refreshRenamedSkills({
   userHome,
   claudeConfigDir,
 }: SkillLocation = {}) {
-  const legacy = skillLinks({
+  const replacementSource = skillSource({ name: CLI_SKILL })
+
+  if (!existsSync(replacementSource)) {
+    return
+  }
+
+  const legacy = ownedLegacyCliLinks({
     userHome,
     claudeConfigDir,
-    names: Object.keys(GLOBAL_SKILL_RENAMES),
   })
 
-  for (const link of legacy.filter(link => link.owned)) {
-    const name = GLOBAL_SKILL_RENAMES[link.name]!
+  for (const link of legacy) {
     const replacement = join(
       dirname(link.path),
-      name,
+      CLI_SKILL,
     )
 
-    if (!lstatSync(
-      replacement,
-      { throwIfNoEntry: false },
-    )) {
+    try {
       symlinkSync(
-        join(
-          SOURCE,
-          name,
-        ),
+        dirname(replacementSource),
         replacement,
         'dir',
       )
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+        throw error
+      }
     }
 
-    unlinkSync(link.path)
+    rmSync(
+      link.path,
+      { force: true },
+    )
   }
 }
 
@@ -426,21 +438,17 @@ export function setupSkills(
     claudeConfigDir,
   }: SetupOptions = {},
 ) {
-  const links = [
-    ...skillLinks({
-      userHome,
-      claudeConfigDir,
-    }),
-    ...skillLinks({
-      userHome,
-      claudeConfigDir,
-      names: Object.keys(GLOBAL_SKILL_RENAMES),
-    })
-      .filter(link => link.owned),
-  ]
+  const currentLinks = skillLinks({
+    userHome,
+    claudeConfigDir,
+  })
+  const legacyLinks = ownedLegacyCliLinks({
+    userHome,
+    claudeConfigDir,
+  })
 
   if (!remove) {
-    for (const link of links.filter(link => link.status === 'conflict' && !(link.name in GLOBAL_SKILL_RENAMES))) {
+    for (const link of currentLinks.filter(link => link.status === 'conflict')) {
       inform({
         reason: `Kept the existing skill at ${link.path}`,
         clear: 'Move that skill aside and run othrys setup skills to install the Othrys link',
@@ -448,10 +456,16 @@ export function setupSkills(
     }
   }
 
-  const skills = links.map(link => {
-    const keep = link.status === 'ready' || link.status === 'conflict'
-    const obsolete = link.name in GLOBAL_SKILL_RENAMES
-    const change = remove || obsolete ? (link.owned ? 'removed' : 'unchanged') : keep ? 'unchanged' : 'installed'
+  const skills = [...currentLinks, ...legacyLinks].map(link => {
+    let change = 'unchanged'
+
+    if (remove || link.name === LEGACY_CLI_SKILL) {
+      if (link.owned) {
+        change = 'removed'
+      }
+    } else if (link.status === 'missing') {
+      change = 'installed'
+    }
 
     if (!preview && change === 'installed') {
       mkdirSync(

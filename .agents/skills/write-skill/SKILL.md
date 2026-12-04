@@ -12,7 +12,7 @@ Skills follow the [Agent Skills](https://agentskills.io) format: a folder holdin
 
 ## Naming and frontmatter
 
-- [ ] Name every skill as an action (a verb first, e.g. othrys-set-up, othrys-change-settings). Use lowercase letters, numbers and single hyphens. The frontmatter `name` must equal the folder name.
+- [ ] Follow the [skill naming rule](../../../AGENTS.md#layout). Use lowercase letters, numbers and single hyphens. The frontmatter `name` must equal the folder name.
 - [ ] Give the frontmatter `name` and `description`. The description, under 1,024 characters, says what the skill does and when to read it, with the words a future agent would match on. Add `paths` only when the skill applies to a fixed set of files, as `write-front-end` does for `ui/**`.
 
 ## Body
