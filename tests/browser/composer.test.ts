@@ -537,3 +537,55 @@ for (const engine of [
     )
   }
 }
+
+test(
+  'phone mention and skill pickers stay above the composer inside a shrinking visual viewport and still pick by touch',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      viewport: PHONE,
+      touch: true,
+    })
+    const composer = composerOf({ page })
+    const device = await page.context().newCDPSession(page)
+
+    for (const prefix of [
+      '@',
+      '/',
+    ]) {
+      await device.send(
+        'Emulation.setPageScaleFactor',
+        { pageScaleFactor: 1 },
+      )
+      await composer.fill(prefix)
+      const picker = page.locator('.mention-menu:popover-open')
+      await picker.waitFor()
+      await device.send(
+        'Emulation.setPageScaleFactor',
+        { pageScaleFactor: 2 },
+      )
+      await until({
+        what: 'the picker above the composer and within the visible viewport',
+        check: () => picker.evaluate(menu => {
+          const shown = menu.getBoundingClientRect()
+          const field = document.querySelector('[aria-label="Reply to Titan"]')!.getBoundingClientRect()
+          const viewport = visualViewport!
+
+          return viewport.height < innerHeight
+            && shown.top >= viewport.offsetTop
+            && shown.left >= viewport.offsetLeft
+            && shown.bottom <= viewport.offsetTop + viewport.height
+            && shown.right <= viewport.offsetLeft + viewport.width
+            && shown.bottom <= field.top
+        }),
+      })
+      await picker.getByRole('option').first()
+        .tap()
+      await picker.waitFor({ state: 'detached' })
+      expect(await composer.locator('[contenteditable=false]').count()).toBeGreaterThan(0)
+    }
+  },
+)

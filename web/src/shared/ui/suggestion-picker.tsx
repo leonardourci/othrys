@@ -219,6 +219,7 @@ export function SuggestionPicker<T extends PickerItem>({
       }
 
       element.showPopover()
+      const viewport = window.visualViewport
 
       const position = () => {
         const bounds = anchor.current?.getBoundingClientRect()
@@ -227,19 +228,31 @@ export function SuggestionPicker<T extends PickerItem>({
           return
         }
 
-        const above = bounds.top > innerHeight - bounds.bottom
+        const left = viewport?.offsetLeft ?? 0
+        const top = viewport?.offsetTop ?? 0
+        const right = left + (viewport?.width ?? innerWidth)
+        const bottom = top + (viewport?.height ?? innerHeight)
+        const anchorTop = Math.min(
+          bounds.top,
+          bottom,
+        )
+        const anchorBottom = Math.max(
+          bounds.bottom,
+          top,
+        )
+        const above = anchorTop - top > bottom - anchorBottom
         applyRuntimeStyle({
           element,
           values: {
             width: Math.min(
               bounds.width,
-              innerWidth - 16,
+              right - left - 16,
             ),
             maxHeight: Math.min(
               320,
               Math.max(
                 80,
-                (above ? bounds.top : innerHeight - bounds.bottom) - 16,
+                (above ? anchorTop - top : bottom - anchorBottom) - 16,
               ),
             ),
           },
@@ -248,15 +261,15 @@ export function SuggestionPicker<T extends PickerItem>({
           element,
           values: {
             left: Math.max(
-              8,
+              left + 8,
               Math.min(
                 bounds.left,
-                innerWidth - element.offsetWidth - 8,
+                right - element.offsetWidth - 8,
               ),
             ),
             top: Math.max(
-              8,
-              above ? bounds.top - element.offsetHeight - 8 : bounds.bottom + 8,
+              top + 8,
+              above ? anchorTop - element.offsetHeight - 8 : anchorBottom + 8,
             ),
           },
         })
@@ -274,6 +287,14 @@ export function SuggestionPicker<T extends PickerItem>({
         'resize',
         position,
       )
+      viewport?.addEventListener(
+        'resize',
+        position,
+      )
+      viewport?.addEventListener(
+        'scroll',
+        position,
+      )
       document.addEventListener(
         'scroll',
         position,
@@ -283,6 +304,14 @@ export function SuggestionPicker<T extends PickerItem>({
       return () => {
         observer.disconnect(); window.removeEventListener(
           'resize',
+          position,
+        )
+        viewport?.removeEventListener(
+          'resize',
+          position,
+        )
+        viewport?.removeEventListener(
+          'scroll',
           position,
         )
         document.removeEventListener(
