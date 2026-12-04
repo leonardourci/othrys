@@ -39,6 +39,8 @@ For example:
 
 ## Publish and check
 
+Use CI only for the release PR. Its changes go through deslop before they merge into `main`.
+
 1. Open `release: <version>` from `main` into `release/<version>`. Use only the release notes in the body. Review the full diff and notes and confirm the required checks pass for the current `main` head. Repeat if `main` changes.
 2. Leave the release PR for the owner to merge with a normal merge commit, unless the owner explicitly authorizes you to merge that PR. The merge authorizes publication.
 3. Watch the `Release` workflow triggered by the push to `release/<version>`. There is no manual dispatch. Branch creation and deletion do not publish. The workflow checks the branch against `package.json`, verifies a merged PR from this repo's `main`, and requires the merge's second parent and tree to match that PR's `main` head.
