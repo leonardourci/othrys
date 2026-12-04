@@ -1,5 +1,5 @@
-import { beforeAll, expect, test } from 'vitest'
-import fs, { statSync, writeFileSync } from 'node:fs'
+import { beforeAll, expect, test, vi } from 'vitest'
+import fs, { renameSync, statSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#app/store.ts'
@@ -226,7 +226,6 @@ test(
   },
 )
 
-// Counts what a read opens and reads of one file, through the fs functions every module imports.
 function fileReads<Result>({
   path,
   read,
@@ -234,64 +233,57 @@ function fileReads<Result>({
   path: string
   read(): Result
 }) {
-  const {
-    openSync,
-    readSync,
-    closeSync,
-  } = fs
-  const open = new Set<number>()
-  const counted = {
-    opens: 0,
-    bytes: 0,
-  }
-  // eslint-disable-next-line othrys/object-params -- Node's fs owns this signature.
-  fs.openSync = ((...args: Parameters<typeof openSync>) => {
-    const fd = openSync(...args)
-
-    if (args[0] === path) {
-      counted.opens++
-      open.add(fd)
-    }
-
-    return fd
-  }) as typeof openSync
-  // eslint-disable-next-line othrys/object-params -- Node's fs owns this signature.
-  fs.readSync = ((...args: Parameters<typeof readSync>) => {
-    const bytes = readSync(...args)
-
-    if (open.has(args[0])) {
-      counted.bytes += bytes
-    }
-
-    return bytes
-  }) as typeof readSync
-  // eslint-disable-next-line othrys/object-params -- Node's fs owns this signature.
-  fs.closeSync = ((fd: number) => {
-    open.delete(fd)
-    closeSync(fd)
-  }) as typeof closeSync
+  const opens = vi.spyOn(fs, 'openSync')
+  const reads = vi.spyOn(fs, 'readSync')
+  const closes = vi.spyOn(fs, 'closeSync')
   syncBuiltinESMExports()
 
   try {
+    const result = read()
+    const transcriptOpens = opens.mock.calls.flatMap(([openedPath], index) => {
+      const opened = opens.mock.results[index]
+
+      if (openedPath !== path || opened?.type !== 'return') {
+        return []
+      }
+
+      return [{
+        descriptor: opened.value,
+        order: opens.mock.invocationCallOrder[index],
+      }]
+    })
+    let bytes = 0
+
+    for (const { descriptor, order } of transcriptOpens) {
+      const closeIndex = closes.mock.calls.findIndex(([closed], index) =>
+        closed === descriptor && closes.mock.invocationCallOrder[index] > order)
+      const closedAt = closes.mock.invocationCallOrder[closeIndex] ?? Infinity
+      reads.mock.calls.forEach(([readDescriptor], index) => {
+        const readAt = reads.mock.invocationCallOrder[index]
+        const completed = reads.mock.results[index]
+
+        if (readDescriptor === descriptor && readAt > order && readAt < closedAt
+          && completed?.type === 'return') {
+          bytes += completed.value
+        }
+      })
+    }
+
     return {
-      result: read(),
-      ...counted,
+      result,
+      opens: transcriptOpens.length,
+      bytes,
     }
   } finally {
-    Object.assign(
-      fs,
-      {
-        openSync,
-        readSync,
-        closeSync,
-      },
-    )
+    closes.mockRestore()
+    reads.mockRestore()
+    opens.mockRestore()
     syncBuiltinESMExports()
   }
 }
 
 test(
-  'rereading Titan\'s unchanged chat opens its transcript once and reads no byte of it twice, and shows the task actions Titan took within its messages',
+  'Titan chat reuses transcript reads, scopes task actions to Titan, and renumbers blocks after a transcript is replaced',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -310,7 +302,11 @@ test(
       })
     }
 
-    await titan.as({ session: session! }).run({
+    if (!session) {
+      throw new Error('Titan did not start a chat session')
+    }
+
+    await titan.as({ session }).run({
       args: [
         'task',
         'create',
@@ -331,8 +327,13 @@ test(
       ],
     })
     const state = loadTitan({ titanId: titan.id }).state
-    const card = state.cards[TITAN_CARD]!
-    const path = threadPath({ card })!
+    const card = state.cards[TITAN_CARD]
+    const path = card && threadPath({ card })
+
+    if (!card || !path) {
+      throw new Error('Titan has no recorded transcript')
+    }
+
     const read = () => readThread({
       titanId: titan.id,
       state,
@@ -348,6 +349,76 @@ test(
     expect(again.result).toEqual(first)
     expect(again.opens).toBe(1)
     expect(again.bytes).toBeLessThanOrEqual(statSync(path).size)
+
+    const task = Object.values(state.cards).find(candidate => candidate.title === 'Filed by Titan')
+
+    if (!task || !card.agent) {
+      throw new Error('The paging fixture has no task or Claude agent')
+    }
+
+    const transcript = path + '.replacement.jsonl'
+    const replacement = transcript + '.new'
+    const taskCard = {
+      ...task,
+      agent: {
+        ...card.agent,
+        transcriptPath: transcript,
+      },
+    }
+    const line = ({
+      uuid,
+      messageId,
+      text,
+    }: {
+      uuid: string
+      messageId: string
+      text: string
+    }) => JSON.stringify({
+      type: 'assistant',
+      uuid,
+      timestamp: '2026-01-01T00:00:00.000Z',
+      message: {
+        id: messageId,
+        content: [{
+          type: 'text',
+          text,
+        }],
+      },
+    }) + '\n'
+    const finalLine = line({
+      uuid: 'final',
+      messageId: 'split',
+      text: 'Final block',
+    })
+    const readFinal = () => readThread({
+      titanId: titan.id,
+      state,
+      card: taskCard,
+      selectedSession: true,
+    }).entries.find(entry => entry.text === 'Final block')?.block
+
+    writeFileSync(
+      transcript,
+      line({
+        uuid: 'first',
+        messageId: 'split',
+        text: 'First block',
+      }) + finalLine,
+    )
+    expect(readFinal()).toBe(1)
+    writeFileSync(
+      replacement,
+      line({
+        uuid: 'first',
+        messageId: 'other',
+        text: 'First block',
+      }) + finalLine,
+    )
+    renameSync(
+      replacement,
+      transcript,
+    )
+    expect(readFinal()).toBe(0)
   },
 )
 

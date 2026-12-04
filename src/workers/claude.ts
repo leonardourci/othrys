@@ -1375,43 +1375,80 @@ function unsentUuid({
   return uuid !== undefined && !sent.has(uuid) ? uuid : randomUUID()
 }
 
-type BlockSource = {
-  path: string
-  offset: number
-  fd?: number
-}
-
-// What lies before a record in an append-only transcript never changes, so each record's count is read once.
-// ponytail: dropped wholesale at the cap; an LRU only if one server follows more records than that.
-const priorBlockCounts = new Map<string, number>()
 const PRIOR_BLOCK_COUNTS_CAP = 100_000
+const appendOnlyBlockCounts = new Map<string, {
+  stat: NonNullable<TranscriptSource['openFile']>['stat']
+  counts: Map<string, number>
+}>()
+let cachedBlockCount = 0
 
 function priorBlocks({
   source,
   id,
 }: {
-  source: BlockSource
+  source: TranscriptSource
   id: string
 }): number {
-  const key = `${source.path}\0${source.offset}\0${id}`
-  const known = priorBlockCounts.get(key)
+  const stat = source.openFile?.stat
+
+  if (!stat) {
+    return countPriorBlocks({
+      source,
+      id,
+    })
+  }
+
+  let cached = appendOnlyBlockCounts.get(source.path)
+
+  if (cached) {
+    const previous = cached.stat
+    const sameFile = previous.dev === stat.dev && previous.ino === stat.ino
+      && previous.birthtimeMs === stat.birthtimeMs
+    const unchanged = previous.size === stat.size && previous.mtimeMs === stat.mtimeMs
+    const grew = stat.size > previous.size
+
+    if (sameFile && (unchanged || grew)) {
+      cached.stat = stat
+    } else {
+      cachedBlockCount -= cached.counts.size
+      appendOnlyBlockCounts.delete(source.path)
+      cached = undefined
+    }
+  }
+
+  const key = `${source.offset}\0${id}`
+  const known = cached?.counts.get(key)
 
   if (known !== undefined) {
     return known
-  }
-
-  if (priorBlockCounts.size >= PRIOR_BLOCK_COUNTS_CAP) {
-    priorBlockCounts.clear()
   }
 
   const blocks = countPriorBlocks({
     source,
     id,
   })
-  priorBlockCounts.set(
+  if (cachedBlockCount >= PRIOR_BLOCK_COUNTS_CAP) {
+    appendOnlyBlockCounts.clear()
+    cachedBlockCount = 0
+    cached = undefined
+  }
+
+  if (!cached) {
+    cached = {
+      stat,
+      counts: new Map(),
+    }
+    appendOnlyBlockCounts.set(
+      source.path,
+      cached,
+    )
+  }
+
+  cached.counts.set(
     key,
     blocks,
   )
+  cachedBlockCount++
 
   return blocks
 }
@@ -1420,10 +1457,10 @@ function countPriorBlocks({
   source,
   id,
 }: {
-  source: BlockSource
+  source: TranscriptSource
   id: string
 }): number {
-  const fd = source.fd ?? openSync(
+  const fd = source.openFile?.descriptor ?? openSync(
     source.path,
     'r',
   )
@@ -1501,7 +1538,7 @@ function countPriorBlocks({
 
     return blocks
   } finally {
-    if (source.fd === undefined) {
+    if (source.openFile === undefined) {
       closeSync(fd)
     }
   }
@@ -1655,3 +1692,4 @@ export const readClaudeTranscript: TranscriptReader = ({
 
   return parsed
 }
+import type { TranscriptSource } from './provider.ts'

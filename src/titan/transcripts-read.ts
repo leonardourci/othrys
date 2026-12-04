@@ -867,7 +867,10 @@ function readNative({
             source: {
               path,
               offset,
-              fd,
+              openFile: {
+                descriptor: fd,
+                stat,
+              },
             },
           })
 
@@ -1239,17 +1242,16 @@ function readThreadPage(
   if (card.id === TITAN_CARD) {
     const firstAt = page[0]?.item.at
     const beforeAt = excludedAt.toSorted()[0]
-    // Only Titan's own events within the page: a full read decodes every event the Titan ever saved.
     const events = firstAt === undefined ? [] : readEvents({
       titanId,
-      since: firstAt,
+      atOrAfter: firstAt,
+      atOrBefore: beforeAt,
       actor: TITAN_ACTOR,
     })
-    result.actions = events.filter(event => (beforeAt === undefined || event.at <= beforeAt)
-      && threadAction({
-        event,
-        state,
-      }))
+    result.actions = events.filter(event => threadAction({
+      event,
+      state,
+    }))
   }
 
   const oldestMessage = firstMessage ?? messageCursor

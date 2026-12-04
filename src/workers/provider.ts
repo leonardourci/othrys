@@ -1,5 +1,6 @@
 import type { SourceNote } from '#tasks/model.ts'
 import type { ChildProcess } from 'node:child_process'
+import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
 import type { AgentRef, AgentSettings, PermissionRequest } from './model.ts'
 
@@ -423,16 +424,20 @@ export interface TranscriptRecord {
   settings?: FoundSettings
 }
 
+export type TranscriptSource = {
+  path: string
+  offset: number
+  openFile?: {
+    descriptor: number
+    stat: Stats
+  }
+}
+
 export type TranscriptReader = ({
   record,
   subagent,
 }: {
   record: unknown
   subagent?: boolean
-  source?: {
-    path: string
-    offset: number
-    // The path already open for reading, which a reader uses instead of opening it again.
-    fd?: number
-  }
+  source?: TranscriptSource
 }) => TranscriptRecord | undefined

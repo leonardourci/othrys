@@ -19,8 +19,8 @@ export interface EventSelection {
   seqs?: number[]
   limit?: number
   descending?: boolean
-  // Only events at or after this time, and only this actor's: checked before an event is decoded.
-  since?: string
+  atOrAfter?: string
+  atOrBefore?: string
   actor?: string
 }
 
@@ -31,27 +31,35 @@ interface CachedLog {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, Map<string, CachedLog>>()
 
-const matchesFields = ({
+const matchesSequenceAndType = ({
   seq,
   type,
-  at,
-  actor,
   selection,
 }: {
   seq: number
   type: string
-  at: string
-  actor: string
   selection: EventSelection
 }) => {
   if (seq <= (selection.after ?? 0)
-    || (selection.before !== undefined && seq >= selection.before)
-    || (selection.since !== undefined && at < selection.since)
-    || (selection.actor !== undefined && actor !== selection.actor)) {
+    || (selection.before !== undefined && seq >= selection.before)) {
     return false
   }
 
   return selection.types === undefined || selection.types.includes(type)
+}
+
+function matchesActorAndTime({
+  at,
+  actor,
+  selection,
+}: {
+  at: string
+  actor: string
+  selection: EventSelection
+}): boolean {
+  return (selection.actor === undefined || actor === selection.actor)
+    && (selection.atOrAfter === undefined || at >= selection.atOrAfter)
+    && (selection.atOrBefore === undefined || at <= selection.atOrBefore)
 }
 
 function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[] {
@@ -222,6 +230,14 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
         return []
       }
 
+      if (!matchesActorAndTime({
+        at: entry.at,
+        actor: decision.actor,
+        selection,
+      })) {
+        return []
+      }
+
       const seq = home.position({
         titan: titanId,
         id: entry.id,
@@ -232,11 +248,9 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
         ) ? eventIds[entry.id] : undefined,
       })
 
-      if (!matchesFields({
+      if (!matchesSequenceAndType({
         seq,
         type: departure ? 'task.moved-out' : decision.type,
-        at: entry.at,
-        actor: decision.actor,
         selection,
       })) {
         return []
@@ -275,11 +289,13 @@ function matches({
   event: TitanEvent
   selection: EventSelection
 }): boolean {
-  if (!matchesFields({
-    seq: event.seq,
-    type: event.type,
+  if (!matchesActorAndTime({
     at: event.at,
     actor: event.actor,
+    selection,
+  }) || !matchesSequenceAndType({
+    seq: event.seq,
+    type: event.type,
     selection,
   })) {
     return false
