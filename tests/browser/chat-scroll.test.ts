@@ -3,7 +3,7 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { nextFrames, openTitan } from './page.ts'
-import { blanks, chatLog, jumps, mark, offEnd, recordChats, scrolledBack } from './chat-frames.ts'
+import { blanks, chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -21,14 +21,15 @@ const KEYBOARD_OPEN = {
   width: 390,
   height: 500,
 }
-// Enough of a workday that the chat opens on its latest page and has older ones to load: long thinking fills a page
-// in a few dozen turns.
-const LONG_DAY = 80
+const PAGED_HISTORY_TURNS = 80
 const THINKING_REPEATS = 200
-const SHORT_DAY = 30
+const LIVE_CHAT_HISTORY_TURNS = 30
 const SCROLL_STEP_PX = 600
 const MOST_STEPS = 150
 const STEPS_PAST_OLDER_PAGE = 10
+const FLING_REST_FRAMES = 3
+const MAX_FLING_FRAMES = 240
+const TOUCH_SCROLL_SPEED = 3000
 
 type Engine = 'chrome' | 'webkit'
 type Input = 'wheel' | 'touch'
@@ -64,8 +65,7 @@ const SAFARI_WIDTH: Device = {
   input: 'wheel',
 }
 
-// A day of work with Titan: questions, thinking, tool calls and replies with lists and code.
-const workday = ({ turns }: { turns: number }) => Array.from(
+const historyRecords = ({ turns }: { turns: number }) => Array.from(
   { length: turns },
   (
     _,
@@ -149,13 +149,12 @@ async function openWorkday({
   const session = await titan.chat({ text: 'Start the day' })
   await appendRecords({
     session,
-    records: workday({ turns }),
+    records: historyRecords({ turns }),
   })
-  // A turn after the written history, so the chat holds no live reply from before it.
-  await titan.chat({ text: 'Good morning' })
+  const latestTurn = await titan.chat({ text: 'Good morning' })
   await until({
-    what: 'Titan to answer good morning',
-    check: () => session.answered === session.received.length,
+    what: 'Titan to finish the turn after the seeded history',
+    check: () => latestTurn.answered === latestTurn.received.length,
   })
   const page = await openTitan({
     port: othrys.port(),
@@ -165,7 +164,7 @@ async function openWorkday({
     viewport: device.viewport,
     touch: device.touch,
     beforeLoad: async ({ page }) => {
-      await page.addInitScript(recordChats)
+      await page.addInitScript(recordChatFrames)
     },
   })
   await conversation({ page }).getByText(`Answer ${turns - 1}.`)
@@ -183,24 +182,24 @@ async function openWorkday({
   }
 }
 
-// One owner scroll: a wheel notch, or a touch drag that flings on.
-async function scroll({
+async function scrollChat({
   page,
   chat,
   input,
-  by,
+  towardHistory,
 }: {
   page: Page
   chat: Locator
   input: Input
-  // Positive reads back, negative reads on.
-  by: number
+  towardHistory: boolean
 }) {
+  const wheelDelta = towardHistory ? -SCROLL_STEP_PX : SCROLL_STEP_PX
+
   if (input === 'wheel') {
     await chat.hover()
     await page.mouse.wheel(
       0,
-      -by,
+      wheelDelta,
     )
   } else {
     const box = await chat.boundingBox()
@@ -210,28 +209,43 @@ async function scroll({
     }
 
     const cdp = await page.context().newCDPSession(page)
-    await cdp.send(
-      'Input.synthesizeScrollGesture',
-      {
-        x: box.x + box.width / 2,
-        y: box.y + box.height / 2,
-        yDistance: by,
-        speed: 3000,
-        gestureSourceType: 'touch',
-        preventFling: false,
-      },
-    )
-    await cdp.detach()
-    // The fling runs on after the gesture; the next drag starts once it rests.
-    await chat.evaluate(async element => {
-      let still = 0
-      let top = element.scrollTop
+    try {
+      await cdp.send(
+        'Input.synthesizeScrollGesture',
+        {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          yDistance: -wheelDelta,
+          speed: TOUCH_SCROLL_SPEED,
+          gestureSourceType: 'touch',
+          preventFling: false,
+        },
+      )
+    } finally {
+      await cdp.detach()
+    }
 
-      while (still < 3) {
+    await chat.evaluate(async (
+      element,
+      { restFrames, maxFrames },
+    ) => {
+      let stationaryFrames = 0
+      let previousTop = element.scrollTop
+
+      for (let frame = 0; frame < maxFrames; frame++) {
         await new Promise(requestAnimationFrame)
-        still = element.scrollTop === top ? still + 1 : 0
-        top = element.scrollTop
+        stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
+        previousTop = element.scrollTop
+
+        if (stationaryFrames === restFrames) {
+          return
+        }
       }
+
+      throw new Error(`Touch fling did not settle at scrollTop ${previousTop}`)
+    }, {
+      restFrames: FLING_REST_FRAMES,
+      maxFrames: MAX_FLING_FRAMES,
     })
   }
 
@@ -310,12 +324,12 @@ test.each([
       session,
       page,
     } = await openWorkday({
-      turns: SHORT_DAY,
+      turns: LIVE_CHAT_HISTORY_TURNS,
       device,
     })
     const chat = conversation({ page })
     const field = composer({ page })
-    const since = await mark({ page })
+    const since = await lastSampledFrame({ page })
     const turn = holdTurn({
       titan,
       text: 'Ship',
@@ -381,6 +395,7 @@ test.each([
     })
     expect(frames.length).toBeGreaterThan(SETTLING_FRAMES)
     expect(offEnd({ frames })).toEqual([])
+    expect(blanks({ frames })).toEqual([])
     expect(frames.filter(frame => frame.away)).toEqual([])
     expect(removed).toEqual([])
     expect(await sentBubble?.evaluate(bubble => bubble.isConnected)).toBe(true)
@@ -399,18 +414,18 @@ test.each([
       session,
       page,
     } = await openWorkday({
-      turns: SHORT_DAY,
+      turns: LIVE_CHAT_HISTORY_TURNS,
       device,
     })
     const chat = conversation({ page })
     expect(await jumpButton({ page }).count()).toBe(0)
 
     for (let step = 0; step < 3; step++) {
-      await scroll({
+      await scrollChat({
         page,
         chat,
         input: device.input,
-        by: SCROLL_STEP_PX,
+        towardHistory: true,
       })
     }
 
@@ -419,7 +434,7 @@ test.each([
       page,
       count: SETTLING_FRAMES,
     })
-    const since = await mark({ page })
+    const since = await lastSampledFrame({ page })
     const turn = holdTurn({
       titan,
       text: 'Ship it while I read',
@@ -461,8 +476,9 @@ test.each([
     expect(new Set(frames.map(frame => frame.top)).size).toBe(1)
     expect(frames.filter(frame => !frame.away)).toEqual([])
     expect(removed).toEqual([])
+    expect(blanks({ frames })).toEqual([])
 
-    const reading = await mark({ page })
+    const reading = await lastSampledFrame({ page })
 
     if (device.touch) {
       await jumpButton({ page }).tap()
@@ -480,6 +496,7 @@ test.each([
       label: TITAN_CHAT,
       since: reading,
     })
+    expect(atEnd.frames.length).toBeGreaterThan(0)
     expect(offEnd({ frames: atEnd.frames.slice(-SETTLING_FRAMES) })).toEqual([])
     expect(atEnd.removed).toEqual([])
   },
@@ -493,20 +510,20 @@ test.each([
   'on $device, scrolling up through Titan\'s history and its older pages and back down moves every row on screen with the scroll, paints each one and never scrolls back',
   async ({ ...device }) => {
     const { page } = await openWorkday({
-      turns: LONG_DAY,
+      turns: PAGED_HISTORY_TURNS,
       device,
     })
     const chat = conversation({ page })
     const opened = await loadedRows({ chat })
-    const up = await mark({ page })
+    const up = await lastSampledFrame({ page })
     let stepsPastOlderPage = 0
 
     for (let step = 0; step < MOST_STEPS && stepsPastOlderPage < STEPS_PAST_OLDER_PAGE; step++) {
-      await scroll({
+      await scrollChat({
         page,
         chat,
         input: device.input,
-        by: SCROLL_STEP_PX,
+        towardHistory: true,
       })
 
       if (await loadedRows({ chat }) > opened) {
@@ -519,14 +536,15 @@ test.each([
       page,
       count: SETTLING_FRAMES,
     })
-    const down = await mark({ page })
+    const down = await lastSampledFrame({ page })
+    const topBeforeReturning = await chat.evaluate(element => element.scrollTop)
 
     for (let step = 0; step < STEPS_PAST_OLDER_PAGE; step++) {
-      await scroll({
+      await scrollChat({
         page,
         chat,
         input: device.input,
-        by: -SCROLL_STEP_PX,
+        towardHistory: false,
       })
     }
 
@@ -534,13 +552,14 @@ test.each([
       page,
       count: SETTLING_FRAMES,
     })
+    expect(await chat.evaluate(element => element.scrollTop)).toBeGreaterThan(topBeforeReturning)
     const all = await chatLog({
       page,
       label: TITAN_CHAT,
       since: up,
     })
     const readingBack = all.frames.filter(frame => frame.index <= down)
-    const readingOn = all.frames.filter(frame => frame.index > down)
+    const readingOn = all.frames.filter(frame => frame.index >= down)
     expect(readingBack.length).toBeGreaterThan(SETTLING_FRAMES)
     expect(readingOn.length).toBeGreaterThan(SETTLING_FRAMES)
     expect(jumps({

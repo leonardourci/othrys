@@ -1,33 +1,30 @@
 import type { Page } from 'playwright-core'
 
-// One painted frame of one chat: where it is scrolled and where each row on screen sits.
-export interface ChatFrame {
+interface ChatFrame {
   label: string
-  // The page's frame number, shared by every chat painted in it.
   index: number
   top: number
   fromBottom: number
   scrolls: boolean
   away: boolean
-  // How many rows are loaded, which grows when an older page arrives above.
   loaded: number
-  // Rows on screen as [entry id, top from the chat's top edge, painted]. A row the browser skipped painting while on
-  // screen is a blank.
-  rows: [string, number, boolean][]
+  rows: {
+    id: string
+    top: number
+    fromBottom: number
+    visible: boolean
+  }[]
 }
 
 interface ChatLog {
   frames: ChatFrame[]
-  // Rows that left the page, with the frame count when they did.
   removed: {
     id: string
     frame: number
   }[]
 }
 
-// Runs in the page before it loads: samples every painted frame of each chat in the active Titan and records each
-// row removed from the page.
-export function recordChats() {
+export function recordChatFrames() {
   const log: ChatLog = {
     frames: [],
     removed: [],
@@ -75,18 +72,26 @@ export function recordChats() {
     for (const chat of document.querySelectorAll<HTMLElement>('[data-titan-workspace][data-active=true] .chat-messages')) {
       const box = chat.getBoundingClientRect()
       const loaded = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')]
+
+      if (!loaded.length) {
+        continue
+      }
+
       const rows = loaded.flatMap(row => {
         const bounds = row.getBoundingClientRect()
         const id = row.dataset.entryId
         const onScreen = bounds.bottom > box.top && bounds.top < box.bottom && bounds.height > 0
 
-        return id === undefined || !onScreen ? [] : [
-          [
-            id,
-            Math.round((bounds.top - box.top) * 10) / 10,
-            row.checkVisibility({ contentVisibilityAuto: true }),
-          ] as [string, number, boolean],
-        ]
+        if (id === undefined || !onScreen) {
+          return []
+        }
+
+        return [{
+          id,
+          top: bounds.top - box.top,
+          fromBottom: -Math.round(box.bottom - bounds.bottom),
+          visible: row.checkVisibility({ contentVisibilityAuto: true }),
+        }]
       })
 
       log.frames.push({
@@ -122,19 +127,25 @@ export const chatLog = async ({
 }: {
   page: Page
   label: string
-  // A frame index from mark: only frames painted after it.
   since?: number
 }) => {
-  const log = await page.evaluate(() => (window as unknown as { chatLog: ChatLog }).chatLog)
+  return page.evaluate(({
+    chatLabel,
+    sinceFrame,
+  }) => {
+    const log = (window as unknown as { chatLog: ChatLog }).chatLog
 
-  return {
-    frames: log.frames.filter(frame => frame.label === label && frame.index > since),
-    removed: log.removed.filter(row => row.frame > since),
-  }
+    return {
+      frames: log.frames.filter(frame => frame.label === chatLabel && frame.index >= sinceFrame),
+      removed: log.removed.filter(row => row.frame >= sinceFrame),
+    }
+  }, {
+    chatLabel: label,
+    sinceFrame: since,
+  })
 }
 
-// The frame index now, to read only what happens after it.
-export const mark = ({ page }: { page: Page }) => page.evaluate(() => {
+export const lastSampledFrame = ({ page }: { page: Page }) => page.evaluate(() => {
   const { frames } = (window as unknown as { chatLog: ChatLog }).chatLog
 
   return frames.at(-1)?.index ?? 0
@@ -143,34 +154,39 @@ export const mark = ({ page }: { page: Page }) => page.evaluate(() => {
 const shifts = ({
   before,
   after,
+  edge,
 }: {
   before: ChatFrame
   after: ChatFrame
-}) => after.rows.flatMap(([
-  id,
-  top,
-]) => {
-  const was = before.rows.find(row => row[0] === id)
+  edge: 'top' | 'fromBottom'
+}) => after.rows.flatMap(row => {
+  const previous = before.rows.find(candidate => candidate.id === row.id)
 
-  return was ? [top - was[1]] : []
+  return previous ? [row[edge] - previous[edge]] : []
 })
 
-// Frames where the rows on screen moved against the scroll, or moved apart from one another, described for a failure.
 export const jumps = ({
   frames,
   direction,
+  edge = 'top',
 }: {
   frames: ChatFrame[]
-  // up: the owner reads back, so rows only move down; still: nothing moves.
   direction: 'up' | 'down' | 'still'
+  edge?: 'top' | 'fromBottom'
 }) => frames.slice(1).flatMap((
   after,
   index,
 ) => {
-  const before = frames[index]!
+  const before = frames[index]
+
+  if (!before) {
+    return []
+  }
+
   const moved = shifts({
     before,
     after,
+    edge,
   })
 
   if (!moved.length) {
@@ -180,16 +196,13 @@ export const jumps = ({
   const least = Math.min(...moved)
   const most = Math.max(...moved)
   const apart = most - least > 1
-  const backwards = direction === 'up' ? least < -1 : direction === 'down' ? most > 1 : Math.max(
-    Math.abs(least),
-    Math.abs(most),
-  ) > 1
+  const movedUp = least < -1
+  const movedDown = most > 1
+  const movedUnexpectedly = (direction !== 'up' && movedDown) || (direction !== 'down' && movedUp)
 
-  return apart || backwards ? [`frame ${after.index}: rows moved ${least}..${most} scrolling ${direction}`] : []
+  return apart || movedUnexpectedly ? [`frame ${after.index}: rows moved ${least}..${most} scrolling ${direction}`] : []
 })
 
-// Frames where the page moved the scroll position against the owner's scroll, other than to keep the rows on screen
-// in place as an older page arrives above them.
 export const scrolledBack = ({
   frames,
   direction,
@@ -200,19 +213,22 @@ export const scrolledBack = ({
   after,
   index,
 ) => {
-  const before = frames[index]!
+  const before = frames[index]
+
+  if (!before) {
+    return []
+  }
+
   const moved = after.top - before.top
   const back = direction === 'up' ? moved > 0 : moved < 0
+  const olderPageArrived = after.loaded > before.loaded
 
-  return back && after.loaded === before.loaded ? [`frame ${after.index}: scrolled ${moved}px scrolling ${direction}`] : []
+  return back && !olderPageArrived ? [`frame ${after.index}: scrolled ${moved}px scrolling ${direction}`] : []
 })
 
-// Rows on screen the browser left unpainted.
 export const blanks = ({ frames }: { frames: ChatFrame[] }) => frames.flatMap(frame => frame.rows
-  .filter(([
-    , , painted,
-  ]) => !painted)
-  .map(([id]) => `frame ${frame.index}: ${id}`))
+  .filter(row => !row.visible)
+  .map(row => `frame ${frame.index}: ${row.id}`))
 
 export const offEnd = ({ frames }: { frames: ChatFrame[] }) => frames
   .filter(frame => frame.fromBottom > 1)

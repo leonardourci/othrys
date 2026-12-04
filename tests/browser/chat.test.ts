@@ -4,7 +4,7 @@ import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nextFrames, openTitan } from './page.ts'
-import { chatLog, jumps, offEnd, recordChats } from './chat-frames.ts'
+import { chatLog, jumps, offEnd, recordChatFrames } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -350,7 +350,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordChats)
+        await page.addInitScript(recordChatFrames)
       },
     })
     await shownText({
@@ -372,6 +372,7 @@ test(
     expect(jumps({
       frames: opened,
       direction: 'still',
+      edge: 'fromBottom',
     })).toEqual([])
 
     await exchange({
@@ -417,6 +418,7 @@ test(
     expect(jumps({
       frames: taskOpened,
       direction: 'still',
+      edge: 'fromBottom',
     })).toEqual([])
     const heights = await card.evaluate(element => {
       const column = element.closest<HTMLElement>('.column-cards')
@@ -487,7 +489,7 @@ test.each([
       viewport,
       touch,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordChats)
+        await page.addInitScript(recordChatFrames)
       },
     })
     await shownText({
@@ -790,7 +792,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordChats)
+        await page.addInitScript(recordChatFrames)
         await page.routeWebSocket(
           /\/ws(\?|$)/,
           socket => {
@@ -989,11 +991,12 @@ test(
           jumps({
             frames,
             direction: 'still',
+            edge: 'fromBottom',
           }),
           JSON.stringify(frames),
         ).toEqual([])
         expect(frames.length).toBeGreaterThan(0)
-        expect(frames.every(frame => frame.rows.some(([id]) => id === anchorId))).toBe(true)
+        expect(frames.every(frame => frame.rows.some(row => row.id === anchorId))).toBe(true)
         const anchorAfter = await anchor.evaluate(row => row.getBoundingClientRect().top)
         const movement = anchorAfter - anchorBefore
         totalMovement += movement
