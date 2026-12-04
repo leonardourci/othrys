@@ -2271,6 +2271,7 @@ test(
       harness: 'claude-code',
       account: 'claude:test',
       transcriptPos: expect.any(Number),
+      cost: 0.0002508,
     })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
