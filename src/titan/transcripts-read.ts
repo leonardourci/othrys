@@ -1,5 +1,6 @@
 import { taskSessions } from '#workers/session-history.ts'
 import { readEvents } from '#app/event-log.ts'
+import { TITAN_ACTOR } from '#app/actors.ts'
 import { log } from '#app/diagnostics.ts'
 import { messageReference } from './message-reference.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -666,7 +667,7 @@ export function threadAction({
 }): boolean {
   const task = state.cards[event.cardId]
 
-  return event.actor === 'titan' && event.type !== 'titan.message'
+  return event.actor === TITAN_ACTOR && event.type !== 'titan.message'
     && task !== undefined && !isManagedTask({ card: task })
 }
 
@@ -866,6 +867,10 @@ function readNative({
             source: {
               path,
               offset,
+              openFile: {
+                descriptor: fd,
+                stat,
+              },
             },
           })
 
@@ -1237,9 +1242,12 @@ function readThreadPage(
   if (card.id === TITAN_CARD) {
     const firstAt = page[0]?.item.at
     const beforeAt = excludedAt.toSorted()[0]
-    const events = firstAt === undefined ? [] : readEvents({ titanId }).filter(event =>
-      event.at >= firstAt && (beforeAt === undefined || event.at <= beforeAt)
-      && ((event.type === 'card.replied' && event.data.text) || (event.actor === 'titan' && event.type !== 'titan.message')))
+    const events = firstAt === undefined ? [] : readEvents({
+      titanId,
+      atOrAfter: firstAt,
+      atOrBefore: beforeAt,
+      actor: TITAN_ACTOR,
+    })
     result.actions = events.filter(event => threadAction({
       event,
       state,

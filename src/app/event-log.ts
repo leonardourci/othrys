@@ -19,6 +19,9 @@ export interface EventSelection {
   seqs?: number[]
   limit?: number
   descending?: boolean
+  atOrAfter?: string
+  atOrBefore?: string
+  actor?: string
 }
 
 interface CachedLog {
@@ -43,6 +46,20 @@ const matchesSequenceAndType = ({
   }
 
   return selection.types === undefined || selection.types.includes(type)
+}
+
+function matchesActorAndTime({
+  at,
+  actor,
+  selection,
+}: {
+  at: string
+  actor: string
+  selection: EventSelection
+}): boolean {
+  return (selection.actor === undefined || actor === selection.actor)
+    && (selection.atOrAfter === undefined || at >= selection.atOrAfter)
+    && (selection.atOrBefore === undefined || at <= selection.atOrBefore)
 }
 
 function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[] {
@@ -213,6 +230,14 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
         return []
       }
 
+      if (!matchesActorAndTime({
+        at: entry.at,
+        actor: decision.actor,
+        selection,
+      })) {
+        return []
+      }
+
       const seq = home.position({
         titan: titanId,
         id: entry.id,
@@ -264,7 +289,11 @@ function matches({
   event: TitanEvent
   selection: EventSelection
 }): boolean {
-  if (!matchesSequenceAndType({
+  if (!matchesActorAndTime({
+    at: event.at,
+    actor: event.actor,
+    selection,
+  }) || !matchesSequenceAndType({
     seq: event.seq,
     type: event.type,
     selection,

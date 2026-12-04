@@ -25,7 +25,7 @@ import type { trackChildren } from './children.ts'
 import type { createCompactionControl } from '#workers/compaction/control.ts'
 import { activeCompaction, compactCommand } from '#workers/compaction/state.ts'
 import { accountEnvironment } from './dispatch.ts'
-import { TITAN_TURN_POLL_MS, IDLE_MS, WORKER_COMMANDS, closedTask, toolApplicationReady } from './host.ts'
+import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady } from './host.ts'
 import type { createHostedDelivery } from './hosted-delivery.ts'
 import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
@@ -75,6 +75,7 @@ function firstOwnerMessage({
 
 export interface LiveSessionScope {
   titanId: string
+  idleDelay: number
   live: Map<string, Live>
   closing(): boolean
   controller: AbortController
@@ -162,6 +163,7 @@ export interface LiveSessionScope {
 export function createLiveSessions({
   getOwner,
   titanId,
+  idleDelay,
   live,
   closing,
   streamed,
@@ -629,6 +631,10 @@ export function createLiveSessions({
           return
         }
 
+        if (entry.task === TITAN_CARD) {
+          return
+        }
+
         entry.idle = setTimeout(
           () => background({
             name: 'idle agent cleanup',
@@ -649,7 +655,7 @@ export function createLiveSessions({
               }
             },
           }),
-          IDLE_MS,
+          idleDelay,
         ).unref()
       }
 

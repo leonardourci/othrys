@@ -328,18 +328,10 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
-  const configuredView = viewFor({
+  const view = viewFor({
     state,
     settings: shared && pickView({ view: shared }),
   })
-  const view = {
-    ...configuredView,
-    workspace: {
-      ...configuredView.workspace,
-      collapsed: state.view?.workspace?.collapsed
-        ?? shared?.hiddenTitans.includes(navigation.titanId) ?? false,
-    },
-  }
   const references = useTaskReferences({
     state,
     actions,

@@ -10,6 +10,7 @@ import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { projectColumns, compareTasks, nextSibling } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from './connection.ts'
+import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { placements } from './titan-order.ts'
 import { ProfileSurface } from './profile-surface.tsx'
@@ -69,8 +70,23 @@ export function App() {
     ({ text }: { text: string }) => setRootError(text),
     [],
   )
+  const hiddenTitans = useSharedSettings()?.hiddenTitans
+  const visibleOrCurrent = useCallback(
+    ({ id }: { id: string }) => id === current || !hiddenTitans?.includes(id),
+    [
+      current,
+      hiddenTitans,
+    ],
+  )
+  const shownTitans = useMemo(
+    () => titan.navigation.titans.filter(item => visibleOrCurrent({ id: item.id })),
+    [
+      titan.navigation.titans,
+      visibleOrCurrent,
+    ],
+  )
   const edits = useTitanEdits({
-    titans: titan.navigation.titans,
+    titans: shownTitans,
     command: titan.command,
     notify: rootNotify,
   })
@@ -89,7 +105,9 @@ export function App() {
       orderedTitans,
     ],
   )
-  const workspaces = [...titan.workspaces].sort((
+  const visibleWorkspaces = titan.workspaces.filter(item =>
+    visibleOrCurrent({ id: item.navigation.titanId }))
+  const workspaces = visibleWorkspaces.sort((
     a,
     b,
   ) =>

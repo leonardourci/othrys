@@ -29,6 +29,7 @@ import { MAX_RESENDS } from '#workers/reply-retry.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { titanHidden } from '#settings/store.ts'
 import { clip } from '#titan/digest.ts'
 import { decidePush } from '#tasks/push.ts'
 import { findCard } from '#tasks/push-rules.ts'
@@ -43,7 +44,7 @@ import { loadTitan } from './store.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
-import { WAKE_MS, STALL_MS, BUSY_MS, STALL_REPEAT_MAX_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
+import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, STALL_REPEAT_MAX_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
@@ -97,6 +98,7 @@ export function createHost({
   wakeDelay = WAKE_MS,
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
+  idleDelay = IDLE_MS,
   stallRepeatMax = STALL_REPEAT_MAX_MS,
   stallNow,
   compactionDelay = COMPACTION_DEADLINE_MS,
@@ -128,6 +130,7 @@ export function createHost({
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
+  idleDelay?: number
   stallRepeatMax?: number
   stallNow?(): number
   compactionDelay?: number
@@ -685,6 +688,7 @@ export function createHost({
 
   const sessionScope: LiveSessionScope = {
     titanId,
+    idleDelay,
     live,
     closing: () => closing,
     controller,
@@ -1221,7 +1225,45 @@ export function createHost({
     host: () => host,
   })
 
+  let wasHidden = titanHidden({ titanId })
+
   const host: Host = {
+    settingsChanged: () => {
+      const hidden = titanHidden({ titanId })
+
+      if (hidden === wasHidden) {
+        return
+      }
+
+      wasHidden = hidden
+
+      if (!hidden) {
+        turns.releaseHidden()
+        armWake()
+
+        return
+      }
+
+      for (const [
+        key,
+        entry,
+      ] of live) {
+        if (entry.task !== TITAN_CARD) {
+          continue
+        }
+
+        entry.stale = true
+        const settled = entry.activity !== 'working' && !entry.input.pending({ includes: () => true })
+          && entry.session && nativeIdle({ work: entry.session.snapshot().work })
+
+        if (settled) {
+          retire({
+            key,
+            entry,
+          })
+        }
+      }
+    },
     diagnostics: () => ({
       helper: {
         ...helper.inspect(),

@@ -1,6 +1,6 @@
 import { claudeTools } from './claude-tools.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
-import type { FoundSettings, TranscriptRecord, TranscriptReader } from './provider.ts'
+import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
 import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString } from './transcript-content.ts'
 import { existsSync, openSync, readSync, closeSync } from 'node:fs'
 // Loaded with the server, so a server waiting to restart after an upgrade never loads the newly installed SDK into its old code.
@@ -1375,17 +1375,93 @@ function unsentUuid({
   return uuid !== undefined && !sent.has(uuid) ? uuid : randomUUID()
 }
 
+const PRIOR_BLOCK_COUNTS_CAP = 100_000
+const appendOnlyBlockCounts = new Map<string, {
+  stat: NonNullable<TranscriptSource['openFile']>['stat']
+  counts: Map<string, number>
+}>()
+let cachedBlockCount = 0
+
 function priorBlocks({
   source,
   id,
 }: {
-  source: {
-    path: string
-    offset: number
-  }
+  source: TranscriptSource
   id: string
 }): number {
-  const fd = openSync(
+  const stat = source.openFile?.stat
+
+  if (!stat) {
+    return countPriorBlocks({
+      source,
+      id,
+    })
+  }
+
+  let cached = appendOnlyBlockCounts.get(source.path)
+
+  if (cached) {
+    const previous = cached.stat
+    const sameFile = previous.dev === stat.dev && previous.ino === stat.ino
+      && previous.birthtimeMs === stat.birthtimeMs
+    const unchanged = previous.size === stat.size && previous.mtimeMs === stat.mtimeMs
+    const grew = stat.size > previous.size
+
+    if (sameFile && (unchanged || grew)) {
+      cached.stat = stat
+    } else {
+      cachedBlockCount -= cached.counts.size
+      appendOnlyBlockCounts.delete(source.path)
+      cached = undefined
+    }
+  }
+
+  const key = `${source.offset}\0${id}`
+  const known = cached?.counts.get(key)
+
+  if (known !== undefined) {
+    return known
+  }
+
+  const blocks = countPriorBlocks({
+    source,
+    id,
+  })
+
+  if (cachedBlockCount >= PRIOR_BLOCK_COUNTS_CAP) {
+    appendOnlyBlockCounts.clear()
+    cachedBlockCount = 0
+    cached = undefined
+  }
+
+  if (!cached) {
+    cached = {
+      stat,
+      counts: new Map(),
+    }
+    appendOnlyBlockCounts.set(
+      source.path,
+      cached,
+    )
+  }
+
+  cached.counts.set(
+    key,
+    blocks,
+  )
+  cachedBlockCount++
+
+  return blocks
+}
+
+function countPriorBlocks({
+  source,
+  id,
+}: {
+  source: TranscriptSource
+  id: string
+}): number {
+  const fd = source.openFile?.descriptor ?? openSync(
     source.path,
     'r',
   )
@@ -1463,7 +1539,9 @@ function priorBlocks({
 
     return blocks
   } finally {
-    closeSync(fd)
+    if (source.openFile === undefined) {
+      closeSync(fd)
+    }
   }
 }
 
