@@ -373,7 +373,7 @@ for (const engine of [
         { exact: true },
       )
       await reply.waitFor()
-      const stylesheets = () => page.locator('style').evaluateAll(styles => styles.map(style => ({
+      const stylesheets = () => page.evaluate(() => [...document.querySelectorAll('style')].map(style => ({
         text: style.textContent,
         rules: [...(style as HTMLStyleElement).sheet?.cssRules ?? []].map(rule => rule.cssText),
       })))
@@ -385,6 +385,7 @@ for (const engine of [
           exact: true,
         },
       )
+
       const addComment = async ({ passage }: { passage: string }) => {
         await reply.click()
         await reply.evaluate(
@@ -410,11 +411,16 @@ for (const engine of [
           passage,
         )
         await comment.click()
-        await workspace.getByRole('textbox', {
-          name: 'Comment on selected text',
-          exact: true,
-        }).last().fill('Keep this note')
+        await workspace.getByRole(
+          'textbox',
+          {
+            name: 'Comment on selected text',
+            exact: true,
+          },
+        ).last()
+          .fill('Keep this note')
       }
+
       const firstComment = workspace.getByRole(
         'group',
         {
@@ -429,11 +435,13 @@ for (const engine of [
           exact: true,
         },
       )
-      const highlightedPassages = () => reply.evaluate(element => [...new Set(
-        [...CSS.highlights.values()].flatMap(highlight => [...highlight]
-          .filter(range => element.contains(range.startContainer))
-          .map(range => range.toString())),
-      )].sort())
+      const highlightedPassages = () => reply.evaluate(element => [
+        ...new Set(
+          [...CSS.highlights.values()].flatMap(highlight => [...highlight]
+            .filter(range => element.contains(range.startContainer))
+            .map(range => range.toString())),
+        ),
+      ].sort())
       const firstPassage = 'I will merge the PR'
       const secondPassage = '233 old instructions'
       await addComment({ passage: firstPassage })
