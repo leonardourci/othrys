@@ -271,9 +271,9 @@ test(
       state: 'waiting',
     })
     turn.release()
-    await settled({
-      titan,
-      state: 'restarting',
+    await until({
+      what: 'the server to request a restart',
+      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
     })
     othrys.claude.plan({
       titan: titan.id,
