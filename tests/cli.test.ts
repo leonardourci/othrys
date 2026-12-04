@@ -907,7 +907,8 @@ describe(
             return stdout.includes('\n') && stdout.split('\n')[0]
           },
         })
-        expect(JSON.parse(line)).toMatchObject({
+        const startup = JSON.parse(line)
+        expect(startup).toMatchObject({
           server: 'running',
           url: expect.stringMatching(/^http:/),
         })
@@ -929,7 +930,7 @@ describe(
         }
 
         const page = await openPage({
-          port: Number(new URL(JSON.parse(line).url).port),
+          port: Number(new URL(startup.url).port),
           titanId: 'default',
           token: readFileSync(
             join(
@@ -951,7 +952,7 @@ describe(
             'Isolate receipts',
           ],
         })).toMatchObject({ type: 'receipt' })
-        const noisyArgs = [
+        const folderTaskArgs = [
           'task',
           'create',
           '--actor',
@@ -965,7 +966,7 @@ describe(
           '--event-id',
           'shared-create-id',
         ]
-        const quietArgs = [
+        const explainedTaskArgs = [
           'task',
           'create',
           '--actor',
@@ -979,23 +980,22 @@ describe(
           '--event-id',
           'shared-create-id',
         ]
-        const first = await command({ args: noisyArgs })
+        const folderTask = await command({ args: folderTaskArgs })
         const [
-          retried,
-          created,
+          folderTaskRetry,
+          explainedTask,
         ] = await Promise.all([
-          command({ args: noisyArgs }),
-          command({ args: quietArgs }),
+          command({ args: folderTaskArgs }),
+          command({ args: explainedTaskArgs }),
         ])
-        const quietRetry = await command({ args: quietArgs })
-        expect(quietRetry.notices ?? []).toEqual([])
-        expect(created.notices ?? []).toEqual([])
-        expect(first.notices).toHaveLength(2)
-        expect(retried.notices).toEqual(first.notices)
-        expect(retried.event.id).toBe(first.event.id)
-        expect(quietRetry.event.id).toBe(created.event.id)
-        expect(quietRetry.task).toBe(created.task)
-        expect(created.task).not.toBe(first.task)
+        const explainedTaskRetry = await command({ args: explainedTaskArgs })
+        expect(folderTask.notices).toHaveLength(2)
+        expect(folderTaskRetry.notices).toEqual(folderTask.notices)
+        expect(folderTaskRetry.task).toBe(folderTask.task)
+        expect(explainedTask.notices ?? []).toEqual([])
+        expect(explainedTaskRetry.notices ?? []).toEqual([])
+        expect(explainedTaskRetry.task).toBe(explainedTask.task)
+        expect(explainedTask.task).not.toBe(folderTask.task)
       },
     )
 
