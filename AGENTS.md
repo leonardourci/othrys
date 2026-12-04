@@ -40,7 +40,7 @@ Every change to behaviour adds or updates tests for it; instruction-only and beh
 
 ## Layout
 
-Name skills for the action they perform. Put the verb first after any required prefix, as in `othrys-set-up` or `othrys-change-settings`.
+Name every skill as an action (a verb first, e.g. othrys-set-up, othrys-change-settings).
 
 One folder per feature. Code for a feature lives in its folder. Inside a feature, split a file when it holds unrelated concerns and keep closely related code together, as [follow-conventions](.agents/skills/follow-conventions/SKILL.md#files-and-concerns) describes. The root README introduces Othrys; usage and setup references live in `docs/`; tests and the test harness are described in `docs/testing.md`. Do not add speculative code.
 
