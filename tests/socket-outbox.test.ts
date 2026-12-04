@@ -152,7 +152,7 @@ test(
             total: 2,
             unavailable: 0,
             sharedTitan: false,
-          costNotRecorded: 0,
+            costNotRecorded: 0,
           },
         },
         usage: {second: usage},
