@@ -72,7 +72,10 @@ export function useChatScroll() {
       return
     }
 
-    const scrolledSinceAnchor = element.scrollTop !== held.scrollTopAtAnchor
+    const maximumScrollTop = Math.max(0, element.scrollHeight - element.clientHeight)
+    const scrollTop = element.scrollTop
+    const clampedByLayout = held.scrollTopAtAnchor > maximumScrollTop && scrollTop === maximumScrollTop
+    const scrolledSinceAnchor = scrollTop !== held.scrollTopAtAnchor && !clampedByLayout
 
     if (scrolledSinceAnchor) {
       rememberAnchor()
@@ -91,7 +94,7 @@ export function useChatScroll() {
 
     if (Math.abs(moved) >= 1) {
       // Carry rounding across reading anchors so successive prepends do not accumulate drift.
-      const requestedTop = element.scrollTop + moved + scrollRemainder.current
+      const requestedTop = scrollTop + moved + scrollRemainder.current
       element.scrollTop = requestedTop
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
