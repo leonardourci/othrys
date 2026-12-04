@@ -64,8 +64,8 @@ export function recordChatFrames() {
     },
   )
 
-  const samplePaintedFrame = () => {
-    if (changedSinceFrame) {
+  const samplePaintedFrame = (event: MessageEvent<number>) => {
+    if (event.data !== index || changedSinceFrame) {
       return
     }
 
@@ -115,7 +115,7 @@ export function recordChatFrames() {
   const frame = () => {
     index++
     changedSinceFrame = false
-    afterPaint.port2.postMessage(null)
+    afterPaint.port2.postMessage(index)
     requestAnimationFrame(frame)
   }
 
@@ -204,8 +204,14 @@ export const jumps = ({
   const movedUp = least < -1
   const movedDown = most > 1
   const movedUnexpectedly = (direction !== 'up' && movedDown) || (direction !== 'down' && movedUp)
+  const olderPageArrived = after.loaded > before.loaded
+  const expectedMovement = before.top - after.top
+  const movedWithScroll = Math.abs(least - expectedMovement) <= 1 && Math.abs(most - expectedMovement) <= 1
+  const detachedFromScroll = direction !== 'still' && !olderPageArrived && !movedWithScroll
 
-  return apart || movedUnexpectedly ? [`frame ${after.index}: rows moved ${least}..${most} scrolling ${direction}`] : []
+  return apart || movedUnexpectedly || detachedFromScroll
+    ? [`frame ${after.index}: rows moved ${least}..${most} scrolling ${direction}, scroll moved ${expectedMovement}px`]
+    : []
 })
 
 export const scrolledBack = ({

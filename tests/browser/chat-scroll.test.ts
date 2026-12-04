@@ -29,9 +29,8 @@ const MOST_STEPS = 150
 const STEPS_PAST_OLDER_PAGE = 10
 const FLING_REST_FRAMES = 3
 const MAX_FLING_FRAMES = 240
-// A drag of six 60px moves, one a frame, fast enough to fling on.
-const TOUCH_MOVES = 6
-const TOUCH_STEP_PX = 60
+const FLING_DRAG_MOVES = 6
+const FLING_DRAG_STEP_PX = 60
 
 type Engine = 'chrome' | 'webkit'
 type Input = 'wheel' | 'touch'
@@ -212,7 +211,7 @@ async function scrollChat({
 
     const x = box.x + box.width / 2
     const start = box.y + box.height * (towardHistory ? 0.2 : 0.8)
-    const step = (towardHistory ? 1 : -1) * TOUCH_STEP_PX
+    const step = (towardHistory ? 1 : -1) * FLING_DRAG_STEP_PX
     const cdp = await page.context().newCDPSession(page)
 
     try {
@@ -229,7 +228,7 @@ async function scrollChat({
         },
       )
 
-      for (let move = 1; move <= TOUCH_MOVES; move++) {
+      for (let move = 1; move <= FLING_DRAG_MOVES; move++) {
         await nextFrames({
           page,
           count: 1,
@@ -410,7 +409,9 @@ test.each([
     const sentBubble = await sent.elementHandle()
     await chat.getByText('Shipping now.').filter({ visible: true })
       .waitFor()
+    await titanStatus({ page }).waitFor()
     turn.release()
+    await titanStatus({ page }).waitFor({ state: 'detached' })
     await chat.getByText('The tag is pushed and the release notes are published.').filter({ visible: true })
       .waitFor()
     await imageReply({ session })
