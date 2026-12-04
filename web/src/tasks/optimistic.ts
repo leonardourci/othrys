@@ -1,6 +1,6 @@
 import { taskRank } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
 import { reminderRepeat } from '#tasks/reminders.ts'
 import type { AgentConfig } from '#workers/model.ts'

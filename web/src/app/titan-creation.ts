@@ -1,5 +1,5 @@
-import { emptyTitan } from '#app/reducer.ts'
-import type { TitanSummary } from '#app/server-titans.ts'
+import { emptyTitan } from '#core/reducer.ts'
+import type { TitanSummary } from '#core/server-titans.ts'
 import { moveTitanStorage } from '#web-titan/outbox.ts'
 import { pendingTitan } from './pending-state.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'

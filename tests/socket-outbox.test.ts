@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { createSocketOutbox } from '#app/socket-outbox.ts'
-import type { ServerMessage } from '#app/server-transport.ts'
+import { createSocketOutbox } from '#core/socket-outbox.ts'
+import type { ServerMessage } from '#core/server-transport.ts'
 
 afterEach(() => vi.useRealTimers())
 

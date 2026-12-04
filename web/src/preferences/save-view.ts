@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import { resizeViewPatch } from '#preferences/view.ts'
 import { isSettingKey } from '#settings/model.ts'
 import { saveSharedSettings } from '#web-settings/shared-settings.ts'

@@ -8,7 +8,7 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 
 // A specifier into another folder: one that climbs with ../ or descends with ./<folder>/.
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
-const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for src/, #web-<folder>/<file> for web/src/.'
+const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for web/src/.'
 
 const IMPORT_RESTRICTIONS = [
   {
@@ -52,7 +52,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: [
-      'src/**',
+      'server/**',
       'scripts/**',
       'eslint/**',
       'tests/**',
@@ -359,7 +359,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'src/**',
+      'server/**',
       'web/src/**',
       'scripts/**',
     ],

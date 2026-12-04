@@ -1,4 +1,4 @@
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { askWording } from '#tasks/ask-state.ts'
 import { TITAN_CARD } from '#titan/identity.ts'

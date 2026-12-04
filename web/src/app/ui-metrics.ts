@@ -1,5 +1,5 @@
 import type { log as pageLog } from './log.ts'
-import { TEXT_MAX, type PageLine } from '#app/log-line.ts'
+import { TEXT_MAX, type PageLine } from '#core/log-line.ts'
 
 export const UI_METRICS_INTERVAL_MS = 10_000
 const GROUP_LIMIT = 32

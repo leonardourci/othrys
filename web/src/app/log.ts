@@ -1,6 +1,6 @@
 import { noteUIMetricsWork, setUIMetricsEnabled, startUIMetrics } from './ui-metrics.ts'
-import { MAX_MESSAGE_BYTES } from '#app/server-protocol.ts'
-import { logged, PAGE_LINES_MAX, SAMPLE_MS, STACK_MAX, TEXT_MAX, type LogMode, type PageLine } from '#app/log-line.ts'
+import { MAX_MESSAGE_BYTES } from '#core/server-protocol.ts'
+import { logged, PAGE_LINES_MAX, SAMPLE_MS, STACK_MAX, TEXT_MAX, type LogMode, type PageLine } from '#core/log-line.ts'
 
 // The page's log(): lines queue here and go to the server in batches over the socket, which writes them with source web.
 const FLUSH_MS = 2000

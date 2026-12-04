@@ -3,20 +3,20 @@ import { execFileSync } from 'node:child_process'
 import filesystem, { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readEvents } from '#app/event-log.ts'
-import { loadTitan } from '#app/store.ts'
-import { nativeHome } from '#app/native-home.ts'
-import { readNativeTitan } from '#app/native-read.ts'
-import { assembleNative, nativeReferences } from '#app/native-state.ts'
-import { NativePositions } from '#app/native-positions.ts'
-import { emptyTitan, replay } from '#app/reducer.ts'
+import { readEvents } from '#core/event-log.ts'
+import { loadTitan } from '#core/store.ts'
+import { nativeHome } from '#core/native-home.ts'
+import { readNativeTitan } from '#core/native-read.ts'
+import { assembleNative, nativeReferences } from '#core/native-state.ts'
+import { NativePositions } from '#core/native-positions.ts'
+import { emptyTitan, replay } from '#core/reducer.ts'
 import { EVENT_VERSION } from '#store/events.ts'
-import { withWriter } from '#app/writer.ts'
-import { applyDecision } from '#app/decision.ts'
+import { withWriter } from '#core/writer.ts'
+import { applyDecision } from '#core/decision.ts'
 import { operationEvent } from '#titan/operations.ts'
-import { base } from '#app/command-meta.ts'
+import { base } from '#core/command-meta.ts'
 import { titanConfig } from '#titan/config.ts'
-import { askHost, infoPath } from '#app/server-state.ts'
+import { askHost, infoPath } from '#core/server-state.ts'
 import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '#routine-helper/leases.ts'
 import { appendRecords } from './setup/transcripts.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
@@ -587,7 +587,7 @@ test(
       "import assert from 'node:assert/strict'",
       "import {mkdirSync, writeFileSync, rmSync} from 'node:fs'",
       "import {join} from 'node:path'",
-      "import {startServer} from '#app/server-daemon.ts'",
+      "import {startServer} from '#core/server-daemon.ts'",
       'const home = process.env.OTHRYS_HOME',
       'mkdirSync(home, {recursive: true})',
       "const titans = join(home, 'titans')",

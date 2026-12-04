@@ -1,5 +1,5 @@
 import type { Card } from '#tasks/model.ts'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
 import { createPendingResource } from '#web-shared/pending-intents.ts'

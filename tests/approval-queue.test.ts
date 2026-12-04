@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
-import { recoverOwnerCommands } from '#app/confirmations.ts'
-import { emptyTitan } from '#app/reducer.ts'
-import type { Writer } from '#app/writer.ts'
+import { recoverOwnerCommands } from '#core/confirmations.ts'
+import { emptyTitan } from '#core/reducer.ts'
+import type { Writer } from '#core/writer.ts'
 
 const queue = vi.hoisted(() => ({
   entered: Promise.withResolvers<void>(),
@@ -12,11 +12,11 @@ const current = emptyTitan()
 const append = vi.fn()
 
 vi.mock(
-  '#app/store.ts',
+  '#core/store.ts',
   () => ({ loadTitan: () => ({ state: loaded }) }),
 )
 vi.mock(
-  '#app/writer.ts',
+  '#core/writer.ts',
   () => ({
     withWriter: async ({ fn }: { fn({ writer }: { writer: Writer }): unknown }) => {
       queue.entered.resolve()

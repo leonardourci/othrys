@@ -1,5 +1,5 @@
 import { tokens } from '#oracle/query.ts'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 
 export type OracleAction = {
   id: string

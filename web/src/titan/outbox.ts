@@ -1,4 +1,4 @@
-import { saveEventId, type SaveCommand } from '#app/save-receipts.ts'
+import { saveEventId, type SaveCommand } from '#core/save-receipts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { argument } from '#web-tasks/optimistic.ts'
 

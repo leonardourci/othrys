@@ -1,5 +1,5 @@
-import { commandBytes, MAX_MESSAGE_BYTES } from '#app/server-protocol.ts'
-import type { TitanState } from '#app/model.ts'
+import { commandBytes, MAX_MESSAGE_BYTES } from '#core/server-protocol.ts'
+import type { TitanState } from '#core/model.ts'
 import { argument, optimisticState, type Edit } from '#web-tasks/optimistic.ts'
 import { CommandFailure, createPendingResource } from '#web-shared/pending-intents.ts'
 

@@ -1,4 +1,4 @@
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
 import { knownCards } from '#tasks/select.ts'

@@ -1,6 +1,6 @@
 import { SettingsBox } from '#web-shared/ui/settings-box.tsx'
 import { useState } from 'react'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { DispatchChange } from '#workers/dispatch-check.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-app/connection.ts'

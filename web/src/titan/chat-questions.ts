@@ -1,4 +1,4 @@
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { Ask, Card } from '#tasks/model.ts'
 import { activeAsks, openAsks } from '#tasks/ask-state.ts'
 import { isCanonicalQuestion } from '#tasks/delivery/merge-questions.ts'

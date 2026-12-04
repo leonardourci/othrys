@@ -1,0 +1,341 @@
+import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
+import { randomUUID } from 'node:crypto'
+import { taskLease } from '#routine-helper/leases.ts'
+import { COPY_LEASE_PREFIX, requireCopyAvailable } from './copy-lease.ts'
+import { pendingSteering } from '#workers/steering.ts'
+import { notifySteering } from '#workers/inbox-delivery.ts'
+import { background } from '#core/background.ts'
+import { askHost } from '#core/server-state.ts'
+import type { Meta } from '#core/command-meta.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import { titanConfig } from '#titan/config.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { TitanError } from '#store/errors.ts'
+import type { TaskCopy } from './model.ts'
+import { drainSpool } from '#integrations/hooks/ingest.ts'
+import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
+import { applyDecision } from '#core/decision.ts'
+import { checkCopy, removeCopy, type CopyCheck } from './copy-check.ts'
+import { pushFolder } from './copy-create.ts'
+import { anotherTaskUsesCopy, RELEASED_COPY_KEPT, staysInPool } from './copy-pool.ts'
+import { saveDiscardedWork } from './copy-discard.ts'
+import { ownerActor } from '#core/actors.ts'
+
+const quiet = ({ meta }: { meta: Meta }): Meta => ({
+  ...meta,
+  id: undefined,
+  ifRevision: undefined,
+})
+
+function releaseReason({
+  copy,
+  pooled,
+  why,
+}: {
+  copy: TaskCopy
+  pooled: boolean
+  why: string
+}): string {
+  if (copy.via === 'command') {
+    return `${why}; the folder stays for the project's copy tool`
+  }
+
+  return pooled ? `${why}; its folder went back to the pool` : why
+}
+
+export type Settle = 'check' | 'safe' | 'discard'
+
+export async function settleCopy({
+  titanId,
+  ref,
+  mode = 'check',
+  meta,
+}: {
+  titanId: string
+  ref: string
+  mode?: Settle
+  meta: Meta
+}): Promise<{
+  copy: TaskCopy | null
+  check?: CopyCheck
+}> {
+  const state = loadTitan({ titanId }).state
+  const card = findCard({
+    state,
+    ref,
+  })
+  const copy = card.copy
+
+  if (mode === 'discard' && !ownerActor({ actor: meta.actor })) {
+    throw new TitanError({
+      message: `only the owner discards the copy of ${card.id}`,
+      code: 'FORBIDDEN',
+      help: ['Ask the owner; the task card offers Discard work on a kept copy'],
+    })
+  }
+
+  if (!copy || copy.state === 'removed') {
+    return { copy: copy ?? null }
+  }
+
+  requireHandoffAvailable({
+    titanId,
+    task: card.id,
+  })
+
+  requireCopyAvailable({
+    titanId,
+    task: card.id,
+  })
+  const leaseActor = `${COPY_LEASE_PREFIX}${randomUUID()}`
+  const releaseLease = taskLease({
+    titanId,
+    task: card.id,
+    actor: leaseActor,
+  })
+
+  try {
+    let check = await checkCopy({
+      card,
+      copy,
+    })
+
+    const requireSafe = () => {
+      if (mode === 'discard' && copy.via === 'command' && (!check.clean || !check.landed)) {
+        throw new TitanError({
+          message: `The copy of ${card.id} contains unlanded work`,
+          code: 'CONFLICT',
+          help: ['Land its current work before removing the copy'],
+        })
+      }
+
+      if (mode === 'safe' && copy.via === 'worktree' && (!check.clean || !check.landed)) {
+        throw new TitanError({
+          message: `the copy of ${card.id} has uncommitted changes or unproved work, so it is not safe to remove`,
+          code: 'CONFLICT',
+          help: ['Land the current work first'],
+        })
+      }
+    }
+
+    requireSafe()
+
+    if (check.gone || mode === 'discard' || mode === 'safe' || !('reason' in check)) {
+      const released = await askHost({
+        titanId,
+        body: {
+          action: 'release',
+          task: card.id,
+          permanent: true,
+          actor: meta.actor,
+        },
+      })
+
+      if (released.busy) {
+        throw new TitanError({
+          message: `Cannot release a copy while its worker is ${String(released.busy)}`,
+          code: 'CONFLICT',
+        })
+      }
+
+      check = await checkCopy({
+        card,
+        copy,
+      })
+      requireSafe()
+    }
+
+    let after: TaskCopy
+    let pooled = false
+
+    if (check.gone) {
+      after = {
+        ...copy,
+        state: 'removed',
+        reason: 'its folder was already gone',
+      }
+    } else if (mode === 'discard' || mode === 'safe' || !('reason' in check)) {
+      pooled = mode !== 'discard' && copy.via === 'worktree' && await staysInPool({
+        titanId,
+        state,
+        copy,
+      })
+      let failed: string | undefined
+      let saved: Awaited<ReturnType<typeof saveDiscardedWork>> | undefined
+
+      if (copy.via === 'worktree' && anotherTaskUsesCopy({
+        titanId,
+        task: card.id,
+        path: copy.path,
+      })) {
+        pooled = false
+        failed = 'another task uses it'
+      } else if (copy.via === 'worktree' && !pooled) {
+        if (mode === 'discard') {
+          saved = await saveDiscardedWork({
+            task: card.id,
+            copy,
+            at: meta.at,
+            landedHead: 'reason' in check ? undefined : check.head,
+          })
+        }
+
+        failed = await removeCopy({
+          copy,
+          force: saved?.ref !== undefined,
+          checkedHead: saved?.head ?? ('reason' in check ? undefined : check.head),
+          checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
+          stillAvailable: () => !anotherTaskUsesCopy({
+            titanId,
+            task: card.id,
+            path: copy.path,
+          }),
+        })
+      }
+
+      const savedRef = saved?.ref
+      const keptAt = savedRef ? `; its work is saved at ${savedRef}` : ''
+      let why = 'its work landed'
+
+      if (savedRef) {
+        why = 'discarded'
+      } else if (mode === 'safe') {
+        why = 'confirmed safe'
+      } else if (mode === 'discard') {
+        why = 'removed after its work landed'
+      }
+
+      after = failed
+        ? {
+          ...copy,
+          state: 'flagged',
+          reason: `${failed}${keptAt}`,
+        }
+        : {
+          ...copy,
+          state: 'removed',
+          reason: releaseReason({
+            copy,
+            pooled,
+            why: `${why}${keptAt}`,
+          }),
+        }
+    } else {
+      after = {
+        ...copy,
+        state: 'flagged',
+        reason: check.reason,
+      }
+    }
+
+    if (after.state === 'flagged' && copy.reason?.startsWith(RELEASED_COPY_KEPT)) {
+      after.reason = `${RELEASED_COPY_KEPT}${after.reason}`
+    }
+
+    return await withWriter({
+      titanId,
+      fn: ({ writer }) => {
+        drainSpool({ writer })
+        const now = findCard({
+          state: writer.state,
+          ref: card.id,
+        })
+
+        if (now.copy?.path !== copy.path || now.copy.state === 'removed'
+          || (now.copy.state === after.state && now.copy.reason === after.reason)) {
+          return {
+            copy: now.copy ?? null,
+            check,
+          }
+        }
+
+        applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            meta: {
+              ...meta,
+              ifRevision: undefined,
+            },
+            cardId: now.id,
+            change: {
+              type: 'task.copy',
+              data: {
+                before: now.copy,
+                after,
+              },
+            },
+          }),
+        })
+
+        if (after.state === 'removed' && copy.via === 'worktree' && now.folder === copy.path) {
+          pushFolder({
+            writer,
+            card: now,
+            folder: null,
+            meta: quiet({ meta }),
+          })
+        }
+
+        if (after.state === 'flagged') {
+          const text = `The copy of task ${now.id} "${now.title}" at ${copy.path} was kept: ${after.reason}. `
+            + 'Once its current work has landed, remove the copy from the task in the UI.'
+          applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              meta: quiet({ meta }),
+              cardId: now.id,
+              change: {
+                type: 'titan.message',
+                data: {
+                  task: now.id,
+                  action: 'send',
+                  text,
+                  titan: titanConfig({
+                    state: writer.state,
+                    id: titanId,
+                  }).titan.id,
+                },
+              },
+            }),
+          })
+        }
+
+        return {
+          copy: after,
+          check,
+        }
+      },
+    })
+  } finally {
+    releaseLease()
+    background({
+      name: 'copy settlement replies',
+      run: async () => {
+        const saved = loadTitan({ titanId }).state.cards[card.id]
+
+        if (!saved) {
+          return
+        }
+
+        for (const message of pendingSteering({ card: saved })) {
+          const latest = loadTitan({ titanId }).state.cards[card.id]
+          const current = latest?.steering?.find(item => item.id === message.id)
+
+          if (!current || current.ack || !current.attempts.every(attempt => attempt.result === 'deferred')) {
+            continue
+          }
+
+          await notifySteering({
+            titanId,
+            card: card.id,
+            message: message.id,
+            attempt: `${leaseActor}:${message.id}`,
+          })
+        }
+      },
+    })
+  }
+}

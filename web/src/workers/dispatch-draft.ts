@@ -1,4 +1,4 @@
-import { asRecord } from '#app/command-validation.ts'
+import { asRecord } from '#core/command-validation.ts'
 import type { Candidate, Rule } from '#workers/dispatch-config.ts'
 import { canonical, checkDispatch, patchChanges, pointer, type DispatchChange, type DispatchDocument, type DispatchIssue } from '#workers/dispatch-check.ts'
 

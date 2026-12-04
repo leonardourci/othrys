@@ -3,8 +3,8 @@
   "compilerOptions": {
     "noEmit": false,
     "rewriteRelativeImportExtensions": true,
-    "rootDir": "src",
+    "rootDir": "server",
     "outDir": "dist"
   },
-  "include": ["src"]
+  "include": ["server"]
 }

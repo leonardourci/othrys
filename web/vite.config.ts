@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite'
-import { titanIdentity, localToken } from '#app/server-state.ts'
+import { titanIdentity, localToken } from '#core/server-state.ts'
 
 const PORT = Number(process.env.OTHRYS_DEV_PORT ?? 4319)
 const SERVER = `http://127.0.0.1:${PORT}`

@@ -1,7 +1,7 @@
 import { ProjectForm, ProjectList } from './folder-ui.tsx'
 import { SettingsBox } from '#web-shared/ui/settings-box.tsx'
 import { useEffect, useState } from 'react'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import { AddProject } from './add-project.tsx'
 import { Button, Input, Switch, Textarea } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-app/connection.ts'

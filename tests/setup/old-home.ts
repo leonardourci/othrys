@@ -1,4 +1,4 @@
-import { withWriter } from '#app/writer.ts'
+import { withWriter } from '#core/writer.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 

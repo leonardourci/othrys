@@ -226,7 +226,7 @@ test(
   () => {
     const cases = [
       {
-        path: 'src/app/server.ts',
+        path: 'server/core/server.ts',
         commands: codeCommands,
         instructions: [
           'review-code',

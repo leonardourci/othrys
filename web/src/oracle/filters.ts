@@ -1,4 +1,4 @@
-import type { TitanProjectSummary } from '#app/server-titans.ts'
+import type { TitanProjectSummary } from '#core/server-titans.ts'
 import type { SearchFilters } from '#oracle/filters.ts'
 import type { ProjectGroup } from '#projects/groups.ts'
 import { columnLook } from '#web-tasks/view.ts'

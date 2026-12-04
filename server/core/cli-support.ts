@@ -1,0 +1,632 @@
+import { parseArgs, type ParseArgsConfig } from 'node:util'
+import { doneCheckText } from '#tasks/delivery/done-check.ts'
+import { requestEnv } from '#core/request-context.ts'
+import { withCommandNotices, inform } from './command-notices.ts'
+import type { EventType, TitanState, TitanEvent, Decision } from './model.ts'
+import { DEFAULT_TITAN } from './home-migration.ts'
+import type { Meta } from './command-meta.ts'
+import { TITAN_ACTOR } from './actors.ts'
+import { TitanError } from '#store/errors.ts'
+import { briefChange } from '#tasks/updates.ts'
+import { readChanges } from './event-log.ts'
+import { withWriter, type Writer } from './writer.ts'
+import { drainSpool } from '#integrations/hooks/ingest.ts'
+import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
+import { landingWording } from '#tasks/delivery/rule.ts'
+import { defaultActor } from '#workers/worker-identity.ts'
+
+export const HISTORY_LIMIT = 20
+
+export const HISTORY_MAX = 100
+
+export const HOME_LIMIT = 50
+
+export const TEXT_CUT = 1000
+
+const EXPLAINED: readonly EventType[] = [
+  'task.created',
+  'task.brief',
+  'task.owner-ask',
+  'task.visibility',
+  'task.reminder',
+]
+
+export type Output = Record<string, unknown>
+
+export type Options = NonNullable<ParseArgsConfig['options']>
+
+export const COMMON: Options = { titan: { type: 'string' } }
+
+export const WRITE: Options = {
+  ...COMMON,
+  actor: { type: 'string' },
+  reason: { type: 'string' },
+  details: { type: 'string' },
+  'event-id': { type: 'string' },
+  'if-revision': { type: 'string' },
+  confirm: { type: 'string' },
+}
+
+function flagError({ error }: {
+  error: unknown
+}): TitanError {
+  return new TitanError({
+    message: (error as Error).message,
+    code: 'VALIDATION_ERROR',
+  })
+}
+
+export function parse({
+  args,
+  options,
+  positionals,
+}: {
+  args: string[]
+  options: Options
+  positionals: number
+}) {
+  let parsed
+
+  try {
+    parsed = parseArgs({
+      args,
+      options,
+      allowPositionals: true,
+      strict: true,
+      tokens: true,
+    })
+  } catch (error) {
+    throw flagError({
+      error,
+    })
+  }
+
+  if (parsed.positionals.length > positionals) {
+    throw new TitanError({
+      message: `unexpected argument: ${parsed.positionals[positionals]}`,
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  const seen = new Set<string>()
+
+  for (const token of parsed.tokens) {
+    if (token.kind !== 'option' || options[token.name]?.multiple) {
+      continue
+    }
+
+    if (seen.has(token.name)) {
+      throw new TitanError({
+        message: `repeated scalar flag --${token.name}`,
+        code: 'VALIDATION_ERROR',
+      })
+    }
+
+    seen.add(token.name)
+  }
+
+  const values = parsed.values as Record<string, string | boolean | undefined>
+
+  return {
+    values,
+    positionals: parsed.positionals,
+    titanId: commandTitan({ titan: values.titan as string | undefined }),
+  }
+}
+
+export const commandTitan = ({ titan }: { titan?: string }): string =>
+  titan ?? requestEnv().OTHRYS_TITAN ?? DEFAULT_TITAN
+
+export function required({
+  value,
+  what,
+}: {
+  value: string | undefined
+  what: string
+}): string {
+  if (!value) {
+    throw new TitanError({
+      message: `missing ${what}`,
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  return value
+}
+
+export function integer({
+  value,
+  flag,
+}: {
+  value: string | boolean | undefined
+  flag: string
+}): number | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+    throw new TitanError({
+      message: `${flag} must be a non-negative integer`,
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  return Number(value)
+}
+
+export function meta({ values }: { values: Record<string, string | boolean | undefined> }): Meta {
+  const m: Meta = {
+    at: new Date().toISOString(),
+    actor: (values.actor as string | undefined) ?? defaultActor(),
+  }
+
+  if (typeof values.reason === 'string') {
+    m.reason = values.reason
+  }
+
+  if (typeof values.details === 'string' && values.details.trim()) {
+    m.details = values.details
+  }
+
+  if (typeof values['event-id'] === 'string') {
+    m.id = values['event-id']
+  }
+
+  const ifRevision = integer({
+    value: values['if-revision'],
+    flag: '--if-revision',
+  })
+
+  if (ifRevision !== undefined) {
+    m.ifRevision = ifRevision
+  }
+
+  return m
+}
+
+export function explained({ meta }: { meta: Meta }): string {
+  const reason = meta.reason?.trim() ?? ''
+
+  if (meta.actor === TITAN_ACTOR && !reason) {
+    inform({
+      reason: 'No reason was supplied for this change',
+      clear: 'Use othrys with --reason "<why>" to record the reason',
+    })
+  }
+
+  return reason
+}
+
+function receipt({
+  state,
+  event,
+}: {
+  state: TitanState
+  event: TitanEvent
+}): Output {
+  if (event.type === 'titan.project') {
+    return {
+      event: {
+        seq: event.seq,
+        id: event.id,
+        type: event.type,
+      },
+      project: event.data.after,
+      revision: state.projectsRevision,
+    }
+  }
+
+  if (event.type === 'titan.configured' || event.type === 'titan.agents') {
+    return {
+      event: {
+        seq: event.seq,
+        id: event.id,
+        type: event.type,
+      },
+      titan: state.config,
+      revision: state.configRevision,
+    }
+  }
+
+  if (event.type === 'titan.message') {
+    return {
+      event: {
+        seq: event.seq,
+        id: event.id,
+        type: event.type,
+      },
+      message: event.id,
+      titan: event.data.titan,
+      state: 'queued',
+      help: ['Titan can read this in titan.log; no worker was launched'],
+    }
+  }
+
+  if (event.type === 'titan.view') {
+    return {
+      event: {
+        seq: event.seq,
+        id: event.id,
+        type: event.type,
+      },
+      viewRevision: state.viewRevision,
+    }
+  }
+
+  // A retried write's card may have moved to another Titan since.
+  if (!Object.hasOwn(
+    state.cards,
+    event.cardId,
+  )) {
+    return {
+      event: {
+        seq: event.seq,
+        id: event.id,
+        type: event.type,
+      },
+      card: { id: event.cardId },
+    }
+  }
+
+  const card = state.cards[event.cardId]!
+
+  return {
+    event: {
+      seq: event.seq,
+      id: event.id,
+      type: event.type,
+    },
+    card: {
+      id: card.id,
+      revision: card.revision,
+    },
+  }
+}
+
+interface Intent {
+  type: EventType
+  accepts?: EventType[]
+  card: string
+  undoes?: string
+  arrangement?: boolean
+}
+
+export function isArrangement({ event }: { event: TitanEvent }): boolean {
+  return event.type === 'task.edited' && 'rank' in event.data && !('parentId' in event.data)
+}
+
+// A retried event id's receipt, from its event and the current state, since rebuilding the state at append time would replay the log. An id already used for another card or event type is a conflict, not a retry.
+function originalReceipt(
+  {
+    state,
+    id,
+    original,
+    intent,
+  }: {
+    state: TitanState
+    id: string
+    original: TitanEvent
+    intent: Intent
+  },
+): Output {
+  // The key a card had when it moved to another Titan still names it in a retry.
+  const sessionObservation = original.type === 'session.observed' ? original.data : undefined
+  const pushKey = sessionObservation && 'key' in sessionObservation ? sessionObservation.key : undefined
+  const sameCard = original.cardId !== '$sessions' && (original.cardId === intent.card
+    || state.keys[intent.card] === original.cardId
+    || state.movedOut?.[original.cardId]?.key === intent.card)
+  const samePushKey = pushKey === intent.card
+
+  const sameType = original.type === intent.type
+    || intent.accepts?.includes(original.type)
+
+  const arrangement = isArrangement({ event: original })
+
+  if (!sameType || arrangement !== Boolean(intent.arrangement)
+    || original.undoes !== intent.undoes || (!sameCard && !samePushKey)) {
+    throw new TitanError({
+      message: `event id ${id} was already used by ${original.type} on card ${original.cardId}`,
+      code: 'IDEMPOTENCY_CONFLICT',
+      help: ['Retry with a new --event-id'],
+    })
+  }
+
+  return {
+    ...receipt({
+      state,
+      event: original,
+    }),
+    ...(original.notices?.length ? { notices: original.notices } : {}),
+    duplicate: 'event id already applied; nothing appended',
+  }
+}
+
+// A repeated --event-id answers with the original receipt before any other check,
+// so a retry of a write that already landed never reports a conflict.
+export async function commit(
+  {
+    titanId,
+    meta,
+    intent,
+    decide,
+    create,
+    prepare,
+  }: {
+    titanId: string
+    create?: boolean
+    meta: Meta
+    intent: Intent
+    // Writes that must come first, under the same lock, once the decision stands; it is then made again on their state.
+    prepare?: ({ writer }: { writer: Writer }) => void
+    decide: ({
+      state,
+      meta,
+    }: {
+      state: TitanState
+      meta: Meta
+    }) => Decision
+
+  },
+): Promise<Output> {
+  return await withWriter({
+    titanId,
+    create,
+    fn: ({ writer }) => {
+      const spool = drainSpool({ writer })
+      const seq = meta.id !== undefined && Object.hasOwn(
+        writer.state.eventIds,
+        meta.id,
+      ) ? writer.state.eventIds[meta.id] : undefined
+      let out: Output
+
+      if (seq !== undefined) {
+        // Observations have receipts only while they remain in the daemon's recent changes.
+        const original = readChanges({
+          titanId,
+          ids: [meta.id!],
+        })[0]
+
+        if (!original) {
+          throw new TitanError({
+            code: 'RECEIPT_EXPIRED',
+            message: `observation receipt expired: ${meta.id}`,
+            help: ['Read the current task or Titan before sending another observation'],
+          })
+        }
+
+        out = originalReceipt({
+          state: writer.state,
+          id: meta.id!,
+          original,
+          intent,
+        })
+      } else {
+        if (EXPLAINED.includes(intent.type)) {
+          explained({ meta })
+        }
+
+        let decision = decide({
+          state: writer.state,
+          meta,
+        })
+
+        if ('event' in decision && prepare) {
+          prepare({ writer })
+          decision = decide({
+            state: writer.state,
+            meta: {
+              ...meta,
+              ifRevision: undefined,
+            },
+          })
+        }
+
+        if ('event' in decision && decision.event.type === 'task.session' && decision.event.data.before) {
+          harvestTranscripts({
+            writer,
+            cardIds: [decision.event.data.before],
+            at: meta.at,
+          })
+          decision = decide({
+            state: writer.state,
+            meta: {
+              ...meta,
+              ifRevision: undefined,
+            },
+          })
+        }
+
+        if ('event' in decision) {
+          writer.append({
+            event: decision.event,
+            receipt: true,
+          })
+          const { event } = decision
+
+          out = receipt({
+            state: writer.state,
+            event,
+          })
+
+          if (decision.event.type === 'task.session' && decision.event.data.after) {
+            harvestTranscripts({
+              writer,
+              cardIds: [decision.event.data.after],
+              at: meta.at,
+            })
+          }
+        } else {
+          out = { event: `none: ${decision.skipped}` }
+        }
+      }
+
+      if (spool.ingested || spool.rejected) {
+        out.spool = spool
+      }
+
+      return out
+    },
+  })
+}
+
+export function guard<T = Output>({ handler }: { handler: ({ args }: { args: string[] }) => T }) {
+  return (args: string[]): T => withCommandNotices({ run: () => handler({ args }) })
+}
+
+// A long text cut for a default view, with its full length so the reader knows what --full adds.
+export function clip({
+  text,
+  limit = TEXT_CUT,
+}: {
+  text: string
+  limit?: number
+}): string {
+  return text.length > limit ? `${text.slice(
+    0,
+    limit,
+  )}… (truncated, ${text.length} chars total)` : text
+}
+
+function sessionSummary({ event }: { event: Extract<TitanEvent, { type: 'session.observed' }> }): string {
+  if (!('fields' in event.data)) {
+    return `Session ${event.data.session} activity updated`
+  }
+
+  const activity = event.data.fields.activity ?? 'updated'
+  const run = event.data.run
+
+  if (!run) {
+    return `Session ${event.data.fields.agent.sessionId}: ${activity}`
+  }
+
+  const agent = [
+    run.harness,
+    run.model,
+    run.account && `on ${run.account}`,
+  ].filter(Boolean).join(' ')
+
+  return `Turn ${activity} by ${agent}, session ${run.session}`
+}
+
+function summary({ event }: { event: TitanEvent }): string {
+  const savedEventType: string = event.type
+  const undo = event.undoes ? `undo ${event.undoes}: ` : ''
+
+  switch (event.type) {
+    case 'task.branch': return `Branch ${event.data.repository}:${event.data.branch}`
+    case 'session.observed': return sessionSummary({ event })
+    case 'task.worker-line': return `${event.data.code}: ${event.data.text}`
+    case 'task.worker-log': return `worker.log found under file ${event.data.identity}`
+    case 'task.wait-resumed': return event.data.message.text
+    case 'titan.context-delivered': return 'Context notes delivered to Titan'
+    case 'diagnostic.retry': return `Message recovery attempt ${event.data.number}: ${event.data.status}`
+    case 'apply.recorded': return `Applied local changes: ${event.id}`
+    case 'session.compaction': return event.data.kind === 'status' ? `Compaction ${event.data.operation.state}${event.data.operation.error ? `: ${event.data.operation.error}` : ''}` : `Compaction ${event.data.kind}`
+    case 'othrys.upgrade': return `Upgrade ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
+    case 'task.source.registered': return `External source ${event.data.source.id} registered`
+    case 'task.source.lavish.published': return `Lavish source ${event.data.source} reply ${event.data.reply} accepted`
+    case 'task.source.started': return `External source ${event.data.source} run started`
+    case 'task.source.result': return `External source ${event.data.source} result ${event.data.result.sequence}: ${event.data.result.outcome}`
+    case 'task.source.alerted': return event.data.detail
+    case 'task.source.handled': return `External source ${event.data.source} result ${event.data.sequence} handled`
+    case 'task.done-checked': return `Done checked against git: ${doneCheckText({ check: event.data })}`
+    case 'project.refreshed': return `Project copy ${event.data.state}: ${event.data.path}${event.data.reason ? ` (${event.data.reason})` : ''}`
+    case 'task.steering.recovery': return `Steering ${event.data.message} recovery: ${event.data.recovery.result}${event.data.recovery.detail ? `: ${event.data.recovery.detail}` : ''}`
+    case 'task.steering.queued': return `Steering ${event.data.message.order} queued: ${event.data.message.id}`
+    case 'task.steering.notified': return `Steering ${event.data.message} notification: ${event.data.attempt.result}`
+    case 'task.steering.stopped': return 'Steering not delivered: stopped'
+    case 'task.steering.handled': return `Steering ${event.data.message} handled: ${event.data.ack.outcome}`
+    case 'chat.message': return 'Conversation copy from an older Othrys'
+    case 'titan.configured': return `Titan ${event.data.name}; Titan ${event.data.titan.id}`
+    case 'titan.project': return `${event.data.before && event.data.before.detached === event.data.after.detached ? 'Updated' : event.data.after.detached ? 'Detached' : 'Attached'} project ${event.data.after.name}: ${event.data.after.path}${event.data.sharedWith.length ? `; shared with Titan ${event.data.sharedWith.map(h => h.name).join(', ')}` : ''}`
+    case 'task.project': return `Task project: ${event.data.after ?? 'none'}`
+    case 'task.kind': return event.data.after === 'build' ? 'Investigation turned into the build' : `Task kind: ${event.data.after}`
+    case 'task.report-reviewed': return `Report decisions reviewed (${event.data.calls.length} calls)`
+    case 'task.report': return `Report stored (${event.data.text.length} characters)`
+    case 'task.landing': return event.data.after
+      ? `For this task only: lands as ${landingWording({ rule: event.data.after })}`
+      : 'Follows its project\'s landing rule again'
+    case 'task.moved-out': return `Moved to Titan ${event.data.to}`
+    case 'task.moved-in': return `Moved here from Titan ${event.data.from}`
+    case 'task.copy': return event.data.after.merged && event.data.after.merged.commit !== event.data.before?.merged?.commit
+      ? `Landed ${event.data.after.branch} on ${event.data.after.merged.into} at ${event.data.after.merged.commit.slice(
+        0,
+        12,
+      )}`
+      : `Task copy ${event.data.after.state}: ${event.data.after.path}${event.data.after.reason ? ` (${event.data.after.reason})` : ''}`
+    case 'task.created': return `Created ${event.data.parentId ? 'subtask' : 'task'}: ${event.data.title}`
+    case 'task.permission': return `${event.data.tool} permission ${event.data.id}: ${event.data.status}`
+    case 'task.reminder': return event.data.after ? `Reminder set for ${event.data.after}` : 'Reminder cleared'
+    case 'task.reminder-due': return event.data.message.text
+    case 'task.held': return `Held for discussion: ${event.data.reason}`
+    case 'task.released': return 'Discussion hold released'
+    case 'task.owner-ask': return 'Owner ask added'
+    case 'task.brief': return briefChange({ data: event.data })
+    case 'task.visibility': return event.data.after ? 'Task hidden from Titan' : 'Task returned to Titan'
+    case 'titan.helper-started': return 'Routine helper started'
+    case 'titan.helper-finished': return event.data.error ? `Helper handed back: ${event.data.error}` : 'Routine helper outcomes recorded'
+    case 'titan.helper-acknowledged': return 'Helper outcomes handled by Titan'
+    case 'titan.review': return 'Timed review'
+    case 'task.tools-applied': return 'Tool grants applied to the hosted session'
+    case 'task.tools': return `Tools: ${event.data.after.join(', ') || 'none'}`
+    case 'task.asked': return `Asked ${event.data.audience === 'owner' ? 'the owner' : 'Titan'} (${event.data.id}): ${event.data.question}`
+    case 'task.ask.closed': return `Closed ${event.data.ask}: ${event.data.reason} (${event.data.evidence})`
+    case 'task.ask.deferred': return event.data.until
+      ? `Deferred ${event.data.ask} until ${event.data.until}` : `Question ${event.data.ask} is active again`
+    case 'task.ask.reopened': return `${event.data.reask ? 'Titan re-asked' : 'Reopened'} ${event.data.ask}`
+    case 'task.ask.escalated': return `Escalated ${event.data.ask} to the owner${event.data.question ? `: ${event.data.question}` : ''}`
+    case 'task.launched': return `Started through ${event.data.via} in ${event.data.folder ?? 'unknown folder'}`
+    case 'titan.dispatch-proposed': return `Proposed dispatch change: ${event.data.summary}`
+    case 'titan.dispatch-progress': return `Owner question ${event.data.status}${event.data.error ? `: ${event.data.error}` : ''}`
+    case 'titan.dispatch-resolved': return `Dispatch proposal ${event.data.action}`
+    case 'titan.message':
+      if (event.data.liftsHold) {
+        return `Titan lifted Hold on ${event.data.answers}: ${event.data.text}`
+      }
+
+      return `${event.actor === TITAN_ACTOR ? 'Titan' : event.data.action === 'worker' ? 'Create a worker' : 'Send to Titan'}: ${event.data.text}${event.data.details ? ` (${event.data.details})` : ''}`
+    case 'titan.agent-used': return `Agent ${event.data.model ?? event.data.harness}`
+    case 'titan.delivered': return `Titan turn in ${event.data.session}`
+    case 'titan.agent-change': return `Agent change ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
+    case 'titan.operation': return `${event.data.kind} ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
+    case 'titan.input-stopped': return 'Messages not delivered: stopped'
+    case 'titan.input': return `Titan input ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
+    case 'titan.received': return `Titan received ${event.data.message}`
+    case 'titan.status': return `Titan ${event.data.state} since ${event.data.since}${event.data.detail ? `: ${event.data.detail}` : ''}`
+    case 'titan.agents': return `Legacy agents: ${Object.keys(event.data.agents).join(', ') || 'none'}`
+    case 'task.dependencies': return `Prerequisites: ${event.data.after.join(', ') || 'none'}`
+    case 'task.queue': return event.data.after ? `queued for ${event.data.after.session}` : `unqueued${event.data.note ? `: ${event.data.note}` : ''}`
+    case 'task.session': return `${undo}session ${event.data.session}: ${event.data.before ?? 'none'} -> ${event.data.after ?? 'none'}`
+    case 'titan.view': return 'View preferences changed'
+    case 'task.edited':
+      return `${undo}${Object.keys(event.data).filter(k => k !== 'key' && k !== 'before')
+        .join(' ') || 'no fields'}`
+    case 'card.observed':
+      return `observed again, as ${event.data.of}`
+    case 'card.linked': {
+      const l = event.data.after ?? event.data.before
+      const label = l ? `${l.kind}${l.number ? ` #${l.number}` : ''}` : event.data.url
+      const facts = [
+        event.data.after?.checks === undefined ? '' : ` · checks ${event.data.after.checks}`,
+        event.data.after?.comments === undefined ? '' : ` · ${event.data.after.comments} comments`,
+      ].join('')
+
+      return `${undo}${event.data.after ? `${label} ${event.data.after.state ?? 'unknown'}${facts}` : `removed ${label}`}`
+    }
+    case 'card.outcome':
+      return `${undo}${event.data.after ? `${event.data.after.state}${event.data.after.note ? `: ${event.data.after.note}` : ''}` : 'cleared'}`
+    case 'card.replied':
+      return `reply ${event.data.reply} ${event.data.state}${event.data.detail ? `: ${event.data.detail}` : ''}`
+    case 'card.noted':
+      return `${event.data.kind} from ${event.data.source}`
+  }
+
+  return savedEventType
+}
+
+export function summarize({ event }: { event: TitanEvent }): string {
+  const text = summary({ event })
+
+  return event.reason ? `${text} (why: ${event.reason})` : text
+}

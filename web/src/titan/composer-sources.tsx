@@ -1,4 +1,4 @@
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Catalog } from '#titan/transcripts-catalog.ts'

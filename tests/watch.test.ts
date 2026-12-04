@@ -1,5 +1,5 @@
 import { quietNativeWatch } from './setup/watch.ts'
-import { watchPath } from '#app/watch.ts'
+import { watchPath } from '#core/watch.ts'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'

@@ -1,4 +1,4 @@
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'

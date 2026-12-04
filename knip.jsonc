@@ -3,8 +3,8 @@
   "includeEntryExports": true,
   "entry": [
     // Worker URLs select the source or built extension at runtime.
-    "src/oracle/search-worker.ts",
-    "src/setup/hook-context.ts",
+    "server/oracle/search-worker.ts",
+    "server/setup/hook-context.ts",
     // The test harness launches these files in child processes.
     "tests/setup/fixtures/**/*.{ts,mjs}"
   ],

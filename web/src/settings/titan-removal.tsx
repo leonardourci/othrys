@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { TitanSummary } from '#app/server-titans.ts'
+import type { TitanSummary } from '#core/server-titans.ts'
 import type { Command } from '#web-app/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'

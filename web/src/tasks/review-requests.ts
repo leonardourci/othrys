@@ -1,4 +1,4 @@
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import type { Ask, Card } from '#tasks/model.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { canonicalMergeQuestion } from '#tasks/delivery/merge-questions.ts'

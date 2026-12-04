@@ -1,5 +1,5 @@
-import type { TitanState } from '#app/model.ts'
-import type { TitanProjectSummary } from '#app/server-titans.ts'
+import type { TitanState } from '#core/model.ts'
+import type { TitanProjectSummary } from '#core/server-titans.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import type { Hit } from '#oracle/model.ts'
 import type { Command } from '#web-app/connection.ts'

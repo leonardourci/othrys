@@ -1,4 +1,4 @@
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import { knownCards } from '#tasks/select.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { QueuedUpdate } from '#titan/wakes.ts'

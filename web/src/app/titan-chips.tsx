@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import type { TitanSummary } from '#app/server-titans.ts'
+import type { TitanSummary } from '#core/server-titans.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { FloatingPanel } from '#web-shared/ui/floating-panel.tsx'

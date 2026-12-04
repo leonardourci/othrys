@@ -1,6 +1,6 @@
 import type { CurrentAction } from '#titan/calls.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TitanState } from '#app/model.ts'
+import type { TitanState } from '#core/model.ts'
 import { cardState } from './view.ts'
 import { statusLabel } from '#tasks/card-status.ts'
 import type { DoneAfterHours } from '#settings/model.ts'

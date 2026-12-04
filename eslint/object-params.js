@@ -185,7 +185,7 @@ const boundary = ({
     return true // A named listener keeps its identity for removal.
   }
 
-  if (filename.endsWith('/src/app/cli-support.ts') && parent.type === 'ReturnStatement'
+  if (filename.endsWith('/server/core/cli-support.ts') && parent.type === 'ReturnStatement'
     && owner({
       node,
       types: ['FunctionDeclaration'],
@@ -193,8 +193,8 @@ const boundary = ({
     return true
   }
 
-  const commandAdapter = filename.endsWith('/src/routine-helper/commands.ts')
-    || filename.endsWith('/src/workers/worker-scope.ts')
+  const commandAdapter = filename.endsWith('/server/routine-helper/commands.ts')
+    || filename.endsWith('/server/workers/worker-scope.ts')
 
   if (commandAdapter && (parent.type === 'TSTypeAliasDeclaration' && parent.id.name === 'Command'
     || parent.type === 'ArrayExpression' && node.params[0]?.name === 'args')) {
@@ -246,7 +246,7 @@ const boundary = ({
       return true // Vite's proxy configuration hook.
     }
 
-    if (filename.endsWith('/src/preferences/keyboard.ts') && parent.key.name === 'getModifierState') {
+    if (filename.endsWith('/server/preferences/keyboard.ts') && parent.key.name === 'getModifierState') {
       return true // tinykeys consumes the KeyboardEvent method.
     }
 

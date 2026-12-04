@@ -1,0 +1,315 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import type { TitanState } from '#core/model.ts'
+import type { Meta } from '#core/command-meta.ts'
+import type { Output } from '#core/cli-support.ts'
+import { viewFor } from '#preferences/view.ts'
+import { TitanError } from '#store/errors.ts'
+import { withAsyncRegistryLock } from '#store/storage.ts'
+import { isTitanSettingKey, SETTING_KEYS, type PageSettings, type Settings } from './model.ts'
+import { pickView } from './settings.ts'
+import { patchSettings } from './patch.ts'
+import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
+import { harnessAccount } from '#workers/account-choice.ts'
+import { settingsNotice } from '#titan/settings-notice.ts'
+import { readSettingsFile, titanDefaults, updateSettingsFile, type SettingsDocument } from './file.ts'
+
+export interface SettingsRead {
+  settings: Settings
+  revision: number
+  issue?: string
+}
+
+const merged = ({
+  document,
+  titanId,
+}: {
+  document: SettingsDocument
+  titanId?: string
+}): Settings => {
+  const own = {
+    ...titanDefaults(),
+    ...titanId ? document.titans[titanId] : undefined,
+  }
+
+  return structuredClone({
+    ...document.global,
+    helper: own.helper,
+    reviewMinutes: own.reviewMinutes,
+  })
+}
+
+export function readSettings({ titanId }: { titanId?: string } = {}): SettingsRead {
+  const {
+    document,
+    revision,
+    issue,
+  } = readSettingsFile()
+
+  return {
+    settings: merged({
+      document,
+      titanId,
+    }),
+    revision,
+    ...issue ? { issue } : {},
+  }
+}
+
+// A helper account the patch changes must be registered for the helper's harness.
+function checkHelperAccount({
+  current,
+  after,
+  document,
+}: {
+  current: Settings
+  after: Settings
+  document(): unknown
+}): void {
+  const helper = after.helper
+  const changed = !isDeepStrictEqual(
+    current.helper,
+    helper,
+  )
+
+  if (!changed || typeof helper !== 'object' || !helper.account) {
+    return
+  }
+
+  // Refuses an account not registered for this harness.
+  harnessAccount({
+    effective: effectiveDispatch({ document: document() }),
+    harness: helper.harness,
+    prefer: helper.account,
+  })
+}
+
+export type SettingsSave = {
+  settings: Settings
+  revision: number
+} & ({
+  skipped: 'duplicate' | 'unchanged'
+} | {
+  changed: Partial<Settings>
+})
+
+const appliedIds = new Map<string, string[]>()
+
+export async function saveSettings({
+  patch,
+  meta,
+  beforeSave,
+  revealTitan = false,
+  titanId,
+  notice = true,
+}: {
+  patch: unknown
+  meta: Meta
+  notice?: boolean
+  beforeSave?(): void | Promise<void>
+  revealTitan?: boolean
+  titanId: string
+}): Promise<SettingsSave> {
+  return withAsyncRegistryLock({
+    fn: async () => {
+      const current = readSettings({ titanId })
+      const seen = meta.id === undefined ? undefined : appliedIds.get(meta.id)
+
+      if (seen) {
+        await beforeSave?.()
+
+        if (notice && seen.length) {
+          await settingsNotice({
+            titanId,
+            meta,
+            changeId: `shared:${meta.id}`,
+            text: `Changed settings: ${seen.join(', ')}`,
+          })
+        }
+
+        return {
+          skipped: 'duplicate' as const,
+          settings: current.settings,
+          revision: current.revision,
+        }
+      }
+
+      if (meta.ifRevision !== undefined && meta.ifRevision !== current.revision) {
+        throw new TitanError({
+          message: 'settings changed; reload and retry',
+          code: 'REVISION_CONFLICT',
+        })
+      }
+
+      const after = patchSettings({
+        current: current.settings,
+        input: revealTitan
+          ? { hiddenTitans: current.settings.hiddenTitans.filter(id => id !== titanId) }
+          : patch,
+      })
+
+      checkHelperAccount({
+        current: current.settings,
+        after,
+        document: lockedDocument,
+      })
+
+      await beforeSave?.()
+      const keys = SETTING_KEYS.filter(key => !isDeepStrictEqual(
+        after[key],
+        current.settings[key],
+      ))
+
+      if (!keys.length) {
+        if (meta.id) {
+          appliedIds.set(
+            meta.id,
+            keys,
+          )
+        }
+
+        return {
+          skipped: 'unchanged' as const,
+          settings: current.settings,
+          revision: current.revision,
+        }
+      }
+
+      updateSettingsFile({
+        meta,
+        ifRevision: current.revision,
+        update: ({ document }) => {
+          for (const key of keys) {
+            if (isTitanSettingKey({ key })) {
+              document.titans[titanId] = {
+                ...titanDefaults(),
+                ...document.titans[titanId],
+                [key]: after[key],
+              }
+            } else {
+              Object.assign(
+                document.global,
+                { [key]: after[key] },
+              )
+            }
+          }
+
+          return document
+        },
+      })
+
+      if (meta.id) {
+        appliedIds.set(
+          meta.id,
+          keys,
+        )
+      }
+
+      if (notice) {
+        await settingsNotice({
+          titanId,
+          meta,
+          changeId: `shared:${meta.id ?? randomUUID()}`,
+          text: `Changed settings: ${keys.join(', ')}`,
+        })
+      }
+
+      return {
+        changed: Object.fromEntries(keys.map(key => [
+          key,
+          after[key],
+        ])),
+        settings: after,
+        revision: readSettingsFile().revision,
+      }
+    },
+  })
+}
+
+export function pageSettings(): PageSettings {
+  const { document } = readSettingsFile()
+
+  return {
+    ...merged({ document }),
+    titans: Object.fromEntries(Object.entries(document.titans).map(([
+      id,
+      titan,
+    ]) => [
+      id,
+      {
+        helper: structuredClone(titan.helper),
+        reviewMinutes: titan.reviewMinutes,
+      },
+    ])),
+  }
+}
+
+export const shownSettings = ({ settings }: { settings: Settings }): Settings => ({ ...settings })
+
+export function checkSettings({
+  patch,
+  titanId,
+}: {
+  patch: unknown
+  titanId: string
+}): void {
+  const current = readSettings({ titanId }).settings
+  const after = patchSettings({
+    current,
+    input: patch,
+  })
+
+  checkHelperAccount({
+    current,
+    after,
+    document: lockedDocument,
+  })
+}
+
+export function settingsReceipt({ saved }: { saved: SettingsSave }): Output {
+  const settings = pageSettings()
+
+  if ('skipped' in saved) {
+    return {
+      event: `none: ${saved.skipped}`,
+      settings,
+      revision: saved.revision,
+    }
+  }
+
+  return {
+    changed: { ...saved.changed },
+    settings,
+    revision: saved.revision,
+  }
+}
+
+export function effectiveView({
+  state,
+  settings = readSettings().settings,
+}: {
+  state: Pick<TitanState, 'view' | 'config'>
+  settings?: Settings
+}) {
+  return viewFor({
+    state,
+    settings: pickView({ view: settings }),
+  })
+}
+
+export const titanHidden = ({ titanId }: { titanId: string }) =>
+  readSettings().settings.hiddenTitans.includes(titanId)
+
+export const showTitan = ({
+  titanId,
+  meta,
+}: {
+  titanId: string
+  meta: Meta
+}) => saveSettings({
+  titanId,
+  meta,
+  notice: false,
+  patch: {},
+  revealTitan: true,
+})

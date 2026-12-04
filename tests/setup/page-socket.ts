@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
-import { localToken } from '#app/server-state.ts'
-import type { ServerMessage } from '#app/server-transport.ts'
+import { localToken } from '#core/server-state.ts'
+import type { ServerMessage } from '#core/server-transport.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { until } from './until.ts'
 
@@ -19,7 +19,7 @@ export async function openPage({
   cards?: string[]
   token?: string
   home?: boolean
-  cursor?: import('#app/socket-history.ts').SocketCursor
+  cursor?: import('#core/socket-history.ts').SocketCursor
   receive?({ message }: { message: ServerMessage }): void
 }) {
   const params = new URLSearchParams({ token })

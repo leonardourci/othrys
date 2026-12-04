@@ -1,4 +1,4 @@
-import type { TitanSummary } from '#app/server-titans.ts'
+import type { TitanSummary } from '#core/server-titans.ts'
 
 // Order keys sit between their neighbors', so a move usually writes one event to the moved Titan only.
 const ORDER_GAP = 1000

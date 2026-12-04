@@ -1,5 +1,5 @@
-import { taskChildren } from '#app/task-runtime.ts'
-import { processStart } from '#app/server-state.ts'
+import { taskChildren } from '#core/task-runtime.ts'
+import { processStart } from '#core/server-state.ts'
 import { once } from 'node:events'
 import { spawn, spawnSync } from 'node:child_process'
 import { relative } from 'node:path'

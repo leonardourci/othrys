@@ -131,7 +131,7 @@ const removeRoot = () => rmSync(
 )
 
 afterAll(async () => {
-  const { closeNativeHomes } = await import('#app/native-home.ts')
+  const { closeNativeHomes } = await import('#core/native-home.ts')
   await closeNativeHomes()
   keepFiles({ from: root })
   removeRoot()
