@@ -225,12 +225,14 @@ test.each([
   'owner messages held by %s reach Titan once after the server restarts',
   async command => {
     const titan = await othrys.titan()
+
     if (command === '/upgrade') {
       folder.publish({
         files: { 'build.sh': building({ version: 'restart-message' }) },
         message: 'restart with held chat',
       })
     }
+
     await titan.owner({
       args: [
         'titan',
