@@ -1427,6 +1427,7 @@ function priorBlocks({
     source,
     id,
   })
+
   if (cachedBlockCount >= PRIOR_BLOCK_COUNTS_CAP) {
     appendOnlyBlockCounts.clear()
     cachedBlockCount = 0
@@ -1692,4 +1693,5 @@ export const readClaudeTranscript: TranscriptReader = ({
 
   return parsed
 }
+
 import type { TranscriptSource } from './provider.ts'

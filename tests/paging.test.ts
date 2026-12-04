@@ -233,32 +233,55 @@ function fileReads<Result>({
   path: string
   read(): Result
 }) {
-  const opens = vi.spyOn(fs, 'openSync')
-  const reads = vi.spyOn(fs, 'readSync')
-  const closes = vi.spyOn(fs, 'closeSync')
+  const opens = vi.spyOn(
+    fs,
+    'openSync',
+  )
+  const reads = vi.spyOn(
+    fs,
+    'readSync',
+  )
+  const closes = vi.spyOn(
+    fs,
+    'closeSync',
+  )
   syncBuiltinESMExports()
 
   try {
     const result = read()
-    const transcriptOpens = opens.mock.calls.flatMap(([openedPath], index) => {
+    const transcriptOpens = opens.mock.calls.flatMap((
+      [openedPath],
+      index,
+    ) => {
       const opened = opens.mock.results[index]
 
       if (openedPath !== path || opened?.type !== 'return') {
         return []
       }
 
-      return [{
-        descriptor: opened.value,
-        order: opens.mock.invocationCallOrder[index],
-      }]
+      return [
+        {
+          descriptor: opened.value,
+          order: opens.mock.invocationCallOrder[index],
+        },
+      ]
     })
     let bytes = 0
 
-    for (const { descriptor, order } of transcriptOpens) {
-      const closeIndex = closes.mock.calls.findIndex(([closed], index) =>
+    for (const {
+      descriptor,
+      order,
+    } of transcriptOpens) {
+      const closeIndex = closes.mock.calls.findIndex((
+        [closed],
+        index,
+      ) =>
         closed === descriptor && closes.mock.invocationCallOrder[index] > order)
       const closedAt = closes.mock.invocationCallOrder[closeIndex] ?? Infinity
-      reads.mock.calls.forEach(([readDescriptor], index) => {
+      reads.mock.calls.forEach((
+        [readDescriptor],
+        index,
+      ) => {
         const readAt = reads.mock.invocationCallOrder[index]
         const completed = reads.mock.results[index]
 
@@ -379,10 +402,12 @@ test(
       timestamp: '2026-01-01T00:00:00.000Z',
       message: {
         id: messageId,
-        content: [{
-          type: 'text',
-          text,
-        }],
+        content: [
+          {
+            type: 'text',
+            text,
+          },
+        ],
       },
     }) + '\n'
     const finalLine = line({
