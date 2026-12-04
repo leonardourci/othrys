@@ -86,12 +86,14 @@ export function recordChatFrames() {
           return []
         }
 
-        return [{
-          id,
-          top: bounds.top - box.top,
-          fromBottom: -Math.round(box.bottom - bounds.bottom),
-          visible: row.checkVisibility({ contentVisibilityAuto: true }),
-        }]
+        return [
+          {
+            id,
+            top: bounds.top - box.top,
+            fromBottom: -Math.round(box.bottom - bounds.bottom),
+            visible: row.checkVisibility({ contentVisibilityAuto: true }),
+          },
+        ]
       })
 
       log.frames.push({
@@ -129,20 +131,23 @@ export const chatLog = async ({
   label: string
   since?: number
 }) => {
-  return page.evaluate(({
-    chatLabel,
-    sinceFrame,
-  }) => {
-    const log = (window as unknown as { chatLog: ChatLog }).chatLog
+  return page.evaluate(
+    ({
+      chatLabel,
+      sinceFrame,
+    }) => {
+      const log = (window as unknown as { chatLog: ChatLog }).chatLog
 
-    return {
-      frames: log.frames.filter(frame => frame.label === chatLabel && frame.index >= sinceFrame),
-      removed: log.removed.filter(row => row.frame >= sinceFrame),
-    }
-  }, {
-    chatLabel: label,
-    sinceFrame: since,
-  })
+      return {
+        frames: log.frames.filter(frame => frame.label === chatLabel && frame.index >= sinceFrame),
+        removed: log.removed.filter(row => row.frame >= sinceFrame),
+      }
+    },
+    {
+      chatLabel: label,
+      sinceFrame: since,
+    },
+  )
 }
 
 export const lastSampledFrame = ({ page }: { page: Page }) => page.evaluate(() => {

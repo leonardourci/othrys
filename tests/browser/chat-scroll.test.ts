@@ -209,6 +209,7 @@ async function scrollChat({
     }
 
     const cdp = await page.context().newCDPSession(page)
+
     try {
       await cdp.send(
         'Input.synthesizeScrollGesture',
@@ -225,28 +226,34 @@ async function scrollChat({
       await cdp.detach()
     }
 
-    await chat.evaluate(async (
-      element,
-      { restFrames, maxFrames },
-    ) => {
-      let stationaryFrames = 0
-      let previousTop = element.scrollTop
+    await chat.evaluate(
+      async (
+        element,
+        {
+          restFrames,
+          maxFrames,
+        },
+      ) => {
+        let stationaryFrames = 0
+        let previousTop = element.scrollTop
 
-      for (let frame = 0; frame < maxFrames; frame++) {
-        await new Promise(requestAnimationFrame)
-        stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
-        previousTop = element.scrollTop
+        for (let frame = 0; frame < maxFrames; frame++) {
+          await new Promise(requestAnimationFrame)
+          stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
+          previousTop = element.scrollTop
 
-        if (stationaryFrames === restFrames) {
-          return
+          if (stationaryFrames === restFrames) {
+            return
+          }
         }
-      }
 
-      throw new Error(`Touch fling did not settle at scrollTop ${previousTop}`)
-    }, {
-      restFrames: FLING_REST_FRAMES,
-      maxFrames: MAX_FLING_FRAMES,
-    })
+        throw new Error(`Touch fling did not settle at scrollTop ${previousTop}`)
+      },
+      {
+        restFrames: FLING_REST_FRAMES,
+        maxFrames: MAX_FLING_FRAMES,
+      },
+    )
   }
 
   await nextFrames({
