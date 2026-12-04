@@ -298,7 +298,6 @@ test(
       titan,
       state: 'done',
     })
-
   },
 )
 
@@ -325,9 +324,9 @@ test(
     const session = await titan.chat({ text: 'long task' })
 
     await upgrade({ titan })
-    await until({
-      what: 'the build to finish and wait for Titan',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'done'),
+    await settled({
+      titan,
+      state: 'waiting',
     })
     expect(restarts).toBe(0)
     expect(folder.built()).toBe('two')
