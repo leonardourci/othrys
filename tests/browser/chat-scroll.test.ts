@@ -807,7 +807,7 @@ test.each([
       page,
       count: SETTLING_FRAMES,
     })
-    const beforeReply = await lastSampledFrame({ page })
+    const heldFrame = await lastSampledFrame({ page })
     turn.release()
     await chat.getByText('The tag is pushed and the release notes are published.').filter({ visible: true })
       .waitFor()
@@ -821,7 +821,7 @@ test.each([
       since: atEnd,
     })
     const sendFrames = fullLog.frames.filter(frame => frame.index >= sending)
-    const reached = sendFrames.findIndex(frame => frame.index <= beforeReply && frame.fromBottom <= 1)
+    const reached = sendFrames.findIndex(frame => frame.index <= heldFrame && frame.fromBottom <= 1)
     expect(reached).toBeGreaterThanOrEqual(0)
     expect(offEnd({ frames: sendFrames.slice(reached) })).toEqual([])
     expect(fullLog.removed.filter(entry => entry.frame >= sending)).toEqual([])
