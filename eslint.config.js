@@ -46,6 +46,9 @@ export default tseslint.config(
       'dist.old/**',
       '.vitest/**',
       'node_modules/**',
+      'shells/mobile/android/**',
+      'shells/.build/**',
+      'shells/desktop/build/**',
     ],
   },
   js.configs.recommended,
@@ -53,6 +56,7 @@ export default tseslint.config(
   {
     files: [
       'server/**',
+      'shells/**',
       'scripts/**',
       'eslint/**',
       'tests/**',

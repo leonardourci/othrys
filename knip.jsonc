@@ -4,10 +4,20 @@
   "entry": [
     // Worker URLs select the source or built extension at runtime.
     "server/oracle/search-worker.ts",
+    "shells/desktop/main.ts",
+    "shells/mobile/capacitor.config.ts",
+    "ui/shell.vite.config.ts",
+    "ui/src/shell/main.tsx",
     "server/setup/hook-context.ts",
     // The test harness launches these files in child processes.
     "tests/setup/fixtures/**/*.{ts,mjs}"
   ],
+  // Capacitor sync and Gradle consume these native runtime packages.
+  "ignoreDependencies": ["@capacitor/android", "@capacitor/core"],
+  "ignoreIssues": {
+    "shells/mobile/capacitor.config.ts": ["exports"],
+    "ui/shell.vite.config.ts": ["exports"]
+  },
   "ignoreBinaries": [
     "codex" // The owner's separately installed agent CLI.
   ]
