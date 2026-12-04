@@ -298,6 +298,10 @@ test(
     })
     expect(restartQueue.holding).toBe(true)
     expect(restartQueue.started).not.toContain(sent.message)
+    const receivedRestartMessage = () => othrys.claude.sessions.some(agent => agent.env.OTHRYS_TITAN === titan.id
+      && agent.received.some(text => text.includes('sent while restarting')))
+
+    expect(receivedRestartMessage()).toBe(false)
     await othrys.restart()
     await settled({
       titan,
@@ -305,8 +309,7 @@ test(
     })
     await until({
       what: 'Titan to receive the held message after restarting',
-      check: () => othrys.claude.sessions.some(agent => agent.env.OTHRYS_TITAN === titan.id
-        && agent.received.some(text => text.includes('sent while restarting'))),
+      check: receivedRestartMessage,
     })
   },
 )
