@@ -110,7 +110,7 @@
     {
       "name": "UI",
       "match": [
-        "web/**"
+        "ui/**"
       ],
       "commands": [
         "lint:fix",

@@ -384,7 +384,7 @@ export const IDENTITY_ICONS: IdentityIcon[] = [
     file: 'oracle.svg',
     author: OTHRYS_AUTHOR,
     license: 'Apache-2.0',
-    source: 'https://github.com/leonardourci/othrys/blob/main/web/src/shared/ui/icons/identity/oracle.svg',
+    source: 'https://github.com/leonardourci/othrys/blob/main/ui/src/shared/ui/icons/identity/oracle.svg',
     kind: 'control',
   },
   {

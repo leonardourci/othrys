@@ -1,6 +1,6 @@
 /* eslint-disable othrys/object-params -- These fakes implement browser-owned callback and constructor signatures. */
 import { afterEach, expect, test, vi } from 'vitest'
-import { recordUIRender, setUIMetricsEnabled, startUIMetrics, timeUIFlow, trackUIDrag, UI_METRICS_INTERVAL_MS } from '../web/src/app/ui-metrics.ts'
+import { recordUIRender, setUIMetricsEnabled, startUIMetrics, timeUIFlow, trackUIDrag, UI_METRICS_INTERVAL_MS } from '../ui/src/app/ui-metrics.ts'
 import type { PageLine } from '#core/log-line.ts'
 
 class Observer {

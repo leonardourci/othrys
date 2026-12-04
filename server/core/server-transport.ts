@@ -27,7 +27,7 @@ export const WEB_ROOT = join(
   '..',
   '..',
   'dist',
-  'web',
+  'ui',
 )
 
 export const MIME: Record<string, string> = {

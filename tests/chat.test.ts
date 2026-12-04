@@ -26,7 +26,7 @@ import { TITAN_SKILLS, MANAGE_WORKERS_SKILL, ORCHESTRATE_SKILL } from '#setup/sk
 import { parse } from 'yaml'
 import { titanMessages } from '#titan/chat-messages.ts'
 import { splitEntry } from '#titan/transcripts-read.ts'
-import { safeEnd } from '../web/src/shared/ui/reveal.ts'
+import { safeEnd } from '../ui/src/shared/ui/reveal.ts'
 import { openPage, startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 const DOCS_MESSAGE = '3d6b8f20-5a4c-4e1b-9f72-6c8d0e1a2b34'

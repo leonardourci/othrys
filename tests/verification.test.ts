@@ -154,7 +154,7 @@ test(
     } of cases) {
       const reports = await linter.lintText(
         source,
-        { filePath: 'web/src/shared/ui/lint-policy.tsx' },
+        { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
       )
       const messages = reports.flatMap(report => report.messages)
       expect(
@@ -166,7 +166,7 @@ test(
     const valid = 'const width = window.innerWidth; const element = document.createElement("div"); applyRuntimeStyle({ element, values: { width, maxHeight: width } }); element.classList.add("flex", "text-ink"); <div className="flex w-card-chat text-ink hover:text-gold [&>span]:truncate" style={runtimeStyle({ width, left: -width, top: +width, fontSize: `${width}px` })} />'
     const reports = await linter.lintText(
       valid,
-      { filePath: 'web/src/shared/ui/lint-policy.tsx' },
+      { filePath: 'ui/src/shared/ui/lint-policy.tsx' },
     )
     const policyRules = new Set([
       'better-tailwindcss/no-restricted-classes',
@@ -264,7 +264,7 @@ test(
         ],
       },
       {
-        path: 'web/src/titan/titan-chat.tsx',
+        path: 'ui/src/titan/titan-chat.tsx',
         commands: codeCommands,
         instructions: [
           'review-code',
@@ -328,7 +328,7 @@ test(
       paths: [
         'docs/testing.md',
         'tests/access.test.ts',
-        'web/src/titan/titan-chat.tsx',
+        'ui/src/titan/titan-chat.tsx',
         '.github/workflows/tests.yml',
       ],
     })
