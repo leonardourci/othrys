@@ -303,7 +303,7 @@ test(
 
 test(
   'a built upgrade waits for Titan\'s turn to end, restarts once, and the server comes back on the new build; a message sent while waiting reaches Titan once',
-  async () => {
+  async ({ onTestFinished }) => {
     const titan = await othrys.titan()
     const published = folder.publish({
       files: { 'build.sh': building({ version: 'two' }) },
@@ -320,6 +320,9 @@ test(
       reply: 'Long task done.',
       partial: 'Long',
       hold: true,
+    })
+    onTestFinished(() => {
+      turn.release()
     })
     const session = await titan.chat({ text: 'long task' })
 
