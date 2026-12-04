@@ -922,7 +922,7 @@ export function Messages({
           const rowKey = entry.renderKey ?? entry.id
 
           return (
-            <div key={rowKey} className="message-row flex flex-col gap-(--message-gap) [content-visibility:auto] [contain-intrinsic-size:auto_var(--spacing-chat-row)] [overflow-clip-margin:var(--message-gap)]">
+            <div key={rowKey} className="message-row flex flex-col gap-(--message-gap)">
               <MessageRow
                 entry={entry}
                 fold={folds?.get(entry.id)}

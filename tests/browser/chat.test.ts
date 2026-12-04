@@ -4,6 +4,7 @@ import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nextFrames, openTitan } from './page.ts'
+import { chatLog, jumps, offEnd, recordChatFrames } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -30,91 +31,16 @@ const tallParagraph = ({
 const PAGED_REPLY_LINES = 500
 const PAGED_NOTE_LINES = 100
 
-interface Frame {
-  label: string | null
-  fromBottom: number
-  scrolls: boolean
-  firstLoaded?: string
-  shownFromBottom: Record<string, number>
-}
-
-function recordPaintedChats() {
-  const frames: Frame[] = []
-  Object.assign(
-    window,
-    { chatFrames: frames },
-  )
-  let changedSinceFrame = false
-  new MutationObserver(() => {
-    changedSinceFrame = true
-  }).observe(
-    document,
-    {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    },
-  )
-
-  const samplePaintedFrame = () => {
-    if (changedSinceFrame) {
-      return
-    }
-
-    for (const chat of document.querySelectorAll<HTMLElement>('[data-titan-workspace][data-active=true] .chat-messages')) {
-      const box = chat.getBoundingClientRect()
-      const loaded = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')].flatMap(row => {
-        const id = row.dataset.entryId
-
-        return id === undefined ? [] : [
-          {
-            id,
-            bounds: row.getBoundingClientRect(),
-          },
-        ]
-      })
-      const shown = loaded.filter(({ bounds }) => bounds.bottom > box.top
-        && bounds.top < box.bottom)
-
-      if (loaded.length) {
-        frames.push({
-          label: chat.getAttribute('aria-label'),
-          fromBottom: chat.scrollHeight - chat.clientHeight - chat.scrollTop,
-          scrolls: chat.scrollHeight > chat.clientHeight + 1,
-          firstLoaded: loaded[0]?.id,
-          shownFromBottom: Object.fromEntries(shown.map(({
-            id,
-            bounds,
-          }) => [
-            id,
-            Math.round(box.bottom - bounds.bottom),
-          ])),
-        })
-      }
-    }
-  }
-
-  const afterPaint = new MessageChannel()
-  afterPaint.port1.onmessage = samplePaintedFrame
-
-  const frame = () => {
-    changedSinceFrame = false
-    afterPaint.port2.postMessage(null)
-    requestAnimationFrame(frame)
-  }
-
-  requestAnimationFrame(frame)
-}
-
 const framesOf = async ({
   page,
   label,
 }: {
   page: Page
   label: string
-}) => (await page.evaluate(() => (window as unknown as { chatFrames: Frame[] }).chatFrames))
-  .filter(frame => frame.label === label)
+}) => (await chatLog({
+  page,
+  label,
+})).frames
 
 const latestFrame = async ({
   page,
@@ -134,23 +60,6 @@ const latestFrame = async ({
 
   return latest
 }
-
-const movedRows = ({ frames }: { frames: Frame[] }) => frames.slice(1).flatMap((
-  frame,
-  index,
-) => Object.entries(frame.shownFromBottom)
-  .filter(([
-    id,
-    offset,
-  ]) => {
-    const before = frames[index]?.shownFromBottom[id]
-
-    return before !== undefined && Math.abs(before - offset) > 1
-  })
-  .map(([id]) => id))
-
-const offEnd = ({ frames }: { frames: Frame[] }) => frames.map(frame => frame.fromBottom)
-  .filter(distance => distance > 1)
 
 test(
   'plain task ids, exact titles and card links open live task chips in both chats',
@@ -441,7 +350,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordPaintedChats)
+        await page.addInitScript(recordChatFrames)
       },
     })
     await shownText({
@@ -460,7 +369,11 @@ test(
     })
     expect(opened.at(-1)?.scrolls).toBe(true)
     expect(offEnd({ frames: opened })).toEqual([])
-    expect(movedRows({ frames: opened })).toEqual([])
+    expect(jumps({
+      frames: opened,
+      direction: 'still',
+      edge: 'fromBottom',
+    })).toEqual([])
 
     await exchange({
       titan,
@@ -502,7 +415,11 @@ test(
     })
     expect(taskOpened.at(-1)?.scrolls).toBe(true)
     expect(offEnd({ frames: taskOpened })).toEqual([])
-    expect(movedRows({ frames: taskOpened })).toEqual([])
+    expect(jumps({
+      frames: taskOpened,
+      direction: 'still',
+      edge: 'fromBottom',
+    })).toEqual([])
     const heights = await card.evaluate(element => {
       const column = element.closest<HTMLElement>('.column-cards')
 
@@ -572,7 +489,7 @@ test.each([
       viewport,
       touch,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordPaintedChats)
+        await page.addInitScript(recordChatFrames)
       },
     })
     await shownText({
@@ -875,7 +792,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordPaintedChats)
+        await page.addInitScript(recordChatFrames)
         await page.routeWebSocket(
           /\/ws(\?|$)/,
           socket => {
@@ -988,8 +905,7 @@ test(
       let totalMovement = 0
 
       for (let olderPage = 0; olderPage < 3; olderPage++) {
-        const loadedFirst = await conversation.locator('[data-entry-id]').first()
-          .getAttribute('data-entry-id')
+        const loadedBefore = await conversation.locator('[data-entry-id]').count()
         await conversation.hover()
         const pastTheTop = await conversation.evaluate(chat => chat.scrollTop + chat.clientHeight)
         await page.mouse.wheel(
@@ -1061,7 +977,7 @@ test(
           check: async () => (await latestFrame({
             page,
             label,
-          })).firstLoaded !== loadedFirst,
+          })).loaded > loadedBefore,
         })
         await nextFrames({
           page,
@@ -1072,11 +988,15 @@ test(
           label,
         })).slice(reading)
         expect(
-          movedRows({ frames }),
+          jumps({
+            frames,
+            direction: 'still',
+            edge: 'fromBottom',
+          }),
           JSON.stringify(frames),
         ).toEqual([])
         expect(frames.length).toBeGreaterThan(0)
-        expect(frames.every(frame => frame.shownFromBottom[anchorId] !== undefined)).toBe(true)
+        expect(frames.every(frame => frame.rows.some(row => row.id === anchorId))).toBe(true)
         const anchorAfter = await anchor.evaluate(row => row.getBoundingClientRect().top)
         const movement = anchorAfter - anchorBefore
         totalMovement += movement
