@@ -11,6 +11,8 @@ const ROWS_PER_SCROLL_STEP = 40
 const ROWS_PAST_ACTIVE = 10
 const EXCERPT_BEFORE = 48
 const EXCERPT_LENGTH = 180
+const PICKER_GUTTER = 8
+const PICKER_MAX_HEIGHT = 320
 
 type Range = RowMatch<unknown>['ranges'][number]
 
@@ -228,48 +230,58 @@ export function SuggestionPicker<T extends PickerItem>({
           return
         }
 
-        const left = viewport?.offsetLeft ?? 0
-        const top = viewport?.offsetTop ?? 0
-        const right = left + (viewport?.width ?? innerWidth)
-        const bottom = top + (viewport?.height ?? innerHeight)
+        const viewportLeft = viewport?.offsetLeft ?? 0
+        const viewportTop = viewport?.offsetTop ?? 0
+        const viewportWidth = viewport?.width ?? innerWidth
+        const viewportHeight = viewport?.height ?? innerHeight
+        const viewportRight = viewportLeft + viewportWidth
+        const viewportBottom = viewportTop + viewportHeight
         const anchorTop = Math.min(
           bounds.top,
-          bottom,
+          viewportBottom,
         )
         const anchorBottom = Math.max(
           bounds.bottom,
-          top,
+          viewportTop,
         )
-        const above = anchorTop - top > bottom - anchorBottom
+        const spaceAbove = anchorTop - viewportTop
+        const spaceBelow = viewportBottom - anchorBottom
+        const above = spaceAbove > spaceBelow
+        const availableHeight = above ? spaceAbove : spaceBelow
+        const gutters = PICKER_GUTTER * 2
         applyRuntimeStyle({
           element,
           values: {
             width: Math.min(
               bounds.width,
-              right - left - 16,
+              Math.max(
+                0,
+                viewportWidth - gutters,
+              ),
             ),
             maxHeight: Math.min(
-              320,
+              PICKER_MAX_HEIGHT,
               Math.max(
-                80,
-                (above ? anchorTop - top : bottom - anchorBottom) - 16,
+                0,
+                availableHeight - gutters,
               ),
             ),
           },
         })
+        const panel = element.getBoundingClientRect()
         applyRuntimeStyle({
           element,
           values: {
             left: Math.max(
-              left + 8,
+              viewportLeft + PICKER_GUTTER,
               Math.min(
                 bounds.left,
-                right - element.offsetWidth - 8,
+                viewportRight - panel.width - PICKER_GUTTER,
               ),
             ),
             top: Math.max(
-              top + 8,
-              above ? anchorTop - element.offsetHeight - 8 : anchorBottom + 8,
+              viewportTop + PICKER_GUTTER,
+              above ? anchorTop - panel.height - PICKER_GUTTER : anchorBottom + PICKER_GUTTER,
             ),
           },
         })
@@ -302,7 +314,8 @@ export function SuggestionPicker<T extends PickerItem>({
       )
 
       return () => {
-        observer.disconnect(); window.removeEventListener(
+        observer.disconnect()
+        window.removeEventListener(
           'resize',
           position,
         )

@@ -552,16 +552,23 @@ test(
     const composer = composerOf({ page })
     const device = await page.context().newCDPSession(page)
 
-    for (const prefix of [
-      '@',
-      '/',
+    for (const { prefix, label } of [
+      { prefix: '@', label: 'Mention' },
+      { prefix: '/', label: 'Skills and commands' },
     ]) {
       await device.send(
         'Emulation.setPageScaleFactor',
         { pageScaleFactor: 1 },
       )
       await composer.fill(prefix)
-      const picker = page.locator('.mention-menu:popover-open')
+      const suggestions = page.getByRole(
+        'listbox',
+        {
+          name: label,
+          exact: true,
+        },
+      )
+      const picker = page.locator(':popover-open').filter({ has: suggestions })
       await picker.waitFor()
       await device.send(
         'Emulation.setPageScaleFactor',
@@ -571,21 +578,24 @@ test(
         what: 'the picker above the composer and within the visible viewport',
         check: () => picker.evaluate(menu => {
           const shown = menu.getBoundingClientRect()
-          const field = document.querySelector('[aria-label="Reply to Titan"]')!.getBoundingClientRect()
-          const viewport = visualViewport!
+          const field = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')
+          const viewport = window.visualViewport
 
-          return viewport.height < innerHeight
-            && shown.top >= viewport.offsetTop
+          if (!field || !viewport || viewport.height >= innerHeight) {
+            return false
+          }
+
+          return shown.top >= viewport.offsetTop
             && shown.left >= viewport.offsetLeft
             && shown.bottom <= viewport.offsetTop + viewport.height
             && shown.right <= viewport.offsetLeft + viewport.width
-            && shown.bottom <= field.top
+            && shown.bottom <= field.getBoundingClientRect().top
         }),
       })
-      await picker.getByRole('option').first()
+      await suggestions.getByRole('option').first()
         .tap()
-      await picker.waitFor({ state: 'detached' })
-      expect(await composer.locator('[contenteditable=false]').count()).toBeGreaterThan(0)
+      await suggestions.waitFor({ state: 'detached' })
+      expect(await composer.locator('[contenteditable=false]').count()).toBe(1)
     }
   },
 )
