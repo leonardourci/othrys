@@ -2274,12 +2274,17 @@ test(
       cost: 0.0002508,
     })
 
-    // A result that arrives after a hook already marked the turn finished still saves its cost.
-    const repeatRun = ({ cost }: { cost?: number }) => {
+    const finishedState = loadTitan({ titanId: titan.id }).state
+    const agent = card().agent
+    if (!agent) {
+      throw new Error('Expected a worker session for the finished turn')
+    }
+
+    const runAfterFinished = ({ cost }: { cost?: number }) => {
       const decision = decideSessionFacts({
-        state: loadTitan({ titanId: titan.id }).state,
+        state: finishedState,
         fields: {
-          agent: card().agent!,
+          agent,
           activity: 'finished',
         },
         meta: {
@@ -2292,8 +2297,8 @@ test(
       return 'event' in decision && decision.event.type === 'session.observed' ? decision.event.data.run : undefined
     }
 
-    expect(repeatRun({})).toBeUndefined()
-    expect(repeatRun({ cost: 0.5 })).toMatchObject({ cost: 0.5 })
+    expect(runAfterFinished({})).toBeUndefined()
+    expect(runAfterFinished({ cost: 0.5 })).toMatchObject({ cost: 0.5 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)
