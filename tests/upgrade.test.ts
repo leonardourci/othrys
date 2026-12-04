@@ -219,8 +219,91 @@ test(
 )
 
 test(
-  'a built upgrade waits for Titan\'s turn to end, restarts once, and the server comes back on the new build; a message sent during the build reaches Titan once',
-  async () => {
+  'owner messages reach Titan during a build and wait during the restart',
+  async ({ onTestFinished }) => {
+    const titan = await othrys.titan()
+    const gate = join(
+      root,
+      'chat-build-may-finish',
+    )
+    const finishBuild = () => writeFileSync(
+      gate,
+      '',
+    )
+    onTestFinished(finishBuild)
+    folder.publish({
+      files: {
+        'build.sh': building({
+          version: 'chat',
+          wait: gate,
+        }),
+      },
+      message: 'build while chatting',
+    })
+    await upgrade({ titan })
+    await until({
+      what: 'the gated build to run',
+      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'running'),
+    })
+    const buildQueue = await until({
+      what: 'the page to see the running upgrade',
+      check: () => {
+        const chat = othrys.home().scopes[titan.id]?.queue.chat
+
+        return chat?.upgradeRunning && chat
+      },
+    })
+    expect(buildQueue.holding).toBe(false)
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'sent while building',
+      reply: 'Heard during the build.',
+      hold: true,
+    })
+    onTestFinished(() => {
+      turn.release()
+    })
+    await titan.chat({ text: 'sent while building' })
+    expect(upgrades({ titan }).at(-1)?.state).toBe('running')
+    finishBuild()
+    await settled({
+      titan,
+      state: 'waiting',
+    })
+    turn.release()
+    await until({
+      what: 'the server to request a restart',
+      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
+    })
+    const sent = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'sent while restarting',
+      ],
+    })
+    const restartQueue = await until({
+      what: 'the page to show the held restart message',
+      check: () => {
+        const chat = othrys.home().scopes[titan.id]?.queue.chat
+
+        return chat?.compactInputs.some(input => input.id === sent.message) && chat
+      },
+    })
+    expect(restartQueue.holding).toBe(true)
+    expect(restartQueue.started).not.toContain(sent.message)
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+  },
+)
+
+test(
+  'a built upgrade waits for Titan\'s turn to end, restarts once, and the server comes back on the new build; a message sent while waiting reaches Titan once',
+  async ({ onTestFinished }) => {
     const titan = await othrys.titan()
     const published = folder.publish({
       files: { 'build.sh': building({ version: 'two' }) },
@@ -238,12 +321,15 @@ test(
       partial: 'Long',
       hold: true,
     })
+    onTestFinished(() => {
+      turn.release()
+    })
     const session = await titan.chat({ text: 'long task' })
 
     await upgrade({ titan })
-    await until({
-      what: 'the build to finish and wait for Titan',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'done'),
+    await settled({
+      titan,
+      state: 'waiting',
     })
     expect(restarts).toBe(0)
     expect(folder.built()).toBe('two')
