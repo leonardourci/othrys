@@ -219,11 +219,11 @@ test(
 )
 
 test.each([
-  '/upgrade',
-  '/restart',
+  { command: '/upgrade' },
+  { command: '/restart' },
 ])(
-  'owner messages held by %s reach Titan once after the server restarts',
-  async command => {
+  'owner messages held by $command reach Titan once after the server restarts',
+  async ({ command }) => {
     const titan = await othrys.titan()
 
     if (command === '/upgrade') {
@@ -264,7 +264,7 @@ test.each([
       .filter(text => text.includes('keep this across the restart'))
     await until({
       what: 'the page to show the held owner message',
-      check: () => othrys.home().scopes[titan.id]?.queue.chat.compactInputs
+      check: () => othrys.home().scopes[titan.id]?.queue.chat?.compactInputs
         .some(input => input.id === sent.message),
     })
     expect(received()).toHaveLength(0)
