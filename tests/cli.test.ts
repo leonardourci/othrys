@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { localToken } from '#app/server-state.ts'
 import { MAX_BODY } from '#app/server-protocol.ts'
 import { dirname, join } from 'node:path'
-import { CLI, parsed, othrys, startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
+import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys
 let titan: Titan
@@ -856,8 +856,12 @@ describe(
     )
 
     it(
-      'starts from the entry path used by existing login services and prints a JSON receipt',
+      'starts through the service entry path and isolates concurrent Titan notices and retries',
       async ({ onTestFinished }) => {
+        const serverEnv = {
+          ...env(),
+          OTHRYS_HOME: titan.folder({ name: 'cli-serve-home' }),
+        }
         const child = spawn(
           process.execPath,
           [
@@ -871,10 +875,7 @@ describe(
             '--json',
           ],
           {
-            env: {
-              ...env(),
-              OTHRYS_HOME: titan.folder({ name: 'cli-serve-home' }),
-            },
+            env: serverEnv,
           },
         )
         let stdout = '', stderr = ''
@@ -906,10 +907,95 @@ describe(
             return stdout.includes('\n') && stdout.split('\n')[0]
           },
         })
-        expect(JSON.parse(line)).toMatchObject({
+        const startup = JSON.parse(line)
+        expect(startup).toMatchObject({
           server: 'running',
           url: expect.stringMatching(/^http:/),
         })
+
+        const command = async ({ args }: { args: string[] }) => {
+          const result = await othrys({
+            args: [
+              ...args,
+              '--json',
+            ],
+            env: serverEnv,
+          })
+          expect(
+            result.status,
+            result.stderr || result.stdout,
+          ).toBe(0)
+
+          return parsed(result)
+        }
+
+        const page = await openPage({
+          port: Number(new URL(startup.url).port),
+          titanId: 'default',
+          token: readFileSync(
+            join(
+              serverEnv.OTHRYS_HOME,
+              'token',
+            ),
+            'utf8',
+          ).trim(),
+        })
+        onTestFinished(() => page.close())
+        expect(await page.send({
+          name: 'titan',
+          args: [
+            'create',
+            'second',
+            '--helper',
+            'off',
+            '--reason',
+            'Isolate receipts',
+          ],
+        })).toMatchObject({ type: 'receipt' })
+        const folderTaskArgs = [
+          'task',
+          'create',
+          '--actor',
+          'titan',
+          '--titan',
+          'second',
+          '--title',
+          'Folder task',
+          '--folder',
+          titan.folder({ name: 'unmapped-repository' }),
+          '--event-id',
+          'shared-create-id',
+        ]
+        const explainedTaskArgs = [
+          'task',
+          'create',
+          '--actor',
+          'titan',
+          '--titan',
+          'default',
+          '--title',
+          'Explained task',
+          '--reason',
+          'Exercise isolated receipts',
+          '--event-id',
+          'shared-create-id',
+        ]
+        const folderTask = await command({ args: folderTaskArgs })
+        const [
+          folderTaskRetry,
+          explainedTask,
+        ] = await Promise.all([
+          command({ args: folderTaskArgs }),
+          command({ args: explainedTaskArgs }),
+        ])
+        const explainedTaskRetry = await command({ args: explainedTaskArgs })
+        expect(folderTask.notices).toHaveLength(2)
+        expect(folderTaskRetry.notices).toEqual(folderTask.notices)
+        expect(folderTaskRetry.task).toBe(folderTask.task)
+        expect(explainedTask.notices ?? []).toEqual([])
+        expect(explainedTaskRetry.notices ?? []).toEqual([])
+        expect(explainedTaskRetry.task).toBe(explainedTask.task)
+        expect(explainedTask.task).not.toBe(folderTask.task)
       },
     )
 

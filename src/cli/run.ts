@@ -465,14 +465,10 @@ export async function runCli({
     }
 
     let output = command === 'serve'
-      ? await runAction({
-        name: 'serve',
+      ? await serve({
         args: args.slice(1),
-        run: () => serve({
-          args: args.slice(1),
-          stdout,
-          json,
-        }),
+        stdout,
+        json,
       })
       : await withCommandNotices({ run: () => execute({ argv: args }) })
 
