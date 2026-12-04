@@ -532,7 +532,6 @@ test.each([
     }
 
     await jumpButton({ page }).waitFor({ state: 'detached' })
-    const jumped = await lastSampledFrame({ page })
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
@@ -540,15 +539,12 @@ test.each([
     const afterJump = await chatLog({
       page,
       label: TITAN_CHAT,
-      since: jumped,
-    })
-    expect(afterJump.frames.length).toBeGreaterThan(0)
-    expect(offEnd({ frames: afterJump.frames })).toEqual([])
-    expect((await chatLog({
-      page,
-      label: TITAN_CHAT,
       since: reading,
-    })).removed).toEqual([])
+    })
+    const reached = afterJump.frames.findIndex(frame => frame.fromBottom <= 1)
+    expect(reached).toBeGreaterThanOrEqual(0)
+    expect(offEnd({ frames: afterJump.frames.slice(reached) })).toEqual([])
+    expect(afterJump.removed).toEqual([])
   },
 )
 
