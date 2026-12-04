@@ -193,15 +193,17 @@ export const jumps = ({
   frames,
   direction,
   edge = 'top',
+  compareToFirst = false,
 }: {
   frames: ChatFrame[]
   direction: 'up' | 'down' | 'still'
   edge?: 'top' | 'fromBottom'
+  compareToFirst?: boolean
 }) => frames.slice(1).flatMap((
   after,
   index,
 ) => {
-  const before = frames[index]
+  const before = compareToFirst ? frames[0] : frames[index]
 
   if (!before) {
     return []

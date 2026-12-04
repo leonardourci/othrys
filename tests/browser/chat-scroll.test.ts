@@ -259,7 +259,14 @@ async function scrollChat({
     }
   }
 
-  // A fling or a smooth wheel step runs on after its input; the next step starts once the chat rests.
+  await waitForScrollToSettle({ chat })
+  await nextFrames({
+    page,
+    count: 2,
+  })
+}
+
+async function waitForScrollToSettle({ chat }: { chat: Locator }) {
   await chat.evaluate(
     async (
       element,
@@ -288,11 +295,6 @@ async function scrollChat({
       maxFrames: MAX_SCROLL_FRAMES,
     },
   )
-
-  await nextFrames({
-    page,
-    count: 2,
-  })
 }
 
 const loadedRows = ({ chat }: { chat: Locator }) => chat.locator('[data-entry-id]').count()
@@ -502,7 +504,7 @@ test.each([
   DESKTOP,
   PHONE_TOUCH,
 ])(
-  'on $device, reading back in Titan\'s chat, new messages, status rows coming and going, an image and the keyboard move nothing on screen, and Jump to latest shows until it takes the reader to the end',
+  'on $device, reading back in Titan\'s chat, incoming messages, status changes, an image and the keyboard move nothing on screen, and Jump to latest takes the reader to the end',
   async ({ ...device }) => {
     const {
       titan,
@@ -544,12 +546,7 @@ test.each([
 
     if (device.touch) {
       await composer({ page }).focus()
-      await page.setViewportSize(KEYBOARD_OPEN)
-      await nextFrames({
-        page,
-        count: SETTLING_FRAMES,
-      })
-      await page.setViewportSize(PHONE)
+      await resizeForPhoneKeyboard({ page })
     }
 
     turn.release()
@@ -720,6 +717,7 @@ test.each([
         'and tell the team',
       ],
     })
+    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team/)
     await attachImage({ page })
 
     if (resizesForKeyboard) {
@@ -784,6 +782,7 @@ test.each([
     expect(jumps({
       frames: readingLog.frames,
       direction: 'still',
+      compareToFirst: true,
     })).toEqual([])
     expect(readingLog.frames.filter(frame => !frame.away)).toEqual([])
     expect(new Set(readingLog.frames.map(frame => frame.top)).size).toBe(1)
