@@ -25,7 +25,6 @@ interface ChatLog {
     id: string
     frame: number
   }[]
-  // The page setting the scroll position of a chat on screen.
   scrollWrites: {
     label: string
     frame: number

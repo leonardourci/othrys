@@ -5,14 +5,18 @@ const HISTORY_FOCUS_EVENTS = [
   'focusin',
   'focusout',
 ]
-// How near the end, in pixels, still counts as the end, for fractional scroll positions.
-const END_PX = 1
+const END_ROUNDING_TOLERANCE_PX = 1
 
 export function createChatFollow({ changed }: { changed({ away }: { away: boolean }): void }) {
   let following = true
   let lastTop = 0
+  const movedUp = ({ top }: { top: number }) => top < lastTop
 
   const follow = ({ on }: { on: boolean }) => {
+    if (following === on) {
+      return
+    }
+
     following = on
     changed({ away: !following })
   }
@@ -21,7 +25,10 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
     following: () => following,
     stop: () => follow({ on: false }),
     resume: () => follow({ on: true }),
-    // Any scroll up leaves the end, and only a scroll that reaches the end follows it again.
+    movedUp,
+    recordWrittenTop({ top }: { top: number }) {
+      lastTop = top
+    },
     scrolled({
       top,
       remaining,
@@ -31,17 +38,18 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
       remaining: number
       programmatic: boolean
     }) {
-      const movedUp = top < lastTop
+      const wentUp = movedUp({ top })
+      const wentDown = top > lastTop
       lastTop = top
 
       if (programmatic) {
         return
       }
 
-      if (remaining < END_PX) {
-        follow({ on: true })
-      } else if (movedUp) {
+      if (wentUp && remaining > 0) {
         follow({ on: false })
+      } else if (remaining <= 0 || (wentDown && remaining < END_ROUNDING_TOLERANCE_PX)) {
+        follow({ on: true })
       }
     },
   }

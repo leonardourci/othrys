@@ -7,8 +7,7 @@ const OPENING_KEYS = new Set([
   ' ',
 ])
 
-// A row's place in the scrolled content, which the reader's own scrolling never changes.
-const contentTop = ({
+const rowTopInContent = ({
   element,
   row,
 }: {
@@ -26,7 +25,7 @@ export function useChatScroll() {
   const scrollRemainder = useRef(0)
   const anchor = useRef<{
     id: string
-    top: number
+    topInContent: number
   }>(undefined)
 
   const rememberAnchor = () => {
@@ -42,7 +41,7 @@ export function useChatScroll() {
     const id = first?.dataset.entryId
     anchor.current = first && id !== undefined ? {
       id,
-      top: contentTop({
+      topInContent: rowTopInContent({
         element,
         row: first,
       }),
@@ -67,9 +66,10 @@ export function useChatScroll() {
   const scrollToEnd = () => {
     const element = scroller.current
 
-    if (element) {
+    if (element && element.scrollTop < element.scrollHeight - element.clientHeight) {
       element.scrollTop = element.scrollHeight
       writtenTop.current = element.scrollTop
+      follow.recordWrittenTop({ top: element.scrollTop })
     }
   }
 
@@ -82,24 +82,34 @@ export function useChatScroll() {
       return
     }
 
-    const rowTop = contentTop({
+    const rowTop = rowTopInContent({
       element,
       row,
     })
-    const moved = rowTop - held.top
+    const moved = rowTop - held.topInContent
 
     if (Math.abs(moved) >= 1) {
-      held.top = rowTop
-      // Carry rounding across reading anchors so successive prepends do not accumulate drift.
+      held.topInContent = rowTop
       const requestedTop = element.scrollTop + moved + scrollRemainder.current
       element.scrollTop = requestedTop
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
       writtenTop.current = element.scrollTop
+      follow.recordWrittenTop({ top: element.scrollTop })
     }
   }
 
   const keepPlace = () => {
+    const element = scroller.current
+
+    if (element && follow.following() && follow.movedUp({ top: element.scrollTop })) {
+      follow.scrolled({
+        top: element.scrollTop,
+        remaining: element.scrollHeight - element.clientHeight - element.scrollTop,
+        programmatic: false,
+      })
+    }
+
     if (!follow.following() || selectionOrFocusInside.current) {
       keepAnchor()
     } else {
@@ -165,8 +175,7 @@ export function useChatScroll() {
     [],
   )
 
-  // Opening a tool or thinking row moves no scroll, so it leaves the end itself.
-  const expandRow = ({ target }: { target: EventTarget }) => {
+  const stopFollowingOnRowToggle = ({ target }: { target: EventTarget }) => {
     if (target instanceof Element && target.closest('summary')) {
       follow.stop()
     }
@@ -178,10 +187,10 @@ export function useChatScroll() {
       key,
     }: KeyboardEvent) => {
       if (OPENING_KEYS.has(key)) {
-        expandRow({ target })
+        stopFollowingOnRowToggle({ target })
       }
     },
-    onPointerDown: ({ target }: PointerEvent) => expandRow({ target }),
+    onPointerDown: ({ target }: PointerEvent) => stopFollowingOnRowToggle({ target }),
     onScroll: ({ currentTarget }: UIEvent<HTMLElement>) => {
       const {
         scrollTop,

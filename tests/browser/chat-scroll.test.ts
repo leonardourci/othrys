@@ -32,10 +32,11 @@ const MAX_SCROLL_FRAMES = 240
 const FLING_DRAG_MOVES = 6
 const FLING_DRAG_STEP_PX = 60
 const SLOW_STEP_PX = 2
+const FIRST_WHEEL_STEP_PX = 1
 const SLOW_STEPS = 90
-// A slow finger or a light wheel wobbles back toward the end now and then, without reaching it.
-const WOBBLE_STEPS = 4
+const STEPS_BETWEEN_WOBBLES = 4
 const WOBBLE_PX = 1
+const END_TOLERANCE_PX = 1
 const STATUS_CHANGE_STEPS = 15
 
 type Engine = 'chrome' | 'webkit'
@@ -891,16 +892,18 @@ async function scrollSlowlyTowardHistory({
     for (let step = 1; step <= SLOW_STEPS; step++) {
       const fromEnd = await chat.evaluate(element =>
         element.scrollHeight - element.clientHeight - element.scrollTop)
-      const wobbles = step % WOBBLE_STEPS === 0 && fromEnd > WOBBLE_PX
-      const towardHistory = wobbles ? -WOBBLE_PX : SLOW_STEP_PX
+      const wobbleStaysOffEnd = fromEnd >= WOBBLE_PX + END_TOLERANCE_PX
+      const wobbles = step % STEPS_BETWEEN_WOBBLES === 0 && wobbleStaysOffEnd
 
       if (input === 'wheel') {
+        const forwardStep = step === 1 ? FIRST_WHEEL_STEP_PX : SLOW_STEP_PX
+        const towardHistory = wobbles ? -WOBBLE_PX : forwardStep
         await page.mouse.wheel(
           0,
           -towardHistory,
         )
       } else {
-        y += towardHistory
+        y += wobbles ? -WOBBLE_PX : SLOW_STEP_PX
         await touch({ type: 'touchMove' })
       }
 
@@ -974,7 +977,9 @@ test.each([
       chat,
       input: device.input,
       between: async ({ step }) => {
-        leftEnd ||= await chat.evaluate(element => element.scrollTop) < atEnd
+        if (!leftEnd) {
+          leftEnd = await chat.evaluate(element => element.scrollTop) < atEnd
+        }
 
         if (turn && leftEnd && step % STATUS_CHANGE_STEPS === 0) {
           turn.release()
@@ -993,26 +998,28 @@ test.each([
       label: TITAN_CHAT,
       since,
     })
-    const left = log.frames.findIndex(frame => frame.top < atEnd)
-    expect(
-      left,
-      'The slow scroll leaves the end',
-    ).toBeGreaterThan(0)
-    const atEndFrames = log.frames.slice(
-      0,
-      left,
-    )
-    const readingFrames = log.frames.slice(left)
+    const firstReadingFrame = log.frames.find(frame => frame.fromBottom > 0 && frame.top < atEnd)
+    if (!firstReadingFrame) {
+      throw new Error('The slow scroll never left the end')
+    }
+
+    const readingFrames = log.frames.filter(frame => frame.index >= firstReadingFrame.index)
     expect(
       rounds > 2,
       'Titan\'s status changes during the scroll',
     ).toBe(titanBusy)
     expect(readingFrames.length).toBeGreaterThan(SETTLING_FRAMES)
-    expect(atEndFrames.filter(frame => frame.away)).toEqual([])
+    expect(log.frames.filter(frame => frame.index < firstReadingFrame.index && frame.away)).toEqual([])
     expect(readingFrames.filter(frame => !frame.away)).toEqual([])
-    const readingFrom = readingFrames[0]?.index ?? 0
-    expect(log.scrollWrites.filter(write => write.frame >= readingFrom)).toEqual([])
+    expect(log.scrollWrites.filter(write => write.frame >= since)).toEqual([])
     expect(blanks({ frames: log.frames })).toEqual([])
     await jumpButton({ page }).waitFor()
+    await scrollChat({
+      page,
+      chat,
+      input: device.input,
+      towardHistory: false,
+    })
+    await jumpButton({ page }).waitFor({ state: 'detached' })
   },
 )
