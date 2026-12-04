@@ -1,5 +1,5 @@
 ---
-name: othrys-settings
+name: othrys-change-settings
 description: Use when changing Othrys settings or column configuration for the owner. Look up the setting in the schema, edit settings.json, and confirm that Othrys applied the change.
 user-invocable: false
 metadata:

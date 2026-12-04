@@ -14,6 +14,9 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
+const LEGACY_TITAN_SKILLS = ['othrys-settings']
+const GLOBAL_SKILL_RENAMES: Record<string, string> = { 'othrys-cli': CLI_SKILL }
+
 const SOURCE = join(
   import.meta.dirname,
   '..',
@@ -144,7 +147,10 @@ export function prepareHelperFolder({
     { recursive: true },
   )
 
-  for (const name of TITAN_SKILLS) {
+  for (const name of [
+    ...TITAN_SKILLS,
+    ...LEGACY_TITAN_SKILLS,
+  ]) {
     rmSync(
       join(
         folder,
@@ -187,6 +193,22 @@ export function prepareTitanFolder({
     folder,
     { recursive: true },
   )
+
+  for (const name of LEGACY_TITAN_SKILLS) {
+    rmSync(
+      join(
+        folder,
+        '.agents',
+        'skills',
+        name,
+      ),
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  }
+
   const installed = copySkills({
     folder,
     names: TITAN_SKILLS,
@@ -288,7 +310,8 @@ function skillLinks(
   {
     userHome = homedir(),
     claudeConfigDir = process.env.CLAUDE_CONFIG_DIR,
-  }: SkillLocation = {},
+    names = GLOBAL_SKILLS,
+  }: SkillLocation & { names?: readonly string[] } = {},
 ) {
   const folders = [
     join(
@@ -306,7 +329,7 @@ function skillLinks(
   ]
   const paths = new Set<string>()
 
-  return folders.flatMap(folder => GLOBAL_SKILLS.flatMap(name => {
+  return folders.flatMap(folder => names.flatMap(name => {
     const path = join(
       canonicalPath({ path: resolve(folder) }),
       name,
@@ -346,6 +369,41 @@ function skillLinks(
   }))
 }
 
+export function refreshRenamedSkills({
+  userHome,
+  claudeConfigDir,
+}: SkillLocation = {}) {
+  const legacy = skillLinks({
+    userHome,
+    claudeConfigDir,
+    names: Object.keys(GLOBAL_SKILL_RENAMES),
+  })
+
+  for (const link of legacy.filter(link => link.owned)) {
+    const name = GLOBAL_SKILL_RENAMES[link.name]!
+    const replacement = join(
+      dirname(link.path),
+      name,
+    )
+
+    if (!lstatSync(
+      replacement,
+      { throwIfNoEntry: false },
+    )) {
+      symlinkSync(
+        join(
+          SOURCE,
+          name,
+        ),
+        replacement,
+        'dir',
+      )
+    }
+
+    unlinkSync(link.path)
+  }
+}
+
 export function skillStatus({
   userHome,
   claudeConfigDir,
@@ -368,13 +426,21 @@ export function setupSkills(
     claudeConfigDir,
   }: SetupOptions = {},
 ) {
-  const links = skillLinks({
-    userHome,
-    claudeConfigDir,
-  })
+  const links = [
+    ...skillLinks({
+      userHome,
+      claudeConfigDir,
+    }),
+    ...skillLinks({
+      userHome,
+      claudeConfigDir,
+      names: Object.keys(GLOBAL_SKILL_RENAMES),
+    })
+      .filter(link => link.owned),
+  ]
 
   if (!remove) {
-    for (const link of links.filter(link => link.status === 'conflict')) {
+    for (const link of links.filter(link => link.status === 'conflict' && !(link.name in GLOBAL_SKILL_RENAMES))) {
       inform({
         reason: `Kept the existing skill at ${link.path}`,
         clear: 'Move that skill aside and run othrys setup skills to install the Othrys link',
@@ -384,7 +450,8 @@ export function setupSkills(
 
   const skills = links.map(link => {
     const keep = link.status === 'ready' || link.status === 'conflict'
-    const change = remove ? (link.owned ? 'removed' : 'unchanged') : keep ? 'unchanged' : 'installed'
+    const obsolete = link.name in GLOBAL_SKILL_RENAMES
+    const change = remove || obsolete ? (link.owned ? 'removed' : 'unchanged') : keep ? 'unchanged' : 'installed'
 
     if (!preview && change === 'installed') {
       mkdirSync(
