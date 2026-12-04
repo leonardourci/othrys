@@ -66,11 +66,16 @@ export function useChatScroll() {
   const scrollToEnd = () => {
     const element = scroller.current
 
-    if (element && element.scrollTop < element.scrollHeight - element.clientHeight) {
+    if (!element) {
+      return
+    }
+
+    if (element.scrollTop < element.scrollHeight - element.clientHeight) {
       element.scrollTop = element.scrollHeight
       writtenTop.current = element.scrollTop
-      follow.recordWrittenTop({ top: element.scrollTop })
     }
+
+    follow.recordTop({ top: element.scrollTop })
   }
 
   const keepAnchor = () => {
@@ -95,7 +100,7 @@ export function useChatScroll() {
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
       writtenTop.current = element.scrollTop
-      follow.recordWrittenTop({ top: element.scrollTop })
+      follow.recordTop({ top: element.scrollTop })
     }
   }
 

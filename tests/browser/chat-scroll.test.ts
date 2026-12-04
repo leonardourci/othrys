@@ -892,7 +892,7 @@ async function scrollSlowlyTowardHistory({
     for (let step = 1; step <= SLOW_STEPS; step++) {
       const fromEnd = await chat.evaluate(element =>
         element.scrollHeight - element.clientHeight - element.scrollTop)
-      const wobbleStaysOffEnd = fromEnd >= WOBBLE_PX + END_TOLERANCE_PX
+      const wobbleStaysOffEnd = fromEnd > WOBBLE_PX + END_TOLERANCE_PX
       const wobbles = step % STEPS_BETWEEN_WOBBLES === 0 && wobbleStaysOffEnd
 
       if (input === 'wheel') {
@@ -1031,5 +1031,8 @@ test.each([
       await jumpButton({ page }).count(),
       'Scrolling back to the end follows it again',
     ).toBe(0)
+    const remaining = await chat.evaluate(element =>
+      element.scrollHeight - element.clientHeight - element.scrollTop)
+    expect(remaining).toBeLessThanOrEqual(END_TOLERANCE_PX)
   },
 )

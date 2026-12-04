@@ -26,7 +26,7 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
     stop: () => follow({ on: false }),
     resume: () => follow({ on: true }),
     movedUp,
-    recordWrittenTop({ top }: { top: number }) {
+    recordTop({ top }: { top: number }) {
       lastTop = top
     },
     scrolled({
@@ -48,7 +48,7 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
 
       if (wentUp && remaining > 0) {
         follow({ on: false })
-      } else if (remaining <= 0 || (wentDown && remaining < END_ROUNDING_TOLERANCE_PX)) {
+      } else if (remaining <= 0 || (wentDown && remaining <= END_ROUNDING_TOLERANCE_PX)) {
         follow({ on: true })
       }
     },
