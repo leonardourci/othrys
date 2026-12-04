@@ -503,16 +503,16 @@ export function createStallChecks({
     const titanCard = state.cards[TITAN_CARD]
     const session = state.config?.titan.session
 
-    if (closing() || !hostedTitan({ state })) {
+    const now = clock()
+
+    if (closing() || !hostedTitan({ state }) || titanHidden({ titanId })) {
       return
     }
 
-    // A Titan that cannot start, or is hidden, holds main's stall alarms, which would otherwise be spent on starts that never reach it.
-    const mainWaits = state.titanStatus?.state === 'down' || queuedTitan.size > 0 || titanHidden({ titanId })
+    const titanUnavailable = state.titanStatus?.state === 'down' || queuedTitan.size > 0
       || (titanCard?.sessionActivity ?? titanCard?.activity) === 'interrupted'
       || titanCard?.attention.some(a => a.key === INTERRUPTED)
       || (session && live.get(session)?.activity === 'working')
-    const now = clock()
     const recheck = readSettings({ titanId }).settings.reviewMinutes * MINUTE_MS
     const stalls = Object.values(state.cards).flatMap(card => {
       if (card.id === TITAN_CARD || !card.agent) {
@@ -654,7 +654,7 @@ export function createStallChecks({
       ...stalls,
     ].filter(item => rest.includes(item))
 
-    if (mainWaits || !first) {
+    if (titanUnavailable || !first || titanHidden({ titanId })) {
       return
     }
 

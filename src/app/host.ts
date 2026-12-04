@@ -1222,18 +1222,17 @@ export function createHost({
     host: () => host,
   })
 
-  let hidden = titanHidden({ titanId })
+  let wasHidden = titanHidden({ titanId })
 
   const host: Host = {
-    // Hiding the Titan closes its session once its turn settles; showing it again delivers what waited.
     settingsChanged: () => {
-      const now = titanHidden({ titanId })
+      const hidden = titanHidden({ titanId })
 
-      if (now === hidden) {
+      if (hidden === wasHidden) {
         return
       }
 
-      hidden = now
+      wasHidden = hidden
 
       if (!hidden) {
         turns.releaseHidden()

@@ -299,7 +299,6 @@ export function createWakeQueue({
     wakeTimer = undefined
     const current = loadTitan({ titanId }).state
 
-    // A hidden Titan's wakes stay queued until it is shown again.
     if (closing() || !othrysRunsTitan({ state: current }) || titanHidden({ titanId })) {
       return
     }
@@ -312,6 +311,10 @@ export function createWakeQueue({
       }),
     })
     const state = loadTitan({ titanId }).state
+    if (closing() || titanHidden({ titanId })) {
+      return
+    }
+
     const session = state.config?.titan.session
     const card = state.cards[TITAN_CARD]
     const after = wakeCursor({

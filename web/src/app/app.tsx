@@ -71,8 +71,7 @@ export function App() {
     [],
   )
   const hiddenTitans = useSharedSettings()?.hiddenTitans
-  // Hidden Titans leave the Titan list and switcher; the open one stays until the owner leaves it.
-  const shown = useCallback(
+  const visibleOrCurrent = useCallback(
     ({ id }: { id: string }) => id === current || !hiddenTitans?.includes(id),
     [
       current,
@@ -80,10 +79,10 @@ export function App() {
     ],
   )
   const shownTitans = useMemo(
-    () => titan.navigation.titans.filter(item => shown({ id: item.id })),
+    () => titan.navigation.titans.filter(item => visibleOrCurrent({ id: item.id })),
     [
       titan.navigation.titans,
-      shown,
+      visibleOrCurrent,
     ],
   )
   const edits = useTitanEdits({
@@ -106,7 +105,7 @@ export function App() {
       orderedTitans,
     ],
   )
-  const workspaces = titan.workspaces.filter(item => shown({ id: item.navigation.titanId })).sort((
+  const workspaces = titan.workspaces.filter(item => visibleOrCurrent({ id: item.navigation.titanId })).sort((
     a,
     b,
   ) =>

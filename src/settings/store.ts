@@ -99,6 +99,7 @@ export async function saveSettings({
   patch,
   meta,
   beforeSave,
+  revealTitan = false,
   titanId,
   notice = true,
 }: {
@@ -106,6 +107,7 @@ export async function saveSettings({
   meta: Meta
   notice?: boolean
   beforeSave?(): void | Promise<void>
+  revealTitan?: boolean
   titanId: string
 }): Promise<SettingsSave> {
   return withAsyncRegistryLock({
@@ -141,7 +143,9 @@ export async function saveSettings({
 
       const after = patchSettings({
         current: current.settings,
-        input: patch,
+        input: revealTitan
+          ? { hiddenTitans: current.settings.hiddenTitans.filter(id => id !== titanId) }
+          : patch,
       })
 
       checkHelperAccount({
@@ -306,5 +310,6 @@ export const showTitan = ({
   titanId,
   meta,
   notice: false,
-  patch: { hiddenTitans: readSettings().settings.hiddenTitans.filter(id => id !== titanId) },
+  patch: {},
+  revealTitan: true,
 })

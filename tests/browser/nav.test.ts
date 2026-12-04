@@ -416,5 +416,12 @@ test(
     ).click()
     await hidden.waitFor({ state: 'attached' })
     await switcher.getByText('Phoebe').waitFor()
+
+    await page.getByRole(
+      'button',
+      { name: 'Hide Phoebe' },
+    ).click()
+    await hidden.waitFor({ state: 'detached' })
+    await switcher.getByText('Phoebe').waitFor({ state: 'detached' })
   },
 )

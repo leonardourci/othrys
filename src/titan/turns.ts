@@ -417,7 +417,6 @@ export function createTitanTurns({
       return { state: 'queued' }
     }
 
-    // A hidden Titan runs nothing: other inputs wait for it to be shown again, and the owner's message shows it.
     if (titanHidden({ titanId })) {
       if (!ownerActor({ actor })) {
         heldWhileHidden.set(
