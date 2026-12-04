@@ -1,0 +1,17 @@
+export const TITAN_ACTOR = 'titan'
+export const OTHRYS_ACTOR = 'othrys'
+
+const OWNER_ACTORS = [
+  'web',
+  'cli',
+]
+
+export const localAgentName = ({ actor }: { actor?: string }) =>
+  /^agent:([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})$/.exec(actor ?? '')?.[1]
+
+export const ownerActor = ({ actor }: { actor?: string }) =>
+  !actor || OWNER_ACTORS.includes(actor) || localAgentName({ actor }) !== undefined
+
+export const agentActor = ({ actor }: { actor: string }) => /^(othrys$|hook:|session:|worker:)/.test(actor)
+
+export const reportActor = ({ actor }: { actor: string }) => actor !== 'othrys' && agentActor({ actor })

@@ -36,6 +36,37 @@ const LAYOUTS = [
   },
 ]
 
+async function selectReplyText({
+  reply,
+  words,
+}: {
+  reply: Locator
+  words: string
+}) {
+  await reply.evaluate(
+    (
+      element,
+      chosen,
+    ) => {
+      const text = [...element.childNodes].find(node => node.textContent?.includes(chosen))
+      const selection = getSelection()
+
+      if (!text?.textContent || !selection) {
+        throw new Error(`Cannot select ${chosen}`)
+      }
+
+      const start = text.textContent.indexOf(chosen)
+      selection.setBaseAndExtent(
+        text,
+        start,
+        text,
+        start + chosen.length,
+      )
+    },
+    words,
+  )
+}
+
 // A pointer that enters from outside, in steps, fires the enter events a jump onto the target can skip.
 async function popupsOnHover({
   page,
@@ -127,29 +158,10 @@ for (const engine of [
 
         const selectPassage = async ({ words }: { words: string }) => {
           await press({ target: reply })
-
-          await reply.evaluate(
-            (
-              element,
-              chosen,
-            ) => {
-              const text = [...element.childNodes].find(node => node.textContent?.includes(chosen))
-              const selection = getSelection()
-
-              if (!text?.textContent || !selection) {
-                throw new Error(`Cannot select ${chosen}`)
-              }
-
-              const start = text.textContent.indexOf(chosen)
-              selection.setBaseAndExtent(
-                text,
-                start,
-                text,
-                start + chosen.length,
-              )
-            },
+          await selectReplyText({
+            reply,
             words,
-          )
+          })
           await actions.waitFor()
           expect(await absent.count()).toBe(0)
 
@@ -346,4 +358,177 @@ for (const engine of [
       },
     )
   }
+}
+
+for (const engine of [
+  'chromium',
+  'webkit',
+] as const) {
+  test(
+    `${engine}: opening and removing a comment keeps stylesheets stable`,
+    async () => {
+      const titan = await othrys.titan()
+      othrys.claude.plan({
+        titan: titan.id,
+        text: 'A reply to annotate',
+        reply: REPLY,
+      })
+      await titan.chat({ text: 'A reply to annotate' })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const reply = workspace.getByText(
+        REPLY,
+        { exact: true },
+      )
+      await reply.waitFor()
+      const stylesheets = () => page.evaluate(() => [...document.querySelectorAll('style')].map(style => ({
+        text: style.textContent,
+        rules: [...(style as HTMLStyleElement).sheet?.cssRules ?? []].map(rule => rule.cssText),
+      })))
+      const before = await stylesheets()
+      const stylesheetChanges = await page.evaluateHandle(() => {
+        let changed = false
+
+        const recordChanges = ({ records }: { records: MutationRecord[] }) => {
+          const touchesStyle = records.some(record => record.target instanceof HTMLStyleElement
+            || record.target.parentNode instanceof HTMLStyleElement
+            || [
+              ...record.addedNodes,
+              ...record.removedNodes,
+            ].some(node => node instanceof HTMLStyleElement))
+
+          if (touchesStyle) {
+            changed = true
+          }
+        }
+
+        const observer = new MutationObserver(records => recordChanges({ records }))
+        observer.observe(
+          document.documentElement,
+          {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          },
+        )
+
+        return () => {
+          recordChanges({ records: observer.takeRecords() })
+          observer.disconnect()
+
+          return changed
+        }
+      })
+      const comment = workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      )
+
+      const openComment = async ({
+        passage,
+        editor,
+        text,
+      }: {
+        passage: string
+        editor: Locator
+        text: string
+      }) => {
+        await reply.click()
+        await selectReplyText({
+          reply,
+          words: passage,
+        })
+        await comment.click()
+        await expect.poll(() => editor.evaluate(field => {
+          const selection = getSelection()
+
+          return field === document.activeElement
+            && selection?.isCollapsed === true
+            && field.contains(selection.focusNode)
+        })).toBe(true)
+        await page.keyboard.type(text)
+        expect(await editor.textContent()).toBe(text)
+        await reply.click()
+      }
+
+      const firstComment = workspace.getByRole(
+        'group',
+        {
+          name: 'Comment 1',
+          exact: true,
+        },
+      )
+      const note = firstComment.getByRole(
+        'textbox',
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
+      )
+      const highlightedPassages = () => reply.evaluate(element => [
+        ...new Set(
+          [...CSS.highlights.values()].flatMap(highlight => [...highlight]
+            .filter(range => element.contains(range.startContainer))
+            .map(range => range.toString())),
+        ),
+      ].sort())
+      const firstPassage = 'I will merge the PR'
+      const secondPassage = '233 old instructions'
+      await openComment({
+        passage: firstPassage,
+        editor: note,
+        text: 'Keep the first note',
+      })
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages()).toEqual([firstPassage])
+
+      const secondNote = workspace.getByRole(
+        'group',
+        {
+          name: 'Comment 2',
+          exact: true,
+        },
+      ).getByRole(
+        'textbox',
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
+      )
+      await openComment({
+        passage: secondPassage,
+        editor: secondNote,
+        text: 'Keep the second note',
+      })
+      expect(await highlightedPassages()).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+
+      const removeFirst = firstComment.getByRole(
+        'button',
+        {
+          name: 'Remove comment',
+          exact: true,
+        },
+      )
+      await removeFirst.click()
+      await expect.poll(highlightedPassages).toEqual([secondPassage])
+      expect(await note.textContent()).toBe('Keep the second note')
+      expect(await stylesheets()).toEqual(before)
+
+      await removeFirst.click()
+      await firstComment.waitFor({ state: 'detached' })
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages()).toEqual([])
+      expect(await stylesheetChanges.evaluate(stop => stop())).toBe(false)
+    },
+  )
 }

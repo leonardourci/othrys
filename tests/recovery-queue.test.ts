@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { emptyTitan } from '#app/reducer.ts'
-import type { Writer } from '#app/writer.ts'
+import { emptyTitan } from '#core/reducer.ts'
+import type { Writer } from '#core/writer.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
 
 const gate = vi.hoisted(() => ({
@@ -12,11 +12,11 @@ const gate = vi.hoisted(() => ({
 const state = emptyTitan()
 
 vi.mock(
-  '#app/store.ts',
+  '#core/store.ts',
   () => ({ loadTitan: () => ({ state }) }),
 )
 vi.mock(
-  '#app/event-log.ts',
+  '#core/event-log.ts',
   () => ({ scanEvents: () => [] }),
 )
 vi.mock(
@@ -68,7 +68,7 @@ vi.mock(
   }),
 )
 vi.mock(
-  '#app/writer.ts',
+  '#core/writer.ts',
   () => ({
     withWriter: async ({ fn }: { fn({ writer }: { writer: Writer }): unknown }) => {
       gate.entered.resolve()

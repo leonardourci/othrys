@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { createSocketOutbox } from '#app/socket-outbox.ts'
-import type { ServerMessage } from '#app/server-transport.ts'
+import { createSocketOutbox } from '#core/socket-outbox.ts'
+import type { ServerMessage } from '#core/server-transport.ts'
 
 afterEach(() => vi.useRealTimers())
 
@@ -106,6 +106,7 @@ test(
           total: 1,
           unavailable: 0,
           sharedTitan: false,
+          costNotRecorded: 0,
         },
       },
       usage: {first: usage},
@@ -151,6 +152,7 @@ test(
             total: 2,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
         },
         usage: {second: usage},
@@ -173,6 +175,7 @@ test(
             total: 3,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
         },
       },
@@ -222,11 +225,13 @@ test(
             total: 3,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
           second: {
             total: 2,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
         },
         usage: {

@@ -1,4 +1,4 @@
-import { readEvents } from '#app/event-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

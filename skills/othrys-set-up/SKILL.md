@@ -8,7 +8,7 @@ metadata:
 
 # Othrys setup
 
-`othrys setup check --titan <id>` lists missing setup and exits nonzero while anything is missing. Use the UI for Titan, project and dispatch configuration. Ask the owner to sign in when a harness or account needs login.
+`othrys setup check --titan <id>` lists missing setup and exits nonzero while anything is missing. Configure Titans, columns and dispatch in `settings.json` with `othrys-settings`. Ask the owner to sign in when a harness or account needs login.
 
 `othrys setup --preview` inspects the login service. `othrys setup hooks --preview` and `othrys setup skills --preview` inspect hook and skill installation. Setup writes user-wide configuration, even under a custom `OTHRYS_HOME`; keep the selected home and follow the owner's authority before applying it.
 

@@ -1,4 +1,4 @@
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
@@ -7,6 +7,7 @@ import { openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
+import { columnOf } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
 import { writeFileSync } from 'node:fs'
 
@@ -81,7 +82,7 @@ test(
         arriving,
       ],
     })
-    const column = workspace.locator(`[data-column="${arriving}"]`)
+    const column = workspace.locator(`[data-column="${columnOf({ path: arriving })}"]`)
     await column.waitFor()
     await until({
       what: 'the arriving project to reveal itself',
@@ -106,7 +107,7 @@ test(
       titanId: titan.id,
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    const column = workspace.locator(`[data-column="${project}"]`)
+    const column = workspace.locator(`[data-column="${columnOf({ path: project })}"]`)
     await column.waitFor()
     await page.locator(`[data-titan-workspace="${other.id}"]`).waitFor()
     const expandedWidth = await column.evaluate(element => element.getBoundingClientRect().width)
@@ -117,7 +118,7 @@ test(
         '--json',
         JSON.stringify({
           workspace: {
-            foldedProjects: { [project]: true },
+            foldedProjects: { [columnOf({ path: project })!]: true },
           },
         }),
       ],
@@ -577,7 +578,7 @@ test(
     await finalColumn.evaluate(column => {
       column.closest<HTMLElement>('.workspace-axis')?.style.removeProperty('width')
     })
-    const unfoldingProject = workspace.locator(`[data-column="${projectPaths[0]}"]`)
+    const unfoldingProject = workspace.locator(`[data-column="${columnOf({ path: projectPaths[0]! })}"]`)
     const expandedProjectWidth = await unfoldingProject.evaluate(element =>
       element.getBoundingClientRect().width)
 
@@ -673,6 +674,7 @@ test(
       async ({
         titan,
         project,
+        columnName,
         task,
         frames,
       }) => {
@@ -683,7 +685,7 @@ test(
         const workspace = document.querySelector<HTMLElement>(
           `[data-titan-workspace="${CSS.escape(titan)}"]`,
         )!
-        const column = workspace.querySelector<HTMLElement>(`[data-column="${CSS.escape(project)}"]`)!
+        const column = workspace.querySelector<HTMLElement>(`[data-column="${CSS.escape(columnName)}"]`)!
         const axis = workspace.closest<HTMLElement>('.workspace-axis')!
         const pastColumn = column.getBoundingClientRect().right
           - axis.getBoundingClientRect().left + 1
@@ -729,6 +731,7 @@ test(
       {
         titan: titan.id,
         project: projectPaths[0],
+        columnName: columnOf({ path: projectPaths[0]! })!,
         task: referenced.id,
         frames: REVEAL_FRAMES,
       },
@@ -1548,7 +1551,7 @@ test(
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.fill('.task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('.task-create [aria-label="Repository"]');
-    await page.click('.task-create [role="option"][aria-label="Reveal-1"]');
+    await page.click('.task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
     await page.eval(() => [...document.querySelectorAll('.task-create button')].find(button => button.textContent === 'Save task').click());
     await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
     console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
@@ -1734,10 +1737,10 @@ test(
       },
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    await workspace.locator(`[data-column="${project}"]`).waitFor()
+    await workspace.locator(`[data-column="${columnOf({ path: project })}"]`).waitFor()
     const columns = [
       'ideas',
-      project,
+      columnOf({ path: project })!,
     ]
     const setView = ({ folds }: { folds: object }) => titan.owner({
       args: [
@@ -1859,7 +1862,7 @@ test(
       },
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    await workspace.locator(`[data-column="${project}"]`).waitFor()
+    await workspace.locator(`[data-column="${columnOf({ path: project })}"]`).waitFor()
     const edges = [
       {
         panel: workspace.locator('.titan-chat'),
@@ -1867,7 +1870,7 @@ test(
         edge: 'top',
       },
       {
-        panel: workspace.locator(`[data-column="${project}"]`),
+        panel: workspace.locator(`[data-column="${columnOf({ path: project })}"]`),
         name: 'Resize Edge project',
         edge: 'bottom',
       },
@@ -2091,5 +2094,49 @@ test(
         `refs/othrys/discarded/${task}:draft.txt`,
       ],
     })).toBe('unsaved draft')
+  },
+)
+
+test(
+  'the Summary tab shows the task\'s worker cost, how long it has been open or took, and its pull requests',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'priced' })
+    const task = (await titan.task({ key: 'priced' })).id as string
+    await titan.owner({
+      args: [
+        'link',
+        'priced',
+        '--url',
+        'https://github.com/o/priced/pull/7',
+        '--state',
+        'merged',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    const summary = taskCard.getByRole(
+      'tabpanel',
+      { name: 'Summary' },
+    )
+    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Open for /).waitFor()
+    await summary.locator('.card-link[href="https://github.com/o/priced/pull/7"] .link-merged').waitFor()
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'priced',
+        'done',
+        '--note',
+        'Merged',
+        '--actor',
+        'titan',
+      ],
+    })
+    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
   },
 )

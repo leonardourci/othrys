@@ -1,0 +1,240 @@
+import { inform } from '#core/command-notices.ts'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync } from 'node:fs'
+import { join, basename } from 'node:path'
+import { parse, meta, WRITE, required } from '#core/cli-support.ts'
+import type { Meta } from '#core/command-meta.ts'
+import { withWriter } from '#core/writer.ts'
+import { withAsyncRegistryLock } from '#store/storage.ts'
+import { TitanError } from '#store/errors.ts'
+import { titanEvent } from '#titan/titan.ts'
+import type { TitanProject } from './model.ts'
+import { findProject, projectFolder, sharingTitans } from './read.ts'
+import { attachProject, githubLinks, projectEntry } from './settings.ts'
+import { updateSettingsFile } from '#settings/file.ts'
+import { checkProjectsRevision } from './ownership.ts'
+
+export function childRepositories({ path }: { path: string }) {
+  if (existsSync(join(
+    path,
+    '.git',
+  ))) {
+    return []
+  }
+
+  return readdirSync(
+    path,
+    { withFileTypes: true },
+  )
+    .filter(entry => entry.isDirectory() && existsSync(join(
+      path,
+      entry.name,
+      '.git',
+    )))
+    .map(entry => join(
+      path,
+      entry.name,
+    ))
+    .sort()
+}
+
+export async function attachProjectGroup({
+  titanId,
+  paths,
+  name,
+  groupId,
+  meta: commandMeta,
+  attach,
+  landing,
+  merge,
+}: {
+  titanId: string
+  paths: string[]
+  name: string
+  groupId?: string
+  meta: Meta
+  attach: boolean
+  landing?: TitanProject['landing']
+  merge?: TitanProject['merge']
+}) {
+  const canonical = [...new Set(paths.map(path => projectFolder({ path })))]
+  const githubLinksByPath = attach ? await Promise.all(canonical.map(async path => [
+    path,
+    await githubLinks({ path }),
+  ] as const)) : []
+
+  return withAsyncRegistryLock({
+    fn: () => withWriter({
+      titanId,
+      fn: ({ writer }) => {
+        const state = writer.state
+
+        if (commandMeta.id && Object.hasOwn(
+          state.eventIds,
+          commandMeta.id,
+        )) {
+          return { skipped: 'duplicate' }
+        }
+
+        checkProjectsRevision({
+          state,
+          meta: commandMeta,
+        })
+
+        const knownGroup = state.projects?.find(project => project.group?.name === name)?.group
+        const group = {
+          id: groupId ?? knownGroup?.id ?? `group:${randomUUID()}`,
+          name,
+        }
+        const after = canonical.map(path => {
+          const before = state.projects?.find(project => project.path === path)
+
+          if (!attach && (!before || before.detached)) {
+            findProject({
+              state,
+              ref: path,
+              attached: true,
+            })
+          }
+
+          if (before?.group && before.group.id !== group.id) {
+            inform({
+              reason: `${path} moved from project ${before.group.name}`,
+              clear: `Review the project group for ${path} in the UI; its previous group was ${before.group.name}.`,
+            })
+          }
+
+          return {
+            before: before ?? null,
+            after: {
+              ...before,
+              path,
+              name: before?.name ?? basename(path),
+              landing: landing ?? before?.landing,
+              merge: merge ?? before?.merge,
+              detached: false,
+              group,
+            },
+          }
+        })
+
+        if (attach) {
+          const saved = updateSettingsFile({
+            meta: commandMeta,
+            ifRevision: commandMeta.ifRevision,
+            update: ({ document }) => githubLinksByPath.reduce(
+              (
+                saved,
+                [
+                  path,
+                  github,
+                ],
+              ) => attachProject({
+                document: saved,
+                titanId,
+                path,
+                change: {
+                  ...landing === undefined ? {} : { landing },
+                  ...merge === undefined ? {} : { merge },
+                  ...github.length && !projectEntry({
+                    document: saved,
+                    path,
+                  })?.[1].github ? { github } : {},
+                },
+              }),
+              document,
+            ),
+          })
+
+          for (const change of after) {
+            const entry = projectEntry({
+              document: saved.after,
+              path: change.after.path,
+            })
+
+            if (entry) {
+              change.after.name = entry[0]
+            }
+          }
+        }
+
+        const changes = after.filter(change =>
+          JSON.stringify(change.before) !== JSON.stringify(change.after))
+
+        if (!changes.length && commandMeta.id && after[0]) {
+          changes.push(after[0])
+        }
+
+        const attempt = commandMeta.id ?? randomUUID()
+
+        for (const [
+          index,
+          change,
+        ] of changes.entries()) {
+          const event = titanEvent({
+            state: writer.state,
+            meta: {
+              ...commandMeta,
+              ifRevision: undefined,
+              id: index === changes.length - 1 ? attempt : randomUUID(),
+            },
+            cardId: '$projects',
+            change: {
+              type: 'titan.project',
+              data: {
+                ...change,
+                sharedWith: attach && (!change.before || change.before.detached)
+                  ? sharingTitans({
+                    titanId,
+                    name: change.after.name,
+                  })
+                  : [],
+              },
+            },
+          })
+
+          if ('event' in event) {
+            writer.append({ event: event.event })
+          }
+        }
+
+        return {
+          project: group,
+          repositories: canonical,
+        }
+      },
+    }),
+  })
+}
+
+export function projectGroupCommand({ args }: { args: string[] }) {
+  const {
+    values,
+    positionals,
+    titanId,
+  } = parse({
+    args,
+    options: WRITE,
+    positionals: Number.MAX_SAFE_INTEGER,
+  })
+  const name = required({
+    value: positionals[1],
+    what: 'project name',
+  })
+  const paths = positionals.slice(2)
+
+  if (!paths.length) {
+    throw new TitanError({
+      message: 'Use project group <name> <repo-path>...',
+      code: 'VALIDATION_ERROR',
+    })
+  }
+
+  return attachProjectGroup({
+    titanId,
+    paths,
+    name,
+    meta: meta({ values }),
+    attach: false,
+  })
+}

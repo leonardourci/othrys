@@ -1,6 +1,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { columnOf } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
@@ -86,7 +87,7 @@ for (const engine of ENGINES) {
       const {
         titan,
         folder,
-      } = await titanWithTasks({ project: 'orbit' })
+      } = await titanWithTasks({ project: `orbit-${engine}` })
       await titan.owner({
         args: [
           'view',
@@ -96,7 +97,7 @@ for (const engine of ENGINES) {
             workspace: {
               collapsed: true,
               chatCollapsed: true,
-              foldedProjects: { [folder]: true },
+              foldedProjects: { [columnOf({ path: folder })!]: true },
             },
           }),
         ],
@@ -138,9 +139,9 @@ for (const engine of ENGINES) {
       )
       await sheet.getByRole(
         'button',
-        { name: /^orbit/ },
+        { name: new RegExp(`^orbit-${engine}`) },
       ).tap()
-      const column = workspace.locator(`[data-column="${folder}"]`)
+      const column = workspace.locator(`[data-column="${columnOf({ path: folder })}"]`)
       await until({
         what: 'the project to fill the screen',
         check: async () => {
@@ -156,7 +157,7 @@ for (const engine of ENGINES) {
       await expect(column.getByRole(
         'heading',
         {
-          name: 'orbit',
+          name: `orbit-${engine}`,
           exact: true,
         },
       ).isVisible()).resolves.toBe(true)

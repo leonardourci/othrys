@@ -1,8 +1,8 @@
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
-import { withWriter } from '#app/writer.ts'
-import { base } from '#app/command-meta.ts'
+import { withWriter } from '#core/writer.ts'
+import { base } from '#core/command-meta.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { readEvents } from '#app/event-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,10 +19,11 @@ import { git } from './setup/upgrade.ts'
 import { legacyDuplicate } from './setup/legacy.ts'
 import { createTaskBranch } from '#projects/git.ts'
 import { createProject } from './setup/projects.ts'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
-import { flushLogs } from '#app/diagnostics.ts'
+import { flushLogs } from '#core/diagnostics.ts'
+import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 
 let othrys: Othrys
@@ -2619,36 +2620,10 @@ test(
         path,
       ],
     })
-    const id = 'legacy-project-owner'
-    await withWriter({
-      titanId: id,
-      create: true,
-      fn: ({ writer }) => {
-        writer.append({
-          event: {
-            v: 1,
-            seq: 1,
-            id: 'legacy-project',
-            at: '2026-10-21T10:01:00Z',
-            actor: 'cli',
-            cardId: '$projects',
-            type: 'titan.project',
-            data: {
-              before: null,
-              after: {
-                path,
-                name: 'legacy-shared',
-                detached: false,
-              },
-              sharedWith: [],
-            },
-          },
-        })
-      },
-    })
-    const legacy = await othrys.titan({
-      id,
-      create: false,
+    const legacy = await legacyDuplicate({
+      othrys,
+      id: 'legacy-project-owner',
+      projects: [{ path }],
     })
     const task = await legacy.owner({
       args: [
@@ -2763,7 +2738,12 @@ test(
         'keep',
         path,
         '--if-revision',
-        '1',
+        String((await owner.owner({
+          args: [
+            'project',
+            'list',
+          ],
+        })).revision),
       ],
     })
     expect(kept.moved).toEqual(expect.arrayContaining([
@@ -2794,10 +2774,6 @@ test(
       expect.objectContaining({
         path: extra,
         state: 'attached',
-      }),
-      expect.objectContaining({
-        path,
-        state: 'detached',
       }),
     ])
     expect((await owner.owner({
@@ -2878,7 +2854,12 @@ test(
       '--merge',
       'titan',
       '--if-revision',
-      '0',
+      String((await titan.owner({
+        args: [
+          'project',
+          'list',
+        ],
+      })).revision),
       '--event-id',
       'constructor',
     ]
@@ -3816,7 +3797,7 @@ execFileSync(process.execPath, ${JSON.stringify([
           '--full',
         ],
       })).task
-      expect(moved.project).toBe(other)
+      expect(moved.project).toBe(columnOf({ path: other }))
       expect(moved.copy).toBeUndefined()
       expect(moved.sessionIds ?? []).toEqual([])
     } finally {

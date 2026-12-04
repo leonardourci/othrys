@@ -3,20 +3,20 @@ import { execFileSync } from 'node:child_process'
 import filesystem, { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readEvents } from '#app/event-log.ts'
-import { loadTitan } from '#app/store.ts'
-import { nativeHome } from '#app/native-home.ts'
-import { readNativeTitan } from '#app/native-read.ts'
-import { assembleNative, nativeReferences } from '#app/native-state.ts'
-import { NativePositions } from '#app/native-positions.ts'
-import { emptyTitan, replay } from '#app/reducer.ts'
+import { readEvents } from '#core/event-log.ts'
+import { loadTitan } from '#core/store.ts'
+import { nativeHome } from '#core/native-home.ts'
+import { readNativeTitan } from '#core/native-read.ts'
+import { assembleNative, nativeReferences } from '#core/native-state.ts'
+import { NativePositions } from '#core/native-positions.ts'
+import { emptyTitan, replay } from '#core/reducer.ts'
 import { EVENT_VERSION } from '#store/events.ts'
-import { withWriter } from '#app/writer.ts'
-import { applyDecision } from '#app/decision.ts'
+import { withWriter } from '#core/writer.ts'
+import { applyDecision } from '#core/decision.ts'
 import { operationEvent } from '#titan/operations.ts'
-import { base } from '#app/command-meta.ts'
+import { base } from '#core/command-meta.ts'
 import { titanConfig } from '#titan/config.ts'
-import { askHost, infoPath } from '#app/server-state.ts'
+import { askHost, infoPath } from '#core/server-state.ts'
 import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '#routine-helper/leases.ts'
 import { appendRecords } from './setup/transcripts.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
@@ -283,50 +283,6 @@ test(
     expect(eventNumber({ id: first })).toBeGreaterThan(saved)
     expect(eventNumber({ id: second })).toBeGreaterThan(eventNumber({ id: first }))
     expect(eventNumber({ id: arrived })).toBeGreaterThan(saved)
-  },
-)
-
-test(
-  'dispatch reads leave mirrors untouched and daemon startup repairs them from the journal',
-  () => {
-    const home = join(
-      process.env.TMPDIR!,
-      'dispatch-mirror-read',
-    )
-    const script = [
-      "import assert from 'node:assert/strict'",
-      "import {readFileSync, writeFileSync} from 'node:fs'",
-      "import {join} from 'node:path'",
-      "import {commitChange, savedDocument} from '#workers/dispatch-config.ts'",
-      "import {startServer} from '#app/server-daemon.ts'",
-      'const home = process.env.OTHRYS_HOME',
-      'const document = {rules: {}, default: [], workers: {}, projects: {}, accounts: {}}',
-      "commitChange({entry: {v: 1, id: 'dispatch-before-start', at: new Date().toISOString(), actor: 'web', document}})",
-      "const mirror = join(home, 'config', 'titan-dispatch.json')",
-      "writeFileSync(mirror, 'stale mirror bytes')",
-      'assert.deepEqual(savedDocument(), document)',
-      "assert.equal(readFileSync(mirror, 'utf8'), 'stale mirror bytes')",
-      "const server = await startServer({port: 0, upgradeRoot: join(home, 'no-upgrade')})",
-      "assert.deepEqual(JSON.parse(readFileSync(mirror, 'utf8')).default, [])",
-      'await server.close()',
-    ].join('\n')
-    execFileSync(
-      process.execPath,
-      [
-        '--conditions=source',
-        '--input-type=module',
-        '-e',
-        script,
-      ],
-      {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          OTHRYS_HOME: home,
-        },
-        timeout: 30_000,
-      },
-    )
   },
 )
 
@@ -631,7 +587,7 @@ test(
       "import assert from 'node:assert/strict'",
       "import {mkdirSync, writeFileSync, rmSync} from 'node:fs'",
       "import {join} from 'node:path'",
-      "import {startServer} from '#app/server-daemon.ts'",
+      "import {startServer} from '#core/server-daemon.ts'",
       'const home = process.env.OTHRYS_HOME',
       'mkdirSync(home, {recursive: true})',
       "const titans = join(home, 'titans')",
@@ -730,13 +686,8 @@ test(
       },
     })
     await othrys.restart()
-    expect((await titan.owner({
-      args: [
-        'titan',
-        'show',
-      ],
-    })).titan.name).toBe('Corrected accepted change')
     const events = readEvents({ titanId: titan.id })
+    expect(events.findLast(event => event.type === 'titan.configured')?.data).toMatchObject({ name: 'Corrected accepted change' })
     expect(events.filter(event => event.id === 'accepted-before-failure')).toHaveLength(1)
     expect(events.filter(event => event.id === id)).toHaveLength(1)
   },
@@ -822,11 +773,14 @@ test.each([
       ),
       'utf8',
     )
-    expect(JSON.parse(log.split('\n')[0]!)).toMatchObject({
+    const createdRecord = JSON.parse(log.split('\n')[0]!)
+    expect(createdRecord).toMatchObject({
       n: 1,
       t: 'created',
       id: eventId,
+      event: { data: { title: 'Saved locally' } },
     })
+    expect(createdRecord).not.toHaveProperty('title')
     expect(readFileSync(
       join(
         folder,

@@ -1,5 +1,5 @@
-import { readEvents } from '#app/event-log.ts'
-import { withWriter } from '#app/writer.ts'
+import { readEvents } from '#core/event-log.ts'
+import { withWriter } from '#core/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { request, type IncomingHttpHeaders } from 'node:http'
 import { join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
 import { beforeAll, expect, test } from 'vitest'
-import { localToken } from '#app/server-state.ts'
+import { localToken } from '#core/server-state.ts'
 import { openPage, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys

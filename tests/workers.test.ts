@@ -1,8 +1,8 @@
-import { loadTitan } from '#app/store.ts'
-import { taskChildren } from '#app/task-runtime.ts'
-import { localToken } from '#app/server-state.ts'
+import { loadTitan } from '#core/store.ts'
+import { taskChildren } from '#core/task-runtime.ts'
+import { localToken } from '#core/server-state.ts'
 import { foldWorkerLog } from '#workers/worker-log.ts'
-import { withWriter } from '#app/writer.ts'
+import { withWriter } from '#core/writer.ts'
 import { quietNativeWatch } from './setup/watch.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { execFile, spawn } from 'node:child_process'
@@ -11,15 +11,17 @@ import { WAIT_MS } from './setup/until.ts'
 import { once } from 'node:events'
 import { constants, openSync, statSync, appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { base } from '#app/command-meta.ts'
-import type { TitanState } from '#app/model.ts'
-import { emptyTitan, reduce, replay, replayOwned } from '#app/reducer.ts'
+import { base } from '#core/command-meta.ts'
+import { appendActivity, readActivity } from '#core/activity-log.ts'
+import type { TitanEvent, TitanState } from '#core/model.ts'
+import { emptyTitan, reduce, replay, replayOwned } from '#core/reducer.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
-import { applySessionFacts } from '#workers/session-facts.ts'
+import { applySessionFacts, decideSessionFacts } from '#workers/session-facts.ts'
+import { spendFor, spendInputs } from '#workers/task-spend.ts'
 import { inbox } from '#titan/update-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { pendingSteering } from '#workers/steering.ts'
@@ -68,6 +70,116 @@ beforeAll(async () => {
     },
   })
 })
+
+function truncateLogsBeforeDecision({
+  log,
+  record,
+}: {
+  log: string
+  record({ line }: { line: string }): boolean
+}) {
+  const lines = readFileSync(
+    log,
+    'utf8',
+  ).split('\n')
+  const lost = lines.findIndex(line => record({ line }))
+  expect(lost).toBeGreaterThan(0)
+  const lostDecision = lines[lost]
+
+  if (lostDecision === undefined) {
+    throw new Error('Missing decision at crash boundary')
+  }
+
+  writeFileSync(
+    log,
+    `${lines.slice(
+      0,
+      lost,
+    ).join('\n')}\n`,
+  )
+  const cutAt: string = JSON.parse(lostDecision).at
+  const activity = join(
+    dirname(log),
+    'activity.log',
+  )
+
+  if (!existsSync(activity)) {
+    return
+  }
+
+  const turns = readFileSync(
+    activity,
+    'utf8',
+  ).trimEnd()
+    .split('\n')
+  const firstLost = turns.findIndex(line => JSON.parse(line).at >= cutAt)
+  const kept = firstLost === -1 ? turns : turns.slice(
+    0,
+    firstLost,
+  )
+  writeFileSync(
+    activity,
+    kept.map(line => `${line}\n`).join(''),
+  )
+}
+
+test(
+  'a malformed activity record leaves the file intact and stops further appends',
+  () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'othrys-activity-',
+    ))
+    onTestFinished(() => rmSync(
+      dir,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const path = join(
+      dir,
+      'activity.log',
+    )
+    const fact = {
+      at: '2026-01-01T00:00:00.000Z',
+      by: 'daemon' as const,
+      t: 'activity',
+      id: 'missing-session',
+    }
+    const original = `${JSON.stringify({
+      ...fact,
+      n: 1,
+    })}\n${JSON.stringify({
+      ...fact,
+      id: 'next',
+      n: 2,
+    })}\n`
+    writeFileSync(
+      path,
+      original,
+    )
+
+    const activity = readActivity({
+      path,
+      readOnly: false,
+    })
+    expect(activity.entries).toEqual([])
+    appendActivity({
+      activity,
+      facts: [
+        {
+          ...fact,
+          id: 'new-turn',
+        },
+      ],
+    })
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(original)
+  },
+)
 
 test(
   'replaying an attachment to a missing or occupied task preserves its sessions and undo state',
@@ -197,6 +309,79 @@ test(
     expect(state.sessions?.[current]?.taskId).toBe(task)
     expect(state.sessions?.[session]?.taskId).toBeNull()
     expect(state.undone).toEqual({})
+  },
+)
+
+test(
+  'task spend adds the latest costs across sessions and counts sessions without a saved cost',
+  () => {
+    const state = emptyTitan()
+    const turn = ({
+      session,
+      cost,
+    }: {
+      session: string
+      cost?: number
+    }): TitanEvent => ({
+      ...base({
+        state,
+        cardId: 'priced',
+        meta: {
+          at: '2026-12-04T00:00:00.000Z',
+          actor: 'othrys',
+        },
+      }),
+      type: 'session.observed',
+      data: {
+        task: 'priced',
+        run: {
+          session,
+          harness: 'claude-code',
+          cost,
+        },
+        fields: {
+          agent: {
+            provider: 'claude-code',
+            sessionId: session,
+          },
+          activity: 'finished',
+        },
+      },
+    })
+    const spend = spendFor({
+      inputs: spendInputs({
+        state,
+        events: [
+          turn({
+            session: 'crashed',
+            cost: 0.25,
+          }),
+          turn({
+            session: 'crashed',
+            cost: 0.4,
+          }),
+          turn({
+            session: 'crashed',
+            cost: 0,
+          }),
+          turn({
+            session: 'free',
+            cost: 0,
+          }),
+          turn({
+            session: 'another-paid-session',
+            cost: 0.1,
+          }),
+          turn({ session: 'unpriced' }),
+          turn({ session: 'unpriced' }),
+        ],
+        tasks: ['priced'],
+      }),
+    }).priced
+    expect(spend).toMatchObject({
+      cost: 0.5,
+      costNotRecorded: 1,
+    })
   },
 )
 
@@ -2110,22 +2295,10 @@ test(
       'task.log',
     )
 
-    const loseFoldedReceipt = () => {
-      const lines = readFileSync(
-        log,
-        'utf8',
-      ).split('\n')
-      const receipt = lines.findIndex(line => line.includes('"type":"task.steering.handled"')
-        && line.includes(instruction.id))
-      expect(receipt).toBeGreaterThan(0)
-      writeFileSync(
-        log,
-        `${lines.slice(
-          0,
-          receipt,
-        ).join('\n')}\n`,
-      )
-    }
+    const loseFoldedReceipt = () => truncateLogsBeforeDecision({
+      log,
+      record: ({ line }) => line.includes('"type":"task.steering.handled"') && line.includes(instruction.id),
+    })
 
     await othrys.restart({ whileStopped: loseFoldedReceipt })
     await until({
@@ -2151,28 +2324,60 @@ test(
       check: () => card().sessionActivity === 'finished',
     })
     const transcript = card().agent!.transcriptPath!
-    const taskLog = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      task.id,
-      'task.log',
-    )
-    const turnRecords = () => readFileSync(
-      taskLog,
+    const records = ({ file }: { file: string }) => readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'tasks',
+        task.id,
+        file,
+      ),
       'utf8',
     ).trimEnd()
       .split('\n')
       .map(line => JSON.parse(line))
-      .filter(record => record.t === 'activity')
+    const turnRecords = () => records({ file: 'activity.log' })
+    expect(records({ file: 'task.log' }).filter(record => record.t === 'activity')).toEqual([])
     const finished = turnRecords().findLast(record => record.event.data.fields.activity === 'finished')
     expect(finished.event.data.run).toMatchObject({
       session: card().sessionIds![0],
       harness: 'claude-code',
       account: 'claude:test',
       transcriptPos: expect.any(Number),
+      cost: 0.0002508,
     })
+
+    const finishedState = loadTitan({ titanId: titan.id }).state
+    const agent = card().agent
+
+    if (!agent) {
+      throw new Error('Expected a worker session for the finished turn')
+    }
+
+    const runAfterFinished = ({ cost }: { cost?: number }) => {
+      const decision = decideSessionFacts({
+        state: finishedState,
+        fields: {
+          agent,
+          activity: 'finished',
+        },
+        meta: {
+          at: new Date().toISOString(),
+          actor: 'othrys',
+        },
+        cost,
+      })
+
+      if ('event' in decision && decision.event.type === 'session.observed' && 'fields' in decision.event.data) {
+        return decision.event.data.run
+      }
+
+      throw new Error('Expected a session observation with fields')
+    }
+
+    expect(runAfterFinished({})).toBeUndefined()
+    expect(runAfterFinished({ cost: 0 })).toMatchObject({ cost: 0 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)
@@ -2196,17 +2401,43 @@ test(
         )
       },
     })
-    const shown = (await titan.owner({
+    const full = await titan.owner({
       args: [
         'task',
         'show',
         task.id,
         '--full',
       ],
-    })).task
+    })
+    const shown = full.task
     expect(shown.activity).toBe('finished')
     expect(shown.attention).toEqual([])
     expect(turnRecords().at(-1).id).toBe(finished.id)
+    expect(full.spend).toMatchObject({
+      cost: 0.0002508,
+      costNotRecorded: 0,
+    })
+  },
+)
+
+test(
+  'a Codex worker, which reports no dollar cost, leaves its task\'s cost not recorded',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'unpriced',
+      harness: 'codex',
+    })
+    const full = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'unpriced',
+        '--full',
+      ],
+    })
+    expect(full.spend.cost).toBeUndefined()
+    expect(full.spend.costNotRecorded).toBe(1)
   },
 )
 
@@ -2241,14 +2472,14 @@ test(
       task.id,
       'task.log',
     )
-    const lineIds = () => readFileSync(
+    const lineRecords = () => readFileSync(
       taskLog,
       'utf8',
     ).trimEnd()
       .split('\n')
       .map(line => JSON.parse(line))
       .filter(record => record.event?.type === 'task.worker-line')
-      .map(record => record.id)
+    const lineIds = () => lineRecords().map(record => record.id)
     await workerLine({
       titan,
       key: task.id,
@@ -2283,6 +2514,19 @@ test(
       `worker:${task.id}:0:25`,
       `worker:${task.id}:0:37`,
     ])
+    const savedLines = lineRecords()
+
+    expect(savedLines.map(record => record.event.data.text)).toEqual([
+      'first',
+      'second',
+      'third',
+    ])
+
+    for (const record of savedLines) {
+      expect(record).not.toHaveProperty('text')
+      expect(record).not.toHaveProperty('identity')
+    }
+
     await othrys.restart({
       whileStopped: () => {
         writeFileSync(
@@ -2488,21 +2732,10 @@ test(
       'task.log',
     )
 
-    const loseReceipt = () => {
-      const lines = readFileSync(
-        log,
-        'utf8',
-      ).split('\n')
-      const receipt = lines.findIndex(line => line.includes('"type":"task.steering.handled"'))
-      expect(receipt).toBeGreaterThan(0)
-      writeFileSync(
-        log,
-        `${lines.slice(
-          0,
-          receipt,
-        ).join('\n')}\n`,
-      )
-    }
+    const loseReceipt = () => truncateLogsBeforeDecision({
+      log,
+      record: ({ line }) => line.includes('"type":"task.steering.handled"'),
+    })
 
     await othrys.restart({ whileStopped: loseReceipt })
 

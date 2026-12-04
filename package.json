@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
   "name": "othrys",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Every agent and its work in Othrys",
   "type": "module",
@@ -13,20 +13,20 @@
     "othrys": "./dist/cli/othrys.js"
   },
   "imports": {
-    "#web-*": "./web/src/*",
+    "#web-*": "./ui/src/*",
     "#*.ts": {
-      "source": "./src/*.ts",
+      "source": "./server/*.ts",
       "default": "./dist/*.js"
     }
   },
   "scripts": {
-    "build": "node scripts/build/build.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "build": "node --conditions=source scripts/build/build.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui",
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css",
     "test": "pnpm run build && vitest run",
-    "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config web/vite.config.ts",
+    "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config ui/vite.config.ts",
     "dev": "OTHRYS_HOME=${OTHRYS_DEV_HOME:-$HOME/.othrys-dev} pnpm run \"/^(dev:server|web:dev)$/\"",
-    "dev:server": "node --conditions=source --watch src/cli/othrys.ts serve --titan dev --port ${OTHRYS_DEV_PORT:-4319}",
+    "dev:server": "node --conditions=source --watch server/cli/othrys.ts serve --titan dev --port ${OTHRYS_DEV_PORT:-4319}",
     "lint:fix": "eslint --fix .",
     "knip": "knip --tsConfig tsconfig.build.json",
     "verify": "pnpm run lint && pnpm test",
@@ -34,6 +34,7 @@
     "refresh-agent-fixtures": "node scripts/fixtures/refresh-agent-fixtures.ts",
     "migrate-session-turns": "node --conditions=source scripts/migrations/save-session-turns.ts",
     "migrate-memory-files": "node --conditions=source scripts/migrations/memory-files.ts",
+    "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
     "lint:css": "biome lint . --error-on-warnings"
   },
   "dependencies": {

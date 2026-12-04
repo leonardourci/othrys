@@ -1,7 +1,7 @@
 import { beforeAll, expect, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
-import type { ServerMessage } from '#app/server-transport.ts'
-import { titanIdentity, localToken } from '#app/server-state.ts'
+import type { ServerMessage } from '#core/server-transport.ts'
+import { titanIdentity, localToken } from '#core/server-state.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTitanConnection } from '#web-app/connection-store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -214,11 +214,13 @@ test(
 
     try {
       await until({
-        what: 'both Titans to connect',
+        what: 'both Titans to connect and the visible task spend to arrive',
         check: () => [
           primary.id,
           background.id,
-        ].every(id => !!shown({ id })?.connected),
+        ].every(id => !!shown({ id })?.connected)
+          && client.shownWorkspaces().every(workspace => Object.values(workspace.state.cards)
+            .every(card => card.id === TITAN_CARD || ('spend' in card && card.spend !== undefined))),
       })
       const snapshot = client.snapshot()
       const workspaces = client.shownWorkspaces()

@@ -1,0 +1,148 @@
+import { taskProjectGroup } from '#tasks/order.ts'
+import { tokens } from '#oracle/query.ts'
+import type { TitanState } from '#core/model.ts'
+import { projectGroups } from '#projects/groups.ts'
+import type { Card } from '#tasks/model.ts'
+import { liveTask, rankOf } from '#tasks/select.ts'
+import { cardDoneDeadline, HOUR_MS } from '#tasks/retention-rules.ts'
+import { elapsedTime } from '#web-shared/time.ts'
+import type { CurrentAction } from '#titan/calls.ts'
+import { observedStatus, type ObservedStatus } from './observed-status.ts'
+import { ownerQuestions, type OwnerQuestion } from '#tasks/questions.ts'
+import { answerPrompt } from '#workers/answers.ts'
+import type { DoneAfterHours } from '#settings/model.ts'
+
+export const columnLook = () => ({
+  icon: 'project',
+  tone: 'column-custom',
+})
+
+export { projectGroups as columnsFor }
+
+export function filterCards({
+  state,
+  query = '',
+  actions,
+}: {
+  state: TitanState
+  query?: string
+  actions?: Record<string, CurrentAction>
+}): Card[] {
+  const words = tokens({ text: query })
+
+  return Object.values(state.cards).filter(c => liveTask({ card: c })
+    && words.every(w => [
+      c.title,
+      c.project ?? '',
+      c.key,
+      observedStatus({
+        card: c,
+        state,
+        action: actions?.[c.id],
+      }).text,
+      ...c.tags,
+      ...c.links.map(l => `${l.number ?? ''} ${l.title ?? ''}`),
+    ].join(' ').toLowerCase()
+      .includes(w)))
+    .sort((
+      a,
+      b,
+    ) => rankOf({ card: a }) - rankOf({ card: b }) || a.id.localeCompare(b.id))
+}
+
+export function cardState({
+  card,
+  hours,
+  now,
+  state,
+  action,
+}: {
+  card: Card
+  hours?: DoneAfterHours
+  now: number
+  state?: TitanState
+  action?: CurrentAction
+  connected?: boolean
+}): ObservedStatus {
+  const status = observedStatus({
+    card,
+    state,
+    action,
+  })
+
+  if (status.kind === 'done' && card.doneAt) {
+    const deadline = cardDoneDeadline({
+      card,
+      hours,
+    })
+    const remaining = deadline === undefined ? undefined : deadline - now
+
+    return {
+      ...status,
+      text: remaining !== undefined && remaining <= 6 * HOUR_MS
+        ? `hidden in ${remaining > HOUR_MS ? `${Math.ceil(remaining / HOUR_MS)}h` : `${Math.max(
+          1,
+          Math.ceil(remaining / 60_000),
+        )}m`}`
+        : `${status.text} · ${elapsedTime({
+          at: card.doneAt,
+          now,
+        })}`,
+    }
+  }
+
+  if (status.kind === 'stopped' && status.at) {
+    return {
+      ...status,
+      text: `stopped · ${elapsedTime({
+        at: status.at,
+        now,
+      })}`,
+    }
+  }
+
+  return status
+}
+
+export function expandedByColumn({
+  ids,
+  cards,
+  state,
+}: {
+  state?: TitanState
+  ids: string[]
+  cards: Record<string, Card>
+}): string[] {
+  const columnOf = ({ id }: { id: string }) => {
+    const card = cards[id]
+
+    if (state && card) {
+      return taskProjectGroup({
+        state,
+        card,
+      })
+    }
+
+    return card ? card.project ?? 'ideas' : id
+  }
+
+  const open = new Set<string>(), kept: string[] = []
+
+  for (const id of [...ids].reverse()) {
+    const column = columnOf({ id })
+
+    if (!open.has(column)) {
+      open.add(column)
+      kept.push(id)
+    }
+  }
+
+  return kept.reverse()
+}
+
+// Every waiting prompt without inline controls gets the generic Answer, whatever else waits.
+export const genericPrompts = ({ card }: { card: Card }): OwnerQuestion[] =>
+  ownerQuestions({ card }).filter(question => question.attention && !answerPrompt({
+    card,
+    request: question.attention,
+  }))

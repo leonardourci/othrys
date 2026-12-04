@@ -1,9 +1,9 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
-import { readEvents } from '#app/event-log.ts'
-import { titanAgentFolder } from '#app/home-migration.ts'
-import { withWriter } from '#app/writer.ts'
+import { readEvents } from '#core/event-log.ts'
+import { titanAgentFolder } from '#core/home-migration.ts'
+import { withWriter } from '#core/writer.ts'
 import { memoryPath } from '#memory/files.ts'
 import { startupGrowthCheck } from '#memory/growth.ts'
 

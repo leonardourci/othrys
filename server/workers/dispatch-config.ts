@@ -1,0 +1,270 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { TitanError } from '#store/errors.ts'
+import type { AgentConfig } from './model.ts'
+import type { Meta } from '#core/command-meta.ts'
+import { withRegistryLock } from '#store/storage.ts'
+import { readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
+import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
+
+export type Harness = AgentConfig['harness']
+export type Candidate = Omit<AgentConfig, 'quota'>
+export interface Rule {
+  when: string
+  candidates: Candidate[]
+}
+export type AccountOrder = Partial<Record<Harness, string[]>>
+export interface TitanDispatch {
+  rules: Record<string, Rule>
+  default: Candidate[]
+  main?: string
+  workers: AccountOrder
+  projects: Record<string, AccountOrder>
+}
+export interface Account {
+  provider: Harness
+  folder: string
+  label?: string
+}
+export interface EffectiveDispatch {
+  dispatch: TitanDispatch
+  accounts: Record<string, Account>
+  // Set when the accounts are the harnesses' default logins, whose folders follow each process's environment.
+  fallback?: true
+}
+
+type Fields = Record<string, unknown>
+
+// Resolves the same from server/ and dist/, which sit at the same depth.
+const TEMPLATES = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'setup',
+  'config',
+)
+
+function templatePath({ accounts = false }: { accounts?: boolean } = {}): string {
+  return join(
+    TEMPLATES,
+    accounts ? 'titan-accounts.example.json' : 'titan-dispatch.example.json',
+  )
+}
+
+// Unlike owner config, a missing shipped template is a broken install, so this throws instead of reading as empty.
+function readTemplate({ accounts = false }: { accounts?: boolean } = {}): Fields {
+  return JSON.parse(readFileSync(
+    templatePath({ accounts }),
+    'utf8',
+  )) as Fields
+}
+
+function templateRules(): Pick<TitanDispatch, 'rules' | 'default'> {
+  const template = readTemplate() as Partial<TitanDispatch>
+
+  return {
+    rules: template.rules ?? {},
+    default: template.default ?? [],
+  }
+}
+
+function templateAccounts(): { accounts: Record<string, Account> } {
+  const template = readTemplate({ accounts: true }) as { accounts: Record<string, Account> }
+
+  for (const account of Object.values(template.accounts)) {
+    const folder = process.env[loginVariable({ provider: account.provider })]
+
+    if (folder) {
+      account.folder = folder
+    }
+  }
+
+  return template
+}
+
+export const templateDocument = (): DispatchDocument => ({
+  ...templateRules(),
+  workers: {},
+  projects: {},
+  ...templateAccounts(),
+})
+
+function committedDocument(): DispatchDocument | undefined {
+  const { document } = readSettingsFile()
+
+  return document.dispatch ? structuredClone({
+    ...document.dispatch,
+    accounts: document.accounts ?? {},
+  }) : undefined
+}
+
+export function onTemplate(): boolean {
+  return !committedDocument()
+}
+
+export function invalid({ message }: { message: string }): never {
+  throw new TitanError({
+    message,
+    code: 'VALIDATION_ERROR',
+  })
+}
+
+export function candidates({ value }: { value: unknown }): Candidate[] {
+  const [issue] = candidateIssues({ value })
+
+  if (issue) {
+    invalid({ message: `${issue.path || '/'} ${issue.problem}` })
+  }
+
+  return value as Candidate[]
+}
+
+export function saveDispatch({
+  document,
+  meta,
+  ifRevision,
+}: {
+  document: DispatchDocument
+  meta: Pick<Meta, 'actor' | 'at'>
+  ifRevision?: number
+}): void {
+  updateSettingsFile({
+    meta,
+    ifRevision,
+    update: ({ document: settings }) => {
+      const {
+        accounts,
+        ...dispatch
+      } = structuredClone(document)
+
+      return {
+        ...settings,
+        dispatch,
+        accounts,
+      }
+    },
+  })
+}
+
+export function initConfig({ meta }: { meta: Meta }): { settings: string } {
+  withRegistryLock({
+    fn: () => {
+      if (!committedDocument()) {
+        saveDispatch({
+          document: templateDocument(),
+          meta,
+        })
+      }
+    },
+  })
+
+  return { settings: settingsPath() }
+}
+
+function checked({ document }: { document: unknown }): DispatchDocument {
+  const errors = checkDispatch({ document }).filter(issue => issue.level === 'error' && !issue.readable)
+
+  if (errors.length) {
+    throw new TitanError({
+      message: `heads dispatch is invalid: ${errors.map(issue => `${issue.path} ${issue.problem}`).join('; ')}`,
+      code: 'VALIDATION_ERROR',
+      help: ['Run `othrys rule schema` for accepted values. Edit the dispatch rules in Settings.'],
+    })
+  }
+
+  return document as DispatchDocument
+}
+
+// The saved document with any errors it holds, so a patch can still repair it; readers take effectiveDispatch.
+export function lockedDocument(): DispatchDocument {
+  return committedDocument() ?? templateDocument()
+}
+
+export function effectiveDispatch({
+  document = lockedDocument(),
+}: { document?: unknown } = {}): EffectiveDispatch {
+  const {
+    accounts: registered,
+    ...dispatch
+  } = checked({ document })
+
+  if (Object.keys(registered).length) {
+    return {
+      dispatch,
+      accounts: registered,
+    }
+  }
+
+  // With no registered accounts, Titan and workers run on each harness's own login, as an unconfigured harness does.
+  const accounts: Record<string, Account> = Object.fromEntries(HARNESSES
+    .filter(provider => existsSync(defaultLogin({ provider })))
+    .map(provider => [
+      fallbackAccount({ provider }),
+      {
+        provider,
+        folder: defaultLogin({ provider }),
+      },
+    ]))
+  const names = Object.keys(accounts)
+  const main = dispatch.main ?? names[0]
+  const workers = Object.fromEntries(names.map(key => [
+    accounts[key]!.provider,
+    [key],
+  ]))
+  const fallback: TitanDispatch = {
+    ...dispatch,
+    workers: {
+      ...workers,
+      ...dispatch.workers,
+    },
+  }
+
+  if (main) {
+    fallback.main = main
+  }
+
+  return {
+    dispatch: fallback,
+    accounts,
+    fallback: true,
+  }
+}
+
+const DEFAULT_LOGINS: Record<Harness, {
+  variable: string
+  folder: string
+}> = {
+  claude: {
+    variable: 'CLAUDE_CONFIG_DIR',
+    folder: '.claude',
+  },
+  codex: {
+    variable: 'CODEX_HOME',
+    folder: '.codex',
+  },
+}
+
+export function loginVariable({ provider }: { provider: Harness }): string {
+  return DEFAULT_LOGINS[provider].variable
+}
+
+export function defaultLogin({
+  provider,
+  env = process.env,
+}: {
+  provider: Harness
+  env?: NodeJS.ProcessEnv
+}): string {
+  return env[loginVariable({ provider })] || join(
+    homedir(),
+    DEFAULT_LOGINS[provider].folder,
+  )
+}
+
+export function loginFolder({ account }: { account: Account }): string {
+  return resolve(account.folder.startsWith('~/') ? join(
+    homedir(),
+    account.folder.slice(2),
+  ) : account.folder)
+}

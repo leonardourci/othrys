@@ -6,6 +6,8 @@ The `othrys` command handles immediate actions. Output is plain text by default.
 othrys serve --titan work
 othrys setup --preview
 othrys setup check
+othrys export --out othrys-export.json
+othrys restore othrys-export.json
 othrys debug health --titan work --json
 othrys titan --titan work
 othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>' --titan work
@@ -18,11 +20,17 @@ othrys task close-question <task> <question> --reason "Settled in the pull reque
 othrys task merge <task> --url <pull-request> --titan work
 ```
 
-`task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, projects, dispatch and view settings in the UI. Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
+`task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, columns, dispatch and view settings in the UI or by editing `settings.json` in the home; Titan edits it with the `othrys-settings` skill. See [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
 
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
 
+Set `OTHRYS_ACTOR=agent:claude-cli` when running `othrys send` to identify the sender. Titan and worker chats show `via claude-cli`, and the native log records `agent:claude-cli`. Use 1–64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit.
+
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
+
+`setup check` reports project memory files with no matching column, tasks whose columns are missing from `settings.json`, and GitHub repositories listed by more than one column.
+
+`export --out <file>` creates a new JSON file containing `settings.json`, every memory file and the installed Othrys version. The command requires an unused output path. `restore <file>` previews the settings keys that differ and lists the memory files it would overwrite, add or leave alone. Pass `--apply` to replace the settings and write new or changed memory files. Restore validates the exported settings before applying them. If the export came from another Othrys version, restore names both versions and directs you to your Titan. Only the owner and Titan can run these commands.
 
 `task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
 
@@ -36,9 +44,9 @@ Stop the previous foreground server with Ctrl+C. If you installed its login serv
 
 ## Read records and report through files
 
-The default home is `~/.othrys`. Set `OTHRYS_HOME` to select another home. Each Titan has `titans/<titan>/titan.log`, an optional `snapshot.json`, and a `tasks/<task>/` folder containing `task.log` and `worker.log`. Read these files directly with your harness's file tools. Logs are authoritative; the snapshot is a cached view and may be older or absent. Each native log numbers its own lines, so keep record IDs with their file scope rather than treating a line number as a global cursor. Follow recorded transcript paths for complete agent replies.
+The default home is `~/.othrys`. Set `OTHRYS_HOME` to select another home. Each Titan has `titans/<titan>/titan.log`, an optional `snapshot.json`, and a `tasks/<task>/` folder containing `task.log`, `worker.log` and the derived `state.md`, the task's current state. Read these files directly with your harness's file tools: `state.md` first, then the logs for history. Logs are authoritative; the snapshot is a cached view and may be older or absent. Each native log numbers its own lines, so keep record IDs with their file scope rather than treating a line number as a global cursor. Follow recorded transcript paths for complete agent replies.
 
-Use the UI for configuration and general task edits. Reconcile saved instructions and delivery receipts before retrying a send. Acknowledge instructions with `othrys task ack`.
+Use the UI or `settings.json` for configuration, and the UI for general task edits. Reconcile saved instructions and delivery receipts before retrying a send. Acknowledge instructions with `othrys task ack`.
 
 Only the assigned worker appends to its `worker.log`, one complete line per update:
 
@@ -54,7 +62,7 @@ A `note` updates the latest card line; running and idle come from the worker ses
 
 The routine helper handles worker updates within the accepted instructions. Worker `done`, `needs-you` and `blocked` reports, finished findings, work ready for review, failures and owner questions go to Titan, which tells you in your main chat in one plain line per outcome with full supplied links. Only chores the accepted instructions already cover, such as rerunning checks or answering an in-scope worker question, and unchanged waits stay quiet. Each resumed helper turn includes recent entries from your conversation with Titan that the helper has yet to receive in an accepted turn. A fresh helper conversation gets the recent window again. A report the helper turns into an owner outcome reaches Titan only as that outcome, ahead of routine updates. Titan sees it on each conversation turn, including after a restart, until a turn that showed it completes. Failed, stopped and `/compact` turns leave it pending.
 
-The helper can read the Titan and task records and transcripts in its grant. It can read a whole file or a line range, use `tail -n` for the last lines or `tail -n +<N>` to start at line N, and use `grep` to search one granted file at a time. The grant excludes recursive search and output redirection.
+Each helper batch carries, for every task it grants, the entries saved since the helper's last outcome on that task, oldest first: at most 20, each cut to 220 characters, without the turn activity that the task's `state.md` already shows. The helper reads `state.md` for the task's current state and goes to the logs only for older history. The helper can read the Titan and task records and transcripts in its grant. It can read a whole file or a line range, use `tail -n` for the last lines or `tail -n +<N>` to start at line N, and use `grep` to search one granted file at a time. The grant excludes recursive search, pipes and output redirection. A Claude helper session runs without the hooks in Claude settings files, so a hook such as RTK's cannot rewrite its `grep` before the grant checks it.
 
 A helper batch that fails, times out or returns unreadable output goes back to Titan. After two consecutive agent failures, Othrys sends all work to Titan for 5 minutes. Once the pause ends, the helper tries one batch. Each failed try doubles the pause up to an hour, and a successful batch clears it. Interruptions such as an Othrys restart preserve the failure count. `othrys debug health` shows the pause under `helper.cooldown`, and the log records a `helper.cooldown` warning when the pause starts or extends.
 

@@ -1,15 +1,150 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { Page } from 'playwright-core'
-import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
+import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nextFrames, openTitan } from './page.ts'
+import { chatLog, jumps, offEnd, recordChatFrames } from './chat-frames.ts'
 
 let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+test(
+  'named local agents send to Titan and worker chats with their sender preserved',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'agent-recipient' })
+    const env = {
+      ...process.env,
+      OTHRYS_ACTOR: 'agent:claude-cli',
+    }
+
+    const titanSend = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--text',
+        'Local agent to Titan',
+      ],
+      env,
+    })
+    expect(
+      titanSend.status,
+      titanSend.stderr,
+    ).toBe(0)
+    await until({
+      what: 'Titan to receive the named local agent message',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(message => message.includes('From agent:claude-cli:') && message.endsWith('Local agent to Titan'))),
+    })
+    const workerSend = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--task',
+        'agent-recipient',
+        '--text',
+        'Local agent to worker',
+      ],
+      env,
+    })
+    expect(
+      workerSend.status,
+      workerSend.stderr,
+    ).toBe(0)
+    await until({
+      what: 'worker to receive the named local agent message',
+      check: () => worker.received.some(message => message.includes('Local agent to worker')),
+    })
+    const card = await titan.task({ key: 'agent-recipient' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    const titanMessage = page.getByText(
+      'Local agent to Titan',
+      { exact: true },
+    )
+    await page.locator('.titan-chat .message-row').filter({ has: titanMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
+    await page.locator(`[data-task="${card.id}"]`).getByText(
+      'Task agent-recipient',
+      { exact: true },
+    )
+      .click()
+    const workerMessage = page.getByText(
+      'Local agent to worker',
+      { exact: true },
+    )
+    await page.locator(`[data-task="${card.id}"] .message-row`).filter({ has: workerMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
+    const titanFolder = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+    )
+    expect(readFileSync(
+      join(
+        titanFolder,
+        'titan.log',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('Local agent to Titan')))
+      .toContainEqual(expect.stringContaining('agent:claude-cli'))
+    expect(readFileSync(
+      join(
+        titanFolder,
+        'tasks',
+        card.id,
+        'task.log',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('Local agent to worker')))
+      .toContainEqual(expect.stringContaining('agent:claude-cli'))
+
+    for (const actor of [
+      'agent:',
+      'agent:has space',
+      'agent:bad/name',
+      `agent:${'a'.repeat(65)}`,
+    ]) {
+      const refused = await runCli({
+        args: [
+          'send',
+          '--titan',
+          titan.id,
+          '--text',
+          'Invalid sender',
+        ],
+        env: {
+          ...env,
+          OTHRYS_ACTOR: actor,
+        },
+      })
+      expect(refused.status).not.toBe(0)
+      expect(refused.stdout + refused.stderr).toContain('VALIDATION_ERROR')
+    }
+  },
+)
 
 const EXCHANGES = 12
 const WORKER_MESSAGES = 40
@@ -30,91 +165,16 @@ const tallParagraph = ({
 const PAGED_REPLY_LINES = 500
 const PAGED_NOTE_LINES = 100
 
-interface Frame {
-  label: string | null
-  fromBottom: number
-  scrolls: boolean
-  firstLoaded?: string
-  shownFromBottom: Record<string, number>
-}
-
-function recordPaintedChats() {
-  const frames: Frame[] = []
-  Object.assign(
-    window,
-    { chatFrames: frames },
-  )
-  let changedSinceFrame = false
-  new MutationObserver(() => {
-    changedSinceFrame = true
-  }).observe(
-    document,
-    {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    },
-  )
-
-  const samplePaintedFrame = () => {
-    if (changedSinceFrame) {
-      return
-    }
-
-    for (const chat of document.querySelectorAll<HTMLElement>('[data-titan-workspace][data-active=true] .chat-messages')) {
-      const box = chat.getBoundingClientRect()
-      const loaded = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')].flatMap(row => {
-        const id = row.dataset.entryId
-
-        return id === undefined ? [] : [
-          {
-            id,
-            bounds: row.getBoundingClientRect(),
-          },
-        ]
-      })
-      const shown = loaded.filter(({ bounds }) => bounds.bottom > box.top
-        && bounds.top < box.bottom)
-
-      if (loaded.length) {
-        frames.push({
-          label: chat.getAttribute('aria-label'),
-          fromBottom: chat.scrollHeight - chat.clientHeight - chat.scrollTop,
-          scrolls: chat.scrollHeight > chat.clientHeight + 1,
-          firstLoaded: loaded[0]?.id,
-          shownFromBottom: Object.fromEntries(shown.map(({
-            id,
-            bounds,
-          }) => [
-            id,
-            Math.round(box.bottom - bounds.bottom),
-          ])),
-        })
-      }
-    }
-  }
-
-  const afterPaint = new MessageChannel()
-  afterPaint.port1.onmessage = samplePaintedFrame
-
-  const frame = () => {
-    changedSinceFrame = false
-    afterPaint.port2.postMessage(null)
-    requestAnimationFrame(frame)
-  }
-
-  requestAnimationFrame(frame)
-}
-
 const framesOf = async ({
   page,
   label,
 }: {
   page: Page
   label: string
-}) => (await page.evaluate(() => (window as unknown as { chatFrames: Frame[] }).chatFrames))
-  .filter(frame => frame.label === label)
+}) => (await chatLog({
+  page,
+  label,
+})).frames
 
 const latestFrame = async ({
   page,
@@ -134,23 +194,6 @@ const latestFrame = async ({
 
   return latest
 }
-
-const movedRows = ({ frames }: { frames: Frame[] }) => frames.slice(1).flatMap((
-  frame,
-  index,
-) => Object.entries(frame.shownFromBottom)
-  .filter(([
-    id,
-    offset,
-  ]) => {
-    const before = frames[index]?.shownFromBottom[id]
-
-    return before !== undefined && Math.abs(before - offset) > 1
-  })
-  .map(([id]) => id))
-
-const offEnd = ({ frames }: { frames: Frame[] }) => frames.map(frame => frame.fromBottom)
-  .filter(distance => distance > 1)
 
 test(
   'plain task ids, exact titles and card links open live task chips in both chats',
@@ -193,6 +236,9 @@ test(
       'Check',
       { exact: false },
     ).waitFor()
+    // WebKit otherwise promotes later chat rows into the scrolling code blocks' overlap layers.
+    expect(await titanChat.locator('.message-row').first()
+      .evaluate(row => getComputedStyle(row).isolation)).toBe('isolate')
     expect(await titanChat.locator(`[data-task-ref="${task.id}"]`).count()).toBe(3)
     const unmatched = 'Send this @zzzznomatchingtaskzzzz'
     othrys.claude.plan({
@@ -441,7 +487,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordPaintedChats)
+        await page.addInitScript(recordChatFrames)
       },
     })
     await shownText({
@@ -460,7 +506,11 @@ test(
     })
     expect(opened.at(-1)?.scrolls).toBe(true)
     expect(offEnd({ frames: opened })).toEqual([])
-    expect(movedRows({ frames: opened })).toEqual([])
+    expect(jumps({
+      frames: opened,
+      direction: 'still',
+      edge: 'fromBottom',
+    })).toEqual([])
 
     await exchange({
       titan,
@@ -502,7 +552,11 @@ test(
     })
     expect(taskOpened.at(-1)?.scrolls).toBe(true)
     expect(offEnd({ frames: taskOpened })).toEqual([])
-    expect(movedRows({ frames: taskOpened })).toEqual([])
+    expect(jumps({
+      frames: taskOpened,
+      direction: 'still',
+      edge: 'fromBottom',
+    })).toEqual([])
     const heights = await card.evaluate(element => {
       const column = element.closest<HTMLElement>('.column-cards')
 
@@ -572,7 +626,7 @@ test.each([
       viewport,
       touch,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordPaintedChats)
+        await page.addInitScript(recordChatFrames)
       },
     })
     await shownText({
@@ -875,7 +929,7 @@ test(
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.addInitScript(recordPaintedChats)
+        await page.addInitScript(recordChatFrames)
         await page.routeWebSocket(
           /\/ws(\?|$)/,
           socket => {
@@ -988,8 +1042,7 @@ test(
       let totalMovement = 0
 
       for (let olderPage = 0; olderPage < 3; olderPage++) {
-        const loadedFirst = await conversation.locator('[data-entry-id]').first()
-          .getAttribute('data-entry-id')
+        const loadedBefore = await conversation.locator('[data-entry-id]').count()
         await conversation.hover()
         const pastTheTop = await conversation.evaluate(chat => chat.scrollTop + chat.clientHeight)
         await page.mouse.wheel(
@@ -1061,7 +1114,7 @@ test(
           check: async () => (await latestFrame({
             page,
             label,
-          })).firstLoaded !== loadedFirst,
+          })).loaded > loadedBefore,
         })
         await nextFrames({
           page,
@@ -1072,11 +1125,15 @@ test(
           label,
         })).slice(reading)
         expect(
-          movedRows({ frames }),
+          jumps({
+            frames,
+            direction: 'still',
+            edge: 'fromBottom',
+          }),
           JSON.stringify(frames),
         ).toEqual([])
         expect(frames.length).toBeGreaterThan(0)
-        expect(frames.every(frame => frame.shownFromBottom[anchorId] !== undefined)).toBe(true)
+        expect(frames.every(frame => frame.rows.some(row => row.id === anchorId))).toBe(true)
         const anchorAfter = await anchor.evaluate(row => row.getBoundingClientRect().top)
         const movement = anchorAfter - anchorBefore
         totalMovement += movement
@@ -1780,6 +1837,36 @@ test(
       { exact: true },
     )
     await reply.waitFor()
+    const broadFocusSelectors = await page.evaluate(() => {
+      const selectors: string[] = []
+
+      const visit = ({ rules }: { rules: CSSRuleList }) => {
+        for (const rule of rules) {
+          if (rule instanceof CSSStyleRule) {
+            const selector = rule.selectorText
+            const traceCopy = selector.includes('.trace-copy') || selector.includes('.group\\/trace')
+            const disclosureChevron = selector.includes('.disclosure-chevron')
+            const compoundFocus = /:(?:is|has)\([^)]*:focus-within/.test(selector)
+
+            if ((traceCopy || disclosureChevron) && compoundFocus) {
+              selectors.push(selector)
+            }
+          }
+
+          if ('cssRules' in rule) {
+            visit({ rules: (rule as CSSGroupingRule).cssRules })
+          }
+        }
+      }
+
+      for (const sheet of document.styleSheets) {
+        visit({ rules: sheet.cssRules })
+      }
+
+      return selectors
+    })
+    // These compound focus selectors make WebKit walk the full chat before focus lands.
+    expect(broadFocusSelectors).toEqual([])
     const composer = workspace.getByRole(
       'textbox',
       {

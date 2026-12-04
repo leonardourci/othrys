@@ -1,7 +1,7 @@
 import { requestRestart } from '#upgrade/restart.ts'
-import { stepWords, type UpgradeStepName } from '#upgrade/model.ts'
+import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,7 +31,7 @@ beforeAll(async () => {
   owner = await othrys.titan()
 })
 
-const follow = ({ channel }: { channel: 'development' | 'stable' }) => owner.owner({
+const follow = ({ channel }: { channel: 'canary' | 'stable' }) => owner.owner({
   args: [
     'settings',
     'set',
@@ -43,13 +43,21 @@ const follow = ({ channel }: { channel: 'development' | 'stable' }) => owner.own
 beforeEach(async () => {
   folder.reset()
   restarts = 0
-  await follow({ channel: 'development' })
+  await follow({ channel: 'canary' })
 })
 
 const upgrades = ({ titan }: { titan: Titan }) =>
   othrys.home().scopes[titan.id]?.state.upgrades ?? []
 
 const upgradeNotice = () => othrys.home().upgrade
+
+const milestone = ({
+  titan,
+  id,
+}: {
+  titan: Titan
+  id: string
+}) => loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.id === `milestone:upgrade:${id}`)
 
 const settled = ({
   titan,
@@ -174,10 +182,19 @@ test(
       message: 'a slow build',
     })
     await upgrade({ titan })
-    await until({
+    const running = await until({
       what: 'the build to run',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'running'),
+      check: () => upgrades({ titan }).find(operation =>
+        operation.steps.some(step => step.step === 'build' && step.state === 'running')),
     })
+
+    const conflict = await titan.ownerRefused({
+      args: [
+        'titan',
+        ...restartNowCommand({ id: running.id }).args,
+      ],
+    })
+    expect(conflict.error).toContain('Upgrade is not waiting to restart')
 
     const stopped = await titan.owner({
       args: [
@@ -201,9 +218,157 @@ test(
   },
 )
 
+test.each([
+  { command: '/upgrade' },
+  { command: '/restart' },
+])(
+  'owner messages held by $command reach Titan once after the server restarts',
+  async ({ command }) => {
+    const titan = await othrys.titan()
+
+    if (command === '/upgrade') {
+      folder.publish({
+        files: { 'build.sh': building({ version: 'restart-message' }) },
+        message: 'restart with held chat',
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        command,
+      ],
+    })
+    await until({
+      what: 'the server to request a restart',
+      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('keep this across the restart'),
+      reply: 'Received after restarting.',
+    })
+    const sent = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'keep this across the restart',
+      ],
+    })
+    const received = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(text => text.includes('keep this across the restart'))
+    await until({
+      what: 'the page to show the held owner message',
+      check: () => othrys.home().scopes[titan.id]?.queue?.chat?.compactInputs
+        ?.some(input => input.id === sent.message),
+    })
+    expect(received()).toHaveLength(0)
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+    await until({
+      what: 'Titan to receive the held owner message after restart',
+      check: () => received().length === 1,
+    })
+    await othrys.restart()
+    await titan.chat({ text: 'confirm the held message stays delivered' })
+    expect(received()).toHaveLength(1)
+  },
+)
+
 test(
-  'a built upgrade waits for Titan\'s turn to end, restarts once, and the server comes back on the new build; a message sent during the build reaches Titan once',
-  async () => {
+  'owner messages reach Titan during a build and wait during the restart',
+  async ({ onTestFinished }) => {
+    const titan = await othrys.titan()
+    const gate = join(
+      root,
+      'chat-build-may-finish',
+    )
+    const finishBuild = () => writeFileSync(
+      gate,
+      '',
+    )
+    onTestFinished(finishBuild)
+    folder.publish({
+      files: {
+        'build.sh': building({
+          version: 'chat',
+          wait: gate,
+        }),
+      },
+      message: 'build while chatting',
+    })
+    await upgrade({ titan })
+    await until({
+      what: 'the gated build to run',
+      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'running'),
+    })
+    const buildQueue = await until({
+      what: 'the page to see the running upgrade',
+      check: () => {
+        const chat = othrys.home().scopes[titan.id]?.queue.chat
+
+        return chat?.upgradeRunning && chat
+      },
+    })
+    expect(buildQueue.holding).toBe(false)
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'sent while building',
+      reply: 'Heard during the build.',
+      hold: true,
+    })
+    onTestFinished(() => {
+      turn.release()
+    })
+    await titan.chat({ text: 'sent while building' })
+    expect(upgrades({ titan }).at(-1)?.state).toBe('running')
+    finishBuild()
+    await settled({
+      titan,
+      state: 'waiting',
+    })
+    turn.release()
+    await until({
+      what: 'the server to request a restart',
+      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
+    })
+    const sent = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'sent while restarting',
+      ],
+    })
+    const restartQueue = await until({
+      what: 'the page to show the held restart message',
+      check: () => {
+        const chat = othrys.home().scopes[titan.id]?.queue.chat
+
+        return chat?.compactInputs.some(input => input.id === sent.message) && chat
+      },
+    })
+    expect(restartQueue.holding).toBe(true)
+    expect(restartQueue.started).not.toContain(sent.message)
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+  },
+)
+
+test(
+  'a built upgrade waits for Titan\'s turn to end, restarts once, and the server comes back on the new build; a message sent while waiting reaches Titan once',
+  async ({ onTestFinished }) => {
     const titan = await othrys.titan()
     const published = folder.publish({
       files: { 'build.sh': building({ version: 'two' }) },
@@ -221,12 +386,15 @@ test(
       partial: 'Long',
       hold: true,
     })
+    onTestFinished(() => {
+      turn.release()
+    })
     const session = await titan.chat({ text: 'long task' })
 
     await upgrade({ titan })
-    await until({
-      what: 'the build to finish and wait for Titan',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'done'),
+    await settled({
+      titan,
+      state: 'waiting',
     })
     expect(restarts).toBe(0)
     expect(folder.built()).toBe('two')
@@ -457,6 +625,113 @@ test(
 )
 
 test(
+  'Restart now on a built upgrade restarts at once while a worker is still mid-turn',
+  async ({ onTestFinished }) => {
+    const titan = await othrys.titan()
+    const workerFolder = titan.folder({ name: 'busy' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Long job',
+        '--key',
+        'busy',
+        '--folder',
+        workerFolder,
+      ],
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      reply: 'Job done.',
+      partial: 'Job',
+      hold: true,
+    })
+    onTestFinished(() => {
+      turn.release()
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'busy',
+      ],
+    })
+    const worker = await titan.agent({ cwd: workerFolder })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'now' }) },
+      message: 'now',
+    })
+
+    await upgrade({ titan })
+    const waiting = await settled({
+      titan,
+      state: 'waiting',
+    })
+    const page = await titan.page()
+
+    try {
+      const missingId = await titan.ownerRefused({
+        args: [
+          'titan',
+          'upgrade',
+          '--now',
+        ],
+      })
+      expect(missingId.error).toContain('--event-id')
+
+      const wrongId = await titan.ownerRefused({
+        args: [
+          'titan',
+          ...restartNowCommand({ id: 'unknown-upgrade' }).args,
+        ],
+      })
+      expect(wrongId.error).toContain('Upgrade not found')
+      expect(upgrades({ titan })).toEqual([waiting])
+      const answer = await page.send(restartNowCommand({ id: waiting.id }))
+      expect(answer.type).toBe('receipt')
+      await until({
+        what: 'the restart on Restart now',
+        check: () => restarts === 1 && upgrades({ titan }).some(operation =>
+          operation.id === waiting.id && operation.state === 'restarting'),
+      })
+      expect(worker.answered).toBe(0)
+      const retry = await titan.owner({
+        args: [
+          'titan',
+          ...restartNowCommand({ id: waiting.id }).args,
+        ],
+      })
+      expect(retry).toMatchObject({
+        id: waiting.id,
+        upgrade: 'restarting',
+      })
+    } finally {
+      page.close()
+    }
+
+    await othrys.restart()
+    const done = await settled({
+      titan,
+      state: 'done',
+    })
+    const retry = await titan.owner({
+      args: [
+        'titan',
+        ...restartNowCommand({ id: waiting.id }).args,
+      ],
+    })
+    expect(retry).toMatchObject({
+      id: done.id,
+      upgrade: 'done',
+    })
+    expect(upgrades({ titan })).toEqual([done])
+  },
+)
+
+test(
   'an interrupted legacy upgrade keeps its original commit and saved local work when it resumes',
   async () => {
     const titan = await othrys.titan()
@@ -595,7 +870,7 @@ test(
 )
 
 test(
-  'the stable channel upgrades to the newest release tag, not main, and the hint follows the channel',
+  'stable upgrades show the latest release and canary upgrades count merges since that release',
   async () => {
     const titan = await othrys.titan()
     const previous = folder.head()
@@ -630,9 +905,14 @@ test(
       files: { 'build.sh': building({ version: 'three' }) },
       message: 'three',
     })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'direct commit' }) },
+      message: 'commit directly to main after the release',
+    })
     const four = folder.publish({
       files: { 'build.sh': building({ version: 'four' }) },
       message: 'four, merged after the last release',
+      mergePullRequest: true,
     })
     folder.release({
       tag: 'v0.9.0',
@@ -662,24 +942,42 @@ test(
       titan,
       state: 'done',
     })
+    expect(milestone({
+      titan,
+      id: released.id,
+    })).toMatchObject({
+      text: 'Upgraded to v0.10.0',
+      commit: three.slice(
+        0,
+        7,
+      ),
+    })
     await until({
       what: 'the hint to clear on the newest release',
       check: () => upgradeNotice()?.available === false,
     })
 
-    await follow({ channel: 'development' })
+    await follow({ channel: 'canary' })
     await until({
       what: 'the hint to show main\'s newer commit',
       check: () => upgradeNotice()?.available === true,
     })
 
     await upgrade({ titan })
-    await settled({
+    const canary = await settled({
       titan,
       state: 'restarting',
     })
     await othrys.restart()
     expect(folder.head()).toBe(four)
+    await settled({
+      titan,
+      state: 'done',
+    })
+    expect(milestone({
+      titan,
+      id: canary.id,
+    })?.text).toBe('Upgraded to v0.10.1-canary.1')
 
     await follow({ channel: 'stable' })
     await until({

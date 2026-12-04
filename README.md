@@ -31,7 +31,7 @@ othrys --version
 
 If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
 
-The global install links this clone. If your installation uses Postgres, follow the [migration steps](docs/othrys.md#migrate-from-a-postgres-installation). For an installation already using native files, send `/upgrade` in Titan's chat to install dependencies, build and restart the server on a newer release. The stable channel follows release tags by default. The development channel follows `main`. See [Releases](docs/development.md#releases).
+The global install links this clone. If your installation uses Postgres, follow the [migration steps](docs/othrys.md#migrate-from-a-postgres-installation). For an installation already using native files, send `/upgrade` in Titan's chat to install dependencies, build and restart the server on a newer release. The stable channel follows release tags by default. The canary channel follows `main`. See [Releases](docs/development.md#releases).
 
 GitHub integration needs [GitHub CLI](https://cli.github.com/), `gh auth login`, and [gh-axi](https://github.com/kunchenguid/gh-axi) on PATH.
 
@@ -110,9 +110,9 @@ Workers report their state and send questions to Titan. Hooks also let you attac
 
 ### Projects and landing
 
-A project is a folder attached to a Titan. Workers normally get isolated project copies.
+A project is a board column with a plain name, the same name as its memory file. A column with a repository folder gives workers isolated copies and follows their pull requests; a column without one only tracks, asks and closes its tasks.
 
-Work lands through a ready pull request by default, with you deciding when to merge. A project can keep completed work on a branch.
+Work lands through a ready pull request or on a branch. Each project picks who merges: you, Titan once checks are green, or Othrys by itself once checks are green. No choice is the default when you add a project.
 
 ### Memory and Oracle
 
@@ -124,7 +124,7 @@ The **Oracle** searches tasks, their events and notes by keyword, matching word 
 
 ## CLI reference
 
-Use `othrys --help` for syntax and the [plain CLI reference](docs/othrys.md) for details. Workers append reports to their assigned `worker.log`. Titan and workers read `titan.log`, `task.log`, `worker.log` and the optional snapshot directly.
+Use `othrys --help` for syntax and the [plain CLI reference](docs/othrys.md) for details. Workers append reports to their assigned `worker.log`. Titan and workers read each task's `state.md` for its current state, and `titan.log`, `task.log`, `worker.log` and the optional snapshot directly for history.
 
 | Command | Description |
 | --- | --- |

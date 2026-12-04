@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { columnOf } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
@@ -267,12 +268,12 @@ test(
       what: 'the chosen project to fill the screen',
       check: () => inView({
         page,
-        selector: `[data-titan-workspace="${titan.id}"] [data-column="${folders[2]}"]`,
+        selector: `[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[2]! })}"]`,
       }),
     })
     await expect(sheet.count()).resolves.toBe(0)
 
-    await workspace.locator(`[data-column="${folders[2]}"] .card-open`).click()
+    await workspace.locator(`[data-column="${columnOf({ path: folders[2]! })}"] .card-open`).click()
     const task = page.locator('dialog.task-modal')
     await task.getByRole(
       'tab',
@@ -290,7 +291,7 @@ test(
       }),
     })
     await expect(task.getByRole('tab').allTextContents()).resolves.toEqual([
-      'Context',
+      'Summary',
       'Chat',
       'Activity',
     ])
@@ -301,7 +302,7 @@ test(
     await task.getByRole(
       'tab',
       {
-        name: 'Context',
+        name: 'Summary',
         selected: true,
       },
     ).waitFor()
@@ -318,8 +319,8 @@ test(
       'navigation',
       { name: 'Titan navigation' },
     ).waitFor()
-    await workspace.locator(`[data-column="${folders[0]}"] .card-open`).click()
-    await workspace.locator(`[data-column="${folders[0]}"] [role="tabpanel"]`).first()
+    await workspace.locator(`[data-column="${columnOf({ path: folders[0]! })}"] .card-open`).click()
+    await workspace.locator(`[data-column="${columnOf({ path: folders[0]! })}"] [role="tabpanel"]`).first()
       .waitFor()
     await expect(page.locator('dialog.task-modal').count()).resolves.toBe(0)
     await expect(workspace.getByRole(
@@ -346,7 +347,7 @@ test(
       viewport: PHONE,
       touch: true,
     })
-    const card = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="${folders[0]}"] [data-task]`)
+    const card = page.locator(`[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[0]! })}"] [data-task]`)
     const actions = card.locator('.card-menu')
     await card.getByRole(
       'button',
@@ -368,5 +369,59 @@ test(
     await card.locator('.card-open').tap()
     await page.locator('dialog.task-modal').waitFor()
     await expect(page.locator('.card-menu:popover-open').count()).resolves.toBe(0)
+  },
+)
+
+test(
+  'a hidden Titan leaves the Titan list and switcher, and Settings shows it again',
+  async () => {
+    const { titan: poseidon } = await titanWithProjects({
+      name: 'Poseidon',
+      projects: [],
+    })
+    const { titan: hades } = await titanWithProjects({
+      name: 'Hades',
+      projects: [],
+    })
+    const { titan: phoebe } = await titanWithProjects({
+      name: 'Phoebe',
+      projects: [],
+    })
+    await phoebe.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ hiddenTitans: [phoebe.id] }),
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+    })
+    const switcher = topBar({ page }).getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    )
+    const hidden = page.locator(`[data-titan-workspace="${phoebe.id}"]`)
+    await page.locator(`[data-titan-workspace="${hades.id}"]`).waitFor({ state: 'attached' })
+    await switcher.getByText('Hades').waitFor()
+    await hidden.waitFor({ state: 'detached' })
+    await expect(switcher.getByText('Phoebe').count()).resolves.toBe(0)
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${poseidon.id}/settings/`)
+    await page.getByRole(
+      'button',
+      { name: 'Show Phoebe' },
+    ).click()
+    await hidden.waitFor({ state: 'attached' })
+    await switcher.getByText('Phoebe').waitFor()
+
+    await page.getByRole(
+      'button',
+      { name: 'Hide Phoebe' },
+    ).click()
+    await hidden.waitFor({ state: 'detached' })
+    await switcher.getByText('Phoebe').waitFor({ state: 'detached' })
   },
 )

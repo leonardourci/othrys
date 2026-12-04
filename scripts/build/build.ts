@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
+import { buildVersion, writeBuildVersion } from '#cli/version.ts'
 import { stagedBuild } from './staged.ts'
 
 const EXECUTABLE_MODE = 0o755
@@ -67,6 +68,7 @@ try {
   stagedBuild({
     root,
     build: ({ out }) => {
+      const version = buildVersion({ root })
       run({
         command: 'tsc',
         args: [
@@ -83,6 +85,10 @@ try {
         ),
         EXECUTABLE_MODE,
       )
+      writeBuildVersion({
+        out,
+        version,
+      })
 
       const alias = join(
         out,
@@ -99,7 +105,7 @@ try {
 
       const web = join(
         out,
-        'web',
+        'ui',
       )
       run({
         command: 'vite',
@@ -108,7 +114,7 @@ try {
           '--configLoader',
           'native',
           '--config',
-          'web/vite.config.ts',
+          'ui/vite.config.ts',
           '--outDir',
           web,
         ],

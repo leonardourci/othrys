@@ -1,12 +1,12 @@
-import { withWriter } from '#app/writer.ts'
-import { loadTitan } from '#app/store.ts'
+import { withWriter } from '#core/writer.ts'
+import { loadTitan } from '#core/store.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
-import { emptyTitan, reduce, replay } from '#app/reducer.ts'
+import { emptyTitan, reduce, replay } from '#core/reducer.ts'
 import { cardDoneDeadline } from '#tasks/retention-rules.ts'
 import { settles } from '#projects/copies.ts'
 import type { Card } from '#tasks/model.ts'
-import { readEvents } from '#app/event-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -1802,21 +1802,6 @@ test(
     mkdirSync(path)
     const events = [
       {
-        seq: 1,
-        id: 'project',
-        cardId: '$projects',
-        type: 'titan.project',
-        data: {
-          before: null,
-          after: {
-            path,
-            name: 'reminder-repository',
-            detached: false,
-          },
-          sharedWith: [],
-        },
-      },
-      {
         seq: 2,
         id: 'task',
         cardId: 'reminded-task',
@@ -1874,6 +1859,13 @@ test(
     const titan = await othrys.titan({
       id,
       create: false,
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        path,
+      ],
     })
     await titan.owner({
       args: [

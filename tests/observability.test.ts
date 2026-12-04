@@ -1,20 +1,20 @@
 import { logPageLines } from '#diagnostics/page-lines.ts'
-import { titanDir } from '#app/home-migration.ts'
+import { titanDir } from '#core/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
-import { scanEvents } from '#app/event-log.ts'
+import { scanEvents } from '#core/event-log.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { AsyncResource } from 'node:async_hooks'
 import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { flushLogs, log, logMode, setLogBudget } from '#app/diagnostics.ts'
+import { flushLogs, log, logMode, setLogBudget } from '#core/diagnostics.ts'
 import { cleanLogs, logFiles } from '#diagnostics/log-files.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
 import { flushRepeatedLines } from '#diagnostics/repeated-lines.ts'
 import { logFailure } from '#diagnostics/log-failure.ts'
-import { runProcess } from '#app/run-process.ts'
+import { runProcess } from '#core/run-process.ts'
 import { join } from 'node:path'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
@@ -598,7 +598,7 @@ test(
       import { setImmediate } from 'node:timers/promises';
       import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
       import { join } from 'node:path';
-      import { openLogs, closeLogs, log, flushLogs } from '#app/diagnostics.ts';
+      import { openLogs, closeLogs, log, flushLogs } from '#core/diagnostics.ts';
       import { logFiles } from '#diagnostics/log-files.ts';
 
       let complete;
@@ -674,7 +674,7 @@ test(
     const titan = await othrys.titan()
     const home = titan.folder({ name: 'rollover-logs' })
     const module = new URL(
-      '../src/app/diagnostics.ts',
+      '../server/core/diagnostics.ts',
       import.meta.url,
     ).href
     const result = await runProcess({

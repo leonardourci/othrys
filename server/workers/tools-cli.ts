@@ -1,0 +1,83 @@
+import { BROWSER_TOOL, recordTools } from './tools.ts'
+import { loadTitan } from '#core/store.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import { askHost } from '#core/server-state.ts'
+import { required } from '#core/cli-support.ts'
+import type { Meta } from '#core/command-meta.ts'
+
+export async function toolsCommand({
+  titanId,
+  ref,
+  values,
+  meta,
+}: {
+  titanId: string
+  ref?: string
+  values: Record<string, unknown>
+  meta: Meta
+}) {
+  const task = required({
+    value: ref,
+    what: 'task id',
+  })
+  const state = loadTitan({ titanId }).state
+  const card = findCard({
+    state,
+    ref: task,
+  })
+
+  if (values.available && !values.grant && !values.revoke) {
+    return {
+      task: card.id,
+      tools: [BROWSER_TOOL],
+    }
+  }
+
+  if (!values.grant && !values.revoke) {
+    let selection = 'default'
+
+    if (card.toolsRevision) {
+      selection = card.toolsRevision === card.toolsApplied ? 'applied' : 'pending'
+    }
+
+    return {
+      task: card.id,
+      selection,
+      tools: card.tools ?? [],
+      help: ['Ask Titan with task ask for an isolated browser'],
+    }
+  }
+
+  const result = await recordTools({
+    titanId,
+    task: card.id,
+    grant: values.grant as string[] | undefined,
+    revoke: values.revoke as string[] | undefined,
+    meta,
+  })
+
+  const delivery = result.changed && card.agent?.host === 'othrys' ? await askHost({
+    titanId,
+    body: {
+      action: 'tools-changed',
+      task: card.id,
+      actor: meta.actor,
+    },
+  }) : {}
+
+  const output = {
+    task: card.id,
+    ...result,
+    ...delivery,
+  }
+
+  // Another launch route cannot enforce the selection, so it waits for an Othrys-hosted start.
+  if (result.changed && card.agent && card.agent.host !== 'othrys') {
+    return {
+      ...output,
+      help: ['This agent runs outside Othrys, so the selection applies from its next Othrys-hosted start'],
+    }
+  }
+
+  return output
+}

@@ -1,6 +1,6 @@
 import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { claimServer } from '#app/server-state.ts'
+import { claimServer } from '#core/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/paths.ts'
 import { memoryPath, polisFile, projectFile, saveMemory, titanFile } from '#memory/files.ts'

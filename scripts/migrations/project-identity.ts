@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
 import { canonical } from '#store/paths.ts'
-import { runProcess } from '#app/run-process.ts'
+import { runProcess } from '#core/run-process.ts'
 
 const GIT_TIMEOUT_MS = 5000
 

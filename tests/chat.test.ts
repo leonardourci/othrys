@@ -1,7 +1,7 @@
-import * as eventLog from '#app/event-log.ts'
+import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
-import { loadTitan } from '#app/store.ts'
-import { applyDecision } from '#app/decision.ts'
+import { loadTitan } from '#core/store.ts'
+import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { failTitanInput } from '#titan/received.ts'
@@ -9,10 +9,10 @@ import { createTitanOperations, operationEvent } from '#titan/operations.ts'
 import { recordCompaction } from '#workers/compaction/record.ts'
 import { titanConversation } from '#titan/conversation.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { withWriter } from '#app/writer.ts'
+import { withWriter } from '#core/writer.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
@@ -20,13 +20,13 @@ import { titanDigest } from '#titan/digest.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { applyHelper, coolingDown } from '#routine-helper/state.ts'
-import type { TitanEvent, TitanState } from '#app/model.ts'
-import type { ServerMessage } from '#app/server-transport.ts'
+import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { ServerMessage } from '#core/server-transport.ts'
 import { TITAN_SKILLS, MANAGE_WORKERS_SKILL, ORCHESTRATE_SKILL } from '#setup/skill-names.ts'
 import { parse } from 'yaml'
 import { titanMessages } from '#titan/chat-messages.ts'
 import { splitEntry } from '#titan/transcripts-read.ts'
-import { safeEnd } from '../web/src/shared/ui/reveal.ts'
+import { safeEnd } from '../ui/src/shared/ui/reveal.ts'
 import { openPage, startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 const DOCS_MESSAGE = '3d6b8f20-5a4c-4e1b-9f72-6c8d0e1a2b34'
@@ -1035,6 +1035,12 @@ test(
           root,
           'tasks',
           availableTask.id,
+          'state.md',
+        ),
+        join(
+          root,
+          'tasks',
+          availableTask.id,
           'task.log',
         ),
         join(
@@ -1352,6 +1358,25 @@ test(
       .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
       .flatMap(session => session.received)
       .filter(received => received.includes(text))
+    const helperEntries = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR?.startsWith('helper:'))
+      .flatMap(session => session.received)
+      .filter(received => received.includes('Granted tasks:'))
+      .map(received => {
+        const [
+          header = '',
+          ...lines
+        ] = received.slice(received.indexOf(`New entries on ${id} (`)).split('\n')
+        const end = lines.findIndex(line => !line.startsWith('- '))
+
+        return {
+          header,
+          lines: lines.slice(
+            0,
+            end === -1 ? lines.length : end,
+          ),
+        }
+      })
     const ready = 'The invoice export is ready: https://example.com/pull/7'
     helperReply({
       report: 'done: Invoice export ready',
@@ -1421,7 +1446,34 @@ test(
       },
     })
     expect(shown({ text: blocked })).toEqual([])
+    const [
+      first,
+      second,
+    ] = helperEntries()
+    expect(first?.header).toContain('latest')
+    expect(first?.lines.some(line => line.includes('done: Invoice export ready'))).toBe(true)
+    expect(second?.header).toContain('since your last outcome')
+    expect(second?.lines.some(line => line.includes('blocked: Invoice totals need the tax table'))).toBe(true)
+    expect(second?.lines.some(line => line.includes('Invoice export ready'))).toBe(false)
+    const stateFile = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'tasks',
+      id,
+      'state.md',
+    )
+    const latestReport = '- latest: Invoice totals need the tax table'
+    expect(readFileSync(
+      stateFile,
+      'utf8',
+    )).toContain(latestReport)
+    unlinkSync(stateFile)
     await othrys.restart()
+    expect(readFileSync(
+      stateFile,
+      'utf8',
+    )).toContain(latestReport)
     await titan.chat({ text: 'What is waiting?' })
     await until({
       what: 'Titan to be shown the outcome after the restart',

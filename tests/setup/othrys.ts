@@ -3,9 +3,9 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
 import { afterAll } from 'vitest'
-import { startServer } from '#app/server-daemon.ts'
-import type { RunningServer } from '#app/server-transport.ts'
-import { writeDocument } from '#workers/dispatch-config.ts'
+import { startServer } from '#core/server-daemon.ts'
+import type { RunningServer } from '#core/server-transport.ts'
+import { saveDispatch } from '#workers/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
 import { until, WAIT_MS } from './until.ts'
 import { openPage } from './page-socket.ts'
@@ -197,7 +197,11 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
     0o755,
   )
   process.env.PATH = `${bin}:${process.env.PATH}`
-  writeDocument({
+  saveDispatch({
+    meta: {
+      actor: 'cli',
+      at: new Date().toISOString(),
+    },
     document: {
       rules: {},
       main: 'claude:test',
@@ -228,6 +232,7 @@ export interface OthrysOptions {
   upgradeRoot?: string
   restart?(): void | Promise<void>
   stallDelay?: number
+  idleDelay?: number
   stallNow?(): number
 }
 
@@ -241,6 +246,7 @@ export async function startOthrys({
   upgradeRoot,
   restart,
   stallDelay,
+  idleDelay,
   stallNow,
 }: OthrysOptions = {}) {
   const root = join(
@@ -280,6 +286,7 @@ export async function startOthrys({
       ),
       restart,
       stallDelay,
+      idleDelay,
       stallNow,
     })
     port = server.port

@@ -1,0 +1,221 @@
+import { createHash, randomUUID } from 'node:crypto'
+import type { TitanState } from '#core/model.ts'
+import { titanConfig } from '#titan/config.ts'
+import { titanEvent, othrysRunsTitan } from '#titan/titan.ts'
+import type { TitanMessage } from '#titan/model.ts'
+import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
+import { base } from '#core/command-meta.ts'
+import { readSettings } from '#settings/store.ts'
+import { dueQuestionReminders } from './question-reminders.ts'
+import { deferredQuestions } from './ask-state.ts'
+import { reminderDeadline, reminderMessage, reminderTaskMention } from './reminders.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+
+export async function fireReminders({
+  titanId,
+  at = new Date().toISOString(),
+  state = loadTitan({ titanId }).state,
+}: {
+  titanId: string
+  at?: string
+  state?: TitanState
+}): Promise<number> {
+  const time = Date.parse(at)
+  const questionsEnabled = readSettings({ titanId }).settings.reviewMinutes > 0
+
+  const questions = ({ state }: { state: TitanState }) => {
+    if (!questionsEnabled || !othrysRunsTitan({ state })) {
+      return []
+    }
+
+    return dueQuestionReminders({
+      state,
+      now: time,
+    })
+  }
+
+  const deadline = reminderDeadline({ state })
+  const scheduled = deadline !== undefined && deadline <= time
+
+  if (!scheduled && !questions({ state }).length) {
+    return 0
+  }
+
+  const id = `reminders:${randomUUID()}`
+  const digest = createHash('sha256').update(id)
+    .digest('hex')
+  const receipt = await withWriter({
+    titanId,
+    transaction: {
+      id,
+      digest,
+    },
+    fn: ({ writer }) => {
+      for (const {
+        card,
+        ask,
+      } of deferredQuestions({ state: writer.state }).filter(question => question.at <= time)) {
+        const resumed = titanEvent({
+          state: writer.state,
+          cardId: card.id,
+          meta: {
+            at,
+            actor: 'othrys',
+          },
+          change: {
+            type: 'task.ask.deferred',
+            data: {
+              ask: ask.id,
+              until: null,
+            },
+          },
+        })
+
+        if ('event' in resumed) {
+          writer.append({ event: resumed.event })
+        }
+      }
+
+      const recordReceipt = ({ fired }: { fired: number }) => {
+        writer.append({
+          event: {
+            ...base({
+              state: writer.state,
+              meta: {
+                at,
+                actor: 'othrys',
+                id,
+              },
+              cardId: '$all',
+            }),
+            type: 'apply.recorded',
+            data: { digest },
+          },
+          effects: false,
+        })
+
+        return { fired }
+      }
+
+      const dueCards = Object.values(writer.state.cards).filter(card => {
+        const reminder = card.reminder
+
+        const question = card.asks?.find(ask => ask.id === reminder?.repeat?.question)
+
+        const pending = reminder && (!reminder.dueAt || reminder.repeat)
+
+        return pending && !question?.deferredUntil && Date.parse(reminder.at) <= time
+      })
+      const pendingQuestions = questions({ state: writer.state })
+      const lines: string[] = []
+      const taskIds = new Set<string>()
+
+      for (const card of dueCards) {
+        const reminder = card.reminder
+
+        if (!reminder) {
+          continue
+        }
+
+        const text = reminderMessage({ card })
+        let nextAt: string | null | undefined
+
+        if (reminder.repeat) {
+          const dueAt = Date.parse(reminder.at)
+          const interval = reminder.repeat.everyMs
+          const next = dueAt + (Math.floor((time - dueAt) / interval) + 1) * interval
+          const nextDate = new Date(next)
+          nextAt = Number.isFinite(nextDate.getTime()) ? nextDate.toISOString() : null
+        }
+
+        const decision = titanEvent({
+          state: writer.state,
+          meta: {
+            at,
+            actor: 'othrys',
+            reason: text,
+          },
+          cardId: card.id,
+          change: {
+            type: 'task.reminder-due',
+            data: {
+              reminder: reminder.id,
+              nextAt,
+              grouped: true,
+              message: {
+                task: card.id,
+                action: 'send',
+                text,
+                titan: titanConfig({ state: writer.state }).titan.id,
+              },
+            },
+          },
+        })
+
+        if ('event' in decision) {
+          writer.append({ event: decision.event })
+          taskIds.add(card.id)
+
+          if (!pendingQuestions.some(question => question.task === card.id)) {
+            lines.push(text)
+          }
+        }
+      }
+
+      for (const question of pendingQuestions) {
+        taskIds.add(question.task)
+      }
+
+      if (pendingQuestions.length) {
+        const tasks = [...new Set(pendingQuestions.map(question => question.task))]
+        const cards = tasks.map(id => id === TITAN_CARD ? 'Titan' : reminderTaskMention({ card: writer.state.cards[id] }))
+        const label = pendingQuestions.length === 1 ? 'question' : 'questions'
+        lines.push(`${pendingQuestions.length} ${label} waiting on you: ${cards.join(' · ')}`)
+      }
+
+      if (!lines.length) {
+        return recordReceipt({ fired: 0 })
+      }
+
+      const message: Omit<TitanMessage, 'id' | 'at' | 'actor'> = {
+        action: 'send',
+        text: lines.join('\n'),
+        titan: titanConfig({ state: writer.state }).titan.id,
+      }
+
+      if (taskIds.size === 1) {
+        message.task = [...taskIds][0]
+      }
+
+      if (pendingQuestions.length) {
+        message.reminderQuestions = pendingQuestions.map(question => question.key)
+      }
+
+      const posted = titanEvent({
+        state: writer.state,
+        meta: {
+          at,
+          actor: 'othrys',
+        },
+        cardId: '$titan',
+        change: {
+          type: 'titan.message',
+          data: message,
+        },
+      })
+
+      if ('event' in posted) {
+        writer.append({ event: posted.event })
+      }
+
+      return recordReceipt({ fired: dueCards.length + pendingQuestions.length })
+    },
+  })
+
+  if (typeof receipt.fired !== 'number') {
+    throw new Error('Reminder batch has no delivery receipt')
+  }
+
+  return receipt.fired
+}

@@ -1,8 +1,8 @@
-import { readEvents } from '#app/event-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { appendFileSync, existsSync } from 'node:fs'
 import { transcriptPath } from '#workers/claude.ts'
@@ -11,6 +11,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { WorkerOptions } from 'node:worker_threads'
 import { parsed, operation, startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
+import { columnOf } from './setup/settings-file.ts'
 import { createProject } from './setup/projects.ts'
 
 let othrys: Othrys
@@ -487,7 +488,7 @@ test(
         'roadmap',
         '',
         '',
-        JSON.stringify({ projects: [projects.beta] }),
+        JSON.stringify({ projects: [columnOf({ path: projects.beta })] }),
       ],
     }) as unknown as { hits: Result[] }
     expect(fromPage.hits.map(hit => hit.title)).toEqual(['Roadmap beta'])
@@ -850,7 +851,7 @@ test(
       ],
     })
     expect(page.cards[parent.card.id]).toBeUndefined()
-    expect(page.references[parent.card.id].project).toBe(project)
+    expect(page.references[parent.card.id].project).toBe(columnOf({ path: project }))
     const hiddenParentResults = oracleResults({
       state: page,
       hits: [],
@@ -872,7 +873,7 @@ test(
     }) => group.results)
     expect(hiddenParentResults).toContainEqual(expect.objectContaining({
       id: `task:${child.card.id}`,
-      column: project,
+      column: columnOf({ path: project }),
     }))
     held.release()
   },

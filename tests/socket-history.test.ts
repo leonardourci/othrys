@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { createSocketHistory } from '#app/socket-history.ts'
+import { createSocketHistory } from '#core/socket-history.ts'
 
 test(
   'retention evicts by bytes and an omitted large change still advances the cursor',
