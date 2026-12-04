@@ -1613,3 +1613,94 @@ test(
     ))).toBe(true)
   },
 )
+
+test(
+  'server startup replaces owned legacy global skill links and preserves custom skills',
+  async () => {
+    const source = join(
+      import.meta.dirname,
+      '..',
+      'skills',
+    )
+    const agents = join(
+      process.env.HOME!,
+      '.agents',
+      'skills',
+    )
+    const claude = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'skills',
+    )
+    mkdirSync(
+      agents,
+      { recursive: true },
+    )
+    mkdirSync(
+      claude,
+      { recursive: true },
+    )
+    const oldLink = join(
+      agents,
+      'othrys-cli',
+    )
+    symlinkSync(
+      join(
+        source,
+        'othrys-cli',
+      ),
+      oldLink,
+    )
+    const custom = join(
+      claude,
+      'othrys-cli',
+    )
+    mkdirSync(
+      custom,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        custom,
+        'SKILL.md',
+      ),
+      'Keep my custom skill',
+    )
+
+    await othrys.restart()
+
+    expect(lstatSync(
+      oldLink,
+      { throwIfNoEntry: false },
+    )).toBeUndefined()
+    expect(readFileSync(
+      join(
+        agents,
+        'othrys-use-cli',
+        'SKILL.md',
+      ),
+      'utf8',
+    )).toBe(
+      readFileSync(
+        join(
+          source,
+          'othrys-use-cli',
+          'SKILL.md',
+        ),
+        'utf8',
+      ),
+    )
+    expect(readFileSync(
+      join(
+        custom,
+        'SKILL.md',
+      ),
+      'utf8',
+    )).toBe('Keep my custom skill')
+    await othrys.restart()
+    expect(existsSync(join(
+      agents,
+      'othrys-use-cli',
+      'SKILL.md',
+    ))).toBe(true)
+  },
+)
