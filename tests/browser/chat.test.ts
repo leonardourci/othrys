@@ -1710,10 +1710,11 @@ test(
         for (const rule of rules) {
           if (rule instanceof CSSStyleRule) {
             const selector = rule.selectorText
-            const chatControl = selector.includes('trace') || selector.includes('disclosure')
+            const traceGroup = selector.includes('.group\\/trace')
+            const disclosureChevron = selector.includes('.disclosure-chevron')
             const compoundFocus = /:(?:is|has)\([^)]*:focus-within/.test(selector)
 
-            if (chatControl && compoundFocus) {
+            if ((traceGroup || disclosureChevron) && compoundFocus) {
               selectors.push(selector)
             }
           }
