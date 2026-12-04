@@ -29,7 +29,9 @@ const MOST_STEPS = 150
 const STEPS_PAST_OLDER_PAGE = 10
 const FLING_REST_FRAMES = 3
 const MAX_FLING_FRAMES = 240
-const TOUCH_SCROLL_SPEED = 3000
+// A drag of six 60px moves, one a frame, fast enough to fling on.
+const TOUCH_MOVES = 6
+const TOUCH_STEP_PX = 60
 
 type Engine = 'chrome' | 'webkit'
 type Input = 'wheel' | 'touch'
@@ -208,18 +210,49 @@ async function scrollChat({
       throw new Error('The chat is not on screen')
     }
 
+    const x = box.x + box.width / 2
+    const start = box.y + box.height * (towardHistory ? 0.2 : 0.8)
+    const step = (towardHistory ? 1 : -1) * TOUCH_STEP_PX
     const cdp = await page.context().newCDPSession(page)
 
     try {
       await cdp.send(
-        'Input.synthesizeScrollGesture',
+        'Input.dispatchTouchEvent',
         {
-          x: box.x + box.width / 2,
-          y: box.y + box.height / 2,
-          yDistance: -wheelDelta,
-          speed: TOUCH_SCROLL_SPEED,
-          gestureSourceType: 'touch',
-          preventFling: false,
+          type: 'touchStart',
+          touchPoints: [
+            {
+              x,
+              y: start,
+            },
+          ],
+        },
+      )
+
+      for (let move = 1; move <= TOUCH_MOVES; move++) {
+        await nextFrames({
+          page,
+          count: 1,
+        })
+        await cdp.send(
+          'Input.dispatchTouchEvent',
+          {
+            type: 'touchMove',
+            touchPoints: [
+              {
+                x,
+                y: start + move * step,
+              },
+            ],
+          },
+        )
+      }
+
+      await cdp.send(
+        'Input.dispatchTouchEvent',
+        {
+          type: 'touchEnd',
+          touchPoints: [],
         },
       )
     } finally {
@@ -426,6 +459,7 @@ test.each([
     })
     const chat = conversation({ page })
     expect(await jumpButton({ page }).count()).toBe(0)
+    const latestScrollTop = await chat.evaluate(element => element.scrollTop)
 
     for (let step = 0; step < 3; step++) {
       await scrollChat({
@@ -436,6 +470,10 @@ test.each([
       })
     }
 
+    expect(
+      await chat.evaluate(element => element.scrollTop),
+      'Scrolling into history',
+    ).toBeLessThan(latestScrollTop)
     await jumpButton({ page }).waitFor()
     await nextFrames({
       page,
@@ -494,18 +532,23 @@ test.each([
     }
 
     await jumpButton({ page }).waitFor({ state: 'detached' })
+    const jumped = await lastSampledFrame({ page })
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
     })
-    const atEnd = await chatLog({
+    const afterJump = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: jumped,
+    })
+    expect(afterJump.frames.length).toBeGreaterThan(0)
+    expect(offEnd({ frames: afterJump.frames })).toEqual([])
+    expect((await chatLog({
       page,
       label: TITAN_CHAT,
       since: reading,
-    })
-    expect(atEnd.frames.length).toBeGreaterThan(0)
-    expect(offEnd({ frames: atEnd.frames.slice(-SETTLING_FRAMES) })).toEqual([])
-    expect(atEnd.removed).toEqual([])
+    })).removed).toEqual([])
   },
 )
 
@@ -522,6 +565,7 @@ test.each([
     })
     const chat = conversation({ page })
     const opened = await loadedRows({ chat })
+    const latestScrollTop = await chat.evaluate(element => element.scrollTop)
     const up = await lastSampledFrame({ page })
     let stepsPastOlderPage = 0
 
@@ -532,6 +576,13 @@ test.each([
         input: device.input,
         towardHistory: true,
       })
+
+      if (step === 0) {
+        expect(
+          await chat.evaluate(element => element.scrollTop),
+          'First gesture into history',
+        ).toBeLessThan(latestScrollTop)
+      }
 
       if (await loadedRows({ chat }) > opened) {
         stepsPastOlderPage++

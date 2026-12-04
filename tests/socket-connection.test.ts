@@ -214,11 +214,13 @@ test(
 
     try {
       await until({
-        what: 'both Titans to connect',
+        what: 'both Titans to connect and the visible task spend to arrive',
         check: () => [
           primary.id,
           background.id,
-        ].every(id => !!shown({ id })?.connected),
+        ].every(id => !!shown({ id })?.connected)
+          && client.shownWorkspaces().every(workspace => Object.values(workspace.state.cards)
+            .every(card => card.id === TITAN_CARD || ('spend' in card && card.spend !== undefined))),
       })
       const snapshot = client.snapshot()
       const workspaces = client.shownWorkspaces()
