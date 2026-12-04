@@ -467,6 +467,7 @@ export const TITAN_OPTIONS: Options = {
   harness: { type: 'string' },
   prompt: { type: 'string' },
   folder: { type: 'string' },
+  now: { type: 'boolean' },
 }
 
 async function titanCommand({ args }: { args: string[] }): Promise<Output> {
@@ -599,6 +600,7 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       body: {
         action: 'upgrade',
         id: m.id ?? randomUUID(),
+        now: values.now === true,
         actor: m.actor,
       },
     }) as { operation: UpgradeOperation }
