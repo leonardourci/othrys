@@ -1704,3 +1704,43 @@ test(
     ))).toBe(true)
   },
 )
+
+test(
+  'server startup keeps serving when the global skills path cannot hold links',
+  async () => {
+    const skills = join(
+      process.env.HOME!,
+      '.agents',
+      'skills',
+    )
+    const saved = skills + '.saved'
+    mkdirSync(
+      skills,
+      { recursive: true },
+    )
+    renameSync(
+      skills,
+      saved,
+    )
+    writeFileSync(
+      skills,
+      'Not a directory',
+    )
+
+    try {
+      await othrys.restart()
+      const response = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+      expect(response.ok).toBe(true)
+    } finally {
+      rmSync(
+        skills,
+        { force: true },
+      )
+      renameSync(
+        saved,
+        skills,
+      )
+      await othrys.restart()
+    }
+  },
+)

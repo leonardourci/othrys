@@ -369,9 +369,13 @@ function skillLinks(
   }))
 }
 
-function ownedLegacyCliLinks(location: SkillLocation) {
+function ownedLegacyCliLinks({
+  userHome,
+  claudeConfigDir,
+}: SkillLocation) {
   return skillLinks({
-    ...location,
+    userHome,
+    claudeConfigDir,
     names: [LEGACY_CLI_SKILL],
   }).filter(link => link.owned)
 }
