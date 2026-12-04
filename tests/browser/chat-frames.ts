@@ -64,8 +64,8 @@ export function recordChatFrames() {
     },
   )
 
-  const samplePaintedFrame = (event: MessageEvent<number>) => {
-    if (event.data !== index || changedSinceFrame) {
+  const samplePaintedFrame = ({ data: frameIndex }: MessageEvent<number>) => {
+    if (frameIndex !== index || changedSinceFrame) {
       return
     }
 
@@ -206,7 +206,8 @@ export const jumps = ({
   const movedUnexpectedly = (direction !== 'up' && movedDown) || (direction !== 'down' && movedUp)
   const olderPageArrived = after.loaded > before.loaded
   const expectedMovement = before.top - after.top
-  const movedWithScroll = Math.abs(least - expectedMovement) <= 1 && Math.abs(most - expectedMovement) <= 1
+  const movedWithScroll = Math.abs(least - expectedMovement) <= 1
+    && Math.abs(most - expectedMovement) <= 1
   const detachedFromScroll = direction !== 'still' && !olderPageArrived && !movedWithScroll
 
   return apart || movedUnexpectedly || detachedFromScroll
