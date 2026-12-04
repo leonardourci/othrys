@@ -13,7 +13,6 @@ export function TitanRemoval({
   connected,
 }: {
   titans: TitanSummary[]
-  // Titans left out of the Titan list and switcher; they run nothing until shown again.
   hidden: string[]
   command: Command
   save({ patch }: { patch: { hiddenTitans: string[] } }): unknown

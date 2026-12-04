@@ -296,7 +296,6 @@ export function effectiveView({
 export const titanHidden = ({ titanId }: { titanId: string }) =>
   readSettings().settings.hiddenTitans.includes(titanId)
 
-// Opening a hidden Titan, as the owner's message to it does, takes it out of hiddenTitans.
 export const showTitan = ({
   titanId,
   meta,

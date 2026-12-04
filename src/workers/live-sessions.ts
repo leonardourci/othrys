@@ -630,7 +630,6 @@ export function createLiveSessions({
           return
         }
 
-        // Titan's session stays open between turns; only workers close when idle.
         if (entry.task === TITAN_CARD) {
           return
         }
