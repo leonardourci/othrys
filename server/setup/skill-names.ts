@@ -6,7 +6,7 @@ export const INSCRIBE_SKILL = 'inscribe'
 export const REPORT_PROGRESS_SKILL = 'othrys-report-progress'
 export const CLI_SKILL = 'othrys-use-cli'
 const REMOTE_ACCESS_SKILL = 'othrys-set-up-remote-access'
-const SETTINGS_SKILL = 'othrys-change-settings'
+export const SETTINGS_SKILL = 'othrys-change-settings'
 
 export const TITAN_SKILLS = [
   ORCHESTRATE_SKILL,

@@ -4,6 +4,7 @@ import {
   ORCHESTRATE_SKILL,
   REPORT_PROGRESS_SKILL,
   CLI_SKILL,
+  SETTINGS_SKILL,
   TITAN_SKILLS,
   GLOBAL_SKILLS,
 } from './skill-names.ts'
@@ -14,7 +15,7 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
-const LEGACY_TITAN_SKILLS = ['othrys-settings']
+const LEGACY_SETTINGS_SKILL = 'othrys-settings'
 const LEGACY_CLI_SKILL = 'othrys-cli'
 
 const SOURCE = join(
@@ -149,7 +150,7 @@ export function prepareHelperFolder({
 
   for (const name of [
     ...TITAN_SKILLS,
-    ...LEGACY_TITAN_SKILLS,
+    LEGACY_SETTINGS_SKILL,
   ]) {
     rmSync(
       join(
@@ -181,7 +182,6 @@ export function prepareHelperFolder({
   )
 }
 
-// The hosted Titan's folder: its contract, which both harnesses load every turn, and the skills it loads on demand.
 export function prepareTitanFolder({
   folder,
   instructions,
@@ -194,13 +194,30 @@ export function prepareTitanFolder({
     { recursive: true },
   )
 
-  for (const name of LEGACY_TITAN_SKILLS) {
+  const installed = copySkills({
+    folder,
+    names: TITAN_SKILLS,
+    missing: ({ path }) => log({
+      level: 'warn',
+      operation: 'skills.missing',
+      name: basename(dirname(path)),
+      error: 'A shipped skill is missing; Titan continues with the others. Run /upgrade to repair the install.',
+    }),
+  })
+  const skillsFolder = join(
+    folder,
+    '.agents',
+    'skills',
+  )
+
+  if (installed.includes(join(
+    skillsFolder,
+    SETTINGS_SKILL,
+  ))) {
     rmSync(
       join(
-        folder,
-        '.agents',
-        'skills',
-        name,
+        skillsFolder,
+        LEGACY_SETTINGS_SKILL,
       ),
       {
         recursive: true,
@@ -209,21 +226,8 @@ export function prepareTitanFolder({
     )
   }
 
-  const installed = copySkills({
-    folder,
-    names: TITAN_SKILLS,
-    missing: ({ path }) => log({
-      level: 'warn',
-      operation: 'skills.missing',
-      // The skill's folder names it; the rest of the path is the install's.
-      name: basename(dirname(path)),
-      error: 'A shipped skill is missing; Titan continues with the others. Run /upgrade to repair the install.',
-    }),
-  })
   const orchestrate = join(
-    folder,
-    '.agents',
-    'skills',
+    skillsFolder,
     ORCHESTRATE_SKILL,
   )
   let contract = 'The shipped Othrys orchestration skill is missing. Tell the owner to run /upgrade to repair the install before taking on work.'
@@ -348,10 +352,7 @@ function skillLinks(
       path,
       { throwIfNoEntry: false },
     )
-    const owned = stat?.isSymbolicLink() && resolve(
-      dirname(path),
-      readlinkSync(path),
-    ) === source
+    const owned = !!stat?.isSymbolicLink() && isOwnedSkillLink({ path, source })
     const status = !stat ? 'missing' : owned && existsSync(join(
       source,
       'SKILL.md',
@@ -363,10 +364,25 @@ function skillLinks(
         path,
         source,
         status,
-        owned: !!owned,
+        owned,
       },
     ]
   }))
+}
+
+function isOwnedSkillLink({ path, source }: { path: string; source: string }): boolean {
+  try {
+    return resolve(
+      dirname(path),
+      readlinkSync(path),
+    ) === source
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'EINVAL')) {
+      return false
+    }
+
+    throw error
+  }
 }
 
 function ownedLegacyCliLinks({
@@ -413,10 +429,12 @@ export function refreshRenamedSkills({
       }
     }
 
-    rmSync(
-      link.path,
-      { force: true },
-    )
+    if (isOwnedSkillLink(link)) {
+      rmSync(
+        link.path,
+        { force: true },
+      )
+    }
   }
 }
 
@@ -446,12 +464,20 @@ export function setupSkills(
     userHome,
     claudeConfigDir,
   })
-  const legacyLinks = ownedLegacyCliLinks({
+  const replacementAvailable = existsSync(skillSource({ name: CLI_SKILL }))
+  const legacyLinks = remove || replacementAvailable ? ownedLegacyCliLinks({
     userHome,
     claudeConfigDir,
-  })
+  }) : []
 
   if (!remove) {
+    if (!replacementAvailable) {
+      inform({
+        reason: `The shipped ${CLI_SKILL} skill is missing`,
+        clear: 'Repair the Othrys installation and rerun othrys setup skills',
+      })
+    }
+
     for (const link of currentLinks.filter(link => link.status === 'conflict')) {
       inform({
         reason: `Kept the existing skill at ${link.path}`,
@@ -470,7 +496,7 @@ export function setupSkills(
       if (link.owned) {
         change = 'removed'
       }
-    } else if (link.status === 'missing') {
+    } else if (link.status === 'missing' && (link.name !== CLI_SKILL || replacementAvailable)) {
       change = 'installed'
     }
 
