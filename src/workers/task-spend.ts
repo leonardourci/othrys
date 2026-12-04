@@ -130,7 +130,10 @@ export function spendInputs({
         after: event.data.after,
       })
     } else if (event.type === 'session.observed' && 'run' in event.data && event.data.run && event.data.task) {
-      const { task, run } = event.data
+      const {
+        task,
+        run,
+      } = event.data
       const latestCostBySession = latestCostByTaskAndSession.get(task) ?? new Map<string, number | null>()
       const previousCost = latestCostBySession.get(run.session)
       latestCostBySession.set(
@@ -303,10 +306,14 @@ export function spendFor({ inputs }: { inputs: SpendInputs }): Record<string, Ta
     }
   }
 
-  for (const [task, spend] of Object.entries(result)) {
+  for (const [
+    task,
+    spend,
+  ] of Object.entries(result)) {
     if (spend.worker !== undefined || spend.titan !== undefined) {
       spend.total = (spend.worker ?? 0) + (spend.titan ?? 0)
     }
+
     const latestCostBySession = inputs.latestCostByTaskAndSession.get(task)
 
     for (const cost of latestCostBySession?.values() ?? []) {
