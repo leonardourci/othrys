@@ -207,7 +207,7 @@ export const GLOBAL_SCHEMA = {
     defaults: DEFAULT_SETTINGS.titanOrder,
   }),
   hiddenTitans: titanIds({
-    description: 'Titans hidden from the page’s Titan list and switcher; their work keeps running.',
+    description: 'Titans hidden from the page’s Titan list and switcher. A hidden Titan runs nothing: its session closes and its wakes wait until it is shown again; the owner’s message to it shows it. Its workers keep running.',
     defaults: DEFAULT_SETTINGS.hiddenTitans,
   }),
   logs: choice({
