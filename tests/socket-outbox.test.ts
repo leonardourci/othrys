@@ -175,6 +175,7 @@ test(
             total: 3,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
         },
       },
@@ -224,11 +225,13 @@ test(
             total: 3,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
           second: {
             total: 2,
             unavailable: 0,
             sharedTitan: false,
+            costNotRecorded: 0,
           },
         },
         usage: {
