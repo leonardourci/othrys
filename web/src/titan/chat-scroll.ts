@@ -67,6 +67,7 @@ export function useChatScroll() {
   const keepAnchor = () => {
     const element = scroller.current
     const held = anchor.current
+
     if (!element || !held) {
       return
     }
