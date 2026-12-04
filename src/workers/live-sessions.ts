@@ -121,6 +121,7 @@ export interface LiveSessionScope {
     actor: string
     eventId?: string
     details?: string
+    cost?: number
   }): void
   interrupt({
     writer,
@@ -891,6 +892,8 @@ export function createLiveSessions({
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
           const outcome = received.outcome
+          const reportedCost = outcome.usage?.cost
+          const cost = reportedCost === 0 ? undefined : reportedCost
           note({
             fn: ({ writer }) => record({
               writer,
@@ -900,6 +903,7 @@ export function createLiveSessions({
               eventId: `native:${outcome.turn}:${outcome.status}`,
               details: outcome.stoppedProcesses?.length
                 ? `Stopped foreground command processes: ${outcome.stoppedProcesses.join(', ')}` : undefined,
+              cost,
             }),
           })
 

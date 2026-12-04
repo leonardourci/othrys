@@ -149,16 +149,22 @@ function sessionRun({
   fields,
   source,
   eventId,
+  cost,
 }: {
   session?: AgentSession
   fields: PushFields & { agent: AgentSession['agent'] }
   source?: SourceRef
   eventId?: string
+  cost?: number
 }): SessionRun | undefined {
   const activity = fields.activity
   const agent = fields.agent
 
-  if (typeof activity !== 'string' || !turnChange({
+  if (typeof activity !== 'string') {
+    return undefined
+  }
+
+  if (cost === undefined && !turnChange({
     session,
     agent,
     activity,
@@ -186,6 +192,10 @@ function sessionRun({
     run.transcriptPos = transcriptPos
   }
 
+  if (cost !== undefined) {
+    run.cost = cost
+  }
+
   return run
 }
 
@@ -197,6 +207,7 @@ export function decideSessionFacts({
   task,
   session,
   key,
+  cost,
 }: {
   state: TitanState
   fields: PushFields & { agent: AgentSession['agent'] }
@@ -205,6 +216,7 @@ export function decideSessionFacts({
   task?: Card
   session?: AgentSession
   key?: string
+  cost?: number
 }): Decision {
   const agent = fields.agent
   const owner = task ?? sessionTask({
@@ -236,6 +248,7 @@ export function decideSessionFacts({
     fields,
     source,
     eventId: meta.id,
+    cost,
   }) : undefined
 
   return decided({

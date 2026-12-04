@@ -393,6 +393,7 @@ export function createHost({
     actor,
     eventId,
     details,
+    cost,
   }: {
     writer: Writer
     agent: AgentRef
@@ -400,6 +401,7 @@ export function createHost({
     actor: string
     eventId?: string
     details?: string
+    cost?: number
   }) => {
     const session = writer.state.sessions?.[sessionId({ agent })]
     const card = sessionTask({
@@ -429,6 +431,7 @@ export function createHost({
           id: eventId,
           details,
         },
+        cost,
       }),
     })
 

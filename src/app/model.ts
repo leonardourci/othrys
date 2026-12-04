@@ -33,6 +33,7 @@ export interface SessionRun {
   model?: string
   account?: string
   transcriptPos?: number
+  cost?: number
 }
 
 export type TitanChange = EventBase & (

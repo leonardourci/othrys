@@ -20,7 +20,7 @@ import { emptyTitan, reduce, replay, replayOwned } from '#app/reducer.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
-import { applySessionFacts } from '#workers/session-facts.ts'
+import { applySessionFacts, decideSessionFacts } from '#workers/session-facts.ts'
 import { inbox } from '#titan/update-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { pendingSteering } from '#workers/steering.ts'
@@ -2271,7 +2271,39 @@ test(
       harness: 'claude-code',
       account: 'claude:test',
       transcriptPos: expect.any(Number),
+      cost: 0.0002508,
     })
+
+    const finishedState = loadTitan({ titanId: titan.id }).state
+    const agent = card().agent
+
+    if (!agent) {
+      throw new Error('Expected a worker session for the finished turn')
+    }
+
+    const runAfterFinished = ({ cost }: { cost?: number }) => {
+      const decision = decideSessionFacts({
+        state: finishedState,
+        fields: {
+          agent,
+          activity: 'finished',
+        },
+        meta: {
+          at: new Date().toISOString(),
+          actor: 'othrys',
+        },
+        cost,
+      })
+
+      if ('event' in decision && decision.event.type === 'session.observed' && 'fields' in decision.event.data) {
+        return decision.event.data.run
+      }
+
+      throw new Error('Expected a session observation with fields')
+    }
+
+    expect(runAfterFinished({})).toBeUndefined()
+    expect(runAfterFinished({ cost: 0.5 })).toMatchObject({ cost: 0.5 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)
