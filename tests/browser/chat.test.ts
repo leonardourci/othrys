@@ -1710,11 +1710,11 @@ test(
         for (const rule of rules) {
           if (rule instanceof CSSStyleRule) {
             const selector = rule.selectorText
-            const traceGroup = selector.includes('.group\\/trace')
+            const traceCopy = selector.includes('.trace-copy') || selector.includes('.group\\/trace')
             const disclosureChevron = selector.includes('.disclosure-chevron')
             const compoundFocus = /:(?:is|has)\([^)]*:focus-within/.test(selector)
 
-            if ((traceGroup || disclosureChevron) && compoundFocus) {
+            if ((traceCopy || disclosureChevron) && compoundFocus) {
               selectors.push(selector)
             }
           }
