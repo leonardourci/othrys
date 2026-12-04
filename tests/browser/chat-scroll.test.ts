@@ -27,8 +27,8 @@ const LIVE_CHAT_HISTORY_TURNS = 30
 const SCROLL_STEP_PX = 600
 const MOST_STEPS = 150
 const STEPS_PAST_OLDER_PAGE = 10
-const FLING_REST_FRAMES = 3
-const MAX_FLING_FRAMES = 240
+const SCROLL_REST_FRAMES = 3
+const MAX_SCROLL_FRAMES = 240
 const FLING_DRAG_MOVES = 6
 const FLING_DRAG_STEP_PX = 60
 
@@ -257,36 +257,37 @@ async function scrollChat({
     } finally {
       await cdp.detach()
     }
-
-    await chat.evaluate(
-      async (
-        element,
-        {
-          restFrames,
-          maxFrames,
-        },
-      ) => {
-        let stationaryFrames = 0
-        let previousTop = element.scrollTop
-
-        for (let frame = 0; frame < maxFrames; frame++) {
-          await new Promise(requestAnimationFrame)
-          stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
-          previousTop = element.scrollTop
-
-          if (stationaryFrames === restFrames) {
-            return
-          }
-        }
-
-        throw new Error(`Touch fling did not settle at scrollTop ${previousTop}`)
-      },
-      {
-        restFrames: FLING_REST_FRAMES,
-        maxFrames: MAX_FLING_FRAMES,
-      },
-    )
   }
+
+  // A fling or a smooth wheel step runs on after its input; the next step starts once the chat rests.
+  await chat.evaluate(
+    async (
+      element,
+      {
+        restFrames,
+        maxFrames,
+      },
+    ) => {
+      let stationaryFrames = 0
+      let previousTop = element.scrollTop
+
+      for (let frame = 0; frame < maxFrames; frame++) {
+        await new Promise(requestAnimationFrame)
+        stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
+        previousTop = element.scrollTop
+
+        if (stationaryFrames === restFrames) {
+          return
+        }
+      }
+
+      throw new Error(`Scroll did not settle at scrollTop ${previousTop}`)
+    },
+    {
+      restFrames: SCROLL_REST_FRAMES,
+      maxFrames: MAX_SCROLL_FRAMES,
+    },
+  )
 
   await nextFrames({
     page,
