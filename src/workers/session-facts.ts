@@ -164,14 +164,12 @@ function sessionRun({
     return undefined
   }
 
-  const changedTurn = turnChange({
+  if (cost === undefined && !turnChange({
     session,
     agent,
     activity,
     eventId,
-  })
-
-  if (!changedTurn && cost === undefined) {
+  })) {
     return undefined
   }
 
