@@ -102,6 +102,9 @@ test(
       'Check',
       { exact: false },
     ).waitFor()
+    // WebKit otherwise promotes later chat rows into the scrolling code blocks' overlap layers.
+    expect(await titanChat.locator('.message-row').first()
+      .evaluate(row => getComputedStyle(row).isolation)).toBe('isolate')
     expect(await titanChat.locator(`[data-task-ref="${task.id}"]`).count()).toBe(3)
     const unmatched = 'Send this @zzzznomatchingtaskzzzz'
     othrys.claude.plan({
