@@ -607,7 +607,9 @@ export function SettingsPage({
     <SettingsFrame ref={surface} hidden={hidden}>
       <TitanRemoval
         titans={titans}
+        hidden={settings.hiddenTitans}
         command={command}
+        save={save}
         connected={connected}
       />
       <RepositoryOwnership titans={titans} commandFor={commandFor} connected={connected} />

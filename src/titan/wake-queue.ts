@@ -1,4 +1,5 @@
 import { background } from '#app/background.ts'
+import { titanHidden } from '#settings/store.ts'
 import { readChanges } from '#app/event-log.ts'
 import type { Host, Live } from '#app/host-types.ts'
 import type { TitanState } from '#app/model.ts'
@@ -298,7 +299,7 @@ export function createWakeQueue({
     wakeTimer = undefined
     const current = loadTitan({ titanId }).state
 
-    if (closing() || !othrysRunsTitan({ state: current })) {
+    if (closing() || !othrysRunsTitan({ state: current }) || titanHidden({ titanId })) {
       return
     }
 
@@ -310,6 +311,11 @@ export function createWakeQueue({
       }),
     })
     const state = loadTitan({ titanId }).state
+
+    if (closing() || titanHidden({ titanId })) {
+      return
+    }
+
     const session = state.config?.titan.session
     const card = state.cards[TITAN_CARD]
     const after = wakeCursor({
