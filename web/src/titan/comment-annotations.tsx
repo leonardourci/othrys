@@ -2,7 +2,7 @@ import { motionDuration } from '#web-shared/motion.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { ChatComment } from './chat.ts'
-import { HIGHLIGHT_SUPPORTED, commentEmphasisName, commentRanges } from './comment-highlight.ts'
+import { HIGHLIGHT_SUPPORTED, commentEmphasisName, commentRanges, paintCommentRanges } from './comment-highlight.ts'
 import { CommentNumber } from './comment-number.tsx'
 import { COMMENT_BADGE_SIZE, commentPileLayout, commentPiles } from './comment-piles.ts'
 import { COMMENT_FOCUS, COMMENT_REVEAL } from './comment-motion.ts'
@@ -169,16 +169,11 @@ export function CommentAnnotations({
         comment,
       }) : []
 
-      if (ranges.length) {
-        const painting = new Highlight(...ranges)
-        painting.priority = 1
-        CSS.highlights.set(
-          emphasis,
-          painting,
-        )
-      } else {
-        CSS.highlights.delete(emphasis)
-      }
+      paintCommentRanges({
+        name: emphasis,
+        ranges,
+        priority: 1,
+      })
     },
     [
       host,

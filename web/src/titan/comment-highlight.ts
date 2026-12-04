@@ -221,34 +221,30 @@ export function clearHighlights({ name }: { name: string }) {
 
 export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emphasis`
 
-export function paintComments({
-  host,
+export function paintCommentRanges({
   name,
-  comments,
+  ranges,
+  priority = 0,
 }: {
-  host: HTMLElement
   name: string
-  comments: ChatComment[]
+  ranges: Range[]
+  priority?: number
 }) {
-  const painting = new Highlight()
-
-  for (const comment of comments) {
-    for (const range of commentRanges({
-      host,
-      comment,
-    })) {
-      painting.add(range)
-    }
-  }
-
-  if (!painting.size) {
+  if (!ranges.length) {
     CSS.highlights.delete(name)
 
     return
   }
 
+  const highlight = new Highlight()
+  highlight.priority = priority
+
+  for (const range of ranges) {
+    highlight.add(range)
+  }
+
   CSS.highlights.set(
     name,
-    painting,
+    highlight,
   )
 }

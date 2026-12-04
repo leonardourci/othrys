@@ -36,6 +36,37 @@ const LAYOUTS = [
   },
 ]
 
+async function selectReplyText({
+  reply,
+  words,
+}: {
+  reply: Locator
+  words: string
+}) {
+  await reply.evaluate(
+    (
+      element,
+      chosen,
+    ) => {
+      const text = [...element.childNodes].find(node => node.textContent?.includes(chosen))
+      const selection = getSelection()
+
+      if (!text?.textContent || !selection) {
+        throw new Error(`Cannot select ${chosen}`)
+      }
+
+      const start = text.textContent.indexOf(chosen)
+      selection.setBaseAndExtent(
+        text,
+        start,
+        text,
+        start + chosen.length,
+      )
+    },
+    words,
+  )
+}
+
 // A pointer that enters from outside, in steps, fires the enter events a jump onto the target can skip.
 async function popupsOnHover({
   page,
@@ -127,29 +158,10 @@ for (const engine of [
 
         const selectPassage = async ({ words }: { words: string }) => {
           await press({ target: reply })
-
-          await reply.evaluate(
-            (
-              element,
-              chosen,
-            ) => {
-              const text = [...element.childNodes].find(node => node.textContent?.includes(chosen))
-              const selection = getSelection()
-
-              if (!text?.textContent || !selection) {
-                throw new Error(`Cannot select ${chosen}`)
-              }
-
-              const start = text.textContent.indexOf(chosen)
-              selection.setBaseAndExtent(
-                text,
-                start,
-                text,
-                start + chosen.length,
-              )
-            },
+          await selectReplyText({
+            reply,
             words,
-          )
+          })
           await actions.waitFor()
           expect(await absent.count()).toBe(0)
 
@@ -382,12 +394,16 @@ for (const engine of [
         let changed = false
 
         const recordChanges = ({ records }: { records: MutationRecord[] }) => {
-          changed = changed || records.some(record => record.target instanceof HTMLStyleElement
+          const touchesStyle = records.some(record => record.target instanceof HTMLStyleElement
             || record.target.parentNode instanceof HTMLStyleElement
             || [
               ...record.addedNodes,
               ...record.removedNodes,
             ].some(node => node instanceof HTMLStyleElement))
+
+          if (touchesStyle) {
+            changed = true
+          }
         }
 
         const observer = new MutationObserver(records => recordChanges({ records }))
@@ -415,31 +431,31 @@ for (const engine of [
         },
       )
 
-      const openComment = async ({ passage }: { passage: string }) => {
+      const openComment = async ({
+        passage,
+        editor,
+        text,
+      }: {
+        passage: string
+        editor: Locator
+        text: string
+      }) => {
         await reply.click()
-        await reply.evaluate(
-          (
-            element,
-            chosen,
-          ) => {
-            const text = element.firstChild
-            const selection = getSelection()
-            const start = text?.textContent?.indexOf(chosen) ?? -1
-
-            if (!text || !selection || start < 0) {
-              throw new Error(`Cannot select ${chosen}`)
-            }
-
-            selection.setBaseAndExtent(
-              text,
-              start,
-              text,
-              start + chosen.length,
-            )
-          },
-          passage,
-        )
+        await selectReplyText({
+          reply,
+          words: passage,
+        })
         await comment.click()
+        await expect.poll(() => editor.evaluate(field => {
+          const selection = getSelection()
+
+          return field === document.activeElement
+            && selection?.isCollapsed === true
+            && field.contains(selection.focusNode)
+        })).toBe(true)
+        await page.keyboard.type(text)
+        expect(await editor.textContent()).toBe(text)
+        await reply.click()
       }
 
       const firstComment = workspace.getByRole(
@@ -465,20 +481,14 @@ for (const engine of [
       ].sort())
       const firstPassage = 'I will merge the PR'
       const secondPassage = '233 old instructions'
-      await openComment({ passage: firstPassage })
-      await expect.poll(() => note.evaluate(field => {
-        const selection = getSelection()
-
-        return field === document.activeElement
-          && selection?.isCollapsed === true
-          && field.contains(selection.focusNode)
-      })).toBe(true)
-      await page.keyboard.type('Keep the first note')
-      expect(await note.textContent()).toBe('Keep the first note')
+      await openComment({
+        passage: firstPassage,
+        editor: note,
+        text: 'Keep the first note',
+      })
       expect(await stylesheets()).toEqual(before)
       expect(await highlightedPassages()).toEqual([firstPassage])
 
-      await openComment({ passage: secondPassage })
       const secondNote = workspace.getByRole(
         'group',
         {
@@ -492,7 +502,11 @@ for (const engine of [
           exact: true,
         },
       )
-      await secondNote.fill('Keep the second note')
+      await openComment({
+        passage: secondPassage,
+        editor: secondNote,
+        text: 'Keep the second note',
+      })
       expect(await highlightedPassages()).toEqual([
         secondPassage,
         firstPassage,
