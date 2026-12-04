@@ -2295,7 +2295,11 @@ test(
         cost,
       })
 
-      return 'event' in decision && decision.event.type === 'session.observed' ? decision.event.data.run : undefined
+      if ('event' in decision && decision.event.type === 'session.observed' && 'fields' in decision.event.data) {
+        return decision.event.data.run
+      }
+
+      throw new Error('Expected a session observation with fields')
     }
 
     expect(runAfterFinished({})).toBeUndefined()
