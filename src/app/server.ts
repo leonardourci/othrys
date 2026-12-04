@@ -58,6 +58,7 @@ export async function mountOwnedTitan({
   wakeDelay,
   stallDelay,
   busyDelay,
+  idleDelay,
   stallRepeatMax,
   compactionDelay,
   retryDelays,
@@ -79,6 +80,7 @@ export async function mountOwnedTitan({
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
+  idleDelay?: number
   stallRepeatMax?: number
   compactionDelay?: number
   retryDelays?: number[]
@@ -360,6 +362,7 @@ export async function mountOwnedTitan({
       wakeDelay,
       stallDelay,
       busyDelay,
+      idleDelay,
       stallRepeatMax,
       stallNow,
       compactionDelay,

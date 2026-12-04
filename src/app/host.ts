@@ -43,7 +43,7 @@ import { loadTitan } from './store.ts'
 import { withWriter, type Writer } from './writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
-import { WAKE_MS, STALL_MS, BUSY_MS, STALL_REPEAT_MAX_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
+import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, STALL_REPEAT_MAX_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { isFolder } from '#workers/folders.ts'
 import { createCatalogs } from '#workers/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
@@ -97,6 +97,7 @@ export function createHost({
   wakeDelay = WAKE_MS,
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
+  idleDelay = IDLE_MS,
   stallRepeatMax = STALL_REPEAT_MAX_MS,
   stallNow,
   compactionDelay = COMPACTION_DEADLINE_MS,
@@ -128,6 +129,7 @@ export function createHost({
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
+  idleDelay?: number
   stallRepeatMax?: number
   stallNow?(): number
   compactionDelay?: number
@@ -682,6 +684,7 @@ export function createHost({
 
   const sessionScope: LiveSessionScope = {
     titanId,
+    idleDelay,
     live,
     closing: () => closing,
     controller,

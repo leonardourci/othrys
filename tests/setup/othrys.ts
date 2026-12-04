@@ -232,6 +232,7 @@ export interface OthrysOptions {
   upgradeRoot?: string
   restart?(): void | Promise<void>
   stallDelay?: number
+  idleDelay?: number
   stallNow?(): number
 }
 
@@ -245,6 +246,7 @@ export async function startOthrys({
   upgradeRoot,
   restart,
   stallDelay,
+  idleDelay,
   stallNow,
 }: OthrysOptions = {}) {
   const root = join(
@@ -284,6 +286,7 @@ export async function startOthrys({
       ),
       restart,
       stallDelay,
+      idleDelay,
       stallNow,
     })
     port = server.port

@@ -84,10 +84,11 @@ export async function startServer({
   // The Agent SDK's query; tests pass a fake.
   query?: QueryFn
   spawnCodex?: SpawnCodex
-  // How long a hosted Titan's wake waits for more changes, a stall lasts before waking it, a tool call keeps a worker busy, a repeat stall waits at most, an open-ended worker pause lasts, a failed Titan start waits before each retry, followed pull requests wait between reads and queues wait between checks; tests shorten them.
+  // How long a hosted Titan's wake waits for more changes, a stall lasts before waking it, a tool call keeps a worker busy, an idle worker's process stays open, a repeat stall waits at most, an open-ended worker pause lasts, a failed Titan start waits before each retry, followed pull requests wait between reads and queues wait between checks; tests shorten them.
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
+  idleDelay?: number
   stallRepeatMax?: number
   compactionDelay?: number
   retryDelays?: number[]
@@ -1294,6 +1295,7 @@ async function mountTitan({
   wakeDelay,
   stallDelay,
   busyDelay,
+  idleDelay,
   stallRepeatMax,
   compactionDelay,
   retryDelays,
@@ -1315,6 +1317,7 @@ async function mountTitan({
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
+  idleDelay?: number
   stallRepeatMax?: number
   compactionDelay?: number
   retryDelays?: number[]
@@ -1337,6 +1340,7 @@ async function mountTitan({
     wakeDelay,
     stallDelay,
     busyDelay,
+    idleDelay,
     stallRepeatMax,
     compactionDelay,
     retryDelays,
