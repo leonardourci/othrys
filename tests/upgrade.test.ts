@@ -5,7 +5,7 @@ import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -220,7 +220,7 @@ test(
 
 test(
   'owner messages reach Titan during a build and wait during the restart',
-  async () => {
+  async ({ onTestFinished }) => {
     const titan = await othrys.titan()
     const gate = join(
       root,
@@ -260,7 +260,10 @@ test(
       reply: 'Heard during the build.',
       hold: true,
     })
-    const session = await titan.chat({ text: 'sent while building' })
+    onTestFinished(() => {
+      turn.release()
+    })
+    await titan.chat({ text: 'sent while building' })
     expect(upgrades({ titan }).at(-1)?.state).toBe('running')
     finishBuild()
     await settled({
@@ -274,7 +277,7 @@ test(
     })
     othrys.claude.plan({
       titan: titan.id,
-      text: 'sent while restarting',
+      match: ({ text }) => text.includes('sent while restarting'),
       reply: 'Heard after the restart.',
     })
     const sent = await titan.owner({
@@ -294,7 +297,7 @@ test(
       },
     })
     expect(restartQueue.holding).toBe(true)
-    expect(session.received.some(text => text.endsWith('sent while restarting'))).toBe(false)
+    expect(restartQueue.started).not.toContain(sent.message)
     await othrys.restart()
     await settled({
       titan,
@@ -303,7 +306,7 @@ test(
     await until({
       what: 'Titan to receive the held message after restarting',
       check: () => othrys.claude.sessions.some(agent => agent.env.OTHRYS_TITAN === titan.id
-        && agent.received.some(text => text.endsWith('sent while restarting'))),
+        && agent.received.some(text => text.includes('sent while restarting'))),
     })
   },
 )
