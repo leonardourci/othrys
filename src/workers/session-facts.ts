@@ -160,12 +160,18 @@ function sessionRun({
   const activity = fields.activity
   const agent = fields.agent
 
-  if (typeof activity !== 'string' || !turnChange({
+  if (typeof activity !== 'string') {
+    return undefined
+  }
+
+  const changedTurn = turnChange({
     session,
     agent,
     activity,
     eventId,
-  })) {
+  })
+
+  if (!changedTurn && cost === undefined) {
     return undefined
   }
 

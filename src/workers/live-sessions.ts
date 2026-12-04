@@ -886,8 +886,8 @@ export function createLiveSessions({
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
           const outcome = received.outcome
-          // A crashed turn can report a zero total, which is not the conversation's cost.
-          const cost = outcome.usage?.cost || undefined
+          const reportedCost = outcome.usage?.cost
+          const cost = reportedCost === 0 ? undefined : reportedCost
           note({
             fn: ({ writer }) => record({
               writer,
