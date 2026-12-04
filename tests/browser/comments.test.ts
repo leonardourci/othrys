@@ -386,6 +386,7 @@ for (const engine of [
         },
       )
       const addComment = async ({ passage }: { passage: string }) => {
+        await reply.click()
         await reply.evaluate(
           (
             element,
@@ -409,6 +410,10 @@ for (const engine of [
           passage,
         )
         await comment.click()
+        await workspace.getByRole('textbox', {
+          name: 'Comment on selected text',
+          exact: true,
+        }).last().fill('Keep this note')
       }
       const firstComment = workspace.getByRole(
         'group',
