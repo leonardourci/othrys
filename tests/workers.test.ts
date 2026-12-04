@@ -2276,6 +2276,7 @@ test(
 
     const finishedState = loadTitan({ titanId: titan.id }).state
     const agent = card().agent
+
     if (!agent) {
       throw new Error('Expected a worker session for the finished turn')
     }
