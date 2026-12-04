@@ -4,10 +4,13 @@ interface ChatFrame {
   label: string
   index: number
   top: number
+  viewportTop: number
+  viewportHeight: number
   fromBottom: number
   scrolls: boolean
   away: boolean
   loaded: number
+  composerBottomGap?: number
   rows: {
     id: string
     top: number
@@ -35,6 +38,8 @@ export function recordChatFrames() {
     { chatLog: log },
   )
   let changedSinceFrame = false
+  // A resize between painting and sampling would measure a layout the browser has yet to paint.
+  let paintedViewport = ''
   new MutationObserver(records => {
     changedSinceFrame = true
 
@@ -52,6 +57,13 @@ export function recordChatFrames() {
             frame: index,
           })
         }
+
+        if (node.matches('.composer-text') || node.querySelector('.composer-text')) {
+          log.removed.push({
+            id: 'composer',
+            frame: index,
+          })
+        }
       }
     }
   }).observe(
@@ -65,7 +77,7 @@ export function recordChatFrames() {
   )
 
   const samplePaintedFrame = ({ data: frameIndex }: MessageEvent<number>) => {
-    if (frameIndex !== index || changedSinceFrame) {
+    if (frameIndex !== index || changedSinceFrame || paintedViewport !== `${innerWidth}x${innerHeight}`) {
       return
     }
 
@@ -96,10 +108,16 @@ export function recordChatFrames() {
         ]
       })
 
+      const composer = chat.closest('.chat-frame')?.querySelector(':scope > .composer')
+        ?.getBoundingClientRect()
+
       log.frames.push({
+        composerBottomGap: composer && innerHeight - composer.bottom,
         label: chat.getAttribute('aria-label') ?? '',
         index,
         top: chat.scrollTop,
+        viewportTop: box.top,
+        viewportHeight: innerHeight,
         fromBottom: chat.scrollHeight - chat.clientHeight - chat.scrollTop,
         scrolls: chat.scrollHeight > chat.clientHeight + 1,
         away: chat.dataset.away === 'true',
@@ -115,6 +133,7 @@ export function recordChatFrames() {
   const frame = () => {
     index++
     changedSinceFrame = false
+    paintedViewport = `${innerWidth}x${innerHeight}`
     afterPaint.port2.postMessage(index)
     requestAnimationFrame(frame)
   }
@@ -174,15 +193,17 @@ export const jumps = ({
   frames,
   direction,
   edge = 'top',
+  compareToFirst = false,
 }: {
   frames: ChatFrame[]
   direction: 'up' | 'down' | 'still'
   edge?: 'top' | 'fromBottom'
+  compareToFirst?: boolean
 }) => frames.slice(1).flatMap((
   after,
   index,
 ) => {
-  const before = frames[index]
+  const before = compareToFirst ? frames[0] : frames[index]
 
   if (!before) {
     return []
@@ -195,7 +216,7 @@ export const jumps = ({
   })
 
   if (!moved.length) {
-    return []
+    return compareToFirst ? [`frame ${after.index}: no rows in common with frame ${before.index}`] : []
   }
 
   const least = Math.min(...moved)
@@ -241,6 +262,24 @@ export const scrolledBack = ({
 export const blanks = ({ frames }: { frames: ChatFrame[] }) => frames.flatMap(frame => frame.rows
   .filter(row => !row.visible)
   .map(row => `frame ${frame.index}: ${row.id}`))
+
+export const composerBottomChanges = ({ frames }: { frames: ChatFrame[] }) => {
+  const initialGap = frames[0]?.composerBottomGap
+
+  return frames.flatMap(frame => {
+    const gap = frame.composerBottomGap
+
+    if (gap === undefined) {
+      return [`frame ${frame.index}: composer missing`]
+    }
+
+    if (initialGap === undefined || Math.abs(gap - initialGap) > 1) {
+      return [`frame ${frame.index}: composer bottom gap ${gap}px, initially ${initialGap}px`]
+    }
+
+    return []
+  })
+}
 
 export const offEnd = ({ frames }: { frames: ChatFrame[] }) => frames
   .filter(frame => frame.fromBottom > 1)

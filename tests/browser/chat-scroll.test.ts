@@ -3,7 +3,7 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { nextFrames, openTitan } from './page.ts'
-import { blanks, chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
+import { blanks, chatLog, composerBottomChanges, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -27,8 +27,8 @@ const LIVE_CHAT_HISTORY_TURNS = 30
 const SCROLL_STEP_PX = 600
 const MOST_STEPS = 150
 const STEPS_PAST_OLDER_PAGE = 10
-const FLING_REST_FRAMES = 3
-const MAX_FLING_FRAMES = 240
+const SCROLL_REST_FRAMES = 3
+const MAX_SCROLL_FRAMES = 240
 const FLING_DRAG_MOVES = 6
 const FLING_DRAG_STEP_PX = 60
 
@@ -257,41 +257,44 @@ async function scrollChat({
     } finally {
       await cdp.detach()
     }
-
-    await chat.evaluate(
-      async (
-        element,
-        {
-          restFrames,
-          maxFrames,
-        },
-      ) => {
-        let stationaryFrames = 0
-        let previousTop = element.scrollTop
-
-        for (let frame = 0; frame < maxFrames; frame++) {
-          await new Promise(requestAnimationFrame)
-          stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
-          previousTop = element.scrollTop
-
-          if (stationaryFrames === restFrames) {
-            return
-          }
-        }
-
-        throw new Error(`Touch fling did not settle at scrollTop ${previousTop}`)
-      },
-      {
-        restFrames: FLING_REST_FRAMES,
-        maxFrames: MAX_FLING_FRAMES,
-      },
-    )
   }
 
+  await waitForScrollToSettle({ chat })
   await nextFrames({
     page,
     count: 2,
   })
+}
+
+async function waitForScrollToSettle({ chat }: { chat: Locator }) {
+  await chat.evaluate(
+    async (
+      element,
+      {
+        restFrames,
+        maxFrames,
+      },
+    ) => {
+      let stationaryFrames = 0
+      let previousTop = element.scrollTop
+
+      for (let frame = 0; frame < maxFrames; frame++) {
+        await new Promise(requestAnimationFrame)
+        stationaryFrames = element.scrollTop === previousTop ? stationaryFrames + 1 : 0
+        previousTop = element.scrollTop
+
+        if (stationaryFrames === restFrames) {
+          return
+        }
+      }
+
+      throw new Error(`Scroll did not settle at scrollTop ${previousTop}`)
+    },
+    {
+      restFrames: SCROLL_REST_FRAMES,
+      maxFrames: MAX_SCROLL_FRAMES,
+    },
+  )
 }
 
 const loadedRows = ({ chat }: { chat: Locator }) => chat.locator('[data-entry-id]').count()
@@ -352,11 +355,91 @@ const pasteImage = ({ field }: { field: Locator }) => field.evaluate(element => 
   ))
 })
 
+async function typeComposerLines({
+  page,
+  device,
+  lines,
+}: {
+  page: Page
+  device: Device
+  lines: string[]
+}) {
+  const field = composer({ page })
+  const newLineKey = device.touch ? 'Enter' : 'Shift+Enter'
+
+  if (device.touch) {
+    await field.tap()
+  } else {
+    await field.click()
+  }
+
+  await field.evaluate(element => {
+    const selection = element.ownerDocument.getSelection()
+    const draft = element.ownerDocument.createRange()
+    draft.selectNodeContents(element)
+    draft.collapse(false)
+    selection?.removeAllRanges()
+    selection?.addRange(draft)
+  })
+
+  const hasDraft = Boolean(await field.textContent())
+
+  for (const [
+    index,
+    line,
+  ] of lines.entries()) {
+    if (index > 0 || hasDraft) {
+      await page.keyboard.press(newLineKey)
+    }
+
+    await page.keyboard.type(line)
+  }
+}
+
+async function send({
+  page,
+  device,
+}: {
+  page: Page
+  device: Device
+}) {
+  if (device.touch) {
+    await workspace({ page }).getByRole(
+      'button',
+      { name: 'Send reply' },
+    )
+      .tap()
+  } else {
+    await page.keyboard.press('Enter')
+  }
+}
+
+async function attachImage({ page }: { page: Page }) {
+  const field = composer({ page })
+  const chips = field.locator('[data-source^="[image: "]:not([data-source*="/pending-image/"])')
+  const attached = await chips.count()
+  await pasteImage({ field })
+  await chips.nth(attached).waitFor()
+}
+
+async function resizeForPhoneKeyboard({ page }: { page: Page }) {
+  await page.setViewportSize(KEYBOARD_OPEN)
+  await nextFrames({
+    page,
+    count: SETTLING_FRAMES,
+  })
+  await page.setViewportSize(PHONE)
+  await nextFrames({
+    page,
+    count: SETTLING_FRAMES,
+  })
+}
+
 test.each([
   DESKTOP,
   PHONE_TOUCH,
 ])(
-  'on $device, at the end of Titan\'s chat, typing, an attachment, the keyboard, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
+  'on $device, at the end of Titan\'s chat, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
   async ({ ...device }) => {
     const {
       titan,
@@ -367,42 +450,21 @@ test.each([
       device,
     })
     const chat = conversation({ page })
-    const field = composer({ page })
     const since = await lastSampledFrame({ page })
     const turn = holdTurn({
       titan,
       text: 'Ship',
     })
 
-    if (device.touch) {
-      await field.tap()
-      await page.setViewportSize(KEYBOARD_OPEN)
-      await page.keyboard.type('Ship the release')
-    } else {
-      await field.click()
-      await page.keyboard.type('Ship')
-
-      for (const word of [
-        'the',
-        'release',
-      ]) {
-        await page.keyboard.press('Shift+Enter')
-        await page.keyboard.type(word)
-      }
-    }
-
-    await pasteImage({ field })
-    await field.locator('[data-source^="[image: "]:not([data-source*="/pending-image/"])').waitFor()
-
-    if (device.touch) {
-      await workspace({ page }).getByRole(
-        'button',
-        { name: 'Send reply' },
-      )
-        .tap()
-    } else {
-      await page.keyboard.press('Enter')
-    }
+    await typeComposerLines({
+      page,
+      device,
+      lines: ['Ship the release'],
+    })
+    await send({
+      page,
+      device,
+    })
 
     const sent = chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'Ship' })
     await sent.waitFor()
@@ -417,10 +479,6 @@ test.each([
     await imageReply({ session })
     await chat.getByText('The summary follows the image.').filter({ visible: true })
       .waitFor()
-
-    if (device.touch) {
-      await page.setViewportSize(PHONE)
-    }
 
     await nextFrames({
       page,
@@ -448,7 +506,7 @@ test.each([
   DESKTOP,
   PHONE_TOUCH,
 ])(
-  'on $device, reading back in Titan\'s chat, new messages, status rows coming and going, an image and the keyboard move nothing on screen, and Jump to latest shows until it takes the reader to the end',
+  'on $device, reading back in Titan\'s chat, incoming messages, status changes and an image move nothing on screen, and Jump to latest takes the reader to the end',
   async ({ ...device }) => {
     const {
       titan,
@@ -487,16 +545,6 @@ test.each([
     })
     await titan.chat({ text: 'Ship it while I read' })
     await titanStatus({ page }).waitFor()
-
-    if (device.touch) {
-      await composer({ page }).focus()
-      await page.setViewportSize(KEYBOARD_OPEN)
-      await nextFrames({
-        page,
-        count: SETTLING_FRAMES,
-      })
-      await page.setViewportSize(PHONE)
-    }
 
     turn.release()
     await titanStatus({ page }).waitFor({ state: 'detached' })
@@ -635,5 +683,158 @@ test.each([
     })).toEqual([])
     expect(blanks({ frames: all.frames })).toEqual([])
     expect(all.removed).toEqual([])
+  },
+)
+
+test.each([
+  DESKTOP,
+  PHONE_TOUCH,
+  SAFARI_WIDTH,
+])(
+  'on $device, typing in the composer, an attachment and the keyboard keep the end in view at the end and move nothing while reading back, sending takes the reader to the end, and the composer never leaves the bottom or the page',
+  async ({ ...device }) => {
+    const {
+      page,
+      titan,
+    } = await openWorkday({
+      turns: LIVE_CHAT_HISTORY_TURNS,
+      device,
+    })
+    const chat = conversation({ page })
+    const field = composer({ page })
+    const editor = await field.elementHandle()
+    const resizesForKeyboard = device.viewport?.width === PHONE.width
+    const atEnd = await lastSampledFrame({ page })
+    await typeComposerLines({
+      page,
+      device,
+      lines: [
+        'Ship the release',
+        'after the migration',
+        'and tell the team',
+      ],
+    })
+    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team/)
+    await attachImage({ page })
+
+    if (resizesForKeyboard) {
+      await resizeForPhoneKeyboard({ page })
+    }
+
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const endLog = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: atEnd,
+    })
+    expect(endLog.frames.length).toBeGreaterThan(SETTLING_FRAMES)
+    expect(offEnd({ frames: endLog.frames })).toEqual([])
+    expect(endLog.frames.filter(frame => frame.away)).toEqual([])
+    expect(blanks({ frames: endLog.frames })).toEqual([])
+    expect(endLog.removed).toEqual([])
+
+    for (let step = 0; step < 3; step++) {
+      await scrollChat({
+        page,
+        chat,
+        input: device.input,
+        towardHistory: true,
+      })
+    }
+
+    await jumpButton({ page }).waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const reading = await lastSampledFrame({ page })
+    await typeComposerLines({
+      page,
+      device,
+      lines: [
+        'and the dashboard numbers',
+        'from the weekly report',
+      ],
+    })
+    expect(await field.innerText()).toMatch(/and the dashboard numbers\s*\n\s*from the weekly report/)
+    await attachImage({ page })
+
+    if (resizesForKeyboard) {
+      await resizeForPhoneKeyboard({ page })
+    }
+
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const readingLog = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: reading,
+    })
+    expect(readingLog.frames.length).toBeGreaterThan(SETTLING_FRAMES)
+    expect(jumps({
+      frames: readingLog.frames,
+      direction: 'still',
+      compareToFirst: true,
+    })).toEqual([])
+    expect(readingLog.frames.filter(frame => !frame.away)).toEqual([])
+    expect(new Set(readingLog.frames.map(frame => frame.top)).size).toBe(1)
+    expect(new Set(readingLog.frames.map(frame => frame.viewportTop)).size).toBe(1)
+    expect(blanks({ frames: readingLog.frames })).toEqual([])
+    expect(readingLog.removed).toEqual([])
+
+    if (resizesForKeyboard) {
+      for (const { frames } of [
+        endLog,
+        readingLog,
+      ]) {
+        expect(frames.some(frame => frame.viewportHeight === KEYBOARD_OPEN.height)).toBe(true)
+        expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
+      }
+    }
+
+    const turn = holdTurn({
+      titan,
+      text: 'and the dashboard numbers',
+    })
+    const sending = await lastSampledFrame({ page })
+    await send({
+      page,
+      device,
+    })
+    await chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'and the dashboard numbers' })
+      .waitFor()
+    await chat.getByText('Shipping now.').filter({ visible: true })
+      .waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const heldFrame = await lastSampledFrame({ page })
+    turn.release()
+    await chat.getByText('The tag is pushed and the release notes are published.').filter({ visible: true })
+      .waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const fullLog = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: atEnd,
+    })
+    const sendFrames = fullLog.frames.filter(frame => frame.index >= sending)
+    const reached = sendFrames.findIndex(frame => frame.index <= heldFrame && frame.fromBottom <= 1)
+    expect(reached).toBeGreaterThanOrEqual(0)
+    expect(offEnd({ frames: sendFrames.slice(reached) })).toEqual([])
+    expect(fullLog.removed.filter(entry => entry.frame >= sending)).toEqual([])
+    expect(composerBottomChanges({ frames: fullLog.frames })).toEqual([])
+    expect(fullLog.removed.filter(entry => entry.id === 'composer')).toEqual([])
+    expect(await editor?.evaluate(element => element.isConnected)).toBe(true)
+    expect(await field.textContent()).toBe('')
   },
 )
