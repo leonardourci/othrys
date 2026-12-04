@@ -40,7 +40,8 @@ othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
-othrys titan upgrade [--event-id <id>] [--now]
+othrys titan upgrade [--event-id <id>]
+othrys titan upgrade --event-id <upgrade id> --now
 othrys serve [--port <n>]
 othrys export --out <file>
 othrys restore <file> [--apply]

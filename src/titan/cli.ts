@@ -591,6 +591,12 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       })
     }
 
+    const now = values.now === true
+    const id = now ? required({
+      value: m.id,
+      what: '--event-id',
+    }) : m.id ?? randomUUID()
+
     if (!await readServer({ titanId })) {
       return { upgrade: 'none: no Othrys server runs this Titan' }
     }
@@ -599,8 +605,8 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       titanId,
       body: {
         action: 'upgrade',
-        id: m.id ?? randomUUID(),
-        now: values.now === true,
+        id,
+        now,
         actor: m.actor,
       },
     }) as { operation: UpgradeOperation }

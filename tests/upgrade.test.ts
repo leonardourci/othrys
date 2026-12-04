@@ -513,8 +513,23 @@ test(
     const page = await titan.page()
 
     try {
-      expect(worker.answered).toBe(0)
-      expect(restarts).toBe(0)
+      const missingId = await titan.ownerRefused({
+        args: [
+          'titan',
+          'upgrade',
+          '--now',
+        ],
+      })
+      expect(missingId.error).toContain('--event-id')
+
+      const wrongId = await titan.ownerRefused({
+        args: [
+          'titan',
+          ...restartNowCommand({ id: 'unknown-upgrade' }).args,
+        ],
+      })
+      expect(wrongId.error).toContain('Upgrade not found')
+      expect(upgrades({ titan })).toEqual([waiting])
       const answer = await page.send(restartNowCommand({ id: waiting.id }))
       expect(answer.type).toBe('receipt')
       await until({
@@ -522,9 +537,16 @@ test(
         check: () => restarts === 1 && upgrades({ titan }).some(operation =>
           operation.id === waiting.id && operation.state === 'restarting'),
       })
+      expect(worker.answered).toBe(0)
     } finally {
       page.close()
     }
+
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
   },
 )
 
