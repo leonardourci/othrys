@@ -352,6 +352,7 @@ const MessageRow = memo(function MessageRow({
       </MessageBubble>
       {ownMessage({ entry }) && !entry.continued && (
         <MessageFooter variant="owner">
+          {entry.sender && <span className="break-all">via {entry.sender}</span>}
           {entry.checking && <span className="muted" role="status">Checking…</span>}
           {entry.unsent !== undefined && (
             <span className="unsent inline-flex items-center gap-1 px-1 py-0 text-red" role="alert">

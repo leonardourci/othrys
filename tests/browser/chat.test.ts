@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { Page } from 'playwright-core'
-import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
+import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nextFrames, openTitan } from './page.ts'
@@ -11,6 +13,138 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+test(
+  'named local agents send to Titan and worker chats with their sender preserved',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'agent-recipient' })
+    const env = {
+      ...process.env,
+      OTHRYS_ACTOR: 'agent:claude-cli',
+    }
+
+    const titanSend = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--text',
+        'Local agent to Titan',
+      ],
+      env,
+    })
+    expect(
+      titanSend.status,
+      titanSend.stderr,
+    ).toBe(0)
+    await until({
+      what: 'Titan to receive the named local agent message',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(message => message.includes('From agent:claude-cli:') && message.endsWith('Local agent to Titan'))),
+    })
+    const workerSend = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--task',
+        'agent-recipient',
+        '--text',
+        'Local agent to worker',
+      ],
+      env,
+    })
+    expect(
+      workerSend.status,
+      workerSend.stderr,
+    ).toBe(0)
+    await until({
+      what: 'worker to receive the named local agent message',
+      check: () => worker.received.some(message => message.includes('Local agent to worker')),
+    })
+    const card = await titan.task({ key: 'agent-recipient' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    const titanMessage = page.getByText(
+      'Local agent to Titan',
+      { exact: true },
+    )
+    await page.locator('.titan-chat .message-row').filter({ has: titanMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
+    await page.locator(`[data-task="${card.id}"]`).getByText(
+      'Task agent-recipient',
+      { exact: true },
+    )
+      .click()
+    const workerMessage = page.getByText(
+      'Local agent to worker',
+      { exact: true },
+    )
+    await page.locator(`[data-task="${card.id}"] .message-row`).filter({ has: workerMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
+    const titanFolder = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+    )
+    expect(readFileSync(
+      join(
+        titanFolder,
+        'titan.log',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('Local agent to Titan')))
+      .toContainEqual(expect.stringContaining('agent:claude-cli'))
+    expect(readFileSync(
+      join(
+        titanFolder,
+        'tasks',
+        card.id,
+        'task.log',
+      ),
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('Local agent to worker')))
+      .toContainEqual(expect.stringContaining('agent:claude-cli'))
+
+    for (const actor of [
+      'agent:',
+      'agent:has space',
+      'agent:bad/name',
+      `agent:${'a'.repeat(65)}`,
+    ]) {
+      const refused = await runCli({
+        args: [
+          'send',
+          '--titan',
+          titan.id,
+          '--text',
+          'Invalid sender',
+        ],
+        env: {
+          ...env,
+          OTHRYS_ACTOR: actor,
+        },
+      })
+      expect(refused.status).not.toBe(0)
+      expect(refused.stdout + refused.stderr).toContain('VALIDATION_ERROR')
+    }
+  },
+)
 
 const EXCHANGES = 12
 const WORKER_MESSAGES = 40

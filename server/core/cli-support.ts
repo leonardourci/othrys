@@ -5,7 +5,7 @@ import { withCommandNotices, inform } from './command-notices.ts'
 import type { EventType, TitanState, TitanEvent, Decision } from './model.ts'
 import { DEFAULT_TITAN } from './home-migration.ts'
 import type { Meta } from './command-meta.ts'
-import { TITAN_ACTOR } from './actors.ts'
+import { TITAN_ACTOR, localAgentName } from './actors.ts'
 import { TitanError } from '#store/errors.ts'
 import { briefChange } from '#tasks/updates.ts'
 import { readChanges } from './event-log.ts'
@@ -159,6 +159,13 @@ export function meta({ values }: { values: Record<string, string | boolean | und
   const m: Meta = {
     at: new Date().toISOString(),
     actor: (values.actor as string | undefined) ?? defaultActor(),
+  }
+
+  if (m.actor.startsWith('agent:') && localAgentName({ actor: m.actor }) === undefined) {
+    throw new TitanError({
+      message: 'Agent names must be 1–64 letters, digits, dots, underscores or hyphens, starting with a letter or digit',
+      code: 'VALIDATION_ERROR',
+    })
   }
 
   if (typeof values.reason === 'string') {
