@@ -667,7 +667,7 @@ export function threadAction({
 }): boolean {
   const task = state.cards[event.cardId]
 
-  return event.actor === 'titan' && event.type !== 'titan.message'
+  return event.actor === TITAN_ACTOR && event.type !== 'titan.message'
     && task !== undefined && !isManagedTask({ card: task })
 }
 

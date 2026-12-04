@@ -1,5 +1,5 @@
 import { beforeAll, expect, test, vi } from 'vitest'
-import fs, { renameSync, statSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#app/store.ts'
@@ -306,7 +306,7 @@ function fileReads<Result>({
 }
 
 test(
-  'Titan chat reuses transcript reads, scopes task actions to Titan, and renumbers blocks after a transcript is replaced',
+  'Titan chat reuses transcript reads, scopes task actions to Titan, and numbers blocks across transcript appends and replacement',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -371,7 +371,7 @@ test(
     })
     expect(again.result).toEqual(first)
     expect(again.opens).toBe(1)
-    expect(again.bytes).toBeLessThanOrEqual(statSync(path).size)
+    expect(again.bytes).toBe(statSync(path).size)
 
     const task = Object.values(state.cards).find(candidate => candidate.title === 'Filed by Titan')
 
@@ -415,12 +415,12 @@ test(
       messageId: 'split',
       text: 'Final block',
     })
-    const readFinal = () => readThread({
+    const readBlock = ({ text }: { text: string }) => readThread({
       titanId: titan.id,
       state,
       card: taskCard,
       selectedSession: true,
-    }).entries.find(entry => entry.text === 'Final block')?.block
+    }).entries.find(entry => entry.text === text)?.block
 
     writeFileSync(
       transcript,
@@ -430,7 +430,7 @@ test(
         text: 'First block',
       }) + finalLine,
     )
-    expect(readFinal()).toBe(1)
+    expect(readBlock({ text: 'Final block' })).toBe(1)
     writeFileSync(
       replacement,
       line({
@@ -443,7 +443,16 @@ test(
       replacement,
       transcript,
     )
-    expect(readFinal()).toBe(0)
+    expect(readBlock({ text: 'Final block' })).toBe(0)
+    appendFileSync(
+      transcript,
+      line({
+        uuid: 'appended',
+        messageId: 'split',
+        text: 'Appended block',
+      }),
+    )
+    expect(readBlock({ text: 'Appended block' })).toBe(1)
   },
 )
 
