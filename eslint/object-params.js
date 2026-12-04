@@ -246,6 +246,10 @@ const boundary = ({
       return true // Vite's proxy configuration hook.
     }
 
+    if (filename.endsWith('/server/preferences/keyboard.ts') && parent.key.name === 'getModifierState') {
+      return true // tinykeys consumes the KeyboardEvent method.
+    }
+
     if (/\/eslint\/[^/]+\.js$/.test(filename) && (parent.key.name === 'create'
       || parent.key.value?.includes('FunctionDeclaration'))) {
       return true // ESLint calls rule factories and AST visitors.
