@@ -3,7 +3,7 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { nextFrames, openTitan } from './page.ts'
-import { blanks, chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
+import { blanks, chatLog, composerMoves, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -352,11 +352,83 @@ const pasteImage = ({ field }: { field: Locator }) => field.evaluate(element => 
   ))
 })
 
+const phoneWidth = ({ device }: { device: Device }) => device.viewport === PHONE
+
+// Types lines into Titan's composer: Enter starts a line on a touch screen, Shift+Enter with a keyboard.
+async function fill({
+  page,
+  device,
+  lines,
+}: {
+  page: Page
+  device: Device
+  lines: string[]
+}) {
+  const field = composer({ page })
+
+  if (device.touch) {
+    await field.tap()
+  } else {
+    await field.click()
+  }
+
+  for (const [
+    index,
+    line,
+  ] of lines.entries()) {
+    if (index > 0 || await field.textContent()) {
+      await page.keyboard.press(device.touch ? 'Enter' : 'Shift+Enter')
+    }
+
+    await page.keyboard.type(line)
+  }
+}
+
+async function send({
+  page,
+  device,
+}: {
+  page: Page
+  device: Device
+}) {
+  if (device.touch) {
+    await workspace({ page }).getByRole(
+      'button',
+      { name: 'Send reply' },
+    )
+      .tap()
+  } else {
+    await page.keyboard.press('Enter')
+  }
+}
+
+async function attachImage({ page }: { page: Page }) {
+  const field = composer({ page })
+  const chips = field.locator('[data-source^="[image: "]:not([data-source*="/pending-image/"])')
+  const attached = await chips.count()
+  await pasteImage({ field })
+  await chips.nth(attached).waitFor()
+}
+
+// The phone keyboard opening and closing, as a browser that resizes the page for it shows it.
+async function toggleKeyboard({ page }: { page: Page }) {
+  await page.setViewportSize(KEYBOARD_OPEN)
+  await nextFrames({
+    page,
+    count: SETTLING_FRAMES,
+  })
+  await page.setViewportSize(PHONE)
+  await nextFrames({
+    page,
+    count: SETTLING_FRAMES,
+  })
+}
+
 test.each([
   DESKTOP,
   PHONE_TOUCH,
 ])(
-  'on $device, at the end of Titan\'s chat, typing, an attachment, the keyboard, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
+  'on $device, at the end of Titan\'s chat, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
   async ({ ...device }) => {
     const {
       titan,
@@ -367,42 +439,21 @@ test.each([
       device,
     })
     const chat = conversation({ page })
-    const field = composer({ page })
     const since = await lastSampledFrame({ page })
     const turn = holdTurn({
       titan,
       text: 'Ship',
     })
 
-    if (device.touch) {
-      await field.tap()
-      await page.setViewportSize(KEYBOARD_OPEN)
-      await page.keyboard.type('Ship the release')
-    } else {
-      await field.click()
-      await page.keyboard.type('Ship')
-
-      for (const word of [
-        'the',
-        'release',
-      ]) {
-        await page.keyboard.press('Shift+Enter')
-        await page.keyboard.type(word)
-      }
-    }
-
-    await pasteImage({ field })
-    await field.locator('[data-source^="[image: "]:not([data-source*="/pending-image/"])').waitFor()
-
-    if (device.touch) {
-      await workspace({ page }).getByRole(
-        'button',
-        { name: 'Send reply' },
-      )
-        .tap()
-    } else {
-      await page.keyboard.press('Enter')
-    }
+    await fill({
+      page,
+      device,
+      lines: ['Ship the release'],
+    })
+    await send({
+      page,
+      device,
+    })
 
     const sent = chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'Ship' })
     await sent.waitFor()
@@ -417,10 +468,6 @@ test.each([
     await imageReply({ session })
     await chat.getByText('The summary follows the image.').filter({ visible: true })
       .waitFor()
-
-    if (device.touch) {
-      await page.setViewportSize(PHONE)
-    }
 
     await nextFrames({
       page,
@@ -635,5 +682,120 @@ test.each([
     })).toEqual([])
     expect(blanks({ frames: all.frames })).toEqual([])
     expect(all.removed).toEqual([])
+  },
+)
+
+test.each([
+  DESKTOP,
+  PHONE_TOUCH,
+  SAFARI_WIDTH,
+])(
+  'on $device, typing in the composer, an attachment and the keyboard keep the end in view at the end and move nothing while reading back, sending takes the reader to the end, and the composer never leaves the bottom or the page',
+  async ({ ...device }) => {
+    const { page } = await openWorkday({
+      turns: LIVE_CHAT_HISTORY_TURNS,
+      device,
+    })
+    const chat = conversation({ page })
+    const field = composer({ page })
+    const atEnd = await lastSampledFrame({ page })
+    await fill({
+      page,
+      device,
+      lines: [
+        'Ship the release',
+        'after the migration',
+        'and tell the team',
+      ],
+    })
+    await attachImage({ page })
+
+    if (phoneWidth({ device })) {
+      await toggleKeyboard({ page })
+    }
+
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const endLog = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: atEnd,
+    })
+    expect(endLog.frames.length).toBeGreaterThan(SETTLING_FRAMES)
+    expect(offEnd({ frames: endLog.frames })).toEqual([])
+    expect(endLog.frames.filter(frame => frame.away)).toEqual([])
+    expect(composerMoves({ frames: endLog.frames })).toEqual([])
+    expect(endLog.removed).toEqual([])
+
+    for (let step = 0; step < 3; step++) {
+      await scrollChat({
+        page,
+        chat,
+        input: device.input,
+        towardHistory: true,
+      })
+    }
+
+    await jumpButton({ page }).waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const reading = await lastSampledFrame({ page })
+    await fill({
+      page,
+      device,
+      lines: ['and the dashboard numbers'],
+    })
+    await attachImage({ page })
+
+    if (phoneWidth({ device })) {
+      await toggleKeyboard({ page })
+    }
+
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const readingLog = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: reading,
+    })
+    expect(readingLog.frames.length).toBeGreaterThan(SETTLING_FRAMES)
+    expect(jumps({
+      frames: readingLog.frames,
+      direction: 'still',
+    })).toEqual([])
+    expect(readingLog.frames.filter(frame => !frame.away)).toEqual([])
+    expect(composerMoves({ frames: readingLog.frames })).toEqual([])
+    expect(readingLog.removed).toEqual([])
+
+    const editor = await field.elementHandle()
+    const sending = await lastSampledFrame({ page })
+    await send({
+      page,
+      device,
+    })
+    await chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'and the dashboard numbers' })
+      .waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const sentLog = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: sending,
+    })
+    const reached = sentLog.frames.findIndex(frame => frame.fromBottom <= 1)
+    expect(reached).toBeGreaterThanOrEqual(0)
+    expect(offEnd({ frames: sentLog.frames.slice(reached) })).toEqual([])
+    expect(composerMoves({ frames: sentLog.frames })).toEqual([])
+    expect(sentLog.removed).toEqual([])
+    expect(await editor?.evaluate(element => element.isConnected)).toBe(true)
+    expect(await field.textContent()).toBe('')
   },
 )
