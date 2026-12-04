@@ -31,6 +31,13 @@ const SCROLL_REST_FRAMES = 3
 const MAX_SCROLL_FRAMES = 240
 const FLING_DRAG_MOVES = 6
 const FLING_DRAG_STEP_PX = 60
+const SLOW_STEP_PX = 2
+const FIRST_WHEEL_STEP_PX = 1
+const SLOW_STEPS = 90
+const STEPS_BETWEEN_WOBBLES = 4
+const WOBBLE_PX = 1
+const END_TOLERANCE_PX = 1
+const STATUS_CHANGE_STEPS = 15
 
 type Engine = 'chrome' | 'webkit'
 type Input = 'wheel' | 'touch'
@@ -836,5 +843,198 @@ test.each([
     expect(fullLog.removed.filter(entry => entry.id === 'composer')).toEqual([])
     expect(await editor?.evaluate(element => element.isConnected)).toBe(true)
     expect(await field.textContent()).toBe('')
+  },
+)
+
+async function scrollSlowlyTowardHistory({
+  page,
+  chat,
+  input,
+  between,
+}: {
+  page: Page
+  chat: Locator
+  input: Input
+  between({ step }: { step: number }): Promise<void>
+}) {
+  const box = await chat.boundingBox()
+
+  if (!box) {
+    throw new Error('The chat is not on screen')
+  }
+
+  const x = box.x + box.width / 2
+  let y = box.y + box.height * 0.2
+  const cdp = input === 'touch' ? await page.context().newCDPSession(page) : undefined
+  const touch = ({ type }: { type: 'touchStart' | 'touchMove' | 'touchEnd' }) => cdp?.send(
+    'Input.dispatchTouchEvent',
+    {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [
+        {
+          x,
+          y,
+        },
+      ],
+    },
+  )
+
+  try {
+    if (input === 'wheel') {
+      await page.mouse.move(
+        x,
+        y,
+      )
+    } else {
+      await touch({ type: 'touchStart' })
+    }
+
+    for (let step = 1; step <= SLOW_STEPS; step++) {
+      const fromEnd = await chat.evaluate(element =>
+        element.scrollHeight - element.clientHeight - element.scrollTop)
+      const wobbleStaysOffEnd = fromEnd > WOBBLE_PX + END_TOLERANCE_PX
+      const wobbles = step % STEPS_BETWEEN_WOBBLES === 0 && wobbleStaysOffEnd
+
+      if (input === 'wheel') {
+        const forwardStep = step === 1 ? FIRST_WHEEL_STEP_PX : SLOW_STEP_PX
+        const towardHistory = wobbles ? -WOBBLE_PX : forwardStep
+        await page.mouse.wheel(
+          0,
+          -towardHistory,
+        )
+      } else {
+        y += wobbles ? -WOBBLE_PX : SLOW_STEP_PX
+        await touch({ type: 'touchMove' })
+      }
+
+      await nextFrames({
+        page,
+        count: 1,
+      })
+      await between({ step })
+    }
+
+    await touch({ type: 'touchEnd' })
+  } finally {
+    await cdp?.detach()
+  }
+}
+
+test.each([
+  DESKTOP,
+  PHONE_TOUCH,
+  SAFARI_WIDTH,
+].flatMap(device => [
+  {
+    device,
+    titanBusy: false,
+    titanDoes: 'with Titan idle',
+  },
+  {
+    device,
+    titanBusy: true,
+    titanDoes: 'while Titan\'s status keeps changing',
+  },
+]))(
+  'on $device.device, a slow, wobbly scroll up from the end of Titan\'s chat $titanDoes leaves the end at once and the chat never sets its own scroll',
+  async ({
+    device,
+    titanBusy,
+  }) => {
+    const {
+      titan,
+      page,
+    } = await openWorkday({
+      turns: LIVE_CHAT_HISTORY_TURNS,
+      device,
+    })
+    const chat = conversation({ page })
+    let rounds = 0
+
+    const startRound = async () => {
+      const text = `Status round ${rounds++}.`
+      const turn = holdTurn({
+        titan,
+        text,
+      })
+      await titan.chat({ text })
+      await titanStatus({ page }).waitFor()
+
+      return turn
+    }
+
+    let turn = titanBusy ? await startRound() : undefined
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const atEnd = await chat.evaluate(element => element.scrollTop)
+    const since = await lastSampledFrame({ page })
+    let leftEnd = false
+
+    await scrollSlowlyTowardHistory({
+      page,
+      chat,
+      input: device.input,
+      between: async ({ step }) => {
+        if (!leftEnd) {
+          leftEnd = await chat.evaluate(element => element.scrollTop) < atEnd
+        }
+
+        if (turn && leftEnd && step % STATUS_CHANGE_STEPS === 0) {
+          turn.release()
+          await titanStatus({ page }).waitFor({ state: 'detached' })
+          turn = await startRound()
+        }
+      },
+    })
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+
+    const log = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since,
+    })
+    const firstReadingFrame = log.frames.find(frame => frame.fromBottom > 0 && frame.top < atEnd)
+
+    if (!firstReadingFrame) {
+      throw new Error('The slow scroll never left the end')
+    }
+
+    const readingFrames = log.frames.filter(frame => frame.index >= firstReadingFrame.index)
+    expect(
+      rounds > 2,
+      'Titan\'s status changes during the scroll',
+    ).toBe(titanBusy)
+    expect(readingFrames.length).toBeGreaterThan(SETTLING_FRAMES)
+    const earlyAwayFrames = log.frames
+      .filter(frame => frame.index < firstReadingFrame.index && frame.away)
+    expect(earlyAwayFrames).toEqual([])
+    expect(readingFrames.filter(frame => !frame.away)).toEqual([])
+    const writesDuringReading = log.scrollWrites.filter(write =>
+      write.frame >= firstReadingFrame.index || write.topBeforeWrite < atEnd)
+    expect(writesDuringReading).toEqual([])
+    expect(blanks({ frames: log.frames })).toEqual([])
+    await jumpButton({ page }).waitFor()
+
+    for (let step = 0; step < MOST_STEPS && await jumpButton({ page }).count(); step++) {
+      await scrollChat({
+        page,
+        chat,
+        input: device.input,
+        towardHistory: false,
+      })
+    }
+
+    expect(
+      await jumpButton({ page }).count(),
+      'Scrolling back to the end follows it again',
+    ).toBe(0)
+    const remaining = await chat.evaluate(element =>
+      element.scrollHeight - element.clientHeight - element.scrollTop)
+    expect(remaining).toBeLessThanOrEqual(END_TOLERANCE_PX)
   },
 )
