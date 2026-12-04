@@ -105,7 +105,9 @@ export function App() {
       orderedTitans,
     ],
   )
-  const workspaces = titan.workspaces.filter(item => visibleOrCurrent({ id: item.navigation.titanId })).sort((
+  const visibleWorkspaces = titan.workspaces.filter(item =>
+    visibleOrCurrent({ id: item.navigation.titanId }))
+  const workspaces = visibleWorkspaces.sort((
     a,
     b,
   ) =>
