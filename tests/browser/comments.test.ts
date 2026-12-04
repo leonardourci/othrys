@@ -380,18 +380,17 @@ for (const engine of [
       const before = await stylesheets()
       const stylesheetChanges = await page.evaluateHandle(() => {
         let changed = false
-        const isStyle = (node: Node) => node instanceof HTMLStyleElement
 
-        const recordChanges = (records: MutationRecord[]) => {
-          changed = changed || records.some(record => isStyle(record.target)
-            || isStyle(record.target.parentNode ?? record.target)
+        const recordChanges = ({ records }: { records: MutationRecord[] }) => {
+          changed = changed || records.some(record => record.target instanceof HTMLStyleElement
+            || record.target.parentNode instanceof HTMLStyleElement
             || [
               ...record.addedNodes,
               ...record.removedNodes,
-            ].some(isStyle))
+            ].some(node => node instanceof HTMLStyleElement))
         }
 
-        const observer = new MutationObserver(recordChanges)
+        const observer = new MutationObserver(records => recordChanges({ records }))
         observer.observe(
           document.documentElement,
           {
@@ -402,7 +401,7 @@ for (const engine of [
         )
 
         return () => {
-          recordChanges(observer.takeRecords())
+          recordChanges({ records: observer.takeRecords() })
           observer.disconnect()
 
           return changed
