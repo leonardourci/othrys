@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { localToken } from '#app/server-state.ts'
 import { MAX_BODY } from '#app/server-protocol.ts'
 import { dirname, join } from 'node:path'
-import { CLI, parsed, othrys, startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
+import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys
 let titan: Titan
@@ -856,8 +856,12 @@ describe(
     )
 
     it(
-      'starts from the entry path used by existing login services and prints a JSON receipt',
+      'starts through the service entry path and isolates concurrent Titan notices and retries',
       async ({ onTestFinished }) => {
+        const serverEnv = {
+          ...env(),
+          OTHRYS_HOME: titan.folder({ name: 'cli-serve-home' }),
+        }
         const child = spawn(
           process.execPath,
           [
@@ -871,10 +875,7 @@ describe(
             '--json',
           ],
           {
-            env: {
-              ...env(),
-              OTHRYS_HOME: titan.folder({ name: 'cli-serve-home' }),
-            },
+            env: serverEnv,
           },
         )
         let stdout = '', stderr = ''
@@ -910,6 +911,91 @@ describe(
           server: 'running',
           url: expect.stringMatching(/^http:/),
         })
+
+        const command = async ({ args }: { args: string[] }) => {
+          const result = await othrys({
+            args: [
+              ...args,
+              '--json',
+            ],
+            env: serverEnv,
+          })
+          expect(
+            result.status,
+            result.stderr || result.stdout,
+          ).toBe(0)
+
+          return parsed(result)
+        }
+
+        const page = await openPage({
+          port: Number(new URL(JSON.parse(line).url).port),
+          titanId: 'default',
+          token: readFileSync(
+            join(
+              serverEnv.OTHRYS_HOME,
+              'token',
+            ),
+            'utf8',
+          ).trim(),
+        })
+        onTestFinished(() => page.close())
+        expect(await page.send({
+          name: 'titan',
+          args: [
+            'create',
+            'second',
+            '--helper',
+            'off',
+            '--reason',
+            'Isolate receipts',
+          ],
+        })).toMatchObject({ type: 'receipt' })
+        const noisyArgs = [
+          'task',
+          'create',
+          '--actor',
+          'titan',
+          '--titan',
+          'second',
+          '--title',
+          'Folder task',
+          '--folder',
+          titan.folder({ name: 'unmapped-repository' }),
+          '--event-id',
+          'shared-create-id',
+        ]
+        const quietArgs = [
+          'task',
+          'create',
+          '--actor',
+          'titan',
+          '--titan',
+          'default',
+          '--title',
+          'Explained task',
+          '--reason',
+          'Exercise isolated receipts',
+          '--event-id',
+          'shared-create-id',
+        ]
+        const first = await command({ args: noisyArgs })
+        const [
+          retried,
+          created,
+        ] = await Promise.all([
+          command({ args: noisyArgs }),
+          command({ args: quietArgs }),
+        ])
+        const quietRetry = await command({ args: quietArgs })
+        expect(quietRetry.notices ?? []).toEqual([])
+        expect(created.notices ?? []).toEqual([])
+        expect(first.notices).toHaveLength(2)
+        expect(retried.notices).toEqual(first.notices)
+        expect(retried.event.id).toBe(first.event.id)
+        expect(quietRetry.event.id).toBe(created.event.id)
+        expect(quietRetry.task).toBe(created.task)
+        expect(created.task).not.toBe(first.task)
       },
     )
 
