@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type UIEvent } from 'react'
-import { createChatFollow, watchHistoryFocus } from './chat-follow.ts'
+import { createChatFollow, END_ROUNDING_TOLERANCE_PX, watchHistoryFocus } from './chat-follow.ts'
 import { MESSAGE_SCROLL } from './comment-motion.ts'
 
 const OPENING_KEYS = new Set([
@@ -70,7 +70,9 @@ export function useChatScroll() {
       return
     }
 
-    if (element.scrollTop < element.scrollHeight - element.clientHeight) {
+    const remaining = element.scrollHeight - element.clientHeight - element.scrollTop
+
+    if (remaining > END_ROUNDING_TOLERANCE_PX) {
       element.scrollTop = element.scrollHeight
       writtenTop.current = element.scrollTop
     }

@@ -5,7 +5,7 @@ const HISTORY_FOCUS_EVENTS = [
   'focusin',
   'focusout',
 ]
-const END_ROUNDING_TOLERANCE_PX = 1
+export const END_ROUNDING_TOLERANCE_PX = 1
 
 export function createChatFollow({ changed }: { changed({ away }: { away: boolean }): void }) {
   let following = true

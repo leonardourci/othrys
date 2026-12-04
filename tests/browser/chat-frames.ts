@@ -28,6 +28,7 @@ interface ChatLog {
   scrollWrites: {
     label: string
     frame: number
+    topBeforeWrite: number
   }[]
 }
 
@@ -49,6 +50,7 @@ export function recordChatFrames() {
       log.scrollWrites.push({
         label: element.getAttribute('aria-label') ?? '',
         frame: index,
+        topBeforeWrite: element.scrollTop,
       })
     }
   }

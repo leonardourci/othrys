@@ -1014,7 +1014,9 @@ test.each([
       .filter(frame => frame.index < firstReadingFrame.index && frame.away)
     expect(earlyAwayFrames).toEqual([])
     expect(readingFrames.filter(frame => !frame.away)).toEqual([])
-    expect(log.scrollWrites.filter(write => write.frame >= firstReadingFrame.index)).toEqual([])
+    const writesDuringReading = log.scrollWrites.filter(write =>
+      write.frame >= firstReadingFrame.index || write.topBeforeWrite < atEnd)
+    expect(writesDuringReading).toEqual([])
     expect(blanks({ frames: log.frames })).toEqual([])
     await jumpButton({ page }).waitFor()
 
