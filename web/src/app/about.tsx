@@ -22,11 +22,11 @@ function Version({
   upgrade?: UpgradeStatus
   startUpgrade(): void
 }) {
-  const build = document.querySelector<HTMLMetaElement>('meta[name=othrys-build]')?.content
+  const version = document.querySelector<HTMLMetaElement>('meta[name=othrys-version]')?.content
 
   return (
     <div className="about-version flex flex-wrap items-center gap-3">
-      <p>Build <code>{build || 'unknown'}</code>. {upgradeStatus({ upgrade })}</p>
+      <p>Version <code>{version || 'unknown'}</code>. {upgradeStatus({ upgrade })}</p>
       {upgrade?.available && <Button variant="primary" onClick={startUpgrade}>Upgrade</Button>}
     </div>
   )

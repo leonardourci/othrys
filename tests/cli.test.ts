@@ -48,7 +48,7 @@ describe(
           ],
           env: unused,
         })
-        expect(parsed(version).version).toMatch(/^\d+\.\d+\.\d+/)
+        expect(parsed(version).version).toMatch(/^v\d+\.\d+\.\d+(-canary\.\d+)?\+[\da-f]{7,}$/)
       },
     )
 

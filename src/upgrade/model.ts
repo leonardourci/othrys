@@ -29,7 +29,7 @@ export const UPGRADE_SUGGESTION: Suggestion = {
 export const upgradeCommand = ({ text }: { text: string }) => text.trim() === UPGRADE_COMMAND
 
 export const UPGRADE_CHANNELS = [
-  'development',
+  'canary',
   'stable',
 ] as const
 
@@ -91,6 +91,7 @@ export interface UpgradeOperation {
   steps: UpgradeStep[]
   from?: string
   to?: string
+  version?: string
   // The step that failed or was stopped, and the last lines of its output.
   failed?: UpgradeStepName
   error?: string
@@ -143,21 +144,34 @@ const MILESTONES = {
 } as const
 
 // One line per upgrade, reworded as it goes; a queued upgrade and a /restart have none.
-export function upgradeMilestone({ operation }: { operation: UpgradeOperation }) {
+export function upgradeMilestone({ operation }: { operation: UpgradeOperation }): {
+  text: string
+  commit?: string
+} | undefined {
   if (operation.state === 'queued' || operation.steps[0]?.step === 'restart') {
     return undefined
   }
 
   if (operation.state === 'done' && operation.to) {
-    return `${MILESTONES.done.text} to ${operation.to.slice(
+    const commit = operation.to.slice(
       0,
       COMMIT_LENGTH,
-    )}`
+    )
+
+    const version = operation.version
+    const text = `${MILESTONES.done.text} to ${version ?? commit}`
+
+    return version === undefined ? { text } : {
+      text,
+      commit,
+    }
   }
 
-  return operation.state === 'running' || operation.state === 'waiting' || operation.state === 'restarting'
-    ? MILESTONES.started.text
-    : MILESTONES[operation.state].text
+  return {
+    text: operation.state === 'running' || operation.state === 'waiting' || operation.state === 'restarting'
+      ? MILESTONES.started.text
+      : MILESTONES[operation.state].text,
+  }
 }
 
 export const upgradeMilestoneIcon = ({ text }: { text: string }) => Object.values(MILESTONES)

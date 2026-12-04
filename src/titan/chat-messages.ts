@@ -231,6 +231,7 @@ export function titanMessages({
         at: message.at,
         hidden: boundaries && message.kind !== 'divider' && (message.actor === 'othrys' || !!message.fromMessage || message.id.endsWith(':line')),
         ...(message.task ? { task: message.task } : {}),
+        commit: message.commit,
       }
       recorded.push(entry)
 

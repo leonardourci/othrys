@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { titanIds } from '#app/home-migration.ts'
 import { readNativeTitan } from '#app/native-read.ts'
 import { othrysHome } from '#store/paths.ts'
-import { writeDurably } from '#store/storage.ts'
+import { appendJournal } from '#store/journal.ts'
+import { replaceFile, writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
-import { readSettingsFile, settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
+import { readSettingsFile, settingsChangesPath, settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
 import { repoProjects } from '#projects/model.ts'
@@ -503,4 +504,64 @@ export async function finishSettingsMove({
       ? [`Kept ${oldMemory}: run pnpm migrate-memory-files first, then delete it`]
       : [],
   ].join('\n')
+}
+
+export function migrateDevelopmentUpgradeChannel(): string | undefined {
+  const path = settingsPath()
+
+  if (!existsSync(path)) {
+    return undefined
+  }
+
+  const text = readFileSync(
+    path,
+    'utf8',
+  )
+  let document: { global?: Fields } | null
+
+  try {
+    document = JSON.parse(text) as { global?: Fields } | null
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error
+    }
+
+    return undefined
+  }
+
+  if (document?.global?.upgradeChannel !== 'development') {
+    return undefined
+  }
+
+  document.global.upgradeChannel = 'canary'
+
+  try {
+    replaceFile({
+      path,
+      text: `${JSON.stringify(
+        document,
+        null,
+        2,
+      )}\n`,
+    })
+  } catch (error) {
+    throw new TitanError({
+      message: `Othrys could not rename upgradeChannel development to canary in ${path}: ${(error as Error).message}`,
+      code: 'MIGRATION_FAILED',
+      help: ['settings.json is unchanged and Othrys did not start; set upgradeChannel to canary in it, then start Othrys again'],
+    })
+  }
+
+  appendJournal({
+    path: settingsChangesPath(),
+    entry: {
+      at: new Date().toISOString(),
+      actor: 'othrys',
+      key: 'global.upgradeChannel',
+      before: 'development',
+      after: 'canary',
+    },
+  })
+
+  return 'Renamed upgradeChannel development to canary'
 }

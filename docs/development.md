@@ -130,9 +130,9 @@ For CI approval:
 
 ## Releases
 
-Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, and a patch release only fixes bugs. `othrys --version` prints the `package.json` version and the installed commit; in the page, the version shows only in Settings › About.
+Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, and a patch release only fixes bugs. Versions change only at a release. Every build is labelled from Git when it is built, with nothing committed: a build on a release tag is that version, such as `v0.1.0`, and any other build is the next patch's canary counting the commits since the last release tag, so 14 commits after `v0.1.0` is `v0.1.1-canary.14` and the count starts again after each release. `othrys --version` prints the label with the commit as build metadata, such as `v0.1.1-canary.14+944ad43`. The page shows the label in Settings › About and on the upgrade line in Titan's chat, which shows the commit on hover or tap.
 
-`main` is the development line, and every feature and fix pull request merges there. A release starts only when the owner asks for one, and takes four steps:
+`main` is the development line, which the canary channel follows, and every feature and fix pull request merges there. A release starts only when the owner asks for one, and takes four steps:
 
 1. A pull request on `main` bumps `version` in `package.json`.
 2. Titan creates `release/<version>` from the previous release branch. The first one starts from `main` before the bump merges, so its release pull request has a commit to merge.
@@ -141,9 +141,9 @@ Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, an
 
 If the workflow creates the tag and reports a publication failure, check the GitHub Releases page. If the release is missing, publish it using the existing tag and the release pull request body. Leave the tag at its original commit.
 
-A hotfix merges into `main` and ships as a patch through the same steps. Nothing branches off a release and nothing is cherry-picked: release branches only carry merges from `main`, which keeps release tags on the development line for fast-forward upgrades. There is no beta channel or changelog file. GitHub releases are the changelog.
+A hotfix merges into `main` and ships as a patch through the same steps. Nothing branches off a release and nothing is cherry-picked: release branches only carry merges from `main`, which keeps release tags on the development line for fast-forward upgrades. There is no changelog file. GitHub releases are the changelog.
 
-The shared `upgradeChannel` setting decides what `/upgrade` and its upgrade-available hint follow: `stable`, the default, moves to the newest release tag on origin, and `development` follows origin `main`. Both only fast-forward, so a folder already past the newest release stays where it is until a later release includes it, and on `stable` an origin without a release tag makes `/upgrade` fail with that reason. Switch it in Settings › About › Upgrade channel; the hint clears and checks the new channel at once.
+The shared `upgradeChannel` setting decides what `/upgrade` and its upgrade-available hint follow: `stable`, the default, moves to the newest release tag on origin, and `canary` follows origin `main`. Both only fast-forward, so a folder already past the newest release stays where it is until a later release includes it, and on `stable` an origin without a release tag makes `/upgrade` fail with that reason. Switch it in Settings › About › Upgrade channel; the hint clears and checks the new channel at once.
 
 `/upgrade` in Titan's chat and `othrys titan upgrade`, which Titan and the owner may run and workers may not, start the same upgrade. It pulls, installs and builds, then restarts the server; it makes no copy of the Othrys home. The scripts in `scripts/migrations` still run by hand with the server stopped.
 

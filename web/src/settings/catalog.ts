@@ -130,8 +130,8 @@ export const UPGRADE_CHANNEL_OPTIONS = [
     label: 'Stable',
   },
   {
-    value: 'development',
-    label: 'Development',
+    value: 'canary',
+    label: 'Canary',
   },
 ]
 

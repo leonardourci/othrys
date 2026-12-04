@@ -39,6 +39,7 @@ export interface TitanMessage {
   // divider: Othrys's milestone line in the conversation.
   kind?: 'divider' | 'routine'
   text: string
+  commit?: string
   reminderQuestions?: string[]
   enteredText?: string
   details?: string

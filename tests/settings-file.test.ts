@@ -503,6 +503,42 @@ test(
 )
 
 test(
+  'a settings.json on the development upgrade channel moves to canary once at startup',
+  async () => {
+    const titan = await othrys.titan()
+    await othrys.restart({
+      whileStopped: () => {
+        const document = savedSettings()
+        writeFileSync(
+          settingsPath(),
+          JSON.stringify({
+            ...document,
+            global: {
+              ...document.global,
+              upgradeChannel: 'development',
+            },
+          }),
+        )
+      },
+    })
+
+    expect(savedSettings().global.upgradeChannel).toBe('canary')
+    expect((await settings({ titan })).upgradeChannel).toBe('canary')
+    expect(changeLines().at(-1)).toMatchObject({
+      actor: 'othrys',
+      key: 'global.upgradeChannel',
+      before: 'development',
+      after: 'canary',
+    })
+    const channelChanges = () => changeLines().filter(line => typeof line === 'object'
+      && line !== null && 'key' in line && line.key === 'global.upgradeChannel')
+    const changes = channelChanges()
+    await othrys.restart()
+    expect(channelChanges()).toEqual(changes)
+  },
+)
+
+test(
   'settings.json and the CLI point to the shipped schema, and refused edits report the failing key',
   async () => {
     const titan = await othrys.titan()

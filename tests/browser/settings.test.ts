@@ -34,6 +34,7 @@ test(
       { exact: true },
     )
     await version.waitFor({ state: 'visible' })
+    await page.getByText(/^Version v\d+\.\d+\.\d+/).waitFor({ state: 'visible' })
 
     const search = page.getByRole(
       'textbox',
@@ -43,12 +44,12 @@ test(
     await version.waitFor({ state: 'hidden' })
     await channel.getByRole(
       'radio',
-      { name: 'Development' },
+      { name: 'Canary' },
     ).click()
 
     await until({
-      what: 'upgrade channel to save as development',
-      check: () => othrys.home().settings.settings.upgradeChannel === 'development',
+      what: 'upgrade channel to save as canary',
+      check: () => othrys.home().settings.settings.upgradeChannel === 'canary',
     })
     await search.clear()
     const changed = page.getByRole(

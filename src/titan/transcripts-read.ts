@@ -41,6 +41,7 @@ export interface ThreadEntry {
   // divider: a conversation milestone drawn as a line across the chat.
   kind: 'message' | 'tool' | 'thinking' | 'divider'
   text: string
+  commit?: string
   at?: string
   session?: string
   streaming?: boolean
