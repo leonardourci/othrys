@@ -103,6 +103,17 @@ export interface UpgradeOperation {
   restartBy?: string
 }
 
+// The page's Restart now on a waiting upgrade.
+export const restartNowCommand = ({ id }: { id: string }) => ({
+  name: 'titan',
+  args: [
+    'upgrade',
+    '--event-id',
+    id,
+    '--now',
+  ],
+})
+
 export type UpgradeEvent = EventBase & {
   type: 'othrys.upgrade'
   data: UpgradeOperation

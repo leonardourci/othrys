@@ -1,5 +1,5 @@
 import { requestRestart } from '#upgrade/restart.ts'
-import { stepWords, type UpgradeStepName } from '#upgrade/model.ts'
+import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
 import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
@@ -461,6 +461,65 @@ test(
       check: () => restarts === 1,
     })
     expect(worker.answered).toBe(1)
+  },
+)
+
+test(
+  'Restart now on a built upgrade restarts at once while a worker is still mid-turn',
+  async () => {
+    const titan = await othrys.titan()
+    const workerFolder = titan.folder({ name: 'busy' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Long job',
+        '--key',
+        'busy',
+        '--folder',
+        workerFolder,
+      ],
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      reply: 'Job done.',
+      partial: 'Job',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'busy',
+      ],
+    })
+    await titan.agent({ cwd: workerFolder })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'now' }) },
+      message: 'now',
+    })
+
+    await upgrade({ titan })
+    const waiting = await settled({
+      titan,
+      state: 'waiting',
+    })
+    const page = await titan.page()
+
+    try {
+      const answer = await page.send(restartNowCommand({ id: waiting.id }))
+      expect(answer.type).toBe('receipt')
+      await until({
+        what: 'the restart on Restart now',
+        check: () => restarts === 1,
+      })
+    } finally {
+      page.close()
+      turn.release()
+    }
   },
 )
 

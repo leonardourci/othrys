@@ -20,6 +20,7 @@ import { AnsweredQuestions } from '#web-tasks/answered-questions.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
+import { restartNowCommand } from '#upgrade/model.ts'
 import { CompactionRow,CompactionRun } from '#web-workers/compaction.tsx'
 import { DispatchProposals } from '#web-workers/dispatch-proposals.tsx'
 import { InlinePermissions } from '#web-workers/permissions.tsx'
@@ -392,13 +393,7 @@ export function TitanChat({
         stop={stop}
         restartNow={async () => {
           try {
-            await command({
-              name: 'compact',
-              args: [
-                TITAN_CARD,
-                operation.id,
-              ],
-            })
+            await command(restartNowCommand({ id: operation.id }))
           } catch (error) {
             notify({ text: (error as Error).message })
           }
