@@ -38,14 +38,13 @@ test(
     )
     expect(await address.inputValue()).toBe('')
     expect(await address.getAttribute('placeholder')).toBe('https://<computer>.<tailnet>.ts.net')
-    expect(await page.getByRole('heading').innerText()).toBe('Connect to your Othrys')
-    const details = page.locator('details')
-    expect(await details.getAttribute('open')).toBe(null)
+    const guidance = page.getByText(/tailscale serve status on that computer shows it/)
+    expect(await guidance.isVisible()).toBe(false)
     await page.getByText(
       'More details',
       { exact: true },
     ).click()
-    expect(await details.innerText()).toContain('tailscale serve status on that computer shows it.')
+    expect(await guidance.isVisible()).toBe(true)
     await address.fill('https://example.com/titan/example/')
     const session = await page.context().newCDPSession(page)
     await session.send('Page.enable')
@@ -76,8 +75,8 @@ test(
       engine: 'chromium',
     })
     await page.goto(`http://127.0.0.1:${port}/?offline=1&server=https%3A%2F%2Fexample.com%2F`)
-    expect(await page.locator('form').innerText()).toContain('Can\'t reach Othrys. Ask any Titan: "Why can\'t my app reach Othrys?" Your Titan checks Tailscale (/othrys-set-up-remote-access) and sends you a working link.')
-    expect(await page.locator('details').getAttribute('open')).toBe(null)
+    expect(await page.getByText(/^Can't reach Othrys\./).isVisible()).toBe(true)
+    expect(await page.getByText(/^Check that Tailscale is connected/).isVisible()).toBe(false)
     const address = page.getByRole(
       'textbox',
       { name: 'Server address' },
@@ -93,5 +92,7 @@ test(
     ).click()
     expect(await page.getByRole('alert').innerText()).toContain('without a username or password')
     expect(new URL(page.url()).searchParams.has('offline')).toBe(true)
+    await address.fill('https://example.com/')
+    expect(await page.getByRole('alert').count()).toBe(0)
   },
 )

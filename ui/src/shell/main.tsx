@@ -55,7 +55,10 @@ function Connection() {
             required
             autoComplete="url"
             value={address}
-            onChange={({ currentTarget }) => setAddress(currentTarget.value)}
+            onChange={({ currentTarget }) => {
+              setAddress(currentTarget.value)
+              setError('')
+            }}
           />
         </label>
         {error && <p role="alert" className="text-ui">{error}</p>}
@@ -65,4 +68,10 @@ function Connection() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<Connection />)
+const root = document.getElementById('root')
+
+if (!root) {
+  throw new Error('The connection page is missing its root element.')
+}
+
+createRoot(root).render(<Connection />)

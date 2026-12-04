@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -14,14 +14,16 @@ const preferences = () => join(
 )
 let window: BrowserWindow | undefined
 let server: string | undefined
+let savingServer = false
+
+function isWebAddress({ address }: { address: URL }) {
+  return address.protocol === 'http:' || address.protocol === 'https:'
+}
 
 function serverAddress({ value }: { value: string }) {
   const address = new URL(value)
 
-  if (![
-    'http:',
-    'https:',
-  ].includes(address.protocol) || address.username || address.password) {
+  if (!isWebAddress({ address }) || address.username || address.password) {
     throw new Error('Invalid Othrys server address')
   }
 
@@ -73,11 +75,23 @@ async function connect() {
 }
 
 async function saveServer({ value }: { value: string }) {
+  if (savingServer) {
+    return
+  }
+
+  savingServer = true
+
   try {
     const address = serverAddress({ value })
+    const file = preferences()
+    const pending = `${file}.next`
     await writeFile(
-      preferences(),
+      pending,
       JSON.stringify(address),
+    )
+    await rename(
+      pending,
+      file,
     )
     server = address
     await connect()
@@ -87,21 +101,24 @@ async function saveServer({ value }: { value: string }) {
       error,
     )
     await showConnection({ offline: true })
+  } finally {
+    savingServer = false
   }
 }
 
 function external({ url }: { url: string }) {
   const address = new URL(url)
 
-  if ([
-    'http:',
-    'https:',
-  ].includes(address.protocol)) {
+  if (isWebAddress({ address })) {
     void shell.openExternal(address.href).catch(console.error)
   }
 }
 
 async function createWindow() {
+  if (window) {
+    return
+  }
+
   try {
     const saved: unknown = JSON.parse(await readFile(
       preferences(),
@@ -118,6 +135,10 @@ async function createWindow() {
         error,
       )
     }
+  }
+
+  if (window) {
+    return
   }
 
   window = new BrowserWindow({
@@ -165,8 +186,13 @@ async function createWindow() {
     return { action: 'deny' }
   })
 
-  // eslint-disable-next-line othrys/object-params -- Electron owns the navigation event contract.
-  function navigate(event: Event<WebContentsWillNavigateEventParams>) {
+  function navigate({
+    event,
+    redirect,
+  }: {
+    event: Event<WebContentsWillNavigateEventParams>
+    redirect: boolean
+  }) {
     if (!event.isMainFrame) {
       return
     }
@@ -181,21 +207,32 @@ async function createWindow() {
       return
     }
 
-    const sameServer = server && destination.origin === new URL(server).origin
+    const serverOrigin = server ? new URL(server).origin : undefined
+    const sameServer = isWebAddress({ address: destination }) && destination.origin === serverOrigin
 
     if (!sameServer) {
       event.preventDefault()
-      external({ url: event.url })
+      if (redirect) {
+        void showConnection({ offline: true }).catch(console.error)
+      } else {
+        external({ url: event.url })
+      }
     }
   }
 
   contents.on(
     'will-navigate',
-    navigate,
+    event => navigate({
+      event,
+      redirect: false,
+    }),
   )
   contents.on(
     'will-redirect',
-    navigate,
+    event => navigate({
+      event,
+      redirect: true,
+    }),
   )
   contents.session.webRequest.onCompleted(
     {
@@ -251,7 +288,7 @@ void app.whenReady().then(async () => {
 app.on(
   'activate',
   () => {
-    if (!window) {
+    if (app.isReady() && !window) {
       void createWindow().catch(console.error)
     }
   },

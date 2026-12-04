@@ -17,8 +17,7 @@ test.each([
   'https://user:secret@example.com',
   'not a server',
   'https://localhost/',
-])(
-  'the shell refuses an unsafe or invalid server address: %s',
-  // eslint-disable-next-line othrys/object-params
-  address => expect(() => connectionRequest({ address })).toThrow(),
+].map(address => ({ address })))(
+  'the shell refuses an unsafe or invalid server address: $address',
+  ({ address }) => expect(() => connectionRequest({ address })).toThrow(),
 )

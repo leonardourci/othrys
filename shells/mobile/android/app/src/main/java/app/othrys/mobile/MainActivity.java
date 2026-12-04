@@ -1,7 +1,9 @@
 package app.othrys.mobile;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.net.http.SslError;
@@ -10,6 +12,7 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -27,16 +30,29 @@ public class MainActivity extends BridgeActivity {
         preferences = getSharedPreferences("connection", MODE_PRIVATE);
         server = preferences.getString("server", null);
         WebView webView = bridge.getWebView();
-        // The remote interface needs only browser APIs, never Capacitor's native bridge.
-        webView.removeJavascriptInterface("androidBridge");
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.removeWebMessageListener(webView, "androidBridge");
-        }
+        removeNativeBridge(webView);
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            private String pageLoading;
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap icon) {
+                super.onPageStarted(view, url, icon);
+                pageLoading = url;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url.equals(pageLoading)) {
+                    pageLoading = null;
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri destination = request.getUrl();
-                boolean localPage = isLocal(Uri.parse(view.getUrl()));
+                String current = view.getUrl();
+                boolean localPage = current != null && isLocal(Uri.parse(current));
                 if (request.isForMainFrame() && localPage && "othrys".equals(destination.getScheme())
                         && "connect".equals(destination.getHost())) {
                     String address = destination.getQueryParameter("server");
@@ -50,8 +66,10 @@ public class MainActivity extends BridgeActivity {
                 if (isLocal(destination) || sameServer(destination)) {
                     return false;
                 }
-                if (request.isForMainFrame() && isWeb(destination)) {
-                    startActivity(new Intent(Intent.ACTION_VIEW, destination));
+                if (request.isForMainFrame() && request.isRedirect()) {
+                    showConnection(true);
+                } else if (request.isForMainFrame() && isWeb(destination)) {
+                    openInBrowser(destination);
                 }
                 return true;
             }
@@ -66,7 +84,9 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
-                showConnection(true);
+                if (error.getUrl().equals(pageLoading)) {
+                    showConnection(true);
+                }
             }
 
             @Override
@@ -79,17 +99,34 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (!isLocal(Uri.parse(webView.getUrl()))) {
+                String current = webView.getUrl();
+                if (current == null || !isLocal(Uri.parse(current))) {
                     showConnection(false);
                 } else {
                     finish();
                 }
             }
         });
-        if (server == null) {
+        if (!validServer(server)) {
+            server = null;
             showConnection(false);
         } else {
             webView.loadUrl(server);
+        }
+    }
+
+    private void removeNativeBridge(WebView webView) {
+        webView.removeJavascriptInterface("androidBridge");
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.removeWebMessageListener(webView, "androidBridge");
+        }
+    }
+
+    private void openInBrowser(Uri address) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, address));
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, "No browser is available to open this link.", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -98,7 +135,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean isLocal(Uri address) {
-        return "https".equals(address.getScheme()) && "localhost".equals(address.getHost()) && address.getPort() == -1;
+        return "https".equals(address.getScheme()) && "localhost".equals(address.getHost()) && effectivePort(address) == 443;
     }
 
     private boolean validServer(String value) {
@@ -111,7 +148,14 @@ public class MainActivity extends BridgeActivity {
         if (server == null) return false;
         Uri saved = Uri.parse(server);
         return saved.getScheme().equals(address.getScheme())
-                && saved.getHost().equals(address.getHost()) && saved.getPort() == address.getPort();
+                && saved.getHost().equalsIgnoreCase(address.getHost())
+                && effectivePort(saved) == effectivePort(address);
+    }
+
+    private int effectivePort(Uri address) {
+        int port = address.getPort();
+        if (port != -1) return port;
+        return "https".equals(address.getScheme()) ? 443 : 80;
     }
 
     private void showConnection(boolean offline) {

@@ -17,10 +17,9 @@ export function Disclosure({
   onToggle?({ open }: { open: boolean }): void
 }) {
   const [
-    nativeOpen,
-    setNativeOpen,
+    expanded,
+    setExpanded,
   ] = useState(open ?? false)
-  const expanded = nativeOpen
   const summaryPadding = leading ? 'pl-3.5' : 'pr-5'
   const position = leading ? 'left-0 text-inherit' : 'right-0.5 text-muted'
 
@@ -30,7 +29,7 @@ export function Disclosure({
       open={open}
       onToggle={event => {
         const opened = event.currentTarget.open
-        setNativeOpen(opened)
+        setExpanded(opened)
         onToggle?.({ open: opened })
       }}
     >
