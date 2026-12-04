@@ -2303,7 +2303,7 @@ test(
     }
 
     expect(runAfterFinished({})).toBeUndefined()
-    expect(runAfterFinished({ cost: 0.5 })).toMatchObject({ cost: 0.5 })
+    expect(runAfterFinished({ cost: 0 })).toMatchObject({ cost: 0 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)

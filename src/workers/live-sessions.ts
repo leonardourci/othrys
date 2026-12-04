@@ -886,8 +886,7 @@ export function createLiveSessions({
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
           const outcome = received.outcome
-          const reportedCost = outcome.usage?.cost
-          const cost = reportedCost === 0 ? undefined : reportedCost
+          const cost = outcome.usage?.cost
           note({
             fn: ({ writer }) => record({
               writer,
