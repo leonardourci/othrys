@@ -8,6 +8,11 @@ interface ChatFrame {
   scrolls: boolean
   away: boolean
   loaded: number
+  composer?: {
+    top: number
+    // Space between the composer and the bottom of the viewport.
+    below: number
+  }
   rows: {
     id: string
     top: number
@@ -35,6 +40,8 @@ export function recordChatFrames() {
     { chatLog: log },
   )
   let changedSinceFrame = false
+  // A viewport resized after the frame painted shows a layout the page has not caught up with yet.
+  let paintedViewport = ''
   new MutationObserver(records => {
     changedSinceFrame = true
 
@@ -52,6 +59,13 @@ export function recordChatFrames() {
             frame: index,
           })
         }
+
+        if (node.matches('.composer-text') || node.querySelector('.composer-text')) {
+          log.removed.push({
+            id: 'composer',
+            frame: index,
+          })
+        }
       }
     }
   }).observe(
@@ -65,7 +79,7 @@ export function recordChatFrames() {
   )
 
   const samplePaintedFrame = ({ data: frameIndex }: MessageEvent<number>) => {
-    if (frameIndex !== index || changedSinceFrame) {
+    if (frameIndex !== index || changedSinceFrame || paintedViewport !== `${innerWidth}x${innerHeight}`) {
       return
     }
 
@@ -96,7 +110,14 @@ export function recordChatFrames() {
         ]
       })
 
+      const composer = chat.closest('.chat-frame')?.querySelector(':scope > .composer')
+        ?.getBoundingClientRect()
+
       log.frames.push({
+        composer: composer && {
+          top: composer.top,
+          below: innerHeight - composer.bottom,
+        },
         label: chat.getAttribute('aria-label') ?? '',
         index,
         top: chat.scrollTop,
@@ -115,6 +136,7 @@ export function recordChatFrames() {
   const frame = () => {
     index++
     changedSinceFrame = false
+    paintedViewport = `${innerWidth}x${innerHeight}`
     afterPaint.port2.postMessage(index)
     requestAnimationFrame(frame)
   }
@@ -241,6 +263,15 @@ export const scrolledBack = ({
 export const blanks = ({ frames }: { frames: ChatFrame[] }) => frames.flatMap(frame => frame.rows
   .filter(row => !row.visible)
   .map(row => `frame ${frame.index}: ${row.id}`))
+
+// Frames where the composer left the bottom of the viewport or was missing.
+export const composerMoves = ({ frames }: { frames: ChatFrame[] }) => frames.flatMap(frame => {
+  const below = frames[0]?.composer?.below
+
+  return frame.composer && below !== undefined && Math.abs(frame.composer.below - below) <= 1
+    ? []
+    : [`frame ${frame.index}: composer ${frame.composer ? `${frame.composer.below}px` : 'missing'} above the bottom`]
+})
 
 export const offEnd = ({ frames }: { frames: ChatFrame[] }) => frames
   .filter(frame => frame.fromBottom > 1)
