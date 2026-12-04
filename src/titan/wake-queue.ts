@@ -311,6 +311,7 @@ export function createWakeQueue({
       }),
     })
     const state = loadTitan({ titanId }).state
+
     if (closing() || titanHidden({ titanId })) {
       return
     }
