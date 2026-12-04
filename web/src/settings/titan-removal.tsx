@@ -7,11 +7,16 @@ import { ICON_SIZE } from '#web-shared/icons.tsx'
 
 export function TitanRemoval({
   titans,
+  hidden,
   command,
+  save,
   connected,
 }: {
   titans: TitanSummary[]
+  // Titans left out of the Titan list and switcher; they run nothing until shown again.
+  hidden: string[]
   command: Command
+  save({ patch }: { patch: { hiddenTitans: string[] } }): unknown
   connected: boolean
 }) {
   const [
@@ -42,36 +47,53 @@ export function TitanRemoval({
       {titans.map(titan => (
         <div key={titan.id} className="mt-3 flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2"><TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} /></span>
-          <Button
-            aria-label={`Remove ${titan.name}`}
-            disabled={!connected || pendingIds.includes(titan.id)}
-            onClick={async () => {
-              setError('')
-              setPendingIds(ids => [
-                ...ids,
-                titan.id,
-              ])
+          <span className="inline-flex items-center gap-2">
+            <Button
+              aria-label={`${hidden.includes(titan.id) ? 'Show' : 'Hide'} ${titan.name}`}
+              disabled={!connected}
+              onClick={() => save({
+                patch: {
+                  hiddenTitans: hidden.includes(titan.id)
+                    ? hidden.filter(id => id !== titan.id)
+                    : [
+                      ...hidden,
+                      titan.id,
+                    ],
+                },
+              })}
+            >{hidden.includes(titan.id) ? 'Show' : 'Hide'}
+            </Button>
+            <Button
+              aria-label={`Remove ${titan.name}`}
+              disabled={!connected || pendingIds.includes(titan.id)}
+              onClick={async () => {
+                setError('')
+                setPendingIds(ids => [
+                  ...ids,
+                  titan.id,
+                ])
 
-              try {
-                await command({
-                  name: 'titan',
-                  args: [
-                    'remove',
-                    titan.id,
-                  ],
-                })
-              } catch (error) {
-                if (currentVisit.current) {
-                  setError(error instanceof Error ? error.message : String(error))
+                try {
+                  await command({
+                    name: 'titan',
+                    args: [
+                      'remove',
+                      titan.id,
+                    ],
+                  })
+                } catch (error) {
+                  if (currentVisit.current) {
+                    setError(error instanceof Error ? error.message : String(error))
+                  }
+                } finally {
+                  if (currentVisit.current) {
+                    setPendingIds(ids => ids.filter(id => id !== titan.id))
+                  }
                 }
-              } finally {
-                if (currentVisit.current) {
-                  setPendingIds(ids => ids.filter(id => id !== titan.id))
-                }
-              }
-            }}
-          >Remove
-          </Button>
+              }}
+            >Remove
+            </Button>
+          </span>
         </div>
       ))}
     </section>
