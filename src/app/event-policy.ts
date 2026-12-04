@@ -17,7 +17,7 @@ export function durableEvent({ event }: { event: TitanEvent }): boolean {
     case 'task.steering.recovery':
       return false
     case 'titan.operation':
-      return event.data.kind === 'compaction'
+      return event.data.kind !== 'inscribe'
     case 'card.noted':
       return event.actor !== 'harvest' || event.data.kind !== 'context'
     default:
