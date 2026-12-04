@@ -1,0 +1,1211 @@
+import { recordContext } from './file-context.ts'
+import { projectsFor } from '#projects/read.ts'
+
+import { createDigestContext } from './digest-context.ts'
+import { stopTitanInputs } from './stop-inputs.ts'
+import { titanDeliveryId } from './received.ts'
+import type { createPermissionBridge } from '#workers/permission-bridge.ts'
+import { contextNoteBlock, contextTurnNotes, contextReportStatus, type ContextNote } from './context-notes.ts'
+import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { compactionContext } from './history.ts'
+import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from './inscribe-compact.ts'
+import { failTitanInput } from './received.ts'
+import { titanConfig } from './config.ts'
+import { titanDigest } from './digest.ts'
+import { memoryParts, titanMemory } from './digest-memory.ts'
+import { titanEvent, reportActor } from './titan.ts'
+import { TITAN_CARD } from './identity.ts'
+import { taskMention } from './mentions.ts'
+import type { TitanMessage } from './model.ts'
+import type { createTitanOperations, createTitanOutage } from './operations.ts'
+import type { createWakeQueue } from './wake-queue.ts'
+import { REPLY_RULES, sealed, handledWakesThrough } from './wakes.ts'
+import { ownerActor } from '#core/actors.ts'
+import { showTitan, titanHidden } from '#settings/store.ts'
+import { log } from '#core/diagnostics.ts'
+import { TITAN_COMMANDS } from '#core/command-registry.ts'
+import { applyDecision } from '#core/decision.ts'
+import { titanAgentFolder } from '#core/home-migration.ts'
+import type { Host, Live } from '#core/host-types.ts'
+import { loadTitan } from '#core/store.ts'
+import { readEvents } from '#core/event-log.ts'
+import type { TitanState } from '#core/model.ts'
+import type { Writer } from '#core/writer.ts'
+import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
+import { activeHelperBatches, failedBatches, helperLeases, outcomeLines, ownerOutcomes } from '#routine-helper/state.ts'
+import { setupCheck, setupDigest } from '#setup/check.ts'
+import { prepareTitanFolder } from '#setup/skills.ts'
+import { background } from '#core/background.ts'
+import { startupGrowthCheck } from '#memory/growth.ts'
+import { TitanError } from '#store/errors.ts'
+import type { Card } from '#tasks/model.ts'
+import { decidePush } from '#tasks/push.ts'
+import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
+import type { upgradeQueue } from '#upgrade/queue.ts'
+import { accountFor, harnessAccount } from '#workers/account-choice.ts'
+import type { trackChildren } from '#workers/children.ts'
+import { COMPACT_COMMAND, compactCommand } from '#workers/compaction/state.ts'
+import type { CompactInput } from '#workers/compaction/model.ts'
+import { accountEnvironment } from '#workers/dispatch.ts'
+import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
+import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
+import { decideSessionFacts } from '#workers/session-facts.ts'
+import type { AgentRef, SessionObservation } from '#workers/model.ts'
+import type { HostedSession, Provider } from '#workers/provider.ts'
+import { harnessOf, providerIdOf } from '#workers/providers.ts'
+import { sessionId, withoutInterrupted } from '#workers/session-attachments.ts'
+import { copyTagged } from '#workers/tagged-updates.ts'
+
+function conversationContext({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): string {
+  const context = compactionContext({ state })
+
+  return [
+    context.summary,
+    recordContext({ titanId }),
+    'Read the recorded conversation after the saved summary before acting. Preserve message identities and order.',
+  ].filter(Boolean).join('\n\n')
+}
+
+// Titan's turns: admitting and starting one, the context its session opens with, and what Titan's live session does as a turn starts, finishes or ends.
+export function createTitanTurns({
+  titanId,
+  live,
+  queuedTitan,
+  closing,
+  changed,
+  queued,
+  controller,
+  children,
+  upgrades,
+  at,
+  write,
+  note,
+  record,
+  stoppedFor,
+  denyForMessage,
+  helperPending,
+  providerOf,
+  environment,
+  open,
+  retire,
+  back,
+  takeRecap,
+  startFailed,
+  mainTasks,
+  wakeTasks,
+  readWake,
+  finishReading,
+  turnEnded,
+  readThrough,
+  handBack,
+  armWake,
+  models,
+  holdInput,
+}: {
+  titanId: string
+  live: Map<string, Live>
+  queuedTitan: Set<string>
+  closing(): boolean
+  changed(): void
+  queued(): void
+  controller: AbortController
+  children: ReturnType<typeof trackChildren>
+  upgrades: ReturnType<typeof upgradeQueue>
+  at(): string
+  write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
+  note({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): void
+  record({
+    writer,
+    agent,
+    input,
+    actor,
+  }: {
+    writer: Writer
+    agent: AgentRef
+    input: SessionObservation
+    actor: string
+  }): void
+  stoppedFor: ReturnType<typeof createTitanOperations>['stoppedFor']
+  denyForMessage: ReturnType<typeof createPermissionBridge>['denyForMessage']
+  helperPending(): boolean
+  providerOf({
+    provider,
+    taskId,
+  }: {
+    provider: string
+    taskId?: string
+  }): Provider
+  environment({ titan }: { titan?: boolean }): NodeJS.ProcessEnv
+  open({
+    card,
+    session,
+  }: {
+    card: Card & { agent: AgentRef }
+    session?: HostedSession
+  }): Live
+  retire({
+    key,
+    entry,
+  }: {
+    key: string
+    entry: Live
+  }): void
+  back: ReturnType<typeof createTitanOutage>['back']
+  takeRecap: ReturnType<typeof createTitanOutage>['takeRecap']
+  startFailed: ReturnType<typeof createTitanOutage>['startFailed']
+  mainTasks: ReturnType<typeof createWakeQueue>['mainTasks']
+  wakeTasks: ReturnType<typeof createWakeQueue>['wakeTasks']
+  readWake: ReturnType<typeof createWakeQueue>['readWake']
+  finishReading: ReturnType<typeof createWakeQueue>['finishReading']
+  turnEnded: ReturnType<typeof createWakeQueue>['turnEnded']
+  readThrough: ReturnType<typeof createWakeQueue>['readThrough']
+  handBack: ReturnType<typeof createWakeQueue>['handBack']
+  armWake: ReturnType<typeof createWakeQueue>['armWake']
+  models: Host['models']
+  holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
+}) {
+  let titanTurn = Promise.resolve()
+  let wakeTurn = Promise.resolve()
+  let waitingWakes = 0
+  // Inputs in the chain: one may still be opening Titan's session before its turn counts as working.
+  let entering = 0
+
+  const titanBusy = () => {
+    const agent = loadTitan({ titanId }).state.cards[TITAN_CARD]?.agent
+
+    return entering > 0 || Boolean(agent && live.get(sessionId({ agent }))?.activity === 'working')
+  }
+
+  // No deadline: a turn has none, and like the wait inside the chain this one ends only when the turn does or Othrys stops.
+  const turnEnd = async () => {
+    while (!closing() && titanBusy()) {
+      await new Promise(resolve => setTimeout(
+        resolve,
+        TITAN_TURN_POLL_MS,
+      ))
+    }
+  }
+
+  let outcomesPresented = 0
+  const contextPresented = new Set<string>()
+
+  const readContextNote = ({
+    note,
+    state,
+  }: {
+    note: ContextNote
+    state: TitanState
+  }) => {
+    if (note.report) {
+      const status = contextReportStatus({
+        note,
+        state,
+      })
+
+      if (status === 'helper handling') {
+        return
+      }
+
+      if (note.task && status === 'unhandled') {
+        mainTasks.add(note.task)
+      }
+    }
+
+    contextPresented.add(note.id)
+  }
+
+  const lastSavedSeq = ({ through }: { through: number }) => readEvents({
+    titanId,
+    before: through + 1,
+    descending: true,
+    limit: 1,
+  })[0]?.seq ?? 0
+
+  const helperBatchesPresented = new Set<string>()
+  const titanInstructions = () =>
+    `You are Titan for Othrys Titan "${titanId}". Your contract is AGENTS.md in your current folder; follow it. Use othrys with --titan ${titanId}; OTHRYS_ACTOR=titan is already set. Projects attach later; your current folder belongs to Titan.`
+
+  const digest = async ({
+    previousDigest,
+    checkpointed = false,
+    onlyTasks,
+  }: {
+    previousDigest?: string
+    checkpointed?: boolean
+    onlyTasks?: string[]
+  } = {}) => {
+    const state = loadTitan({ titanId }).state
+    const memory = titanMemory({
+      titanId,
+      state,
+      onlyOwner: onlyTasks !== undefined,
+    })
+    const parts = memoryParts({ memory })
+
+    if (onlyTasks) {
+      return titanDigest({
+        records: recordContext({ titanId }),
+        titanId,
+        state,
+        memory: parts,
+        onlyTasks,
+        previousDigest,
+        checkpointed,
+      })
+    }
+
+    const items = setupCheck({
+      titanId,
+      readable: projectsFor({ state }),
+    })
+
+    return titanDigest({
+      records: recordContext({ titanId }),
+      previousDigest,
+      checkpointed,
+      titanId,
+      state,
+      memory: parts,
+      setup: setupDigest({ items }),
+    })
+  }
+
+  // Titan runs Othrys's own CLI without asking; every other prompt waits in Titan's chat.
+  const titanSession = ({ agent }: { agent?: AgentRef }) => {
+    const opensNewSession = agent === undefined
+    let contextSent = false
+
+    return {
+      instructions: titanInstructions(),
+      allow: TITAN_COMMANDS,
+      toolScope: 'titan' as const,
+      context: createDigestContext({
+        agent,
+        render: async ({ previousDigest }) => {
+          const state = loadTitan({ titanId }).state
+          const conversation = opensNewSession && !contextSent ? conversationContext({
+            titanId,
+            state,
+          }) : ''
+          contextSent = true
+
+          const memory = await digest({
+            previousDigest,
+            checkpointed: true,
+          })
+
+          return conversation ? memory.replace(
+            '</othrys-digest>',
+            `\nConversation context:\n${sealed({ text: conversation })}\n</othrys-digest>`,
+          ) : memory
+        },
+      }),
+    }
+  }
+
+  let stopGeneration = 0
+
+  // A turn that a Stop overtook never reaches the agent, so the owner's messages it carried read as stopped.
+  const stoppedBefore = ({
+    id,
+    carried,
+  }: {
+    id: string
+    carried: readonly string[]
+  }) => {
+    note({
+      fn: ({ writer }) => stopTitanInputs({
+        writer,
+        ids: [
+          id,
+          ...carried,
+        ],
+        at: at(),
+      }),
+    })
+
+    return { state: 'cancelled' as const }
+  }
+
+  const waitsForInscribe = ({
+    id,
+    text,
+  }: {
+    id: string
+    text: string
+  }) => {
+    const state = loadTitan({ titanId }).state
+    const held = heldInscribeCompact({ state })
+
+    if (held && held.id !== id) {
+      const inputs = state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+      const inputIndex = inputs.findIndex(input => input.id === id)
+      const heldIndex = inputs.findIndex(input => input.id === held.id)
+
+      return inputIndex < 0 || inputIndex > heldIndex
+    }
+
+    const agent = state.cards[TITAN_CARD]?.agent
+    const othrysRunsTitan = !agent || agent.host === 'othrys'
+
+    return inscribeCompactCommand({ text }) && othrysRunsTitan && inscribeOutcome({
+      state,
+      message: id,
+    }).state === 'running'
+  }
+
+  const askToInscribe = ({ id }: { id: string }) => {
+    const state = loadTitan({ titanId }).state
+    const command = state.titanMessages?.find(message => message.id === id) ?? { id }
+
+    background({
+      name: 'inscribe ask',
+      run: () => titan({
+        id: inscribeAskId({ message: command }),
+        actor: 'othrys',
+        text: INSCRIBE_ASK,
+      }),
+    })
+  }
+
+  const heldWhileHidden = new Map<string, Parameters<Host['titan']>[0]>()
+
+  const releaseHidden = () => {
+    const held = [...heldWhileHidden.values()]
+    heldWhileHidden.clear()
+
+    for (const input of held) {
+      background({
+        name: 'Titan input held while hidden',
+        run: () => titan(input),
+      })
+    }
+  }
+
+  const titan: Host['titan'] = async ({
+    text,
+    original,
+    actor,
+    id,
+    release = false,
+    selected,
+    carried = [],
+  }) => {
+    if (reportActor({ actor })) {
+      changed()
+
+      return Promise.resolve({ state: 'queued' })
+    }
+
+    if (ownerActor({ actor }) && restartCommand({ text })) {
+      await upgrades.restart({ id })
+      queued()
+
+      return { state: 'queued' }
+    }
+
+    if (ownerActor({ actor }) && upgradeCommand({ text })) {
+      await upgrades.request({ id })
+      queued()
+
+      return { state: 'queued' }
+    }
+
+    if (titanHidden({ titanId })) {
+      if (!ownerActor({ actor })) {
+        heldWhileHidden.set(
+          id,
+          {
+            text,
+            original,
+            actor,
+            id,
+            release,
+            selected,
+            carried,
+          },
+        )
+
+        return { state: 'queued' }
+      }
+
+      await showTitan({
+        titanId,
+        meta: {
+          actor,
+          at: at(),
+        },
+      })
+    }
+
+    if (ownerActor({ actor }) && !release && waitsForInscribe({
+      id,
+      text,
+    })) {
+      const held = loadTitan({ titanId }).state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+
+      if (!held.some(input => input.id === id)) {
+        await holdInput({
+          input: {
+            id,
+            text,
+            original,
+            actor,
+            route: 'titan',
+            agent: selected,
+          },
+        })
+      }
+
+      if (heldInscribeCompact({ state: loadTitan({ titanId }).state })?.id === id) {
+        askToInscribe({ id })
+      }
+
+      return { state: 'queued' }
+    }
+
+    if (ownerActor({ actor }) && inscribeCompactCommand({ text })) {
+      const outcome = inscribeOutcome({
+        state: loadTitan({ titanId }).state,
+        message: id,
+      })
+
+      if (outcome.state === 'failed') {
+        await write({
+          fn: ({ writer }) => failTitanInput({
+            writer,
+            input: id,
+            error: outcome.error,
+            at: at(),
+          }),
+        })
+
+        return { state: 'failed' }
+      }
+
+      if (outcome.state === 'running') {
+        throw new TitanError({
+          message: 'Titan must be hosted by Othrys to run /inscribe-compact',
+          code: 'VALIDATION_ERROR',
+        })
+      }
+
+      return await titan({
+        text: COMPACT_COMMAND,
+        original: original ?? text,
+        actor,
+        id,
+        release,
+        selected,
+        carried,
+      })
+    }
+
+    // The owner's message answers a prompt Titan waits on; a compaction's release repeats a message already answered.
+    if (ownerActor({ actor }) && !release) {
+      await denyForMessage({
+        task: TITAN_CARD,
+        actor,
+      })
+    }
+
+    // While a restart, an upgrade or a compaction stops Titan, everything for it waits in its queue; the recap when it ends tells Titan.
+    if (stoppedFor({ id })) {
+      queued()
+
+      return Promise.resolve({ state: 'queued' })
+    }
+
+    const queuedState = loadTitan({ titanId }).state
+
+    if (queuedState.titanMessages?.find(message => message.id === id)?.stopped) {
+      return Promise.resolve({ state: 'cancelled' })
+    }
+
+    const keepsLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
+    const chosenAgent = withAccount({
+      agent: selected ?? (keepsLastAgent ? queuedState.titanAgent : undefined) ?? titanCandidate({
+        state: queuedState,
+        dispatch: effectiveDispatch().dispatch,
+      }),
+    })
+    const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
+    const deliveryId = titanDeliveryId({
+      message,
+      release,
+    })
+
+    if (queuedTitan.has(id)) {
+      return Promise.resolve({ state: 'queued' })
+    }
+
+    const generation = stopGeneration
+    queuedTitan.add(id)
+
+    const run = async () => {
+      if (closing()) {
+        return { state: 'queued' }
+      }
+
+      let state = loadTitan({ titanId }).state
+
+      if (generation !== stopGeneration) {
+        return stoppedBefore({
+          id,
+          carried,
+        })
+      }
+
+      if (stoppedFor({ id })) {
+        return { state: 'queued' }
+      }
+
+      // Removed from the queue while it waited in the chain.
+      if (state.titanMessages?.find(message => message.id === id)?.stopped) {
+        return { state: 'cancelled' }
+      }
+
+      if (id.startsWith('helper-outcomes:') && !helperPending()) {
+        return { state: 'queued' }
+      }
+
+      const config = titanConfig({
+        state,
+        id: titanId,
+      })
+
+      if (deliveryId in state.eventIds) {
+        return { state: 'queued' }
+      }
+
+      const previous = state.cards[TITAN_CARD]
+      const ranWith = state.titanAgent ?? (previous?.agent ? {
+        harness: harnessOf({ provider: previous.agent.provider }),
+        account: previous.agent.account ?? harnessAccount({
+          effective: effectiveDispatch(),
+          harness: harnessOf({ provider: previous.agent.provider }),
+        }),
+        model: previous.settings?.model,
+        effort: previous.settings?.effort,
+        mode: previous.settings?.mode,
+        fast: previous.settings?.fast === 'true',
+      } : undefined)
+      const used = startsFromSummary({ state }) ? undefined : ranWith
+      const settingsChanged = used && await runsDifferently({
+        previous: used,
+        next: chosenAgent,
+        models: () => models({
+          harness: chosenAgent.harness,
+          account: chosenAgent.account,
+        }),
+      })
+
+      if (generation !== stopGeneration) {
+        return stoppedBefore({
+          id,
+          carried,
+        })
+      }
+
+      // A model or effort named as what the session already runs with keeps that session.
+      const requestedAgent = used && !settingsChanged ? {
+        ...chosenAgent,
+        model: used.model,
+        effort: used.effort,
+      } : chosenAgent
+
+      await write({
+        fn: ({ writer }) => {
+          if (previous?.agent?.host === 'othrys') {
+            record({
+              writer,
+              agent: previous.agent,
+              input: { activity: 'working' },
+              actor,
+            })
+          } else {
+            applyDecision({
+              writer,
+              decision: decidePush({
+                state: writer.state,
+                key: TITAN_CARD,
+                input: { activity: 'working' },
+                meta: {
+                  at: at(),
+                  actor,
+                },
+              }),
+            })
+          }
+        },
+      })
+      let prepared: HostedSession | undefined
+
+      try {
+        if (previous?.agent && previous.agent.host !== 'othrys') {
+          throw new TitanError({
+            message: 'This Titan already has an outside agent. Continue it in its own harness.',
+            code: 'NO_ROUTE',
+          })
+        }
+
+        const candidate = requestedAgent
+        const {
+          name: main,
+          account,
+        } = accountFor({
+          effective: effectiveDispatch(),
+          harness: candidate.harness,
+          prefer: candidate.account,
+        })
+        const provider = providerIdOf({ harness: candidate.harness })
+        const dispatch = account && main ? {
+          account: main,
+          provider: account.provider,
+          folder: loginFolder({ account }),
+        } : undefined
+        const settings = agentSettings({ agent: candidate })
+        const cwd = titanAgentFolder({ titanId })
+        prepareTitanFolder({ folder: cwd })
+        let card = previous
+        const previousAgent = card?.agent
+        const running = previousAgent && live.get(sessionId({ agent: previousAgent }))
+        // A person's message joins Titan's running turn when the same session takes it; Othrys's own wakes wait for the turn to end.
+        const sameSession = previousAgent?.provider === provider
+          && sameChosenSettings({
+            current: card?.settings,
+            chosen: settings,
+          })
+        const stopping = Boolean(running && running.stopping)
+        const joinsTurn = actor !== 'othrys' && sameSession && !stopping
+
+        while (!joinsTurn && previousAgent && running?.activity === 'working'
+          && live.get(sessionId({ agent: previousAgent })) === running && !closing()) {
+          await new Promise(resolve => setTimeout(
+            resolve,
+            TITAN_TURN_POLL_MS,
+          ))
+        }
+
+        if (closing()) {
+          throw new Error('Othrys is stopping')
+        }
+
+        if (generation !== stopGeneration) {
+          return stoppedBefore({
+            id,
+            carried,
+          })
+        }
+
+        state = loadTitan({ titanId }).state
+        card = state.cards[TITAN_CARD]
+        const sameIdentity = card?.agent?.provider === provider
+          && card.agent.account === main
+          && !startsFromSummary({ state })
+          && card.settings?.model === candidate.model
+        const agent = sameIdentity ? card?.agent : undefined
+        const changedSettings = !sameChosenSettings({
+          current: card?.settings,
+          chosen: settings,
+        })
+
+        if (running && previousAgent && (!agent || changedSettings)) {
+          retire({
+            key: sessionId({ agent: previousAgent }),
+            entry: running,
+          })
+        }
+
+        if (!agent) {
+          background({
+            name: 'startup growth',
+            run: () => startupGrowthCheck({ titanId }),
+          })
+        }
+
+        if (!agent || !live.has(sessionId({ agent }))) {
+          prepared = await providerOf({
+            provider,
+            taskId: TITAN_CARD,
+          }).open({
+            cwd,
+            agent,
+            settings,
+            ...titanSession({ agent }),
+            env: agent?.loginFolder ? accountEnvironment({
+              account: {
+                provider: candidate.harness,
+                folder: agent.loginFolder,
+              },
+              env: environment({ titan: true }),
+            }) : dispatch ? accountEnvironment({
+              account: {
+                provider: dispatch.provider,
+                folder: dispatch.folder,
+              },
+              env: environment({ titan: true }),
+            }) : environment({ titan: true }),
+            signal: controller.signal,
+            spawned: children.spawned,
+          })
+        }
+
+        if (generation !== stopGeneration) {
+          prepared?.close()
+
+          return stoppedBefore({
+            id,
+            carried,
+          })
+        }
+
+        const ref: AgentRef = agent ?? {
+          provider,
+          sessionId: prepared!.id,
+          cwd,
+          host: 'othrys',
+          ...(prepared?.path ? { transcriptPath: prepared.path } : {}),
+          ...(dispatch ? {
+            account: dispatch.account,
+            loginFolder: dispatch.folder,
+          } : {}),
+        }
+        const claimed = await write({
+          fn: ({ writer }) => {
+            const meta = {
+              at: at(),
+              actor,
+            }
+
+            if (previousAgent && !agent) {
+              harvestTranscripts({
+                writer,
+                cardIds: [TITAN_CARD],
+                at: meta.at,
+              })
+            }
+
+            applyDecision({
+              writer,
+              decision: decidePush({
+                state: writer.state,
+                key: TITAN_CARD,
+                input: {
+                  attention: withoutInterrupted({
+                    attention: writer.state.cards[TITAN_CARD]?.attention ?? [],
+                  }),
+                },
+                meta,
+              }),
+            })
+            applyDecision({
+              writer,
+              decision: decideSessionFacts({
+                state: writer.state,
+                session: writer.state.sessions?.[sessionId({ agent: ref })],
+                fields: {
+                  agent: ref,
+                  title: 'Titan',
+                  settings,
+                  activity: 'working',
+                  attention: [],
+                },
+                source: {
+                  adapter: 'othrys',
+                  objectId: ref.sessionId,
+                  observedAt: at(),
+                },
+                meta,
+              }),
+            })
+            const current = titanConfig({
+              state: writer.state,
+              id: titanId,
+            })
+            const session = sessionId({ agent: ref })
+            // The configuration changes only when Titan's session does; otherwise a small event marks the turn.
+            const delivery = titanEvent({
+              state: writer.state,
+              meta: {
+                ...meta,
+                id: deliveryId,
+              },
+              cardId: TITAN_CARD,
+              change: writer.state.config?.titan.session === session ? {
+                type: 'titan.delivered',
+                data: { session },
+              } : {
+                type: 'titan.configured',
+                data: {
+                  ...current,
+                  titan: {
+                    ...current.titan,
+                    session,
+                  },
+                },
+              },
+            })
+
+            applyDecision({
+              writer,
+              decision: delivery,
+            })
+
+            applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: TITAN_CARD,
+                meta,
+                change: {
+                  type: 'titan.agent-used',
+                  data: requestedAgent,
+                },
+              }),
+            })
+
+            return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
+          },
+        })
+        const entry = open({
+          card: claimed,
+          session: prepared,
+        })
+        prepared = undefined
+        const down = loadTitan({ titanId }).state.titanStatus
+
+        if (down?.state === 'down') {
+          await back({
+            down,
+            turn: id,
+            titan: config.titan.id,
+          })
+        }
+
+        const recap = takeRecap({ id })
+        const inputText = recap?.text ?? text
+
+        const helperState = loadTitan({ titanId }).state
+        const compacting = compactCommand({ text })
+        const helperLines = compacting ? [] : outcomeLines({ state: helperState })
+        const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
+        let helperText = ''
+        let outcomeText = ''
+        const presentedOutcomeTasks = helperLines.length
+          ? ownerOutcomes({ state: helperState }).map(outcome => outcome.task)
+          : []
+        const presentedTasks = [
+          ...presentedOutcomeTasks,
+          ...pendingBatches.flatMap(batch => batch.tasks),
+        ]
+
+        if (activeHelperBatches({ state: helperState }).length) {
+          helperText = `\n<othrys-wake>${sealed({ text: helperLeases({ state: helperState }).join('\n') })}</othrys-wake>`
+        }
+
+        if (helperLines.length) {
+          outcomesPresented = Math.max(
+            outcomesPresented,
+            ...(helperState.helper?.outcomes ?? []).map(outcome => outcome.seq),
+          )
+          const replyRules = inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`
+          outcomeText = `<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
+        }
+
+        if (pendingBatches.length) {
+          const tasks = [...new Set(pendingBatches.flatMap(batch => batch.tasks))]
+            .map(task => taskMention({
+              id: task,
+              title: helperState.cards[task]?.title ?? task,
+            }))
+          const errors = [...new Set(pendingBatches.map(batch => batch.error ?? 'interrupted'))]
+
+          for (const batch of pendingBatches) {
+            helperBatchesPresented.add(batch.id)
+          }
+
+          const handedBack = pendingBatches.length === 1 ? 'a batch' : `${pendingBatches.length} batches`
+          const notice = `The routine helper handed back ${handedBack} for ${tasks.join(', ')}: ${errors.join('; ')}`
+          const wakes = pendingBatches.map(batch => sealed({ text: batch.prompt })).join('\n')
+          helperText += `\n<othrys-wake>${sealed({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed. The wakes it was given:\n${wakes}</othrys-wake>`
+        }
+
+        const continuingTurn = joinsTurn && running?.activity === 'working'
+        const contextState = loadTitan({ titanId }).state
+        const pendingNotes = (contextState.contextNotes ?? []).filter(note => {
+          const legacyHelperOutcome = !note.report && note.task !== undefined
+            && note.id.endsWith(`:${note.task}`) && note.text.startsWith('Routine helper, ')
+
+          return !legacyHelperOutcome
+        })
+        const notes = continuingTurn || compactCommand({ text }) ? [] : pendingNotes
+        const context = contextNoteBlock({
+          notes,
+          records: recordContext({ titanId }),
+          state: contextState,
+        })
+
+        for (const note of contextTurnNotes({ notes })) {
+          readContextNote({
+            note,
+            state: contextState,
+          })
+        }
+
+        entry.activity = 'working'
+
+        for (const task of [
+          ...wakeTasks.get(id) ?? [],
+          ...presentedTasks,
+        ]) {
+          mainTasks.add(task)
+        }
+
+        if (generation !== stopGeneration) {
+          return stoppedBefore({
+            id,
+            carried,
+          })
+        }
+
+        entry.input.push({
+          text: compacting ? text : [
+            outcomeText,
+            context,
+            inputText + helperText,
+          ].filter(Boolean).join('\n'),
+          original: original ?? text,
+          id,
+          agent: requestedAgent,
+          carried: recap?.carried ?? carried,
+        })
+        readWake({ id })
+
+        return { state: 'queued' }
+      } catch (error) {
+        prepared?.close()
+
+        if (closing()) {
+          return { state: 'failed' }
+        }
+
+        return await startFailed({
+          error,
+          previous,
+          id,
+          actor,
+          titan: config.titan.id,
+        })
+      }
+    }
+
+    const enter = () => {
+      const previous = titanTurn
+      entering += 1
+      titanTurn = (async () => {
+        try {
+          await previous
+          await run()
+        } catch (error) {
+          log({
+            level: 'error',
+            operation: 'titan.turn',
+            titanId,
+            correlationId: id,
+            error,
+          })
+        } finally {
+          entering -= 1
+          queuedTitan.delete(id)
+        }
+      })()
+    }
+
+    // An Othrys wake waits for the running turn outside the chain, so owner messages sent meanwhile still join that turn.
+    if (actor === 'othrys' && (waitingWakes > 0 || titanBusy())) {
+      waitingWakes += 1
+      const previous = wakeTurn
+      wakeTurn = (async () => {
+        await previous
+
+        try {
+          await turnEnd()
+        } catch (error) {
+          log({
+            level: 'error',
+            operation: 'titan.wake-wait',
+            titanId,
+            correlationId: id,
+            error,
+          })
+        }
+
+        waitingWakes -= 1
+        enter()
+      })()
+    } else {
+      enter()
+    }
+
+    return Promise.resolve({ state: 'queued' })
+  }
+
+  const startedByOwner = ({ answers }: { answers: string[] }) => {
+    const messages = loadTitan({ titanId }).state.titanMessages ?? []
+    const opener = ({ message }: { message: TitanMessage }) =>
+      answers.includes(message.id)
+    const ownerMessage = ({ message }: { message: TitanMessage }) =>
+      ownerActor({ actor: message.actor })
+
+    return messages.some(message => opener({ message })
+    && ownerMessage({ message }))
+  }
+
+  const turnFinished = ({
+    entry,
+    answering,
+  }: {
+    entry: Live
+    answering: string[]
+  }) => {
+    const texts = entry.replies.texts()
+    note({
+      fn: ({ writer }) => copyTagged({
+        writer,
+        texts,
+        asks: answering,
+        at: at(),
+        turn: entry.session?.snapshot().outcome?.turn,
+      }),
+    })
+    finishReading()
+  }
+
+  const activityEventId = ({
+    writer,
+    card,
+    activity,
+  }: {
+    writer: Writer
+    card: Card
+    activity: string
+  }) => {
+    const handledThrough = handledWakesThrough({ state: writer.state })
+    // The wake this turn read counts as handled only now that the turn finished.
+    const handledWake = card.id === TITAN_CARD && activity === 'finished' && readThrough() > handledThrough
+    let eventId: string | undefined
+
+    if (handledWake) {
+      eventId = `wake:${readThrough()}:handled`
+    }
+
+    if (card.id === TITAN_CARD && activity === 'finished') {
+      const session = card.agent && live.get(sessionId({ agent: card.agent }))?.session
+      const outcome = session?.snapshot().outcome
+
+      if (outcome && outcome.status !== 'completed') {
+        contextPresented.clear()
+      }
+
+      for (const note of writer.state.contextNotes ?? []) {
+        if (note.report && contextReportStatus({
+          note,
+          state: writer.state,
+        }) === 'helper handling') {
+          contextPresented.delete(note.id)
+        }
+      }
+
+      const delivered = contextPresented.size > 0 && outcome?.status === 'completed'
+
+      if (delivered || handledWake) {
+        applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: TITAN_CARD,
+            meta: {
+              at: at(),
+              actor: 'othrys',
+            },
+            change: {
+              type: 'titan.context-delivered',
+              data: {
+                through: handledWake ? lastSavedSeq({ through: readThrough() }) : 0,
+                ids: delivered ? [...contextPresented] : [],
+              },
+            },
+          }),
+        })
+      }
+
+      if (delivered) {
+        contextPresented.clear()
+      }
+
+      const batches = [...helperBatchesPresented]
+
+      if (outcome?.status === 'completed'
+        && (batches.length || outcomesPresented > (writer.state.helper?.delivered ?? 0))) {
+        applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: TITAN_CARD,
+            meta: {
+              at: at(),
+              actor: 'othrys',
+            },
+            change: {
+              type: 'titan.helper-acknowledged',
+              data: {
+                batches,
+                through: outcomesPresented,
+              },
+            },
+          }),
+        })
+      }
+    }
+
+    if (card.id === TITAN_CARD && activity === 'finished') {
+      helperBatchesPresented.clear()
+    }
+
+    return eventId
+  }
+
+  const sessionEnded = ({ entry }: { entry: Live }) => {
+    contextPresented.clear()
+
+    // A check turn cut before it finished hands its updates back; they reach Titan once the owner continues it.
+    if (entry.activity === 'working') {
+      handBack()
+    } else {
+      finishReading()
+    }
+  }
+
+  return {
+    cancel: () => {
+      stopGeneration += 1
+    },
+    digest,
+    titanSession,
+    titan,
+    releaseHidden,
+    startedByOwner,
+    turnFinished,
+    activityChanged: turnEnded,
+    activityEventId,
+    turnRecorded: armWake,
+    sessionEnded,
+  }
+}

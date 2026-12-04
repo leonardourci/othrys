@@ -1,0 +1,80 @@
+import type { LogMode } from '#core/log-line.ts'
+import type { ViewPreferences } from '#preferences/model.ts'
+import type { UpgradeChannel } from '#upgrade/model.ts'
+import type { AgentConfig } from '#workers/model.ts'
+
+export const SHARED_VIEW_KEYS = [
+  'theme',
+  'fontSize',
+  'chatFontSize',
+  'codeFontSize',
+  'focusMode',
+  'lastMessageOnCards',
+  'toolDetails',
+  'thinkingDetails',
+  'defaultTitanWidth',
+] as const
+
+export type SharedViewKey = (typeof SHARED_VIEW_KEYS)[number]
+
+export const isSharedViewKey = ({ key }: { key: string }) =>
+  SHARED_VIEW_KEYS.includes(key as SharedViewKey)
+
+export type SharedView = Pick<ViewPreferences, SharedViewKey>
+
+// off keeps Done cards on the Titan; a number of hours hides them after that long in Done, 0 right away.
+export type DoneAfterHours = number | 'off'
+// auto picks a lighter model on Titan's harness; off sends every wake to Titan.
+export type HelperSetting = 'auto' | 'off' | AgentConfig
+
+// The lighter model auto picks on each harness, and the one a chosen harness starts from.
+export const HELPER_MODELS = {
+  claude: 'sonnet',
+  codex: 'gpt-6-luna',
+} as const
+
+export interface Settings extends SharedView {
+  doneAfterHours: DoneAfterHours
+  reviewMinutes: number
+  helper: HelperSetting
+  // The Oracle opens with the filters it last had instead of only the current Titan's.
+  oracleRememberFilters: boolean
+  // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
+  titanOrder: string[]
+  hiddenTitans: string[]
+  logs: LogMode
+  logDays: number
+  logMaxMB: number
+  allowedHosts: string[]
+  upgradeChannel: UpgradeChannel
+}
+
+export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'reviewMinutes'>> }
+
+export const SETTING_KEYS = [
+  ...SHARED_VIEW_KEYS,
+  'doneAfterHours',
+  'reviewMinutes',
+  'helper',
+  'oracleRememberFilters',
+  'titanOrder',
+  'hiddenTitans',
+  'logs',
+  'logDays',
+  'logMaxMB',
+  'allowedHosts',
+  'upgradeChannel',
+] as const
+
+export type SettingKey = (typeof SETTING_KEYS)[number]
+
+export const TITAN_SETTING_KEYS = [
+  'helper',
+  'reviewMinutes',
+] as const satisfies SettingKey[]
+
+export const isTitanSettingKey = ({ key }: { key: string }) =>
+  (TITAN_SETTING_KEYS as readonly string[]).includes(key)
+
+export const isSettingKey = ({ key }: { key: string }) =>
+  SETTING_KEYS.includes(key as SettingKey)

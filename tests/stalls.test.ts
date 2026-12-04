@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
 

@@ -1,5 +1,5 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { git } from './setup/upgrade.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'

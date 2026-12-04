@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
-import { applyPageChanges, pageChanges } from '#app/socket-state.ts'
+import { applyPageChanges, pageChanges } from '#core/socket-state.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { openHomePage } from './setup/home-page.ts'
 

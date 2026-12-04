@@ -8,7 +8,7 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 
 // A specifier into another folder: one that climbs with ../ or descends with ./<folder>/.
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
-const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for src/, #web-<folder>/<file> for web/src/.'
+const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for ui/src/.'
 
 const IMPORT_RESTRICTIONS = [
   {
@@ -21,10 +21,10 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
-const STYLED_WEB = ['web/**/*.{ts,tsx}']
+const STYLED_WEB = ['ui/**/*.{ts,tsx}']
 
 // Chat rebuild removes this temporary styling exception and its scoped file list.
-const CHAT_STYLES = ['web/src/titan/**/*.{ts,tsx}']
+const CHAT_STYLES = ['ui/src/titan/**/*.{ts,tsx}']
 
 const FIXED_STYLE_VALUE = ':matches([value.type="Literal"], [value.type="UnaryExpression"][value.argument.type="Literal"], [value.type="TemplateLiteral"][value.expressions.length=0])'
 const STYLE_RESTRICTIONS = [
@@ -52,7 +52,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: [
-      'src/**',
+      'server/**',
       'scripts/**',
       'eslint/**',
       'tests/**',
@@ -62,7 +62,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['web/**'],
+    files: ['ui/**'],
     languageOptions: { globals: globals.browser },
   },
   {
@@ -71,7 +71,7 @@ export default tseslint.config(
     plugins: { 'better-tailwindcss': tailwind },
     settings: {
       'better-tailwindcss': {
-        entryPoint: './web/src/index.css',
+        entryPoint: './ui/src/index.css',
         selectors: {
           extends: [
             {
@@ -323,7 +323,7 @@ export default tseslint.config(
   },
   {
     // The app reads best with one JSX prop per line once an element spans lines.
-    files: ['web/**/*.tsx'],
+    files: ['ui/**/*.tsx'],
     rules: {
       '@stylistic/jsx-max-props-per-line': [
         'error',
@@ -359,8 +359,8 @@ export default tseslint.config(
   },
   {
     files: [
-      'src/**',
-      'web/src/**',
+      'server/**',
+      'ui/src/**',
       'scripts/**',
     ],
     rules: {
@@ -396,7 +396,7 @@ export default tseslint.config(
     files: STYLED_WEB,
     ignores: [
       ...CHAT_STYLES,
-      'web/src/shared/ui/runtime-style.ts',
+      'ui/src/shared/ui/runtime-style.ts',
     ],
     rules: {
       'no-restricted-syntax': [

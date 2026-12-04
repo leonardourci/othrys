@@ -30,27 +30,27 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 
 | Folder | Holds |
 |---|---|
-| `src/cli/` | the `othrys` entry, its help and version |
-| `src/app/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
-| `src/store/` | storage primitives: private folders, durable writes, spool files, native log headers, snapshots, event ids and `TitanError` |
-| `src/tasks/` | tasks, cards and columns, questions, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `src/tasks/delivery/` |
-| `src/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, permissions, the queue and spend; compaction in `src/workers/compaction/` |
-| `src/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
-| `src/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
-| `src/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
-| `src/preferences/` | view and layout preferences and their commands |
-| `src/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
-| `src/oracle/` | on-demand Oracle search over tasks, events and notes |
-| `src/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
-| `src/routine-helper/` | the routine helper: its state, leases, runner and commands |
-| `src/setup/` | setup checks, the hook and skill installers, skill names and the login service |
-| `src/upgrade/` | `/upgrade`: the queue, runner and restart |
-| `src/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `src/integrations/cli.ts` |
-| `web/` | the React + Vite + Tailwind Titan: its page shell in `web/src/app/`, shared UI primitives in `web/src/shared/ui/`, and one folder per feature beside them |
+| `server/cli/` | the `othrys` entry, its help and version |
+| `server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
+| `server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, snapshots, event ids and `TitanError` |
+| `server/tasks/` | tasks, cards and columns, questions, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
+| `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, permissions, the queue and spend; compaction in `server/workers/compaction/` |
+| `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
+| `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
+| `server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
+| `server/preferences/` | view and layout preferences and their commands |
+| `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
+| `server/oracle/` | on-demand Oracle search over tasks, events and notes |
+| `server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
+| `server/routine-helper/` | the routine helper: its state, leases, runner and commands |
+| `server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
+| `server/upgrade/` | `/upgrade`: the queue, runner and restart |
+| `server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `server/integrations/cli.ts` |
+| `ui/` | the React + Vite + Tailwind Titan: its page shell in `ui/src/app/`, shared UI primitives in `ui/src/shared/ui/`, and one folder per feature beside them |
 | `setup/` | hook templates per harness |
 | `skills/` | the agent skills shipped with the CLI: `othrys-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-settings`) |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed |
-| `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `src/settings/schema.ts` |
+| `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |
@@ -58,7 +58,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 
 Repo skills for contributors live in `.agents/skills/`; `.claude/skills` links to it. For pull requests, follow [write-pull-request](.agents/skills/write-pull-request/SKILL.md). Run `pnpm deslop` on committed work pushed to an open PR before readiness. It reviews and fixes the branch with the instructions in `deslop.config.json`, runs the quick local checks, waits for required CI and marks the commit; see [Development](docs/development.md#verification).
 
-Every review, your own pre-PR pass included, has three parts that all block the merge: bugs, tests (each test fails when its behaviour breaks, nothing user-facing uncovered) and simpler (the clearest way to get the result: no copy of what exists, no dead code, one place for each rule, nothing the stack already provides, nothing that needs a comment to follow). A "looks off" item you can't prove still blocks: fix it or write in the PR why it stays. `write-front-end` also applies to changes under `web/`.
+Every review, your own pre-PR pass included, has three parts that all block the merge: bugs, tests (each test fails when its behaviour breaks, nothing user-facing uncovered) and simpler (the clearest way to get the result: no copy of what exists, no dead code, one place for each rule, nothing the stack already provides, nothing that needs a comment to follow). A "looks off" item you can't prove still blocks: fix it or write in the PR why it stays. `write-front-end` also applies to changes under `ui/`.
 
 CodeRabbit is the on-request challenger before merge, replacing a separate agent challenger review, and reviews all three parts. Once a PR is green and ready for review, only the owner or Titan requests it; resolve or answer its comments. The configured review skills still apply. Follow the [CodeRabbit review flow](CONTRIBUTING.md#coderabbit-challenger-review); `pnpm deslop` neither requests nor requires CodeRabbit.
 

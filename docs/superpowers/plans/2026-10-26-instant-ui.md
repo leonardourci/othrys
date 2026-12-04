@@ -29,7 +29,7 @@
 
 ### Phase 1: Shared pending intents
 
-Files: new `web/src/titan/pending-intents.ts`, `pending-state.ts`, shared UI status primitive; modify `connection.ts`, `app.tsx`; add `test/pending-intents.test.ts`.
+Files: new `ui/src/titan/pending-intents.ts`, `pending-state.ts`, shared UI status primitive; modify `connection.ts`, `app.tsx`; add `test/pending-intents.test.ts`.
 
 Interfaces: generic scoped resource with confirmed base, intent snapshots, enqueue, sending, accept, refuse, unknown and confirm transitions; Titan edit adapter consumes existing `optimisticState` and stable event IDs.
 

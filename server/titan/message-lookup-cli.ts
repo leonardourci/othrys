@@ -1,0 +1,184 @@
+import { integer, type Output, type Options } from '#core/cli-support.ts'
+import { eventPositions, eventSeq, replySeq, seqsAround } from '#core/event-log.ts'
+import { loadTitan } from '#core/store.ts'
+import { findCard } from '#tasks/push-rules.ts'
+import type { TitanState } from '#core/model.ts'
+import { TITAN_CARD } from './identity.ts'
+import { lookupMessages, type LookupThread } from './message-lookup.ts'
+import { messageRecords } from './message-records.ts'
+import { messageWindow } from './message-window.ts'
+import { nativeRecord, nativeSources } from './native-window.ts'
+
+export const MESSAGE_LOOKUP_OPTIONS: Options = {
+  id: { type: 'string' },
+  seq: { type: 'string' },
+  at: { type: 'string' },
+  before: { type: 'string' },
+  after: { type: 'string' },
+  direction: { type: 'string' },
+  from: { type: 'string' },
+  to: { type: 'string' },
+  cursor: { type: 'string' },
+  budget: { type: 'string' },
+  limit: { type: 'string' },
+}
+
+function lookupThread({
+  titanId,
+  state,
+  card,
+}: {
+  titanId: string
+  state: TitanState
+  card: string
+}): LookupThread {
+  const sources = nativeSources({
+    titanId,
+    state,
+    card,
+  })
+  const types = [card === TITAN_CARD ? 'titan.message' : 'card.replied']
+
+  return {
+    window: ({
+      lo,
+      hi,
+      toward,
+    }) => {
+      const read = messageWindow({
+        titanId,
+        sources,
+        cardId: card,
+        types,
+        lo,
+        hi,
+        toward,
+      })
+
+      return {
+        messages: messageRecords({
+          positions: read.positions,
+          events: read.events,
+          entries: read.native,
+          card,
+        }),
+        lo: read.lo,
+        hi: read.hi,
+      }
+    },
+    locate: ({ id }) => {
+      if (id.startsWith('reply:')) {
+        return replySeq({
+          titanId,
+          card,
+          reply: id.slice('reply:'.length),
+        })
+      }
+
+      const source = sources.find(candidate => id.startsWith(`${candidate.session}:`))
+      const entry = source && nativeRecord({
+        source,
+        reference: id,
+      })
+
+      if (entry) {
+        return eventPositions({
+          titanId,
+          entries: [
+            {
+              id,
+              at: entry.at,
+            },
+          ],
+        }).get(id)
+      }
+
+      return eventSeq({
+        titanId,
+        id,
+      })
+    },
+    around: ({ time }) => seqsAround({
+      titanId,
+      time,
+    }),
+  }
+}
+
+export function messageLookup({
+  values,
+  titanId,
+  task,
+}: {
+  values: Record<string, string | boolean | undefined>
+  titanId: string
+  task?: string
+}): Output {
+  const state = loadTitan({ titanId }).state
+  const card = task === undefined ? TITAN_CARD : findCard({
+    state,
+    ref: task,
+  }).id
+  const page = lookupMessages({
+    thread: lookupThread({
+      titanId,
+      state,
+      card,
+    }),
+    titanId,
+    card,
+    snapshot: state.seq,
+    selection: {
+      id: values.id as string | undefined,
+      seq: integer({
+        value: values.seq,
+        flag: '--seq',
+      }),
+      at: values.at as string | undefined,
+      before: integer({
+        value: values.before,
+        flag: '--before',
+      }),
+      after: integer({
+        value: values.after,
+        flag: '--after',
+      }),
+      budget: integer({
+        value: values.budget,
+        flag: '--budget',
+      }),
+      limit: integer({
+        value: values.limit,
+        flag: '--limit',
+      }),
+      from: values.from as string | undefined,
+      to: values.to as string | undefined,
+      direction: values.direction as string | undefined,
+      cursor: values.cursor as string | undefined,
+    },
+  })
+  const command = card === TITAN_CARD ? [
+    'titan',
+    'message',
+  ] : [
+    'task',
+    'messages',
+    card,
+  ]
+  const continuation = ({ cursor }: { cursor: string }) =>
+    `othrys ${command.join(' ')} --titan ${titanId} --cursor ${cursor} --budget ${page.budget} --limit ${page.limit}`
+  const help: string[] = []
+
+  if (page.older) {
+    help.push(`Older: \`${continuation({ cursor: page.older })}\``)
+  }
+
+  if (page.newer) {
+    help.push(`Newer: \`${continuation({ cursor: page.newer })}\``)
+  }
+
+  return {
+    ...page,
+    help,
+  }
+}

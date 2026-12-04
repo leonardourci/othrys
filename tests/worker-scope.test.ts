@@ -1,4 +1,4 @@
-import { readEvents } from '#app/event-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readFileSync, symlinkSync } from 'node:fs'

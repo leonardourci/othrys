@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { memoryPath } from '#memory/files.ts'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 

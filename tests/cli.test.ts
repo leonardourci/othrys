@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { localToken } from '#app/server-state.ts'
-import { MAX_BODY } from '#app/server-protocol.ts'
+import { localToken } from '#core/server-state.ts'
+import { MAX_BODY } from '#core/server-protocol.ts'
 import { dirname, join } from 'node:path'
 import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 

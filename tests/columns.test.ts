@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from './setup/settings-file.ts'

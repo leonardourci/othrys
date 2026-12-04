@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
-import { loadTitan } from '#app/store.ts'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys

@@ -105,7 +105,7 @@ try {
 
       const web = join(
         out,
-        'web',
+        'ui',
       )
       run({
         command: 'vite',
@@ -114,7 +114,7 @@ try {
           '--configLoader',
           'native',
           '--config',
-          'web/vite.config.ts',
+          'ui/vite.config.ts',
           '--outDir',
           web,
         ],
