@@ -124,7 +124,10 @@ test(
         })
         expect.soft(layout.height).toBeGreaterThan(layout.lineHeight)
         expect.soft(layout.fits).toBe(true)
-        expect.soft(await card.getByText('Workshop', { exact: true }).count()).toBe(0)
+        expect.soft(await card.getByText(
+          'Workshop',
+          { exact: true },
+        ).count()).toBe(0)
       }
     }
   },
