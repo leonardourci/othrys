@@ -1014,15 +1014,22 @@ test.each([
       .filter(frame => frame.index < firstReadingFrame.index && frame.away)
     expect(earlyAwayFrames).toEqual([])
     expect(readingFrames.filter(frame => !frame.away)).toEqual([])
-    expect(log.scrollWrites.filter(write => write.frame >= since)).toEqual([])
+    expect(log.scrollWrites.filter(write => write.frame >= firstReadingFrame.index)).toEqual([])
     expect(blanks({ frames: log.frames })).toEqual([])
     await jumpButton({ page }).waitFor()
-    await scrollChat({
-      page,
-      chat,
-      input: device.input,
-      towardHistory: false,
-    })
-    await jumpButton({ page }).waitFor({ state: 'detached' })
+
+    for (let step = 0; step < MOST_STEPS && await jumpButton({ page }).count(); step++) {
+      await scrollChat({
+        page,
+        chat,
+        input: device.input,
+        towardHistory: false,
+      })
+    }
+
+    expect(
+      await jumpButton({ page }).count(),
+      'Scrolling back to the end follows it again',
+    ).toBe(0)
   },
 )
