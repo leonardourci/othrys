@@ -13,7 +13,7 @@ function costLabel({ spend }: { spend: Card['spend'] }) {
 
   const dollars = `$${spend.cost.toFixed(2)} worker cost`
 
-  return spend.costNotRecorded ? `${dollars}, earlier turns not recorded` : dollars
+  return spend.costNotRecorded ? `${dollars}, some sessions have no recorded cost` : dollars
 }
 
 function tokenLabel({ spend }: { spend: Card['spend'] }) {

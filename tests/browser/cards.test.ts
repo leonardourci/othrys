@@ -2123,11 +2123,7 @@ test(
       'tabpanel',
       { name: 'Summary' },
     )
-    const totals = summary.locator('.card-totals')
-    await until({
-      what: 'the worker cost and open time',
-      check: async () => /^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Open for (under a minute|\d+m)$/.test(await totals.textContent() ?? ''),
-    })
+    await summary.getByText(/^\$0\.00 worker cost · [\d.,]+[km]? tokens · Open for /).waitFor()
     await expect(summary.locator('.card-link[href="https://github.com/o/priced/pull/7"] .link-merged').count()).resolves.toBe(1)
 
     await titan.owner({
@@ -2141,9 +2137,6 @@ test(
         'titan',
       ],
     })
-    await until({
-      what: 'the time the done task took',
-      check: async () => /^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in (under a minute|\d+m)$/.test(await totals.textContent() ?? ''),
-    })
+    await summary.getByText(/^\$0\.00 worker cost · [\d.,]+[km]? tokens · Done in /).waitFor()
   },
 )

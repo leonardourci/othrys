@@ -496,7 +496,7 @@ export const TitanCard = memo(function TitanCard({
       prefix: tabsId,
       id,
     }),
-    'aria-label': editing && id === 'context' ? 'Summary' : undefined,
+    'aria-label': editing && id === CONTEXT_TAB.id ? CONTEXT_TAB.label : undefined,
     'aria-labelledby': editing ? undefined : tabId({
       prefix: tabsId,
       id,
