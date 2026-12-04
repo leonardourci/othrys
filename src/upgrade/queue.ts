@@ -231,28 +231,32 @@ export function upgradeQueue({
       ))
     }
 
-    restartNow.delete(waiting.id)
     underway.delete(waiting.id)
 
     // The server is stopping anyway; the next one starts on the built code and records the upgrade done.
     if (closing()) {
+      restartNow.delete(waiting.id)
       return
     }
 
-    await record({
-      operation: {
-        ...waiting,
-        state: 'restarting',
-        steps: [
-          ...waiting.steps,
-          {
-            step: 'restart',
-            state: 'running',
-            seconds: 0,
-          },
-        ],
-      },
-    })
+    try {
+      await record({
+        operation: {
+          ...waiting,
+          state: 'restarting',
+          steps: [
+            ...waiting.steps,
+            {
+              step: 'restart',
+              state: 'running',
+              seconds: 0,
+            },
+          ],
+        },
+      })
+    } finally {
+      restartNow.delete(waiting.id)
+    }
     await monitorRestart({
       id: waiting.id,
       upgrade: true,

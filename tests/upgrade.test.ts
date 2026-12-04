@@ -182,10 +182,19 @@ test(
       message: 'a slow build',
     })
     await upgrade({ titan })
-    await until({
+    const running = await until({
       what: 'the build to run',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'running'),
+      check: () => upgrades({ titan }).find(operation =>
+        operation.steps.some(step => step.step === 'build' && step.state === 'running')),
     })
+
+    const conflict = await titan.ownerRefused({
+      args: [
+        'titan',
+        ...restartNowCommand({ id: running.id }).args,
+      ],
+    })
+    expect(conflict.error).toContain('Upgrade is not waiting to restart')
 
     const stopped = await titan.owner({
       args: [
@@ -538,15 +547,36 @@ test(
           operation.id === waiting.id && operation.state === 'restarting'),
       })
       expect(worker.answered).toBe(0)
+      const retry = await titan.owner({
+        args: [
+          'titan',
+          ...restartNowCommand({ id: waiting.id }).args,
+        ],
+      })
+      expect(retry).toMatchObject({
+        id: waiting.id,
+        upgrade: 'restarting',
+      })
     } finally {
       page.close()
     }
 
     await othrys.restart()
-    await settled({
+    const done = await settled({
       titan,
       state: 'done',
     })
+    const retry = await titan.owner({
+      args: [
+        'titan',
+        ...restartNowCommand({ id: waiting.id }).args,
+      ],
+    })
+    expect(retry).toMatchObject({
+      id: done.id,
+      upgrade: 'done',
+    })
+    expect(upgrades({ titan })).toEqual([done])
   },
 )
 
