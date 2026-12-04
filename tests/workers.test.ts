@@ -313,17 +313,25 @@ test(
 )
 
 test(
-  'a zero total from a crashed turn keeps a session\'s saved cost, while a session that only reported zero costs nothing',
+  'task spend adds the latest costs across sessions and counts sessions without a saved cost',
   () => {
+    const state = emptyTitan()
     const turn = ({
       session,
       cost,
     }: {
       session: string
-      cost: number
-    }) => ({
+      cost?: number
+    }): TitanEvent => ({
+      ...base({
+        state,
+        cardId: 'priced',
+        meta: {
+          at: '2026-12-04T00:00:00.000Z',
+          actor: 'othrys',
+        },
+      }),
       type: 'session.observed',
-      at: '2026-12-04T00:00:00.000Z',
       data: {
         task: 'priced',
         run: {
@@ -339,11 +347,15 @@ test(
           activity: 'finished',
         },
       },
-    }) as unknown as TitanEvent
+    })
     const spend = spendFor({
       inputs: spendInputs({
-        state: emptyTitan(),
+        state,
         events: [
+          turn({
+            session: 'crashed',
+            cost: 0.25,
+          }),
           turn({
             session: 'crashed',
             cost: 0.4,
@@ -356,13 +368,19 @@ test(
             session: 'free',
             cost: 0,
           }),
+          turn({
+            session: 'another-paid-session',
+            cost: 0.1,
+          }),
+          turn({ session: 'unpriced' }),
+          turn({ session: 'unpriced' }),
         ],
         tasks: ['priced'],
       }),
     }).priced
     expect(spend).toMatchObject({
-      cost: 0.4,
-      costNotRecorded: 0,
+      cost: 0.5,
+      costNotRecorded: 1,
     })
   },
 )

@@ -136,16 +136,15 @@ export function spendInputs({
       } = event.data
       const latestCostBySession = latestCostByTaskAndSession.get(task)
         ?? new Map<string, number | null>()
-      // Claude can report a zeroed total for a crashed turn; it never replaces a total already saved.
-      const zeroAfterSavedCost = run.cost === 0 && typeof latestCostBySession.get(run.session) === 'number'
-      const savesCost = run.cost !== undefined && !zeroAfterSavedCost
+      const savedCost = latestCostBySession.get(run.session)
+      const reportedCost = run.cost
+      const zeroAfterSavedCost = reportedCost === 0 && typeof savedCost === 'number'
+      const latestCost = zeroAfterSavedCost ? savedCost : reportedCost ?? savedCost ?? null
 
-      if (savesCost || !latestCostBySession.has(run.session)) {
-        latestCostBySession.set(
-          run.session,
-          run.cost ?? null,
-        )
-      }
+      latestCostBySession.set(
+        run.session,
+        latestCost,
+      )
 
       latestCostByTaskAndSession.set(
         task,
