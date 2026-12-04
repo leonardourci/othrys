@@ -378,6 +378,28 @@ for (const engine of [
         rules: [...(style as HTMLStyleElement).sheet?.cssRules ?? []].map(rule => rule.cssText),
       })))
       const before = await stylesheets()
+      const stylesheetChanges = await page.evaluateHandle(() => {
+        let changed = false
+        const isStyle = (node: Node) => node instanceof HTMLStyleElement
+        const recordChanges = (records: MutationRecord[]) => {
+          changed = changed || records.some(record => isStyle(record.target)
+            || isStyle(record.target.parentNode ?? record.target)
+            || [...record.addedNodes, ...record.removedNodes].some(isStyle))
+        }
+        const observer = new MutationObserver(recordChanges)
+        observer.observe(document.documentElement, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        })
+
+        return () => {
+          recordChanges(observer.takeRecords())
+          observer.disconnect()
+
+          return changed
+        }
+      })
       const comment = workspace.getByRole(
         'button',
         {
@@ -386,7 +408,7 @@ for (const engine of [
         },
       )
 
-      const addComment = async ({ passage }: { passage: string }) => {
+      const openComment = async ({ passage }: { passage: string }) => {
         await reply.click()
         await reply.evaluate(
           (
@@ -411,14 +433,6 @@ for (const engine of [
           passage,
         )
         await comment.click()
-        await workspace.getByRole(
-          'textbox',
-          {
-            name: 'Comment on selected text',
-            exact: true,
-          },
-        ).last()
-          .fill('Keep this note')
       }
 
       const firstComment = workspace.getByRole(
@@ -444,7 +458,7 @@ for (const engine of [
       ].sort())
       const firstPassage = 'I will merge the PR'
       const secondPassage = '233 old instructions'
-      await addComment({ passage: firstPassage })
+      await openComment({ passage: firstPassage })
       await expect.poll(() => note.evaluate(field => {
         const selection = getSelection()
 
@@ -452,10 +466,23 @@ for (const engine of [
           && selection?.isCollapsed === true
           && field.contains(selection.focusNode)
       })).toBe(true)
+      await page.keyboard.type('Keep the first note')
+      expect(await note.textContent()).toBe('Keep the first note')
       expect(await stylesheets()).toEqual(before)
       expect(await highlightedPassages()).toEqual([firstPassage])
 
-      await addComment({ passage: secondPassage })
+      await openComment({ passage: secondPassage })
+      const secondNote = workspace.getByRole(
+        'group',
+        {
+          name: 'Comment 2',
+          exact: true,
+        },
+      ).getByRole(
+        'textbox',
+        { name: 'Comment on selected text', exact: true },
+      )
+      await secondNote.fill('Keep the second note')
       expect(await highlightedPassages()).toEqual([
         secondPassage,
         firstPassage,
@@ -470,12 +497,14 @@ for (const engine of [
       )
       await removeFirst.click()
       await expect.poll(highlightedPassages).toEqual([secondPassage])
+      expect(await note.textContent()).toBe('Keep the second note')
       expect(await stylesheets()).toEqual(before)
 
       await removeFirst.click()
       await firstComment.waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
       expect(await highlightedPassages()).toEqual([])
+      expect(await stylesheetChanges.evaluate(stop => stop())).toBe(false)
     },
   )
 }
