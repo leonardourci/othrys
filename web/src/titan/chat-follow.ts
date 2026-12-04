@@ -1,8 +1,3 @@
-// How long after the owner's last input, or the last scroll that continued it while away, a scroll still counts as
-// theirs.
-const OWNER_SCROLL_MS = 1000
-// How near the bottom an owner's scroll resumes following.
-const RESUME_DISTANCE_PX = 40
 // The events after which the messages may have gained or lost the owner's focus or selection. Chrome reports a
 // focused control that is removed with focusout alone.
 const HISTORY_FOCUS_EVENTS = [
@@ -10,64 +5,44 @@ const HISTORY_FOCUS_EVENTS = [
   'focusin',
   'focusout',
 ]
+// How near the end, in pixels, still counts as the end, for fractional scroll positions.
+const END_PX = 1
 
 export function createChatFollow({ changed }: { changed({ away }: { away: boolean }): void }) {
   let following = true
   let lastTop = 0
-  let inputAt = -Infinity
-  const report = () => changed({ away: !following })
 
-  const stop = () => {
-    following = false
-    inputAt = -Infinity
-    report()
+  const follow = ({ on }: { on: boolean }) => {
+    following = on
+    changed({ away: !following })
   }
 
   return {
     following: () => following,
-    input({ at }: { at: number }) {
-      inputAt = at
-    },
-    stop,
-    // Opening a tool or thinking row moves no scroll, so it stops following itself, and still counts as owner input.
-    expand({ at }: { at: number }) {
-      stop()
-      inputAt = at
-    },
-    resume() {
-      following = true
-      report()
-    },
+    stop: () => follow({ on: false }),
+    resume: () => follow({ on: true }),
+    // Any scroll up leaves the end, and only a scroll that reaches the end follows it again.
     scrolled({
-      at,
       top,
       remaining,
-      programmatic = false,
+      programmatic,
     }: {
-      at: number
       top: number
       remaining: number
-      programmatic?: boolean
+      programmatic: boolean
     }) {
-      const owner = !programmatic && at - inputAt < OWNER_SCROLL_MS
-      const movedAway = remaining > 0 && top < lastTop
+      const movedUp = top < lastTop
       lastTop = top
 
-      if (owner) {
-        const continuesOwnerScroll = !following
-
-        if (continuesOwnerScroll) {
-          inputAt = at
-        }
-
-        if (movedAway) {
-          following = false
-        } else if (remaining < RESUME_DISTANCE_PX) {
-          following = true
-        }
+      if (programmatic) {
+        return
       }
 
-      report()
+      if (remaining < END_PX) {
+        follow({ on: true })
+      } else if (movedUp) {
+        follow({ on: false })
+      }
     },
   }
 }

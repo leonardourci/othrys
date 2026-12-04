@@ -7,6 +7,15 @@ const OPENING_KEYS = new Set([
   ' ',
 ])
 
+// A row's place in the scrolled content, which the reader's own scrolling never changes.
+const contentTop = ({
+  element,
+  row,
+}: {
+  element: HTMLElement
+  row: HTMLElement
+}) => row.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop
+
 export function useChatScroll() {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -17,7 +26,7 @@ export function useChatScroll() {
   const scrollRemainder = useRef(0)
   const anchor = useRef<{
     id: string
-    offset: number
+    top: number
   }>(undefined)
 
   const rememberAnchor = () => {
@@ -33,7 +42,10 @@ export function useChatScroll() {
     const id = first?.dataset.entryId
     anchor.current = first && id !== undefined ? {
       id,
-      offset: first.getBoundingClientRect().top - top,
+      top: contentTop({
+        element,
+        row: first,
+      }),
     } : undefined
   }
 
@@ -70,10 +82,14 @@ export function useChatScroll() {
       return
     }
 
-    const top = element.getBoundingClientRect().top
-    const moved = row.getBoundingClientRect().top - top - held.offset
+    const rowTop = contentTop({
+      element,
+      row,
+    })
+    const moved = rowTop - held.top
 
     if (Math.abs(moved) >= 1) {
+      held.top = rowTop
       // Carry rounding across reading anchors so successive prepends do not accumulate drift.
       const requestedTop = element.scrollTop + moved + scrollRemainder.current
       element.scrollTop = requestedTop
@@ -149,44 +165,23 @@ export function useChatScroll() {
     [],
   )
 
-  const ownerInput = () => follow.input({ at: performance.now() })
-
+  // Opening a tool or thinking row moves no scroll, so it leaves the end itself.
   const expandRow = ({ target }: { target: EventTarget }) => {
     if (target instanceof Element && target.closest('summary')) {
-      follow.expand({ at: performance.now() })
+      follow.stop()
     }
   }
 
   const handlers = {
-    onWheel: ownerInput,
     onKeyDown: ({
       target,
       key,
     }: KeyboardEvent) => {
-      ownerInput()
-
       if (OPENING_KEYS.has(key)) {
         expandRow({ target })
       }
     },
-    onTouchStart: ownerInput,
-    onTouchMove: ownerInput,
-    onPointerDown: ({
-      target,
-      currentTarget,
-    }: PointerEvent) => {
-      expandRow({ target })
-      const onScrollbar = target === currentTarget
-
-      if (onScrollbar) {
-        ownerInput()
-      }
-    },
-    onPointerMove: ({ buttons }: PointerEvent) => {
-      if (buttons) {
-        ownerInput()
-      }
-    },
+    onPointerDown: ({ target }: PointerEvent) => expandRow({ target }),
     onScroll: ({ currentTarget }: UIEvent<HTMLElement>) => {
       const {
         scrollTop,
@@ -196,7 +191,6 @@ export function useChatScroll() {
       const programmatic = writtenTop.current === scrollTop
       writtenTop.current = undefined
       follow.scrolled({
-        at: performance.now(),
         top: scrollTop,
         remaining: scrollHeight - scrollTop - clientHeight,
         programmatic,
