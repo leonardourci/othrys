@@ -29,6 +29,7 @@ import { MAX_RESENDS } from '#workers/reply-retry.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { titanHidden } from '#settings/store.ts'
 import { clip } from '#titan/digest.ts'
 import { decidePush } from '#tasks/push.ts'
 import { findCard } from '#tasks/push-rules.ts'
@@ -1221,7 +1222,46 @@ export function createHost({
     host: () => host,
   })
 
+  let hidden = titanHidden({ titanId })
+
   const host: Host = {
+    // Hiding the Titan closes its session once its turn settles; showing it again delivers what waited.
+    settingsChanged: () => {
+      const now = titanHidden({ titanId })
+
+      if (now === hidden) {
+        return
+      }
+
+      hidden = now
+
+      if (!hidden) {
+        turns.releaseHidden()
+        armWake()
+
+        return
+      }
+
+      for (const [
+        key,
+        entry,
+      ] of live) {
+        if (entry.task !== TITAN_CARD) {
+          continue
+        }
+
+        entry.stale = true
+        const settled = entry.activity !== 'working' && !entry.input.pending({ includes: () => true })
+          && entry.session && nativeIdle({ work: entry.session.snapshot().work })
+
+        if (settled) {
+          retire({
+            key,
+            entry,
+          })
+        }
+      }
+    },
     diagnostics: () => ({
       helper: {
         ...helper.inspect(),

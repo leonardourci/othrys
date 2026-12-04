@@ -1,4 +1,5 @@
 import { background } from '#app/background.ts'
+import { titanHidden } from '#settings/store.ts'
 import { readChanges } from '#app/event-log.ts'
 import type { Host, Live } from '#app/host-types.ts'
 import type { TitanState } from '#app/model.ts'
@@ -298,7 +299,8 @@ export function createWakeQueue({
     wakeTimer = undefined
     const current = loadTitan({ titanId }).state
 
-    if (closing() || !othrysRunsTitan({ state: current })) {
+    // A hidden Titan's wakes stay queued until it is shown again.
+    if (closing() || !othrysRunsTitan({ state: current }) || titanHidden({ titanId })) {
       return
     }
 

@@ -18,6 +18,7 @@ export type UsageInputs = {
 }
 
 export interface Host {
+  settingsChanged(): void
   diagnostics(): Pick<RuntimeHealth, 'sessions' | 'helper'>
   titanId: string
   // The reopen failure, when the grant could not reach its agent now.

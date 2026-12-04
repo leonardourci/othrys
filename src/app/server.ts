@@ -826,6 +826,7 @@ export async function mountOwnedTitan({
           }
         }
 
+        agents.settingsChanged()
         kick()
       },
       async close({ permanent = false } = {}) {

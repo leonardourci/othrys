@@ -21,7 +21,7 @@ import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import type { WakeReason } from './wake-reasons.ts'
 import { pendingPermissions } from '#workers/permission-rules.ts'
 import { agentActivity } from '#workers/activity.ts'
-import { readSettings } from '#settings/store.ts'
+import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { owesReport } from '#workers/final-report.ts'
 
@@ -507,8 +507,8 @@ export function createStallChecks({
       return
     }
 
-    // A Titan that cannot start holds main's stall alarms, which would otherwise be spent on starts that never reach it.
-    const mainWaits = state.titanStatus?.state === 'down' || queuedTitan.size > 0
+    // A Titan that cannot start, or is hidden, holds main's stall alarms, which would otherwise be spent on starts that never reach it.
+    const mainWaits = state.titanStatus?.state === 'down' || queuedTitan.size > 0 || titanHidden({ titanId })
       || (titanCard?.sessionActivity ?? titanCard?.activity) === 'interrupted'
       || titanCard?.attention.some(a => a.key === INTERRUPTED)
       || (session && live.get(session)?.activity === 'working')

@@ -21,6 +21,7 @@ import type { createTitanOperations, createTitanOutage } from './operations.ts'
 import type { createWakeQueue } from './wake-queue.ts'
 import { REPLY_RULES, sealed, handledWakesThrough } from './wakes.ts'
 import { ownerActor } from '#app/actors.ts'
+import { showTitan, titanHidden } from '#settings/store.ts'
 import { log } from '#app/diagnostics.ts'
 import { TITAN_COMMANDS } from '#app/command-registry.ts'
 import { applyDecision } from '#app/decision.ts'
@@ -373,6 +374,20 @@ export function createTitanTurns({
     })
   }
 
+  const heldWhileHidden = new Map<string, Parameters<Host['titan']>[0]>()
+
+  const releaseHidden = () => {
+    const held = [...heldWhileHidden.values()]
+    heldWhileHidden.clear()
+
+    for (const input of held) {
+      background({
+        name: 'Titan input held while hidden',
+        run: () => titan(input),
+      })
+    }
+  }
+
   const titan: Host['titan'] = async ({
     text,
     original,
@@ -400,6 +415,34 @@ export function createTitanTurns({
       queued()
 
       return { state: 'queued' }
+    }
+
+    // A hidden Titan runs nothing: other inputs wait for it to be shown again, and the owner's message shows it.
+    if (titanHidden({ titanId })) {
+      if (!ownerActor({ actor })) {
+        heldWhileHidden.set(
+          id,
+          {
+            text,
+            original,
+            actor,
+            id,
+            release,
+            selected,
+            carried,
+          },
+        )
+
+        return { state: 'queued' }
+      }
+
+      await showTitan({
+        titanId,
+        meta: {
+          actor,
+          at: at(),
+        },
+      })
     }
 
     if (ownerActor({ actor }) && !release && waitsForInscribe({
@@ -1158,6 +1201,7 @@ export function createTitanTurns({
     digest,
     titanSession,
     titan,
+    releaseHidden,
     startedByOwner,
     turnFinished,
     activityChanged: turnEnded,
