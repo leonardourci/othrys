@@ -1706,7 +1706,7 @@ test(
     const broadFocusSelectors = await page.evaluate(() => {
       const selectors: string[] = []
 
-      const visit = (rules: CSSRuleList) => {
+      const visit = ({ rules }: { rules: CSSRuleList }) => {
         for (const rule of rules) {
           if (rule instanceof CSSStyleRule) {
             const selector = rule.selectorText
@@ -1719,13 +1719,13 @@ test(
           }
 
           if ('cssRules' in rule) {
-            visit((rule as CSSGroupingRule).cssRules)
+            visit({ rules: (rule as CSSGroupingRule).cssRules })
           }
         }
       }
 
       for (const sheet of document.styleSheets) {
-        visit(sheet.cssRules)
+        visit({ rules: sheet.cssRules })
       }
 
       return selectors
