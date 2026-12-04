@@ -2,7 +2,7 @@ import { motionDuration } from '#web-shared/motion.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { ChatComment } from './chat.ts'
-import { HIGHLIGHT_SUPPORTED, commentRanges, fadeHighlight } from './comment-highlight.ts'
+import { HIGHLIGHT_SUPPORTED, commentRanges } from './comment-highlight.ts'
 import { CommentNumber } from './comment-number.tsx'
 import { COMMENT_BADGE_SIZE, commentPileLayout, commentPiles } from './comment-piles.ts'
 import { COMMENT_FOCUS, COMMENT_REVEAL } from './comment-motion.ts'
@@ -135,10 +135,8 @@ export function CommentAnnotations({
   ] = useState<string | null>(null)
   const emphasis = `${highlight}-emphasis`
   const emphasized = useRef<{
-    id: string | null
     cards: HTMLElement[]
   }>({
-    id: null,
     cards: [],
   })
   const [
@@ -158,14 +156,6 @@ export function CommentAnnotations({
         return
       }
 
-      if (emphasized.current.id !== (comment?.id ?? null)) {
-        fadeHighlight({
-          name: emphasis,
-          scope: highlight,
-          emphasis: true,
-        })
-      }
-
       for (const card of emphasized.current.cards) {
         delete card.dataset.emphasis
       }
@@ -178,7 +168,6 @@ export function CommentAnnotations({
       }
 
       emphasized.current = {
-        id: comment?.id ?? null,
         cards,
       }
       const ranges = comment ? commentRanges({

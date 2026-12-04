@@ -347,3 +347,77 @@ for (const engine of [
     )
   }
 }
+
+for (const engine of [
+  'chromium',
+  'webkit',
+] as const) {
+  test(
+    `${engine}: opening and removing a comment keeps stylesheets stable`,
+    async () => {
+      const titan = await othrys.titan()
+      othrys.claude.plan({
+        titan: titan.id,
+        text: 'A reply to annotate',
+        reply: REPLY,
+      })
+      await titan.chat({ text: 'A reply to annotate' })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const reply = workspace.getByText(
+        REPLY,
+        { exact: true },
+      )
+      await reply.waitFor()
+      const stylesheets = () => page.locator('style').allTextContents()
+      const before = await stylesheets()
+      await reply.evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          15,
+        )
+      })
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      const note = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
+      )
+      await expect.poll(() => note.evaluate(field => field === document.activeElement
+      && field.contains(getSelection()?.focusNode ?? null))).toBe(true)
+      expect.soft(await stylesheets()).toEqual(before)
+      const highlighted = await page.evaluate(() => [...CSS.highlights.values()]
+        .flatMap(highlight => [...highlight].map(range => range.toString())))
+      expect(highlighted).toContain(REPLY.slice(
+        0,
+        15,
+      ))
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Remove comment',
+          exact: true,
+        },
+      ).click()
+      await note.waitFor({ state: 'detached' })
+      expect(await stylesheets()).toEqual(before)
+      expect(await page.evaluate(() => [...CSS.highlights.values()]
+        .flatMap(highlight => [...highlight]).length)).toBe(0)
+    },
+  )
+}
