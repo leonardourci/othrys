@@ -158,11 +158,13 @@ export function upgradeMilestone({ operation }: { operation: UpgradeOperation })
       COMMIT_LENGTH,
     )
 
-    // Upgrades recorded before version labels name only their commit.
-    return operation.version ? {
-      text: `${MILESTONES.done.text} to ${operation.version}`,
+    const version = operation.version
+    const text = `${MILESTONES.done.text} to ${version ?? commit}`
+
+    return version === undefined ? { text } : {
+      text,
       commit,
-    } : { text: `${MILESTONES.done.text} to ${commit}` }
+    }
   }
 
   return {

@@ -3,7 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { log } from '#app/diagnostics.ts'
 import { runFile } from '#app/run-process.ts'
 import { replaceFile } from '#store/storage.ts'
-import { gitVersion, RELEASE_TAG as RELEASE_VERSION_TAG } from '#cli/version.ts'
+import { gitVersion, readBuildVersion, RELEASE_TAG as RELEASE_VERSION_TAG } from '#cli/version.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
 
 export const OTHRYS_ROOT = join(
@@ -668,7 +668,12 @@ async function upgrade({
         steps,
         from,
         to: pulled,
-        version: gitVersion({ root })?.label,
+        version: (readBuildVersion({
+          out: join(
+            root,
+            'dist',
+          ),
+        }) ?? gitVersion({ root }))?.label,
       },
     })
   } catch (error) {

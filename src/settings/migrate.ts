@@ -506,8 +506,7 @@ export async function finishSettingsMove({
   ].join('\n')
 }
 
-// One-time: the development upgrade channel is now called canary. Runs before anything reads settings.json, which no longer accepts development.
-export function renameDevelopmentChannel(): string | undefined {
+export function migrateDevelopmentUpgradeChannel(): string | undefined {
   const path = settingsPath()
 
   if (!existsSync(path)) {

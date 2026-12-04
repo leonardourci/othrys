@@ -11,6 +11,8 @@ export interface OthrysVersion {
 const COMMIT_LENGTH = 7
 export const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const DESCRIBED = /^v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)$/
+const VERSION_LABEL = /^v\d+\.\d+\.\d+(?:-canary\.\d+)?$/
+const SHORT_COMMIT = /^[0-9a-f]{7,64}$/
 const VERSION_FILE = 'version.json'
 
 const git = ({
@@ -137,18 +139,20 @@ export function gitVersion({ root }: { root: string }): OthrysVersion | undefine
   }
 }
 
+export const buildVersion = ({ root }: { root: string }) => gitVersion({ root }) ?? packageVersion()
+
 export const writeBuildVersion = ({
-  root,
   out,
+  version,
 }: {
-  root: string
   out: string
+  version: OthrysVersion
 }) => writeFileSync(
   join(
     out,
     VERSION_FILE,
   ),
-  JSON.stringify(gitVersion({ root }) ?? packageVersion()),
+  JSON.stringify(version),
 )
 
 const OTHRYS_ROOT = join(
@@ -163,24 +167,53 @@ function packageVersion(): OthrysVersion {
   return { label: `v${version}` }
 }
 
-function readRunningVersion(): OthrysVersion {
+export function readBuildVersion({ out }: { out: string }): OthrysVersion | undefined {
+  let saved: unknown
+
   try {
-    const saved = JSON.parse(readFileSync(
+    saved = JSON.parse(readFileSync(
       join(
-        import.meta.dirname,
-        '..',
+        out,
         VERSION_FILE,
       ),
       'utf8',
-    )) as OthrysVersion | null
+    ))
+  } catch (error) {
+    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
 
-    return saved ?? packageVersion()
-  } catch {
-    return gitVersion({ root: OTHRYS_ROOT }) ?? packageVersion()
+    throw error
+  }
+
+  if (!saved || typeof saved !== 'object' || !('label' in saved)) {
+    return undefined
+  }
+
+  const { label } = saved
+  const commit = 'commit' in saved ? saved.commit : undefined
+
+  if (typeof label !== 'string' || !VERSION_LABEL.test(label)) {
+    return undefined
+  }
+
+  if (commit !== undefined && (typeof commit !== 'string' || !SHORT_COMMIT.test(commit))) {
+    return undefined
+  }
+
+  return {
+    label,
+    commit,
   }
 }
 
-export const runningVersion = readRunningVersion()
+const versionFolder = join(
+  import.meta.dirname,
+  '..',
+)
+export const runningVersion = import.meta.url.endsWith('.ts')
+  ? buildVersion({ root: OTHRYS_ROOT })
+  : readBuildVersion({ out: versionFolder }) ?? packageVersion()
 
 export function installedVersion(): string {
   const {
