@@ -24,6 +24,7 @@ import { reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
 import { serviceFile } from '#setup/service.ts'
+import { refreshRenamedSkills } from '#setup/skills.ts'
 import { runForRequest } from './api-run.ts'
 import { readBody } from './server-http.ts'
 import { TitanError } from '#store/errors.ts'
@@ -108,6 +109,16 @@ export async function startServer({
   let epoch: string
 
   try {
+    try {
+      refreshRenamedSkills()
+    } catch (error) {
+      log({
+        level: 'warn',
+        operation: 'skills.refresh',
+        error: String(error),
+      })
+    }
+
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()

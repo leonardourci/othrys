@@ -11,7 +11,7 @@ import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
 import { createServer, type Socket } from 'node:net'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -1535,7 +1535,7 @@ test(
       home,
       '.agents',
       'skills',
-      'othrys-cli',
+      'othrys-use-cli',
     )
     mkdirSync(
       customSkill,
@@ -1548,6 +1548,21 @@ test(
       ),
       'Keep my local skill',
     )
+    const legacy = join(
+      home,
+      '.agents',
+      'skills',
+      'othrys-cli',
+    )
+    symlinkSync(
+      join(
+        import.meta.dirname,
+        '..',
+        'skills',
+        'othrys-cli',
+      ),
+      legacy,
+    )
     const preview = await operation({
       args: [
         'setup',
@@ -1557,6 +1572,12 @@ test(
       env,
     })
     expect(preview.status).toBe(0)
+    expect(lstatSync(legacy).isSymbolicLink()).toBe(true)
+    expect(parsed(preview).skills).toContainEqual(expect.objectContaining({
+      path: legacy,
+      change: 'removed',
+    }))
+
     const installed = await operation({
       args: [
         'setup',
@@ -1568,6 +1589,10 @@ test(
       installed.status,
       installed.stdout,
     ).toBe(0)
+    expect(lstatSync(
+      legacy,
+      { throwIfNoEntry: false },
+    )).toBeUndefined()
     expect(parsed(installed).notices).toContainEqual(expect.objectContaining({
       reason: expect.stringContaining(customSkill),
       clear: expect.stringContaining('othrys setup skills'),
@@ -1586,5 +1611,136 @@ test(
       'othrys-report-progress',
       'SKILL.md',
     ))).toBe(true)
+  },
+)
+
+test(
+  'server startup replaces owned legacy global skill links and preserves custom skills',
+  async () => {
+    const source = join(
+      import.meta.dirname,
+      '..',
+      'skills',
+    )
+    const agents = join(
+      process.env.HOME!,
+      '.agents',
+      'skills',
+    )
+    const claude = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'skills',
+    )
+    mkdirSync(
+      agents,
+      { recursive: true },
+    )
+    mkdirSync(
+      claude,
+      { recursive: true },
+    )
+    const oldLink = join(
+      agents,
+      'othrys-cli',
+    )
+    symlinkSync(
+      join(
+        source,
+        'othrys-cli',
+      ),
+      oldLink,
+    )
+    const custom = join(
+      claude,
+      'othrys-cli',
+    )
+    mkdirSync(
+      custom,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        custom,
+        'SKILL.md',
+      ),
+      'Keep my custom skill',
+    )
+
+    await othrys.restart()
+
+    expect(lstatSync(
+      oldLink,
+      { throwIfNoEntry: false },
+    )).toBeUndefined()
+    expect(readFileSync(
+      join(
+        agents,
+        'othrys-use-cli',
+        'SKILL.md',
+      ),
+      'utf8',
+    )).toBe(
+      readFileSync(
+        join(
+          source,
+          'othrys-use-cli',
+          'SKILL.md',
+        ),
+        'utf8',
+      ),
+    )
+    expect(readFileSync(
+      join(
+        custom,
+        'SKILL.md',
+      ),
+      'utf8',
+    )).toBe('Keep my custom skill')
+    await othrys.restart()
+    expect(existsSync(join(
+      agents,
+      'othrys-use-cli',
+      'SKILL.md',
+    ))).toBe(true)
+  },
+)
+
+test(
+  'server startup keeps serving when the global skills path cannot hold links',
+  async () => {
+    const skills = join(
+      process.env.HOME!,
+      '.agents',
+      'skills',
+    )
+    const saved = skills + '.saved'
+    mkdirSync(
+      skills,
+      { recursive: true },
+    )
+    renameSync(
+      skills,
+      saved,
+    )
+    writeFileSync(
+      skills,
+      'Not a directory',
+    )
+
+    try {
+      await othrys.restart()
+      const response = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+      expect(response.ok).toBe(true)
+    } finally {
+      rmSync(
+        skills,
+        { force: true },
+      )
+      renameSync(
+        saved,
+        skills,
+      )
+      await othrys.restart()
+    }
   },
 )

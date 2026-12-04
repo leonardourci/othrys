@@ -4,8 +4,9 @@ export const MANAGE_WORKERS_SKILL = 'othrys-manage-workers'
 export const SET_UP_SKILL = 'othrys-set-up'
 export const INSCRIBE_SKILL = 'inscribe'
 export const REPORT_PROGRESS_SKILL = 'othrys-report-progress'
-export const CLI_SKILL = 'othrys-cli'
-const SETTINGS_SKILL = 'othrys-settings'
+export const CLI_SKILL = 'othrys-use-cli'
+const REMOTE_ACCESS_SKILL = 'othrys-set-up-remote-access'
+export const SETTINGS_SKILL = 'othrys-change-settings'
 
 export const TITAN_SKILLS = [
   ORCHESTRATE_SKILL,
@@ -14,6 +15,7 @@ export const TITAN_SKILLS = [
   INSCRIBE_SKILL,
   SET_UP_SKILL,
   SETTINGS_SKILL,
+  REMOTE_ACCESS_SKILL,
 ] as const
 export const GLOBAL_SKILLS = [
   REPORT_PROGRESS_SKILL,
