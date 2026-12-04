@@ -134,7 +134,8 @@ export function spendInputs({
         task,
         run,
       } = event.data
-      const latestCostBySession = latestCostByTaskAndSession.get(task) ?? new Map<string, number | null>()
+      const latestCostBySession = latestCostByTaskAndSession.get(task)
+        ?? new Map<string, number | null>()
       const previousCost = latestCostBySession.get(run.session)
       latestCostBySession.set(
         run.session,
