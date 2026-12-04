@@ -381,17 +381,25 @@ for (const engine of [
       const stylesheetChanges = await page.evaluateHandle(() => {
         let changed = false
         const isStyle = (node: Node) => node instanceof HTMLStyleElement
+
         const recordChanges = (records: MutationRecord[]) => {
           changed = changed || records.some(record => isStyle(record.target)
             || isStyle(record.target.parentNode ?? record.target)
-            || [...record.addedNodes, ...record.removedNodes].some(isStyle))
+            || [
+              ...record.addedNodes,
+              ...record.removedNodes,
+            ].some(isStyle))
         }
+
         const observer = new MutationObserver(recordChanges)
-        observer.observe(document.documentElement, {
-          childList: true,
-          characterData: true,
-          subtree: true,
-        })
+        observer.observe(
+          document.documentElement,
+          {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          },
+        )
 
         return () => {
           recordChanges(observer.takeRecords())
@@ -480,7 +488,10 @@ for (const engine of [
         },
       ).getByRole(
         'textbox',
-        { name: 'Comment on selected text', exact: true },
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
       )
       await secondNote.fill('Keep the second note')
       expect(await highlightedPassages()).toEqual([
