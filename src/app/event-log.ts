@@ -19,6 +19,9 @@ export interface EventSelection {
   seqs?: number[]
   limit?: number
   descending?: boolean
+  // Only events at or after this time, and only this actor's: checked before an event is decoded.
+  since?: string
+  actor?: string
 }
 
 interface CachedLog {
@@ -28,17 +31,23 @@ interface CachedLog {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, Map<string, CachedLog>>()
 
-const matchesSequenceAndType = ({
+const matchesFields = ({
   seq,
   type,
+  at,
+  actor,
   selection,
 }: {
   seq: number
   type: string
+  at: string
+  actor: string
   selection: EventSelection
 }) => {
   if (seq <= (selection.after ?? 0)
-    || (selection.before !== undefined && seq >= selection.before)) {
+    || (selection.before !== undefined && seq >= selection.before)
+    || (selection.since !== undefined && at < selection.since)
+    || (selection.actor !== undefined && actor !== selection.actor)) {
     return false
   }
 
@@ -223,9 +232,11 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
         ) ? eventIds[entry.id] : undefined,
       })
 
-      if (!matchesSequenceAndType({
+      if (!matchesFields({
         seq,
         type: departure ? 'task.moved-out' : decision.type,
+        at: entry.at,
+        actor: decision.actor,
         selection,
       })) {
         return []
@@ -264,9 +275,11 @@ function matches({
   event: TitanEvent
   selection: EventSelection
 }): boolean {
-  if (!matchesSequenceAndType({
+  if (!matchesFields({
     seq: event.seq,
     type: event.type,
+    at: event.at,
+    actor: event.actor,
     selection,
   })) {
     return false
