@@ -68,6 +68,7 @@ function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
       'describe',
       '--tags',
       '--long',
+      '--first-parent',
       `--abbrev=${COMMIT_LENGTH}`,
       ...releaseTags.map(tag => `--match=${tag}`),
       'HEAD',
@@ -121,6 +122,7 @@ export function gitVersion({ root }: { root: string }): OthrysVersion | undefine
           args: [
             'rev-list',
             '--count',
+            '--first-parent',
             'HEAD',
           ],
         }),
