@@ -456,7 +456,10 @@ export function setupSkills(
     }
   }
 
-  const skills = [...currentLinks, ...legacyLinks].map(link => {
+  const skills = [
+    ...currentLinks,
+    ...legacyLinks,
+  ].map(link => {
     let change = 'unchanged'
 
     if (remove || link.name === LEGACY_CLI_SKILL) {
