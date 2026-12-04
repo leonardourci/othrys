@@ -1,4 +1,4 @@
-import { TITAN_ACTOR, ownerActor } from '#core/actors.ts'
+import { TITAN_ACTOR, ownerActor, localAgentName } from '#core/actors.ts'
 import { titanDelivery,QUIET_REPLY,reportActor } from './titan.ts'
 import { taskMentions } from './mentions.ts'
 import type { TitanMessage } from './model.ts'
@@ -109,6 +109,7 @@ export function titanMessages({
       text,
       sent,
     ] : [
+      titanDelivery({ message }),
       text,
       sent,
       withoutInjected({ text }),
@@ -199,6 +200,7 @@ export function titanMessages({
         const copy: ThreadEntry = {
           ...entry,
           reference: message.id,
+          sender: localAgentName({ actor: message.actor }),
           text: shown,
         }
 
@@ -224,6 +226,7 @@ export function titanMessages({
       const entry: ThreadEntry = {
         id: message.id,
         reference: message.id,
+        sender: localAgentName({ actor: message.actor }),
         kind: message.kind === 'divider' ? 'divider' : 'message',
         role,
         final: message.actor === TITAN_ACTOR ? true : undefined,

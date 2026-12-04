@@ -1,4 +1,4 @@
-import { reportActor } from '#core/actors.ts'
+import { reportActor, localAgentName } from '#core/actors.ts'
 import type { TitanState, TitanChange, Decision } from '#core/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
@@ -72,7 +72,7 @@ export function titanDelivery({ message }: { message: Pick<TitanMessage, 'id' | 
   ].filter(Boolean).join('\n\n')
 
   if (!reportActor({ actor: message.actor })) {
-    return said
+    return localAgentName({ actor: message.actor }) ? `From ${message.actor}:\n\n${said}` : said
   }
 
   // A report cannot close its own envelope, or what follows it would reach Titan outside it.

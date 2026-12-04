@@ -1,6 +1,6 @@
 import { taskSessions } from '#workers/session-history.ts'
 import { readEvents } from '#core/event-log.ts'
-import { TITAN_ACTOR } from '#core/actors.ts'
+import { TITAN_ACTOR, localAgentName } from '#core/actors.ts'
 import { log } from '#core/diagnostics.ts'
 import { messageReference } from './message-reference.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -30,6 +30,7 @@ import { titanConfig } from './config.ts'
 import type { TitanMessage } from './model.ts'
 
 export interface ThreadEntry {
+  sender?: string
   targetAgent?: AgentConfig
   offset?: number
   final?: boolean
@@ -1156,6 +1157,7 @@ function readThreadPage(
         reference: replyEntryId({ reply: e.data.reply }),
         replyId: e.data.reply,
         role: 'You',
+        sender: localAgentName({ actor: e.actor }),
         kind: 'message',
         text: e.data.text!,
         at: e.at,
