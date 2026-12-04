@@ -108,14 +108,37 @@ esac
     ],
   })
 
-  // A commit on origin main, as a merged pull request leaves it.
   const publish = ({
     files,
     message,
+    mergePullRequest = false,
   }: {
     files: Record<string, string>
     message: string
+    mergePullRequest?: boolean
   }) => {
+    if (mergePullRequest) {
+      git({
+        cwd: author,
+        args: [
+          'checkout',
+          '-q',
+          '-b',
+          'pull-request',
+        ],
+      })
+      git({
+        cwd: author,
+        args: [
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          `start ${message}`,
+        ],
+      })
+    }
+
     for (const [
       name,
       text,
@@ -145,6 +168,38 @@ esac
         message,
       ],
     })
+
+    if (mergePullRequest) {
+      git({
+        cwd: author,
+        args: [
+          'checkout',
+          '-q',
+          'main',
+        ],
+      })
+      git({
+        cwd: author,
+        args: [
+          'merge',
+          '-q',
+          '--no-ff',
+          '-m',
+          `Merge ${message}`,
+          'pull-request',
+        ],
+      })
+      git({
+        cwd: author,
+        args: [
+          'branch',
+          '-q',
+          '-d',
+          'pull-request',
+        ],
+      })
+    }
+
     git({
       cwd: author,
       args: [
