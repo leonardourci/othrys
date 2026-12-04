@@ -65,7 +65,7 @@ function titanQueueView({
       b,
     ) => a.queuedAt.localeCompare(b.queuedAt))
     .slice(-1)
-  const upgrading = upgrades.some(operation => operation.state === 'running' || operation.state === 'restarting')
+  const upgrading = upgrades.some(operation => operation.state === 'restarting')
   const holding = Boolean(compacting) || upgrading || Boolean(stopped)
   const upgradeRunning = upgrades.some(operation => operation.state === 'running')
 
