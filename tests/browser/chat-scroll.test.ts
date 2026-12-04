@@ -781,7 +781,10 @@ test.each([
     expect(readingLog.removed).toEqual([])
 
     if (resizesForKeyboard) {
-      for (const { frames } of [endLog, readingLog]) {
+      for (const { frames } of [
+        endLog,
+        readingLog,
+      ]) {
         expect(frames.some(frame => frame.viewportHeight === KEYBOARD_OPEN.height)).toBe(true)
         expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
       }
