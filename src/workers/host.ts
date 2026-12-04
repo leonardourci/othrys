@@ -13,7 +13,7 @@ export const SETTINGS = [
   'mode',
 ]
 
-// An idle session's process is closed after this long; its next message resumes it.
+// An idle worker session's process is closed after this long; its next message resumes it.
 export const IDLE_MS = 10 * 60 * 1000
 
 // A wake waits this long so a worker's declaration and finished turn share one check turn.
