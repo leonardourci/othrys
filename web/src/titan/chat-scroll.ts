@@ -18,8 +18,7 @@ export function useChatScroll() {
   const anchor = useRef<{
     id: string
     offset: number
-    // The scroll position the offset was measured at.
-    scrollTop: number
+    scrollTopAtAnchor: number
   }>(undefined)
 
   const rememberAnchor = () => {
@@ -29,6 +28,7 @@ export function useChatScroll() {
       return
     }
 
+    scrollRemainder.current = 0
     const top = element.getBoundingClientRect().top
     const rows = element.querySelectorAll<HTMLElement>('[data-entry-id]')
     const first = [...rows].find(row => row.getBoundingClientRect().bottom > top)
@@ -36,7 +36,7 @@ export function useChatScroll() {
     anchor.current = first && id !== undefined ? {
       id,
       offset: first.getBoundingClientRect().top - top,
-      scrollTop: element.scrollTop,
+      scrollTopAtAnchor: element.scrollTop,
     } : undefined
   }
 
@@ -67,17 +67,21 @@ export function useChatScroll() {
   const keepAnchor = () => {
     const element = scroller.current
     const held = anchor.current
-    const row = held && element?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(held.id)}"]`)
-
-    if (!element || !held || !row) {
+    if (!element || !held) {
       return
     }
 
-    // The owner scrolled since the anchor was measured and its scroll event has not run yet: holding the old place
-    // would pull the view back.
-    if (element.scrollTop !== held.scrollTop) {
+    const scrolledSinceAnchor = element.scrollTop !== held.scrollTopAtAnchor
+
+    if (scrolledSinceAnchor) {
       rememberAnchor()
 
+      return
+    }
+
+    const row = element.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(held.id)}"]`)
+
+    if (!row) {
       return
     }
 
@@ -91,7 +95,7 @@ export function useChatScroll() {
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
       writtenTop.current = element.scrollTop
-      held.scrollTop = element.scrollTop
+      held.scrollTopAtAnchor = element.scrollTop
     }
   }
 

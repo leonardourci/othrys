@@ -370,6 +370,15 @@ async function typeComposerLines({
     await field.click()
   }
 
+  await field.evaluate(element => {
+    const selection = element.ownerDocument.getSelection()
+    const draft = element.ownerDocument.createRange()
+    draft.selectNodeContents(element)
+    draft.collapse(false)
+    selection?.removeAllRanges()
+    selection?.addRange(draft)
+  })
+
   for (const [
     index,
     line,
@@ -754,6 +763,7 @@ test.each([
         'from the weekly report',
       ],
     })
+    expect(await field.innerText()).toMatch(/and the dashboard numbers\s*\n\s*from the weekly report/)
     await attachImage({ page })
 
     if (resizesForKeyboard) {
