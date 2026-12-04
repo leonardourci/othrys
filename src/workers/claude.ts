@@ -1375,17 +1375,55 @@ function unsentUuid({
   return uuid !== undefined && !sent.has(uuid) ? uuid : randomUUID()
 }
 
+type BlockSource = {
+  path: string
+  offset: number
+  fd?: number
+}
+
+// What lies before a record in an append-only transcript never changes, so each record's count is read once.
+// ponytail: dropped wholesale at the cap; an LRU only if one server follows more records than that.
+const priorBlockCounts = new Map<string, number>()
+const PRIOR_BLOCK_COUNTS_CAP = 100_000
+
 function priorBlocks({
   source,
   id,
 }: {
-  source: {
-    path: string
-    offset: number
-  }
+  source: BlockSource
   id: string
 }): number {
-  const fd = openSync(
+  const key = `${source.path}\0${source.offset}\0${id}`
+  const known = priorBlockCounts.get(key)
+
+  if (known !== undefined) {
+    return known
+  }
+
+  if (priorBlockCounts.size >= PRIOR_BLOCK_COUNTS_CAP) {
+    priorBlockCounts.clear()
+  }
+
+  const blocks = countPriorBlocks({
+    source,
+    id,
+  })
+  priorBlockCounts.set(
+    key,
+    blocks,
+  )
+
+  return blocks
+}
+
+function countPriorBlocks({
+  source,
+  id,
+}: {
+  source: BlockSource
+  id: string
+}): number {
+  const fd = source.fd ?? openSync(
     source.path,
     'r',
   )
@@ -1463,7 +1501,9 @@ function priorBlocks({
 
     return blocks
   } finally {
-    closeSync(fd)
+    if (source.fd === undefined) {
+      closeSync(fd)
+    }
   }
 }
 

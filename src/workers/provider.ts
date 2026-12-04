@@ -432,5 +432,7 @@ export type TranscriptReader = ({
   source?: {
     path: string
     offset: number
+    // The path already open for reading, which a reader uses instead of opening it again.
+    fd?: number
   }
 }) => TranscriptRecord | undefined

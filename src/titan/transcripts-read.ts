@@ -867,6 +867,7 @@ function readNative({
             source: {
               path,
               offset,
+              fd,
             },
           })
 
