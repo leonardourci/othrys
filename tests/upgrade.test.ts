@@ -264,8 +264,8 @@ test.each([
       .filter(text => text.includes('keep this across the restart'))
     await until({
       what: 'the page to show the held owner message',
-      check: () => othrys.home().scopes[titan.id]?.queue.chat?.compactInputs
-        .some(input => input.id === sent.message),
+      check: () => othrys.home().scopes[titan.id]?.queue?.chat?.compactInputs
+        ?.some(input => input.id === sent.message),
     })
     expect(received()).toHaveLength(0)
     await othrys.restart()
