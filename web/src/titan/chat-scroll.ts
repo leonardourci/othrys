@@ -18,6 +18,8 @@ export function useChatScroll() {
   const anchor = useRef<{
     id: string
     offset: number
+    // The scroll position the offset was measured at.
+    scrollTop: number
   }>(undefined)
 
   const rememberAnchor = () => {
@@ -34,6 +36,7 @@ export function useChatScroll() {
     anchor.current = first && id !== undefined ? {
       id,
       offset: first.getBoundingClientRect().top - top,
+      scrollTop: element.scrollTop,
     } : undefined
   }
 
@@ -70,6 +73,14 @@ export function useChatScroll() {
       return
     }
 
+    // The owner scrolled since the anchor was measured and its scroll event has not run yet: holding the old place
+    // would pull the view back.
+    if (element.scrollTop !== held.scrollTop) {
+      rememberAnchor()
+
+      return
+    }
+
     const top = element.getBoundingClientRect().top
     const moved = row.getBoundingClientRect().top - top - held.offset
 
@@ -80,6 +91,7 @@ export function useChatScroll() {
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
       writtenTop.current = element.scrollTop
+      held.scrollTop = element.scrollTop
     }
   }
 
