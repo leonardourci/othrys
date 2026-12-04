@@ -69,6 +69,7 @@ function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
       '--tags',
       '--long',
       '--first-parent',
+      '--always',
       `--abbrev=${COMMIT_LENGTH}`,
       ...releaseTags.map(tag => `--match=${tag}`),
       'HEAD',
@@ -83,16 +84,36 @@ function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
     , major,
     minor,
     patch,
-    commits,
+    distance,
     commit,
   ] = described
 
+  const release = `v${major}.${minor}.${patch}`
+
+  if (distance === '0') {
+    return {
+      label: release,
+      commit,
+    }
+  }
+
+  const merges = git({
+    root,
+    args: [
+      'rev-list',
+      '--count',
+      '--first-parent',
+      '--merges',
+      `refs/tags/${release}..HEAD`,
+    ],
+  })
+
   return {
-    label: commits === '0' ? `v${major}.${minor}.${patch}` : canary({
+    label: canary({
       major,
       minor,
       patch: BigInt(patch) + 1n,
-      commits,
+      commits: merges,
     }),
     commit,
   }

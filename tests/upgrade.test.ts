@@ -603,7 +603,7 @@ test(
 )
 
 test(
-  'the stable channel upgrades to the newest release tag, not main, the hint follows the channel, and each upgrade names its version, counting merges to main since the release',
+  'stable upgrades show the latest release and canary upgrades count merges since that release',
   async () => {
     const titan = await othrys.titan()
     const previous = folder.head()
@@ -638,10 +638,14 @@ test(
       files: { 'build.sh': building({ version: 'three' }) },
       message: 'three',
     })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'direct commit' }) },
+      message: 'commit directly to main after the release',
+    })
     const four = folder.publish({
       files: { 'build.sh': building({ version: 'four' }) },
       message: 'four, merged after the last release',
-      merged: true,
+      mergePullRequest: true,
     })
     folder.release({
       tag: 'v0.9.0',

@@ -130,7 +130,7 @@ For CI approval:
 
 ## Releases
 
-Othrys uses SemVer below 1.0: `0.MINOR.PATCH`. A minor release adds features, and a patch release only fixes bugs. Versions change only at a release. Every build is labelled from Git when it is built, with nothing committed: a build on a release tag is that version, such as `v0.1.0`, and any other build is the next patch's canary counting the commits on `main`'s first-parent line since the last release tag, so each merged pull request adds one whatever its commit count: 14 merges after `v0.1.0` is `v0.1.1-canary.14`, and the count starts again after each release. `othrys --version` prints the label with the commit as build metadata, such as `v0.1.1-canary.14+944ad43`. The page shows the label in Settings › About and on the upgrade line in Titan's chat, which shows the commit on hover or tap.
+Othrys uses SemVer below 1.0 (`0.MINOR.PATCH`). A minor release adds features, and a patch release only fixes bugs. A build on a release tag uses that version, such as `v0.1.0`. Later builds on `main` use the next patch's canary version and count merge commits on the first-parent history since the last release tag. After 14 merges, the label is `v0.1.1-canary.14`. `othrys --version` includes the commit as build metadata, for example `v0.1.1-canary.14+944ad43`. The app shows the label in Settings › About and on the upgrade line in Titan's chat, where you can hover or tap to see the commit.
 
 `main` is the development line, which the canary channel follows, and every feature and fix pull request merges there. A release starts only when the owner asks for one, and takes four steps:
 

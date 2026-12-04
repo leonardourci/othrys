@@ -108,17 +108,16 @@ esac
     ],
   })
 
-  // A commit on origin main, or with merged, a two-commit pull request merged into main with a merge commit.
   const publish = ({
     files,
     message,
-    merged = false,
+    mergePullRequest = false,
   }: {
     files: Record<string, string>
     message: string
-    merged?: boolean
+    mergePullRequest?: boolean
   }) => {
-    if (merged) {
+    if (mergePullRequest) {
       git({
         cwd: author,
         args: [
@@ -170,7 +169,7 @@ esac
       ],
     })
 
-    if (merged) {
+    if (mergePullRequest) {
       git({
         cwd: author,
         args: [
@@ -195,7 +194,7 @@ esac
         args: [
           'branch',
           '-q',
-          '-D',
+          '-d',
           'pull-request',
         ],
       })
