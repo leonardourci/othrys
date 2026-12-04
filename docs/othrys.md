@@ -24,7 +24,7 @@ othrys task merge <task> --url <pull-request> --titan work
 
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery.
 
-Local agents can send as the owner with `OTHRYS_ACTOR=agent:claude-cli othrys send --titan <id> --text '...'` (add `--task <id>` for a worker); the chat shows `via claude-cli` and the log keeps the actor. Names are 1–64 letters, digits, dots, underscores or hyphens, starting with a letter or digit.
+Set `OTHRYS_ACTOR=agent:claude-cli` when running `othrys send` to identify the sender. Titan and worker chats show `via claude-cli`, and the native log records `agent:claude-cli`. Use 1–64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit.
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
 

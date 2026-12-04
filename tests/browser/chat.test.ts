@@ -70,12 +70,11 @@ test(
       engine: 'chromium',
       reducedMotion: true,
     })
-    const titanChat = page.locator('.titan-chat')
-    await titanChat.getByText(
+    const titanMessage = page.getByText(
       'Local agent to Titan',
       { exact: true },
-    ).waitFor()
-    await titanChat.getByText(
+    )
+    await page.locator('.titan-chat .message-row').filter({ has: titanMessage }).getByText(
       'via claude-cli',
       { exact: true },
     ).waitFor()
@@ -84,12 +83,11 @@ test(
       { exact: true },
     )
       .click()
-    const workerChat = page.locator(`[data-task="${card.id}"]`)
-    await workerChat.getByText(
+    const workerMessage = page.getByText(
       'Local agent to worker',
       { exact: true },
-    ).waitFor()
-    await workerChat.getByText(
+    )
+    await page.locator(`[data-task="${card.id}"] .message-row`).filter({ has: workerMessage }).getByText(
       'via claude-cli',
       { exact: true },
     ).waitFor()
