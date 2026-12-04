@@ -2327,17 +2327,43 @@ test(
         )
       },
     })
-    const shown = (await titan.owner({
+    const full = await titan.owner({
       args: [
         'task',
         'show',
         task.id,
         '--full',
       ],
-    })).task
+    })
+    const shown = full.task
     expect(shown.activity).toBe('finished')
     expect(shown.attention).toEqual([])
     expect(turnRecords().at(-1).id).toBe(finished.id)
+    expect(full.spend).toMatchObject({
+      cost: 0.0002508,
+      costNotRecorded: 0,
+    })
+  },
+)
+
+test(
+  'a Codex worker, which reports no dollar cost, leaves its task\'s cost not recorded',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'unpriced',
+      harness: 'codex',
+    })
+    const full = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'unpriced',
+        '--full',
+      ],
+    })
+    expect(full.spend.cost).toBeUndefined()
+    expect(full.spend.costNotRecorded).toBe(1)
   },
 )
 
