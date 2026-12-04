@@ -1,11 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type UIEvent } from 'react'
-import { createChatFollow, watchHistoryFocus } from './chat-follow.ts'
+import { createChatFollow, END_ROUNDING_TOLERANCE_PX, watchHistoryFocus } from './chat-follow.ts'
 import { MESSAGE_SCROLL } from './comment-motion.ts'
 
 const OPENING_KEYS = new Set([
   'Enter',
   ' ',
 ])
+
+const rowTopInContent = ({
+  element,
+  row,
+}: {
+  element: HTMLElement
+  row: HTMLElement
+}) => row.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop
 
 export function useChatScroll() {
   const scroller = useRef<HTMLDivElement>(null)
@@ -17,7 +25,7 @@ export function useChatScroll() {
   const scrollRemainder = useRef(0)
   const anchor = useRef<{
     id: string
-    offset: number
+    topInContent: number
   }>(undefined)
 
   const rememberAnchor = () => {
@@ -33,7 +41,10 @@ export function useChatScroll() {
     const id = first?.dataset.entryId
     anchor.current = first && id !== undefined ? {
       id,
-      offset: first.getBoundingClientRect().top - top,
+      topInContent: rowTopInContent({
+        element,
+        row: first,
+      }),
     } : undefined
   }
 
@@ -55,10 +66,18 @@ export function useChatScroll() {
   const scrollToEnd = () => {
     const element = scroller.current
 
-    if (element) {
+    if (!element) {
+      return
+    }
+
+    const remaining = element.scrollHeight - element.clientHeight - element.scrollTop
+
+    if (remaining > END_ROUNDING_TOLERANCE_PX) {
       element.scrollTop = element.scrollHeight
       writtenTop.current = element.scrollTop
     }
+
+    follow.recordTop({ top: element.scrollTop })
   }
 
   const keepAnchor = () => {
@@ -70,20 +89,34 @@ export function useChatScroll() {
       return
     }
 
-    const top = element.getBoundingClientRect().top
-    const moved = row.getBoundingClientRect().top - top - held.offset
+    const rowTop = rowTopInContent({
+      element,
+      row,
+    })
+    const moved = rowTop - held.topInContent
 
     if (Math.abs(moved) >= 1) {
-      // Carry rounding across reading anchors so successive prepends do not accumulate drift.
+      held.topInContent = rowTop
       const requestedTop = element.scrollTop + moved + scrollRemainder.current
       element.scrollTop = requestedTop
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
       writtenTop.current = element.scrollTop
+      follow.recordTop({ top: element.scrollTop })
     }
   }
 
   const keepPlace = () => {
+    const element = scroller.current
+
+    if (element && follow.following() && follow.movedUp({ top: element.scrollTop })) {
+      follow.scrolled({
+        top: element.scrollTop,
+        remaining: element.scrollHeight - element.clientHeight - element.scrollTop,
+        programmatic: false,
+      })
+    }
+
     if (!follow.following() || selectionOrFocusInside.current) {
       keepAnchor()
     } else {
@@ -149,44 +182,22 @@ export function useChatScroll() {
     [],
   )
 
-  const ownerInput = () => follow.input({ at: performance.now() })
-
-  const expandRow = ({ target }: { target: EventTarget }) => {
+  const stopFollowingOnRowToggle = ({ target }: { target: EventTarget }) => {
     if (target instanceof Element && target.closest('summary')) {
-      follow.expand({ at: performance.now() })
+      follow.stop()
     }
   }
 
   const handlers = {
-    onWheel: ownerInput,
     onKeyDown: ({
       target,
       key,
     }: KeyboardEvent) => {
-      ownerInput()
-
       if (OPENING_KEYS.has(key)) {
-        expandRow({ target })
+        stopFollowingOnRowToggle({ target })
       }
     },
-    onTouchStart: ownerInput,
-    onTouchMove: ownerInput,
-    onPointerDown: ({
-      target,
-      currentTarget,
-    }: PointerEvent) => {
-      expandRow({ target })
-      const onScrollbar = target === currentTarget
-
-      if (onScrollbar) {
-        ownerInput()
-      }
-    },
-    onPointerMove: ({ buttons }: PointerEvent) => {
-      if (buttons) {
-        ownerInput()
-      }
-    },
+    onPointerDown: ({ target }: PointerEvent) => stopFollowingOnRowToggle({ target }),
     onScroll: ({ currentTarget }: UIEvent<HTMLElement>) => {
       const {
         scrollTop,
@@ -196,7 +207,6 @@ export function useChatScroll() {
       const programmatic = writtenTop.current === scrollTop
       writtenTop.current = undefined
       follow.scrolled({
-        at: performance.now(),
         top: scrollTop,
         remaining: scrollHeight - scrollTop - clientHeight,
         programmatic,

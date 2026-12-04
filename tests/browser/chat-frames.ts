@@ -25,14 +25,68 @@ interface ChatLog {
     id: string
     frame: number
   }[]
+  scrollWrites: {
+    label: string
+    frame: number
+    topBeforeWrite: number
+  }[]
 }
 
 export function recordChatFrames() {
   const log: ChatLog = {
     frames: [],
     removed: [],
+    scrollWrites: [],
   }
   let index = 0
+  const scrollTop = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    'scrollTop',
+  )
+  const scrollTo = Element.prototype.scrollTo
+
+  const noteWrite = ({ element }: { element: Element }) => {
+    if (element.matches('[data-titan-workspace][data-active=true] .chat-messages')) {
+      log.scrollWrites.push({
+        label: element.getAttribute('aria-label') ?? '',
+        frame: index,
+        topBeforeWrite: element.scrollTop,
+      })
+    }
+  }
+
+  Object.defineProperty(
+    Element.prototype,
+    'scrollTop',
+    {
+      ...scrollTop,
+      // eslint-disable-next-line othrys/object-params -- the DOM owns the setter's signature.
+      set(
+        this: Element,
+        value: number,
+      ) {
+        noteWrite({ element: this })
+        scrollTop?.set?.call(
+          this,
+          value,
+        )
+      },
+    },
+  )
+
+  // eslint-disable-next-line othrys/object-params -- the DOM owns scrollTo's signature.
+  Element.prototype.scrollTo = function (
+    this: Element,
+    ...position: unknown[]
+  ) {
+    noteWrite({ element: this })
+    Reflect.apply(
+      scrollTo,
+      this,
+      position,
+    )
+  } as typeof scrollTo
+
   Object.assign(
     window,
     { chatLog: log },
@@ -160,6 +214,8 @@ export const chatLog = async ({
       return {
         frames: log.frames.filter(frame => frame.label === chatLabel && frame.index >= sinceFrame),
         removed: log.removed.filter(row => row.frame >= sinceFrame),
+        scrollWrites: log.scrollWrites
+          .filter(write => write.label === chatLabel && write.frame >= sinceFrame),
       }
     },
     {
