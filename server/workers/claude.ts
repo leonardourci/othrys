@@ -1570,7 +1570,7 @@ export const readClaudeTranscript: TranscriptReader = ({
     }),
   }
 
-  if (entry.isMeta === true) {
+  if (entry.isMeta === true || object({ value: entry.origin }).kind === 'task-notification') {
     return parsed
   }
 
