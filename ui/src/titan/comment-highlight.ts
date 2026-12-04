@@ -1,4 +1,3 @@
-import { motionDuration } from '#web-shared/motion.ts'
 import { MESSAGE_DECORATIONS, messageBlockKey } from './message-selection.ts'
 import { quoteStart, type ChatComment } from './chat.ts'
 
@@ -211,151 +210,41 @@ export function commentRanges({
   })
 }
 
-let fades = 0
-const fading = new Map<string, () => void>()
-
-export const commentHighlightName = ({
-  name,
-  id,
-}: {
-  name: string
-  id: string
-}) => `${name}-quote-${id}`
-
-export function fadeHighlight({
-  name,
-  scope,
-  emphasis = false,
-}: {
-  name: string
-  scope: string
-  emphasis?: boolean
-}) {
-  const before = CSS.highlights.get(name)
-  CSS.highlights.delete(name)
-
-  if (!before || motionDuration() === 0) {
-    return
-  }
-
-  const first = [...before][0]
-
-  if (!first) {
-    return
-  }
-
-  const theme = getComputedStyle(first.startContainer.parentElement ?? document.documentElement)
-  const duration = motionDuration()
-  const strength = parseFloat(theme.getPropertyValue(emphasis ? '--comment-emphasis-strength' : '--comment-highlight-strength'))
-  const copy = new Highlight(...before)
-  copy.priority = before.priority
-  const fade = `${scope}-fade-${emphasis ? 'emphasis' : 'quote'}-${++fades}`
-  const style = document.createElement('style')
-  style.id = fade
-  CSS.highlights.set(
-    fade,
-    copy,
-  )
-  document.head.append(style)
-  let frame = 0
-  const started = performance.now()
-
-  const clear = () => {
-    cancelAnimationFrame(frame)
-    CSS.highlights.delete(fade)
-    style.remove()
-    fading.delete(fade)
-  }
-
-  const paint = () => {
-    const progress = Math.min(
-      1,
-      (performance.now() - started) / duration,
-    )
-
-    if (progress === 1 || motionDuration() === 0) {
-      clear()
-
-      return
-    }
-
-    const opacity = (1 - progress) ** 2
-    style.textContent = `::highlight(${fade}) { background-color: color-mix(in srgb, var(--color-gold) ${strength * opacity}%, transparent); ${emphasis ? `text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--color-gold) ${100 * opacity}%, transparent);` : ''} }`
-    frame = requestAnimationFrame(paint)
-  }
-
-  fading.set(
-    fade,
-    clear,
-  )
-  paint()
-}
-
 export function clearHighlights({ name }: { name: string }) {
   if (!HIGHLIGHT_SUPPORTED) {
     return
   }
 
-  for (const [
-    key,
-    clear,
-  ] of fading) {
-    if (key.startsWith(`${name}-`)) {
-      clear()
-    }
-  }
-
-  for (const key of CSS.highlights.keys()) {
-    if (key === name || key.startsWith(`${name}-`)) {
-      CSS.highlights.delete(key)
-    }
-  }
+  CSS.highlights.delete(name)
+  CSS.highlights.delete(commentEmphasisName({ name }))
 }
 
-export function paintComments({
-  host,
-  name,
-  comments,
-  previous,
-}: {
-  host: HTMLElement
-  name: string
-  comments: ChatComment[]
-  previous: ChatComment[]
-}) {
-  const present = new Set(comments.map(comment => comment.id))
+export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emphasis`
 
-  for (const comment of previous) {
-    if (!present.has(comment.id)) {
-      fadeHighlight({
-        name: commentHighlightName({
-          name,
-          id: comment.id,
-        }),
-        scope: name,
-      })
-    }
+export function paintCommentRanges({
+  name,
+  ranges,
+  priority = 0,
+}: {
+  name: string
+  ranges: Range[]
+  priority?: number
+}) {
+  if (!ranges.length) {
+    CSS.highlights.delete(name)
+
+    return
   }
 
-  comments.forEach(comment => {
-    const ranges = commentRanges({
-      host,
-      comment,
-    })
-    const quote = commentHighlightName({
-      name,
-      id: comment.id,
-    })
+  const highlight = new Highlight()
+  highlight.priority = priority
 
-    if (!ranges.length) {
-      CSS.highlights.delete(quote)
+  for (const range of ranges) {
+    highlight.add(range)
+  }
 
-      return
-    }
-
-    CSS.highlights.set(
-      quote,
-      new Highlight(...ranges),
-    )
-  })
+  CSS.highlights.set(
+    name,
+    highlight,
+  )
 }
