@@ -291,7 +291,7 @@ test(
       }),
     })
     await expect(task.getByRole('tab').allTextContents()).resolves.toEqual([
-      'Context',
+      'Summary',
       'Chat',
       'Activity',
     ])
@@ -302,7 +302,7 @@ test(
     await task.getByRole(
       'tab',
       {
-        name: 'Context',
+        name: 'Summary',
         selected: true,
       },
     ).waitFor()

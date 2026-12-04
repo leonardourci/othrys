@@ -10,7 +10,7 @@ import type { Card } from '#tasks/model.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { AgentUsage } from '#workers/provider.ts'
 import { spendCounter } from '#workers/spend-counter.ts'
-import { spendInputs, type TaskSpend } from '#workers/task-spend.ts'
+import { SPEND_EVENTS, spendInputs, type TaskSpend } from '#workers/task-spend.ts'
 import { scanEvents } from './event-log.ts'
 import type { createHost } from './host.ts'
 import type { TitanEvent, TitanState } from './model.ts'
@@ -248,10 +248,7 @@ export function createServerClients({
       state: state(),
       events: scanEvents({
         titanId,
-        types: [
-          'titan.configured',
-          'task.session',
-        ],
+        types: SPEND_EVENTS,
       }),
     }),
     onSpend: ({

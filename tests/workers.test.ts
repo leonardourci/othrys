@@ -15,12 +15,13 @@ import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { base } from '#app/command-meta.ts'
 import { appendActivity, readActivity } from '#app/activity-log.ts'
-import type { TitanState } from '#app/model.ts'
+import type { TitanEvent, TitanState } from '#app/model.ts'
 import { emptyTitan, reduce, replay, replayOwned } from '#app/reducer.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
 import { applySessionFacts, decideSessionFacts } from '#workers/session-facts.ts'
+import { spendFor, spendInputs } from '#workers/task-spend.ts'
 import { inbox } from '#titan/update-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { pendingSteering } from '#workers/steering.ts'
@@ -308,6 +309,79 @@ test(
     expect(state.sessions?.[current]?.taskId).toBe(task)
     expect(state.sessions?.[session]?.taskId).toBeNull()
     expect(state.undone).toEqual({})
+  },
+)
+
+test(
+  'task spend adds the latest costs across sessions and counts sessions without a saved cost',
+  () => {
+    const state = emptyTitan()
+    const turn = ({
+      session,
+      cost,
+    }: {
+      session: string
+      cost?: number
+    }): TitanEvent => ({
+      ...base({
+        state,
+        cardId: 'priced',
+        meta: {
+          at: '2026-12-04T00:00:00.000Z',
+          actor: 'othrys',
+        },
+      }),
+      type: 'session.observed',
+      data: {
+        task: 'priced',
+        run: {
+          session,
+          harness: 'claude-code',
+          cost,
+        },
+        fields: {
+          agent: {
+            provider: 'claude-code',
+            sessionId: session,
+          },
+          activity: 'finished',
+        },
+      },
+    })
+    const spend = spendFor({
+      inputs: spendInputs({
+        state,
+        events: [
+          turn({
+            session: 'crashed',
+            cost: 0.25,
+          }),
+          turn({
+            session: 'crashed',
+            cost: 0.4,
+          }),
+          turn({
+            session: 'crashed',
+            cost: 0,
+          }),
+          turn({
+            session: 'free',
+            cost: 0,
+          }),
+          turn({
+            session: 'another-paid-session',
+            cost: 0.1,
+          }),
+          turn({ session: 'unpriced' }),
+          turn({ session: 'unpriced' }),
+        ],
+        tasks: ['priced'],
+      }),
+    }).priced
+    expect(spend).toMatchObject({
+      cost: 0.5,
+      costNotRecorded: 1,
+    })
   },
 )
 
@@ -2303,7 +2377,7 @@ test(
     }
 
     expect(runAfterFinished({})).toBeUndefined()
-    expect(runAfterFinished({ cost: 0.5 })).toMatchObject({ cost: 0.5 })
+    expect(runAfterFinished({ cost: 0 })).toMatchObject({ cost: 0 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)
@@ -2327,17 +2401,43 @@ test(
         )
       },
     })
-    const shown = (await titan.owner({
+    const full = await titan.owner({
       args: [
         'task',
         'show',
         task.id,
         '--full',
       ],
-    })).task
+    })
+    const shown = full.task
     expect(shown.activity).toBe('finished')
     expect(shown.attention).toEqual([])
     expect(turnRecords().at(-1).id).toBe(finished.id)
+    expect(full.spend).toMatchObject({
+      cost: 0.0002508,
+      costNotRecorded: 0,
+    })
+  },
+)
+
+test(
+  'a Codex worker, which reports no dollar cost, leaves its task\'s cost not recorded',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'unpriced',
+      harness: 'codex',
+    })
+    const full = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'unpriced',
+        '--full',
+      ],
+    })
+    expect(full.spend.cost).toBeUndefined()
+    expect(full.spend.costNotRecorded).toBe(1)
   },
 )
 

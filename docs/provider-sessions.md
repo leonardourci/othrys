@@ -32,6 +32,8 @@ Each provider's adapter reads usage from its own transcript format and emits neu
 
 Current context comes from the latest request. A transcript compaction boundary replaces it with the recorded compacted size or clears it if the boundary has no size. Synthetic assistant records do not change usage. Transcript fragments and task totals never substitute for current context. Recorded task tokens retain their worker and attributed Titan breakdown.
 
+In `othrys task show --full`, `spend.cost` adds the latest running cost in US dollars saved for each worker session on the task. `spend.costNotRecorded` counts sessions with turn records and no saved cost, including Codex sessions and sessions whose turns all predate cost recording. The card’s Summary tab shows worker cost, recorded tokens and elapsed task time above the links.
+
 Claude transcripts provide used tokens. Live readings can also provide the window and session cost. Othrys reads the window from Claude Code when the session opens or resumes and after each turn. Othrys passes `autoCompactWindow: 1000000` to each Claude session it starts. Claude Code caps that value at the model's window. In automatic mode, Claude Code can temporarily report a lower window before the first reply in a new session or after compaction.
 
 The server provides transcript readings and task totals to the usage panel. Use the panel's refresh control to refresh plan windows.

@@ -13,7 +13,15 @@ export interface TaskSpend {
   total?: number
   unavailable: number
   sharedTitan: boolean
+  cost?: number
+  costNotRecorded: number
 }
+
+export const SPEND_EVENTS: TitanEvent['type'][] = [
+  'titan.configured',
+  'task.session',
+  'session.observed',
+]
 
 // Only what attribution reads from the Titan, small enough to hand to the spend worker.
 export interface SpendInputs {
@@ -34,6 +42,7 @@ export interface SpendInputs {
     before: string | null
     after: string | null
   }[]
+  latestCostByTaskAndSession: Map<string, Map<string, number | null>>
 }
 
 // ponytail: transcripts are append-only, so a file keeps its reader until it shrinks or is replaced.
@@ -105,6 +114,7 @@ export function spendInputs({
 }): SpendInputs {
   const configurations: SpendInputs['configurations'] = []
   const assignments: SpendInputs['assignments'] = []
+  const latestCostByTaskAndSession: SpendInputs['latestCostByTaskAndSession'] = new Map()
 
   for (const event of events) {
     if (event.type === 'titan.configured') {
@@ -119,6 +129,27 @@ export function spendInputs({
         before: event.data.before,
         after: event.data.after,
       })
+    } else if (event.type === 'session.observed' && 'run' in event.data && event.data.run && event.data.task) {
+      const {
+        task,
+        run,
+      } = event.data
+      const latestCostBySession = latestCostByTaskAndSession.get(task)
+        ?? new Map<string, number | null>()
+      const savedCost = latestCostBySession.get(run.session)
+      const reportedCost = run.cost
+      const zeroAfterSavedCost = reportedCost === 0 && typeof savedCost === 'number'
+      const latestCost = zeroAfterSavedCost ? savedCost : (reportedCost ?? savedCost ?? null)
+
+      latestCostBySession.set(
+        run.session,
+        latestCost,
+      )
+
+      latestCostByTaskAndSession.set(
+        task,
+        latestCostBySession,
+      )
     }
   }
 
@@ -145,6 +176,7 @@ export function spendInputs({
     })),
     configurations,
     assignments,
+    latestCostByTaskAndSession,
   }
 }
 
@@ -156,6 +188,7 @@ export function spendFor({ inputs }: { inputs: SpendInputs }): Record<string, Ta
     {
       unavailable: 0,
       sharedTitan: false,
+      costNotRecorded: 0,
     },
   ]))
   const configurations = inputs.configurations.map(configuration => ({
@@ -279,9 +312,22 @@ export function spendFor({ inputs }: { inputs: SpendInputs }): Record<string, Ta
     }
   }
 
-  for (const spend of Object.values(result)) {
+  for (const [
+    task,
+    spend,
+  ] of Object.entries(result)) {
     if (spend.worker !== undefined || spend.titan !== undefined) {
       spend.total = (spend.worker ?? 0) + (spend.titan ?? 0)
+    }
+
+    const latestCostBySession = inputs.latestCostByTaskAndSession.get(task)
+
+    for (const cost of latestCostBySession?.values() ?? []) {
+      if (cost === null) {
+        spend.costNotRecorded++
+      } else {
+        spend.cost = (spend.cost ?? 0) + cost
+      }
     }
   }
 

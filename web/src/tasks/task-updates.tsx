@@ -35,8 +35,9 @@ export function TaskUpdates({
     card,
     events,
   })
-  // An open question to the owner shows on the card's Context tab, not here too.
-  const history = timeline.filter(update => !card.asks?.some(ask => ask.id === update.id && ask.audience === 'owner' && !ask.answered && !ask.closed))
+  const openOwnerQuestions = new Set(card.asks?.filter(ask => ask.audience === 'owner' && !ask.answered && !ask.closed)
+    .map(ask => ask.id))
+  const history = timeline.filter(update => !openOwnerQuestions.has(update.id))
   const groups = groupUpdates({ updates: history.toReversed() })
   const shown = oldestFirst ? groups : groups.toReversed()
   const rows = shown.flatMap(group => group.updates.map((

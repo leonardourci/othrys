@@ -33,6 +33,7 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
+import { TaskTotals } from './task-totals.tsx'
 import { KeptCopy } from './kept-copy.tsx'
 import { CardState } from './card-state.tsx'
 import { ACTIONS_TRIGGER, HoverActions } from '#web-shared/ui/hover-actions.tsx'
@@ -106,7 +107,7 @@ const DETAILS_AND_CHAT_LAYOUT = 'grid-cols-1 grid-rows-2 @task-details/task:grid
 const DETAILS_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:hidden'
 const CONTEXT_TAB = {
   id: 'context',
-  label: 'Context',
+  label: 'Summary',
 }
 const ACTIVITY_TAB = {
   id: 'activity',
@@ -495,7 +496,7 @@ export const TitanCard = memo(function TitanCard({
       prefix: tabsId,
       id,
     }),
-    'aria-label': editing && id === 'context' ? 'Context' : undefined,
+    'aria-label': editing && id === CONTEXT_TAB.id ? CONTEXT_TAB.label : undefined,
     'aria-labelledby': editing ? undefined : tabId({
       prefix: tabsId,
       id,
@@ -894,6 +895,8 @@ export const TitanCard = memo(function TitanCard({
                     }}
                   />
                 )}
+                <TaskTotals card={card} now={now} />
+                <CardLinks links={card.links} expanded />
                 {!editing && card.brief?.trim() && <CardSection heading="Description"><RichText text={card.brief} /></CardSection>}
                 <TaskQuestion
                   card={card}
@@ -918,7 +921,6 @@ export const TitanCard = memo(function TitanCard({
                   </CardSection>
                 )}
                 {labels}
-                <CardLinks links={card.links} expanded />
                 <ReminderLabel card={card} />
               </CardPanel>
               <CardPanel ref={activityScroll.ref} {...panel({ id: 'activity' })}>

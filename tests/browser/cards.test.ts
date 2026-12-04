@@ -2096,3 +2096,47 @@ test(
     })).toBe('unsaved draft')
   },
 )
+
+test(
+  'the Summary tab shows the task\'s worker cost, how long it has been open or took, and its pull requests',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'priced' })
+    const task = (await titan.task({ key: 'priced' })).id as string
+    await titan.owner({
+      args: [
+        'link',
+        'priced',
+        '--url',
+        'https://github.com/o/priced/pull/7',
+        '--state',
+        'merged',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    const summary = taskCard.getByRole(
+      'tabpanel',
+      { name: 'Summary' },
+    )
+    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Open for /).waitFor()
+    await summary.locator('.card-link[href="https://github.com/o/priced/pull/7"] .link-merged').waitFor()
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'priced',
+        'done',
+        '--note',
+        'Merged',
+        '--actor',
+        'titan',
+      ],
+    })
+    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
+  },
+)
