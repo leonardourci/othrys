@@ -103,6 +103,16 @@ export interface UpgradeOperation {
   restartBy?: string
 }
 
+export const restartNowCommand = ({ id }: { id: string }) => ({
+  name: 'titan',
+  args: [
+    'upgrade',
+    '--event-id',
+    id,
+    '--now',
+  ],
+})
+
 export type UpgradeEvent = EventBase & {
   type: 'othrys.upgrade'
   data: UpgradeOperation

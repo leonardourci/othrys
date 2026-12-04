@@ -19,7 +19,7 @@ Use `othrys --help` for syntax. Pass your assigned `--titan <id>` on actions.
 - `othrys outcome <task> done|cancelled [--note <why>]` sets a task's state; only Titan and the owner may, and `--clear` reopens it.
 - `othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>'` records that the assigned worker read that exact instruction. Copy the assignment arguments from its notice or native record; acknowledgement is neither completion nor permission approval.
 - `othrys titan` shows the current Titan. Add `--json` when a script reads a receipt.
-- `othrys titan upgrade` starts the same upgrade as `/upgrade` in Titan's chat; only Titan and the owner may. It backs up the home, restarts the server once no agent is mid-turn, and tells workers whose background jobs the restart stopped.
+- `othrys titan upgrade` starts the same upgrade as `/upgrade` in Titan's chat; only Titan and the owner may. It backs up the home, restarts the server once no agent is mid-turn, and tells workers whose background jobs the restart stopped. `--event-id <upgrade id> --now` restarts a built upgrade that waits for agents at once, as Restart now in the chat does.
 
 Read `$OTHRYS_HOME/titans/<titan>/tasks/<task>/state.md` for a task's current state, and `titan.log`, `tasks/<task>/task.log` and `worker.log` directly for its history, with tail or grep when they are large; the default home is `~/.othrys`. The optional `snapshot.json` is a cached view and may be older than the logs. Each native log has its own line numbers; retain file scope and record IDs, and follow recorded transcript paths for full agent replies. Titan uses `othrys-settings` for configuration changes. Use the UI for general task edits.
 

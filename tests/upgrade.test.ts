@@ -1,5 +1,5 @@
 import { requestRestart } from '#upgrade/restart.ts'
-import { stepWords, type UpgradeStepName } from '#upgrade/model.ts'
+import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
 import { loadTitan } from '#app/store.ts'
 import { spawnSync } from 'node:child_process'
@@ -182,10 +182,19 @@ test(
       message: 'a slow build',
     })
     await upgrade({ titan })
-    await until({
+    const running = await until({
       what: 'the build to run',
-      check: () => upgrades({ titan }).at(-1)?.steps.some(step => step.step === 'build' && step.state === 'running'),
+      check: () => upgrades({ titan }).find(operation =>
+        operation.steps.some(step => step.step === 'build' && step.state === 'running')),
     })
+
+    const conflict = await titan.ownerRefused({
+      args: [
+        'titan',
+        ...restartNowCommand({ id: running.id }).args,
+      ],
+    })
+    expect(conflict.error).toContain('Upgrade is not waiting to restart')
 
     const stopped = await titan.owner({
       args: [
@@ -461,6 +470,113 @@ test(
       check: () => restarts === 1,
     })
     expect(worker.answered).toBe(1)
+  },
+)
+
+test(
+  'Restart now on a built upgrade restarts at once while a worker is still mid-turn',
+  async ({ onTestFinished }) => {
+    const titan = await othrys.titan()
+    const workerFolder = titan.folder({ name: 'busy' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Long job',
+        '--key',
+        'busy',
+        '--folder',
+        workerFolder,
+      ],
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      reply: 'Job done.',
+      partial: 'Job',
+      hold: true,
+    })
+    onTestFinished(() => {
+      turn.release()
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'busy',
+      ],
+    })
+    const worker = await titan.agent({ cwd: workerFolder })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'now' }) },
+      message: 'now',
+    })
+
+    await upgrade({ titan })
+    const waiting = await settled({
+      titan,
+      state: 'waiting',
+    })
+    const page = await titan.page()
+
+    try {
+      const missingId = await titan.ownerRefused({
+        args: [
+          'titan',
+          'upgrade',
+          '--now',
+        ],
+      })
+      expect(missingId.error).toContain('--event-id')
+
+      const wrongId = await titan.ownerRefused({
+        args: [
+          'titan',
+          ...restartNowCommand({ id: 'unknown-upgrade' }).args,
+        ],
+      })
+      expect(wrongId.error).toContain('Upgrade not found')
+      expect(upgrades({ titan })).toEqual([waiting])
+      const answer = await page.send(restartNowCommand({ id: waiting.id }))
+      expect(answer.type).toBe('receipt')
+      await until({
+        what: 'the restart on Restart now',
+        check: () => restarts === 1 && upgrades({ titan }).some(operation =>
+          operation.id === waiting.id && operation.state === 'restarting'),
+      })
+      expect(worker.answered).toBe(0)
+      const retry = await titan.owner({
+        args: [
+          'titan',
+          ...restartNowCommand({ id: waiting.id }).args,
+        ],
+      })
+      expect(retry).toMatchObject({
+        id: waiting.id,
+        upgrade: 'restarting',
+      })
+    } finally {
+      page.close()
+    }
+
+    await othrys.restart()
+    const done = await settled({
+      titan,
+      state: 'done',
+    })
+    const retry = await titan.owner({
+      args: [
+        'titan',
+        ...restartNowCommand({ id: waiting.id }).args,
+      ],
+    })
+    expect(retry).toMatchObject({
+      id: done.id,
+      upgrade: 'done',
+    })
+    expect(upgrades({ titan })).toEqual([done])
   },
 )
 

@@ -467,6 +467,7 @@ export const TITAN_OPTIONS: Options = {
   harness: { type: 'string' },
   prompt: { type: 'string' },
   folder: { type: 'string' },
+  now: { type: 'boolean' },
 }
 
 async function titanCommand({ args }: { args: string[] }): Promise<Output> {
@@ -590,6 +591,12 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       })
     }
 
+    const now = values.now === true
+    const id = now ? required({
+      value: m.id,
+      what: '--event-id',
+    }) : m.id ?? randomUUID()
+
     if (!await readServer({ titanId })) {
       return { upgrade: 'none: no Othrys server runs this Titan' }
     }
@@ -598,7 +605,8 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       titanId,
       body: {
         action: 'upgrade',
-        id: m.id ?? randomUUID(),
+        id,
+        now,
         actor: m.actor,
       },
     }) as { operation: UpgradeOperation }

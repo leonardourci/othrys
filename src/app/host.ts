@@ -1358,11 +1358,7 @@ export function createHost({
       id,
       now,
     }) => {
-      const operation = await upgrades.request({ id })
-
-      if (now) {
-        upgrades.sendNow({ id: operation.id })
-      }
+      const operation = now ? upgrades.sendNow({ id }) : await upgrades.request({ id })
 
       return { operation }
     },

@@ -231,28 +231,34 @@ export function upgradeQueue({
       ))
     }
 
-    restartNow.delete(waiting.id)
     underway.delete(waiting.id)
 
     // The server is stopping anyway; the next one starts on the built code and records the upgrade done.
     if (closing()) {
+      restartNow.delete(waiting.id)
+
       return
     }
 
-    await record({
-      operation: {
-        ...waiting,
-        state: 'restarting',
-        steps: [
-          ...waiting.steps,
-          {
-            step: 'restart',
-            state: 'running',
-            seconds: 0,
-          },
-        ],
-      },
-    })
+    try {
+      await record({
+        operation: {
+          ...waiting,
+          state: 'restarting',
+          steps: [
+            ...waiting.steps,
+            {
+              step: 'restart',
+              state: 'running',
+              seconds: 0,
+            },
+          ],
+        },
+      })
+    } finally {
+      restartNow.delete(waiting.id)
+    }
+
     await monitorRestart({
       id: waiting.id,
       upgrade: true,
@@ -382,15 +388,30 @@ export function upgradeQueue({
       return queued
     },
 
-    // Restart now: a built upgrade restarts without waiting for agents between turns.
     sendNow({ id }: { id: string }) {
-      if (!state().upgrades?.some(operation => operation.id === id && operation.state === 'waiting')) {
-        return false
+      const operation = state().upgrades?.find(operation => operation.id === id)
+
+      if (!operation) {
+        throw new TitanError({
+          message: `Upgrade not found: ${id}`,
+          code: 'NOT_FOUND',
+        })
+      }
+
+      if (operation.state === 'restarting' || operation.state === 'done') {
+        return operation
+      }
+
+      if (operation.state !== 'waiting') {
+        throw new TitanError({
+          message: `Upgrade is not waiting to restart: ${id}`,
+          code: 'CONFLICT',
+        })
       }
 
       restartNow.add(id)
 
-      return true
+      return operation
     },
 
     // Stops the running upgrade, which goes back as a failed step does; a restart already under way cannot be stopped.
