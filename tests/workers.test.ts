@@ -20,7 +20,7 @@ import { emptyTitan, reduce, replay, replayOwned } from '#app/reducer.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
-import { applySessionFacts } from '#workers/session-facts.ts'
+import { applySessionFacts, decideSessionFacts } from '#workers/session-facts.ts'
 import { inbox } from '#titan/update-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { pendingSteering } from '#workers/steering.ts'
@@ -2273,6 +2273,27 @@ test(
       transcriptPos: expect.any(Number),
       cost: 0.0002508,
     })
+
+    // A result that arrives after a hook already marked the turn finished still saves its cost.
+    const repeatRun = ({ cost }: { cost?: number }) => {
+      const decision = decideSessionFacts({
+        state: loadTitan({ titanId: titan.id }).state,
+        fields: {
+          agent: card().agent!,
+          activity: 'finished',
+        },
+        meta: {
+          at: new Date().toISOString(),
+          actor: 'othrys',
+        },
+        cost,
+      })
+
+      return 'event' in decision && decision.event.type === 'session.observed' ? decision.event.data.run : undefined
+    }
+
+    expect(repeatRun({})).toBeUndefined()
+    expect(repeatRun({ cost: 0.5 })).toMatchObject({ cost: 0.5 })
     const savedPos: number = finished.event.data.run.transcriptPos
     const transcriptBefore = readFileSync(transcript)
     expect(savedPos).toBeGreaterThan(0)
