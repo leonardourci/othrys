@@ -63,9 +63,17 @@ test(
     })
     const state = loadTitan({ titanId: titan.id }).state
     const card = state.cards[TITAN_CARD]
-    if (!card) throw new Error('Titan card is missing')
+
+    if (!card) {
+      throw new Error('Titan card is missing')
+    }
+
     const path = threadPath({ card })
-    if (!path) throw new Error('Titan transcript path is missing')
+
+    if (!path) {
+      throw new Error('Titan transcript path is missing')
+    }
+
     appendFileSync(
       path,
       fs.readFileSync(new URL(
