@@ -1,12 +1,13 @@
-import { beforeAll, expect, test } from 'vitest'
-import { writeFileSync } from 'node:fs'
+import { beforeAll, expect, test, vi } from 'vitest'
+import fs, { appendFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#app/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { joinLatest, mergeThreadPages } from '#titan/thread-history.ts'
 import { createTitanThreadView } from '#titan/thread-view.ts'
-import { readThread, recordEntries, type ThreadPage } from '#titan/transcripts-read.ts'
+import { readThread, recordEntries, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { liveReplies } from '#workers/streaming.ts'
 import { compactionRuns, noticesInTimeline } from '../web/src/titan/chat.ts'
 import { loadEarlierMessages } from '../web/src/titan/conversation-history.ts'
@@ -222,6 +223,236 @@ test(
     const revealedTexts = revealed.conversation?.entries.map(entry => entry.text)
     expect(revealedTexts).toContain('question 15')
     expect(revealedTexts).not.toContain('question 1')
+  },
+)
+
+function fileReads<Result>({
+  path,
+  read,
+}: {
+  path: string
+  read(): Result
+}) {
+  const opens = vi.spyOn(
+    fs,
+    'openSync',
+  )
+  const reads = vi.spyOn(
+    fs,
+    'readSync',
+  )
+  const closes = vi.spyOn(
+    fs,
+    'closeSync',
+  )
+  syncBuiltinESMExports()
+
+  try {
+    const result = read()
+    const transcriptOpens = opens.mock.calls.flatMap((
+      [openedPath],
+      index,
+    ) => {
+      const opened = opens.mock.results[index]
+
+      if (openedPath !== path || opened?.type !== 'return') {
+        return []
+      }
+
+      return [
+        {
+          descriptor: opened.value,
+          order: opens.mock.invocationCallOrder[index],
+        },
+      ]
+    })
+    let bytes = 0
+
+    for (const {
+      descriptor,
+      order,
+    } of transcriptOpens) {
+      const closeIndex = closes.mock.calls.findIndex((
+        [closed],
+        index,
+      ) =>
+        closed === descriptor && closes.mock.invocationCallOrder[index] > order)
+      const closedAt = closes.mock.invocationCallOrder[closeIndex] ?? Infinity
+      reads.mock.calls.forEach((
+        [readDescriptor],
+        index,
+      ) => {
+        const readAt = reads.mock.invocationCallOrder[index]
+        const completed = reads.mock.results[index]
+
+        if (readDescriptor === descriptor && readAt > order && readAt < closedAt
+          && completed?.type === 'return') {
+          bytes += completed.value
+        }
+      })
+    }
+
+    return {
+      result,
+      opens: transcriptOpens.length,
+      bytes,
+    }
+  } finally {
+    closes.mockRestore()
+    reads.mockRestore()
+    opens.mockRestore()
+    syncBuiltinESMExports()
+  }
+}
+
+test(
+  'Titan chat reuses transcript reads, scopes task actions to Titan, and numbers blocks across transcript appends and replacement',
+  async () => {
+    const titan = await othrys.titan()
+    let session
+
+    for (let exchange = 1; exchange <= 8; exchange++) {
+      othrys.claude.plan({
+        titan: titan.id,
+        text: `question ${exchange}`,
+        reply: `answer ${exchange}`,
+      })
+      session = await titan.chat({ text: `question ${exchange}` })
+      const answered = session
+      await until({
+        what: `answer ${exchange}`,
+        check: () => answered.answered === exchange,
+      })
+    }
+
+    if (!session) {
+      throw new Error('Titan did not start a chat session')
+    }
+
+    await titan.as({ session }).run({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Filed by Titan',
+        '--key',
+        'by-titan',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Filed by the owner',
+        '--key',
+        'by-owner',
+      ],
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    const card = state.cards[TITAN_CARD]
+    const path = card && threadPath({ card })
+
+    if (!card || !path) {
+      throw new Error('Titan has no recorded transcript')
+    }
+
+    const read = () => readThread({
+      titanId: titan.id,
+      state,
+      card,
+    })
+    const first = read()
+    expect(new Set(first.actions?.map(event => state.cards[event.cardId]?.title))).toEqual(new Set(['Filed by Titan']))
+
+    const again = fileReads({
+      path,
+      read,
+    })
+    expect(again.result).toEqual(first)
+    expect(again.opens).toBe(1)
+    expect(again.bytes).toBe(statSync(path).size)
+
+    const task = Object.values(state.cards).find(candidate => candidate.title === 'Filed by Titan')
+
+    if (!task || !card.agent) {
+      throw new Error('The paging fixture has no task or Claude agent')
+    }
+
+    const transcript = path + '.replacement.jsonl'
+    const replacement = transcript + '.new'
+    const taskCard = {
+      ...task,
+      agent: {
+        ...card.agent,
+        transcriptPath: transcript,
+      },
+    }
+    const line = ({
+      uuid,
+      messageId,
+      text,
+    }: {
+      uuid: string
+      messageId: string
+      text: string
+    }) => JSON.stringify({
+      type: 'assistant',
+      uuid,
+      timestamp: '2026-01-01T00:00:00.000Z',
+      message: {
+        id: messageId,
+        content: [
+          {
+            type: 'text',
+            text,
+          },
+        ],
+      },
+    }) + '\n'
+    const finalLine = line({
+      uuid: 'final',
+      messageId: 'split',
+      text: 'Final block',
+    })
+    const readBlock = ({ text }: { text: string }) => readThread({
+      titanId: titan.id,
+      state,
+      card: taskCard,
+      selectedSession: true,
+    }).entries.find(entry => entry.text === text)?.block
+
+    writeFileSync(
+      transcript,
+      line({
+        uuid: 'first',
+        messageId: 'split',
+        text: 'First block',
+      }) + finalLine,
+    )
+    expect(readBlock({ text: 'Final block' })).toBe(1)
+    writeFileSync(
+      replacement,
+      line({
+        uuid: 'first',
+        messageId: 'other',
+        text: 'First block',
+      }) + finalLine,
+    )
+    renameSync(
+      replacement,
+      transcript,
+    )
+    expect(readBlock({ text: 'Final block' })).toBe(0)
+    appendFileSync(
+      transcript,
+      line({
+        uuid: 'appended',
+        messageId: 'split',
+        text: 'Appended block',
+      }),
+    )
+    expect(readBlock({ text: 'Appended block' })).toBe(1)
   },
 )
 
