@@ -1,4 +1,4 @@
-import { inform } from './command-notices.ts'
+import { inform } from '#core/command-notices.ts'
 import { ownerQuestionGroups, decisionKey } from '#tasks/question-groups.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import type { AgentConfig } from '#workers/model.ts'
