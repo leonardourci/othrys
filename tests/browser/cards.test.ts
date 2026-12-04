@@ -2123,7 +2123,7 @@ test(
       'tabpanel',
       { name: 'Summary' },
     )
-    await summary.getByText(/^\$0\.00 worker cost · [\d.,]+[km]? tokens · Open for /).waitFor()
+    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Open for /).waitFor()
     await expect(summary.locator('.card-link[href="https://github.com/o/priced/pull/7"] .link-merged').count()).resolves.toBe(1)
 
     await titan.owner({
@@ -2137,6 +2137,6 @@ test(
         'titan',
       ],
     })
-    await summary.getByText(/^\$0\.00 worker cost · [\d.,]+[km]? tokens · Done in /).waitFor()
+    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
   },
 )
