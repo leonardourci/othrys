@@ -1010,7 +1010,9 @@ test.each([
       'Titan\'s status changes during the scroll',
     ).toBe(titanBusy)
     expect(readingFrames.length).toBeGreaterThan(SETTLING_FRAMES)
-    expect(log.frames.filter(frame => frame.index < firstReadingFrame.index && frame.away)).toEqual([])
+    const earlyAwayFrames = log.frames
+      .filter(frame => frame.index < firstReadingFrame.index && frame.away)
+    expect(earlyAwayFrames).toEqual([])
     expect(readingFrames.filter(frame => !frame.away)).toEqual([])
     expect(log.scrollWrites.filter(write => write.frame >= since)).toEqual([])
     expect(blanks({ frames: log.frames })).toEqual([])
