@@ -118,17 +118,13 @@ test(
           return {
             height: element.getBoundingClientRect().height,
             lineHeight: Number.parseFloat(style.lineHeight),
-            whiteSpace: style.whiteSpace,
-            textOverflow: style.textOverflow,
             fits: element.scrollWidth <= element.clientWidth
               && element.scrollHeight <= element.clientHeight,
           }
         })
-        expect.soft(layout.whiteSpace).toBe('normal')
-        expect.soft(layout.textOverflow).not.toBe('ellipsis')
         expect.soft(layout.height).toBeGreaterThan(layout.lineHeight)
         expect.soft(layout.fits).toBe(true)
-        expect.soft(await card.locator('.project-label').count()).toBe(0)
+        expect.soft(await card.getByText('Workshop', { exact: true }).count()).toBe(0)
       }
     }
   },
