@@ -552,10 +552,19 @@ test(
     const composer = composerOf({ page })
     const device = await page.context().newCDPSession(page)
 
-    for (const { prefix, label } of [
-      { prefix: '@', label: 'Mention' },
-      { prefix: '/', label: 'Skills and commands' },
-    ]) {
+    for (const {
+      prefix,
+      label,
+    } of [
+        {
+          prefix: '@',
+          label: 'Mention',
+        },
+        {
+          prefix: '/',
+          label: 'Skills and commands',
+        },
+      ]) {
       await device.send(
         'Emulation.setPageScaleFactor',
         { pageScaleFactor: 1 },
