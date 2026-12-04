@@ -67,16 +67,16 @@ export function ProgressTrace({
 
   return (
     <details
-      className="trace text-muted text-ui group/trace"
+      className="trace text-muted text-ui"
       data-expandable="true"
       data-progress-kind={row.kind}
       open={open}
       onToggle={event => setOpened(event.currentTarget.open)}
     >
-      <summary className="flex items-center gap-2 min-w-0 py-1 px-0 cursor-pointer list-none [&::-webkit-details-marker]:hidden [&_strong]:shrink-0 [&_strong]:font-medium [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&>svg]:bg-raised [&>svg]:rounded-full [&>svg]:size-5 [&>svg]:p-0.75">
+      <summary className="[&:hover_.trace-copy]:opacity-100 [&:focus-within_.trace-copy]:opacity-100 flex items-center gap-2 min-w-0 py-1 px-0 cursor-pointer list-none [&::-webkit-details-marker]:hidden [&_strong]:shrink-0 [&_strong]:font-medium [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&>svg]:bg-raised [&>svg]:rounded-full [&>svg]:size-5 [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />
         <span className="trace-label">{words}</span>
-        <CopyButton className="trace-copy ml-auto opacity-0 group-has-[:is(summary,.trace-summary):is(:hover,:focus-within)]/trace:opacity-100 [@media(hover:none)]:opacity-100" label="Copy" text={() => copied} />
+        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" text={() => copied} />
       </summary>
       {tool ? (
         <>
