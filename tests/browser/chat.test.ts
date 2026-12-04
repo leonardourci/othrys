@@ -74,10 +74,12 @@ test(
       'Local agent to Titan',
       { exact: true },
     )
-    await page.locator('.titan-chat .message-row').filter({ has: titanMessage }).getByText(
-      'via claude-cli',
-      { exact: true },
-    ).waitFor()
+    await page.locator('.titan-chat .message-row').filter({ has: titanMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
     await page.locator(`[data-task="${card.id}"]`).getByText(
       'Task agent-recipient',
       { exact: true },
@@ -87,10 +89,12 @@ test(
       'Local agent to worker',
       { exact: true },
     )
-    await page.locator(`[data-task="${card.id}"] .message-row`).filter({ has: workerMessage }).getByText(
-      'via claude-cli',
-      { exact: true },
-    ).waitFor()
+    await page.locator(`[data-task="${card.id}"] .message-row`).filter({ has: workerMessage })
+      .getByText(
+        'via claude-cli',
+        { exact: true },
+      )
+      .waitFor()
     const titanFolder = join(
       process.env.OTHRYS_HOME!,
       'titans',
