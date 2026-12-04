@@ -352,7 +352,10 @@ function skillLinks(
       path,
       { throwIfNoEntry: false },
     )
-    const owned = !!stat?.isSymbolicLink() && isOwnedSkillLink({ path, source })
+    const owned = !!stat?.isSymbolicLink() && isOwnedSkillLink({
+      path,
+      source,
+    })
     const status = !stat ? 'missing' : owned && existsSync(join(
       source,
       'SKILL.md',
@@ -370,7 +373,13 @@ function skillLinks(
   }))
 }
 
-function isOwnedSkillLink({ path, source }: { path: string; source: string }): boolean {
+function isOwnedSkillLink({
+  path,
+  source,
+}: {
+  path: string
+  source: string
+}): boolean {
   try {
     return resolve(
       dirname(path),
