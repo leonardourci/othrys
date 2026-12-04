@@ -62,7 +62,10 @@ test(
       check: () => session.answered === 1,
     })
     const state = loadTitan({ titanId: titan.id }).state
-    const path = threadPath({ card: state.cards[TITAN_CARD]! })!
+    const card = state.cards[TITAN_CARD]
+    if (!card) throw new Error('Titan card is missing')
+    const path = threadPath({ card })
+    if (!path) throw new Error('Titan transcript path is missing')
     appendFileSync(
       path,
       fs.readFileSync(new URL(
@@ -78,7 +81,7 @@ test(
         args: [TITAN_CARD],
       }) as unknown as ThreadReceipt
       const entries = thread.conversation.entries
-      expect(entries.map(entry => entry.text)).toContain('The background check passed.')
+      expect(entries.filter(entry => entry.role === 'assistant').map(entry => entry.text)).toContain('The background check passed.')
       expect(entries.filter(entry => entry.role === 'user').map(entry => entry.text)).toEqual(['Run the background check'])
       expect(entries.some(entry => entry.text.includes('<task-notification>'))).toBe(false)
     } finally {
