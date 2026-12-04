@@ -39,7 +39,7 @@ For example:
 
 ## Publish and check
 
-The release PR runs CI only; its commits were each deslop-reviewed on main, so do not run deslop on it.
+Use CI only for the release PR. Its changes go through deslop before they merge into `main`.
 
 1. Open `release: <version>` from `main` into `release/<version>`. Use only the release notes in the body. Review the full diff and notes and confirm the required checks pass for the current `main` head. Repeat if `main` changes.
 2. Leave the release PR for the owner to merge with a normal merge commit, unless the owner explicitly authorizes you to merge that PR. The merge authorizes publication.
