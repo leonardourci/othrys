@@ -294,7 +294,7 @@ export function applySessionFacts({
   event,
 }: {
   state: TitanState
-  event: Extract<import('#core/model.ts').TitanEvent, { type: 'session.observed' }>
+  event: Extract<TitanEvent, { type: 'session.observed' }>
 }): void {
   if ('session' in event.data) {
     const session = state.sessions?.[event.data.session]
@@ -568,7 +568,7 @@ export function sessionFields({
   event,
   state,
 }: {
-  event: import('#core/model.ts').TitanEvent
+  event: TitanEvent
   state?: TitanState
 }): PushFields | undefined {
   if (event.type === 'session.observed') {

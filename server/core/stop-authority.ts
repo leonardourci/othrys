@@ -1,4 +1,4 @@
-import { inform } from '#core/command-notices.ts'
+import { inform } from './command-notices.ts'
 import type { Meta } from './command-meta.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 

@@ -1,6 +1,6 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util'
 import { doneCheckText } from '#tasks/delivery/done-check.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv } from './request-context.ts'
 import { withCommandNotices, inform } from './command-notices.ts'
 import type { EventType, TitanState, TitanEvent, Decision } from './model.ts'
 import { DEFAULT_TITAN } from './home-migration.ts'

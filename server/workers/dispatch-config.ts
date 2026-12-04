@@ -36,7 +36,6 @@ export interface EffectiveDispatch {
 
 type Fields = Record<string, unknown>
 
-// Resolves the same from server/ and dist/, which sit at the same depth.
 const TEMPLATES = join(
   import.meta.dirname,
   '..',
