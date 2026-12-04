@@ -731,12 +731,10 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
     const spend = taskSpend({
       state,
-      events: [
-        ...scanEvents({
-          titanId,
-          types: SPEND_EVENTS,
-        }),
-      ],
+      events: scanEvents({
+        titanId,
+        types: SPEND_EVENTS,
+      }),
       task: task.id,
     })
 

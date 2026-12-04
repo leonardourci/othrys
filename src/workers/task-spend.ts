@@ -139,7 +139,7 @@ export function spendInputs({
       const savedCost = latestCostBySession.get(run.session)
       const reportedCost = run.cost
       const zeroAfterSavedCost = reportedCost === 0 && typeof savedCost === 'number'
-      const latestCost = zeroAfterSavedCost ? savedCost : reportedCost ?? savedCost ?? null
+      const latestCost = zeroAfterSavedCost ? savedCost : (reportedCost ?? savedCost ?? null)
 
       latestCostBySession.set(
         run.session,
