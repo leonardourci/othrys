@@ -212,6 +212,7 @@ async function createWindow() {
 
     if (!sameServer) {
       event.preventDefault()
+
       if (redirect) {
         void showConnection({ offline: true }).catch(console.error)
       } else {
