@@ -3,7 +3,7 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { nextFrames, openTitan } from './page.ts'
-import { blanks, chatLog, composerMoves, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
+import { blanks, chatLog, composerBottomChanges, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -352,10 +352,7 @@ const pasteImage = ({ field }: { field: Locator }) => field.evaluate(element => 
   ))
 })
 
-const phoneWidth = ({ device }: { device: Device }) => device.viewport === PHONE
-
-// Types lines into Titan's composer: Enter starts a line on a touch screen, Shift+Enter with a keyboard.
-async function fill({
+async function typeComposerLines({
   page,
   device,
   lines,
@@ -365,6 +362,7 @@ async function fill({
   lines: string[]
 }) {
   const field = composer({ page })
+  const newLineKey = device.touch ? 'Enter' : 'Shift+Enter'
 
   if (device.touch) {
     await field.tap()
@@ -377,7 +375,7 @@ async function fill({
     line,
   ] of lines.entries()) {
     if (index > 0 || await field.textContent()) {
-      await page.keyboard.press(device.touch ? 'Enter' : 'Shift+Enter')
+      await page.keyboard.press(newLineKey)
     }
 
     await page.keyboard.type(line)
@@ -410,8 +408,7 @@ async function attachImage({ page }: { page: Page }) {
   await chips.nth(attached).waitFor()
 }
 
-// The phone keyboard opening and closing, as a browser that resizes the page for it shows it.
-async function toggleKeyboard({ page }: { page: Page }) {
+async function resizeForPhoneKeyboard({ page }: { page: Page }) {
   await page.setViewportSize(KEYBOARD_OPEN)
   await nextFrames({
     page,
@@ -445,7 +442,7 @@ test.each([
       text: 'Ship',
     })
 
-    await fill({
+    await typeComposerLines({
       page,
       device,
       lines: ['Ship the release'],
@@ -692,14 +689,19 @@ test.each([
 ])(
   'on $device, typing in the composer, an attachment and the keyboard keep the end in view at the end and move nothing while reading back, sending takes the reader to the end, and the composer never leaves the bottom or the page',
   async ({ ...device }) => {
-    const { page } = await openWorkday({
+    const {
+      page,
+      titan,
+    } = await openWorkday({
       turns: LIVE_CHAT_HISTORY_TURNS,
       device,
     })
     const chat = conversation({ page })
     const field = composer({ page })
+    const editor = await field.elementHandle()
+    const resizesForKeyboard = device.viewport?.width === PHONE.width
     const atEnd = await lastSampledFrame({ page })
-    await fill({
+    await typeComposerLines({
       page,
       device,
       lines: [
@@ -710,8 +712,8 @@ test.each([
     })
     await attachImage({ page })
 
-    if (phoneWidth({ device })) {
-      await toggleKeyboard({ page })
+    if (resizesForKeyboard) {
+      await resizeForPhoneKeyboard({ page })
     }
 
     await nextFrames({
@@ -726,7 +728,7 @@ test.each([
     expect(endLog.frames.length).toBeGreaterThan(SETTLING_FRAMES)
     expect(offEnd({ frames: endLog.frames })).toEqual([])
     expect(endLog.frames.filter(frame => frame.away)).toEqual([])
-    expect(composerMoves({ frames: endLog.frames })).toEqual([])
+    expect(blanks({ frames: endLog.frames })).toEqual([])
     expect(endLog.removed).toEqual([])
 
     for (let step = 0; step < 3; step++) {
@@ -744,15 +746,18 @@ test.each([
       count: SETTLING_FRAMES,
     })
     const reading = await lastSampledFrame({ page })
-    await fill({
+    await typeComposerLines({
       page,
       device,
-      lines: ['and the dashboard numbers'],
+      lines: [
+        'and the dashboard numbers',
+        'from the weekly report',
+      ],
     })
     await attachImage({ page })
 
-    if (phoneWidth({ device })) {
-      await toggleKeyboard({ page })
+    if (resizesForKeyboard) {
+      await resizeForPhoneKeyboard({ page })
     }
 
     await nextFrames({
@@ -770,10 +775,22 @@ test.each([
       direction: 'still',
     })).toEqual([])
     expect(readingLog.frames.filter(frame => !frame.away)).toEqual([])
-    expect(composerMoves({ frames: readingLog.frames })).toEqual([])
+    expect(new Set(readingLog.frames.map(frame => frame.top)).size).toBe(1)
+    expect(new Set(readingLog.frames.map(frame => frame.viewportTop)).size).toBe(1)
+    expect(blanks({ frames: readingLog.frames })).toEqual([])
     expect(readingLog.removed).toEqual([])
 
-    const editor = await field.elementHandle()
+    if (resizesForKeyboard) {
+      for (const { frames } of [endLog, readingLog]) {
+        expect(frames.some(frame => frame.viewportHeight === KEYBOARD_OPEN.height)).toBe(true)
+        expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
+      }
+    }
+
+    const turn = holdTurn({
+      titan,
+      text: 'and the dashboard numbers',
+    })
     const sending = await lastSampledFrame({ page })
     await send({
       page,
@@ -781,20 +798,32 @@ test.each([
     })
     await chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'and the dashboard numbers' })
       .waitFor()
+    await chat.getByText('Shipping now.').filter({ visible: true })
+      .waitFor()
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
     })
-    const sentLog = await chatLog({
+    const beforeReply = await lastSampledFrame({ page })
+    turn.release()
+    await chat.getByText('The tag is pushed and the release notes are published.').filter({ visible: true })
+      .waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const fullLog = await chatLog({
       page,
       label: TITAN_CHAT,
-      since: sending,
+      since: atEnd,
     })
-    const reached = sentLog.frames.findIndex(frame => frame.fromBottom <= 1)
+    const sendFrames = fullLog.frames.filter(frame => frame.index >= sending)
+    const reached = sendFrames.findIndex(frame => frame.index <= beforeReply && frame.fromBottom <= 1)
     expect(reached).toBeGreaterThanOrEqual(0)
-    expect(offEnd({ frames: sentLog.frames.slice(reached) })).toEqual([])
-    expect(composerMoves({ frames: sentLog.frames })).toEqual([])
-    expect(sentLog.removed).toEqual([])
+    expect(offEnd({ frames: sendFrames.slice(reached) })).toEqual([])
+    expect(fullLog.removed.filter(entry => entry.frame >= sending)).toEqual([])
+    expect(composerBottomChanges({ frames: fullLog.frames })).toEqual([])
+    expect(fullLog.removed.filter(entry => entry.id === 'composer')).toEqual([])
     expect(await editor?.evaluate(element => element.isConnected)).toBe(true)
     expect(await field.textContent()).toBe('')
   },

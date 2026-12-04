@@ -4,15 +4,13 @@ interface ChatFrame {
   label: string
   index: number
   top: number
+  viewportTop: number
+  viewportHeight: number
   fromBottom: number
   scrolls: boolean
   away: boolean
   loaded: number
-  composer?: {
-    top: number
-    // Space between the composer and the bottom of the viewport.
-    below: number
-  }
+  composerBottomGap?: number
   rows: {
     id: string
     top: number
@@ -114,13 +112,12 @@ export function recordChatFrames() {
         ?.getBoundingClientRect()
 
       log.frames.push({
-        composer: composer && {
-          top: composer.top,
-          below: innerHeight - composer.bottom,
-        },
+        composerBottomGap: composer && innerHeight - composer.bottom,
         label: chat.getAttribute('aria-label') ?? '',
         index,
         top: chat.scrollTop,
+        viewportTop: box.top,
+        viewportHeight: innerHeight,
         fromBottom: chat.scrollHeight - chat.clientHeight - chat.scrollTop,
         scrolls: chat.scrollHeight > chat.clientHeight + 1,
         away: chat.dataset.away === 'true',
@@ -264,14 +261,23 @@ export const blanks = ({ frames }: { frames: ChatFrame[] }) => frames.flatMap(fr
   .filter(row => !row.visible)
   .map(row => `frame ${frame.index}: ${row.id}`))
 
-// Frames where the composer left the bottom of the viewport or was missing.
-export const composerMoves = ({ frames }: { frames: ChatFrame[] }) => frames.flatMap(frame => {
-  const below = frames[0]?.composer?.below
+export const composerBottomChanges = ({ frames }: { frames: ChatFrame[] }) => {
+  const initialGap = frames[0]?.composerBottomGap
 
-  return frame.composer && below !== undefined && Math.abs(frame.composer.below - below) <= 1
-    ? []
-    : [`frame ${frame.index}: composer ${frame.composer ? `${frame.composer.below}px` : 'missing'} above the bottom`]
-})
+  return frames.flatMap(frame => {
+    const gap = frame.composerBottomGap
+
+    if (gap === undefined) {
+      return [`frame ${frame.index}: composer missing`]
+    }
+
+    if (initialGap === undefined || Math.abs(gap - initialGap) > 1) {
+      return [`frame ${frame.index}: composer bottom gap ${gap}px, initially ${initialGap}px`]
+    }
+
+    return []
+  })
+}
 
 export const offEnd = ({ frames }: { frames: ChatFrame[] }) => frames
   .filter(frame => frame.fromBottom > 1)
