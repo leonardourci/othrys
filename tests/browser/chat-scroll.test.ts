@@ -999,6 +999,7 @@ test.each([
       since,
     })
     const firstReadingFrame = log.frames.find(frame => frame.fromBottom > 0 && frame.top < atEnd)
+
     if (!firstReadingFrame) {
       throw new Error('The slow scroll never left the end')
     }
