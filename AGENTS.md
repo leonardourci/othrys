@@ -4,6 +4,20 @@ Othrys is a deterministic view of every agent and its work in Titans, with a sma
 
 Vocabulary: Othrys is the app, a **Titan** holds its tasks (always say Titan), and search is the **Oracle**. Before a compaction or reset, **inscribe** saves durable preferences and project know-how into the memory files. Task state stays on the board and in task logs. Everything else uses its plain name.
 
+## Platform code
+
+Share one UI in `ui/` across platforms. Use platform-specific code only when needed.
+
+| When | Rule |
+| --- | --- |
+| A platform needs a separate implementation | Put `.web.ts`, `.android.ts`, `.ios.ts` or `.desktop.ts` variants beside the base `.ts` file and give them the same public contract. Use `.tsx` for components and `.desktop` for Electron. Import the base path including its extension, for example `./device-feedback.ts`. |
+| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `ui/src/core/platform.ts`. |
+| Layout changes with screen size | Choose the layout by width through one shared hook. |
+| A control appears on hover | Keep the control visible when hover is unavailable and make it usable by touch. |
+| A platform needs a native shell | Put Electron in `shells/desktop/` and Capacitor in `shells/mobile/`. Limit shells to host integration and keep screens and components in `ui/`. |
+
+Othrys runs in the browser today. Native apps, shell directories, `ui/src/core/platform.ts` and platform file resolution are still unimplemented. Add them as needed. When adding a platform target, configure and verify that imports select the correct implementation.
+
 ## Build and test
 
 Node 22.13 or newer (for the built-in `node:sqlite`; `pnpm deslop` needs 22.18), pnpm (the version is pinned in `package.json`) and, for the browser tests, Google Chrome.
