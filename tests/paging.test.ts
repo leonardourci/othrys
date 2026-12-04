@@ -53,6 +53,52 @@ const LONG_REPLY = `${'A long paragraph of the release notes. '.repeat(1500)}End
 const replyTo = ({ exchange }: { exchange: number }) => exchange % 3 === 0 ? LONG_REPLY : `answer ${exchange}`
 
 test(
+  'Titan chat hides harness task notifications while keeping the owner message and the following reply',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Run the background check' })
+    await until({
+      what: 'the initial reply',
+      check: () => session.answered === 1,
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    const card = state.cards[TITAN_CARD]
+
+    if (!card) {
+      throw new Error('Titan card is missing')
+    }
+
+    const path = threadPath({ card })
+
+    if (!path) {
+      throw new Error('Titan transcript path is missing')
+    }
+
+    appendFileSync(
+      path,
+      fs.readFileSync(new URL(
+        './setup/fixtures/agents/claude-task-notification.jsonl',
+        import.meta.url,
+      )),
+    )
+    const page = await titan.page()
+
+    try {
+      const { thread } = await page.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as ThreadReceipt
+      const entries = thread.conversation.entries
+      expect(entries.filter(entry => entry.role === 'assistant').map(entry => entry.text)).toContain('The background check passed.')
+      expect(entries.filter(entry => entry.role === 'user').map(entry => entry.text)).toEqual(['Run the background check'])
+      expect(entries.some(entry => entry.text.includes('<task-notification>'))).toBe(false)
+    } finally {
+      page.close()
+    }
+  },
+)
+
+test(
   'chat opens on its newest turns within its byte budget, each page starting at a question, reading older pages reaches every message once, in order, with a long reply whole, and revealing an older message reads back only until it',
   async () => {
     const titan = await othrys.titan()
