@@ -466,7 +466,7 @@ test(
 
 test(
   'Restart now on a built upgrade restarts at once while a worker is still mid-turn',
-  async () => {
+  async ({ onTestFinished }) => {
     const titan = await othrys.titan()
     const workerFolder = titan.folder({ name: 'busy' })
     await titan.owner({
@@ -489,6 +489,9 @@ test(
       partial: 'Job',
       hold: true,
     })
+    onTestFinished(() => {
+      turn.release()
+    })
     await titan.owner({
       args: [
         'task',
@@ -496,7 +499,7 @@ test(
         'busy',
       ],
     })
-    await titan.agent({ cwd: workerFolder })
+    const worker = await titan.agent({ cwd: workerFolder })
     folder.publish({
       files: { 'build.sh': building({ version: 'now' }) },
       message: 'now',
@@ -510,15 +513,17 @@ test(
     const page = await titan.page()
 
     try {
+      expect(worker.answered).toBe(0)
+      expect(restarts).toBe(0)
       const answer = await page.send(restartNowCommand({ id: waiting.id }))
       expect(answer.type).toBe('receipt')
       await until({
         what: 'the restart on Restart now',
-        check: () => restarts === 1,
+        check: () => restarts === 1 && upgrades({ titan }).some(operation =>
+          operation.id === waiting.id && operation.state === 'restarting'),
       })
     } finally {
       page.close()
-      turn.release()
     }
   },
 )
