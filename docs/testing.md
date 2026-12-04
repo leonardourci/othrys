@@ -24,7 +24,7 @@ pnpm exec vitest run tests/browser/status.test.ts # shared status across the pag
 pnpm exec vitest run -t "outside hooks"         # tests whose name matches
 ```
 
-The tests run the built CLI and serve the built page, so run `pnpm run build` after changing code under `src/` or `web/` before a focused run. CI builds first.
+The tests run the built CLI and serve the built page, so run `pnpm run build` after changing code under `server/` or `ui/` before a focused run. CI builds first.
 
 Set `OTHRYS_KEEP_TEST_FILES=<folder>` to copy each run's scratch homes there before they are deleted; CI does this and uploads the folder when a run fails.
 

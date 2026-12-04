@@ -13,7 +13,7 @@ Skills follow the [Agent Skills](https://agentskills.io) format: a folder holdin
 ## Naming and frontmatter
 
 - [ ] Name the action, verb first where it reads naturally (`write-pull-request`, `write-front-end`, `othrys-manage-workers`), not the tool that runs it or a vague category. Use lowercase letters, numbers and single hyphens. The frontmatter `name` must equal the folder name.
-- [ ] Give the frontmatter `name` and `description`. The description, under 1,024 characters, says what the skill does and when to read it, with the words a future agent would match on. Add `paths` only when the skill applies to a fixed set of files, as `write-front-end` does for `web/**`.
+- [ ] Give the frontmatter `name` and `description`. The description, under 1,024 characters, says what the skill does and when to read it, with the words a future agent would match on. Add `paths` only when the skill applies to a fixed set of files, as `write-front-end` does for `ui/**`.
 
 ## Body
 
@@ -25,6 +25,6 @@ Skills follow the [Agent Skills](https://agentskills.io) format: a folder holdin
 
 ## Registration
 
-- [ ] For a shipped skill, add its name to `src/setup/skill-names.ts`, in `GLOBAL_SKILLS` for every agent or `TITAN_SKILLS` for Titan's own, so setup installs it, and to the `skills/` row of the layout table in `AGENTS.md`.
+- [ ] For a shipped skill, add its name to `server/setup/skill-names.ts`, in `GLOBAL_SKILLS` for every agent or `TITAN_SKILLS` for Titan's own, so setup installs it, and to the `skills/` row of the layout table in `AGENTS.md`.
 - [ ] For a contributor skill that is a required step, link it where the step is described (`AGENTS.md`, `CONTRIBUTING.md` or `docs/development.md`).
 - [ ] Re-check the hard rules before committing: `name` matches the folder, the description fits, and the file reads as plain Markdown.

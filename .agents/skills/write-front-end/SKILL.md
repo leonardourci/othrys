@@ -1,21 +1,21 @@
 ---
 name: write-front-end
-description: Use only when writing or reviewing code under web/ (the React + Vite + Tailwind app). Not needed for CLI, core, store, server or integration work.
+description: Use only when writing or reviewing code under ui/ (the React + Vite + Tailwind app). Not needed for CLI, core, store, server or integration work.
 paths:
-  - "web/**"
+  - "ui/**"
 ---
 
 # Writing the web app
 
-[follow-conventions](../follow-conventions/SKILL.md) applies here too; this skill adds what is specific to `web/`.
+[follow-conventions](../follow-conventions/SKILL.md) applies here too; this skill adds what is specific to `ui/`.
 
-- Build UI from the primitives in `web/src/shared/ui/`. When one is missing, add it there and extend it; do not inline a one-off control.
+- Build UI from the primitives in `ui/src/shared/ui/`. When one is missing, add it there and extend it; do not inline a one-off control.
 - Never use native-styled controls (`<select>`, `<input type="checkbox">` and friends as the browser draws them) or a third-party styled kit such as DaisyUI. Othrys has one look in every browser.
-- Design values come from Tailwind's `@theme` in `web/src/index.css`: colors, spacing, sizes, radii, typography and shadows. Reuse a token before adding one; collapse near-duplicates and record the change in the PR.
+- Design values come from Tailwind's `@theme` in `ui/src/index.css`: colors, spacing, sizes, radii, typography and shadows. Reuse a token before adding one; collapse near-duplicates and record the change in the PR.
 - Shared controls own repeated class lists. Screens compose those controls and keep their own class lists short. Add a shared component only for a pattern used in several places.
 - ESLint rejects arbitrary utility values and inline styles and sorts classes. Fixed values belong in tokens. Measured geometry and owner-selected sizes use the closed `runtimeStyle` and `applyRuntimeStyle` mechanism described in [Development](../../../docs/development.md#build-and-test); keep the marked chat exception scoped to its rebuild.
-- Reuse before building. Search `web/src/shared/ui/` and the feature folders under `web/src/` for a component, hook or formatter that already does the job; build a new one only when nothing composes into it.
-- Keep components small: one job each, composed from primitives. A screen reads as a list of named pieces, not one block of JSX. A piece used by one file sits above the exported component in that file; a generic piece several features use moves to `web/src/shared/ui/`. A component that looks generic but carries one feature's logic stays in that feature's folder; when a file comes to hold unrelated concerns, split it along them inside that folder ([follow-conventions](../follow-conventions/SKILL.md#files-and-concerns)).
+- Reuse before building. Search `ui/src/shared/ui/` and the feature folders under `ui/src/` for a component, hook or formatter that already does the job; build a new one only when nothing composes into it.
+- Keep components small: one job each, composed from primitives. A screen reads as a list of named pieces, not one block of JSX. A piece used by one file sits above the exported component in that file; a generic piece several features use moves to `ui/src/shared/ui/`. A component that looks generic but carries one feature's logic stays in that feature's folder; when a file comes to hold unrelated concerns, split it along them inside that folder ([follow-conventions](../follow-conventions/SKILL.md#files-and-concerns)).
 - Put derived values (labels, classes, formatted text) and compound conditions in named constants above the `return`, not inline in the JSX.
 - Read Titan data from the connection store, which receives snapshots and ordered changes over the same resumed WebSocket as live agent activity and chat pages. Don't keep a second copy of either in component state.
 - Use the installed React, Vite and Tailwind versions' current APIs, checked against their types or docs, not deprecated props or callbacks.
@@ -28,8 +28,8 @@ paths:
 
 Text people write goes through two shared components, so a new screen gets chips, mentions, skills and images by using them:
 
-- `RichText` (`web/src/shared/ui/rich-text.tsx`) shows agent- or owner-written text: questions, notes, briefs, reports, comments and chat. It renders task, column and skill chips, and every Markdown image, image token and image path as the composer's image chip. Images use the restricted source and viewer. `CollapsibleText` is `RichText` behind "Show more". A one-line summary inside a control uses `markdownText`.
-- `ComposerField` (`web/src/titan/composer-field.tsx`) is the composer for owner-written prose: the Titan composer, comment notes, answers, asks and briefs, and any new one. On its own it is a compact box that grows with its text, without the + menu. It handles @ mentions, / skills and commands, chips, images pasted or dropped at the caret, and copies that keep their references. The app provides its tasks, projects, columns and skills once through `ComposerSourcesProvider`. Titan and worker composers share harness, model and effort controls; mode and Fast stay on the Titan composer. A single-line title stays an `Input`.
+- `RichText` (`ui/src/shared/ui/rich-text.tsx`) shows agent- or owner-written text: questions, notes, briefs, reports, comments and chat. It renders task, column and skill chips, and every Markdown image, image token and image path as the composer's image chip. Images use the restricted source and viewer. `CollapsibleText` is `RichText` behind "Show more". A one-line summary inside a control uses `markdownText`.
+- `ComposerField` (`ui/src/titan/composer-field.tsx`) is the composer for owner-written prose: the Titan composer, comment notes, answers, asks and briefs, and any new one. On its own it is a compact box that grows with its text, without the + menu. It handles @ mentions, / skills and commands, chips, images pasted or dropped at the caret, and copies that keep their references. The app provides its tasks, projects, columns and skills once through `ComposerSourcesProvider`. Titan and worker composers share harness, model and effort controls; mode and Fast stay on the Titan composer. A single-line title stays an `Input`.
 
 ```tsx
 <RichText text={card.intent} />
@@ -73,4 +73,4 @@ Capture each changed view in an isolated headless browser at desktop and phone w
 
 Loaded Titans, project columns, cards, chat rows and task updates stay mounted during scrolling. Project columns, cards and chat rows render at their real heights, including off-screen rows. Task Activity updates use `content-visibility: auto` to skip off-screen painting. The shared `Chat` component owns chat scroll position. Suggestion lists (`SuggestionPicker` for `@`, `/` and similar menus) mount rows as scrolling or keyboard selection reaches them.
 
-Manage scroll bars in `web/src/index.css`. They are hidden across the app except on chat transcripts, where the thumb appears on hover or while scrolling.
+Manage scroll bars in `ui/src/index.css`. They are hidden across the app except on chat transcripts, where the thumb appears on hover or while scrolling.

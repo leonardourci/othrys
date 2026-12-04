@@ -28,15 +28,15 @@ For a PR that adds, moves, splits, renames or deletes files, put one combined tr
 Example:
 
 ```text
-src/
-├── app/
+server/
+├── core/
 │   ├── host.ts ~600                 wiring only after the split
-│   ├── +live-sessions.ts            agent processes (from app/host.ts)
-│   ├── +server-clients.ts           client connections (from app/server.ts)
+│   ├── +live-sessions.ts            agent processes (from core/host.ts)
+│   ├── +server-clients.ts           client connections (from core/server.ts)
 │   ├── server.ts ~400               mount, event pump, shutdown
 │   ├── -legacy-clients.ts           removed obsolete client handling
 │   └── (other files unchanged)
 └── titan/
     ├── +send-cli.ts · +history-cli.ts  send and history commands
-    └── operations.ts ⇐              stop, outage, retry (from app/operations.ts)
+    └── operations.ts ⇐              stop, outage, retry (from core/operations.ts)
 ```
