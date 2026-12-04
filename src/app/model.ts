@@ -33,6 +33,8 @@ export interface SessionRun {
   model?: string
   account?: string
   transcriptPos?: number
+  // The conversation's running cost in US dollars, as the provider last reported it.
+  cost?: number
 }
 
 export type TitanChange = EventBase & (
