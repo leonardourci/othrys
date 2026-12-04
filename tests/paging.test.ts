@@ -1,12 +1,13 @@
 import { beforeAll, expect, test } from 'vitest'
-import { writeFileSync } from 'node:fs'
+import fs, { statSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#app/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { joinLatest, mergeThreadPages } from '#titan/thread-history.ts'
 import { createTitanThreadView } from '#titan/thread-view.ts'
-import { readThread, recordEntries, type ThreadPage } from '#titan/transcripts-read.ts'
+import { readThread, recordEntries, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { liveReplies } from '#workers/streaming.ts'
 import { compactionRuns, noticesInTimeline } from '../web/src/titan/chat.ts'
 import { loadEarlierMessages } from '../web/src/titan/conversation-history.ts'
@@ -222,6 +223,131 @@ test(
     const revealedTexts = revealed.conversation?.entries.map(entry => entry.text)
     expect(revealedTexts).toContain('question 15')
     expect(revealedTexts).not.toContain('question 1')
+  },
+)
+
+// Counts what a read opens and reads of one file, through the fs functions every module imports.
+function fileReads<Result>({
+  path,
+  read,
+}: {
+  path: string
+  read(): Result
+}) {
+  const {
+    openSync,
+    readSync,
+    closeSync,
+  } = fs
+  const open = new Set<number>()
+  const counted = {
+    opens: 0,
+    bytes: 0,
+  }
+  // eslint-disable-next-line othrys/object-params -- Node's fs owns this signature.
+  fs.openSync = ((...args: Parameters<typeof openSync>) => {
+    const fd = openSync(...args)
+
+    if (args[0] === path) {
+      counted.opens++
+      open.add(fd)
+    }
+
+    return fd
+  }) as typeof openSync
+  // eslint-disable-next-line othrys/object-params -- Node's fs owns this signature.
+  fs.readSync = ((...args: Parameters<typeof readSync>) => {
+    const bytes = readSync(...args)
+
+    if (open.has(args[0])) {
+      counted.bytes += bytes
+    }
+
+    return bytes
+  }) as typeof readSync
+  // eslint-disable-next-line othrys/object-params -- Node's fs owns this signature.
+  fs.closeSync = ((fd: number) => {
+    open.delete(fd)
+    closeSync(fd)
+  }) as typeof closeSync
+  syncBuiltinESMExports()
+
+  try {
+    return {
+      result: read(),
+      ...counted,
+    }
+  } finally {
+    Object.assign(
+      fs,
+      {
+        openSync,
+        readSync,
+        closeSync,
+      },
+    )
+    syncBuiltinESMExports()
+  }
+}
+
+test(
+  'rereading Titan\'s unchanged chat opens its transcript once and reads no byte of it twice, and shows the task actions Titan took within its messages',
+  async () => {
+    const titan = await othrys.titan()
+    let session
+
+    for (let exchange = 1; exchange <= 8; exchange++) {
+      othrys.claude.plan({
+        titan: titan.id,
+        text: `question ${exchange}`,
+        reply: `answer ${exchange}`,
+      })
+      session = await titan.chat({ text: `question ${exchange}` })
+      const answered = session
+      await until({
+        what: `answer ${exchange}`,
+        check: () => answered.answered === exchange,
+      })
+    }
+
+    await titan.as({ session: session! }).run({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Filed by Titan',
+        '--key',
+        'by-titan',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Filed by the owner',
+        '--key',
+        'by-owner',
+      ],
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    const card = state.cards[TITAN_CARD]!
+    const path = threadPath({ card })!
+    const read = () => readThread({
+      titanId: titan.id,
+      state,
+      card,
+    })
+    const first = read()
+    expect(new Set(first.actions?.map(event => state.cards[event.cardId]?.title))).toEqual(new Set(['Filed by Titan']))
+
+    const again = fileReads({
+      path,
+      read,
+    })
+    expect(again.result).toEqual(first)
+    expect(again.opens).toBe(1)
+    expect(again.bytes).toBeLessThanOrEqual(statSync(path).size)
   },
 )
 
