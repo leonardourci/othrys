@@ -537,3 +537,74 @@ for (const engine of [
     )
   }
 }
+
+test(
+  'phone mention and skill pickers stay above the composer inside a shrinking visual viewport and still pick by touch',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      viewport: PHONE,
+      touch: true,
+    })
+    const composer = composerOf({ page })
+    const device = await page.context().newCDPSession(page)
+
+    for (const {
+      prefix,
+      label,
+    } of [
+        {
+          prefix: '@',
+          label: 'Mention',
+        },
+        {
+          prefix: '/',
+          label: 'Skills and commands',
+        },
+      ]) {
+      await device.send(
+        'Emulation.setPageScaleFactor',
+        { pageScaleFactor: 1 },
+      )
+      await composer.fill(prefix)
+      const suggestions = page.getByRole(
+        'listbox',
+        {
+          name: label,
+          exact: true,
+        },
+      )
+      const picker = page.locator(':popover-open').filter({ has: suggestions })
+      await picker.waitFor()
+      await device.send(
+        'Emulation.setPageScaleFactor',
+        { pageScaleFactor: 2 },
+      )
+      await until({
+        what: 'the picker above the composer and within the visible viewport',
+        check: () => picker.evaluate(menu => {
+          const shown = menu.getBoundingClientRect()
+          const field = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')
+          const viewport = window.visualViewport
+
+          if (!field || !viewport || viewport.height >= innerHeight) {
+            return false
+          }
+
+          return shown.top >= viewport.offsetTop
+            && shown.left >= viewport.offsetLeft
+            && shown.bottom <= viewport.offsetTop + viewport.height
+            && shown.right <= viewport.offsetLeft + viewport.width
+            && shown.bottom <= field.getBoundingClientRect().top
+        }),
+      })
+      await suggestions.getByRole('option').first()
+        .tap()
+      await suggestions.waitFor({ state: 'detached' })
+      expect(await composer.locator('[contenteditable=false]').count()).toBe(1)
+    }
+  },
+)
