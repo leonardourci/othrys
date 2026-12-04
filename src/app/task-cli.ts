@@ -40,7 +40,7 @@ import { findProject } from '#projects/read.ts'
 import { decideQueue, queueRequestGap } from '#workers/queue-decisions.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
-import { taskSpend } from '#workers/task-spend.ts'
+import { SPEND_EVENTS, taskSpend } from '#workers/task-spend.ts'
 import { readEvents, scanEvents } from './event-log.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { askRows, askCommand } from '#tasks/asks.ts'
@@ -734,10 +734,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       events: [
         ...scanEvents({
           titanId,
-          types: [
-            'titan.configured',
-            'task.session',
-          ],
+          types: SPEND_EVENTS,
         }),
       ],
       task: task.id,
