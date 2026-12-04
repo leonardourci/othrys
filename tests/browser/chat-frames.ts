@@ -38,7 +38,7 @@ export function recordChatFrames() {
     { chatLog: log },
   )
   let changedSinceFrame = false
-  // A viewport resized after the frame painted shows a layout the page has not caught up with yet.
+  // A resize between painting and sampling would measure a layout the browser has yet to paint.
   let paintedViewport = ''
   new MutationObserver(records => {
     changedSinceFrame = true
@@ -216,7 +216,7 @@ export const jumps = ({
   })
 
   if (!moved.length) {
-    return []
+    return compareToFirst ? [`frame ${after.index}: no rows in common with frame ${before.index}`] : []
   }
 
   const least = Math.min(...moved)

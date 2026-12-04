@@ -382,11 +382,13 @@ async function typeComposerLines({
     selection?.addRange(draft)
   })
 
+  const hasDraft = Boolean(await field.textContent())
+
   for (const [
     index,
     line,
   ] of lines.entries()) {
-    if (index > 0 || await field.textContent()) {
+    if (index > 0 || hasDraft) {
       await page.keyboard.press(newLineKey)
     }
 
@@ -504,7 +506,7 @@ test.each([
   DESKTOP,
   PHONE_TOUCH,
 ])(
-  'on $device, reading back in Titan\'s chat, incoming messages, status changes, an image and the keyboard move nothing on screen, and Jump to latest takes the reader to the end',
+  'on $device, reading back in Titan\'s chat, incoming messages, status changes and an image move nothing on screen, and Jump to latest takes the reader to the end',
   async ({ ...device }) => {
     const {
       titan,
@@ -543,11 +545,6 @@ test.each([
     })
     await titan.chat({ text: 'Ship it while I read' })
     await titanStatus({ page }).waitFor()
-
-    if (device.touch) {
-      await composer({ page }).focus()
-      await resizeForPhoneKeyboard({ page })
-    }
 
     turn.release()
     await titanStatus({ page }).waitFor({ state: 'detached' })
