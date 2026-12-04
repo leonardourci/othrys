@@ -218,6 +218,71 @@ test(
   },
 )
 
+test.each([
+  { command: '/upgrade' },
+  { command: '/restart' },
+])(
+  'owner messages held by $command reach Titan once after the server restarts',
+  async ({ command }) => {
+    const titan = await othrys.titan()
+
+    if (command === '/upgrade') {
+      folder.publish({
+        files: { 'build.sh': building({ version: 'restart-message' }) },
+        message: 'restart with held chat',
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        command,
+      ],
+    })
+    await until({
+      what: 'the server to request a restart',
+      check: () => restarts === 1 && upgrades({ titan }).at(-1)?.state === 'restarting',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('keep this across the restart'),
+      reply: 'Received after restarting.',
+    })
+    const sent = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'keep this across the restart',
+      ],
+    })
+    const received = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(text => text.includes('keep this across the restart'))
+    await until({
+      what: 'the page to show the held owner message',
+      check: () => othrys.home().scopes[titan.id]?.queue?.chat?.compactInputs
+        ?.some(input => input.id === sent.message),
+    })
+    expect(received()).toHaveLength(0)
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+    await until({
+      what: 'Titan to receive the held owner message after restart',
+      check: () => received().length === 1,
+    })
+    await othrys.restart()
+    await titan.chat({ text: 'confirm the held message stays delivered' })
+    expect(received()).toHaveLength(1)
+  },
+)
+
 test(
   'owner messages reach Titan during a build and wait during the restart',
   async ({ onTestFinished }) => {
