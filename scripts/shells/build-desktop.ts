@@ -1,0 +1,65 @@
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { buildShellUi } from './build-ui.ts'
+import { packager } from '@electron/packager'
+import ts from 'typescript'
+
+const architecture = process.arch
+
+if (process.platform !== 'darwin' || (architecture !== 'arm64' && architecture !== 'x64')) {
+  throw new Error('Build the Mac app on an arm64 or x64 Mac.')
+}
+
+const output = 'shells/desktop/build/app'
+await buildShellUi()
+await mkdir(
+  output,
+  { recursive: true },
+)
+await cp(
+  'shells/.build/ui',
+  `${output}/ui`,
+  { recursive: true },
+)
+const source = await readFile(
+  'shells/desktop/main.ts',
+  'utf8',
+)
+const compiled = ts.transpileModule(
+  source,
+  {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2024,
+      module: ts.ModuleKind.ESNext,
+    },
+  },
+)
+await writeFile(
+  `${output}/main.js`,
+  compiled.outputText,
+)
+const rootPackage = JSON.parse(await readFile(
+  'package.json',
+  'utf8',
+))
+await writeFile(
+  `${output}/package.json`,
+  JSON.stringify({
+    name: 'othrys-desktop',
+    productName: 'Othrys',
+    version: rootPackage.version,
+    type: 'module',
+    main: 'main.js',
+  }),
+)
+const paths = await packager({
+  dir: output,
+  out: 'shells/desktop/build',
+  name: 'Othrys',
+  platform: 'darwin',
+  arch: architecture,
+  icon: 'shells/desktop/othrys.icns',
+  appBundleId: 'app.othrys.desktop',
+  overwrite: true,
+  prune: false,
+})
+console.log(paths.join('\n'))
