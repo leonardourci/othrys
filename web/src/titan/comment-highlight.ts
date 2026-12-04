@@ -215,12 +215,11 @@ export function clearHighlights({ name }: { name: string }) {
     return
   }
 
-  for (const key of CSS.highlights.keys()) {
-    if (key === name || key.startsWith(`${name}-`)) {
-      CSS.highlights.delete(key)
-    }
-  }
+  CSS.highlights.delete(name)
+  CSS.highlights.delete(commentEmphasisName({ name }))
 }
+
+export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emphasis`
 
 export function paintComments({
   host,
@@ -231,17 +230,25 @@ export function paintComments({
   name: string
   comments: ChatComment[]
 }) {
-  const ranges = comments.flatMap(comment => commentRanges({
-    host,
-    comment,
-  }))
+  const painting = new Highlight()
 
-  if (ranges.length) {
-    CSS.highlights.set(
-      name,
-      new Highlight(...ranges),
-    )
-  } else {
-    CSS.highlights.delete(name)
+  for (const comment of comments) {
+    for (const range of commentRanges({
+      host,
+      comment,
+    })) {
+      painting.add(range)
+    }
   }
+
+  if (!painting.size) {
+    CSS.highlights.delete(name)
+
+    return
+  }
+
+  CSS.highlights.set(
+    name,
+    painting,
+  )
 }

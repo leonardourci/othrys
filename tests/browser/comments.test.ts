@@ -373,51 +373,96 @@ for (const engine of [
         { exact: true },
       )
       await reply.waitFor()
-      const stylesheets = () => page.locator('style').allTextContents()
+      const stylesheets = () => page.locator('style').evaluateAll(styles => styles.map(style => ({
+        text: style.textContent,
+        rules: [...(style as HTMLStyleElement).sheet?.cssRules ?? []].map(rule => rule.cssText),
+      })))
       const before = await stylesheets()
-      await reply.evaluate(element => {
-        const text = element.firstChild!
-        getSelection()!.setBaseAndExtent(
-          text,
-          0,
-          text,
-          15,
-        )
-      })
-      await workspace.getByRole(
+      const comment = workspace.getByRole(
         'button',
         {
           name: 'Comment on selection',
           exact: true,
         },
-      ).click()
-      const note = workspace.getByRole(
+      )
+      const addComment = async ({ passage }: { passage: string }) => {
+        await reply.evaluate(
+          (
+            element,
+            chosen,
+          ) => {
+            const text = element.firstChild
+            const selection = getSelection()
+            const start = text?.textContent?.indexOf(chosen) ?? -1
+
+            if (!text || !selection || start < 0) {
+              throw new Error(`Cannot select ${chosen}`)
+            }
+
+            selection.setBaseAndExtent(
+              text,
+              start,
+              text,
+              start + chosen.length,
+            )
+          },
+          passage,
+        )
+        await comment.click()
+      }
+      const firstComment = workspace.getByRole(
+        'group',
+        {
+          name: 'Comment 1',
+          exact: true,
+        },
+      )
+      const note = firstComment.getByRole(
         'textbox',
         {
           name: 'Comment on selected text',
           exact: true,
         },
       )
-      await expect.poll(() => note.evaluate(field => field === document.activeElement
-      && field.contains(getSelection()?.focusNode ?? null))).toBe(true)
-      expect.soft(await stylesheets()).toEqual(before)
-      const highlighted = await page.evaluate(() => [...CSS.highlights.values()]
-        .flatMap(highlight => [...highlight].map(range => range.toString())))
-      expect(highlighted).toContain(REPLY.slice(
-        0,
-        15,
-      ))
-      await workspace.getByRole(
+      const highlightedPassages = () => reply.evaluate(element => [...new Set(
+        [...CSS.highlights.values()].flatMap(highlight => [...highlight]
+          .filter(range => element.contains(range.startContainer))
+          .map(range => range.toString())),
+      )].sort())
+      const firstPassage = 'I will merge the PR'
+      const secondPassage = '233 old instructions'
+      await addComment({ passage: firstPassage })
+      await expect.poll(() => note.evaluate(field => {
+        const selection = getSelection()
+
+        return field === document.activeElement
+          && selection?.isCollapsed === true
+          && field.contains(selection.focusNode)
+      })).toBe(true)
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages()).toEqual([firstPassage])
+
+      await addComment({ passage: secondPassage })
+      expect(await highlightedPassages()).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+
+      const removeFirst = firstComment.getByRole(
         'button',
         {
           name: 'Remove comment',
           exact: true,
         },
-      ).click()
-      await note.waitFor({ state: 'detached' })
+      )
+      await removeFirst.click()
+      await expect.poll(highlightedPassages).toEqual([secondPassage])
       expect(await stylesheets()).toEqual(before)
-      expect(await page.evaluate(() => [...CSS.highlights.values()]
-        .flatMap(highlight => [...highlight]).length)).toBe(0)
+
+      await removeFirst.click()
+      await firstComment.waitFor({ state: 'detached' })
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages()).toEqual([])
     },
   )
 }
