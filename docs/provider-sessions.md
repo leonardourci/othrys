@@ -2,7 +2,7 @@
 
 Claude Code and Codex run under `othrys serve`. Stopping or restarting the server ends their running turns. The provider interface separates execution from readers inside that process.
 
-While a sent message waits for an idle, open session to begin its turn, the page shows “Waiting for Claude…” or “Waiting for Codex…”. “Starting…” is reserved for sessions being started, including after an interrupted session resumes.
+While a sent message waits for an idle, open session to begin its turn, the page shows “Waiting for Claude…” or “Waiting for Codex…”. The page shows “Starting…” while a new session starts or an ended or interrupted session reopens.
 
 `Provider.open` returns a `HostedSession`. Its first `run` binds application input and permission handling and starts one native owner. `attach` adds an event reader. Returning from a reader removes that subscription; `close` explicitly shuts down the native session. A slow reader has a bounded queue and receives an error if it falls behind. Attachments receive live events; `snapshot` supplies current work, permissions, value-free answer receipts and the latest complete terminal outcome. This is an in-memory snapshot, without a durable replay or acknowledgement protocol.
 

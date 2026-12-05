@@ -131,27 +131,12 @@ const turns = [
   },
 ]
 
-test.each([
-  {
-    harness: 'claude',
-    label: 'Claude',
-  },
-  {
-    harness: 'codex',
-    label: 'Codex',
-  },
-] as const)(
-  'pending sends to an open $label session name the provider',
-  async ({
-    harness,
-    label,
-  }) => {
+test(
+  'pending sends to ended and interrupted sessions show Starting…',
+  async () => {
     const titan = await othrys.titan()
-    const key = `pending-${harness}`
-    await titan.startTask({
-      key,
-      harness,
-    })
+    const key = 'pending-restart'
+    await titan.startTask({ key })
     const task = await titan.task({ key })
     const page = await openHomePage({
       port: othrys.port(),
@@ -160,23 +145,15 @@ test.each([
     const card = await until({
       what: 'the worker session to be idle',
       check: () => {
-        const current = page.read().home.scopes[titan.id]!.state.cards[task.id]!
+        const current = page.read().home.scopes[titan.id]?.state.cards[task.id]
 
-        return current.sessionActivity === 'finished' ? current : undefined
+        return current?.sessionActivity === 'finished' ? current : undefined
       },
-    })
-    page.close()
-    const waiting = observedStatus({
-      card,
-      pending: {},
-    })
-    expect(waiting.text).toBe(`waiting for ${label}…`)
-    expect(waiting.details).toBe(waiting.text)
-
+    }).finally(() => page.close())
     for (const sessionActivity of [
       'ended',
       'interrupted',
-    ]) {
+    ] as const) {
       expect(observedStatus({
         card: {
           ...card,
@@ -304,6 +281,7 @@ test(
         tool,
       },
     ] of turns.entries()) {
+      const pendingLabel = index === 0 ? 'Starting…' : 'Waiting for Claude…'
       const turn = othrys.claude.plan({
         titan: titan.id,
         text,
@@ -324,7 +302,7 @@ test(
           console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
         `,
         })
-        expect(JSON.parse(started)).toEqual({ titan: index === 0 ? 'Starting…' : 'Waiting for Claude…' })
+        expect(JSON.parse(started)).toEqual({ titan: pendingLabel })
         await releaseSends()
         const sampled = await chrome({
           script: `
@@ -332,7 +310,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => ({
             active: window.badgeFrames.filter(frame => frame.titan === ${JSON.stringify(label)}).length,
-            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => !['Starting…', 'Waiting for Claude…', 'Thinking', 'Working'].includes(frame.titan)),
+            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => ![${JSON.stringify(pendingLabel)}, 'Thinking', 'Working'].includes(frame.titan)),
           }))));
         `,
         })
@@ -576,6 +554,10 @@ test(
       what: 'the in-place worker start to end',
       check: async () => (await titan.task({ key: 'live-badges' })).status === 'idle',
     })
+    await status({
+      selector,
+      label: 'Idle',
+    })
 
     for (const {
       text,
@@ -686,7 +668,13 @@ test(
       await page.click('${titanChat} [aria-label="Send reply"]');
     `,
     })
-    const result = await chrome({
+    await recordBadges({
+      selectors: {
+        pill: `${selector} .activity-text`,
+        task: `${selector} [aria-label="Worker status"]`,
+      },
+    })
+    const pending = await chrome({
       script: `
       ${fillComposer({
         selector: `${selector} [aria-label="Message worker"]`,
@@ -694,6 +682,17 @@ test(
       })}
       await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
       await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
+      console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
+      await page.eval(() => { WebSocket.prototype.send = window.sendSocketMessage; });
+    `,
+    })
+    expect(JSON.parse(pending)).toEqual({
+      pill: 'Waiting for Codex…',
+      task: 'Waiting for Codex…',
+    })
+    await releaseSends()
+    const result = await chrome({
+      script: `
       await page.wait('${titanChat} [aria-label="Titan status"][data-status*="refused this turn"]', 5000);
       await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label*="refused this turn"]`)}, 5000);
       await page.wait(${JSON.stringify(`${selector} [aria-label="Worker status"][data-status*="refused this turn"]`)}, 5000);
