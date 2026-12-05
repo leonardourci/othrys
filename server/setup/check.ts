@@ -361,7 +361,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     [
       'git',
       ['--version'],
-      'install Git (xcode-select --install)',
+      process.platform === 'darwin' ? 'install Git (xcode-select --install)' : 'install Git with your Linux package manager',
     ],
     [
       'gh',
