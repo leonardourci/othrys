@@ -4,8 +4,10 @@ import { packager } from '@electron/packager'
 import ts from 'typescript'
 import { bundleServer } from './bundle-server.ts'
 import { archiveDesktop } from './archive-desktop.ts'
+import { makeDmg } from './make-dmg.ts'
 
-const architecture = process.arch
+const architecture = process.argv[2] ?? process.arch
+const appOnly = process.argv.includes('--app-only')
 
 if (process.platform !== 'darwin' || (architecture !== 'arm64' && architecture !== 'x64')) {
   throw new Error('Build the Mac app on an arm64 or x64 Mac.')
@@ -20,7 +22,10 @@ await rm(
   },
 )
 await buildShellUi()
-await bundleServer({ output: `${output}/server` })
+await bundleServer({
+  output: `${output}/server`,
+  architecture,
+})
 await mkdir(
   output,
   { recursive: true },
@@ -34,6 +39,7 @@ await cp(
 for (const name of [
   'main',
   'install',
+  'updates',
 ]) {
   const source = await readFile(
     `shells/desktop/${name}.ts`,
@@ -55,8 +61,8 @@ for (const name of [
   )
 }
 
-const rootPackage = JSON.parse(await readFile(
-  'package.json',
+const version = JSON.parse(await readFile(
+  `${output}/server/dist/version.json`,
   'utf8',
 ))
 await writeFile(
@@ -64,7 +70,10 @@ await writeFile(
   JSON.stringify({
     name: 'othrys-desktop',
     productName: 'Othrys',
-    version: rootPackage.version,
+    version: process.env.OTHRYS_DESKTOP_VERSION ?? version.label.replace(
+      /^v/,
+      '',
+    ),
     type: 'module',
     main: 'main.js',
   }),
@@ -89,5 +98,20 @@ for (const path of paths) {
     app,
     archive,
   })
+
+  if (!appOnly) {
+    const dmg = `${path}/Othrys-mac-${architecture}.dmg`
+    await rm(
+      dmg,
+      { force: true },
+    )
+    makeDmg({
+      app,
+      target: dmg,
+      architecture,
+    })
+    console.log(dmg)
+  }
+
   console.log(`${app}\n${archive}`)
 }

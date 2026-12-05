@@ -1,0 +1,220 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+
+const SDK = '@anthropic-ai/claude-agent-sdk'
+const bundler = join(
+  import.meta.dirname,
+  '../scripts/shells/bundle-server.ts',
+)
+
+test(
+  'Mac bundles include the target SDK executable and reject a missing target dependency',
+  () => {
+    const root = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'desktop-bundle-',
+    ))
+    const bin = join(
+      root,
+      'bin',
+    )
+    mkdirSync(bin)
+    writeFileSync(
+      join(
+        bin,
+        'pnpm',
+      ),
+      '#!/bin/sh\nmkdir -p dist\necho built > dist/server.js\necho \'{"label":"v0.1.1-canary.3","commit":"abcdef0"}\' > dist/version.json\n',
+      { mode: 0o755 },
+    )
+
+    for (const directory of [
+      'skills',
+      'setup',
+    ]) {
+      mkdirSync(join(
+        root,
+        directory,
+      ))
+    }
+
+    writeFileSync(
+      join(
+        root,
+        'package.json',
+      ),
+      JSON.stringify({ dependencies: { [SDK]: '1.0.0' } }),
+    )
+    const sdk = join(
+      root,
+      'node_modules',
+      SDK,
+    )
+    mkdirSync(
+      sdk,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        sdk,
+        'package.json',
+      ),
+      JSON.stringify({
+        optionalDependencies: {
+          [`${SDK}-darwin-arm64`]: '1.0.0',
+          [`${SDK}-darwin-x64`]: '1.0.0',
+        },
+      }),
+    )
+
+    for (const architecture of [
+      'arm64',
+      'x64',
+    ]) {
+      const native = join(
+        root,
+        'node_modules',
+        `${SDK}-darwin-${architecture}`,
+      )
+      mkdirSync(native)
+      writeFileSync(
+        join(
+          native,
+          'package.json',
+        ),
+        '{}',
+      )
+      writeFileSync(
+        join(
+          native,
+          'claude',
+        ),
+        architecture,
+        { mode: 0o755 },
+      )
+    }
+
+    const bundle = ({
+      architecture,
+      output,
+      version,
+    }: {
+      architecture: string
+      output: string
+      version?: string
+    }) => execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        'const { bundleServer } = await import(process.argv[1]); await bundleServer({ architecture: process.argv[2], output: process.argv[3] })',
+        bundler,
+        architecture,
+        output,
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          OTHRYS_DESKTOP_VERSION: version,
+        },
+        stdio: 'pipe',
+      },
+    )
+    const arm = join(
+      root,
+      'arm',
+    )
+    bundle({
+      architecture: 'arm64',
+      output: arm,
+    })
+    expect(existsSync(join(
+      arm,
+      'node_modules',
+      `${SDK}-darwin-arm64`,
+      'claude',
+    ))).toBe(true)
+    expect(existsSync(join(
+      arm,
+      'node_modules',
+      `${SDK}-darwin-x64`,
+    ))).toBe(false)
+    const intel = join(
+      root,
+      'intel',
+    )
+    bundle({
+      architecture: 'x64',
+      output: intel,
+    })
+    expect(existsSync(join(
+      intel,
+      'node_modules',
+      `${SDK}-darwin-x64`,
+      'claude',
+    ))).toBe(true)
+    expect(existsSync(join(
+      intel,
+      'node_modules',
+      `${SDK}-darwin-arm64`,
+    ))).toBe(false)
+
+    const released = join(
+      root,
+      'released',
+    )
+    bundle({
+      architecture: 'arm64',
+      output: released,
+      version: '1.2.3',
+    })
+    expect(JSON.parse(readFileSync(
+      join(
+        released,
+        'dist/version.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      label: 'v1.2.3',
+      commit: 'abcdef0',
+    })
+    expect(JSON.parse(readFileSync(
+      join(
+        arm,
+        'dist/version.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      label: 'v0.1.1-canary.3',
+      commit: 'abcdef0',
+    })
+    expect(() => bundle({
+      architecture: 'arm64',
+      output: join(
+        root,
+        'invalid',
+      ),
+      version: 'invalid',
+    })).toThrow()
+
+    rmSync(
+      join(
+        root,
+        'node_modules',
+        `${SDK}-darwin-x64`,
+      ),
+      { recursive: true },
+    )
+    expect(() => bundle({
+      architecture: 'x64',
+      output: join(
+        root,
+        'missing',
+      ),
+    })).toThrow()
+  },
+)
