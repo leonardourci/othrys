@@ -307,6 +307,23 @@ test.skipIf(process.platform !== 'darwin')(
       ),
       'utf8',
     )).toBe('three\n')
+
+    folder.publish({
+      files: {
+        'build.sh': building({ version: 'four' }),
+        'shell:refresh.sh': 'touch disabled-refresh.txt\n',
+      },
+      message: 'update with app refresh disabled',
+    })
+    const refreshDisabled = await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })
+    expect(refreshDisabled.state).toBe('upgraded')
+    expect(existsSync(join(
+      folder.install,
+      'disabled-refresh.txt',
+    ))).toBe(false)
   },
 )
 
@@ -371,6 +388,7 @@ test(
     let disableDuringRequest = false
     let channel = 'stable'
     let changeChannelWhileCheckingIdle = false
+    let holdDownload = false
 
     const request: typeof fetch = async () => {
       requests++
@@ -399,7 +417,9 @@ test(
         expect(url).toContain('arm64.json')
       },
       checkForUpdates: vi.fn(() => {
-        events.emit('update-downloaded')
+        if (!holdDownload) {
+          events.emit('update-downloaded')
+        }
       }),
     }
     const options = {
@@ -463,7 +483,12 @@ test(
     await signed.check()
     expect(installs).toBe(0)
     changeChannelWhileCheckingIdle = false
+    holdDownload = true
+    await signed.check()
     channel = 'stable'
+    await signed.check()
+    expect(installs).toBe(0)
+    events.emit('update-not-available')
     await signed.check()
     expect(installs).toBe(1)
   },

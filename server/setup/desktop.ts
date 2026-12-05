@@ -397,16 +397,22 @@ export function stopDesktop({
   return true
 }
 
-export function ownsDesktopProcess() {
+function matchesDesktopService({
+  node,
+  cli,
+}: {
+  node: string
+  cli: string
+}) {
   const owned = ownedService()
 
-  if (!owned || process.env.OTHRYS_SERVICE_ROLE !== 'application' || !process.argv[1]) {
+  if (!owned) {
     return false
   }
 
   try {
-    return realpathSync(owned.node) === realpathSync(process.execPath)
-      && realpathSync(owned.cli) === realpathSync(process.argv[1])
+    return realpathSync(owned.node) === realpathSync(node)
+      && realpathSync(owned.cli) === realpathSync(cli)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return false
@@ -416,8 +422,26 @@ export function ownsDesktopProcess() {
   }
 }
 
-export async function updateDesktopService() {
-  if (!readSettingsFile().document.global.desktopUpdates || !ownedService()) {
+export function ownsDesktopProcess() {
+  const cli = process.argv[1]
+
+  return process.env.OTHRYS_SERVICE_ROLE === 'application' && !!cli && matchesDesktopService({
+    node: process.execPath,
+    cli,
+  })
+}
+
+export async function updateDesktopService({
+  node,
+  cli,
+}: {
+  node: string
+  cli: string
+}) {
+  if (!readSettingsFile().document.global.desktopUpdates || !matchesDesktopService({
+    node,
+    cli,
+  })) {
     return 'unchanged'
   }
 

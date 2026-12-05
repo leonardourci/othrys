@@ -33,6 +33,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check out the main commit that will be tagged
+        run: git checkout --detach HEAD^2
       - uses: actions/setup-node@v4
         with:
           node-version: 24

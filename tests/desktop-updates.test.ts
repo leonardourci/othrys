@@ -38,7 +38,11 @@ test(
       endpoint,
       { method: 'POST' },
     )).status).toBe(401)
-    expect(await updateDesktopService()).toBe('unchanged')
+    const runtime = {
+      node: process.execPath,
+      cli: process.argv[1],
+    }
+    expect(await updateDesktopService(runtime)).toBe('unchanged')
     editSettings({
       change: ({ document }) => {
         document.global.desktopUpdates = true
@@ -49,24 +53,27 @@ test(
       dirname(service.path),
       { recursive: true },
     )
-    const plist = 'a service owned by the app'
+    const serviceDefinition = 'a service owned by the app'
     writeFileSync(
       service.path,
-      plist,
+      serviceDefinition,
     )
     const marker = join(
       process.env.OTHRYS_HOME!,
       'desktop-service.json',
     )
     const ownership = {
-      [process.platform === 'linux' ? 'unit' : 'plist']: plist,
-      node: process.execPath,
-      cli: process.argv[1],
+      [process.platform === 'linux' ? 'unit' : 'plist']: serviceDefinition,
+      ...runtime,
     }
     writeFileSync(
       marker,
       JSON.stringify(ownership),
     )
+    expect(await updateDesktopService({
+      ...runtime,
+      cli: service.path,
+    })).toBe('unchanged')
     expect(await (await request()).json()).toEqual({ update: 'unchanged' })
     process.env.OTHRYS_SERVICE_ROLE = 'application'
     writeFileSync(
