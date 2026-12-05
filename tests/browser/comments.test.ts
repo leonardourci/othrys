@@ -108,6 +108,172 @@ for (const engine of [
   'chromium',
   'webkit',
 ] as const) {
+  test(
+    `${engine}: paragraph selections trim message boundaries and quote only message text`,
+    async () => {
+      const titan = await othrys.titan()
+      const paragraph = 'Select this whole paragraph.'
+      othrys.claude.plan({
+        titan: titan.id,
+        text: paragraph,
+        reply: 'Following message\n\nAnother paragraph.\n\n- Outer item\n  - Inner item',
+      })
+      await titan.chat({ text: paragraph })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+        viewport: WIDE,
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const reply = workspace.getByText(
+        paragraph,
+        { exact: true },
+      )
+      const comment = workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      )
+      await reply.click({ clickCount: 3 })
+      await reply.evaluate(element => {
+        const block = element.closest('[data-message-block]')
+        const blocks = [...document.querySelectorAll('[data-message-block]')]
+        const selection = getSelection()
+        const nextMessageStart = block && blocks[blocks.indexOf(block) + 1]
+
+        if (!nextMessageStart || !selection?.rangeCount) {
+          throw new Error('Expected a paragraph selection and a following message')
+        }
+
+        selection.extend(
+          nextMessageStart,
+          0,
+        )
+      })
+
+      const checkQuote = async ({ quote }: { quote: string }) => {
+        await comment.click()
+        const card = workspace.getByRole(
+          'group',
+          {
+            name: /^Comment \d+$/,
+          },
+        )
+        expect(await card.locator('mark').textContent()).toBe(quote)
+        await card.getByRole(
+          'button',
+          {
+            name: 'Remove comment',
+            exact: true,
+          },
+        ).click()
+        await card.waitFor({ state: 'detached' })
+      }
+
+      await checkQuote({ quote: paragraph })
+
+      await reply.click({
+        clickCount: 2,
+        position: {
+          x: 2,
+          y: 8,
+        },
+      })
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe('Select')
+      await checkQuote({ quote: 'Select' })
+
+      await reply.click()
+      await selectReplyText({
+        reply,
+        words: paragraph,
+      })
+      await page.keyboard.press('Shift+ArrowRight')
+      await checkQuote({ quote: paragraph })
+
+      const inner = workspace.getByText(
+        'Inner item',
+        { exact: true },
+      )
+      await inner.click({ clickCount: 3 })
+      await checkQuote({ quote: 'Inner item' })
+
+      const following = workspace.getByText(
+        'Following message',
+        { exact: true },
+      )
+
+      for (const boundary of [
+        'preceding-end',
+        'controls',
+        'two-messages',
+      ] as const) {
+        await following.click()
+        await following.evaluate(
+          (
+            element,
+            mode,
+          ) => {
+            const block = element.closest('[data-message-block]')
+            const blocks = [...document.querySelectorAll('[data-message-block]')]
+            const preceding = block && blocks[blocks.indexOf(block) - 1]
+            const text = element.firstChild
+            const selection = getSelection()
+
+            if (!block || !preceding || !(text instanceof Text) || !selection) {
+              throw new Error('Expected two rendered messages and a browser selection')
+            }
+
+            if (mode === 'preceding-end') {
+              selection.setBaseAndExtent(
+                text,
+                text.length,
+                preceding,
+                preceding.childNodes.length,
+              )
+            } else if (mode === 'controls') {
+              const footer = block.closest('[data-entry-id]')?.nextElementSibling
+
+              if (!footer) {
+                throw new Error('Expected message actions after the reply')
+              }
+
+              selection.setBaseAndExtent(
+                text,
+                0,
+                footer,
+                footer.childNodes.length,
+              )
+            } else {
+              selection.setBaseAndExtent(
+                preceding,
+                0,
+                text,
+                1,
+              )
+            }
+          },
+          boundary,
+        )
+
+        if (boundary === 'two-messages') {
+          await nextFrames({
+            page,
+            count: 2,
+          })
+          expect(await comment.count()).toBe(0)
+        } else {
+          await checkQuote({
+            quote: boundary === 'controls'
+              ? 'Following message\n\nAnother paragraph.\n\nOuter item\n\nInner item' : 'Following message',
+          })
+        }
+      }
+    },
+  )
+
   for (const layout of LAYOUTS) {
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, and comment quotes unfold without popups`,
