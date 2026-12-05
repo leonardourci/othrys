@@ -338,6 +338,8 @@ export async function startServer({
         })
       }
 
+      const body = await readBody({ req }) as { version?: string }
+
       if (!readSettings().settings.desktopUpdates || !ownsDesktopProcess()) {
         return reply({
           res,
@@ -345,8 +347,6 @@ export async function startServer({
           body: { update: 'unchanged' },
         })
       }
-
-      const body = await readBody({ req }) as { version?: string }
 
       if (typeof body?.version !== 'string') {
         return reply({

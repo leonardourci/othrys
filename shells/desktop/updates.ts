@@ -132,35 +132,31 @@ export function desktopUpdates({
 
       await updateService()
 
-      if (downloaded) {
-        if (await idle()) {
-          install()
-        }
-
-        return
-      }
-
-      if (downloading) {
-        return
-      }
-
-      const url = await updateFeed({
-        channel: configuration.channel,
-        architecture,
-        request,
-      })
-
-      if (url) {
-        updater.setFeedURL({
-          url,
-          serverType: 'json',
+      if (!downloaded && !downloading) {
+        const url = await updateFeed({
+          channel: configuration.channel,
+          architecture,
+          request,
         })
-        downloading = true
-        updater.checkForUpdates()
+
+        if (url) {
+          updater.setFeedURL({
+            url,
+            serverType: 'json',
+          })
+          downloading = true
+          try {
+            updater.checkForUpdates()
+          } catch (error) {
+            downloading = false
+            throw error
+          }
+        }
       }
-    } catch (error) {
-      downloading = false
-      throw error
+
+      if (downloaded && await idle()) {
+        install()
+      }
     } finally {
       checking = false
     }

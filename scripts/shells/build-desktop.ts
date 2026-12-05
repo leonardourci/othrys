@@ -6,8 +6,9 @@ import { bundleServer } from './bundle-server.ts'
 import { archiveDesktop } from './archive-desktop.ts'
 import { makeDmg } from './make-dmg.ts'
 
-const architecture = process.argv[2] ?? process.arch
-const appOnly = process.argv.includes('--app-only')
+const args = process.argv.slice(2)
+const appOnly = args.includes('--app-only')
+const architecture = args.find(argument => argument !== '--app-only') ?? process.arch
 
 if (process.platform !== 'darwin' || (architecture !== 'arm64' && architecture !== 'x64')) {
   throw new Error('Build the Mac app on an arm64 or x64 Mac.')
@@ -100,19 +101,20 @@ for (const path of paths) {
     archive,
   })
 
-  if (!appOnly) {
-    const dmg = `${path}/Othrys-mac-${architecture}.dmg`
-    await rm(
-      dmg,
-      { force: true },
-    )
-    makeDmg({
-      app,
-      target: dmg,
-      architecture,
-    })
-    console.log(dmg)
+  if (appOnly) {
+    console.log(`${app}\n${archive}`)
+    continue
   }
 
-  console.log(`${app}\n${archive}`)
+  const dmg = `${path}/Othrys-mac-${architecture}.dmg`
+  await rm(
+    dmg,
+    { force: true },
+  )
+  makeDmg({
+    app,
+    target: dmg,
+    architecture,
+  })
+  console.log(`${app}\n${archive}\n${dmg}`)
 }

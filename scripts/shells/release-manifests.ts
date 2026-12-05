@@ -26,6 +26,11 @@ export async function releaseManifests({
       directory,
       archive,
     ))
+
+    if (bytes.length === 0) {
+      throw new Error(`Empty Mac update archive: ${archive}`)
+    }
+
     const manifest = join(
       directory,
       `Othrys-mac-${architecture}.json`,

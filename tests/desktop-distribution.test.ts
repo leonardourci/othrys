@@ -137,6 +137,18 @@ test(
         ],
       })
     }
+    await writeFile(
+      join(
+        directory,
+        'Othrys-mac-x64.zip',
+      ),
+      '',
+    )
+    await expect(releaseManifests({
+      directory,
+      version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+    })).rejects.toThrow('Empty Mac update archive: Othrys-mac-x64.zip')
   },
 )
 
