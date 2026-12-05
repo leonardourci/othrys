@@ -16,7 +16,10 @@ export async function releaseManifests({
     throw new Error('Invalid Mac release version')
   }
 
-  const manifests: { path: string, contents: string }[] = []
+  const manifests: {
+    path: string
+    contents: string
+  }[] = []
 
   for (const architecture of [
     'arm64',
@@ -67,7 +70,10 @@ export async function releaseManifests({
     })
   }
 
-  await Promise.all(manifests.map(({ path, contents }) => writeFile(
+  await Promise.all(manifests.map(({
+    path,
+    contents,
+  }) => writeFile(
     path,
     contents,
   )))
