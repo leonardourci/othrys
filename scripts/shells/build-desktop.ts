@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { buildShellUi } from './build-ui.ts'
 import { packager } from '@electron/packager'
 import ts from 'typescript'
+import { archiveDesktop } from './archive-desktop.ts'
 
 const architecture = process.arch
 
@@ -62,4 +63,13 @@ const paths = await packager({
   overwrite: true,
   prune: false,
 })
-console.log(paths.join('\n'))
+
+for (const path of paths) {
+  const app = `${path}/Othrys.app`
+  const archive = `${path}/Othrys-mac-${architecture}.zip`
+  archiveDesktop({
+    app,
+    archive,
+  })
+  console.log(`${app}\n${archive}`)
+}
