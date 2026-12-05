@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
@@ -320,6 +321,124 @@ export function setupCheckOutput({ titanId }: { titanId: string }) {
     titanId,
     readable: projectsFor({state: loaded}),
   })
+
+  for (const [
+    name,
+    args,
+    fix,
+  ] of [
+      [
+        'git',
+        ['--version'],
+        'install Git (xcode-select --install)',
+      ],
+      [
+        'gh',
+        [
+          'auth',
+          'status',
+        ],
+        'install GitHub CLI and run `gh auth login`',
+      ],
+    ] as const) {
+    try {
+      execFileSync(
+        name,
+        [...args],
+        {
+          timeout: 5000,
+          stdio: 'ignore',
+        },
+      )
+    } catch {
+      items.push({
+        name,
+        missing: `${name} is unavailable or needs sign-in`,
+        by: 'owner',
+        fix,
+      })
+    }
+  }
+
+  const availableHarnesses = [
+    'claude',
+    'codex',
+  ].filter(name => onPath({ name }))
+
+  const authenticated = ({
+    name,
+    folder,
+  }: {
+    name: Harness
+    folder?: string
+  }) => {
+    const args = name === 'claude' ? [
+      'auth',
+      'status',
+    ] : [
+      'login',
+      'status',
+    ]
+    const environmentKey = name === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
+
+    try {
+      execFileSync(
+        name,
+        args,
+        {
+          timeout: 5000,
+          stdio: 'ignore',
+          env: {
+            ...process.env,
+            ...folder ? { [environmentKey]: folder } : {},
+          },
+        },
+      )
+
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
+
+  if (accounts.length) {
+    for (const [
+      name,
+      account,
+    ] of accounts) {
+      if (!authenticated({
+        name: account.provider,
+        folder: loginFolder({ account }),
+      })) {
+        items.push({
+          name: `auth:${name}`,
+          missing: `${name} needs its CLI or sign-in`,
+          by: 'owner',
+          fix: `${SIGN_IN[account.provider]} with ${loginFolder({ account })}`,
+        })
+      }
+    }
+  } else if (availableHarnesses.length && !availableHarnesses.some(name => authenticated({
+    name: name as Harness,
+  }))) {
+    items.push({
+      name: 'agent-login',
+      missing: 'No signed-in Claude Code or Codex CLI',
+      by: 'owner',
+      fix: 'sign in with `claude` or `codex login`',
+    })
+  }
+
+  if (!availableHarnesses.length) {
+    items.push({
+      name: 'agent-cli',
+      missing: 'Claude Code or Codex CLI is required',
+      by: 'owner',
+      fix: 'install Claude Code or Codex, then sign in with `claude` or `codex login`',
+    })
+  }
 
   if (!items.length) {
     return {

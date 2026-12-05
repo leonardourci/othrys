@@ -1,3 +1,4 @@
+import { browserCommand } from '#core/server-browser.ts'
 import { TitanError } from '#store/errors.ts'
 import { guard, WRITE, parse, integer, type Options, type Output } from '#core/cli-support.ts'
 import { setupCheckOutput } from './check.ts'
@@ -26,6 +27,13 @@ export const setup = guard({
       options,
       positionals: 1,
     })
+
+    if (browserCommand.getStore() && positionals[0] !== 'check') {
+      throw new TitanError({
+        code: 'VALIDATION_ERROR',
+        message: 'The page can only check setup. Run setup changes from a terminal.',
+      })
+    }
 
     if (positionals[0] === 'check') {
       return setupCheckOutput({ titanId })

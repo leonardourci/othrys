@@ -220,6 +220,8 @@ const COMMAND_REGISTRY = {
   export: {},
   restore: {},
   setup: {
+    page: true,
+    repeatable: true,
     scope: { reads: ['check'] },
     agentNotices: ({ args }) => args[0] !== 'check',
   },
