@@ -1,3 +1,6 @@
+import { ownsDesktopProcess } from '#setup/desktop.ts'
+import { requestRestart } from '#upgrade/restart.ts'
+import { installedVersion } from '#cli/version.ts'
 import { nativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
@@ -12,7 +15,7 @@ import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
 import type { CatalogLocations } from '#titan/transcripts-catalog.ts'
-import { agentsMidTurn, type QueryFn } from './host.ts'
+import { agentsMidTurn, reserveIdleRestart, type QueryFn } from './host.ts'
 import type { SpawnCodex } from '#workers/codex.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
@@ -326,6 +329,70 @@ export async function startServer({
       })
     }
 
+    if (req.method === 'POST' && path === '/api/desktop-update') {
+      if (!bearer({ req })) {
+        return reply({
+          res,
+          status: 401,
+          body: { error: 'missing or wrong token' },
+        })
+      }
+
+      const body = await readBody({ req }) as { version?: string }
+
+      if (!readSettings().settings.desktopUpdates || !ownsDesktopProcess()) {
+        return reply({
+          res,
+          status: 200,
+          body: { update: 'unchanged' },
+        })
+      }
+
+      if (typeof body?.version !== 'string') {
+        return reply({
+          res,
+          status: 400,
+          body: { error: 'A target version is required' },
+        })
+      }
+
+      if (body.version === installedVersion()) {
+        return reply({
+          res,
+          status: 200,
+          body: { update: 'current' },
+        })
+      }
+
+      const release = reserveIdleRestart()
+
+      if (!release) {
+        return reply({
+          res,
+          status: 200,
+          body: { update: 'waiting' },
+        })
+      }
+
+      reply({
+        res,
+        status: 200,
+        body: { update: 'restarting' },
+      })
+      background({
+        name: 'desktop service update',
+        run: async () => {
+          try {
+            await (options.restart ?? requestRestart)()
+          } finally {
+            release()
+          }
+        },
+      })
+
+      return
+    }
+
     if (req.method === 'POST' && path === '/api/run') {
       if (!bearer({ req })) {
         return reply({
@@ -361,6 +428,7 @@ export async function startServer({
       const body = {
         pid: process.pid,
         build: buildId(),
+        version: installedVersion(),
         titans,
         skipped,
         // Whether an agent on any Titan is mid-turn; an upgrade run from a terminal waits for none to be.

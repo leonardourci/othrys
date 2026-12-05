@@ -36,6 +36,7 @@ export function createWorkerStarts({
   titanId,
   live,
   closing,
+  trackStart,
   at,
   write,
   changed,
@@ -48,6 +49,7 @@ export function createWorkerStarts({
   titanId: string
   live: Map<string, Live>
   closing(): boolean
+  trackStart(): () => void
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   changed(): void
@@ -277,7 +279,13 @@ export function createWorkerStarts({
     } = settings
     const provider = requested ?? DEFAULT_PROVIDER
     settings = options
+
+    if (closing()) {
+      throw new Error('Othrys is stopping')
+    }
+
     starting.add(target.id)
+    const finishStart = trackStart()
     let session: HostedSession | undefined
     let entry: Live | undefined
 
@@ -628,6 +636,7 @@ export function createWorkerStarts({
       session?.close()
       throw error
     } finally {
+      finishStart()
       starting.delete(target.id)
     }
   }

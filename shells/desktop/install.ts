@@ -1,6 +1,6 @@
 import { access, cp, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export async function installDesktopApp({
   bundle,
@@ -92,6 +92,103 @@ async function copyInstallation({
   }
 
   return installed
+}
+
+export async function replaceDesktopApp({
+  bundle,
+  installed,
+}: {
+  bundle: string
+  installed: string
+}) {
+  const existing = await lstat(installed).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
+
+    throw error
+  })
+
+  if (!existing) {
+    return false
+  }
+
+  if (!existing.isDirectory() || existing.isSymbolicLink()) {
+    throw new Error('The installed Othrys app must be a directory')
+  }
+
+  const manifest = JSON.parse(await readFile(
+    join(
+      installed,
+      'Contents/Resources/app/package.json',
+    ),
+    'utf8',
+  ))
+
+  if (manifest?.name !== 'othrys-desktop') {
+    throw new Error(`An unrelated installation exists at ${installed}`)
+  }
+
+  const staging = await mkdtemp(join(
+    dirname(installed),
+    '.othrys-refresh-',
+  ))
+  const staged = join(
+    staging,
+    'Othrys.app',
+  )
+  const previous = join(
+    staging,
+    'previous.app',
+  )
+  let cleanStaging = true
+
+  try {
+    await cp(
+      bundle,
+      staged,
+      {
+        recursive: true,
+        verbatimSymlinks: true,
+      },
+    )
+    await rename(
+      installed,
+      previous,
+    )
+
+    try {
+      await rename(
+        staged,
+        installed,
+      )
+    } catch (error) {
+      cleanStaging = false
+      await rename(
+        previous,
+        installed,
+      ).catch(restoreError => {
+        throw new Error(
+          `Could not restore Othrys; the previous app remains at ${previous}`,
+          { cause: restoreError },
+        )
+      })
+      cleanStaging = true
+      throw error
+    }
+  } finally {
+    if (cleanStaging) {
+      await rm(
+        staging,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
+  }
+
+  return true
 }
 
 export async function installLinuxDesktopApp({

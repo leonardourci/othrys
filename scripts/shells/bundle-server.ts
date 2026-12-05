@@ -1,8 +1,33 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, readFile, realpath } from 'node:fs/promises'
+import { cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-export async function bundleServer({ output }: { output: string }) {
+const CLAUDE_SDK = '@anthropic-ai/claude-agent-sdk'
+const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-canary\.(0|[1-9]\d*))?$/
+
+export async function bundleServer({
+  output,
+  architecture = process.arch,
+  platform = process.platform,
+}: {
+  output: string
+  architecture?: string
+  platform?: NodeJS.Platform
+}) {
+  if (platform !== 'darwin' && platform !== 'linux') {
+    throw new Error('The bundled desktop server requires Mac or Linux')
+  }
+
+  if (architecture !== 'arm64' && architecture !== 'x64') {
+    throw new Error('The bundled desktop server requires arm64 or x64')
+  }
+
+  const releaseVersion = process.env.OTHRYS_DESKTOP_VERSION
+
+  if (releaseVersion !== undefined && !RELEASE_VERSION.test(releaseVersion)) {
+    throw new Error('OTHRYS_DESKTOP_VERSION must be a release or canary version')
+  }
+
   execFileSync(
     'pnpm',
     [
@@ -27,6 +52,25 @@ export async function bundleServer({ output }: { output: string }) {
     ),
     { recursive: true },
   )
+
+  if (releaseVersion !== undefined) {
+    const versionFile = join(
+      output,
+      'dist/version.json',
+    )
+    const version = JSON.parse(await readFile(
+      versionFile,
+      'utf8',
+    ))
+    await writeFile(
+      versionFile,
+      JSON.stringify({
+        ...version,
+        label: `v${releaseVersion}`,
+      }),
+    )
+  }
+
   await cp(
     'skills',
     join(
@@ -119,7 +163,24 @@ export async function bundleServer({ output }: { output: string }) {
       })
     }
 
-    for (const child of Object.keys(manifest.optionalDependencies ?? {})) {
+    const optionalDependencies = Object.keys(manifest.optionalDependencies ?? {})
+
+    if (name === CLAUDE_SDK) {
+      const nativePackage = `${CLAUDE_SDK}-${platform}-${architecture}`
+
+      if (!optionalDependencies.includes(nativePackage)) {
+        throw new Error(`The Claude SDK does not support ${platform} ${architecture}`)
+      }
+
+      await dependency({
+        name: nativePackage,
+        parent: modules,
+      })
+
+      return
+    }
+
+    for (const child of optionalDependencies) {
       await dependency({
         name: child,
         parent: modules,

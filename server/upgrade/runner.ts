@@ -385,11 +385,13 @@ let busy = false
 export async function runUpgrade({
   root = OTHRYS_ROOT,
   channel,
+  refreshDesktop = false,
   progress = () => {},
   signal,
 }: {
   root?: string
   channel: UpgradeChannel
+  refreshDesktop?: boolean
   progress?({ steps }: { steps: UpgradeStep[] }): void | Promise<void>
   // Aborting stops the running step and goes back, as a failed step does.
   signal?: AbortSignal
@@ -409,6 +411,7 @@ export async function runUpgrade({
     const result = await upgrade({
       root,
       channel,
+      refreshDesktop,
       progress,
       signal,
     })
@@ -427,11 +430,13 @@ export async function runUpgrade({
 async function upgrade({
   root,
   channel,
+  refreshDesktop,
   progress,
   signal,
 }: {
   root: string
   channel: UpgradeChannel
+  refreshDesktop: boolean
   progress({ steps }: { steps: UpgradeStep[] }): void | Promise<void>
   signal?: AbortSignal
 }): Promise<UpgradeResult> {
@@ -661,6 +666,24 @@ async function upgrade({
         signal,
       }),
     })
+
+    if (refreshDesktop && process.platform === 'darwin') {
+      try {
+        await pnpm({
+          root,
+          args: [
+            'run',
+            'shell:refresh',
+          ],
+          signal,
+        })
+      } catch (error) {
+        signal?.throwIfAborted()
+        reasons.push(`Could not refresh the Mac app: ${(error as Error).message}`)
+      }
+    }
+
+    signal?.throwIfAborted()
 
     return ended({
       result: {

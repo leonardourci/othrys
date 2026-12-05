@@ -1,10 +1,11 @@
+import { installedVersion } from '#cli/version.ts'
 import { execFileSync } from 'node:child_process'
 import { readSettingsFile } from '#settings/file.ts'
 import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { DEFAULT_PORT, readHomeServer } from '#core/server-state.ts'
+import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
 import { launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
@@ -394,4 +395,78 @@ export function stopDesktop({
   )
 
   return true
+}
+
+function matchesDesktopService({
+  node,
+  cli,
+}: {
+  node: string
+  cli: string
+}) {
+  const owned = ownedService()
+
+  if (!owned) {
+    return false
+  }
+
+  try {
+    return realpathSync(owned.node) === realpathSync(node)
+      && realpathSync(owned.cli) === realpathSync(cli)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false
+    }
+
+    throw error
+  }
+}
+
+export function ownsDesktopProcess() {
+  const cli = process.argv[1]
+
+  return process.env.OTHRYS_SERVICE_ROLE === 'application' && !!cli && matchesDesktopService({
+    node: process.execPath,
+    cli,
+  })
+}
+
+export async function updateDesktopService({
+  node,
+  cli,
+}: {
+  node: string
+  cli: string
+}) {
+  if (!readSettingsFile().document.global.desktopUpdates || !matchesDesktopService({
+    node,
+    cli,
+  })) {
+    return 'unchanged'
+  }
+
+  const server = await readHomeServer()
+
+  if (!server) {
+    return 'unchanged'
+  }
+
+  const response = await fetch(
+    `http://127.0.0.1:${server.port}/api/desktop-update`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${localToken()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ version: installedVersion() }),
+      signal: AbortSignal.timeout(5000),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Cannot update the bundled service (${response.status})`)
+  }
+
+  return (await response.json() as { update: string }).update
 }

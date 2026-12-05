@@ -412,6 +412,39 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     ],
   },
   {
+    id: 'desktopRefreshOnUpgrade',
+    section: 'about',
+    label: 'Refresh Mac app after source upgrades',
+    description: GLOBAL_SCHEMA.desktopRefreshOnUpgrade.description,
+    related: [
+      'mac',
+      'desktop',
+      'update',
+    ],
+  },
+  {
+    id: 'desktopUpdates',
+    section: 'about',
+    label: 'Automatic Mac app updates',
+    description: GLOBAL_SCHEMA.desktopUpdates.description,
+    related: [
+      'mac',
+      'desktop',
+      'update',
+    ],
+  },
+  {
+    id: 'desktopUpdateChannel',
+    section: 'about',
+    label: 'Mac app update channel',
+    description: GLOBAL_SCHEMA.desktopUpdateChannel.description,
+    related: [
+      'mac',
+      'desktop',
+      'update',
+    ],
+  },
+  {
     id: 'desktopStopOnQuit',
     section: 'about',
     label: 'Stop Othrys when quitting the app',
