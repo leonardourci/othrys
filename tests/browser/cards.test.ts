@@ -2231,4 +2231,3 @@ test(
     await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
   },
 )
-
