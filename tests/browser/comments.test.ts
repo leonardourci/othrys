@@ -562,6 +562,7 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
+      // eslint-disable-next-line othrys/object-params -- Playwright supplies the element.
       const workerHighlight = await workerReply.evaluateHandle(element => ({
         ranges: [...CSS.highlights.values()].flatMap(highlight => [...highlight])
           .filter(range => element.contains(range.startContainer)),
