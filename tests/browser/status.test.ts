@@ -472,7 +472,7 @@ test(
 )
 
 test(
-  'worker first send shows Starting… before attachment, reports a refused start and follows later live turns',
+  'worker first send shows Starting… before attachment and reports a refused start',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'live-badges' })
@@ -541,23 +541,33 @@ test(
       label: 'The copy command of live-badges failed: no copy',
     })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        task.id,
-        '--in-place',
-        '--harness',
-        'claude',
-      ],
-    })
+  },
+)
+
+test(
+  'an idle Claude worker shows Waiting for Claude… on the card and chat before its next turn',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'live-badges'
+    await titan.startTask({ key, harness: 'claude' })
     await until({
-      what: 'the in-place worker start to end',
-      check: async () => (await titan.task({ key: 'live-badges' })).status === 'idle',
+      what: 'the initial worker turn to end',
+      check: async () => (await titan.task({ key })).status === 'idle',
+    })
+    const task = await titan.task({ key })
+    const selector = await openChat({
+      titanId: titan.id,
+      taskId: task.id,
     })
     await status({
       selector,
       label: 'Idle',
+    })
+    await recordBadges({
+      selectors: {
+        pill: `${selector} .activity-text`,
+        task: `${selector} [aria-label="Worker status"]`,
+      },
     })
 
     for (const {
