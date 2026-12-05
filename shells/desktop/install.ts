@@ -1,4 +1,5 @@
-import { cp, lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises'
+import { access, cp, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { join } from 'node:path'
 
 export async function installDesktopApp({
@@ -22,6 +23,22 @@ export async function installDesktopApp({
     return source
   }
 
+  return copyInstallation({
+    source,
+    installed,
+    applications,
+  })
+}
+
+async function copyInstallation({
+  source,
+  installed,
+  applications,
+}: {
+  source: string
+  installed: string
+  applications: string
+}) {
   async function requireAbsent() {
     try {
       await lstat(installed)
@@ -47,7 +64,7 @@ export async function installDesktopApp({
   ))
   const staged = join(
     staging,
-    'Othrys.app',
+    'bundle',
   )
 
   try {
@@ -73,6 +90,72 @@ export async function installDesktopApp({
       },
     )
   }
+
+  return installed
+}
+
+export async function installLinuxDesktopApp({
+  bundle,
+  userHome,
+}: {
+  bundle: string
+  userHome: string
+}) {
+  const applications = join(
+    await realpath(userHome),
+    '.local/share/othrys',
+  )
+  const installed = join(
+    applications,
+    'app',
+  )
+  const source = await realpath(bundle)
+
+  if (source === installed) {
+    return installed
+  }
+
+  try {
+    const entry = await lstat(installed)
+
+    if (!entry.isDirectory()) {
+      throw new Error(`An unrelated installation exists at ${installed}`)
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return copyInstallation({
+        source,
+        installed,
+        applications,
+      })
+    }
+
+    throw error
+  }
+
+  const manifest = JSON.parse(await readFile(
+    join(
+      installed,
+      'resources/app/package.json',
+    ),
+    'utf8',
+  ))
+
+  if (manifest.name !== 'othrys-desktop') {
+    throw new Error(`An unrelated installation exists at ${installed}`)
+  }
+
+  await access(
+    join(
+      installed,
+      'Othrys',
+    ),
+    constants.X_OK,
+  )
+  await access(join(
+    installed,
+    'resources/app/server/dist/setup/desktop-entry.js',
+  ))
 
   return installed
 }
