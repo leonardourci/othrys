@@ -81,12 +81,12 @@ export function desktopUpdates({
   request?: typeof fetch
 }) {
   let checking = false
-  let downloading = false
-  let downloaded = false
+  let downloadingChannel: string | undefined
+  let downloadedChannel: string | undefined
   updater.on(
     'error',
     error => {
-      downloading = false
+      downloadingChannel = undefined
       console.error(
         'Mac update failed',
         error,
@@ -96,14 +96,14 @@ export function desktopUpdates({
   updater.on(
     'update-not-available',
     () => {
-      downloading = false
+      downloadingChannel = undefined
     },
   )
   updater.on(
     'update-downloaded',
     () => {
-      downloading = false
-      downloaded = true
+      downloadedChannel = downloadingChannel
+      downloadingChannel = undefined
       void check().catch(console.error)
     },
   )
@@ -129,7 +129,7 @@ export function desktopUpdates({
         )
       })
 
-      if (!downloaded && !downloading) {
+      if (downloadedChannel !== configuration.channel && downloadingChannel === undefined) {
         const url = await updateFeed({
           channel: configuration.channel,
           architecture,
@@ -147,19 +147,23 @@ export function desktopUpdates({
             url,
             serverType: 'json',
           })
-          downloading = true
+          downloadingChannel = current.channel
 
           try {
             updater.checkForUpdates()
           } catch (error) {
-            downloading = false
+            downloadingChannel = undefined
             throw error
           }
         }
       }
 
-      if (downloaded && await idle() && (await settings()).enabled) {
-        install()
+      if (downloadedChannel === configuration.channel && await idle()) {
+        const current = await settings()
+
+        if (current.enabled && current.channel === downloadedChannel) {
+          install()
+        }
       }
     } finally {
       checking = false

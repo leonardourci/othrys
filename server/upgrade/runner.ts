@@ -683,6 +683,8 @@ async function upgrade({
       }
     }
 
+    signal?.throwIfAborted()
+
     return ended({
       result: {
         state: 'upgraded',

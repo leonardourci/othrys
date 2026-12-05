@@ -179,9 +179,17 @@ test(
     )
     await expect(releaseManifests({
       directory,
-      version: '1.2.3',
-      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+      version: '1.2.4',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.4',
     })).rejects.toThrow('Empty Mac update archive: Othrys-mac-x64.zip')
+    const armManifest = JSON.parse(await readFile(
+      join(
+        directory,
+        'Othrys-mac-arm64.json',
+      ),
+      'utf8',
+    ))
+    expect(armManifest.currentRelease).toBe('1.2.3')
   },
 )
 
@@ -361,6 +369,8 @@ test(
     let serviceUpdates = 0
     let idle = false
     let disableDuringRequest = false
+    let channel = 'stable'
+    let changeChannelWhileCheckingIdle = false
 
     const request: typeof fetch = async () => {
       requests++
@@ -397,9 +407,15 @@ test(
       architecture: 'arm64',
       settings: async () => ({
         enabled,
-        channel: 'stable',
+        channel,
       }),
-      idle: async () => idle,
+      idle: async () => {
+        if (changeChannelWhileCheckingIdle) {
+          channel = 'canary'
+        }
+
+        return idle
+      },
       install: () => {
         installs++
       },
@@ -427,6 +443,7 @@ test(
       ...options,
       signed: true,
     })
+    onTestFinished(signed.close)
     enabled = false
     await signed.check()
     expect(requests).toBe(0)
@@ -442,9 +459,13 @@ test(
     await signed.check()
     expect(installs).toBe(0)
     idle = true
+    changeChannelWhileCheckingIdle = true
+    await signed.check()
+    expect(installs).toBe(0)
+    changeChannelWhileCheckingIdle = false
+    channel = 'stable'
     await signed.check()
     expect(installs).toBe(1)
-    signed.close()
   },
 )
 
