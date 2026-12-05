@@ -6,7 +6,7 @@ On first launch, enter the Othrys computer’s Tailscale Serve URL and choose Co
 
 ## Mac
 
-From the repository root, run `pnpm install` and `pnpm shell:desktop` on macOS. The unsigned app is written to `shells/desktop/build/Othrys-darwin-<architecture>/Othrys.app`; move it to Applications if desired. It has no signing or notarization identity. If macOS blocks opening a downloaded copy, use System Settings → Privacy & Security → Open Anyway.
+From the repository root, run `pnpm install` and `pnpm shell:desktop` on macOS. The app and download ZIP are written to `shells/desktop/build/Othrys-darwin-<architecture>/` as `Othrys.app` and `Othrys-mac-<architecture>.zip`; move the app to Applications if desired. The build ad-hoc signs the finished bundle, verifies its signature and archives it with `ditto` to preserve framework symlinks and signatures. It has no Developer ID or notarization identity. For the first launch of a downloaded build, right-click Othrys and choose Open. If macOS still blocks it, use System Settings → Privacy & Security → Open Anyway, then open it again.
 
 ## Android
 
