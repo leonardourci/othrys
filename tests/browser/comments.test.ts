@@ -598,6 +598,11 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
+      await task.getByRole('button', { name: 'Go to comment 1', exact: true }).focus()
+      await expect.poll(() => workerReply.evaluate(element => [...CSS.highlights.values()]
+        .filter(highlight => [...highlight].some(range => element.contains(range.startContainer)))
+        .map(highlight => highlight.priority)
+        .sort())).toEqual([0, 1])
       // eslint-disable-next-line othrys/object-params -- Playwright supplies the element.
       const workerRanges = await workerReply.evaluateHandle(element => {
         const ranges = [...CSS.highlights.values()].flatMap(highlight => [...highlight])
