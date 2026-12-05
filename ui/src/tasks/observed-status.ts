@@ -3,6 +3,7 @@ import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
 import { knownCards } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
+import { harnessOf, PROVIDERS } from '#workers/providers.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 
 export interface ObservedStatus extends CardStatus {
@@ -37,14 +38,19 @@ export function observedStatus({
     }
   }
 
-  const active = (card?.sessionActivity ?? card?.activity) === 'working'
+  const activity = card?.sessionActivity ?? card?.activity
+  const active = activity === 'working'
 
   if (pending && !active) {
+    const openSession = card?.agent && activity === 'finished'
+    const harness = harnessOf({ provider: card?.agent?.provider })
+    const text = openSession ? `waiting for ${PROVIDERS[harness].usageName}…` : 'starting…'
+
     return {
       kind: 'working',
       state: 'working',
-      text: 'starting…',
-      details: 'starting…',
+      text,
+      details: text,
     }
   }
 
