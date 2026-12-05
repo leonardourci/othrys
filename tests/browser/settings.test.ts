@@ -101,10 +101,11 @@ test(
     expect(await updates.getAttribute('aria-checked')).toBe('false')
     await refresh.click()
     await updates.click()
-    await page.getByRole(
+    const macChannel = page.getByRole(
       'radiogroup',
       { name: 'Mac app update channel' },
-    ).getByRole(
+    )
+    await macChannel.getByRole(
       'radio',
       { name: 'Canary' },
     )
@@ -120,7 +121,7 @@ test(
     expect(othrys.home().settings.settings.upgradeChannel).toBe(sourceChannel)
     await page.reload()
     await search.fill('Mac')
-    await page.getByRole(
+    await macChannel.getByRole(
       'radio',
       {
         name: 'Canary',

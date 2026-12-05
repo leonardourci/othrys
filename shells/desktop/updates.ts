@@ -68,14 +68,7 @@ export function desktopUpdates({
   updateService,
   request = fetch,
 }: {
-  updater: Pick<typeof autoUpdater, 'setFeedURL' | 'checkForUpdates'> & {
-    // eslint-disable-next-line othrys/object-params -- Electron owns this event API.
-    on(
-      event: string,
-      // eslint-disable-next-line othrys/object-params -- Electron supplies event arguments.
-      listener: (...args: unknown[]) => void
-    ): unknown
-  }
+  updater: Pick<typeof autoUpdater, 'setFeedURL' | 'checkForUpdates' | 'on'>
   architecture: string
   signed: boolean
   settings(): Promise<{
@@ -125,11 +118,7 @@ export function desktopUpdates({
     try {
       const configuration = await settings()
 
-      if (!configuration.enabled) {
-        return
-      }
-
-      if (!signed) {
+      if (!configuration.enabled || !signed) {
         return
       }
 
@@ -148,6 +137,12 @@ export function desktopUpdates({
         })
 
         if (url) {
+          const current = await settings()
+
+          if (!current.enabled || current.channel !== configuration.channel) {
+            return
+          }
+
           updater.setFeedURL({
             url,
             serverType: 'json',
@@ -163,7 +158,7 @@ export function desktopUpdates({
         }
       }
 
-      if (downloaded && await idle()) {
+      if (downloaded && await idle() && (await settings()).enabled) {
         install()
       }
     } finally {

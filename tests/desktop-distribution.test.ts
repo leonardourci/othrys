@@ -1,5 +1,5 @@
 import { desktopProfile } from '../shells/desktop/profile.ts'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { cp, mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -309,9 +309,14 @@ test(
     let installs = 0
     let serviceUpdates = 0
     let idle = false
+    let disableDuringRequest = false
 
     const request: typeof fetch = async () => {
       requests++
+
+      if (disableDuringRequest) {
+        enabled = false
+      }
 
       return Response.json([
         {
@@ -327,17 +332,15 @@ test(
       ])
     }
 
-    const updater = Object.assign(
-      events,
-      {
-        setFeedURL: ({ url }: { url: string }) => {
-          expect(url).toContain('arm64.json')
-        },
-        checkForUpdates: () => {
-          events.emit('update-downloaded')
-        },
+    const updater = {
+      on: vi.fn().mockImplementation(events.on.bind(events)),
+      setFeedURL: ({ url }: { url: string }) => {
+        expect(url).toContain('arm64.json')
       },
-    )
+      checkForUpdates: vi.fn(() => {
+        events.emit('update-downloaded')
+      }),
+    }
     const options = {
       updater,
       architecture: 'arm64',
@@ -377,8 +380,14 @@ test(
     await signed.check()
     expect(requests).toBe(0)
     enabled = true
+    disableDuringRequest = true
     await signed.check()
     expect(requests).toBe(1)
+    expect(updater.checkForUpdates).not.toHaveBeenCalled()
+    disableDuringRequest = false
+    enabled = true
+    await signed.check()
+    expect(requests).toBe(2)
     await signed.check()
     expect(installs).toBe(0)
     idle = true
