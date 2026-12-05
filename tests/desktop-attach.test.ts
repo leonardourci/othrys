@@ -44,6 +44,9 @@ test(
       const refused = await page.send({
         name: 'setup',
         args: [
+          'hooks',
+          '--harness',
+          'claude',
           '--allow-custom-home',
           '--preview',
         ],
