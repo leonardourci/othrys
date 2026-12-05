@@ -598,6 +598,19 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
+      const removeFirst = firstComment.getByRole(
+        'button',
+        {
+          name: 'Remove comment',
+          exact: true,
+        },
+      )
+      await removeFirst.click()
+      await expect.poll(() => highlightedPassages({ target: reply })).toEqual([secondPassage])
+      expect(await highlightedPassages({ target: workerReply })).toEqual([workerPassage])
+      expect(await note.textContent()).toBe('Keep the second note')
+      expect(await stylesheets()).toEqual(before)
+
       // eslint-disable-next-line othrys/object-params -- Playwright supplies the element.
       const workerRanges = await workerReply.evaluateHandle(element => {
         const ranges = [...CSS.highlights.values()].flatMap(highlight => [...highlight])
@@ -612,25 +625,10 @@ for (const engine of [
       await taskTitle.click()
       await task.locator('.card-open-content').waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
-      expect(await highlightedPassages({ target: reply })).toEqual([
-        secondPassage,
-        firstPassage,
-      ])
+      expect(await highlightedPassages({ target: reply })).toEqual([secondPassage])
       await expect.poll(() => workerRanges.evaluate(ranges => [...CSS.highlights.values()]
         .some(highlight => ranges.some(range => highlight.has(range))))).toBe(false)
       await workerRanges.dispose()
-
-      const removeFirst = firstComment.getByRole(
-        'button',
-        {
-          name: 'Remove comment',
-          exact: true,
-        },
-      )
-      await removeFirst.click()
-      await expect.poll(() => highlightedPassages({ target: reply })).toEqual([secondPassage])
-      expect(await note.textContent()).toBe('Keep the second note')
-      expect(await stylesheets()).toEqual(before)
 
       await removeFirst.click()
       await firstComment.waitFor({ state: 'detached' })
