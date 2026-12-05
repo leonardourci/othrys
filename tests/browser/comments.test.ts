@@ -562,9 +562,10 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
-      const workerRanges = await workerReply.evaluateHandle(element =>
-        [...CSS.highlights.values()].flatMap(highlight => [...highlight])
-          .filter(range => element.contains(range.startContainer)))
+      const workerHighlight = await workerReply.evaluateHandle(element => ({
+        ranges: [...CSS.highlights.values()].flatMap(highlight => [...highlight])
+          .filter(range => element.contains(range.startContainer)),
+      }))
       await taskTitle.click()
       await task.locator('.card-open-content').waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
@@ -572,9 +573,9 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
-      await expect.poll(() => workerRanges.evaluate(ranges => [...CSS.highlights.values()]
+      await expect.poll(() => workerHighlight.evaluate(({ ranges }) => [...CSS.highlights.values()]
         .some(highlight => ranges.some(range => highlight.has(range))))).toBe(false)
-      await workerRanges.dispose()
+      await workerHighlight.dispose()
 
       const removeFirst = firstComment.getByRole(
         'button',
