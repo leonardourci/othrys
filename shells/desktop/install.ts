@@ -117,6 +117,18 @@ export async function replaceDesktopApp({
     throw new Error('The installed Othrys app must be a directory')
   }
 
+  const manifest = JSON.parse(await readFile(
+    join(
+      installed,
+      'Contents/Resources/app/package.json',
+    ),
+    'utf8',
+  ))
+
+  if (manifest?.name !== 'othrys-desktop') {
+    throw new Error(`An unrelated installation exists at ${installed}`)
+  }
+
   const staging = await mkdtemp(join(
     dirname(installed),
     '.othrys-refresh-',

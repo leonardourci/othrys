@@ -74,7 +74,7 @@ await writeFile(
   JSON.stringify({
     name: 'othrys-desktop',
     productName: 'Othrys',
-    version: process.env.OTHRYS_DESKTOP_VERSION ?? version.label.replace(
+    version: version.label.replace(
       /^v/,
       '',
     ),

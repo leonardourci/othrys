@@ -2,6 +2,7 @@ import type { autoUpdater } from 'electron'
 
 const RELEASES = 'https://api.github.com/repos/leonardourci/othrys/releases?per_page=100'
 const CHECK_INTERVAL_MS = 10 * 60_000
+const FEED_TIMEOUT_MS = 30_000
 
 type Release = {
   draft: boolean
@@ -28,7 +29,7 @@ export async function updateFeed({
   const response = await request(
     RELEASES,
     {
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
       headers: { Accept: 'application/vnd.github+json' },
     },
   )
@@ -38,9 +39,11 @@ export async function updateFeed({
   }
 
   const releases = await response.json() as Release[]
-  const release = releases.find(item => !item.draft && (channel === 'canary' || !item.prerelease)
-    && item.assets.some(asset => asset.name === `Othrys-mac-${architecture}.json`))
-  const asset = release?.assets.find(item => item.name === `Othrys-mac-${architecture}.json`)
+  const manifestName = `Othrys-mac-${architecture}.json`
+  const asset = releases
+    .filter(release => !release.draft && (channel === 'canary' || !release.prerelease))
+    .flatMap(release => release.assets)
+    .find(asset => asset.name === manifestName)
 
   if (!asset) {
     return undefined
@@ -130,7 +133,12 @@ export function desktopUpdates({
         return
       }
 
-      await updateService()
+      await updateService().catch(error => {
+        console.error(
+          'Bundled service update failed',
+          error,
+        )
+      })
 
       if (!downloaded && !downloading) {
         const url = await updateFeed({

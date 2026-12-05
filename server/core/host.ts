@@ -79,9 +79,18 @@ const midTurnChecks = new Set<() => boolean>()
 export const agentsMidTurn = () => [...midTurnChecks].some(check => check())
 
 let idleRestartPending = false
+let workerStartsPending = 0
+
+function trackWorkerStart() {
+  workerStartsPending++
+
+  return () => {
+    workerStartsPending--
+  }
+}
 
 export function reserveIdleRestart() {
-  if (idleRestartPending || agentsMidTurn()) {
+  if (idleRestartPending || workerStartsPending > 0 || agentsMidTurn()) {
     return undefined
   }
 
@@ -980,6 +989,7 @@ export function createHost({
     titanId,
     live,
     closing,
+    trackStart: trackWorkerStart,
     at,
     write,
     changed,

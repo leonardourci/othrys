@@ -1,6 +1,6 @@
 import { desktopProfile } from '../shells/desktop/profile.ts'
 import { expect, test } from 'vitest'
-import { mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { replaceDesktopApp } from '../shells/desktop/install.ts'
@@ -53,6 +53,36 @@ test(
         'version',
       ),
       'old',
+    )
+    await expect(replaceDesktopApp({
+      bundle,
+      installed,
+    })).rejects.toThrow()
+    const resources = join(
+      installed,
+      'Contents/Resources/app',
+    )
+    await mkdir(
+      resources,
+      { recursive: true },
+    )
+    await writeFile(
+      join(
+        resources,
+        'package.json',
+      ),
+      JSON.stringify({ name: 'othrys-desktop' }),
+    )
+    await cp(
+      join(
+        installed,
+        'Contents',
+      ),
+      join(
+        bundle,
+        'Contents',
+      ),
+      { recursive: true },
     )
     expect(await replaceDesktopApp({
       bundle,
@@ -321,6 +351,10 @@ test(
       },
       updateService: async () => {
         serviceUpdates++
+
+        if (serviceUpdates === 1) {
+          throw new Error('The running service does not expose the update endpoint')
+        }
       },
       request,
     }
