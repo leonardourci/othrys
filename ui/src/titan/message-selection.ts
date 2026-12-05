@@ -74,11 +74,7 @@ export function selectedPassage({ messages }: {
 
   const selected = [...messages.querySelectorAll<HTMLElement>('[data-message-block]')]
     .filter(block => range.intersectsNode(block))
-    .filter((
-      block,
-      _index,
-      blocks,
-    ) => !blocks.some(parent => parent !== block && parent.contains(block)))
+    .filter(block => !messageBlock({ node: block.parentElement }))
     .map(block => {
       const clipped = range.cloneRange()
 
@@ -94,6 +90,17 @@ export function selectedPassage({ messages }: {
           block,
           block.childNodes.length,
         )
+      }
+
+      const ancestor = clipped.commonAncestorContainer
+      const element = ancestor instanceof Element ? ancestor : ancestor.parentElement
+
+      if (element?.closest(MESSAGE_CONTROLS)) {
+        return {
+          block,
+          range: clipped,
+          quote: '',
+        }
       }
 
       const fragment = clipped.cloneContents()

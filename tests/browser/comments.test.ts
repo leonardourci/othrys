@@ -138,13 +138,18 @@ for (const engine of [
         },
       )
       await reply.click({ clickCount: 3 })
-      // Paragraph selection may end at the next message's first DOM position.
       await reply.evaluate(element => {
-        const block = element.closest('[data-message-block]')!
+        const block = element.closest('[data-message-block]')
         const blocks = [...document.querySelectorAll('[data-message-block]')]
-        const following = blocks[blocks.indexOf(block) + 1]!
-        getSelection()!.extend(
-          following,
+        const selection = getSelection()
+        const nextMessageStart = block && blocks[blocks.indexOf(block) + 1]
+
+        if (!nextMessageStart || !selection?.rangeCount) {
+          throw new Error('Expected a paragraph selection and a following message')
+        }
+
+        selection.extend(
+          nextMessageStart,
           0,
         )
       })
@@ -211,21 +216,30 @@ for (const engine of [
             element,
             mode,
           ) => {
-            const block = element.closest('[data-message-block]')!
+            const block = element.closest('[data-message-block]')
             const blocks = [...document.querySelectorAll('[data-message-block]')]
-            const preceding = blocks[blocks.indexOf(block) - 1]!
-            const text = element.firstChild!
-            const selection = getSelection()!
+            const preceding = block && blocks[blocks.indexOf(block) - 1]
+            const text = element.firstChild
+            const selection = getSelection()
+
+            if (!block || !preceding || !(text instanceof Text) || !selection) {
+              throw new Error('Expected two rendered messages and a browser selection')
+            }
 
             if (mode === 'preceding-end') {
               selection.setBaseAndExtent(
                 text,
-                text.textContent!.length,
+                text.length,
                 preceding,
                 preceding.childNodes.length,
               )
             } else if (mode === 'controls') {
-              const footer = block.closest('[data-entry-id]')!.nextElementSibling!
+              const footer = block.closest('[data-entry-id]')?.nextElementSibling
+
+              if (!footer) {
+                throw new Error('Expected message actions after the reply')
+              }
+
               selection.setBaseAndExtent(
                 text,
                 0,
