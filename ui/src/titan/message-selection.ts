@@ -74,6 +74,11 @@ export function selectedPassage({ messages }: {
 
   const selected = [...messages.querySelectorAll<HTMLElement>('[data-message-block]')]
     .filter(block => range.intersectsNode(block))
+    .filter((
+      block,
+      _index,
+      blocks,
+    ) => !blocks.some(parent => parent !== block && parent.contains(block)))
     .map(block => {
       const clipped = range.cloneRange()
 
@@ -93,6 +98,7 @@ export function selectedPassage({ messages }: {
 
       const fragment = clipped.cloneContents()
       fragment.querySelectorAll(MESSAGE_CONTROLS).forEach(element => element.remove())
+      fragment.querySelectorAll('[data-message-block]').forEach(element => element.prepend('\n\n'))
       fragment.querySelectorAll('br').forEach(element => element.replaceWith('\n'))
 
       return {
@@ -113,15 +119,16 @@ export function selectedPassage({ messages }: {
     return null
   }
 
-  const block = first.block
-  const endBlock = last.block
+  const block = messageBlock({ node: first.range.startContainer }) ?? first.block
+  const endBlock = messageBlock({ node: last.range.endContainer }) ?? last.block
   const quote = selected.map(passage => passage.quote).join('\n\n')
     .trim()
 
   return {
     ...blockPassage({ block }),
     quote,
-    paragraph: selected.map(passage => passage.block.dataset.quote).join('\n\n'),
+    paragraph: block === endBlock ? block.dataset.quote
+      : selected.map(passage => passage.block.dataset.quote).join('\n\n'),
     start: textBefore({
       block,
       node: first.range.startContainer,

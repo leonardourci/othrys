@@ -116,7 +116,7 @@ for (const engine of [
       othrys.claude.plan({
         titan: titan.id,
         text: paragraph,
-        reply: 'Following message\n\nAnother paragraph.',
+        reply: 'Following message\n\nAnother paragraph.\n\n- Outer item\n  - Inner item',
       })
       await titan.chat({ text: paragraph })
       const page = await openTitan({
@@ -188,6 +188,13 @@ for (const engine of [
       await page.keyboard.press('Shift+ArrowRight')
       await checkQuote({ quote: paragraph })
 
+      const inner = workspace.getByText(
+        'Inner item',
+        { exact: true },
+      )
+      await inner.click({ clickCount: 3 })
+      await checkQuote({ quote: 'Inner item' })
+
       const following = workspace.getByText(
         'Following message',
         { exact: true },
@@ -246,7 +253,7 @@ for (const engine of [
         } else {
           await checkQuote({
             quote: boundary === 'controls'
-              ? 'Following message\n\nAnother paragraph.' : 'Following message',
+              ? 'Following message\n\nAnother paragraph.\n\nOuter item\n\nInner item' : 'Following message',
           })
         }
       }
