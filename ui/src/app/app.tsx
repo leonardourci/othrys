@@ -1,3 +1,4 @@
+import { DesktopSetup } from '#web-shell/setup.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
 import { useMotionDuration, MOTION_EASING } from '#web-shared/motion.ts'
@@ -44,6 +45,10 @@ const WorkspaceInstance = memo(function WorkspaceInstance({
 })
 
 export function App() {
+  const [
+    setup,
+    setSetup,
+  ] = useState(() => new URLSearchParams(location.search).has('setup'))
   const duration = useMotionDuration()
   const titan = useTitan()
 
@@ -643,6 +648,18 @@ export function App() {
           </WorkspaceViewport>
         </SortableWorkspace>
       </ProfileSurface>
+      {setup && (
+        <DesktopSetup
+          command={titan.command}
+          close={() => {
+            setSetup(false); history.replaceState(
+              null,
+              '',
+              location.pathname,
+            )
+          }}
+        />
+      )}
     </MotionConfig>
   )
 }
