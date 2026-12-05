@@ -111,6 +111,19 @@ test(
       platform: 'linux',
     })
 
+    function stopService() {
+      try {
+        process.kill(
+          installed.pid,
+          'SIGTERM',
+        )
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+          throw error
+        }
+      }
+    }
+
     try {
       expect(installed.installed).toBe(true)
       expect(installed.owned).toBe(true)
@@ -270,12 +283,7 @@ test(
         },
       })
     } finally {
-      try {
-        process.kill(
-          installed.pid,
-          'SIGTERM',
-        )
-      } catch { /* The stop action already ended the server. */ }
+      stopService()
     }
   },
 )
