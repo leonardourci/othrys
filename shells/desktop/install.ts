@@ -1,4 +1,4 @@
-import { access, cp, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises'
+import { access, cp, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { join } from 'node:path'
 
@@ -111,10 +111,6 @@ export async function installLinuxDesktopApp({
   )
   const source = await realpath(bundle)
 
-  if (source === installed) {
-    return installed
-  }
-
   try {
     const entry = await lstat(installed)
 
@@ -123,11 +119,13 @@ export async function installLinuxDesktopApp({
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return copyInstallation({
+      await copyInstallation({
         source,
         installed,
         applications,
       })
+
+      return realpath(installed)
     }
 
     throw error
@@ -141,21 +139,38 @@ export async function installLinuxDesktopApp({
     'utf8',
   ))
 
-  if (manifest.name !== 'othrys-desktop') {
+  if (manifest?.name !== 'othrys-desktop') {
     throw new Error(`An unrelated installation exists at ${installed}`)
   }
 
-  await access(
-    join(
-      installed,
-      'Othrys',
-    ),
-    constants.X_OK,
+  const executable = join(
+    installed,
+    'Othrys',
   )
-  await access(join(
+  const runtime = join(
     installed,
     'resources/app/server/dist/setup/desktop-entry.js',
-  ))
+  )
+  const [
+    executableEntry,
+    runtimeEntry,
+  ] = await Promise.all([
+    stat(executable),
+    stat(runtime),
+  ])
 
-  return installed
+  if (!executableEntry.isFile() || !runtimeEntry.isFile()) {
+    throw new Error(`The Othrys runtime at ${installed} is incomplete`)
+  }
+
+  await access(
+    executable,
+    constants.X_OK,
+  )
+  await access(
+    runtime,
+    constants.R_OK,
+  )
+
+  return realpath(installed)
 }

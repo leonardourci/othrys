@@ -15,7 +15,7 @@ export async function archiveLinux({
       appDir,
       'AppRun',
     ),
-    '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./Othrys "$@"\n',
+    '#!/bin/sh\nexec "$(dirname "$0")/Othrys" "$@"\n',
     { mode: 0o755 },
   )
   await writeFile(

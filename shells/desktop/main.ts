@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
-import { rename, writeFile } from 'node:fs/promises'
+import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFile } from 'node:child_process'
@@ -369,7 +369,7 @@ void app.whenReady().then(async () => {
   }
 
   if (process.platform === 'linux' && !existing && app.isPackaged) {
-    const bundle = dirname(process.execPath)
+    const bundle = await realpath(dirname(process.execPath))
     const installed = await installLinuxDesktopApp({
       bundle,
       userHome: homedir(),

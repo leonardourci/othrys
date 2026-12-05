@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -48,10 +48,30 @@ test(
       ),
       'runtime entry',
     )
+    const appStorage = join(
+      userHome,
+      'app-storage',
+    )
+    mkdirSync(appStorage)
+    mkdirSync(join(
+      userHome,
+      '.local/share',
+    ), { recursive: true })
+    symlinkSync(
+      appStorage,
+      join(
+        userHome,
+        '.local/share/othrys',
+      ),
+    )
     const installedApp = await installLinuxDesktopApp({
       bundle: download,
       userHome,
     })
+    expect(installedApp).toBe(join(
+      realpathSync(appStorage),
+      'app',
+    ))
     writeFileSync(
       join(
         download,
@@ -78,6 +98,16 @@ test(
       bundle: installedApp,
       userHome,
     })).toBe(installedApp)
+    const runtime = join(
+      installedApp,
+      'resources/app/server/dist/setup/desktop-entry.js',
+    )
+    rmSync(runtime)
+    mkdirSync(runtime)
+    await expect(installLinuxDesktopApp({
+      bundle: installedApp,
+      userHome,
+    })).rejects.toThrow('is incomplete')
     const bin = join(
       userHome,
       'bin',
