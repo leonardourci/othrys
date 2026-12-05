@@ -1,6 +1,6 @@
 # App shells
 
-The Mac app includes Othrys and runs it in the background. The Android app connects to an Othrys computer over your network or Tailscale.
+The Mac and Linux apps include Othrys and run it in the background. The Android app connects to an Othrys computer over your network or Tailscale.
 
 ## Mac
 
@@ -17,6 +17,16 @@ The setup screen uses `othrys setup check` to show missing tools and logins. Ins
 Closing the window or quitting the app leaves Othrys running by default. Settings → About → Stop Othrys when quitting the app stops the service on Quit. Opening the app starts it again. This setting applies only to the unchanged service installed by the app. See [Mac distribution and updates](#mac-distribution-and-updates) for app updates and source refresh.
 
 For isolated trials, set both `HOME` to a temporary user home and `OTHRYS_HOME` to a folder within it, and set `OTHRYS_DESKTOP_PORT` to an unused port other than the live installation’s port. This keeps the shim, launchd plist, app copy, browser data and server state separate. Remove only the trial service and temporary home afterward.
+
+## Linux
+
+Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux machine. The build needs `curl`, `file`, `desktop-file-utils` and `squashfs-tools`; it downloads appimagetool 1.9.1 and the AppImage runtime. The unsigned AppImage is written to `shells/desktop/build/Othrys-linux-<architecture>.AppImage`. The build uses the host architecture and bundles the server and Electron runtime.
+
+Make the AppImage executable (`chmod +x Othrys-linux-x64.AppImage`) and open it. First launch copies the runtime into `~/.local/share/othrys/app`, installs a systemd user service and `~/.local/bin/othrys`, and opens the same setup screen as the Mac. Add `~/.local/bin` to your shell's PATH. The installed runtime must stay in place while the service is installed. The desktop needs GTK 3, NSS, ALSA, GBM and unprivileged user namespaces for Electron's sandbox. FUSE is required to mount the AppImage; on systems without it, launch with `--appimage-extract-and-run`.
+
+Closing the window quits the Linux app and leaves the service running. The shared Stop Othrys when quitting the app setting is off by default; enabling it stops only the unchanged app-owned service. Opening the app starts that service again. An existing local server is opened without replacing its service. Use `othrys setup --remove` to uninstall the background service. App self-updates are not implemented on either desktop platform yet.
+
+For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOME` to a temporary folder and `OTHRYS_DESKTOP_PORT` to an unused port. The user service uses that Linux user's systemd configuration; never point a Linux trial at a shared Mac home.
 
 ## Android
 

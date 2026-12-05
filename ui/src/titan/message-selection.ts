@@ -56,7 +56,7 @@ const textBefore = ({
     offset,
   )
   const fragment = before.cloneContents()
-  fragment.querySelectorAll(MESSAGE_DECORATIONS).forEach(element => element.remove())
+  fragment.querySelectorAll(MESSAGE_CONTROLS).forEach(element => element.remove())
 
   return fragment.textContent?.length ?? 0
 }
@@ -72,65 +72,81 @@ export function selectedPassage({ messages }: {
     return null
   }
 
-  let block = messageBlock({ node: range.startContainer })
-  let endBlock = messageBlock({ node: range.endContainer })
+  const selected = [...messages.querySelectorAll<HTMLElement>('[data-message-block]')]
+    .filter(block => range.intersectsNode(block))
+    .filter(block => !messageBlock({ node: block.parentElement }))
+    .map(block => {
+      const clipped = range.cloneRange()
 
-  if (!block || !endBlock) {
-    const selected = [...messages.querySelectorAll<HTMLElement>('[data-message-block]')]
-      .filter(element => range.intersectsNode(element))
-    block = block ?? selected[0] ?? null
-    endBlock = endBlock ?? selected.at(-1) ?? null
-  }
+      if (!block.contains(clipped.startContainer)) {
+        clipped.setStart(
+          block,
+          0,
+        )
+      }
 
-  if (!block || !endBlock || !messages.contains(block) || !messages.contains(endBlock)
-    || block.dataset.messageId !== endBlock.dataset.messageId) {
+      if (!block.contains(clipped.endContainer)) {
+        clipped.setEnd(
+          block,
+          block.childNodes.length,
+        )
+      }
+
+      const ancestor = clipped.commonAncestorContainer
+      const element = ancestor instanceof Element ? ancestor : ancestor.parentElement
+
+      if (element?.closest(MESSAGE_CONTROLS)) {
+        return {
+          block,
+          range: clipped,
+          quote: '',
+        }
+      }
+
+      const fragment = clipped.cloneContents()
+      fragment.querySelectorAll(MESSAGE_CONTROLS).forEach(element => element.remove())
+      fragment.querySelectorAll('[data-message-block]').forEach(element => element.prepend('\n\n'))
+      fragment.querySelectorAll('br').forEach(element => element.replaceWith('\n'))
+
+      return {
+        block,
+        range: clipped,
+        quote: fragment.textContent ?? '',
+      }
+    })
+    .filter(passage => passage.quote.trim())
+  const first = selected[0]
+  const last = selected.at(-1)
+
+  if (!first || !last) {
     return null
   }
 
-  if (!block.contains(range.startContainer)) {
-    range.setStart(
-      block,
-      0,
-    )
-  }
-
-  if (!endBlock.contains(range.endContainer)) {
-    range.setEnd(
-      endBlock,
-      endBlock.childNodes.length,
-    )
-  }
-
-  const fragment = range.cloneContents()
-  fragment.querySelectorAll(MESSAGE_DECORATIONS).forEach(element => element.remove())
-  fragment.querySelectorAll('[data-message-block]').forEach(element => element.prepend('\n\n'))
-  fragment.querySelectorAll('br').forEach(element => element.replaceWith('\n'))
-  const quote = fragment.textContent?.trim()
-
-  if (!quote) {
+  if (selected.some(passage => passage.block.dataset.messageId !== first.block.dataset.messageId)) {
     return null
   }
+
+  const block = messageBlock({ node: first.range.startContainer }) ?? first.block
+  const endBlock = messageBlock({ node: last.range.endContainer }) ?? last.block
+  const quote = selected.map(passage => passage.quote).join('\n\n')
+    .trim()
 
   return {
     ...blockPassage({ block }),
     quote,
     paragraph: block === endBlock ? block.dataset.quote
-      : [...messages.querySelectorAll<HTMLElement>('[data-message-block]')]
-        .filter(candidate => candidate.dataset.messageId === block.dataset.messageId
-        && range.intersectsNode(candidate))
-        .map(candidate => candidate.dataset.quote)
-        .join('\n\n'),
+      : selected.map(passage => passage.block.dataset.quote).join('\n\n'),
     start: textBefore({
       block,
-      node: range.startContainer,
-      offset: range.startOffset,
+      node: first.range.startContainer,
+      offset: first.range.startOffset,
     }),
     end: {
       offset: Number(endBlock.dataset.blockOffset),
       position: textBefore({
         block: endBlock,
-        node: range.endContainer,
-        offset: range.endOffset,
+        node: last.range.endContainer,
+        offset: last.range.endOffset,
       }),
     },
   }

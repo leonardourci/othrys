@@ -44,7 +44,7 @@ function Connection() {
         <img className="size-16" src="./icon-192.png" alt="" />
         <h1 className="text-2xl">{local ? 'Othrys is offline' : 'Connect to your Othrys'}</h1>
         <p className="text-ui text-muted">
-          {local ? 'Try again to start or reconnect to Othrys on this Mac.' : offline
+          {local ? 'Try again to start or reconnect to Othrys on this computer.' : offline
             ? 'Can\'t reach Othrys. Ask any Titan: "Why can\'t my app reach Othrys?" Your Titan checks Tailscale (/othrys-set-up-remote-access) and sends you a working link.'
             : 'Don\'t have it? Ask any Titan: "What\'s my Othrys link?" Your Titan sets up Tailscale (/othrys-set-up-remote-access) and sends you the link.'}
         </p>

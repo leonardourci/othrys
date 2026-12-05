@@ -10,7 +10,7 @@ const bundler = join(
 )
 
 test(
-  'Mac bundles include the target SDK executable and reject a missing target dependency',
+  'desktop bundles include the target platform SDK and reject a missing dependency',
   () => {
     const root = mkdtempSync(join(
       process.env.TMPDIR!,
@@ -65,6 +65,7 @@ test(
         optionalDependencies: {
           [`${SDK}-darwin-arm64`]: '1.0.0',
           [`${SDK}-darwin-x64`]: '1.0.0',
+          [`${SDK}-linux-x64`]: '1.0.0',
         },
       }),
     )
@@ -96,23 +97,48 @@ test(
       )
     }
 
+    const linuxNative = join(
+      root,
+      'node_modules',
+      `${SDK}-linux-x64`,
+    )
+    mkdirSync(linuxNative)
+    writeFileSync(
+      join(
+        linuxNative,
+        'package.json',
+      ),
+      '{}',
+    )
+    writeFileSync(
+      join(
+        linuxNative,
+        'claude',
+      ),
+      'linux-x64',
+      { mode: 0o755 },
+    )
+
     const bundle = ({
       architecture,
       output,
       version,
+      platform = 'darwin',
     }: {
       architecture: string
       output: string
       version?: string
+      platform?: NodeJS.Platform
     }) => execFileSync(
       process.execPath,
       [
         '--input-type=module',
         '--eval',
-        'const { bundleServer } = await import(process.argv[1]); await bundleServer({ architecture: process.argv[2], output: process.argv[3] })',
+        'const { bundleServer } = await import(process.argv[1]); await bundleServer({ architecture: process.argv[2], output: process.argv[3], platform: process.argv[4] })',
         bundler,
         architecture,
         output,
+        platform,
       ],
       {
         cwd: root,
@@ -161,6 +187,27 @@ test(
       intel,
       'node_modules',
       `${SDK}-darwin-arm64`,
+    ))).toBe(false)
+
+    const linux = join(
+      root,
+      'linux',
+    )
+    bundle({
+      architecture: 'x64',
+      output: linux,
+      platform: 'linux',
+    })
+    expect(existsSync(join(
+      linux,
+      'node_modules',
+      `${SDK}-linux-x64`,
+      'claude',
+    ))).toBe(true)
+    expect(existsSync(join(
+      linux,
+      'node_modules',
+      `${SDK}-darwin-x64`,
     ))).toBe(false)
 
     const released = join(

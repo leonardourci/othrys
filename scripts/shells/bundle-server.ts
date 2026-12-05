@@ -8,12 +8,18 @@ const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-canary\.(0
 export async function bundleServer({
   output,
   architecture = process.arch,
+  platform = process.platform,
 }: {
   output: string
   architecture?: string
+  platform?: NodeJS.Platform
 }) {
+  if (platform !== 'darwin' && platform !== 'linux') {
+    throw new Error('The bundled desktop server requires Mac or Linux')
+  }
+
   if (architecture !== 'arm64' && architecture !== 'x64') {
-    throw new Error('The bundled Mac server requires arm64 or x64')
+    throw new Error('The bundled desktop server requires arm64 or x64')
   }
 
   const releaseVersion = process.env.OTHRYS_DESKTOP_VERSION
@@ -160,10 +166,10 @@ export async function bundleServer({
     const optionalDependencies = Object.keys(manifest.optionalDependencies ?? {})
 
     if (name === CLAUDE_SDK) {
-      const nativePackage = `${CLAUDE_SDK}-darwin-${architecture}`
+      const nativePackage = `${CLAUDE_SDK}-${platform}-${architecture}`
 
       if (!optionalDependencies.includes(nativePackage)) {
-        throw new Error(`The Claude SDK does not support Mac ${architecture}`)
+        throw new Error(`The Claude SDK does not support ${platform} ${architecture}`)
       }
 
       await dependency({

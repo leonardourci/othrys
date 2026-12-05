@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
-import { launchdArguments, setupService, serviceFile, startService } from './service.ts'
+import { launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
 const START_ATTEMPTS = 120
 const START_RETRY_MS = 500
@@ -22,13 +22,20 @@ const markerPath = () => join(
   'desktop-service.json',
 )
 
-function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
+function ownedService({
+  userHome = homedir(),
+  platform = process.platform,
+}: {
+  userHome?: string
+  platform?: NodeJS.Platform
+} = {}) {
   try {
     const installed = JSON.parse(readFileSync(
       markerPath(),
       'utf8',
     )) as {
       plist?: string
+      unit?: string
       node?: string
       cli?: string
     } | null
@@ -38,7 +45,7 @@ function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
     }
 
     const service = serviceFile({
-      platform: 'darwin',
+      platform,
       userHome,
     })
     const plist = readFileSync(
@@ -46,7 +53,7 @@ function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
       'utf8',
     )
 
-    if (plist === installed.plist) {
+    if (plist === (platform === 'linux' ? installed.unit : installed.plist)) {
       return {
         ...service,
         plist,
@@ -132,14 +139,19 @@ export async function startDesktop({
   cli,
   userHome = homedir(),
   port = DEFAULT_PORT,
+  platform = process.platform,
 }: {
   node: string
   cli: string
   userHome?: string
   port?: number
+  platform?: NodeJS.Platform
 }) {
   const existing = await readHomeServer()
-  const owned = ownedService({ userHome })
+  const owned = ownedService({
+    userHome,
+    platform,
+  })
 
   if (owned) {
     installShim({
@@ -159,7 +171,7 @@ export async function startDesktop({
 
   const installed = !existsSync(serviceFile({
     userHome,
-    platform: 'darwin',
+    platform,
   }).path)
 
   if (installed) {
@@ -167,7 +179,7 @@ export async function startDesktop({
       node,
       userHome,
       port,
-      platform: 'darwin' as const,
+      platform,
     }
     setupService({
       ...options,
@@ -180,7 +192,10 @@ export async function startDesktop({
     })
     setupService({
       ...options,
-      onCreated: ({ plist }) => {
+      onCreated: ({
+        plist,
+        unit,
+      }) => {
         const marker = markerPath()
         const staged = `${marker}.${process.pid}`
 
@@ -189,6 +204,7 @@ export async function startDesktop({
             staged,
             JSON.stringify({
               plist,
+              unit,
               node,
               cli,
             }),
@@ -208,7 +224,7 @@ export async function startDesktop({
     })
   } else {
     await startService({
-      platform: 'darwin',
+      platform,
       userHome,
     })
   }
@@ -220,7 +236,10 @@ export async function startDesktop({
       return {
         ...server,
         installed,
-        owned: ownedService({ userHome }) !== undefined,
+        owned: ownedService({
+          userHome,
+          platform,
+        }) !== undefined,
       }
     }
 
@@ -233,12 +252,91 @@ export async function startDesktop({
   )}.`)
 }
 
-export function stopDesktop() {
-  const owned = ownedService()
+export function stopDesktop({
+  platform = process.platform,
+  processDirectory = '/proc',
+}: {
+  platform?: NodeJS.Platform
+  processDirectory?: string
+} = {}) {
+  const owned = ownedService({ platform })
   const uid = process.getuid?.()
 
   if (!owned || uid === undefined || !readSettingsFile().document.global.desktopStopOnQuit) {
     return false
+  }
+
+  if (platform === 'linux') {
+    const state = execFileSync(
+      'systemctl',
+      [
+        '--user',
+        'show',
+        `${owned.label}.service`,
+        '--property=FragmentPath',
+        '--property=NeedDaemonReload',
+        '--property=DropInPaths',
+        '--property=MainPID',
+      ],
+      { encoding: 'utf8' },
+    )
+    const properties = state.trim().split('\n')
+
+    if (!properties.includes(`FragmentPath=${realpathSync(owned.path)}`)
+      || !properties.includes('NeedDaemonReload=no')
+      || !properties.includes('DropInPaths=')) {
+      return false
+    }
+
+    const pid = properties.find(property => property.startsWith('MainPID='))?.slice('MainPID='.length)
+
+    if (!pid || !/^[1-9][0-9]*$/.test(pid)) {
+      return false
+    }
+
+    let runningArguments: string[]
+
+    try {
+      runningArguments = readFileSync(
+        join(
+          processDirectory,
+          pid,
+          'cmdline',
+        ),
+        'utf8',
+      ).split('\0')
+        .slice(
+          0,
+          -1,
+        )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return false
+      }
+
+      throw error
+    }
+
+    const installedArguments = systemdArguments({ text: owned.plist })
+
+    if (runningArguments.length !== installedArguments.length
+      || runningArguments.some((
+        argument,
+        index,
+      ) => argument !== installedArguments[index])) {
+      return false
+    }
+
+    execFileSync(
+      'systemctl',
+      [
+        '--user',
+        'stop',
+        `${owned.label}.service`,
+      ],
+    )
+
+    return true
   }
 
   const target = `gui/${uid}/${owned.label}`

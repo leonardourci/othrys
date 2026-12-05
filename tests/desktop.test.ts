@@ -87,6 +87,7 @@ test(
       'blocked parent',
     )
     await expect(startDesktop({
+      platform: 'darwin',
       node: process.execPath,
       cli: CLI,
       port,
@@ -105,6 +106,7 @@ test(
     })).toThrow('Cannot record service ownership')
     expect(existsSync(serviceFile({ platform: 'darwin' }).path)).toBe(false)
     const installed = await startDesktop({
+      platform: 'darwin',
       node: process.execPath,
       cli: CLI,
       port,
@@ -148,6 +150,7 @@ test(
     expect(before).toContain(`<key>HOME</key><string>${homedir()}</string>`)
     rmSync(shim)
     const attached = await startDesktop({
+      platform: 'darwin',
       node: '/not-used',
       cli: '/not-used',
     })
@@ -239,7 +242,7 @@ test(
       env: process.env,
     }))
     expect(unauthenticated.missing).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'auth:codex:custom' })]))
-    expect(stopDesktop()).toBe(false)
+    expect(stopDesktop({ platform: 'darwin' })).toBe(false)
     expect(existsSync(join(
       process.env.OTHRYS_HOME!,
       'desktop-stopped',
@@ -264,7 +267,7 @@ test(
         'arguments = {\n\t\t/another/runtime',
       ),
     )
-    expect(stopDesktop()).toBe(false)
+    expect(stopDesktop({ platform: 'darwin' })).toBe(false)
     writeFileSync(
       loadedJob,
       installedJob,
@@ -281,7 +284,7 @@ test(
     process.env.HOME = linkedHome
 
     try {
-      expect(stopDesktop()).toBe(true)
+      expect(stopDesktop({ platform: 'darwin' })).toBe(true)
     } finally {
       process.env.HOME = originalHome
     }
@@ -304,6 +307,7 @@ test(
     serverPid = undefined
     rmSync(shim)
     const restarted = await startDesktop({
+      platform: 'darwin',
       node: process.execPath,
       cli: CLI,
       port,
@@ -321,11 +325,12 @@ test(
       `${before}\n`,
     )
     const external = await startDesktop({
+      platform: 'darwin',
       node: '/not-used',
       cli: '/not-used',
     })
     expect(external.owned).toBe(false)
-    expect(stopDesktop()).toBe(false)
+    expect(stopDesktop({ platform: 'darwin' })).toBe(false)
     expect(existsSync(shim)).toBe(true)
     const preview = setupService({
       platform: 'darwin',

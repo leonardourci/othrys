@@ -267,6 +267,12 @@ const systemdSetting = ({
   command,
 }))
 
+export const systemdArguments = ({ text }: { text: string }) => systemdSetting({
+  text,
+  key: 'ExecStart',
+  command: true,
+})
+
 export function launchdArguments({ text }: { text: string }): string[] {
   const argumentsXml = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? ''
 
@@ -300,11 +306,7 @@ const SERVICE_DEFINITIONS = {
         ?.split('=')
         .slice(1)
         .join('='),
-      args: systemdSetting({
-        text,
-        key: 'ExecStart',
-        command: true,
-      }),
+      args: systemdArguments({ text }),
     }),
   },
 }
@@ -408,6 +410,7 @@ function setupSystemdService({
   environment,
   remove,
   preview,
+  onCreated,
   run,
 }: {
   label: string
@@ -420,6 +423,7 @@ function setupSystemdService({
   environment: NodeJS.ProcessEnv
   remove: boolean
   preview: boolean
+  onCreated?({ unit }: { unit: string }): void
   run({ args }: { args: string[] }): string
 }): ServiceResult {
   const unitName = `${label}.service`
@@ -429,6 +433,8 @@ function setupSystemdService({
     'OTHRYS_SERVICE_ROLE=application',
     `PATH=${searchPath}`,
     ...[
+      'ELECTRON_RUN_AS_NODE',
+      'HOME',
       'CLAUDE_CONFIG_DIR',
       'CODEX_HOME',
     ].filter(name => environment[name])
@@ -532,8 +538,21 @@ WantedBy=default.target
   writeFileSync(
     path,
     unit,
-    { mode: 0o600 },
+    {
+      mode: 0o600,
+      flag: onCreated ? 'wx' : 'w',
+    },
   )
+
+  if (onCreated) {
+    try {
+      onCreated({ unit })
+    } catch (error) {
+      rmSync(path)
+      throw error
+    }
+  }
+
   systemctl({
     commands: [
       ['daemon-reload'],
@@ -590,7 +609,13 @@ export function setupService({
   port?: number
   remove?: boolean
   preview?: boolean
-  onCreated?({ plist }: { plist: string }): void
+  onCreated?({
+    plist,
+    unit,
+  }: {
+    plist?: string
+    unit?: string
+  }): void
   platform?: NodeJS.Platform
   userHome?: string
   node?: string
@@ -668,6 +693,7 @@ export function setupService({
       environment,
       remove,
       preview,
+      onCreated,
       run,
     })
   }

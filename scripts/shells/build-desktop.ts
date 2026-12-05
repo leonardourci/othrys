@@ -5,13 +5,14 @@ import ts from 'typescript'
 import { bundleServer } from './bundle-server.ts'
 import { archiveDesktop } from './archive-desktop.ts'
 import { makeDmg } from './make-dmg.ts'
+import { archiveLinux } from './archive-linux.ts'
 
 const args = process.argv.slice(2)
 const appOnly = args.includes('--app-only')
 const architecture = args.find(argument => argument !== '--app-only') ?? process.arch
 
-if (process.platform !== 'darwin' || (architecture !== 'arm64' && architecture !== 'x64')) {
-  throw new Error('Build the Mac app on an arm64 or x64 Mac.')
+if ((process.platform !== 'darwin' && process.platform !== 'linux') || (architecture !== 'arm64' && architecture !== 'x64')) {
+  throw new Error('Build the desktop app on an arm64 or x64 Mac or Linux machine.')
 }
 
 const output = 'shells/desktop/build/app'
@@ -26,6 +27,7 @@ await buildShellUi()
 await bundleServer({
   output: `${output}/server`,
   architecture,
+  platform: process.platform,
 })
 await mkdir(
   output,
@@ -84,9 +86,9 @@ const paths = await packager({
   dir: output,
   out: 'shells/desktop/build',
   name: 'Othrys',
-  platform: 'darwin',
+  platform: process.platform,
   arch: architecture,
-  icon: 'shells/desktop/othrys.icns',
+  icon: process.platform === 'darwin' ? 'shells/desktop/othrys.icns' : undefined,
   appBundleId: 'app.othrys.desktop',
   asar: false,
   overwrite: true,
@@ -94,6 +96,15 @@ const paths = await packager({
 })
 
 for (const path of paths) {
+  if (process.platform === 'linux') {
+    await archiveLinux({
+      directory: path,
+      architecture,
+    })
+
+    continue
+  }
+
   const app = `${path}/Othrys.app`
   const archive = `${path}/Othrys-mac-${architecture}.zip`
   archiveDesktop({
