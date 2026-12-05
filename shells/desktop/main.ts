@@ -1,7 +1,70 @@
-import { app, BrowserWindow, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
+import { app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { readFile, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { homedir } from 'node:os'
+import { installDesktopApp } from './install.ts'
+
+const run = promisify(execFile)
+let ownsService = false
+let quitting = false
+let connectingLocal: Promise<void> | undefined
+const runtime = join(
+  import.meta.dirname,
+  'server/dist/setup/desktop-entry.js',
+)
+
+async function localRuntime({ action }: { action: string }) {
+  return run(
+    process.execPath,
+    [
+      runtime,
+      action,
+    ],
+    {
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+      },
+      timeout: 120_000,
+    },
+  )
+}
+
+async function startLocal() {
+  const { stdout } = await localRuntime({ action: 'start' })
+  const result = JSON.parse(stdout) as {
+    url: string
+    installed: boolean
+    owned: boolean
+  }
+  ownsService = result.owned
+  server = result.url
+
+  if (result.installed) {
+    server += '?setup=1'
+  }
+}
+
+function connectLocal() {
+  if (!connectingLocal) {
+    connectingLocal = startLocal().then(connect)
+      .catch(async error => {
+        await showConnection({ offline: true })
+        dialog.showErrorBox(
+          'Othrys could not start',
+          (error as Error).message,
+        )
+      })
+      .finally(() => {
+        connectingLocal = undefined
+      })
+  }
+
+  return connectingLocal
+}
 
 const bootstrap = pathToFileURL(join(
   import.meta.dirname,
@@ -39,6 +102,13 @@ function serverAddress({ value }: { value: string }) {
 
 async function showConnection({ offline = false }: { offline?: boolean } = {}) {
   const parameters = new URLSearchParams()
+
+  if (process.platform === 'darwin') {
+    parameters.set(
+      'local',
+      '1',
+    )
+  }
 
   if (server) {
     parameters.set(
@@ -119,21 +189,32 @@ async function createWindow() {
     return
   }
 
-  try {
-    const saved: unknown = JSON.parse(await readFile(
-      preferences(),
-      'utf8',
-    ))
-
-    if (typeof saved === 'string') {
-      server = serverAddress({ value: saved })
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      console.error(
-        'Cannot read saved Othrys server',
-        error,
+  if (process.platform === 'darwin') {
+    try {
+      await startLocal()
+    } catch (error) {
+      dialog.showErrorBox(
+        'Othrys could not start',
+        (error as Error).message,
       )
+    }
+  } else {
+    try {
+      const saved: unknown = JSON.parse(await readFile(
+        preferences(),
+        'utf8',
+      ))
+
+      if (typeof saved === 'string') {
+        server = serverAddress({ value: saved })
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error(
+          'Cannot read saved Othrys server',
+          error,
+        )
+      }
     }
   }
 
@@ -200,6 +281,13 @@ async function createWindow() {
     const current = contents.getURL().split('?')[0]
     const destination = new URL(event.url)
 
+    if (current === bootstrap && destination.protocol === 'othrys:' && destination.host === 'retry') {
+      event.preventDefault()
+      void connectLocal().catch(console.error)
+
+      return
+    }
+
     if (current === bootstrap && destination.protocol === 'othrys:' && destination.host === 'connect') {
       event.preventDefault()
       void saveServer({ value: destination.searchParams.get('server') ?? '' }).catch(console.error)
@@ -263,14 +351,62 @@ async function createWindow() {
 
 void app.whenReady().then(async () => {
   app.setName('Othrys')
+
+  if (process.env.OTHRYS_HOME) {
+    app.setPath(
+      'userData',
+      join(
+        process.env.OTHRYS_HOME,
+        'desktop',
+      ),
+    )
+  }
+
+  const existing = process.platform === 'darwin'
+    ? JSON.parse((await localRuntime({ action: 'probe' })).stdout)
+    : null
+
+  if (process.platform === 'darwin' && !existing && app.isPackaged) {
+    const bundle = dirname(dirname(dirname(process.execPath)))
+    const installed = await installDesktopApp({
+      bundle,
+      userHome: homedir(),
+    })
+
+    if (installed !== bundle) {
+      app.relaunch({
+        execPath: join(
+          installed,
+          'Contents/MacOS/Othrys',
+        ),
+      })
+      app.quit()
+
+      return
+    }
+  }
+
+  process.env.PATH = [
+    join(
+      homedir(),
+      '.local/bin',
+    ),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    process.env.PATH,
+  ].filter(Boolean).join(':')
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: 'Othrys',
       submenu: [
         {
-          label: 'Change server…',
+          label: process.platform === 'darwin' ? 'Set up Othrys…' : 'Change server…',
           click: () => {
-            void showConnection().catch(console.error)
+            if (process.platform === 'darwin' && server) {
+              void window?.loadURL(`${server.split('?')[0]}?setup=1`).catch(console.error)
+            } else {
+              void showConnection().catch(console.error)
+            }
           },
         },
         { role: 'quit' },
@@ -284,8 +420,25 @@ void app.whenReady().then(async () => {
 })
   .catch(error => {
     console.error(error)
+    dialog.showErrorBox(
+      'Othrys could not start',
+      (error as Error).message,
+    )
     app.quit()
   })
+app.on(
+  'before-quit',
+  event => {
+    if (process.platform !== 'darwin' || !ownsService || quitting) {
+      return
+    }
+
+    event.preventDefault()
+    quitting = true
+    void localRuntime({ action: 'stop' }).catch(console.error)
+      .finally(() => app.quit())
+  },
+)
 app.on(
   'activate',
   () => {

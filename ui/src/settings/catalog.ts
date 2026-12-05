@@ -23,6 +23,7 @@ export const SETTING_ICONS: Record<string, string> = {
   logDays: 'log-days',
   logMaxMB: 'log-size',
   allowedHosts: 'world',
+  desktopStopOnQuit: 'about',
   upgradeChannel: 'upgrade',
 }
 
@@ -408,6 +409,18 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
       'build',
       'license',
       'credits',
+    ],
+  },
+  {
+    id: 'desktopStopOnQuit',
+    section: 'about',
+    label: 'Stop Othrys when quitting the app',
+    description: GLOBAL_SCHEMA.desktopStopOnQuit.description,
+    related: [
+      'mac',
+      'desktop',
+      'quit',
+      'service',
     ],
   },
   {

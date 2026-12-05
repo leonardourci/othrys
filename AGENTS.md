@@ -16,7 +16,7 @@ Share one UI in `ui/` across platforms. Use platform-specific code only when nee
 | A control appears on hover | Keep the control visible when hover is unavailable and make it usable by touch. |
 | A platform needs a native shell | Put Electron in `shells/desktop/` and Capacitor in `shells/mobile/`. Limit shells to host integration and keep screens and components in `ui/`. |
 
-Othrys runs in the browser and in thin Electron and Capacitor Android shells that load the interface from the owner’s server. The shared connection/offline page lives in `ui/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `ui/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
+Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `ui/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `ui/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
 
 ## Build and test
 

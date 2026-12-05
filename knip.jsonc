@@ -9,6 +9,7 @@
     "ui/shell.vite.config.ts",
     "ui/src/shell/main.tsx",
     "server/setup/hook-context.ts",
+    "server/setup/desktop-entry.ts",
     // The test harness launches these files in child processes.
     "tests/setup/fixtures/**/*.{ts,mjs}"
   ],

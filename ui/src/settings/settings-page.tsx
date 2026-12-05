@@ -395,6 +395,15 @@ export function SettingControl({
           onSlide={slideTo({ key: 'logMaxMB' })}
         />
       )
+    case 'desktopStopOnQuit':
+      return (
+        <Switch
+          label={entry.label}
+          caption="On"
+          checked={settings.desktopStopOnQuit}
+          onChange={({ value }) => save({ patch: { desktopStopOnQuit: value } })}
+        />
+      )
     case 'upgradeChannel':
       return (
         <Segmented

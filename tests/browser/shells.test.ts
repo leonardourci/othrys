@@ -96,3 +96,34 @@ test(
     expect(await page.getByRole('alert').count()).toBe(0)
   },
 )
+
+test(
+  'Mac recovery offers a local retry without asking for a server address',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1`)
+    expect(await page.getByRole(
+      'textbox',
+      { name: 'Server address' },
+    ).count()).toBe(0)
+    expect(await page.getByRole(
+      'heading',
+      { name: 'Othrys is offline' },
+    ).isVisible()).toBe(true)
+    const session = await page.context().newCDPSession(page)
+    await session.send('Page.enable')
+    const navigation = new Promise<string>(resolve => session.once(
+      'Page.frameRequestedNavigation',
+      ({ url }) => resolve(url),
+    ))
+    await page.getByRole(
+      'button',
+      { name: 'Try again' },
+    ).click()
+    expect(await navigation).toBe('othrys://retry')
+  },
+)

@@ -121,13 +121,22 @@ export function serviceFile({
 
 // Starts this home's installed login service, so the server it runs keeps the service's supervision,
 // arguments and environment. A job launchd has not loaded is loaded, which starts it.
-export async function startService() {
+export async function startService({
+  platform = process.platform,
+  userHome = homedir(),
+}: {
+  platform?: NodeJS.Platform
+  userHome?: string
+} = {}) {
   const {
     label,
     path,
-  } = serviceFile()
+  } = serviceFile({
+    platform,
+    userHome,
+  })
 
-  if (process.platform === 'linux') {
+  if (platform === 'linux') {
     const started = await runProcess({
       command: 'systemctl',
       args: [
@@ -258,16 +267,26 @@ const systemdSetting = ({
   command,
 }))
 
+export function launchdArguments({ text }: { text: string }): string[] {
+  const argumentsXml = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? ''
+
+  return Array.from(
+    argumentsXml.matchAll(/<string>([^<]*)<\/string>/g),
+    ([
+      , value = '',
+    ]) => unxml({ text: value }),
+  )
+}
+
 const SERVICE_DEFINITIONS = {
   launchd: {
     pattern: /^local\.othrys\.server\.[0-9a-f]{16}\.plist$/,
     read: ({ text }: { text: string }) => {
       const storedHome = /<key>OTHRYS_HOME<\/key>\s*<string>([^<]*)<\/string>/.exec(text)?.[1]
-      const argumentsXml = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? ''
 
       return {
         storedHome: storedHome === undefined ? undefined : unxml({ text: storedHome }),
-        args: [...argumentsXml.matchAll(/<string>([^<]*)<\/string>/g)].map(match => unxml({ text: match[1]! })),
+        args: launchdArguments({ text }),
       }
     },
   },
@@ -543,6 +562,7 @@ export function setupService({
   port = DEFAULT_PORT,
   remove = false,
   preview = false,
+  onCreated,
   platform = process.platform,
   userHome = homedir(),
   node = process.execPath,
@@ -570,6 +590,7 @@ export function setupService({
   port?: number
   remove?: boolean
   preview?: boolean
+  onCreated?({ plist }: { plist: string }): void
   platform?: NodeJS.Platform
   userHome?: string
   node?: string
@@ -658,7 +679,13 @@ export function setupService({
 <plist version="1.0"><dict>
 <key>Label</key><string>${label}</string>
 <key>ProgramArguments</key><array>${args.map(arg => `<string>${xml({ text: arg })}</string>`).join('')}</array>
-<key>EnvironmentVariables</key><dict>${homeEntry}<key>OTHRYS_SERVICE_ROLE</key><string>application</string><key>PATH</key><string>${xml({ text: searchPath })}</string></dict>
+<key>EnvironmentVariables</key><dict>${homeEntry}<key>OTHRYS_SERVICE_ROLE</key><string>application</string><key>PATH</key><string>${xml({ text: searchPath })}</string>${[
+  'ELECTRON_RUN_AS_NODE',
+  'HOME',
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+].filter(name => environment[name]).map(name => `<key>${name}</key><string>${xml({ text: environment[name]! })}</string>`)
+  .join('')}</dict>
 <key>WorkingDirectory</key><string>${xml({ text: home })}</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>5</integer>
@@ -730,7 +757,9 @@ export function setupService({
     }
   }
 
-  stopJob({ label })
+  if (!onCreated) {
+    stopJob({ label })
+  }
 
   if (remove) {
     rmSync(
@@ -752,8 +781,20 @@ export function setupService({
   writeFileSync(
     path,
     plist,
-    { mode: 0o600 },
+    {
+      mode: 0o600,
+      flag: onCreated ? 'wx' : 'w',
+    },
   )
+
+  if (onCreated) {
+    try {
+      onCreated({ plist })
+    } catch (error) {
+      rmSync(path)
+      throw error
+    }
+  }
 
   try {
     run({

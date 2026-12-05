@@ -46,6 +46,7 @@ export interface Settings extends SharedView {
   logDays: number
   logMaxMB: number
   allowedHosts: string[]
+  desktopStopOnQuit: boolean
   upgradeChannel: UpgradeChannel
 }
 
@@ -63,6 +64,7 @@ export const SETTING_KEYS = [
   'logDays',
   'logMaxMB',
   'allowedHosts',
+  'desktopStopOnQuit',
   'upgradeChannel',
 ] as const
 

@@ -1,0 +1,299 @@
+import { execFileSync } from 'node:child_process'
+import { readSettingsFile } from '#settings/file.ts'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
+import { DEFAULT_PORT, readHomeServer } from '#core/server-state.ts'
+import { othrysHome } from '#store/paths.ts'
+import { launchdArguments, setupService, serviceFile, startService } from './service.ts'
+
+const START_ATTEMPTS = 120
+const START_RETRY_MS = 500
+const EXECUTABLE_MODE = 0o755
+const quote = ({ text }: { text: string }) => `'${text.replaceAll(
+  "'",
+  "'\\''",
+)}'`
+
+const markerPath = () => join(
+  othrysHome(),
+  'desktop-service.json',
+)
+
+function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
+  try {
+    const installed = JSON.parse(readFileSync(
+      markerPath(),
+      'utf8',
+    )) as {
+      plist?: string
+      node?: string
+      cli?: string
+    } | null
+
+    if (typeof installed?.node !== 'string' || typeof installed.cli !== 'string') {
+      return undefined
+    }
+
+    const service = serviceFile({
+      platform: 'darwin',
+      userHome,
+    })
+    const plist = readFileSync(
+      service.path,
+      'utf8',
+    )
+
+    if (plist === installed.plist) {
+      return {
+        ...service,
+        plist,
+        node: installed.node,
+        cli: installed.cli,
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+  }
+}
+
+function installShim({
+  node,
+  cli,
+  userHome,
+}: {
+  node: string
+  cli: string
+  userHome: string
+}) {
+  const shim = join(
+    userHome,
+    '.local/bin/othrys',
+  )
+  const command = `#!/bin/sh\nif [ -z "$OTHRYS_HOME" ]; then\n  export OTHRYS_HOME=${quote({ text: othrysHome() })}\nfi\nELECTRON_RUN_AS_NODE=1 exec ${quote({ text: node })} ${quote({ text: cli })} "$@"\n`
+
+  mkdirSync(
+    dirname(shim),
+    { recursive: true },
+  )
+  const staging = mkdtempSync(join(
+    dirname(shim),
+    '.othrys-',
+  ))
+  const staged = join(
+    staging,
+    'othrys',
+  )
+
+  try {
+    writeFileSync(
+      staged,
+      command,
+      { mode: EXECUTABLE_MODE },
+    )
+
+    try {
+      linkSync(
+        staged,
+        shim,
+      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error
+      }
+
+      if (!lstatSync(shim).isFile() || readFileSync(
+        shim,
+        'utf8',
+      ) !== command) {
+        throw new Error(
+          `An othrys command already exists at ${shim}. Start that installation before opening the app.`,
+          { cause: error },
+        )
+      }
+    }
+  } finally {
+    rmSync(
+      staging,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  }
+}
+
+export async function startDesktop({
+  node,
+  cli,
+  userHome = homedir(),
+  port = DEFAULT_PORT,
+}: {
+  node: string
+  cli: string
+  userHome?: string
+  port?: number
+}) {
+  const existing = await readHomeServer()
+  const owned = ownedService({ userHome })
+
+  if (owned) {
+    installShim({
+      node: owned.node,
+      cli: owned.cli,
+      userHome,
+    })
+  }
+
+  if (existing) {
+    return {
+      ...existing,
+      installed: false,
+      owned: owned !== undefined,
+    }
+  }
+
+  const installed = !existsSync(serviceFile({
+    userHome,
+    platform: 'darwin',
+  }).path)
+
+  if (installed) {
+    const options = {
+      node,
+      userHome,
+      port,
+      platform: 'darwin' as const,
+    }
+    setupService({
+      ...options,
+      preview: true,
+    })
+    installShim({
+      node,
+      cli,
+      userHome,
+    })
+    setupService({
+      ...options,
+      onCreated: ({ plist }) => {
+        const marker = markerPath()
+        const staged = `${marker}.${process.pid}`
+
+        try {
+          writeFileSync(
+            staged,
+            JSON.stringify({
+              plist,
+              node,
+              cli,
+            }),
+            { mode: 0o600 },
+          )
+          renameSync(
+            staged,
+            marker,
+          )
+        } finally {
+          rmSync(
+            staged,
+            { force: true },
+          )
+        }
+      },
+    })
+  } else {
+    await startService({
+      platform: 'darwin',
+      userHome,
+    })
+  }
+
+  for (let attempt = 0; attempt < START_ATTEMPTS; attempt++) {
+    const server = await readHomeServer()
+
+    if (server) {
+      return {
+        ...server,
+        installed,
+        owned: ownedService({ userHome }) !== undefined,
+      }
+    }
+
+    await setTimeout(START_RETRY_MS)
+  }
+
+  throw new Error(`Othrys did not start. Read ${join(
+    othrysHome(),
+    'service.log',
+  )}.`)
+}
+
+export function stopDesktop() {
+  const owned = ownedService()
+  const uid = process.getuid?.()
+
+  if (!owned || uid === undefined || !readSettingsFile().document.global.desktopStopOnQuit) {
+    return false
+  }
+
+  const target = `gui/${uid}/${owned.label}`
+  let job: string
+
+  try {
+    job = execFileSync(
+      'launchctl',
+      [
+        'print',
+        target,
+      ],
+      {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      },
+    )
+  } catch (error) {
+    if ((error as { status?: number }).status === 113) {
+      return false
+    }
+
+    throw error
+  }
+
+  const lines = job.split('\n').map(line => line.trim())
+  const fromInstalledPlist = lines.includes(`path = ${realpathSync(owned.path)}`)
+  const argumentsStart = lines.indexOf('arguments = {') + 1
+  const argumentsEnd = lines.indexOf(
+    '}',
+    argumentsStart,
+  )
+  const loadedArguments = lines.slice(
+    argumentsStart,
+    argumentsEnd,
+  )
+  const installedArguments = launchdArguments({ text: owned.plist })
+    .map(argument => argument.trim())
+  const sameArguments = argumentsStart > 0 && argumentsEnd >= argumentsStart
+    && loadedArguments.length === installedArguments.length
+    && loadedArguments.every((
+      argument,
+      index,
+    ) => argument === installedArguments[index])
+
+  if (!fromInstalledPlist || !sameArguments) {
+    return false
+  }
+
+  execFileSync(
+    'launchctl',
+    [
+      'bootout',
+      target,
+    ],
+  )
+
+  return true
+}
