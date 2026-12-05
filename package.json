@@ -13,6 +13,7 @@
     "othrys": "./dist/cli/othrys.js"
   },
   "imports": {
+    "#desktop/*": "./shells/desktop/*",
     "#web-*": "./ui/src/*",
     "#*.ts": {
       "source": "./server/*.ts",
@@ -37,7 +38,8 @@
     "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
     "lint:css": "biome lint . --error-on-warnings",
     "shell:desktop": "node scripts/shells/build-desktop.ts",
-    "shell:android": "node scripts/shells/build-android.ts"
+    "shell:android": "node scripts/shells/build-android.ts",
+    "shell:refresh": "node scripts/shells/refresh-desktop.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.285",

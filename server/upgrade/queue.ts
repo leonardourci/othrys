@@ -178,6 +178,7 @@ export function upgradeQueue({
       result = await runUpgrade({
         root: root!,
         channel: readSettings().settings.upgradeChannel,
+        refreshDesktop: readSettings().settings.desktopRefreshOnUpgrade,
         signal: mine.stopping.signal,
         progress: async ({ steps }) => await record({
           operation: {
