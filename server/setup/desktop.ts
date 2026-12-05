@@ -116,7 +116,6 @@ function installShim({
         throw new Error(
           `An othrys command already exists at ${shim}. Start that installation before opening the app.`,
           { cause: error },
-          { cause: error },
         )
       }
     }
