@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { localToken } from '#core/server-state.ts'
@@ -44,7 +44,7 @@ test(
         document.global.desktopUpdates = true
       },
     })
-    const service = serviceFile({ platform: 'darwin' })
+    const service = serviceFile()
     mkdirSync(
       dirname(service.path),
       { recursive: true },
@@ -81,6 +81,51 @@ test(
       marker,
       JSON.stringify(ownership),
     )
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Preparing worker',
+        '--folder',
+        titan.folder({ name: 'preparing-update-worker' }),
+      ],
+    })
+    const task = created.card.id as string
+    const held = app.codex.holdStart({ task })
+    const pending = titan.owner({
+      args: [
+        'task',
+        'start',
+        task,
+        '--harness',
+        'codex',
+      ],
+    })
+    onTestFinished(async () => {
+      held.release()
+      releaseRestart()
+      await Promise.allSettled([pending])
+    })
+    await until({
+      what: 'provider startup to pause',
+      check: held.entered,
+    })
+    const idle = async () => (await (await fetch(`http://127.0.0.1:${app.port()}/health`)).json()).midTurn === false
+    await until({
+      what: 'idle while provider startup is pending',
+      check: idle,
+    })
+    expect(await (await request()).json()).toEqual({ update: 'waiting' })
+    expect(restarts).toBe(0)
+    held.release()
+    await pending
+    await until({
+      what: 'worker startup to finish its turn',
+      check: idle,
+    })
+
     const turn = app.claude.plan({
       titan: titan.id,
       text: 'hold update',
