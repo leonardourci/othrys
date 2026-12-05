@@ -1,8 +1,10 @@
+import { observedStatus } from '#web-tasks/observed-status.ts'
 import { readEvents } from '#core/event-log.ts'
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { chrome, fillComposer } from './chrome.ts'
+import { openHomePage } from '../setup/home-page.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -129,6 +131,63 @@ const turns = [
   },
 ]
 
+test.each([
+  {
+    harness: 'claude',
+    label: 'Claude',
+  },
+  {
+    harness: 'codex',
+    label: 'Codex',
+  },
+] as const)(
+  'pending sends to an open $label session name the provider',
+  async ({
+    harness,
+    label,
+  }) => {
+    const titan = await othrys.titan()
+    const key = `pending-${harness}`
+    await titan.startTask({
+      key,
+      harness,
+    })
+    const task = await titan.task({ key })
+    const page = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = await until({
+      what: 'the worker session to be idle',
+      check: () => {
+        const current = page.read().home.scopes[titan.id]!.state.cards[task.id]!
+
+        return current.sessionActivity === 'finished' ? current : undefined
+      },
+    })
+    page.close()
+    const waiting = observedStatus({
+      card,
+      pending: {},
+    })
+    expect(waiting.text).toBe(`waiting for ${label}…`)
+    expect(waiting.details).toBe(waiting.text)
+
+    for (const sessionActivity of [
+      'ended',
+      'interrupted',
+    ]) {
+      expect(observedStatus({
+        card: {
+          ...card,
+          sessionActivity,
+        },
+        pending: {},
+      }).text).toBe('starting…')
+    }
+  },
+)
+
 test(
   'hook activity updates the card and chat and saves only its turn changes',
   async () => {
@@ -223,7 +282,7 @@ test(
 )
 
 test(
-  'Titan first send shows Starting… on the first frame, then Thinking and Working, and no status once idle',
+  'Titan sends show Starting… for a new session and Waiting for Claude… for an open session',
   async () => {
     const titan = await othrys.titan()
     const titanChat = `[data-titan="${titan.id}"] .titan-chat`
@@ -237,11 +296,14 @@ test(
     })
     await recordBadges({ selectors: { titan: badge } })
 
-    for (const {
-      text,
-      label,
-      tool,
-    } of turns) {
+    for (const [
+      index,
+      {
+        text,
+        label,
+        tool,
+      },
+    ] of turns.entries()) {
       const turn = othrys.claude.plan({
         titan: titan.id,
         text,
@@ -262,7 +324,7 @@ test(
           console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
         `,
         })
-        expect(JSON.parse(started)).toEqual({ titan: 'Starting…' })
+        expect(JSON.parse(started)).toEqual({ titan: index === 0 ? 'Starting…' : 'Waiting for Claude…' })
         await releaseSends()
         const sampled = await chrome({
           script: `
@@ -270,7 +332,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => ({
             active: window.badgeFrames.filter(frame => frame.titan === ${JSON.stringify(label)}).length,
-            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => !['Starting…', 'Thinking', 'Working'].includes(frame.titan)),
+            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => !['Starting…', 'Waiting for Claude…', 'Thinking', 'Working'].includes(frame.titan)),
           }))));
         `,
         })
@@ -541,8 +603,8 @@ test(
         `,
         })
         expect(JSON.parse(started)).toEqual({
-          pill: 'Starting…',
-          task: 'Starting…',
+          pill: 'Waiting for Claude…',
+          task: 'Waiting for Claude…',
         })
 
         await releaseSends()
@@ -555,7 +617,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => {
             const frames = window.badgeFrames.slice(window.sendFrames.worker);
-            const active = ['Starting…', 'Thinking', 'Working'];
+            const active = ['Waiting for Claude…', 'Thinking', 'Working'];
             return {
               active: frames.filter(frame => frame.pill === ${JSON.stringify(label)} && frame.task === ${JSON.stringify(label)}).length,
               interrupted: frames.filter(frame => !active.includes(frame.pill) || !active.includes(frame.task)),
