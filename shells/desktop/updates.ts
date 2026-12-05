@@ -145,6 +145,7 @@ export function desktopUpdates({
             serverType: 'json',
           })
           downloading = true
+
           try {
             updater.checkForUpdates()
           } catch (error) {
