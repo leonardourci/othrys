@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
+import { desktopUpdates } from './updates.ts'
+import { autoUpdater, app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -349,18 +350,48 @@ async function createWindow() {
   await connect()
 }
 
-void app.whenReady().then(async () => {
-  app.setName('Othrys')
+app.setPath(
+  'userData',
+  join(
+    process.env.OTHRYS_HOME ?? join(
+      homedir(),
+      '.othrys',
+    ),
+    'desktop',
+  ),
+)
 
-  if (process.env.OTHRYS_HOME) {
-    app.setPath(
-      'userData',
-      join(
-        process.env.OTHRYS_HOME,
-        'desktop',
-      ),
-    )
+const primaryInstance = app.requestSingleInstanceLock()
+
+if (!primaryInstance) {
+  app.quit()
+}
+
+app.on(
+  'second-instance',
+  (
+    _event,
+    args,
+  ) => {
+    if (args.includes('--othrys-relaunch')) {
+      quitting = true
+      app.relaunch()
+      app.quit()
+
+      return
+    }
+
+    window?.show()
+    window?.focus()
+  },
+)
+
+void app.whenReady().then(async () => {
+  if (!primaryInstance) {
+    return
   }
+
+  app.setName('Othrys')
 
   const existing = process.platform === 'darwin'
     ? JSON.parse((await localRuntime({ action: 'probe' })).stdout)
@@ -417,6 +448,46 @@ void app.whenReady().then(async () => {
     { role: 'windowMenu' },
   ]))
   await createWindow()
+
+  if (process.platform === 'darwin' && app.isPackaged) {
+    const signature = await run(
+      'codesign',
+      [
+        '-dv',
+        '--verbose=4',
+        dirname(dirname(dirname(process.execPath))),
+      ],
+    )
+    const signed = /TeamIdentifier=[A-Z0-9]{10}\b/.test(signature.stderr)
+    const updates = desktopUpdates({
+      updater: autoUpdater,
+      architecture: process.arch,
+      signed,
+      settings: async () => JSON.parse((await localRuntime({ action: 'settings' })).stdout),
+      updateService: () => localRuntime({ action: 'update-service' }),
+      idle: async () => {
+        if (!server) {
+          return false
+        }
+
+        const response = await fetch(
+          new URL(
+            '/health',
+            server,
+          ),
+          { signal: AbortSignal.timeout(1000) },
+        )
+        const health = await response.json() as { midTurn?: boolean }
+
+        return response.ok && health.midTurn === false
+      },
+      install: () => {
+        quitting = true
+        autoUpdater.quitAndInstall()
+      },
+    })
+    await updates.check().catch(console.error)
+  }
 })
   .catch(error => {
     console.error(error)
