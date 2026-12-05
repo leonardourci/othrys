@@ -1,6 +1,14 @@
 import { MESSAGE_DECORATIONS, messageBlockKey } from './message-selection.ts'
 import { quoteStart, type ChatComment } from './chat.ts'
 
+const COMMENT_HIGHLIGHT = 'othrys-comments'
+const COMMENT_EMPHASIS = 'othrys-comment-emphasis'
+const paintedRanges = new Map<string, {
+  key: string
+  highlight: Highlight
+  ranges: Range[]
+}>()
+
 // The block's own text: links included, its comment cards and the pill left out.
 function* blockText({ block }: { block: Element }) {
   const walker = document.createTreeWalker(
@@ -215,8 +223,14 @@ export function clearHighlights({ name }: { name: string }) {
     return
   }
 
-  CSS.highlights.delete(name)
-  CSS.highlights.delete(commentEmphasisName({ name }))
+  paintCommentRanges({
+    name,
+    ranges: [],
+  })
+  paintCommentRanges({
+    name: commentEmphasisName({ name }),
+    ranges: [],
+  })
 }
 
 export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emphasis`
@@ -230,13 +244,26 @@ export function paintCommentRanges({
   ranges: Range[]
   priority?: number
 }) {
-  if (!ranges.length) {
-    CSS.highlights.delete(name)
+  const previous = paintedRanges.get(name)
 
+  if (previous) {
+    for (const range of previous.ranges) {
+      previous.highlight.delete(range)
+    }
+
+    if (!previous.highlight.size) {
+      CSS.highlights.delete(previous.key)
+    }
+
+    paintedRanges.delete(name)
+  }
+
+  if (!ranges.length) {
     return
   }
 
-  const highlight = new Highlight()
+  const key = priority ? COMMENT_EMPHASIS : COMMENT_HIGHLIGHT
+  const highlight = CSS.highlights.get(key) ?? new Highlight()
   highlight.priority = priority
 
   for (const range of ranges) {
@@ -244,7 +271,15 @@ export function paintCommentRanges({
   }
 
   CSS.highlights.set(
-    name,
+    key,
     highlight,
+  )
+  paintedRanges.set(
+    name,
+    {
+      key,
+      highlight,
+      ranges,
+    },
   )
 }

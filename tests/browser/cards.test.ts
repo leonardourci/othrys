@@ -2231,3 +2231,48 @@ test(
     await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
   },
 )
+
+test(
+  'opening and closing a task keeps the document stylesheets unchanged',
+  async () => {
+    const titan = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'style-stability',
+        '--title',
+        'Open without restyling',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const task = page.locator(`[data-task="${card.id}"]`)
+    const title = task.getByRole(
+      'button',
+      {
+        name: 'Open without restyling',
+        exact: true,
+      },
+    )
+    await title.waitFor()
+    const stylesheets = await page.evaluate(() => document.styleSheets.length)
+    await title.click()
+    await task.getByRole(
+      'tab',
+      {
+        name: 'Summary',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await page.evaluate(() => document.styleSheets.length)).toBe(stylesheets)
+    await title.click()
+    await task.locator('.card-open-content').waitFor({ state: 'detached' })
+    expect(await page.evaluate(() => document.styleSheets.length)).toBe(stylesheets)
+  },
+)

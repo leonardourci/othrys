@@ -472,13 +472,17 @@ for (const engine of [
           exact: true,
         },
       )
-      const highlightedPassages = () => reply.evaluate(element => [
-        ...new Set(
-          [...CSS.highlights.values()].flatMap(highlight => [...highlight]
-            .filter(range => element.contains(range.startContainer))
-            .map(range => range.toString())),
-        ),
-      ].sort())
+
+      const highlightedPassages = ({ target = reply }: { target?: Locator } = {}) => {
+        return target.evaluate(element => [
+          ...new Set(
+            [...CSS.highlights.values()].flatMap(highlight => [...highlight]
+              .filter(range => element.contains(range.startContainer))
+              .map(range => range.toString())),
+          ),
+        ].sort())
+      }
+
       const firstPassage = 'I will merge the PR'
       const secondPassage = '233 old instructions'
       await openComment({
@@ -512,6 +516,64 @@ for (const engine of [
         firstPassage,
       ])
 
+      const workerText = 'A worker passage to annotate'
+      const workerPassage = 'A worker passage'
+      othrys.claude.plan({
+        match: ({ text }) => text.includes('Brief for other-chat'),
+        reply: workerText,
+      })
+      await titan.startTask({ key: 'other-chat' })
+      const card = await titan.task({ key: 'other-chat' })
+      const task = page.locator(`[data-task="${card.id}"]`)
+      const taskTitle = task.getByRole(
+        'button',
+        {
+          name: 'Task other-chat',
+          exact: true,
+        },
+      )
+      await taskTitle.click()
+      const workerReply = task.getByRole('paragraph').filter({ hasText: workerText })
+      await workerReply.waitFor()
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages()).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+      await selectReplyText({
+        reply: workerReply,
+        words: workerPassage,
+      })
+      await task.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      await page.keyboard.type('Keep the worker note')
+      await task.getByRole(
+        'tab',
+        {
+          name: 'Summary',
+          exact: true,
+        },
+      ).click()
+      await expect.poll(() => highlightedPassages({ target: workerReply })).toEqual([workerPassage])
+      expect(await highlightedPassages()).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+      await taskTitle.click()
+      await task.locator('.card-open-content').waitFor({ state: 'detached' })
+      expect(await highlightedPassages()).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+      await expect.poll(() => page.evaluate(() => [...CSS.highlights.values()]
+        .flatMap(highlight => [...highlight])
+        .every(range => range.startContainer.isConnected))).toBe(true)
+
       const removeFirst = firstComment.getByRole(
         'button',
         {
@@ -520,7 +582,7 @@ for (const engine of [
         },
       )
       await removeFirst.click()
-      await expect.poll(highlightedPassages).toEqual([secondPassage])
+      await expect.poll(() => highlightedPassages()).toEqual([secondPassage])
       expect(await note.textContent()).toBe('Keep the second note')
       expect(await stylesheets()).toEqual(before)
 
