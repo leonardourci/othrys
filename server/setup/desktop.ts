@@ -182,6 +182,7 @@ export async function startDesktop({
       onCreated: ({ plist }) => {
         const marker = markerPath()
         const staged = `${marker}.${process.pid}`
+
         try {
           writeFileSync(
             staged,

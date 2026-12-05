@@ -786,6 +786,7 @@ export function setupService({
       flag: onCreated ? 'wx' : 'w',
     },
   )
+
   if (onCreated) {
     try {
       onCreated({ plist })

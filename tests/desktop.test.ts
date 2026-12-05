@@ -238,9 +238,7 @@ test(
       ],
       env: process.env,
     }))
-    expect(unauthenticated.missing).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'auth:codex:custom' }),
-    ]))
+    expect(unauthenticated.missing).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'auth:codex:custom' })]))
     expect(stopDesktop()).toBe(false)
     expect(existsSync(join(
       process.env.OTHRYS_HOME!,
