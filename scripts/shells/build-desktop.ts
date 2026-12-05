@@ -40,6 +40,7 @@ for (const name of [
   'main',
   'install',
   'updates',
+  'profile',
 ]) {
   const source = await readFile(
     `shells/desktop/${name}.ts`,

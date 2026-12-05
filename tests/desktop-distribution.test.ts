@@ -1,3 +1,4 @@
+import { desktopProfile } from '../shells/desktop/profile.ts'
 import { expect, test } from 'vitest'
 import { mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -337,5 +338,37 @@ test(
     await signed.check()
     expect(installs).toBe(1)
     signed.close()
+  },
+)
+
+test(
+  'Finder and default-home refresh share existing browser data while custom homes stay isolated',
+  () => {
+    const standard = '/profiles/existing-browser-data'
+    const userHome = '/users/trial'
+    expect(desktopProfile({
+      userHome,
+      standard,
+    })).toBe(standard)
+    expect(desktopProfile({
+      home: '/users/trial/.othrys',
+      userHome,
+      standard,
+    })).toBe(standard)
+    expect(desktopProfile({
+      home: '/users/trial/.othrys/../.othrys/',
+      userHome,
+      standard,
+    })).toBe(standard)
+    expect(desktopProfile({
+      home: '/trials/one',
+      userHome,
+      standard,
+    })).toBe('/trials/one/desktop')
+    expect(desktopProfile({
+      home: '/trials/two',
+      userHome,
+      standard,
+    })).toBe('/trials/two/desktop')
   },
 )

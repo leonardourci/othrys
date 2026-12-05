@@ -1,3 +1,4 @@
+import { desktopProfile } from './profile.ts'
 import { desktopUpdates } from './updates.ts'
 import { autoUpdater, app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { readFile, rename, writeFile } from 'node:fs/promises'
@@ -350,15 +351,15 @@ async function createWindow() {
   await connect()
 }
 
-if (process.env.OTHRYS_HOME) {
-  app.setPath(
-    'userData',
-    join(
-      process.env.OTHRYS_HOME,
-      'desktop',
-    ),
-  )
-}
+app.setName('Othrys')
+app.setPath(
+  'userData',
+  desktopProfile({
+    home: process.env.OTHRYS_HOME,
+    userHome: homedir(),
+    standard: app.getPath('userData'),
+  }),
+)
 
 const primaryInstance = app.requestSingleInstanceLock()
 
@@ -389,8 +390,6 @@ void app.whenReady().then(async () => {
   if (!primaryInstance) {
     return
   }
-
-  app.setName('Othrys')
 
   const existing = process.platform === 'darwin'
     ? JSON.parse((await localRuntime({ action: 'probe' })).stdout)
