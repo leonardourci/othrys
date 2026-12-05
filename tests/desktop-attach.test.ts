@@ -19,6 +19,7 @@ test(
       ],
     })
     const result = await startDesktop({
+      platform: 'darwin',
       node: '/not-used',
       cli: '/not-used',
     })

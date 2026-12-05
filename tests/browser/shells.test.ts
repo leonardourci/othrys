@@ -98,7 +98,7 @@ test(
 )
 
 test(
-  'Mac recovery offers a local retry without asking for a server address',
+  'Desktop recovery offers a local retry without asking for a server address',
   async () => {
     const page = await openTitan({
       port,

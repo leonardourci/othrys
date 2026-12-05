@@ -1,11 +1,11 @@
 import { app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { homedir } from 'node:os'
-import { installDesktopApp } from './install.ts'
+import { installDesktopApp, installLinuxDesktopApp } from './install.ts'
 
 const run = promisify(execFile)
 let ownsService = false
@@ -103,7 +103,7 @@ function serverAddress({ value }: { value: string }) {
 async function showConnection({ offline = false }: { offline?: boolean } = {}) {
   const parameters = new URLSearchParams()
 
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin' || process.platform === 'linux') {
     parameters.set(
       'local',
       '1',
@@ -189,7 +189,7 @@ async function createWindow() {
     return
   }
 
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin' || process.platform === 'linux') {
     try {
       await startLocal()
     } catch (error) {
@@ -197,24 +197,6 @@ async function createWindow() {
         'Othrys could not start',
         (error as Error).message,
       )
-    }
-  } else {
-    try {
-      const saved: unknown = JSON.parse(await readFile(
-        preferences(),
-        'utf8',
-      ))
-
-      if (typeof saved === 'string') {
-        server = serverAddress({ value: saved })
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.error(
-          'Cannot read saved Othrys server',
-          error,
-        )
-      }
     }
   }
 
@@ -362,7 +344,7 @@ void app.whenReady().then(async () => {
     )
   }
 
-  const existing = process.platform === 'darwin'
+  const existing = (process.platform === 'darwin' || process.platform === 'linux')
     ? JSON.parse((await localRuntime({ action: 'probe' })).stdout)
     : null
 
@@ -386,6 +368,26 @@ void app.whenReady().then(async () => {
     }
   }
 
+  if (process.platform === 'linux' && !existing && app.isPackaged) {
+    const bundle = await realpath(dirname(process.execPath))
+    const installed = await installLinuxDesktopApp({
+      bundle,
+      userHome: homedir(),
+    })
+
+    if (installed !== bundle) {
+      app.relaunch({
+        execPath: join(
+          installed,
+          'Othrys',
+        ),
+      })
+      app.quit()
+
+      return
+    }
+  }
+
   process.env.PATH = [
     join(
       homedir(),
@@ -400,9 +402,9 @@ void app.whenReady().then(async () => {
       label: 'Othrys',
       submenu: [
         {
-          label: process.platform === 'darwin' ? 'Set up Othrys…' : 'Change server…',
+          label: 'Set up Othrys…',
           click: () => {
-            if (process.platform === 'darwin' && server) {
+            if (server) {
               void window?.loadURL(`${server.split('?')[0]}?setup=1`).catch(console.error)
             } else {
               void showConnection().catch(console.error)
@@ -429,7 +431,7 @@ void app.whenReady().then(async () => {
 app.on(
   'before-quit',
   event => {
-    if (process.platform !== 'darwin' || !ownsService || quitting) {
+    if (!ownsService || quitting) {
       return
     }
 
