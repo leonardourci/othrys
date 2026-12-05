@@ -69,6 +69,7 @@ test(
       `#!/bin/sh\nexec "${process.execPath}" "${fixture}" "$@"\n`,
       { mode: 0o755 },
     )
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
     process.env.PATH = `${bin}:${process.env.PATH}`
     process.env.ELECTRON_RUN_AS_NODE = '1'
     writeFileSync(
@@ -214,6 +215,11 @@ test(
         document.global.desktopStopOnQuit = true
       },
     })
+    const loadedJob = join(process.env.OTHRYS_HOME!, 'desktop-loaded-job')
+    const installedJob = readFileSync(loadedJob, 'utf8')
+    writeFileSync(loadedJob, installedJob.replace('arguments = {', 'arguments = {\n\t\t/another/runtime'))
+    expect(stopDesktop()).toBe(false)
+    writeFileSync(loadedJob, installedJob)
     expect(stopDesktop()).toBe(true)
     await until({
       what: 'the service to stop on quit',
@@ -231,6 +237,7 @@ test(
       },
     })
     serverPid = undefined
+    rmSync(shim)
     const restarted = await startDesktop({
       node: process.execPath,
       cli: CLI,
@@ -238,6 +245,7 @@ test(
     })
     serverPid = restarted.pid
     expect(restarted.owned).toBe(true)
+    expect(execFileSync(shim, ['--help'], { encoding: 'utf8' })).toContain('othrys')
     writeFileSync(
       plist,
       `${before}\n`,

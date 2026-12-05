@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { readSettingsFile } from '#settings/file.ts'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { DEFAULT_PORT, readHomeServer } from '#core/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
-import { setupService, serviceFile, startService } from './service.ts'
+import { launchdArguments, setupService, serviceFile, startService } from './service.ts'
 
 const START_ATTEMPTS = 120
 const START_RETRY_MS = 500
@@ -21,20 +21,33 @@ const markerPath = () => join(
   'desktop-service.json',
 )
 
-export function desktopOwnsService() {
-  if (!existsSync(markerPath()) || !existsSync(serviceFile({ platform: 'darwin' }).path)) {
-    return false
+function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
+  try {
+    const installed = JSON.parse(readFileSync(markerPath(), 'utf8')) as {
+      plist?: string
+      node?: string
+      cli?: string
+    } | null
+
+    if (typeof installed?.node !== 'string' || typeof installed.cli !== 'string') {
+      return undefined
+    }
+
+    const service = serviceFile({ platform: 'darwin', userHome })
+    const plist = readFileSync(service.path, 'utf8')
+
+    if (plist === installed.plist) {
+      return { ...service, plist, node: installed.node, cli: installed.cli }
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
   }
+}
 
-  const installed = JSON.parse(readFileSync(
-    markerPath(),
-    'utf8',
-  )) as { plist: string }
-
-  return readFileSync(
-    serviceFile({ platform: 'darwin' }).path,
-    'utf8',
-  ) === installed.plist
+export function desktopOwnsService() {
+  return ownedService() !== undefined
 }
 
 function installShim({
@@ -52,29 +65,30 @@ function installShim({
   )
   const command = `#!/bin/sh\nif [ -z "$OTHRYS_HOME" ]; then\n  export OTHRYS_HOME=${quote({ text: othrysHome() })}\nfi\nELECTRON_RUN_AS_NODE=1 exec ${quote({ text: node })} ${quote({ text: cli })} "$@"\n`
 
-  if (existsSync(shim)) {
-    if (readFileSync(
-      shim,
-      'utf8',
-    ) !== command) {
-      throw new Error(`An othrys command already exists at ${shim}. Start that installation before opening the app.`)
-    }
-
-    return
-  }
-
   mkdirSync(
     dirname(shim),
     { recursive: true },
   )
-  writeFileSync(
-    shim,
-    command,
-    {
-      mode: EXECUTABLE_MODE,
-      flag: 'wx',
-    },
-  )
+  const staging = mkdtempSync(join(dirname(shim), '.othrys-'))
+  const staged = join(staging, 'othrys')
+
+  try {
+    writeFileSync(staged, command, { mode: EXECUTABLE_MODE })
+
+    try {
+      linkSync(staged, shim)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error
+      }
+
+      if (!lstatSync(shim).isFile() || readFileSync(shim, 'utf8') !== command) {
+        throw new Error(`An othrys command already exists at ${shim}. Start that installation before opening the app.`)
+      }
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
 }
 
 export async function startDesktop({
@@ -89,26 +103,17 @@ export async function startDesktop({
   port?: number
 }) {
   const existing = await readHomeServer()
+  const owned = ownedService({ userHome })
+
+  if (owned) {
+    installShim({ node: owned.node, cli: owned.cli, userHome })
+  }
 
   if (existing) {
-    if (desktopOwnsService()) {
-      const runtime = JSON.parse(readFileSync(
-        markerPath(),
-        'utf8',
-      )) as {
-        node: string
-        cli: string
-      }
-      installShim({
-        ...runtime,
-        userHome,
-      })
-    }
-
     return {
       ...existing,
       installed: false,
-      owned: desktopOwnsService(),
+      owned: owned !== undefined,
     }
   }
 
@@ -116,38 +121,26 @@ export async function startDesktop({
     userHome,
     platform: 'darwin',
   }).path)) {
-    installShim({
-      node,
-      cli,
-      userHome,
-    })
     const options = {
       node,
       userHome,
       port,
       platform: 'darwin' as const,
     }
-    const preview = setupService({
+    setupService({
       ...options,
       preview: true,
     })
-    mkdirSync(
-      othrysHome(),
-      {
-        recursive: true,
-        mode: 0o700,
+    installShim({ node, cli, userHome })
+    setupService({
+      ...options,
+      onCreated: ({ plist }) => {
+        const marker = markerPath()
+        const staged = `${marker}.${process.pid}`
+        writeFileSync(staged, JSON.stringify({ plist, node, cli }), { mode: 0o600 })
+        renameSync(staged, marker)
       },
-    )
-    writeFileSync(
-      markerPath(),
-      JSON.stringify({
-        plist: preview.plist,
-        node,
-        cli,
-      }),
-      { mode: 0o600 },
-    )
-    setupService(options)
+    })
   } else {
     await startService({
       platform: 'darwin',
@@ -162,7 +155,7 @@ export async function startDesktop({
       return {
         ...server,
         installed: true,
-        owned: desktopOwnsService(),
+        owned: ownedService({ userHome }) !== undefined,
       }
     }
 
@@ -176,7 +169,37 @@ export async function startDesktop({
 }
 
 export function stopDesktop() {
-  if (!desktopOwnsService() || !readSettingsFile().document.global.desktopStopOnQuit) {
+  const owned = ownedService()
+  const uid = process.getuid?.()
+
+  if (!owned || uid === undefined || !readSettingsFile().document.global.desktopStopOnQuit) {
+    return false
+  }
+
+  const target = `gui/${uid}/${owned.label}`
+  let job: string
+
+  try {
+    job = execFileSync('launchctl', ['print', target], { encoding: 'utf8', stdio: 'pipe' })
+  } catch (error) {
+    if ((error as { status?: number }).status === 113) {
+      return false
+    }
+
+    throw error
+  }
+
+  const lines = job.split('\n').map(line => line.trim())
+  const fromInstalledPlist = lines.includes(`path = ${owned.path}`)
+  const argumentsStart = lines.indexOf('arguments = {') + 1
+  const argumentsEnd = lines.indexOf('}', argumentsStart)
+  const loadedArguments = lines.slice(argumentsStart, argumentsEnd)
+  const installedArguments = launchdArguments({ text: owned.plist }).map(argument => argument.trim())
+  const sameArguments = argumentsStart > 0 && argumentsEnd >= argumentsStart
+    && loadedArguments.length === installedArguments.length
+    && loadedArguments.every((argument, index) => argument === installedArguments[index])
+
+  if (!fromInstalledPlist || !sameArguments) {
     return false
   }
 
@@ -184,7 +207,7 @@ export function stopDesktop() {
     'launchctl',
     [
       'bootout',
-      `gui/${process.getuid!()}/${serviceFile({ platform: 'darwin' }).label}`,
+      target,
     ],
   )
 

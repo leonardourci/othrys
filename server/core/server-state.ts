@@ -94,7 +94,6 @@ async function probeServer(): Promise<{
   }
 }
 
-// A desktop window attaches to any Titan the healthy home serves, including homes without default.
 export async function readHomeServer(): Promise<ServerInfo | null> {
   const server = await probeServer()
 

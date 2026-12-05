@@ -9,7 +9,7 @@ import { HARNESSES, type Harness } from '#integrations/hooks/observe.ts'
 import { detectedHarnesses, setupHooks } from './hooks.ts'
 
 export const setup = guard({
-  handler: ({ args }) => {
+  handler: async ({ args }) => {
     const options: Options = {
       ...WRITE,
       harness: { type: 'string' },

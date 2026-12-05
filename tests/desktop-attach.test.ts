@@ -44,11 +44,8 @@ test(
       const refused = await page.send({
         name: 'setup',
         args: [
-          'hooks',
-          '--harness',
-          'claude',
+          '--remove',
           '--allow-custom-home',
-          '--preview',
         ],
       })
       expect(refused).toMatchObject({

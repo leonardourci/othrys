@@ -652,10 +652,13 @@ export function App() {
         <DesktopSetup
           command={titan.command}
           close={() => {
-            setSetup(false); history.replaceState(
-              null,
+            setSetup(false)
+            const url = new URL(location.href)
+            url.searchParams.delete('setup')
+            history.replaceState(
+              history.state,
               '',
-              location.pathname,
+              url,
             )
           }}
         />

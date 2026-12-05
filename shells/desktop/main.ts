@@ -10,6 +10,7 @@ import { installDesktopApp } from './install.ts'
 const run = promisify(execFile)
 let ownsService = false
 let quitting = false
+let connectingLocal: Promise<void> | undefined
 const runtime = join(
   import.meta.dirname,
   'server/dist/setup/desktop-entry.js',
@@ -45,6 +46,19 @@ async function startLocal() {
   if (result.installed) {
     server += '?setup=1'
   }
+}
+
+function connectLocal() {
+  if (!connectingLocal) {
+    connectingLocal = startLocal().then(connect).catch(async error => {
+      await showConnection({ offline: true })
+      dialog.showErrorBox('Othrys could not start', (error as Error).message)
+    }).finally(() => {
+      connectingLocal = undefined
+    })
+  }
+
+  return connectingLocal
 }
 
 const bootstrap = pathToFileURL(join(
@@ -171,7 +185,11 @@ async function createWindow() {
   }
 
   if (process.platform === 'darwin') {
-    await startLocal()
+    try {
+      await startLocal()
+    } catch (error) {
+      dialog.showErrorBox('Othrys could not start', (error as Error).message)
+    }
   } else {
     try {
       const saved: unknown = JSON.parse(await readFile(
@@ -257,8 +275,7 @@ async function createWindow() {
 
     if (current === bootstrap && destination.protocol === 'othrys:' && destination.host === 'retry') {
       event.preventDefault()
-      void startLocal().then(connect)
-        .catch(console.error)
+      void connectLocal().catch(console.error)
 
       return
     }

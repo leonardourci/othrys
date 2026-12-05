@@ -1,5 +1,4 @@
-// This entry runs with Electron's Node runtime, outside the browser process.
-import { readHomeServer } from '#core/server-state.ts'
+import { DEFAULT_PORT, readHomeServer } from '#core/server-state.ts'
 import { startDesktop, stopDesktop } from './desktop.ts'
 import { join } from 'node:path'
 
@@ -16,7 +15,7 @@ if (action === 'probe') {
       'cli',
       'othrys.js',
     ),
-    port: Number(process.env.OTHRYS_DESKTOP_PORT || 4747),
+    port: Number(process.env.OTHRYS_DESKTOP_PORT || DEFAULT_PORT),
   })
   console.log(JSON.stringify(result))
 } else if (action === 'stop') {

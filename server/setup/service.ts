@@ -267,16 +267,21 @@ const systemdSetting = ({
   command,
 }))
 
+export function launchdArguments({ text }: { text: string }): string[] {
+  const argumentsXml = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? ''
+
+  return Array.from(argumentsXml.matchAll(/<string>([^<]*)<\/string>/g), ([, value = '']) => unxml({ text: value }))
+}
+
 const SERVICE_DEFINITIONS = {
   launchd: {
     pattern: /^local\.othrys\.server\.[0-9a-f]{16}\.plist$/,
     read: ({ text }: { text: string }) => {
       const storedHome = /<key>OTHRYS_HOME<\/key>\s*<string>([^<]*)<\/string>/.exec(text)?.[1]
-      const argumentsXml = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? ''
 
       return {
         storedHome: storedHome === undefined ? undefined : unxml({ text: storedHome }),
-        args: [...argumentsXml.matchAll(/<string>([^<]*)<\/string>/g)].map(match => unxml({ text: match[1]! })),
+        args: launchdArguments({ text }),
       }
     },
   },
@@ -552,6 +557,7 @@ export function setupService({
   port = DEFAULT_PORT,
   remove = false,
   preview = false,
+  onCreated,
   platform = process.platform,
   userHome = homedir(),
   node = process.execPath,
@@ -579,6 +585,7 @@ export function setupService({
   port?: number
   remove?: boolean
   preview?: boolean
+  onCreated?({ plist }: { plist: string }): void
   platform?: NodeJS.Platform
   userHome?: string
   node?: string
@@ -745,7 +752,9 @@ export function setupService({
     }
   }
 
-  stopJob({ label })
+  if (!onCreated) {
+    stopJob({ label })
+  }
 
   if (remove) {
     rmSync(
@@ -767,8 +776,12 @@ export function setupService({
   writeFileSync(
     path,
     plist,
-    { mode: 0o600 },
+    {
+      mode: 0o600,
+      flag: onCreated ? 'wx' : 'w',
+    },
   )
+  onCreated?.({ plist })
 
   try {
     run({

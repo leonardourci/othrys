@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
@@ -25,14 +26,7 @@ export interface SetupItem {
   fix: string
 }
 
-const onPath = ({ name }: { name: string }) =>
-  (process.env.PATH ?? '').split(delimiter).some(dir => dir && existsSync(join(
-    dir,
-    name,
-  )))
-
-export function ghAxiInstalled(): boolean {
-  const command = ghAxi()
+function executableAvailable({ command }: { command: string }): boolean {
   const candidates = command.includes(sep) ? [command] : (process.env.PATH ?? '').split(delimiter)
     .map(directory => join(
       directory,
@@ -62,6 +56,10 @@ export function ghAxiInstalled(): boolean {
       throw error
     }
   })
+}
+
+export function ghAxiInstalled(): boolean {
+  return executableAvailable({ command: ghAxi() })
 }
 
 const SIGN_IN: Record<Harness, string> = {
@@ -188,7 +186,7 @@ export function setupCheck({
     })
   }
 
-  if (!onPath({ name: 'quota-axi' })) {
+  if (!executableAvailable({ command: 'quota-axi' })) {
     items.push({
       name: 'quota-axi',
       missing: 'quota-axi not on PATH, so dispatch cannot rank accounts by quota',
@@ -315,18 +313,45 @@ export const setupDigest = ({ items }: { items: SetupItem[] }) => items.length ?
   ...items.map(item => `- ${item.name}: ${item.missing} · ${item.by === 'titan' ? 'you' : 'owner'}: ${item.fix}`),
 ] : []
 
-export function setupCheckOutput({ titanId }: { titanId: string }) {
+const runProbe = promisify(execFile)
+const PROBE_TIMEOUT_MS = 5000
+
+async function probeTool({
+  name,
+  args,
+  env = process.env,
+}: {
+  name: string
+  args: readonly string[]
+  env?: NodeJS.ProcessEnv
+}): Promise<boolean> {
+  try {
+    await runProbe(
+      name,
+      args,
+      { timeout: PROBE_TIMEOUT_MS, env },
+    )
+
+    return true
+  } catch (error) {
+    const failure = error as { code?: string | number; killed?: boolean }
+
+    if (typeof failure.code === 'number' || failure.code === 'ENOENT' || failure.code === 'EACCES' || failure.killed) {
+      return false
+    }
+
+    throw error
+  }
+}
+
+export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const loaded = loadTitan({ titanId }).state
   const items = setupCheck({
     titanId,
     readable: projectsFor({state: loaded}),
   })
 
-  for (const [
-    name,
-    args,
-    fix,
-  ] of [
+  const tools = [
       [
         'git',
         ['--version'],
@@ -340,30 +365,23 @@ export function setupCheckOutput({ titanId }: { titanId: string }) {
         ],
         'install GitHub CLI and run `gh auth login`',
       ],
-    ] as const) {
-    try {
-      execFileSync(
-        name,
-        [...args],
-        {
-          timeout: 5000,
-          stdio: 'ignore',
-        },
-      )
-    } catch {
-      items.push({
+    ] as const
+
+  const toolChecks = tools.map(async ([name, args, fix]) => {
+    if (!await probeTool({ name, args })) {
+      return {
         name,
         missing: `${name} is unavailable or needs sign-in`,
-        by: 'owner',
+        by: 'owner' as const,
         fix,
-      })
+      }
     }
-  }
+  })
 
-  const availableHarnesses = [
+  const availableHarnesses = ([
     'claude',
     'codex',
-  ].filter(name => onPath({ name }))
+  ] as const).filter(command => executableAvailable({ command }))
 
   const authenticated = ({
     name,
@@ -372,57 +390,43 @@ export function setupCheckOutput({ titanId }: { titanId: string }) {
     name: Harness
     folder?: string
   }) => {
-    const args = name === 'claude' ? [
-      'auth',
-      'status',
-    ] : [
-      'login',
-      'status',
-    ]
-    const environmentKey = name === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
+    const args = name === 'claude' ? ['auth', 'status'] : ['login', 'status']
+    const env = { ...process.env }
 
-    try {
-      execFileSync(
-        name,
-        args,
-        {
-          timeout: 5000,
-          stdio: 'ignore',
-          env: {
-            ...process.env,
-            ...folder ? { [environmentKey]: folder } : {},
-          },
-        },
-      )
-
-      return true
-    } catch {
-      return false
+    if (folder !== undefined) {
+      const environmentKey = name === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
+      env[environmentKey] = folder
     }
+
+    return probeTool({ name, args, env })
   }
 
   const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
+  const accountChecks = accounts.map(async ([name, account]) => {
+    const folder = loginFolder({ account })
 
-  if (accounts.length) {
-    for (const [
-      name,
-      account,
-    ] of accounts) {
-      if (!authenticated({
-        name: account.provider,
-        folder: loginFolder({ account }),
-      })) {
-        items.push({
-          name: `auth:${name}`,
-          missing: `${name} needs its CLI or sign-in`,
-          by: 'owner',
-          fix: `${SIGN_IN[account.provider]} with ${loginFolder({ account })}`,
-        })
+    if (!await authenticated({ name: account.provider, folder })) {
+      return {
+        name: `auth:${name}`,
+        missing: `${name} needs its CLI or sign-in`,
+        by: 'owner' as const,
+        fix: `${SIGN_IN[account.provider]} with ${folder}`,
       }
     }
-  } else if (availableHarnesses.length && !availableHarnesses.some(name => authenticated({
-    name: name as Harness,
-  }))) {
+  })
+  const defaultChecks = accounts.length ? [] : availableHarnesses.map(name => authenticated({ name }))
+  const [results, defaultLogins] = await Promise.all([
+    Promise.all([...toolChecks, ...accountChecks]),
+    Promise.all(defaultChecks),
+  ])
+
+  for (const item of results) {
+    if (item) {
+      items.push(item)
+    }
+  }
+
+  if (defaultLogins.length && !defaultLogins.includes(true)) {
     items.push({
       name: 'agent-login',
       missing: 'No signed-in Claude Code or Codex CLI',
