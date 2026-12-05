@@ -1,3 +1,5 @@
+import { TITAN_CARD } from '#titan/identity.ts'
+import { commentPrefix } from '#web-titan/comment-storage.ts'
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
@@ -368,6 +370,14 @@ for (const engine of [
     `${engine}: opening and removing a comment keeps stylesheets stable`,
     async () => {
       const titan = await othrys.titan()
+      const workerText = 'A worker passage to annotate'
+      const workerPassage = 'A worker passage'
+      othrys.claude.plan({
+        match: ({ text }) => text.includes('Brief for other-chat'),
+        reply: workerText,
+      })
+      await titan.startTask({ key: 'other-chat' })
+      const card = await titan.task({ key: 'other-chat' })
       othrys.claude.plan({
         titan: titan.id,
         text: 'A reply to annotate',
@@ -518,14 +528,6 @@ for (const engine of [
         firstPassage,
       ])
 
-      const workerText = 'A worker passage to annotate'
-      const workerPassage = 'A worker passage'
-      othrys.claude.plan({
-        match: ({ text }) => text.includes('Brief for other-chat'),
-        reply: workerText,
-      })
-      await titan.startTask({ key: 'other-chat' })
-      const card = await titan.task({ key: 'other-chat' })
       const task = page.locator(`[data-task="${card.id}"]`)
       const taskTitle = task.getByRole(
         'button',
@@ -538,25 +540,53 @@ for (const engine of [
       const workerReply = task.getByRole('paragraph').filter({ hasText: workerText })
       await workerReply.waitFor()
       expect(await stylesheets()).toEqual(before)
-      await selectReplyText({
-        reply: workerReply,
-        words: workerPassage,
+      const workerComment = await workerReply.evaluate(
+        (
+          element,
+          passage,
+        ) => {
+          const block = element.closest<HTMLElement>('[data-message-block]')!
+
+          return {
+            id: 'worker-note',
+            messageId: block.dataset.messageId!,
+            block: Number(block.dataset.blockIndex),
+            offset: Number(block.dataset.blockOffset),
+            start: 0,
+            quote: passage,
+            paragraph: element.textContent!,
+            text: 'Keep the worker note',
+          }
+        },
+        workerPassage,
+      )
+      const installation = await page.locator('meta[name=othrys-installation]').getAttribute('content')
+      const commentsKey = `${new URL(page.url()).origin}:${installation}:${titan.id}:${card.id}:comments`
+      const prefix = commentPrefix({
+        key: commentsKey,
+        card: TITAN_CARD,
       })
-      await task.getByRole(
-        'button',
-        {
-          name: 'Comment on selection',
-          exact: true,
-        },
-      ).click()
-      await page.keyboard.type('Keep the worker note')
-      await task.getByRole(
-        'tab',
-        {
-          name: 'Summary',
-          exact: true,
-        },
-      ).click()
+      const otherTab = await page.context().newPage()
+
+      try {
+        await otherTab.goto(page.url())
+        await otherTab.evaluate(
+          ({
+            key,
+            comment,
+          }) => localStorage.setItem(
+            key,
+            JSON.stringify(comment),
+          ),
+          {
+            key: `${prefix}${encodeURIComponent(workerComment.id)}`,
+            comment: workerComment,
+          },
+        )
+      } finally {
+        await otherTab.close()
+      }
+
       await expect.poll(() => highlightedPassages({ target: workerReply })).toEqual([workerPassage])
       expect(await highlightedPassages({ target: reply })).toEqual([
         secondPassage,
