@@ -4,7 +4,6 @@ import { quoteStart, type ChatComment } from './chat.ts'
 const COMMENT_HIGHLIGHT = 'othrys-comments'
 const COMMENT_EMPHASIS = 'othrys-comment-emphasis'
 const paintedRanges = new Map<string, {
-  key: string
   highlight: Highlight
   ranges: Range[]
 }>()
@@ -238,21 +237,17 @@ export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emph
 export function paintCommentRanges({
   name,
   ranges,
-  priority = 0,
+  emphasis = false,
 }: {
   name: string
   ranges: Range[]
-  priority?: number
+  emphasis?: boolean
 }) {
   const previous = paintedRanges.get(name)
 
   if (previous) {
     for (const range of previous.ranges) {
       previous.highlight.delete(range)
-    }
-
-    if (!previous.highlight.size) {
-      CSS.highlights.delete(previous.key)
     }
 
     paintedRanges.delete(name)
@@ -262,22 +257,25 @@ export function paintCommentRanges({
     return
   }
 
-  const key = priority ? COMMENT_EMPHASIS : COMMENT_HIGHLIGHT
-  const highlight = CSS.highlights.get(key) ?? new Highlight()
-  highlight.priority = priority
+  const key = emphasis ? COMMENT_EMPHASIS : COMMENT_HIGHLIGHT
+  let highlight = CSS.highlights.get(key)
+
+  if (!highlight) {
+    highlight = new Highlight()
+    highlight.priority = emphasis ? 1 : 0
+    CSS.highlights.set(
+      key,
+      highlight,
+    )
+  }
 
   for (const range of ranges) {
     highlight.add(range)
   }
 
-  CSS.highlights.set(
-    key,
-    highlight,
-  )
   paintedRanges.set(
     name,
     {
-      key,
       highlight,
       ranges,
     },

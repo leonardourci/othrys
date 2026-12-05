@@ -385,10 +385,13 @@ for (const engine of [
         { exact: true },
       )
       await reply.waitFor()
-      const stylesheets = () => page.evaluate(() => [...document.querySelectorAll('style')].map(style => ({
-        text: style.textContent,
-        rules: [...(style as HTMLStyleElement).sheet?.cssRules ?? []].map(rule => rule.cssText),
-      })))
+      const stylesheets = () => page.evaluate(() => ({
+        count: document.styleSheets.length,
+        inline: [...document.querySelectorAll('style')].map(style => ({
+          text: style.textContent,
+          rules: [...style.sheet?.cssRules ?? []].map(rule => rule.cssText),
+        })),
+      }))
       const before = await stylesheets()
       const stylesheetChanges = await page.evaluateHandle(() => {
         let changed = false
@@ -473,15 +476,14 @@ for (const engine of [
         },
       )
 
-      const highlightedPassages = ({ target = reply }: { target?: Locator } = {}) => {
-        return target.evaluate(element => [
+      const highlightedPassages = ({ target }: { target: Locator }) =>
+        target.evaluate(element => [
           ...new Set(
             [...CSS.highlights.values()].flatMap(highlight => [...highlight]
               .filter(range => element.contains(range.startContainer))
               .map(range => range.toString())),
           ),
         ].sort())
-      }
 
       const firstPassage = 'I will merge the PR'
       const secondPassage = '233 old instructions'
@@ -491,7 +493,7 @@ for (const engine of [
         text: 'Keep the first note',
       })
       expect(await stylesheets()).toEqual(before)
-      expect(await highlightedPassages()).toEqual([firstPassage])
+      expect(await highlightedPassages({ target: reply })).toEqual([firstPassage])
 
       const secondNote = workspace.getByRole(
         'group',
@@ -511,7 +513,7 @@ for (const engine of [
         editor: secondNote,
         text: 'Keep the second note',
       })
-      expect(await highlightedPassages()).toEqual([
+      expect(await highlightedPassages({ target: reply })).toEqual([
         secondPassage,
         firstPassage,
       ])
@@ -536,10 +538,6 @@ for (const engine of [
       const workerReply = task.getByRole('paragraph').filter({ hasText: workerText })
       await workerReply.waitFor()
       expect(await stylesheets()).toEqual(before)
-      expect(await highlightedPassages()).toEqual([
-        secondPassage,
-        firstPassage,
-      ])
       await selectReplyText({
         reply: workerReply,
         words: workerPassage,
@@ -560,19 +558,23 @@ for (const engine of [
         },
       ).click()
       await expect.poll(() => highlightedPassages({ target: workerReply })).toEqual([workerPassage])
-      expect(await highlightedPassages()).toEqual([
+      expect(await highlightedPassages({ target: reply })).toEqual([
         secondPassage,
         firstPassage,
       ])
+      const workerRanges = await workerReply.evaluateHandle(element =>
+        [...CSS.highlights.values()].flatMap(highlight => [...highlight])
+          .filter(range => element.contains(range.startContainer)))
       await taskTitle.click()
       await task.locator('.card-open-content').waitFor({ state: 'detached' })
-      expect(await highlightedPassages()).toEqual([
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages({ target: reply })).toEqual([
         secondPassage,
         firstPassage,
       ])
-      await expect.poll(() => page.evaluate(() => [...CSS.highlights.values()]
-        .flatMap(highlight => [...highlight])
-        .every(range => range.startContainer.isConnected))).toBe(true)
+      await expect.poll(() => workerRanges.evaluate(ranges => [...CSS.highlights.values()]
+        .some(highlight => ranges.some(range => highlight.has(range))))).toBe(false)
+      await workerRanges.dispose()
 
       const removeFirst = firstComment.getByRole(
         'button',
@@ -582,14 +584,14 @@ for (const engine of [
         },
       )
       await removeFirst.click()
-      await expect.poll(() => highlightedPassages()).toEqual([secondPassage])
+      await expect.poll(() => highlightedPassages({ target: reply })).toEqual([secondPassage])
       expect(await note.textContent()).toBe('Keep the second note')
       expect(await stylesheets()).toEqual(before)
 
       await removeFirst.click()
       await firstComment.waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
-      expect(await highlightedPassages()).toEqual([])
+      expect(await highlightedPassages({ target: reply })).toEqual([])
       expect(await stylesheetChanges.evaluate(stop => stop())).toBe(false)
     },
   )

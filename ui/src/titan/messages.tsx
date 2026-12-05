@@ -771,7 +771,7 @@ export function Messages({
       highlight,
     ],
   )
-  useEffect(
+  useLayoutEffect(
     () => () => {
       clearHighlights({ name: highlight })
     },

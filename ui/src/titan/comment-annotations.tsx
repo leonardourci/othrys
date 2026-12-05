@@ -172,7 +172,7 @@ export function CommentAnnotations({
       paintCommentRanges({
         name: emphasis,
         ranges,
-        priority: 1,
+        emphasis: true,
       })
     },
     [
