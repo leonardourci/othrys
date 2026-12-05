@@ -5,7 +5,7 @@ import { Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { harnessName } from '#web-workers/view.ts'
 import type { ObservedStatus } from './observed-status.ts'
-import { CardProjectLabel, CardState } from './card-state.tsx'
+import { CardState } from './card-state.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardHeading } from './card-shell.tsx'
 
@@ -24,31 +24,19 @@ export function cardTint({
 
 export function TaskLabels({
   card,
-  showProject,
-  legacyProject,
   colors,
 }: {
   card: Card
-  showProject: boolean
-  legacyProject?: boolean
   colors?: SavedLabelColor[]
 }) {
   const tags = card.tags.filter(tag => tag !== card.project)
 
-  if (!showProject && !tags.length) {
+  if (!tags.length) {
     return null
   }
 
   return (
     <div className="card-labels flex shrink-0 flex-wrap gap-1">
-      {showProject && (
-        <CardProjectLabel
-          card={card}
-          legacyProject={legacyProject}
-          labelColors={colors}
-          compact
-        />
-      )}
       {tags.map(tag => (
         <Label
           key={tag}
@@ -67,7 +55,6 @@ export function CardSummary({
   status,
   now,
   colors,
-  legacyProject,
   progress,
   hasChildren,
   childrenOpen,
@@ -82,7 +69,6 @@ export function CardSummary({
   status: ObservedStatus
   now: number
   colors?: SavedLabelColor[]
-  legacyProject?: boolean
   progress?: string
   hasChildren?: boolean
   childrenOpen?: boolean
@@ -101,11 +87,9 @@ export function CardSummary({
         card={card}
         status={status}
         now={now}
-        labelColors={colors}
         tooltips={!!open}
         compact
         progress={progress}
-        showProject={false}
       >
         {agentDetails ? <Tooltip content={agentDetails} interactive label="Agent details">{agent}</Tooltip> : agent}
       </CardState>
@@ -127,8 +111,6 @@ export function CardSummary({
       </CardHeading>
       <TaskLabels
         card={card}
-        showProject={!!card.project}
-        legacyProject={legacyProject}
         colors={colors}
       />
     </>

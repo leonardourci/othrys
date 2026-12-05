@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react'
 import { statusLabel } from '#tasks/card-status.ts'
-import type { Card, SavedLabelColor } from '#tasks/model.ts'
+import type { Card } from '#tasks/model.ts'
 import { WorkingDots } from '#web-titan/streaming.tsx'
-import { projectTitle } from '#web-projects/view.ts'
-import { Label } from '#web-shared/ui/label.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { relativeTime } from './brief.ts'
 import type { ObservedStatus } from './observed-status.ts'
@@ -45,22 +43,16 @@ function StatePill({
 export function CardState({
   card,
   progress,
-  showProject = true,
-  legacyProject = false,
   status,
   now,
-  labelColors,
   tooltips = false,
   compact = false,
   children,
 }: {
   card: Card
   progress?: string
-  showProject?: boolean
-  legacyProject?: boolean
   status: ObservedStatus
   now: number
-  labelColors?: SavedLabelColor[]
   // The card explains status and age in tooltips; a preview shows them plain, out of the Tab order.
   tooltips?: boolean
   compact?: boolean
@@ -93,40 +85,10 @@ export function CardState({
   )
 
   return (
-    <div className={`card-state flex min-h-5 min-w-0 items-center gap-y-1 text-meta [&>*]:shrink-0 [&>.tooltip-anchor:has(.agent-activity)]:shrink [&>.tooltip-anchor:has(.card-agent)]:ml-auto [&>.tooltip-anchor:has(.project-label)]:max-w-full [&>.tooltip-anchor:has(.project-label)]:min-w-0 [&>.tooltip-anchor:has(.project-label)]:shrink [&>.tooltip-anchor:has(.project-label)]:overflow-hidden ${compact ? 'flex-nowrap gap-x-1.5 whitespace-nowrap' : 'flex-wrap gap-x-2'}`}>
+    <div className={`card-state flex min-h-5 min-w-0 items-center gap-y-1 text-meta [&>*]:shrink-0 [&>.tooltip-anchor:has(.agent-activity)]:shrink [&>.tooltip-anchor:has(.card-agent)]:ml-auto ${compact ? 'flex-nowrap gap-x-1.5 whitespace-nowrap' : 'flex-wrap gap-x-2'}`}>
       {tooltips ? <Tooltip content={status.details}>{pill}</Tooltip> : pill}
       {tooltips ? <Tooltip content={createdText}>{since}</Tooltip> : since}
-      {showProject && (
-        <CardProjectLabel card={card} legacyProject={legacyProject} labelColors={labelColors} />
-      )}
       {children}
     </div>
-  )
-}
-
-export function CardProjectLabel({
-  card,
-  legacyProject = false,
-  labelColors,
-  compact = false,
-}: {
-  card: Card
-  legacyProject?: boolean
-  labelColors?: SavedLabelColor[]
-  compact?: boolean
-}) {
-  if (!card.project) {
-    return null
-  }
-
-  return (
-    <Label
-      wrap
-      compact={compact}
-      project={!legacyProject}
-      label={card.project}
-      text={projectTitle({ project: card.project })}
-      colors={legacyProject ? undefined : labelColors}
-    />
   )
 }

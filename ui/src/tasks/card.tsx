@@ -154,8 +154,6 @@ export const TitanCard = memo(function TitanCard({
   hasChildren,
   childrenOpen,
   toggleChildren,
-  showProject = false,
-  legacyProject,
   labelColors,
   selected,
   openInline = selected,
@@ -181,8 +179,6 @@ export const TitanCard = memo(function TitanCard({
   hasChildren?: boolean
   childrenOpen?: boolean
   toggleChildren?(): void
-  showProject?: boolean
-  legacyProject?: boolean
   card: CardData
   action?: CurrentAction
   labelColors?: SavedLabelColor[]
@@ -417,8 +413,6 @@ export const TitanCard = memo(function TitanCard({
   const labels = (
     <TaskLabels
       card={card}
-      showProject={false}
-      legacyProject={legacyProject}
       colors={labelColors}
     />
   )
@@ -428,7 +422,6 @@ export const TitanCard = memo(function TitanCard({
       status={status}
       now={now}
       colors={labelColors}
-      legacyProject={legacyProject}
       progress={progress}
       hasChildren={hasChildren}
       childrenOpen={childrenOpen}
@@ -449,7 +442,6 @@ export const TitanCard = memo(function TitanCard({
         status={status}
         now={now}
         colors={labelColors}
-        legacyProject={legacyProject}
         progress={progress}
         hasChildren={hasChildren}
         childrenOpen={childrenOpen}
@@ -465,7 +457,6 @@ export const TitanCard = memo(function TitanCard({
       status,
       now,
       labelColors,
-      legacyProject,
       progress,
       hasChildren,
       childrenOpen,
@@ -754,12 +745,9 @@ export const TitanCard = memo(function TitanCard({
                 card={card}
                 status={status}
                 now={now}
-                labelColors={labelColors}
                 tooltips
                 compact={!selected}
                 progress={progress}
-                showProject={selected && showProject}
-                legacyProject={legacyProject}
               >
                 {card.agent && (
                   <Tooltip

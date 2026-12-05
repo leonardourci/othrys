@@ -1028,11 +1028,6 @@ export function TitanView({
   }: FamilyCard & { column: ProjectColumnData }) => {
     const openInline = expandedIds.includes(item.id)
     const opened = openInline || modalTask === item.id
-    const parent = item.parentId ? state.cards[item.parentId] : undefined
-    const crossProject = !!parent && parent.project !== item.project
-    const legacyProject = !!item.project
-      && !state.projects?.some(project => project.name === item.project)
-    const showProject = column.repositories.length > 1 || crossProject || legacyProject
     const priority = statusPriority({ status: family.status })
     const rootColumn = item.parentId ? taskProjectGroup({
       state,
@@ -1062,8 +1057,6 @@ export function TitanView({
         hasChildren={family.hasChildren}
         childrenOpen={family.childrenOpen}
         toggleChildren={family.toggleChildren}
-        showProject={showProject}
-        legacyProject={legacyProject}
         labelColors={state.labelColors}
         doneAfterHours={shared?.doneAfterHours}
         notify={cardActions.notify}
