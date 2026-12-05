@@ -158,7 +158,10 @@ export function desktopUpdates({
         }
       }
 
-      if (downloadingChannel === undefined && downloadedChannel === configuration.channel && await idle()) {
+      const downloadReady = downloadingChannel === undefined
+        && downloadedChannel === configuration.channel
+
+      if (downloadReady && await idle()) {
         const current = await settings()
 
         if (current.enabled && current.channel === downloadedChannel) {
