@@ -128,11 +128,11 @@ export function desktopUpdates({
         return
       }
 
-      await updateService()
-
       if (!signed) {
         return
       }
+
+      await updateService()
 
       if (downloaded) {
         if (await idle()) {

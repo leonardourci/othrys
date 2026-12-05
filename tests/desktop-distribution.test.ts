@@ -241,6 +241,7 @@ test(
     let enabled = false
     let requests = 0
     let installs = 0
+    let serviceUpdates = 0
     let idle = false
 
     const request: typeof fetch = async () => {
@@ -282,7 +283,9 @@ test(
       install: () => {
         installs++
       },
-      updateService: async () => {},
+      updateService: async () => {
+        serviceUpdates++
+      },
       request,
     }
     const unsigned = desktopUpdates({
@@ -293,6 +296,7 @@ test(
     enabled = true
     await unsigned.check()
     expect(requests).toBe(0)
+    expect(serviceUpdates).toBe(0)
     unsigned.close()
     events.removeAllListeners()
     const signed = desktopUpdates({
