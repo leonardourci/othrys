@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 
 const loadedPath = process.env.OTHRYS_HOME + '/desktop-loaded-job'
 
@@ -71,6 +71,6 @@ const child = spawn(
 )
 writeFileSync(
   loadedPath,
-  `\tpath = ${process.argv[4]}\n\targuments = {\n${args.map(arg => `\t\t${arg}`).join('\n')}\n\t}\n`,
+  `\tpath = ${realpathSync(process.argv[4])}\n\targuments = {\n${args.map(arg => `\t\t${arg}`).join('\n')}\n\t}\n`,
 )
 child.unref()

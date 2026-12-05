@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { readSettingsFile } from '#settings/file.ts'
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
@@ -255,7 +255,7 @@ export function stopDesktop() {
   }
 
   const lines = job.split('\n').map(line => line.trim())
-  const fromInstalledPlist = lines.includes(`path = ${owned.path}`)
+  const fromInstalledPlist = lines.includes(`path = ${realpathSync(owned.path)}`)
   const argumentsStart = lines.indexOf('arguments = {') + 1
   const argumentsEnd = lines.indexOf(
     '}',

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -242,7 +242,23 @@ test(
       loadedJob,
       installedJob,
     )
-    expect(stopDesktop()).toBe(true)
+    const originalHome = process.env.HOME!
+    const linkedHome = join(
+      process.env.TMPDIR!,
+      'linked-home',
+    )
+    symlinkSync(
+      originalHome,
+      linkedHome,
+    )
+    process.env.HOME = linkedHome
+
+    try {
+      expect(stopDesktop()).toBe(true)
+    } finally {
+      process.env.HOME = originalHome
+    }
+
     await until({
       what: 'the service to stop on quit',
       check: () => {
