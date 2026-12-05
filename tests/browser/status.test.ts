@@ -549,7 +549,10 @@ test(
   async () => {
     const titan = await othrys.titan()
     const key = 'live-badges'
-    await titan.startTask({ key, harness: 'claude' })
+    await titan.startTask({
+      key,
+      harness: 'claude',
+    })
     await until({
       what: 'the initial worker turn to end',
       check: async () => (await titan.task({ key })).status === 'idle',
