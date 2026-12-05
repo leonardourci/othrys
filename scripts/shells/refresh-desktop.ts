@@ -33,12 +33,12 @@ if (process.platform === 'darwin' && existsSync(installed)) {
     ],
     { encoding: 'utf8' },
   ).trim() === 'true'
-  await replaceDesktopApp({
+  const replaced = await replaceDesktopApp({
     bundle: source,
     installed,
   })
 
-  if (running) {
+  if (replaced && running) {
     execFileSync(
       'open',
       [
