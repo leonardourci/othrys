@@ -231,6 +231,28 @@ test.skipIf(process.platform !== 'darwin')(
       ),
       'utf8',
     )).toBe('two\n')
+
+    folder.publish({
+      files: {
+        'build.sh': building({ version: 'three' }),
+        'shell:refresh.sh': 'echo "Applications is read-only" >&2\nexit 1\n',
+      },
+      message: 'update with unavailable app refresh',
+    })
+    const refreshFailed = await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+      refreshDesktop: true,
+    })
+    expect(refreshFailed.state).toBe('upgraded')
+    expect(refreshFailed.reasons?.join('\n')).toContain('Applications is read-only')
+    expect(await readFile(
+      join(
+        folder.install,
+        'built.txt',
+      ),
+      'utf8',
+    )).toBe('three\n')
   },
 )
 

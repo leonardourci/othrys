@@ -14,7 +14,7 @@ On a fresh installation, the app installs a per-home launchd service pointing at
 
 The setup screen uses `othrys setup check` to show missing tools and logins. Install Git, GitHub CLI and either Claude Code or Codex, then sign in as directed and choose Check again. Open it again with Othrys → Set up Othrys. Tailscale is optional; ask Titan to run `/othrys-set-up-remote-access` for phone or remote access.
 
-Closing the window or quitting the app leaves Othrys running by default. Settings → About → Stop Othrys when quitting the app stops the service on Quit; opening the app starts it again. This setting applies only to the unchanged service installed by the app, never an existing dev service. There is no menu-bar icon or app self-update yet. Bundled installations need a later app build to update their bundled server; source-based upgrades remain for existing dev installations.
+Closing the window or quitting the app leaves Othrys running by default. Settings → About → Stop Othrys when quitting the app stops the service on Quit. Opening the app starts it again. This setting applies only to the unchanged service installed by the app. See [Mac distribution and updates](#mac-distribution-and-updates) for app updates and source refresh.
 
 For isolated trials, set both `HOME` to a temporary user home and `OTHRYS_HOME` to a folder within it, and set `OTHRYS_DESKTOP_PORT` to an unused port other than the live installation’s port. This keeps the shim, launchd plist, app copy, browser data and server state separate. Remove only the trial service and temporary home afterward.
 

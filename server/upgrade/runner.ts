@@ -430,13 +430,13 @@ export async function runUpgrade({
 async function upgrade({
   root,
   channel,
-  refreshDesktop = false,
+  refreshDesktop,
   progress,
   signal,
 }: {
   root: string
   channel: UpgradeChannel
-  refreshDesktop?: boolean
+  refreshDesktop: boolean
   progress({ steps }: { steps: UpgradeStep[] }): void | Promise<void>
   signal?: AbortSignal
 }): Promise<UpgradeResult> {
@@ -668,14 +668,18 @@ async function upgrade({
     })
 
     if (refreshDesktop && process.platform === 'darwin') {
-      await pnpm({
-        root,
-        args: [
-          'run',
-          'shell:refresh',
-        ],
-        signal,
-      })
+      try {
+        await pnpm({
+          root,
+          args: [
+            'run',
+            'shell:refresh',
+          ],
+          signal,
+        })
+      } catch (error) {
+        reasons.push(`Could not refresh the Mac app: ${(error as Error).message}`)
+      }
     }
 
     return ended({

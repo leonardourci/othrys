@@ -114,6 +114,12 @@ jobs:
           fi
 
           jq -j '.body // ""' <<< "$release_pull" > "$RUNNER_TEMP/notes.md"
+          for architecture in arm64 x64; do
+            if [ ! -s "release-assets/Othrys-mac-$architecture.dmg" ]; then
+              echo "::error::Missing Mac installer for $architecture."
+              exit 1
+            fi
+          done
           node scripts/shells/prepare-release.ts release-assets "$version" "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$main_commit" --silent
 

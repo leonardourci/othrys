@@ -350,16 +350,15 @@ async function createWindow() {
   await connect()
 }
 
-app.setPath(
-  'userData',
-  join(
-    process.env.OTHRYS_HOME ?? join(
-      homedir(),
-      '.othrys',
+if (process.env.OTHRYS_HOME) {
+  app.setPath(
+    'userData',
+    join(
+      process.env.OTHRYS_HOME,
+      'desktop',
     ),
-    'desktop',
-  ),
-)
+  )
+}
 
 const primaryInstance = app.requestSingleInstanceLock()
 

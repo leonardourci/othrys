@@ -65,15 +65,13 @@ export function desktopUpdates({
   updateService,
   request = fetch,
 }: {
-  updater: {
+  updater: Pick<typeof autoUpdater, 'setFeedURL' | 'checkForUpdates'> & {
     // eslint-disable-next-line othrys/object-params -- Electron owns this event API.
     on(
       event: string,
       // eslint-disable-next-line othrys/object-params -- Electron supplies event arguments.
       listener: (...args: unknown[]) => void
     ): unknown
-    setFeedURL: typeof autoUpdater.setFeedURL
-    checkForUpdates: typeof autoUpdater.checkForUpdates
   }
   architecture: string
   signed: boolean
