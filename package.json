@@ -21,7 +21,7 @@
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p ui",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui && tsc --noEmit -p shells",
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css",
     "test": "pnpm run build && vitest run",
     "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config ui/vite.config.ts",
@@ -35,7 +35,9 @@
     "migrate-session-turns": "node --conditions=source scripts/migrations/save-session-turns.ts",
     "migrate-memory-files": "node --conditions=source scripts/migrations/memory-files.ts",
     "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
-    "lint:css": "biome lint . --error-on-warnings"
+    "lint:css": "biome lint . --error-on-warnings",
+    "shell:desktop": "node scripts/shells/build-desktop.ts",
+    "shell:android": "node scripts/shells/build-android.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.285",
@@ -44,8 +46,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
+    "@capacitor/android": "8.3.8",
+    "@capacitor/cli": "8.3.8",
+    "@capacitor/core": "8.3.8",
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
+    "@electron/packager": "20.3.1",
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^5.10.0",
     "@tabler/icons-react": "3.49.0",
@@ -58,6 +64,7 @@
     "chrome-devtools-axi": "0.1.35",
     "chrome-devtools-mcp": "1.13.0",
     "deslop": "https://github.com/leonardourci/deslop/releases/download/v0.1.5/deslop.tgz",
+    "electron": "45.6.1",
     "eslint": "^10.12.0",
     "eslint-plugin-better-tailwindcss": "4.11.0",
     "globals": "^17.13.0",

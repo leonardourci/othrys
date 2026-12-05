@@ -7,7 +7,10 @@
       "!!dist",
       "!!dist.next.*",
       "!!dist.old",
-      "!!.vitest"
+      "!!.vitest",
+      "!!shells/.build",
+      "!!shells/desktop/build",
+      "!!shells/mobile/android"
     ]
   },
   "formatter": {

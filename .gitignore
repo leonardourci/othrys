@@ -5,3 +5,5 @@ dist.old/
 *.log
 .DS_Store
 .vitest/
+shells/.build/
+shells/desktop/build/

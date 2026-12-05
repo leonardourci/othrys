@@ -1,1 +1,5 @@
 allowBuilds: {}
+minimumReleaseAgeExclude:
+  - '@capacitor/android@8.3.8'
+  - '@capacitor/cli@8.3.8'
+  - '@capacitor/core@8.3.8'
