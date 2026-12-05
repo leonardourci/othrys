@@ -77,6 +77,21 @@ const RETRY_MS = [
 const midTurnChecks = new Set<() => boolean>()
 
 export const agentsMidTurn = () => [...midTurnChecks].some(check => check())
+
+let idleRestartPending = false
+
+export function reserveIdleRestart() {
+  if (idleRestartPending || agentsMidTurn()) {
+    return undefined
+  }
+
+  idleRestartPending = true
+
+  return () => {
+    idleRestartPending = false
+  }
+}
+
 const backgroundChecks = new Set<() => [string, string[]]>()
 
 const workersWithBackground = () => Object.fromEntries([...backgroundChecks].map(check => check())
@@ -238,7 +253,8 @@ export function createHost({
     usages: taskUsages({ titanId }),
   })
 
-  let closing = false
+  let closed = false
+  const closing = () => closed || idleRestartPending
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
@@ -314,7 +330,7 @@ export function createHost({
     },
     midTurn: agentsMidTurn,
     workersWithBackground,
-    closing: () => closing,
+    closing,
     restart,
     at,
   })
@@ -338,7 +354,7 @@ export function createHost({
     titanId,
     compactionDelay,
     queuedTitan,
-    closing: () => closing,
+    closing,
     at,
     write,
     // Defined below; read when a held message is released.
@@ -667,7 +683,7 @@ export function createHost({
   } = createPermissionBridge({
     titanId,
     live,
-    closing: () => closing,
+    closing,
     at,
     write,
     note,
@@ -690,7 +706,7 @@ export function createHost({
     titanId,
     idleDelay,
     live,
-    closing: () => closing,
+    closing,
     controller,
     children,
     streamed,
@@ -809,7 +825,7 @@ export function createHost({
   } = createTitanOutage({
     titanId,
     retryDelays,
-    closing: () => closing,
+    closing,
     at,
     write,
     record,
@@ -855,7 +871,7 @@ export function createHost({
     wakeDelay,
     live,
     queuedTitan,
-    closing: () => closing,
+    closing,
     queued,
     helper,
     helperPending,
@@ -867,7 +883,7 @@ export function createHost({
     titanId,
     live,
     queuedTitan,
-    closing: () => closing,
+    closing,
     changed,
     queued,
     controller,
@@ -929,7 +945,7 @@ export function createHost({
     now: stallNow,
     live,
     queuedTitan,
-    closing: () => closing,
+    closing,
     helper,
     helperOpen,
     routeUpdates,
@@ -940,7 +956,7 @@ export function createHost({
     titanId,
     providers,
     liveSession: ({ key }) => live.get(key)?.session,
-    closing: () => closing,
+    closing,
     environment: () => environment(),
     saveCatalog: async ({
       card,
@@ -963,7 +979,7 @@ export function createHost({
   } = createWorkerStarts({
     titanId,
     live,
-    closing: () => closing,
+    closing,
     at,
     write,
     changed,
@@ -1532,7 +1548,7 @@ export function createHost({
     },
 
     reconcile: async ({ state }) => {
-      if (!closing && fenced()) {
+      if (!closing() && fenced()) {
         cardInputs.reconcile({ state })
       }
 
@@ -1661,7 +1677,7 @@ export function createHost({
     },
 
     close: () => {
-      closing = true
+      closed = true
       usageTracker.close()
       midTurnChecks.delete(midTurn)
       backgroundChecks.delete(tasksWithBackgroundJobs)

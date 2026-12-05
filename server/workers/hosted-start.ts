@@ -591,6 +591,10 @@ export function createWorkerStarts({
         }
       }
 
+      if (closing()) {
+        throw new Error('Othrys is stopping')
+      }
+
       const started = loadTitan({ titanId }).state.cards[claimed.task] as Card & { agent: AgentRef }
       entry = open({
         card: started,

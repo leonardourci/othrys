@@ -959,6 +959,10 @@ export function createTitanTurns({
           })
         }
 
+        if (closing()) {
+          throw new Error('Othrys is stopping')
+        }
+
         entry.activity = 'working'
 
         for (const task of [
