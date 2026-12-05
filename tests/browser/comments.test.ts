@@ -545,16 +545,22 @@ for (const engine of [
           element,
           passage,
         ) => {
-          const block = element.closest<HTMLElement>('[data-message-block]')!
+          const block = element.closest<HTMLElement>('[data-message-block]')
+          const messageId = block?.dataset.messageId
+          const paragraph = element.textContent
+
+          if (!block || !messageId || !paragraph) {
+            throw new Error('The worker reply has no message block')
+          }
 
           return {
             id: 'worker-note',
-            messageId: block.dataset.messageId!,
+            messageId,
             block: Number(block.dataset.blockIndex),
             offset: Number(block.dataset.blockOffset),
             start: 0,
             quote: passage,
-            paragraph: element.textContent!,
+            paragraph,
             text: 'Keep the worker note',
           }
         },
@@ -592,11 +598,16 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
-      // eslint-disable-next-line othrys/object-params -- Playwright supplies the element.
-      const workerHighlight = await workerReply.evaluateHandle(element => ({
-        ranges: [...CSS.highlights.values()].flatMap(highlight => [...highlight])
-          .filter(range => element.contains(range.startContainer)),
-      }))
+      const workerRanges = await workerReply.evaluateHandle(element => {
+        const ranges = [...CSS.highlights.values()].flatMap(highlight => [...highlight])
+          .filter(range => element.contains(range.startContainer))
+
+        if (!ranges.length) {
+          throw new Error('The worker reply has no highlighted ranges to track')
+        }
+
+        return ranges
+      })
       await taskTitle.click()
       await task.locator('.card-open-content').waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
@@ -604,9 +615,9 @@ for (const engine of [
         secondPassage,
         firstPassage,
       ])
-      await expect.poll(() => workerHighlight.evaluate(({ ranges }) => [...CSS.highlights.values()]
+      await expect.poll(() => workerRanges.evaluate(ranges => [...CSS.highlights.values()]
         .some(highlight => ranges.some(range => highlight.has(range))))).toBe(false)
-      await workerHighlight.dispose()
+      await workerRanges.dispose()
 
       const removeFirst = firstComment.getByRole(
         'button',
