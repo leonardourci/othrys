@@ -150,6 +150,7 @@ test(
         return current?.sessionActivity === 'finished' ? current : undefined
       },
     }).finally(() => page.close())
+
     for (const sessionActivity of [
       'ended',
       'interrupted',
