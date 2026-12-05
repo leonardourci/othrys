@@ -1,5 +1,5 @@
 import { desktopProfile } from '../shells/desktop/profile.ts'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { cp, mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -9,6 +9,8 @@ import { desktopUpdates, updateFeed } from '../shells/desktop/updates.ts'
 import { releaseManifests } from '../scripts/shells/release-manifests.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { building, upgradeFolder } from './setup/upgrade.ts'
+import { until } from './setup/othrys.ts'
+import { existsSync } from 'node:fs'
 
 const root = () => mkdtemp(join(
   process.env.TMPDIR!,
@@ -297,6 +299,55 @@ test.skipIf(process.platform !== 'darwin')(
       ),
       'utf8',
     )).toBe('three\n')
+  },
+)
+
+test.skipIf(process.platform !== 'darwin')(
+  'cancelling an upgrade during app refresh stops and rolls back the source upgrade',
+  async () => {
+    const directory = await root()
+    const folder = upgradeFolder({ root: directory })
+    folder.publish({
+      files: {
+        'build.sh': building({ version: 'two' }),
+        'shell:refresh.sh': 'touch refreshing.txt\nwhile [ ! -f refresh-released.txt ]; do sleep 0.05; done\n',
+      },
+      message: 'refresh after build',
+    })
+    const controller = new AbortController()
+    const upgrade = runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+      refreshDesktop: true,
+      signal: controller.signal,
+    })
+    onTestFinished(async () => {
+      controller.abort()
+      await writeFile(
+        join(
+          folder.install,
+          'refresh-released.txt',
+        ),
+        '',
+      )
+      await upgrade
+    })
+    await until({
+      what: 'app refresh started',
+      check: () => existsSync(join(
+        folder.install,
+        'refreshing.txt',
+      )),
+    })
+    controller.abort()
+    expect((await upgrade).state).toBe('stopped')
+    expect(await readFile(
+      join(
+        folder.install,
+        'built.txt',
+      ),
+      'utf8',
+    )).toBe('one\n')
   },
 )
 

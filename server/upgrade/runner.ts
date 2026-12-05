@@ -678,6 +678,7 @@ async function upgrade({
           signal,
         })
       } catch (error) {
+        signal?.throwIfAborted()
         reasons.push(`Could not refresh the Mac app: ${(error as Error).message}`)
       }
     }
