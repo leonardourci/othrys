@@ -1,0 +1,315 @@
+import { expect, test } from 'vitest'
+import { mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { replaceDesktopApp } from '../shells/desktop/install.ts'
+import { EventEmitter } from 'node:events'
+import { desktopUpdates, updateFeed } from '../shells/desktop/updates.ts'
+import { releaseManifests } from '../scripts/shells/release-manifests.ts'
+import { runUpgrade } from '#upgrade/runner.ts'
+import { building, upgradeFolder } from './setup/upgrade.ts'
+
+const root = () => mkdtemp(join(
+  process.env.TMPDIR!,
+  'distribution-',
+))
+
+test(
+  'app refresh replaces an existing app with its symlinks and leaves a missing installation absent',
+  async () => {
+    const directory = await root()
+    const bundle = join(
+      directory,
+      'source.app',
+    )
+    const installed = join(
+      directory,
+      'Othrys.app',
+    )
+    await mkdir(bundle)
+    await writeFile(
+      join(
+        bundle,
+        'version',
+      ),
+      'new',
+    )
+    await symlink(
+      'version',
+      join(
+        bundle,
+        'current',
+      ),
+    )
+    expect(await replaceDesktopApp({
+      bundle,
+      installed,
+    })).toBe(false)
+    await mkdir(installed)
+    await writeFile(
+      join(
+        installed,
+        'version',
+      ),
+      'old',
+    )
+    expect(await replaceDesktopApp({
+      bundle,
+      installed,
+    })).toBe(true)
+    expect(await readFile(
+      join(
+        installed,
+        'current',
+      ),
+      'utf8',
+    )).toBe('new')
+    expect(await readlink(join(
+      installed,
+      'current',
+    ))).toBe('version')
+    await expect(replaceDesktopApp({
+      bundle: join(
+        directory,
+        'missing',
+      ),
+      installed,
+    })).rejects.toThrow()
+    expect(await readFile(
+      join(
+        installed,
+        'version',
+      ),
+      'utf8',
+    )).toBe('new')
+  },
+)
+
+test(
+  'release metadata selects each architecture zip and records its bytes and checksum without publishing',
+  async () => {
+    const directory = await root()
+
+    for (const architecture of [
+      'arm64',
+      'x64',
+    ]) {
+      await writeFile(
+        join(
+          directory,
+          `Othrys-mac-${architecture}.zip`,
+        ),
+        architecture,
+      )
+    }
+
+    const manifests = await releaseManifests({
+      directory,
+      version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+    })
+    expect(manifests).toHaveLength(2)
+
+    for (const architecture of [
+      'arm64',
+      'x64',
+    ]) {
+      const manifest = JSON.parse(await readFile(
+        join(
+          directory,
+          `Othrys-mac-${architecture}.json`,
+        ),
+        'utf8',
+      ))
+      expect(manifest).toMatchObject({
+        currentRelease: '1.2.3',
+        releases: [
+          {
+            version: '1.2.3',
+            updateTo: {
+              url: `https://github.com/leonardourci/othrys/releases/download/v1.2.3/Othrys-mac-${architecture}.zip`,
+              size: architecture.length,
+              sha256: createHash('sha256').update(architecture)
+                .digest('hex'),
+            },
+          },
+        ],
+      })
+    }
+  },
+)
+
+test(
+  'stable ignores prereleases and drafts while canary opts in, with architecture-specific feeds',
+  async () => {
+    const release = ({
+      tag,
+      prerelease = false,
+      draft = false,
+    }: {
+      tag: string
+      prerelease?: boolean
+      draft?: boolean
+    }) => ({
+      draft,
+      prerelease,
+      assets: [
+        'arm64',
+        'x64',
+      ].map(architecture => ({
+        name: `Othrys-mac-${architecture}.json`,
+        browser_download_url: `https://github.com/leonardourci/othrys/releases/download/${tag}/Othrys-mac-${architecture}.json`,
+      })),
+    })
+    const request: typeof fetch = async () => Response.json([
+      release({
+        tag: 'draft',
+        draft: true,
+      }),
+      release({
+        tag: 'v1.2.4-canary.1',
+        prerelease: true,
+      }),
+      release({ tag: 'v1.2.3' }),
+    ])
+    expect(await updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request,
+    })).toContain('/v1.2.3/Othrys-mac-arm64.json')
+    expect(await updateFeed({
+      channel: 'canary',
+      architecture: 'x64',
+      request,
+    })).toContain('/v1.2.4-canary.1/Othrys-mac-x64.json')
+    await expect(updateFeed({
+      channel: 'stable',
+      architecture: 'universal',
+      request,
+    })).rejects.toThrow()
+    await expect(updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => Response.json([
+        {
+          draft: false,
+          prerelease: false,
+          assets: [
+            {
+              name: 'Othrys-mac-arm64.json',
+              browser_download_url: 'https://evil.example/feed',
+            },
+          ],
+        },
+      ]),
+    })).rejects.toThrow('Unexpected')
+  },
+)
+
+test.skipIf(process.platform !== 'darwin')(
+  'source upgrades refresh the app only when opted in and after the new server build',
+  async () => {
+    const directory = await root()
+    const folder = upgradeFolder({ root: directory })
+    folder.publish({
+      files: {
+        'build.sh': building({ version: 'two' }),
+        'shell:refresh.sh': 'test -f built.txt || exit 1\ncp built.txt refreshed.txt\n',
+      },
+      message: 'update',
+    })
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+      refreshDesktop: true,
+    })
+    expect(result.state).toBe('upgraded')
+    expect(await readFile(
+      join(
+        folder.install,
+        'refreshed.txt',
+      ),
+      'utf8',
+    )).toBe('two\n')
+  },
+)
+
+test(
+  'Mac updates stay off without opt-in and a signing identity, then install a downloaded update only between turns',
+  async () => {
+    const events = new EventEmitter()
+    let enabled = false
+    let requests = 0
+    let installs = 0
+    let idle = false
+
+    const request: typeof fetch = async () => {
+      requests++
+
+      return Response.json([
+        {
+          draft: false,
+          prerelease: false,
+          assets: [
+            {
+              name: 'Othrys-mac-arm64.json',
+              browser_download_url: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3/Othrys-mac-arm64.json',
+            },
+          ],
+        },
+      ])
+    }
+
+    const updater = Object.assign(
+      events,
+      {
+        setFeedURL: ({ url }: { url: string }) => {
+          expect(url).toContain('arm64.json')
+        },
+        checkForUpdates: () => {
+          events.emit('update-downloaded')
+        },
+      },
+    )
+    const options = {
+      updater,
+      architecture: 'arm64',
+      settings: async () => ({
+        enabled,
+        channel: 'stable',
+      }),
+      idle: async () => idle,
+      install: () => {
+        installs++
+      },
+      updateService: async () => {},
+      request,
+    }
+    const unsigned = desktopUpdates({
+      ...options,
+      signed: false,
+    })
+    await unsigned.check()
+    enabled = true
+    await unsigned.check()
+    expect(requests).toBe(0)
+    unsigned.close()
+    events.removeAllListeners()
+    const signed = desktopUpdates({
+      ...options,
+      signed: true,
+    })
+    enabled = false
+    await signed.check()
+    expect(requests).toBe(0)
+    enabled = true
+    await signed.check()
+    expect(requests).toBe(1)
+    await signed.check()
+    expect(installs).toBe(0)
+    idle = true
+    await signed.check()
+    expect(installs).toBe(1)
+    signed.close()
+  },
+)
