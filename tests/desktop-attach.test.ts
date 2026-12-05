@@ -43,7 +43,10 @@ test(
       })
       const refused = await page.send({
         name: 'setup',
-        args: [],
+        args: [
+          '--allow-custom-home',
+          '--preview',
+        ],
       })
       expect(refused).toMatchObject({
         type: 'error',

@@ -14,7 +14,7 @@ import { createServer, type Socket } from 'node:net'
 import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { parsed, operation, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
 
 const HOOK = join(
@@ -44,9 +44,11 @@ beforeAll(async () => {
 const hook = ({
   event,
   payload,
+  command,
   env = process.env,
 }: {
   event: string
+  command?: string
   payload: Record<string, unknown> & { cwd: string }
   env?: NodeJS.ProcessEnv
 }) => new Promise<{
@@ -62,7 +64,10 @@ const hook = ({
   let ended = true
   const child = spawn(
     'sh',
-    [
+    command ? [
+      '-c',
+      command,
+    ] : [
       HOOK,
       'claude',
       event,
@@ -869,10 +874,33 @@ test(
     )
     const runtimeEnv = {
       ...process.env,
-      OTHRYS_NODE: process.execPath,
       PATH: `${runtimeBin}:${process.env.PATH}`,
     }
+    const installation = await runOthrys({
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+        '--allow-custom-home',
+        '--json',
+      ],
+      env: {
+        ...runtimeEnv,
+        ELECTRON_RUN_AS_NODE: '1',
+      },
+    })
+    expect(installation.status).toBe(0)
+    const installedHooks = JSON.parse(installation.stdout) as { hooks: { config: string }[] }
+    const config = JSON.parse(readFileSync(
+      installedHooks.hooks[0]!.config,
+      'utf8',
+    )) as {
+      hooks: { SessionStart: { hooks: { command: string }[] }[] }
+    }
+    const installedCommand = config.hooks.SessionStart[0]!.hooks[0]!.command
     const inProject = await hook({
+      command: installedCommand,
       env: runtimeEnv,
       event: 'SessionStart',
       payload: {
@@ -887,6 +915,7 @@ test(
     expect(inProject.stdout).not.toContain('Finished checkout with a PR still open')
 
     const resumed = await hook({
+      command: installedCommand,
       env: runtimeEnv,
       event: 'SessionStart',
       payload: {
