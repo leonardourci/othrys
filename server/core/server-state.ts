@@ -94,6 +94,23 @@ async function probeServer(): Promise<{
   }
 }
 
+// A desktop window attaches to any Titan the healthy home serves, including homes without default.
+export async function readHomeServer(): Promise<ServerInfo | null> {
+  const server = await probeServer()
+
+  if (typeof server === 'string') {
+    return null
+  }
+
+  const titanId = server.titans.includes('default') ? 'default' : server.titans[0]
+  const path = titanId ? `/titan/${encodeURIComponent(titanId)}/` : '/'
+
+  return {
+    ...server.info,
+    url: `http://127.0.0.1:${server.info.port}${path}`,
+  }
+}
+
 // The server, with the address of this Titan on it, or null when none answers or it does not serve this Titan.
 export async function readServer({ titanId }: { titanId: string }): Promise<ServerInfo | null> {
   const server = await probeServer()
