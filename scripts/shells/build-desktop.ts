@@ -1,7 +1,8 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { buildShellUi } from './build-ui.ts'
 import { packager } from '@electron/packager'
 import ts from 'typescript'
+import { bundleServer } from './bundle-server.ts'
 import { archiveDesktop } from './archive-desktop.ts'
 
 const architecture = process.arch
@@ -11,7 +12,15 @@ if (process.platform !== 'darwin' || (architecture !== 'arm64' && architecture !
 }
 
 const output = 'shells/desktop/build/app'
+await rm(
+  output,
+  {
+    recursive: true,
+    force: true,
+  },
+)
 await buildShellUi()
+await bundleServer({ output: `${output}/server` })
 await mkdir(
   output,
   { recursive: true },
@@ -21,23 +30,31 @@ await cp(
   `${output}/ui`,
   { recursive: true },
 )
-const source = await readFile(
-  'shells/desktop/main.ts',
-  'utf8',
-)
-const compiled = ts.transpileModule(
-  source,
-  {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2024,
-      module: ts.ModuleKind.ESNext,
+
+for (const name of [
+  'main',
+  'install',
+]) {
+  const source = await readFile(
+    `shells/desktop/${name}.ts`,
+    'utf8',
+  )
+  const compiled = ts.transpileModule(
+    source,
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2024,
+        module: ts.ModuleKind.ESNext,
+        rewriteRelativeImportExtensions: true,
+      },
     },
-  },
-)
-await writeFile(
-  `${output}/main.js`,
-  compiled.outputText,
-)
+  )
+  await writeFile(
+    `${output}/${name}.js`,
+    compiled.outputText,
+  )
+}
+
 const rootPackage = JSON.parse(await readFile(
   'package.json',
   'utf8',
@@ -60,6 +77,7 @@ const paths = await packager({
   arch: architecture,
   icon: 'shells/desktop/othrys.icns',
   appBundleId: 'app.othrys.desktop',
+  asar: false,
   overwrite: true,
   prune: false,
 })
