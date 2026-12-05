@@ -59,7 +59,7 @@ test(
       'desktop-service.json',
     )
     const ownership = {
-      plist,
+      [process.platform === 'linux' ? 'unit' : 'plist']: plist,
       node: process.execPath,
       cli: process.argv[1],
     }
