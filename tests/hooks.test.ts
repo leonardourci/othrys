@@ -854,7 +854,26 @@ test(
       ),
       { recursive: true },
     )
+    const runtimeBin = join(
+      process.env.TMPDIR!,
+      'bundled-runtime',
+    )
+    mkdirSync(runtimeBin)
+    writeFileSync(
+      join(
+        runtimeBin,
+        'node',
+      ),
+      '#!/bin/sh\nexit 79\n',
+      { mode: 0o755 },
+    )
+    const runtimeEnv = {
+      ...process.env,
+      OTHRYS_NODE: process.execPath,
+      PATH: `${runtimeBin}:${process.env.PATH}`,
+    }
     const inProject = await hook({
+      env: runtimeEnv,
       event: 'SessionStart',
       payload: {
         session_id: 'inside-1',
@@ -868,6 +887,7 @@ test(
     expect(inProject.stdout).not.toContain('Finished checkout with a PR still open')
 
     const resumed = await hook({
+      env: runtimeEnv,
       event: 'SessionStart',
       payload: {
         session_id: 'inside-1',
