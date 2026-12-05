@@ -116,6 +116,7 @@ function installShim({
         throw new Error(
           `An othrys command already exists at ${shim}. Start that installation before opening the app.`,
           { cause: error },
+          { cause: error },
         )
       }
     }
@@ -268,9 +269,8 @@ export function stopDesktop() {
     argumentsStart,
     argumentsEnd,
   )
-  const installedArguments = launchdArguments({ text: owned.plist }).map(
-    argument => argument.trim(),
-  )
+  const installedArguments = launchdArguments({ text: owned.plist })
+    .map(argument => argument.trim())
   const sameArguments = argumentsStart > 0 && argumentsEnd >= argumentsStart
     && loadedArguments.length === installedArguments.length
     && loadedArguments.every((

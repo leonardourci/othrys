@@ -443,9 +443,9 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
       }
     }
   })
-  const defaultChecks = accounts.length ? [] : availableHarnesses.map(name => authenticated({
-    name,
-  }))
+  const defaultChecks = accounts.length
+    ? []
+    : availableHarnesses.map(name => authenticated({ name }))
   const [
     results,
     defaultLogins,
