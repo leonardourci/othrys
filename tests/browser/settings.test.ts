@@ -1,4 +1,4 @@
-import { beforeAll, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -70,5 +70,64 @@ test(
       check: () => othrys.home().settings.settings.upgradeChannel === 'stable',
     })
     await channel.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'Mac distribution settings default off and save independently of the source upgrade channel',
+  async () => {
+    const sourceChannel = othrys.home().settings.settings.upgradeChannel
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('Mac')
+    const refresh = page.getByRole(
+      'switch',
+      { name: 'Refresh Mac app after source upgrades' },
+    )
+    await refresh.waitFor({ state: 'visible' })
+    expect(await refresh.getAttribute('aria-checked')).toBe('false')
+    const updates = page.getByRole(
+      'switch',
+      { name: 'Automatic Mac app updates' },
+    )
+    expect(await updates.getAttribute('aria-checked')).toBe('false')
+    await refresh.click()
+    await updates.click()
+    await page.getByRole(
+      'radiogroup',
+      { name: 'Mac app update channel' },
+    ).getByRole(
+      'radio',
+      { name: 'Canary' },
+    )
+      .click()
+    await until({
+      what: 'Mac update settings to save',
+      check: () => {
+        const settings = othrys.home().settings.settings
+
+        return settings.desktopRefreshOnUpgrade && settings.desktopUpdates && settings.desktopUpdateChannel === 'canary'
+      },
+    })
+    expect(othrys.home().settings.settings.upgradeChannel).toBe(sourceChannel)
+    await page.reload()
+    await search.fill('Mac')
+    await page.getByRole(
+      'radio',
+      {
+        name: 'Canary',
+        checked: true,
+      },
+    ).waitFor({ state: 'visible' })
+    expect(await refresh.getAttribute('aria-checked')).toBe('true')
+    expect(await updates.getAttribute('aria-checked')).toBe('true')
   },
 )
