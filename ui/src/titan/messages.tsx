@@ -33,7 +33,7 @@ import { focusChatComposer } from './composer-shortcut.ts'
 import { HIGHLIGHT_SUPPORTED,clearHighlights,commentRanges,paintCommentRanges } from './comment-highlight.ts'
 import { MessageComment } from './message-comment.tsx'
 import {
-  MESSAGE_CONTROLS,MESSAGE_DECORATIONS,isMessageBlockKey,messageBlock,messageBlockKey,samePassage,
+  MESSAGE_DECORATIONS,isMessageBlockKey,messageBlock,messageBlockKey,samePassage,
   selectedPassage,type CommentPassage,
 } from './message-selection.ts'
 import type { OthrysLookup } from './othrys-action.ts'
@@ -771,7 +771,7 @@ export function Messages({
       highlight,
     ],
   )
-  useEffect(
+  useLayoutEffect(
     () => () => {
       clearHighlights({ name: highlight })
     },
@@ -882,7 +882,6 @@ export function Messages({
 
   return (
     <TaskReferencesProvider references={taskReferences} openTask={openTask}>
-      <style>{`.messages :is(${MESSAGE_CONTROLS}) { user-select: none; }::highlight(${highlight}) { background-color: var(--comment-highlight); }`}</style>
       <div
         className="messages [&_:is(a,img):not(.composer-field_*)]:[-webkit-user-drag:none] relative flex flex-col gap-message-gap pt-2 in-[.chat-frame]:gap-(--chat-gap) outline-none [--message-gap:var(--chat-gap,var(--spacing-message-gap))]"
         data-highlight={highlight}
