@@ -329,12 +329,18 @@ async function probeTool({
     await runProbe(
       name,
       args,
-      { timeout: PROBE_TIMEOUT_MS, env },
+      {
+        timeout: PROBE_TIMEOUT_MS,
+        env,
+      },
     )
 
     return true
   } catch (error) {
-    const failure = error as { code?: string | number; killed?: boolean }
+    const failure = error as {
+      code?: string | number
+      killed?: boolean
+    }
 
     if (typeof failure.code === 'number' || failure.code === 'ENOENT' || failure.code === 'EACCES' || failure.killed) {
       return false
@@ -352,23 +358,30 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   })
 
   const tools = [
+    [
+      'git',
+      ['--version'],
+      'install Git (xcode-select --install)',
+    ],
+    [
+      'gh',
       [
-        'git',
-        ['--version'],
-        'install Git (xcode-select --install)',
+        'auth',
+        'status',
       ],
-      [
-        'gh',
-        [
-          'auth',
-          'status',
-        ],
-        'install GitHub CLI and run `gh auth login`',
-      ],
-    ] as const
+      'install GitHub CLI and run `gh auth login`',
+    ],
+  ] as const
 
-  const toolChecks = tools.map(async ([name, args, fix]) => {
-    if (!await probeTool({ name, args })) {
+  const toolChecks = tools.map(async ([
+    name,
+    args,
+    fix,
+  ]) => {
+    if (!await probeTool({
+      name,
+      args,
+    })) {
       return {
         name,
         missing: `${name} is unavailable or needs sign-in`,
@@ -390,7 +403,13 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     name: Harness
     folder?: string
   }) => {
-    const args = name === 'claude' ? ['auth', 'status'] : ['login', 'status']
+    const args = name === 'claude' ? [
+      'auth',
+      'status',
+    ] : [
+      'login',
+      'status',
+    ]
     const env = { ...process.env }
 
     if (folder !== undefined) {
@@ -398,14 +417,24 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
       env[environmentKey] = folder
     }
 
-    return probeTool({ name, args, env })
+    return probeTool({
+      name,
+      args,
+      env,
+    })
   }
 
   const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
-  const accountChecks = accounts.map(async ([name, account]) => {
+  const accountChecks = accounts.map(async ([
+    name,
+    account,
+  ]) => {
     const folder = loginFolder({ account })
 
-    if (!await authenticated({ name: account.provider, folder })) {
+    if (!await authenticated({
+      name: account.provider,
+      folder,
+    })) {
       return {
         name: `auth:${name}`,
         missing: `${name} needs its CLI or sign-in`,
@@ -415,8 +444,14 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     }
   })
   const defaultChecks = accounts.length ? [] : availableHarnesses.map(name => authenticated({ name }))
-  const [results, defaultLogins] = await Promise.all([
-    Promise.all([...toolChecks, ...accountChecks]),
+  const [
+    results,
+    defaultLogins,
+  ] = await Promise.all([
+    Promise.all([
+      ...toolChecks,
+      ...accountChecks,
+    ]),
     Promise.all(defaultChecks),
   ])
 

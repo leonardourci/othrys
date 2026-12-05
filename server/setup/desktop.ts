@@ -23,7 +23,10 @@ const markerPath = () => join(
 
 function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
   try {
-    const installed = JSON.parse(readFileSync(markerPath(), 'utf8')) as {
+    const installed = JSON.parse(readFileSync(
+      markerPath(),
+      'utf8',
+    )) as {
       plist?: string
       node?: string
       cli?: string
@@ -33,11 +36,22 @@ function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
       return undefined
     }
 
-    const service = serviceFile({ platform: 'darwin', userHome })
-    const plist = readFileSync(service.path, 'utf8')
+    const service = serviceFile({
+      platform: 'darwin',
+      userHome,
+    })
+    const plist = readFileSync(
+      service.path,
+      'utf8',
+    )
 
     if (plist === installed.plist) {
-      return { ...service, plist, node: installed.node, cli: installed.cli }
+      return {
+        ...service,
+        plist,
+        node: installed.node,
+        cli: installed.cli,
+      }
     }
   } catch (error) {
     if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -69,25 +83,47 @@ function installShim({
     dirname(shim),
     { recursive: true },
   )
-  const staging = mkdtempSync(join(dirname(shim), '.othrys-'))
-  const staged = join(staging, 'othrys')
+  const staging = mkdtempSync(join(
+    dirname(shim),
+    '.othrys-',
+  ))
+  const staged = join(
+    staging,
+    'othrys',
+  )
 
   try {
-    writeFileSync(staged, command, { mode: EXECUTABLE_MODE })
+    writeFileSync(
+      staged,
+      command,
+      { mode: EXECUTABLE_MODE },
+    )
 
     try {
-      linkSync(staged, shim)
+      linkSync(
+        staged,
+        shim,
+      )
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
         throw error
       }
 
-      if (!lstatSync(shim).isFile() || readFileSync(shim, 'utf8') !== command) {
+      if (!lstatSync(shim).isFile() || readFileSync(
+        shim,
+        'utf8',
+      ) !== command) {
         throw new Error(`An othrys command already exists at ${shim}. Start that installation before opening the app.`)
       }
     }
   } finally {
-    rmSync(staging, { recursive: true, force: true })
+    rmSync(
+      staging,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
   }
 }
 
@@ -106,7 +142,11 @@ export async function startDesktop({
   const owned = ownedService({ userHome })
 
   if (owned) {
-    installShim({ node: owned.node, cli: owned.cli, userHome })
+    installShim({
+      node: owned.node,
+      cli: owned.cli,
+      userHome,
+    })
   }
 
   if (existing) {
@@ -131,14 +171,29 @@ export async function startDesktop({
       ...options,
       preview: true,
     })
-    installShim({ node, cli, userHome })
+    installShim({
+      node,
+      cli,
+      userHome,
+    })
     setupService({
       ...options,
       onCreated: ({ plist }) => {
         const marker = markerPath()
         const staged = `${marker}.${process.pid}`
-        writeFileSync(staged, JSON.stringify({ plist, node, cli }), { mode: 0o600 })
-        renameSync(staged, marker)
+        writeFileSync(
+          staged,
+          JSON.stringify({
+            plist,
+            node,
+            cli,
+          }),
+          { mode: 0o600 },
+        )
+        renameSync(
+          staged,
+          marker,
+        )
       },
     })
   } else {
@@ -180,7 +235,17 @@ export function stopDesktop() {
   let job: string
 
   try {
-    job = execFileSync('launchctl', ['print', target], { encoding: 'utf8', stdio: 'pipe' })
+    job = execFileSync(
+      'launchctl',
+      [
+        'print',
+        target,
+      ],
+      {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      },
+    )
   } catch (error) {
     if ((error as { status?: number }).status === 113) {
       return false
@@ -192,12 +257,21 @@ export function stopDesktop() {
   const lines = job.split('\n').map(line => line.trim())
   const fromInstalledPlist = lines.includes(`path = ${owned.path}`)
   const argumentsStart = lines.indexOf('arguments = {') + 1
-  const argumentsEnd = lines.indexOf('}', argumentsStart)
-  const loadedArguments = lines.slice(argumentsStart, argumentsEnd)
+  const argumentsEnd = lines.indexOf(
+    '}',
+    argumentsStart,
+  )
+  const loadedArguments = lines.slice(
+    argumentsStart,
+    argumentsEnd,
+  )
   const installedArguments = launchdArguments({ text: owned.plist }).map(argument => argument.trim())
   const sameArguments = argumentsStart > 0 && argumentsEnd >= argumentsStart
     && loadedArguments.length === installedArguments.length
-    && loadedArguments.every((argument, index) => argument === installedArguments[index])
+    && loadedArguments.every((
+      argument,
+      index,
+    ) => argument === installedArguments[index])
 
   if (!fromInstalledPlist || !sameArguments) {
     return false

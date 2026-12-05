@@ -50,12 +50,17 @@ async function startLocal() {
 
 function connectLocal() {
   if (!connectingLocal) {
-    connectingLocal = startLocal().then(connect).catch(async error => {
-      await showConnection({ offline: true })
-      dialog.showErrorBox('Othrys could not start', (error as Error).message)
-    }).finally(() => {
-      connectingLocal = undefined
-    })
+    connectingLocal = startLocal().then(connect)
+      .catch(async error => {
+        await showConnection({ offline: true })
+        dialog.showErrorBox(
+          'Othrys could not start',
+          (error as Error).message,
+        )
+      })
+      .finally(() => {
+        connectingLocal = undefined
+      })
   }
 
   return connectingLocal
@@ -188,7 +193,10 @@ async function createWindow() {
     try {
       await startLocal()
     } catch (error) {
-      dialog.showErrorBox('Othrys could not start', (error as Error).message)
+      dialog.showErrorBox(
+        'Othrys could not start',
+        (error as Error).message,
+      )
     }
   } else {
     try {

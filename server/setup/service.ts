@@ -270,7 +270,12 @@ const systemdSetting = ({
 export function launchdArguments({ text }: { text: string }): string[] {
   const argumentsXml = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? ''
 
-  return Array.from(argumentsXml.matchAll(/<string>([^<]*)<\/string>/g), ([, value = '']) => unxml({ text: value }))
+  return Array.from(
+    argumentsXml.matchAll(/<string>([^<]*)<\/string>/g),
+    ([
+      , value = '',
+    ]) => unxml({ text: value }),
+  )
 }
 
 const SERVICE_DEFINITIONS = {
