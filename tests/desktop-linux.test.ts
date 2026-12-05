@@ -53,10 +53,13 @@ test(
       'app-storage',
     )
     mkdirSync(appStorage)
-    mkdirSync(join(
-      userHome,
-      '.local/share',
-    ), { recursive: true })
+    mkdirSync(
+      join(
+        userHome,
+        '.local/share',
+      ),
+      { recursive: true },
+    )
     symlinkSync(
       appStorage,
       join(
