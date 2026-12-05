@@ -121,13 +121,22 @@ export function serviceFile({
 
 // Starts this home's installed login service, so the server it runs keeps the service's supervision,
 // arguments and environment. A job launchd has not loaded is loaded, which starts it.
-export async function startService() {
+export async function startService({
+  platform = process.platform,
+  userHome = homedir(),
+}: {
+  platform?: NodeJS.Platform
+  userHome?: string
+} = {}) {
   const {
     label,
     path,
-  } = serviceFile()
+  } = serviceFile({
+    platform,
+    userHome,
+  })
 
-  if (process.platform === 'linux') {
+  if (platform === 'linux') {
     const started = await runProcess({
       command: 'systemctl',
       args: [
@@ -658,7 +667,13 @@ export function setupService({
 <plist version="1.0"><dict>
 <key>Label</key><string>${label}</string>
 <key>ProgramArguments</key><array>${args.map(arg => `<string>${xml({ text: arg })}</string>`).join('')}</array>
-<key>EnvironmentVariables</key><dict>${homeEntry}<key>OTHRYS_SERVICE_ROLE</key><string>application</string><key>PATH</key><string>${xml({ text: searchPath })}</string></dict>
+<key>EnvironmentVariables</key><dict>${homeEntry}<key>OTHRYS_SERVICE_ROLE</key><string>application</string><key>PATH</key><string>${xml({ text: searchPath })}</string>${[
+  'ELECTRON_RUN_AS_NODE',
+  'HOME',
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+].filter(name => environment[name]).map(name => `<key>${name}</key><string>${xml({ text: environment[name]! })}</string>`)
+  .join('')}</dict>
 <key>WorkingDirectory</key><string>${xml({ text: home })}</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>5</integer>
