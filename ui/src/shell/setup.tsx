@@ -86,7 +86,7 @@ export function DesktopSetup({
           text={'Tailscale is optional. To use Othrys from your phone or another computer, '
             + 'ask Titan to run /othrys-set-up-remote-access.'}
         />
-        <RichText text="If the Mac app installed your command, add `~/.local/bin` to your shell’s PATH." />
+        <RichText text="If the desktop app installed your command, add `~/.local/bin` to your shell’s PATH." />
         <Button onClick={close}>Open Othrys</Button>
       </div>
     </Dialog>
