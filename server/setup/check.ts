@@ -354,7 +354,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const loaded = loadTitan({ titanId }).state
   const items = setupCheck({
     titanId,
-    readable: projectsFor({state: loaded}),
+    readable: projectsFor({ state: loaded }),
   })
 
   const tools = [

@@ -60,10 +60,6 @@ function ownedService({ userHome = homedir() }: { userHome?: string } = {}) {
   }
 }
 
-export function desktopOwnsService() {
-  return ownedService() !== undefined
-}
-
 function installShim({
   node,
   cli,
@@ -160,10 +156,12 @@ export async function startDesktop({
     }
   }
 
-  if (!existsSync(serviceFile({
+  const installed = !existsSync(serviceFile({
     userHome,
     platform: 'darwin',
-  }).path)) {
+  }).path)
+
+  if (installed) {
     const options = {
       node,
       userHome,
@@ -184,19 +182,26 @@ export async function startDesktop({
       onCreated: ({ plist }) => {
         const marker = markerPath()
         const staged = `${marker}.${process.pid}`
-        writeFileSync(
-          staged,
-          JSON.stringify({
-            plist,
-            node,
-            cli,
-          }),
-          { mode: 0o600 },
-        )
-        renameSync(
-          staged,
-          marker,
-        )
+        try {
+          writeFileSync(
+            staged,
+            JSON.stringify({
+              plist,
+              node,
+              cli,
+            }),
+            { mode: 0o600 },
+          )
+          renameSync(
+            staged,
+            marker,
+          )
+        } finally {
+          rmSync(
+            staged,
+            { force: true },
+          )
+        }
       },
     })
   } else {
@@ -212,7 +217,7 @@ export async function startDesktop({
     if (server) {
       return {
         ...server,
-        installed: true,
+        installed,
         owned: ownedService({ userHome }) !== undefined,
       }
     }

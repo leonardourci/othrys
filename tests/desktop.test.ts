@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
-import { startDesktop, desktopOwnsService, stopDesktop } from '#setup/desktop.ts'
+import { startDesktop, stopDesktop } from '#setup/desktop.ts'
 import { serviceFile, setupService } from '#setup/service.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { editSettings } from './setup/settings-file.ts'
@@ -96,6 +96,14 @@ test(
       homedir(),
       '.local',
     ))
+    expect(() => setupService({
+      platform: 'darwin',
+      port,
+      onCreated: () => {
+        throw new Error('Cannot record service ownership')
+      },
+    })).toThrow('Cannot record service ownership')
+    expect(existsSync(serviceFile({ platform: 'darwin' }).path)).toBe(false)
     const installed = await startDesktop({
       node: process.execPath,
       cli: CLI,
@@ -212,6 +220,27 @@ test(
       env: process.env,
     }))
     expect((accountCheck.missing as { name: string }[]).filter(item => item.name.startsWith('auth:'))).toEqual([])
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {
+          'codex:custom': {
+            provider: 'codex',
+            folder: homedir(),
+          },
+        }
+      },
+    })
+    const unauthenticated = parsed(await othrys({
+      args: [
+        'setup',
+        'check',
+        '--json',
+      ],
+      env: process.env,
+    }))
+    expect(unauthenticated.missing).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'auth:codex:custom' }),
+    ]))
     expect(stopDesktop()).toBe(false)
     expect(existsSync(join(
       process.env.OTHRYS_HOME!,
@@ -283,6 +312,7 @@ test(
     })
     serverPid = restarted.pid
     expect(restarted.owned).toBe(true)
+    expect(restarted.installed).toBe(false)
     expect(execFileSync(
       shim,
       ['--help'],
@@ -292,7 +322,6 @@ test(
       plist,
       `${before}\n`,
     )
-    expect(desktopOwnsService()).toBe(false)
     const external = await startDesktop({
       node: '/not-used',
       cli: '/not-used',

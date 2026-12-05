@@ -237,11 +237,10 @@ export const GLOBAL_SCHEMA = {
     uniqueItems: true,
     default: DEFAULT_SETTINGS.allowedHosts,
   },
-  desktopStopOnQuit: {
-    type: 'boolean',
+  desktopStopOnQuit: bool({
     description: 'Stop the Mac app’s bundled Othrys service when quitting the app. Existing installations are never stopped by the app.',
     default: DEFAULT_SETTINGS.desktopStopOnQuit,
-  },
+  }),
   upgradeChannel: choice({
     description: 'Stable moves /upgrade to the newest release tag. Canary follows main, whose builds are labelled as the next patch’s canaries, such as v0.1.1-canary.14.',
     values: UPGRADE_CHANNELS,

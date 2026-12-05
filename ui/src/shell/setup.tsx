@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
 import type { SetupItem } from '#setup/check.ts'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -20,9 +20,21 @@ export function DesktopSetup({
     error,
     setError,
   ] = useState('')
+  const [
+    checking,
+    setChecking,
+  ] = useState(true)
+  const pending = useRef(false)
 
   async function refresh() {
+    if (pending.current) {
+      return
+    }
+
+    pending.current = true
+    setChecking(true)
     setError('')
+    setItems(undefined)
 
     try {
       const result = await command({
@@ -32,6 +44,9 @@ export function DesktopSetup({
       setItems((result.missing ?? []) as SetupItem[])
     } catch (failure) {
       setError((failure as Error).message)
+    } finally {
+      pending.current = false
+      setChecking(false)
     }
   }
 
@@ -48,6 +63,7 @@ export function DesktopSetup({
       close={close}
       actions={(
         <Button
+          disabled={checking}
           onClick={() => {
             void refresh()
           }}
@@ -56,11 +72,8 @@ export function DesktopSetup({
       )}
     >
       <div className="flex flex-col gap-4 p-4 text-ui">
-        <p>
-          Othrys runs in the background. Close this window and keep using the othrys command.
-        </p>
         {error && <p role="alert">{error}</p>}
-        {!items && !error && <p>Checking your installation…</p>}
+        {checking && <p>Checking your installation…</p>}
         {items?.length === 0 && <p>Your installation is ready.</p>}
         {items?.map(item => (
           <div key={item.name} className="flex flex-col gap-1">
@@ -73,7 +86,7 @@ export function DesktopSetup({
           text={'Tailscale is optional. To use Othrys from your phone or another computer, '
             + 'ask Titan to run /othrys-set-up-remote-access.'}
         />
-        <p>Add ~/.local/bin to your shell’s PATH to use othrys in a terminal.</p>
+        <RichText text="If the Mac app installed your command, add `~/.local/bin` to your shell’s PATH." />
         <Button onClick={close}>Open Othrys</Button>
       </div>
     </Dialog>

@@ -786,7 +786,14 @@ export function setupService({
       flag: onCreated ? 'wx' : 'w',
     },
   )
-  onCreated?.({ plist })
+  if (onCreated) {
+    try {
+      onCreated({ plist })
+    } catch (error) {
+      rmSync(path)
+      throw error
+    }
+  }
 
   try {
     run({
