@@ -124,7 +124,9 @@ export function ImageViewer({
         effectAttached.current = false
         // Strict Mode reattaches effects before this unmount cleanup reaches the browser history.
         queueMicrotask(() => {
-          if (!effectAttached.current && !backRequested.current && history.state?.imageViewer === marker) {
+          const ownsHistoryEntry = history.state?.imageViewer === marker
+
+          if (ownsHistoryEntry && !effectAttached.current && !backRequested.current) {
             history.back()
           }
         })
