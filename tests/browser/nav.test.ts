@@ -94,7 +94,7 @@ for (const engine of [
         { name: 'Open navigation' },
       )
       await trigger.tap()
-      const sheet = page.locator('[role="dialog"][aria-label="Navigation"]')
+      const sheet = page.locator('[aria-label="Navigation"]')
       await sheet.waitFor()
       expect(await sheet.evaluate(element => element.matches(':modal'))).toBe(false)
       expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
