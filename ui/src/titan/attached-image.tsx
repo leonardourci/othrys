@@ -7,6 +7,8 @@ import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 
+const SHOW_IMAGE = 'Show image'
+
 // A Titan serves its stored attachments and the images inside its task copies; any other path has no source.
 function attachmentSource({ path }: { path: string }) {
   const served = /\/titans\/([a-z0-9][a-z0-9._-]{0,63})\/(attachments\/[^/]+|copies\/.+)$/.exec(path)
@@ -78,12 +80,19 @@ export function shownImageData({ path }: { path: string }) {
 export function ImageViewer({
   path,
   label,
+  opener,
   close,
 }: {
   path: string
   label: string
+  opener?: HTMLElement
   close(): void
 }) {
+  const [portalTarget] = useState(() => {
+    const source = opener ?? document.activeElement
+
+    return source?.closest('dialog:modal') ?? document.body
+  })
   const src = attachmentSource({ path })
   const marker = useId()
   const effectAttached = useRef(false)
@@ -148,6 +157,8 @@ export function ImageViewer({
 
   return createPortal(
     <Dialog
+      presentation="popover"
+      opener={opener}
       title={label}
       className="image-viewer h-image-viewer-height max-h-none! w-image-viewer! max-w-none! overflow-hidden [&>.dialog-head]:shrink-0 [&_.dialog-head>h2]:min-w-0 [&_.dialog-head>h2]:truncate"
       actions={src && <CopyButton label="Copy image" write={() => copyImage({ src })} />}
@@ -155,7 +166,7 @@ export function ImageViewer({
     >
       {src ? <ImageViewport src={src} label={label} /> : <p className="muted">{imageLine({ path })}</p>}
     </Dialog>,
-    document.body,
+    portalTarget,
   )
 }
 
@@ -200,20 +211,35 @@ export function ImageChip({
   reference?: boolean
 }) {
   const [
-    open,
-    setOpen,
-  ] = useState(false)
+    viewer,
+    setViewer,
+  ] = useState<{ opener?: HTMLElement }>()
+  const chip = useRef<HTMLSpanElement>(null)
+
+  const openViewer = () => {
+    const opener = chip.current?.querySelector<HTMLElement>(`[title="${SHOW_IMAGE}"]`)
+    setViewer({ opener: opener ?? undefined })
+  }
 
   return (
     <>
-      <AttachmentCard
-        slot={<ImageThumb key={path} path={path} />}
-        label={label}
-        title="Show image"
-        tone={reference ? 'reference' : undefined}
-        open={() => setOpen(true)}
-      />
-      {open && <ImageViewer path={path} label={label} close={() => setOpen(false)} />}
+      <span ref={chip} className="contents">
+        <AttachmentCard
+          slot={<ImageThumb key={path} path={path} />}
+          label={label}
+          title={SHOW_IMAGE}
+          tone={reference ? 'reference' : undefined}
+          open={openViewer}
+        />
+      </span>
+      {viewer && (
+        <ImageViewer
+          path={path}
+          label={label}
+          opener={viewer.opener}
+          close={() => setViewer(undefined)}
+        />
+      )}
     </>
   )
 }
