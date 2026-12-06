@@ -163,6 +163,11 @@
           "uniqueItems": true,
           "default": []
         },
+        "androidRefreshOnUpgrade": {
+          "type": "boolean",
+          "description": "After a source upgrade, build and retain the signed Android APK on this computer for in-app updates. Requires JDK 21, Android SDK and the original signing key. Independent of Mac desktopUpdates.",
+          "default": false
+        },
         "desktopRefreshOnUpgrade": {
           "type": "boolean",
           "description": "After a source upgrade builds successfully on Mac, rebuild and replace an existing /Applications/Othrys.app from the same checkout. Relaunch its window without stopping the service.",

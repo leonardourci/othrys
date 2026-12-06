@@ -386,12 +386,14 @@ export async function runUpgrade({
   root = OTHRYS_ROOT,
   channel,
   refreshDesktop = false,
+  refreshAndroid = false,
   progress = () => {},
   signal,
 }: {
   root?: string
   channel: UpgradeChannel
   refreshDesktop?: boolean
+  refreshAndroid?: boolean
   progress?({ steps }: { steps: UpgradeStep[] }): void | Promise<void>
   // Aborting stops the running step and goes back, as a failed step does.
   signal?: AbortSignal
@@ -412,6 +414,7 @@ export async function runUpgrade({
       root,
       channel,
       refreshDesktop,
+      refreshAndroid,
       progress,
       signal,
     })
@@ -431,12 +434,14 @@ async function upgrade({
   root,
   channel,
   refreshDesktop,
+  refreshAndroid,
   progress,
   signal,
 }: {
   root: string
   channel: UpgradeChannel
   refreshDesktop: boolean
+  refreshAndroid: boolean
   progress({ steps }: { steps: UpgradeStep[] }): void | Promise<void>
   signal?: AbortSignal
 }): Promise<UpgradeResult> {
@@ -680,6 +685,22 @@ async function upgrade({
       } catch (error) {
         signal?.throwIfAborted()
         reasons.push(`Could not refresh the Mac app: ${(error as Error).message}`)
+      }
+    }
+
+    if (refreshAndroid) {
+      try {
+        await pnpm({
+          root,
+          args: [
+            'run',
+            'shell:refresh-android',
+          ],
+          signal,
+        })
+      } catch (error) {
+        signal?.throwIfAborted()
+        reasons.push(`Could not refresh the Android APK: ${(error as Error).message}`)
       }
     }
 

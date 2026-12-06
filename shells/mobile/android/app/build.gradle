@@ -3,15 +3,26 @@ apply plugin: 'com.android.application'
 android {
     namespace = "app.othrys.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "app.othrys.mobile"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode providers.gradleProperty("othrysVersionCode").get().toInteger()
+        versionName providers.gradleProperty("othrysVersionName").get()
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        debug {
+            storeFile file(System.getenv("OTHRYS_ANDROID_KEYSTORE") ?: "${System.getProperty('user.home')}/.android/debug.keystore")
+            storePassword System.getenv("OTHRYS_ANDROID_STORE_PASSWORD") ?: "android"
+            keyAlias System.getenv("OTHRYS_ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword System.getenv("OTHRYS_ANDROID_KEY_PASSWORD") ?: "android"
         }
     }
     buildTypes {

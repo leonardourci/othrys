@@ -23,10 +23,12 @@ public class MainActivity extends BridgeActivity {
     private static final String LOCAL_ORIGIN = "https://localhost";
     private SharedPreferences preferences;
     private String server;
+    private AppUpdate appUpdate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        appUpdate = new AppUpdate(this);
         preferences = getSharedPreferences("connection", MODE_PRIVATE);
         server = preferences.getString("server", null);
         ImageWebView webView = (ImageWebView) bridge.getWebView();
@@ -65,6 +67,7 @@ public class MainActivity extends BridgeActivity {
                         server = address;
                         preferences.edit().putString("server", server).apply();
                         view.loadUrl(server);
+                        appUpdate.check(server);
                     }
                     return true;
                 }
@@ -117,7 +120,20 @@ public class MainActivity extends BridgeActivity {
             showConnection(false);
         } else {
             webView.loadUrl(server);
+            appUpdate.check(server);
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (appUpdate != null) appUpdate.resume();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (appUpdate != null) appUpdate.close();
+        super.onDestroy();
     }
 
     private void removeNativeBridge(WebView webView) {
@@ -164,6 +180,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void showConnection(boolean offline) {
+        appUpdate.clearCheck();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         if (server != null) page.appendQueryParameter("server", server);
         if (offline) page.appendQueryParameter("offline", "1");
