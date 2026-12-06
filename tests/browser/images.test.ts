@@ -609,7 +609,11 @@ for (const engine of [
         },
       ).click()
       const picture = image.getByRole('img')
-      await expect.poll(() => picture.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).a)).toBe(2)
+      await expect.poll(() => picture.evaluate(element => {
+        const transform = getComputedStyle(element).transform
+
+        return new DOMMatrixReadOnly(transform).a
+      })).toBe(2)
       expect(await image.evaluate(element => element.contains(document.activeElement))).toBe(true)
       await page.keyboard.press('Escape')
       await image.waitFor({ state: 'detached' })
