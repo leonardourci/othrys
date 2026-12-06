@@ -85,6 +85,10 @@ Rules:
 
 `setup/fixtures/gh-axi.mjs` stands in for `gh-axi`: set `OTHRYS_GH_AXI` to it and `OTHRYS_FAKE_GITHUB` to a folder holding `<owner>/<repo>/<number>.json` pull requests (`state`, `checks`, `head`, `draft`, `unreadable`, which fails `pr view` as a lost login does, `conflicts`, `reviews` as `{ user, state, at }` and `mergeBehavior`, `merged` or `queued`). It answers merge requests too and logs every call in `calls.jsonl`. The quota fake reports a login folder holding a file named `exhausted` as out of quota, and a missing folder as signed out. `setup/upgrade.ts` makes a throwaway Othrys folder with its own origin, whose commits decide whether install or build fails and whose release tags the stable channel follows.
 
+## Android image paste
+
+On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the empty editor’s Paste action and the keyboard’s `commitContent` API deliver PNG bytes in a file-only paste event. It also checks that changing the port disables keyboard image input and that the editor on the saved server has no native Capacitor bridge. The image provider is packaged only in the test APK.
+
 ## What each file covers
 
 - `access.test.ts`: agent command notices, the guard against self-approval, Titan's own permission requests, the page's token, socket, `/api/run` and image files.
@@ -123,8 +127,4 @@ Rules:
 - `browser/settings.test.ts`: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored.
 - `browser/status.test.ts`: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
 
-- `browser/images.test.ts`: Chrome and WebKit at desktop and touch phone widths open landscape, portrait and small images fitted in the same modal size, keep image rendering contained and asynchronous, zoom and pan with a mouse, touch double-tap, and wheel, and close through Escape, Back and Close. Chrome also exercises native two-finger pinch and touch pan; desktop WebKit exercises Safari gesture events.
-
-## Android image paste
-
-On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the empty editor’s Paste action and the keyboard’s `commitContent` API deliver PNG bytes in a file-only paste event. It also checks that changing the port disables keyboard image input and that the editor on the saved server has no native Capacitor bridge. The image provider is packaged only in the test APK.
+- `browser/images.test.ts`: Chrome and WebKit at desktop and touch phone widths open landscape, portrait and small images fitted in the same popover-backed dialog size, trap Tab and programmatic focus, dismiss the backdrop, work inside a native task modal, keep image rendering contained and asynchronous, zoom and pan with a mouse, touch double-tap, and wheel, and close through Escape, Back and Close. Chrome also exercises native two-finger pinch and touch pan; desktop WebKit exercises Safari gesture events.
