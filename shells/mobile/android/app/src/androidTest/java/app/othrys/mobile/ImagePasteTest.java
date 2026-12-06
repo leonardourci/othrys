@@ -6,17 +6,18 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
-import android.os.Build;
 import android.view.MotionEvent;
 import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
-import android.view.inputmethod.InputContentInfo;
 import android.webkit.WebView;
 import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import androidx.core.view.inputmethod.EditorInfoCompat;
+import androidx.core.view.inputmethod.InputConnectionCompat;
+import androidx.core.view.inputmethod.InputContentInfoCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
@@ -36,17 +37,20 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class ImagePasteTest {
     private static final long CALLBACK_TIMEOUT_SECONDS = 10;
+    private static final String SERVER_URL = "http://127.0.0.1:4799/";
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final CountDownLatch imageReceived = new CountDownLatch(1);
     private MainActivity activity;
     private WebView view;
+    private SharedPreferences preferences;
     private String previousServer;
     private final Uri image = Uri.parse("content://app.othrys.mobile.test.images/paste.png");
 
     @Before public void openEditor() throws Exception {
         Context context = instrumentation.getTargetContext();
-        previousServer = context.getSharedPreferences("connection", Context.MODE_PRIVATE).getString("server", null);
-        context.getSharedPreferences("connection", Context.MODE_PRIVATE).edit().putString("server", "http://127.0.0.1:4799").commit();
+        preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
+        previousServer = preferences.getString("server", null);
+        preferences.edit().putString("server", SERVER_URL).commit();
         activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         view = activity.getBridge().getWebView();
         CountDownLatch loaded = new CountDownLatch(1);
@@ -63,7 +67,7 @@ public class ImagePasteTest {
                     });
                 }
             });
-            view.loadDataWithBaseURL("http://127.0.0.1:4799/", """
+            view.loadDataWithBaseURL(SERVER_URL, """
                     <meta name="viewport" content="width=device-width,initial-scale=1">
                     <div style="min-height:100px" contenteditable="plaintext-only" id="composer">Text</div>
                     <script>
@@ -73,10 +77,11 @@ public class ImagePasteTest {
                         if (!files.length) return;
                         event.preventDefault();
                         window.images = files.map(file => ({ type: file.type, size: file.size }));
+                        window.pastedText = event.clipboardData.getData('text/plain');
                         document.title = 'Image received';
                       });
                     </script>
-                    """, "text/html", "UTF-8", "http://127.0.0.1:4799/");
+                    """, "text/html", "UTF-8", SERVER_URL);
         });
         assertTrue("Editor loaded", loaded.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         int[] location = new int[2];
@@ -86,26 +91,28 @@ public class ImagePasteTest {
         instrumentation.sendPointerSync(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, location[0] + 60, location[1] + 60, 0));
         evaluate("composer.focus();getSelection().selectAllChildren(composer);true");
         instrumentation.waitForIdleSync();
-        assertEquals("\"http://127.0.0.1:4799/\"", evaluate("location.href"));
+        assertEquals("\"" + SERVER_URL + "\"", evaluate("location.href"));
+        assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
     }
 
     @After public void closeEditor() {
-        if (activity == null) return;
-        activity.getSharedPreferences("connection", Context.MODE_PRIVATE).edit().putString("server", previousServer).commit();
-        instrumentation.runOnMainSync(() -> activity.finish());
+        if (preferences != null) preferences.edit().putString("server", previousServer).commit();
+        if (activity != null) instrumentation.runOnMainSync(() -> activity.finish());
     }
 
-    @Test public void keyboardCommitContentAttachesAnImageWithoutABridge() throws Exception {
-        if (Build.VERSION.SDK_INT < 25) return;
+    @Test public void keyboardCommitContentAttachesAnImage() throws Exception {
         instrumentation.runOnMainSync(() -> {
             EditorInfo editor = new EditorInfo();
             InputConnection connection = view.onCreateInputConnection(editor);
             assertNotNull(connection);
-            assertTrue("Keyboard must be offered image input", Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
-            assertTrue(connection.commitContent(new InputContentInfo(image, new ClipDescription("image", new String[]{"image/png"}), null), 0, null));
+            ClipDescription description = new ClipDescription("image", new String[]{"image/png"});
+            assertTrue("Keyboard can insert a PNG",
+                    Arrays.stream(EditorInfoCompat.getContentMimeTypes(editor))
+                            .anyMatch(type -> ClipDescription.compareMimeTypes("image/png", type)));
+            InputContentInfoCompat content = new InputContentInfoCompat(image, description, null);
+            assertTrue(InputConnectionCompat.commitContent(connection, editor, content, 0, null));
         });
         awaitImage();
-        assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
     }
 
     @Test public void emptyEditorOffersImagePasteOnLongPress() throws Exception {
@@ -128,6 +135,7 @@ public class ImagePasteTest {
         assertEquals("1", evaluate("images.length"));
         assertEquals("\"image/png\"", evaluate("images[0].type"));
         assertEquals("true", evaluate("images[0].size > 0"));
+        assertEquals("\"\"", evaluate("pastedText"));
     }
 
     private String evaluate(String script) throws Exception {
