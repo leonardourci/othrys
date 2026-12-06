@@ -1,13 +1,18 @@
 package app.othrys.mobile;
 
 import android.app.Instrumentation;
+import android.content.ClipData;
 import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
+import android.view.ActionMode;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.inputmethod.InputContentInfo;
 import android.view.MotionEvent;
 import android.os.SystemClock;
@@ -72,7 +77,7 @@ public class ImagePasteTest {
 
                 @Override public void onPageFinished(WebView webView, String url) {
                     webView.evaluateJavascript("!!document.getElementById('composer')", ready -> {
-                        if (ready.equals("true")) loaded.countDown();
+                    if ("true".equals(ready)) loaded.countDown();
                     });
                 }
             });
@@ -161,6 +166,39 @@ public class ImagePasteTest {
             assertNotNull(view.onCreateInputConnection(editor));
             assertFalse(Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
         });
+    }
+
+    @Test public void clipboardPasteAddsAnImageFromTheFloatingMenu() throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= 28);
+        evaluate("composer.textContent = ''; composer.focus(); true");
+        instrumentation.runOnMainSync(() -> {
+            ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+            ClipData previousClip = clipboard.getPrimaryClip();
+            clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "Image", image));
+            try {
+                ActionMode mode = view.startActionMode(new ActionMode.Callback2() {
+                    @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return true; }
+                    @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
+                    @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return false; }
+                    @Override public void onDestroyActionMode(ActionMode mode) {}
+                }, ActionMode.TYPE_FLOATING);
+                assertNotNull(mode);
+                try {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Text", "Keep text paste with WebView"));
+                    mode.invalidate();
+                    assertNull(mode.getMenu().findItem(android.R.id.paste));
+                    clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "Image", image));
+                    mode.invalidate();
+                    assertTrue(mode.getMenu().performIdentifierAction(android.R.id.paste, 0));
+                } finally {
+                    mode.finish();
+                }
+            } finally {
+                if (previousClip == null) clipboard.clearPrimaryClip();
+                else clipboard.setPrimaryClip(previousClip);
+            }
+        });
+        awaitImage();
     }
 
     private void awaitImage() throws Exception {

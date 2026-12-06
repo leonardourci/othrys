@@ -87,7 +87,7 @@ Rules:
 
 ## Android image paste
 
-On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the keyboard’s `commitContent` API delivers PNG bytes in a file-only paste event and rejects oversized content. It checks that changing the port disables keyboard image input and that the saved server has no native Capacitor bridge. On Android 8 and later, it also checks that keyboard input from a previous document is discarded after reloading the same URL. The image provider is packaged only in the test APK. Check the native long-press Paste action manually with an image in Android’s system clipboard; its UI test was removed after an editor-load renderer race.
+On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the keyboard’s `commitContent` API delivers PNG bytes in a file-only paste event and rejects oversized content. It checks that changing the port disables keyboard image input and that the saved server has no native Capacitor bridge. On Android 8 and later, it checks that keyboard input from a previous document is discarded after reloading the same URL. On Android 9 and later, it also checks that the floating menu attaches clipboard images and removes the added Paste item when the clipboard switches to text. The image provider is packaged only in the test APK. To check the long-press gesture, copy an image to Android’s system clipboard, long-press an empty message box and choose Paste.
 
 ## Android launcher icon
 

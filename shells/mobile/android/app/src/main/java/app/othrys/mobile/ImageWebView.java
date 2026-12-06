@@ -37,6 +37,7 @@ public final class ImageWebView extends CapacitorWebView {
     private static final String IMAGE_MIME_TYPE = "image/*";
     private static final String LOG_TAG = "OthrysPaste";
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024 * 3 / 4;
+    private static final int IMAGE_PASTE_MENU_GROUP = 1;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private BooleanSupplier imagePasteAllowed = () -> false;
     private volatile int pageGeneration;
@@ -56,9 +57,12 @@ public final class ImageWebView extends CapacitorWebView {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 return addPaste(menu);
             }
-            @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
+            @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+                return updatePasteMenu(menu, generation);
+            }
             @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                return pasteImage(mode, item, generation);
+                if (!pasteImage(mode, item, generation)) mode.finish();
+                return true;
             }
             @Override public void onDestroyActionMode(ActionMode mode) {}
             @Override public void onGetContentRect(ActionMode mode, View view, Rect rect) {
@@ -162,15 +166,18 @@ public final class ImageWebView extends CapacitorWebView {
         return super.startActionMode(new ActionMode.Callback2() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 boolean created = callback.onCreateActionMode(mode, menu);
-                if (created) addPaste(menu);
+                if (created) updatePasteMenu(menu, generation);
                 return created;
             }
             @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
                 boolean changed = callback.onPrepareActionMode(mode, menu);
-                return addPaste(menu) || changed;
+                return updatePasteMenu(menu, generation) || changed;
             }
             @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                return pasteImage(mode, item, generation) || callback.onActionItemClicked(mode, item);
+                if (pasteImage(mode, item, generation)) return true;
+                if (item.getGroupId() != IMAGE_PASTE_MENU_GROUP) return callback.onActionItemClicked(mode, item);
+                mode.invalidate();
+                return true;
             }
             @Override public void onDestroyActionMode(ActionMode mode) { callback.onDestroyActionMode(mode); }
             @Override public void onGetContentRect(ActionMode mode, View view, Rect rect) {
@@ -183,7 +190,7 @@ public final class ImageWebView extends CapacitorWebView {
     private boolean pasteImage(ActionMode mode, MenuItem item, int generation) {
         if (item.getItemId() != android.R.id.paste) return false;
         if (generation != pageGeneration) return false;
-        if (!canOfferImagePaste()) return false;
+        if (!imagePasteAllowed.getAsBoolean() || reader.isShutdown()) return false;
         ClipData clip = imageOnlyClip();
         if (clip == null) return false;
         paste(clip, generation);
@@ -192,13 +199,23 @@ public final class ImageWebView extends CapacitorWebView {
     }
 
     private boolean addPaste(Menu menu) {
-        if (menu.findItem(android.R.id.paste) != null || !canOfferImagePaste()) return false;
-        menu.add(Menu.NONE, android.R.id.paste, Menu.NONE, android.R.string.paste).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+        if (menu.findItem(android.R.id.paste) != null) return false;
+        menu.add(IMAGE_PASTE_MENU_GROUP, android.R.id.paste, Menu.NONE, android.R.string.paste)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+        return true;
+    }
+
+    private boolean updatePasteMenu(Menu menu, int generation) {
+        if (generation == pageGeneration && canOfferImagePaste()) return addPaste(menu);
+        MenuItem paste = menu.findItem(android.R.id.paste);
+        if (paste == null || paste.getGroupId() != IMAGE_PASTE_MENU_GROUP) return false;
+        menu.removeItem(android.R.id.paste);
         return true;
     }
 
     private void paste(ClipData clip, int generation) {
         String page = getUrl();
+        if (!canDeliverTo(page, generation)) return;
         reader.execute(() -> {
             if (generation != pageGeneration) return;
             try {
@@ -267,7 +284,11 @@ public final class ImageWebView extends CapacitorWebView {
     }
 
     @Override public void destroy() {
-        reader.shutdownNow();
+        stopImageReads();
         super.destroy();
+    }
+
+    void stopImageReads() {
+        reader.shutdownNow();
     }
 }

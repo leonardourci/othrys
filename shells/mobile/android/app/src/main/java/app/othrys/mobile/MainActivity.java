@@ -133,6 +133,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (appUpdate != null) appUpdate.close();
+        if (bridge != null) ((ImageWebView) bridge.getWebView()).stopImageReads();
         super.onDestroy();
     }
 
