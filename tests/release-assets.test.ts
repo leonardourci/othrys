@@ -297,7 +297,7 @@ test(
     writeFileSync(
       join(
         release.directory,
-      '.git/index',
+        '.git/index',
       ),
       'corrupt index',
     )
