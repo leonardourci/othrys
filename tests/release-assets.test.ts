@@ -88,7 +88,7 @@ function fixture() {
       sdk,
       'build-tools/36.0.0/apksigner',
     ),
-    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"\nif [ "$ADDITIONAL_SIGNER" = yes ]; then echo "Signer #2 certificate SHA-256 digest: another-certificate"; fi' ,
+    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"\nif [ "$ADDITIONAL_SIGNER" = yes ]; then echo "Signer #2 certificate SHA-256 digest: another-certificate"; fi',
   })
   mkdirSync(join(
     directory,
