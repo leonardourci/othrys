@@ -44,7 +44,7 @@ export function ImageViewport({
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
-  const toggle = useRef<() => void>(() => {})
+  const toggle = useRef<() => void>(null)
   const [
     zoomed,
     setZoomed,
@@ -57,8 +57,13 @@ export function ImageViewport({
         signal: listeners.signal,
         passive: false,
       }
-      const surface = viewport.current!
-      const picture = image.current!
+      const surface = viewport.current
+      const picture = image.current
+
+      if (!surface || !picture) {
+        return
+      }
+
       const pointers = new Map<number, Point>()
       let scale = 1
       let offset = {
@@ -70,7 +75,7 @@ export function ImageViewport({
         x: 0,
         y: 0,
       }
-      let lastTap = 0
+      let lastTap: { time: number; at: Point } | undefined
 
       const paint = () => {
         if (picture.naturalWidth === 0) {
@@ -116,9 +121,11 @@ export function ImageViewport({
       const zoom = ({
         next,
         at,
+        destination = at,
       }: {
         next: number
         at: Point
+        destination?: Point
       }) => {
         const bounded = Math.max(
           1,
@@ -129,8 +136,8 @@ export function ImageViewport({
         )
         const ratio = bounded / scale
         offset = {
-          x: at.x - (at.x - offset.x) * ratio,
-          y: at.y - (at.y - offset.y) * ratio,
+          x: destination.x - (at.x - offset.x) * ratio,
+          y: destination.y - (at.y - offset.y) * ratio,
         }
         scale = bounded
         paint()
@@ -151,8 +158,11 @@ export function ImageViewport({
         }
       }
 
-      toggle.current = () => zoom({
+      const toggleZoom = ({ at }: { at: Point }) => zoom({
         next: scale > 1 ? 1 : TOGGLE_ZOOM,
+        at,
+      })
+      toggle.current = () => toggleZoom({
         at: {
           x: 0,
           y: 0,
@@ -182,13 +192,13 @@ export function ImageViewport({
         }
 
         const at = point(event)
-        const before = [...pointers.values()]
+        const other = pointers.size === 2
+          ? [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1]
+          : undefined
         pointers.set(
           event.pointerId,
           at,
         )
-        const after = [...pointers.values()]
-
         if (distance({
           first: started,
           second: at,
@@ -196,39 +206,33 @@ export function ImageViewport({
           moved = true
         }
 
-        if (before.length === 2 && after.length === 2) {
+        if (other) {
           const oldCenter = midpoint({
-            first: before[0]!,
-            second: before[1]!,
+            first: previous,
+            second: other,
           })
           const center = midpoint({
-            first: after[0]!,
-            second: after[1]!,
+            first: at,
+            second: other,
           })
           const oldDistance = distance({
-            first: before[0]!,
-            second: before[1]!,
+            first: previous,
+            second: other,
           })
           const newDistance = distance({
-            first: after[0]!,
-            second: after[1]!,
+            first: at,
+            second: other,
           })
-
-          if (oldDistance > 0) {
-            zoom({
-              next: scale * newDistance / oldDistance,
-              at: oldCenter,
-            })
-          }
-
-          offset.x += center.x - oldCenter.x
-          offset.y += center.y - oldCenter.y
-        } else if (pointers.size === 1 && scale > 1) {
+          zoom({
+            next: oldDistance > 0 ? scale * newDistance / oldDistance : scale,
+            at: oldCenter,
+            destination: center,
+          })
+        } else if (pointers.size === 1 && scale > 1 && moved) {
           offset.x += at.x - previous.x
           offset.y += at.y - previous.y
+          paint()
         }
-
-        paint()
       }
 
       const up = (event: PointerEvent) => {
@@ -239,22 +243,29 @@ export function ImageViewport({
         const tap = !moved && pointers.size === 1 && event.type === 'pointerup'
         pointers.delete(event.pointerId)
 
-        if (tap) {
-          const now = performance.now()
-          const desktop = event.pointerType === 'mouse'
+        if (!tap) {
+          lastTap = undefined
 
-          if (desktop || lastTap > 0 && now - lastTap < DOUBLE_TAP_MS) {
-            zoom({
-              next: scale > 1 ? 1 : TOGGLE_ZOOM,
-              at: point(event),
-            })
-            lastTap = 0
-          } else {
-            lastTap = now
-          }
+          return
         }
 
-        moved = true
+        const time = performance.now()
+        const at = point(event)
+        const nearbyTap = lastTap && distance({
+          first: lastTap.at,
+          second: at,
+        }) <= TAP_DISTANCE
+        const doubleTap = lastTap && nearbyTap && time - lastTap.time < DOUBLE_TAP_MS
+
+        if (event.pointerType === 'mouse' || doubleTap) {
+          toggleZoom({ at })
+          lastTap = undefined
+        } else {
+          lastTap = {
+            time,
+            at,
+          }
+        }
       }
 
       const wheel = (event: WheelEvent) => {
@@ -289,14 +300,13 @@ export function ImageViewport({
 
       const reset = () => {
         scale = 1
+        lastTap = undefined
         offset = {
           x: 0,
           y: 0,
         }
 
-        if (picture.naturalWidth > 0) {
-          paint()
-        }
+        paint()
       }
 
       const gestures = [
@@ -352,6 +362,7 @@ export function ImageViewport({
       )
 
       return () => {
+        toggle.current = null
         listeners.abort()
         resize.disconnect()
       }
@@ -362,7 +373,7 @@ export function ImageViewport({
   return (
     <>
       <div className="flex shrink-0 justify-center px-4 py-1">
-        <Button onClick={() => toggle.current()}>{zoomed ? 'Fit image' : 'Zoom in'}</Button>
+        <Button onClick={() => toggle.current?.()}>{zoomed ? 'Fit image' : 'Zoom in'}</Button>
       </div>
       <div
         ref={viewport}

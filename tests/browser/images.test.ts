@@ -32,31 +32,44 @@ beforeAll(async () => {
           80,
           60,
         ],
-      ]) {
+      ] as const) {
       const canvas = document.createElement('canvas')
-      canvas.width = width!
-      canvas.height = height!
-      const context = canvas.getContext('2d')!
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+
+      if (!context) {
+        throw new Error('Could not create the image fixture canvas')
+      }
       context.fillStyle = '#387eaa'
       context.fillRect(
         0,
         0,
-        width!,
-        height!,
+        width,
+        height,
       )
       context.fillStyle = '#edb862'
       context.fillRect(
         0,
         0,
-        width! / 2,
-        height! / 2,
+        width / 2,
+        height / 2,
       )
-      const body = await new Promise<Blob>(resolve => canvas.toBlob(
-        // eslint-disable-next-line othrys/object-params -- Canvas owns the blob callback signature.
-        blob => resolve(blob!),
+      const body = await new Promise<Blob | null>(resolve => canvas.toBlob(
+        resolve,
         'image/png',
       ))
-      const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')!.content
+
+      if (!body) {
+        throw new Error('Could not encode the image fixture')
+      }
+
+      const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
+
+      if (!token) {
+        throw new Error('Missing attachment upload token')
+      }
+
       const response = await fetch(
         'attachments',
         {
@@ -68,6 +81,10 @@ beforeAll(async () => {
           body,
         },
       )
+      if (!response.ok) {
+        throw new Error(`Image fixture upload failed: ${response.status}`)
+      }
+
       paths.push((await response.json() as { path: string }).path)
     }
 
@@ -215,7 +232,7 @@ for (const engine of [
           { name: 'Image zoom and pan' },
         )
         const image = dialog.getByRole('img')
-        expect(await surface.count()).toBe(1)
+        await image.evaluate(async element => (element as HTMLImageElement).decode())
         const transform = () => image.evaluate(element => {
           const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform)
 
@@ -327,11 +344,17 @@ for (const engine of [
           )
           expect((await transform()).scale).toBeGreaterThan(1)
         } else {
+          const beforeDrag = await transform()
           await page.mouse.move(
             x,
             y,
           )
           await page.mouse.down()
+          await page.mouse.move(
+            x + 4,
+            y,
+          )
+          expect(await transform()).toEqual(beforeDrag)
           await page.mouse.move(
             x + 60,
             y,
@@ -417,9 +440,9 @@ for (const engine of [
           )
           await page.mouse.wheel(
             0,
-            -350,
+            -10000,
           )
-          await expect.poll(async () => (await transform()).scale).toBeGreaterThan(1)
+          await expect.poll(async () => (await transform()).scale).toBe(4)
           await page.mouse.wheel(
             0,
             10000,
@@ -434,6 +457,7 @@ for (const engine of [
             exact: true,
           },
         ).click()
+        await expect.poll(async () => (await transform()).scale).toBe(2)
         await page.setViewportSize(touch ? {
           width: 844,
           height: 390,
@@ -446,14 +470,21 @@ for (const engine of [
         await dialog.waitFor({ state: 'detached' })
         expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
         await chips.first().click()
-        await dialog.getByRole(
+        const close = dialog.getByRole(
           'button',
           {
             name: 'Close',
             exact: true,
           },
-        ).click()
+        )
+        await close.evaluate(element => {
+          if (element instanceof HTMLButtonElement) {
+            element.click()
+            element.click()
+          }
+        })
         await dialog.waitFor({ state: 'detached' })
+        expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
       },
     )
   }

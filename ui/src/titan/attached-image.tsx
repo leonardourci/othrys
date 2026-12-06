@@ -86,12 +86,13 @@ export function ImageViewer({
 }) {
   const src = attachmentSource({ path })
   const marker = useId()
-  const mounted = useRef(false)
+  const effectAttached = useRef(false)
+  const backRequested = useRef(false)
   const onBack = useEffectEvent(close)
 
   useEffect(
     () => {
-      mounted.current = true
+      effectAttached.current = true
 
       if (history.state?.imageViewer !== marker) {
         history.pushState(
@@ -120,10 +121,10 @@ export function ImageViewer({
           back,
         )
 
-        mounted.current = false
+        effectAttached.current = false
         // Strict Mode reattaches effects before this unmount cleanup reaches the browser history.
         queueMicrotask(() => {
-          if (!mounted.current && history.state?.imageViewer === marker) {
+          if (!effectAttached.current && !backRequested.current && history.state?.imageViewer === marker) {
             history.back()
           }
         })
@@ -134,7 +135,10 @@ export function ImageViewer({
 
   const closeViewer = () => {
     if (history.state?.imageViewer === marker) {
-      history.back()
+      if (!backRequested.current) {
+        backRequested.current = true
+        history.back()
+      }
     } else {
       close()
     }
