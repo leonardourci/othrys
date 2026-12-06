@@ -1,32 +1,44 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { OverlaySurface } from './overlay-surface.tsx'
-import { useLayoutEffect, useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react'
 import { motion } from 'motion/react'
 
 import { IconButton } from './icon-button.tsx'
 
 const AnimatedOverlaySurface = motion.create(OverlaySurface)
 
+function dialogControls({ element }: { element: HTMLDialogElement }) {
+  return [...element.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [contenteditable=plaintext-only], select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+    .filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0 && !control.closest('[hidden], [inert]'))
+}
+
 export function Dialog({
   title,
   className = '',
+  presentation = 'modal',
   actions,
   layoutId,
   style,
+  opener,
   close,
   children,
 }: {
   title: ReactNode
   className?: string
+  presentation?: 'modal' | 'popover'
   layoutId?: string
   style?: CSSProperties
+  opener?: HTMLElement
   // Buttons for the dialog's subject, shown before Close.
   actions?: ReactNode
   close(): void
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
   const heading = useId()
+  const popover = presentation === 'popover'
+  const surfaceClass = popover ? `relative ${className}` : className
   const [
     animating,
     setAnimating,
@@ -37,23 +49,77 @@ export function Dialog({
     () => {
       const element = dialog.current
 
-      if (element?.open) {
-        element.close()
+      if (!element) {
+        return
       }
 
-      element?.showModal()
+      const surface = layer.current
+      const previousFocus = opener ?? document.activeElement
 
-      return () => element?.close()
+      const keepFocus = (event: FocusEvent) => {
+        if (surface?.matches(':popover-open') && event.target instanceof Node && !element.contains(event.target)) {
+          dialogControls({ element })[0]?.focus({ preventScroll: true })
+        }
+      }
+
+      if (popover) {
+        surface?.showPopover()
+        dialogControls({ element })[0]?.focus({ preventScroll: true })
+        document.addEventListener(
+          'focusin',
+          keepFocus,
+          true,
+        )
+      } else {
+        if (element.open) {
+          element.close()
+        }
+
+        element.showModal()
+      }
+
+      return () => {
+        document.removeEventListener(
+          'focusin',
+          keepFocus,
+          true,
+        )
+
+        if (popover) {
+          surface?.hidePopover()
+
+          if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+            previousFocus.focus({ preventScroll: true })
+          }
+        } else {
+          element.close()
+        }
+      }
     },
-    [],
+    [
+      opener,
+      popover,
+    ],
   )
 
-  return (
+  const backdropPressed = ({ target }: MouseEvent<HTMLElement>) => {
+    pressed.current = target
+  }
+
+  const backdropClicked = ({
+    target,
+    currentTarget,
+  }: MouseEvent<HTMLElement>) => {
+    if (target === currentTarget && pressed.current === currentTarget) {
+      close()
+    }
+  }
+
+  const content = (
     <AnimatedOverlaySurface
       layoutScroll
-      // Native modal dialogs use viewport coordinates, outside their workspace’s projection.
       data-framer-portal-id={heading}
-      open={!!layoutId}
+      open={popover || !!layoutId}
       layoutId={layoutId}
       // Settled dialogs follow pointer sizing directly; shared entry and exit keep measuring.
       layoutDependency={animating ? undefined : layoutId}
@@ -65,12 +131,12 @@ export function Dialog({
       style={style}
       ref={dialog}
       aria-labelledby={heading}
-      className={className}
+      aria-modal={popover || undefined}
+      className={surfaceClass}
       // eslint-disable-next-line othrys/object-params -- React owns the dialog event signature.
       onKeyDown={e => {
         if (e.key === 'Tab') {
-          const controls = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [contenteditable=plaintext-only], select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
-            .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest('[hidden], [inert]'))
+          const controls = dialogControls({ element: e.currentTarget })
           const first = controls[0]
           const last = controls.at(-1)
           const boundary = e.shiftKey ? first : last
@@ -90,16 +156,8 @@ export function Dialog({
       onCancel={e => {
         e.preventDefault(); close()
       }}
-      // eslint-disable-next-line othrys/object-params -- React owns the dialog event signature.
-      onMouseDown={e => {
-        pressed.current = e.target
-      }}
-      // eslint-disable-next-line othrys/object-params -- React owns the dialog event signature.
-      onClick={e => {
-        if (e.target === e.currentTarget && pressed.current === e.currentTarget) {
-          close()
-        }
-      }}
+      onMouseDown={popover ? undefined : backdropPressed}
+      onClick={popover ? undefined : backdropClicked}
     >
       <header className="dialog-head flex items-start gap-2 border-b border-line px-4 pt-3.5 pb-2.5 [&>h2]:flex-1 [&>h2]:font-brand">
         <h2 id={heading}>{title}</h2>
@@ -115,4 +173,19 @@ export function Dialog({
       {children}
     </AnimatedOverlaySurface>
   )
+
+  if (popover) {
+    return (
+      <div
+        ref={layer}
+        popover="manual"
+        className="fixed inset-0 m-0 h-dvh w-screen max-w-none items-center justify-center overflow-hidden border-0 bg-shadow p-0 open:flex"
+        onMouseDown={backdropPressed}
+        onClick={backdropClicked}
+      >{content}
+      </div>
+    )
+  }
+
+  return content
 }
