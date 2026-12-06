@@ -40,6 +40,8 @@ To move from an APK that predates in-app updates, install the new APK over the e
 
 On Android 8 and later, the adaptive icon places a gold mark inside the 66dp safe circle on an opaque black background. On Android 13 and later, launchers that support themed icons can tint the same silhouette using the system palette. Earlier Android versions without adaptive icons use the original PNG.
 
+On the saved server, long-press a message box and choose Paste to attach an image from Android’s clipboard. Android 7.1 and later also accept images directly from the keyboard, including Gboard clipboard images. Each paste can contain up to 3.75 MiB of image data. WebView handles text paste. Remote pages have no Capacitor bridge.
+
 ## Development
 
 `ui/src/shell/` and `ui/shell.html` contain the shared connection page. The existing `ui/` interface stays on the server. `shells/desktop/` contains Electron hosting and `shells/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. No native notification, sharing or clipboard plugins are installed. iOS is not generated.

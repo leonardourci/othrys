@@ -85,6 +85,10 @@ Rules:
 
 `setup/fixtures/gh-axi.mjs` stands in for `gh-axi`: set `OTHRYS_GH_AXI` to it and `OTHRYS_FAKE_GITHUB` to a folder holding `<owner>/<repo>/<number>.json` pull requests (`state`, `checks`, `head`, `draft`, `unreadable`, which fails `pr view` as a lost login does, `conflicts`, `reviews` as `{ user, state, at }` and `mergeBehavior`, `merged` or `queued`). It answers merge requests too and logs every call in `calls.jsonl`. The quota fake reports a login folder holding a file named `exhausted` as out of quota, and a missing folder as signed out. `setup/upgrade.ts` makes a throwaway Othrys folder with its own origin, whose commits decide whether install or build fails and whose release tags the stable channel follows.
 
+## Android image paste
+
+On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the keyboard’s `commitContent` API delivers PNG bytes in a file-only paste event and rejects oversized content. It checks that changing the port disables keyboard image input and that the saved server has no native Capacitor bridge. On Android 8 and later, it checks that keyboard input from a previous document is discarded after reloading the same URL. On Android 9 and later, it also checks that the floating menu attaches clipboard images and removes the added Paste item when the clipboard switches to text. The image provider is packaged only in the test APK. To check the long-press gesture, copy an image to Android’s system clipboard, long-press an empty message box and choose Paste.
+
 ## Android launcher icon
 
 Set up [the Android build environment](shells.md#android) and start an isolated emulator running Android 13 or later. From the repository root, run `pnpm shell:android` followed by `shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed launcher icon for an opaque black background, a visible gold mark within the 66dp safe circle and a matching monochrome silhouette.

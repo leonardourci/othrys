@@ -31,13 +31,18 @@ public class MainActivity extends BridgeActivity {
         appUpdate = new AppUpdate(this);
         preferences = getSharedPreferences("connection", MODE_PRIVATE);
         server = preferences.getString("server", null);
-        WebView webView = bridge.getWebView();
+        ImageWebView webView = (ImageWebView) bridge.getWebView();
         removeNativeBridge(webView);
+        webView.allowImagePaste(() -> {
+            String current = webView.getUrl();
+            return current != null && sameServer(Uri.parse(current));
+        });
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             private String pageLoading;
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
+                webView.onMainFrameNavigation();
                 super.onPageStarted(view, url, icon);
                 pageLoading = url;
             }
@@ -128,6 +133,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (appUpdate != null) appUpdate.close();
+        if (bridge != null) ((ImageWebView) bridge.getWebView()).stopImageReads();
         super.onDestroy();
     }
 
@@ -161,7 +167,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean sameServer(Uri address) {
-        if (server == null) return false;
+        if (!validServer(server)) return false;
         Uri saved = Uri.parse(server);
         return saved.getScheme().equals(address.getScheme())
                 && saved.getHost().equalsIgnoreCase(address.getHost())
