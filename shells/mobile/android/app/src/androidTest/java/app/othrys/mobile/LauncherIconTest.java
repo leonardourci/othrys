@@ -1,6 +1,9 @@
 package app.othrys.mobile;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -24,6 +27,7 @@ import static org.junit.Assert.assertTrue;
 public class LauncherIconTest {
     private static final int LAYER_SIZE = 432;
     private static final double SAFE_RADIUS = LAYER_SIZE * 33.0 / 108;
+    private static final int MIN_VISIBLE_PIXELS = 1000;
     private static final int ICON_SIZE = 216;
     private static final int ICON_CENTER = ICON_SIZE / 2;
 
@@ -31,7 +35,13 @@ public class LauncherIconTest {
     @SdkSuppress(minSdkVersion = 26)
     public void masksKeepABlackRingAndTheMarkInsideTheSafeZone() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        Drawable installed = context.getPackageManager().getApplicationIcon(context.getPackageName());
+        PackageManager packages = context.getPackageManager();
+        Intent launch = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(context.getPackageName());
+        ResolveInfo launcher = packages.resolveActivity(launch, 0);
+        assertNotNull("The app must have a launcher activity", launcher);
+        Drawable installed = launcher.loadIcon(packages);
         assertTrue("Launcher must use an adaptive icon", installed instanceof AdaptiveIconDrawable);
         AdaptiveIconDrawable icon = (AdaptiveIconDrawable) installed;
         Bitmap foreground = renderLayer(icon.getForeground());
@@ -58,7 +68,7 @@ public class LauncherIconTest {
                 if (alpha == 255 && pixel != Color.BLACK) visiblePixels++;
             }
         }
-        assertTrue("The mark must be visible on black", visiblePixels > 1000);
+        assertTrue("The mark must be visible on black", visiblePixels > MIN_VISIBLE_PIXELS);
         File renderDirectory = context.getExternalFilesDir(null);
         assertNotNull("The emulator must provide an external files directory", renderDirectory);
         for (String shape : new String[]{"circle", "squircle", "rounded-square"}) {
