@@ -1,490 +1,251 @@
-[
-  {
-    "version": "before",
-    "engine": "chrome",
-    "touch": false,
-    "measurements": [
-      {
-        "firstFrame": 60.30000001192093,
-        "longestFrame": 96.80000001192093,
-        "longFrames": 6,
-        "width": 958,
-        "height": 531,
-        "imageWidth": 958,
-        "imageHeight": 463,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 1
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 3
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.000115
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.004671
-          }
-        ]
-      },
-      {
-        "firstFrame": 18.80000001192093,
-        "longestFrame": 84.79999995231628,
-        "longFrames": 3,
-        "width": 958,
-        "height": 700,
-        "imageWidth": 222,
-        "imageHeight": 760,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 1
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 5
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.000199
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.017220000000000003
-          }
-        ]
-      },
-      {
-        "firstFrame": 44.69999998807907,
-        "longestFrame": 79.89999997615814,
-        "longFrames": 3,
-        "width": 958,
-        "height": 128,
-        "imageWidth": 112,
-        "imageHeight": 60,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 1
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 2
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00015900000000000002
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.008473000000000001
-          }
-        ]
-      }
-    ]
+{
+  "baselineCommit": "463f19f2403d03f91d6c88a86075e79d6d64bfa1",
+  "reviewedCommit": "62b4f6421af4219b695c0ba25870c052d9ef9ab7",
+  "method": {
+    "chatParagraphs": 200,
+    "imageSizes": [
+      [
+        2400,
+        1200
+      ],
+      [
+        600,
+        2400
+      ],
+      [
+        80,
+        60
+      ]
+    ],
+    "paintedOpen": "Click until viewer image decoded, followed by two animation frames. Includes frame scheduling.",
+    "longestFrame": "Maximum of ten animation-frame intervals from click.",
+    "longFrames": "Intervals over 50 ms among those ten frames.",
+    "styleAndLayout": "Chrome CDP Performance metric deltas during sampling, in ms."
   },
-  {
-    "version": "before",
-    "engine": "chrome",
-    "touch": true,
-    "measurements": [
-      {
-        "firstFrame": 70.40000003576279,
-        "longestFrame": 83.19999998807907,
-        "longFrames": 4,
-        "width": 356,
-        "height": 230,
-        "imageWidth": 356,
-        "imageHeight": 162,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 4
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.014584
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.011544
-          }
-        ]
-      },
-      {
-        "firstFrame": 10.5,
-        "longestFrame": 73.90000003576279,
-        "longFrames": 5,
-        "width": 356,
-        "height": 656,
-        "imageWidth": 208,
-        "imageHeight": 704,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 1
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 3
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00016099999999999969
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.008507
-          }
-        ]
-      },
-      {
-        "firstFrame": 13.5,
-        "longestFrame": 80.39999997615814,
-        "longFrames": 5,
-        "width": 356,
-        "height": 128,
-        "imageWidth": 112,
-        "imageHeight": 60,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 1
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 2
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00015300000000000036
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.011742999999999996
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "version": "before",
-    "engine": "webkit",
-    "touch": false,
-    "measurements": [
-      {
-        "firstFrame": 12,
-        "longestFrame": 40,
-        "longFrames": 0,
-        "width": 958,
-        "height": 531,
-        "imageWidth": 958,
-        "imageHeight": 463
-      },
-      {
-        "firstFrame": 8,
-        "longestFrame": 20,
-        "longFrames": 0,
-        "width": 958,
-        "height": 700,
-        "imageWidth": 222,
-        "imageHeight": 760
-      },
-      {
-        "firstFrame": 10,
-        "longestFrame": 22,
-        "longFrames": 0,
-        "width": 958,
-        "height": 128,
-        "imageWidth": 112,
-        "imageHeight": 60
-      }
-    ]
-  },
-  {
-    "version": "before",
-    "engine": "webkit",
-    "touch": true,
-    "measurements": [
-      {
-        "firstFrame": 23,
-        "longestFrame": 23,
-        "longFrames": 0,
-        "width": 356,
-        "height": 230,
-        "imageWidth": 356,
-        "imageHeight": 162
-      },
-      {
-        "firstFrame": 7,
-        "longestFrame": 22,
-        "longFrames": 0,
-        "width": 356,
-        "height": 656,
-        "imageWidth": 208,
-        "imageHeight": 704
-      },
-      {
-        "firstFrame": 14,
-        "longestFrame": 27,
-        "longFrames": 0,
-        "width": 356,
-        "height": 128,
-        "imageWidth": 112,
-        "imageHeight": 60
-      }
-    ]
-  },
-  {
-    "version": "after",
-    "engine": "chrome",
-    "touch": false,
-    "measurements": [
-      {
-        "firstFrame": 79.30000001192093,
-        "longestFrame": 79.30000001192093,
-        "longFrames": 6,
-        "width": 958,
-        "height": 758,
-        "imageWidth": 958,
-        "imageHeight": 664,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 4
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.000198
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.00474
-          }
-        ]
-      },
-      {
-        "firstFrame": 54.799999952316284,
-        "longestFrame": 80,
-        "longFrames": 5,
-        "width": 958,
-        "height": 758,
-        "imageWidth": 958,
-        "imageHeight": 664,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 5
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00026099999999999995
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.004395
-          }
-        ]
-      },
-      {
-        "firstFrame": 56.30000001192093,
-        "longestFrame": 77.60000002384186,
-        "longFrames": 4,
-        "width": 958,
-        "height": 758,
-        "imageWidth": 958,
-        "imageHeight": 664,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 3
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00015399999999999995
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.004247000000000001
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "version": "after",
-    "engine": "chrome",
-    "touch": true,
-    "measurements": [
-      {
-        "firstFrame": 21.100000023841858,
-        "longestFrame": 75,
-        "longFrames": 1,
-        "width": 356,
-        "height": 758,
-        "imageWidth": 356,
-        "imageHeight": 664,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 3
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.002273
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.004949
-          }
-        ]
-      },
-      {
-        "firstFrame": 45.799999952316284,
-        "longestFrame": 52.30000001192093,
-        "longFrames": 2,
-        "width": 356,
-        "height": 758,
-        "imageWidth": 356,
-        "imageHeight": 664,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 7
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00015299999999999992
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.0037119999999999983
-          }
-        ]
-      },
-      {
-        "firstFrame": 68.30000001192093,
-        "longestFrame": 85.30000001192093,
-        "longFrames": 5,
-        "width": 356,
-        "height": 758,
-        "imageWidth": 356,
-        "imageHeight": 664,
-        "metrics": [
-          {
-            "name": "LayoutCount",
-            "value": 2
-          },
-          {
-            "name": "RecalcStyleCount",
-            "value": 3
-          },
-          {
-            "name": "LayoutDuration",
-            "value": 0.00014400000000000003
-          },
-          {
-            "name": "RecalcStyleDuration",
-            "value": 0.0034280000000000005
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "version": "after",
-    "engine": "webkit",
-    "touch": false,
-    "measurements": [
-      {
-        "firstFrame": 15,
-        "longestFrame": 18,
-        "longFrames": 0,
-        "width": 958,
-        "height": 758,
-        "imageWidth": 958,
-        "imageHeight": 664
-      },
-      {
-        "firstFrame": 8,
-        "longestFrame": 17,
-        "longFrames": 0,
-        "width": 958,
-        "height": 758,
-        "imageWidth": 958,
-        "imageHeight": 664
-      },
-      {
-        "firstFrame": 8,
-        "longestFrame": 18,
-        "longFrames": 0,
-        "width": 958,
-        "height": 758,
-        "imageWidth": 958,
-        "imageHeight": 664
-      }
-    ]
-  },
-  {
-    "version": "after",
-    "engine": "webkit",
-    "touch": true,
-    "measurements": [
-      {
-        "firstFrame": 23,
-        "longestFrame": 23,
-        "longFrames": 0,
-        "width": 356,
-        "height": 758,
-        "imageWidth": 356,
-        "imageHeight": 664
-      },
-      {
-        "firstFrame": 7,
-        "longestFrame": 17,
-        "longFrames": 0,
-        "width": 356,
-        "height": 758,
-        "imageWidth": 356,
-        "imageHeight": 664
-      },
-      {
-        "firstFrame": 8,
-        "longestFrame": 18,
-        "longFrames": 0,
-        "width": 356,
-        "height": 758,
-        "imageWidth": 356,
-        "imageHeight": 664
-      }
-    ]
-  }
-]
+  "samples": [
+    {
+      "version": "before",
+      "engine": "chrome",
+      "touch": false,
+      "measurements": [
+        {
+          "paintedOpen": 94.10000002384186,
+          "firstFrame": 14.899999976158142,
+          "longestFrame": 73.70000004768372,
+          "longFrames": 2,
+          "styleMs": 4.939,
+          "layoutMs": 0.09000000000000001
+        },
+        {
+          "paintedOpen": 90.89999997615814,
+          "firstFrame": 15.800000011920929,
+          "longestFrame": 100,
+          "longFrames": 3,
+          "styleMs": 4.157999999999999,
+          "layoutMs": 0.088
+        },
+        {
+          "paintedOpen": 95.40000003576279,
+          "firstFrame": 5.100000023841858,
+          "longestFrame": 73.69999998807907,
+          "longFrames": 1,
+          "styleMs": 3.9970000000000008,
+          "layoutMs": 0.08899999999999997
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "engine": "chrome",
+      "touch": true,
+      "measurements": [
+        {
+          "paintedOpen": 144.30000001192093,
+          "firstFrame": 74.30000001192093,
+          "longestFrame": 79.60000002384186,
+          "longFrames": 2,
+          "styleMs": 5.396,
+          "layoutMs": 2.611
+        },
+        {
+          "paintedOpen": 186.39999997615814,
+          "firstFrame": 82,
+          "longestFrame": 82,
+          "longFrames": 5,
+          "styleMs": 4.415000000000001,
+          "layoutMs": 0.0970000000000003
+        },
+        {
+          "paintedOpen": 86.5,
+          "firstFrame": 15.900000035762787,
+          "longestFrame": 82.80000001192093,
+          "longFrames": 4,
+          "styleMs": 13.176,
+          "layoutMs": 0.23700000000000024
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "engine": "webkit",
+      "touch": false,
+      "measurements": [
+        {
+          "paintedOpen": 49,
+          "firstFrame": 15,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 49,
+          "firstFrame": 15,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 48,
+          "firstFrame": 16,
+          "longestFrame": 18,
+          "longFrames": 0
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "engine": "webkit",
+      "touch": true,
+      "measurements": [
+        {
+          "paintedOpen": 49,
+          "firstFrame": 23,
+          "longestFrame": 23,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 49,
+          "firstFrame": 16,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 50,
+          "firstFrame": 16,
+          "longestFrame": 17,
+          "longFrames": 0
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "chrome",
+      "touch": false,
+      "measurements": [
+        {
+          "paintedOpen": 108.5,
+          "firstFrame": 72.10000002384186,
+          "longestFrame": 72.10000002384186,
+          "longFrames": 3,
+          "styleMs": 4.714,
+          "layoutMs": 0.148
+        },
+        {
+          "paintedOpen": 91.09999996423721,
+          "firstFrame": 4.800000011920929,
+          "longestFrame": 70.30000001192093,
+          "longFrames": 4,
+          "styleMs": 3.8139999999999996,
+          "layoutMs": 0.10699999999999997
+        },
+        {
+          "paintedOpen": 127.19999998807907,
+          "firstFrame": 53.5,
+          "longestFrame": 80.5,
+          "longFrames": 5,
+          "styleMs": 3.9250000000000016,
+          "layoutMs": 0.13
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "chrome",
+      "touch": true,
+      "measurements": [
+        {
+          "paintedOpen": 107,
+          "firstFrame": 19.5,
+          "longestFrame": 83.5,
+          "longFrames": 6,
+          "styleMs": 5.252,
+          "layoutMs": 2.6
+        },
+        {
+          "paintedOpen": 137.39999997615814,
+          "firstFrame": 79.59999996423721,
+          "longestFrame": 83.40000003576279,
+          "longFrames": 8,
+          "styleMs": 4.162000000000001,
+          "layoutMs": 0.14100000000000007
+        },
+        {
+          "paintedOpen": 115.90000003576279,
+          "firstFrame": 79,
+          "longestFrame": 80.79999995231628,
+          "longFrames": 3,
+          "styleMs": 3.6580000000000017,
+          "layoutMs": 0.14400000000000002
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "webkit",
+      "touch": false,
+      "measurements": [
+        {
+          "paintedOpen": 48,
+          "firstFrame": 15,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 49,
+          "firstFrame": 17,
+          "longestFrame": 18,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 49,
+          "firstFrame": 15,
+          "longestFrame": 18,
+          "longFrames": 0
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "webkit",
+      "touch": true,
+      "measurements": [
+        {
+          "paintedOpen": 49,
+          "firstFrame": 15,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 50,
+          "firstFrame": 16,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "paintedOpen": 49,
+          "firstFrame": 16,
+          "longestFrame": 17,
+          "longFrames": 0
+        }
+      ]
+    }
+  ]
+}
