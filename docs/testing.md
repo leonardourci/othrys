@@ -125,4 +125,4 @@ Rules:
 
 ## Android launcher icon
 
-With an isolated Android emulator running, build the shell with `pnpm shell:android`, then run `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed adaptive layers, safe zone and black ring under circle, squircle and rounded-square masks. It writes the native mask renders to the app’s external files directory on that emulator.
+Set up [the Android build environment](shells.md#android) and start an isolated emulator running Android 13 or later. From the repository root, run `pnpm shell:android` followed by `shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks that the installed icon has an opaque black background and a visible mark within the 66dp safe circle. On Android 13 and later it also checks that the monochrome silhouette matches. The test saves circle, squircle and rounded-square previews to the app’s external files directory.
