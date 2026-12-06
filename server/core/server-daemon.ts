@@ -426,10 +426,12 @@ export async function startServer({
 
     if (path === '/android-update' || path.startsWith('/android-update/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        return res.writeHead(
+        res.writeHead(
           405,
           { allow: 'GET, HEAD' },
         ).end()
+
+        return
       }
 
       return serveAndroidUpdate({
