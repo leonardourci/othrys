@@ -74,10 +74,11 @@ for (const engine of [
       const firstChat = page.locator(`[data-titan-workspace="${first.id}"] .titan-chat`)
       const secondChat = page.locator(`[data-titan-workspace="${second.id}"] .titan-chat`)
       await secondChat.waitFor({ state: 'attached' })
-      await secondChat.getByText(
+      const destinationMessage = secondChat.getByText(
         'Second conversation',
         { exact: true },
-      ).waitFor({ state: 'attached' })
+      )
+      await destinationMessage.waitFor({ state: 'attached' })
       const draft = firstChat.getByRole(
         'textbox',
         {
@@ -125,18 +126,15 @@ for (const engine of [
       })
       expect(await firstNode.evaluate(element => element.isConnected)).toBe(true)
       expect(await secondNode.evaluate(element => element.isConnected)).toBe(true)
-      expect(await secondChat.getByText(
-        'Second conversation',
-        { exact: true },
-      ).isVisible()).toBe(true)
       await until({
-        what: 'the cached destination chat to enter the viewport',
-        check: () => secondChat.evaluate(element => {
-          const bounds = element.getBoundingClientRect()
-          const center = bounds.left + bounds.width / 2
-
-          return center >= 0 && center < innerWidth
-        }),
+        what: 'the cached destination message to enter the viewport',
+        check: () => destinationMessage.evaluate(element => new Promise<boolean>(resolve => {
+          const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect()
+            resolve(entry?.isIntersecting === true && entry.intersectionRatio > 0)
+          })
+          observer.observe(element)
+        })),
       })
       expect(navigationRequests).toEqual([])
       holdReplies = false
