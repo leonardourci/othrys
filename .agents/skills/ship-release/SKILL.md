@@ -51,7 +51,7 @@ On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go t
 
 Use CI only for the release PR. Its changes go through deslop before they merge into `main`.
 
-Get the owner's explicit approval for the Android asset upload. Use a dedicated checkout for the Android build and leave its revision and files alone until the upload finishes.
+The release PR merge authorizes the Android asset upload along with CI publication. Use a dedicated checkout for the Android build and leave its revision and files alone until the upload finishes.
 
 1. Open `release: <version>` from `main` into `release/<version>`. Use only the release notes in the body. Review the full diff and notes and confirm the required checks pass for the current `main` head. Repeat if `main` changes.
 2. Leave the release PR for the owner to merge with a normal merge commit, unless the owner explicitly authorizes you to merge that PR. The merge authorizes publication.
