@@ -7,7 +7,7 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 
 mode=${1:-}
-if [ "$mode" != --dry-run ] && [ "$mode" != --upload ]; then
+if [[ $# -ne 1 || ( "$mode" != --dry-run && "$mode" != --upload ) ]]; then
   echo 'Usage: bash .agents/skills/ship-release/scripts/upload-android.sh --dry-run|--upload' >&2
   exit 1
 fi
