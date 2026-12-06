@@ -4,6 +4,7 @@ import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 let titan: Titan
+let parentTask: string
 
 beforeAll(async () => {
   othrys = await startOthrys()
@@ -108,6 +109,20 @@ beforeAll(async () => {
     ).join('\n\n')}\n\n${text}`,
   })
   await titan.chat({ text: 'Pictures' })
+  const created = await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--key',
+      'image-parent',
+      '--title',
+      'Image container',
+      '--brief',
+      text,
+    ],
+  })
+  parentTask = created.card.id as string
 
   await page.close()
 })
@@ -173,6 +188,13 @@ for (const engine of [
               exact: true,
             },
           )
+          expect(await shown.evaluate(element => ({
+            popover: !!element.closest(':popover-open'),
+            modal: element.matches(':modal'),
+          }))).toEqual({
+            popover: true,
+            modal: false,
+          })
           const image = shown.getByRole('img')
           await image.evaluate(async element => (element as HTMLImageElement).decode())
           const geometry = await image.evaluate(element => {
@@ -244,6 +266,28 @@ for (const engine of [
             y: matrix.f,
           }
         })
+
+        const first = dialog.getByRole(
+          'button',
+          {
+            name: 'Copy image',
+            exact: true,
+          },
+        )
+        const last = dialog.getByRole(
+          'button',
+          {
+            name: 'Zoom in',
+            exact: true,
+          },
+        )
+        await last.focus()
+        await page.keyboard.press('Tab')
+        expect(await first.evaluate(element => element === document.activeElement)).toBe(true)
+        await page.keyboard.press('Shift+Tab')
+        expect(await last.evaluate(element => element === document.activeElement)).toBe(true)
+        await chips.first().focus()
+        expect(await first.evaluate(element => element === document.activeElement)).toBe(true)
 
         if (touch) {
           await surface.tap()
@@ -487,7 +531,78 @@ for (const engine of [
         })
         await dialog.waitFor({ state: 'detached' })
         expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
+        await chips.first().click()
+        await dialog.waitFor()
+
+        if (touch) {
+          await page.touchscreen.tap(
+            1,
+            1,
+          )
+        } else {
+          await page.mouse.click(
+            1,
+            1,
+          )
+        }
+
+        await dialog.waitFor({ state: 'detached' })
       },
     )
   }
+}
+
+for (const engine of [
+  'chrome',
+  'webkit',
+] as const) {
+  test(
+    `${engine}: an image popover inside a task modal keeps focus and closes independently`,
+    async () => {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+      })
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?task=${parentTask}`)
+      const parent = page.getByRole(
+        'dialog',
+        {
+          name: 'Image container',
+          exact: true,
+        },
+      )
+      await parent.getByRole(
+        'tab',
+        {
+          name: 'Summary',
+          exact: true,
+        },
+      ).click()
+      await parent.getByTitle(
+        'Show image',
+        { exact: true },
+      ).first()
+        .click()
+      const image = page.getByRole(
+        'dialog',
+        {
+          name: 'View 0',
+          exact: true,
+        },
+      )
+      await image.getByRole(
+        'button',
+        {
+          name: 'Zoom in',
+          exact: true,
+        },
+      ).click()
+      expect(await image.evaluate(element => !!element.closest(':popover-open') && element.contains(document.activeElement))).toBe(true)
+      expect(await parent.evaluate(element => element.matches(':modal'))).toBe(true)
+      await page.keyboard.press('Escape')
+      await image.waitFor({ state: 'detached' })
+      expect(await parent.isVisible()).toBe(true)
+    },
+  )
 }
