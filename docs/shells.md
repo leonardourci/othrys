@@ -20,7 +20,7 @@ For isolated trials, set both `HOME` to a temporary user home and `OTHRYS_HOME` 
 
 ## Linux
 
-Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux machine. The build needs `curl`, `file`, `desktop-file-utils` and `squashfs-tools`; it downloads appimagetool 1.9.1 and the AppImage runtime. The unsigned AppImage is written to `shells/desktop/build/Othrys-linux-<architecture>.AppImage`. The build uses the host architecture and bundles the server and Electron runtime.
+Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux machine. The build needs `curl`, `file`, `desktop-file-utils` and `squashfs-tools`; it downloads appimagetool 1.9.1 and the AppImage runtime. Release CI builds both architectures on native Linux runners and attaches them to GitHub releases. The unsigned AppImage is written to `shells/desktop/build/Othrys-linux-<architecture>.AppImage`. The build uses the host architecture and bundles the server and Electron runtime.
 
 Make the AppImage executable (`chmod +x Othrys-linux-x64.AppImage`) and open it. First launch copies the runtime into `~/.local/share/othrys/app`, installs a systemd user service and `~/.local/bin/othrys`, and opens the same setup screen as the Mac. Add `~/.local/bin` to your shell's PATH. The installed runtime must stay in place while the service is installed. The desktop needs GTK 3, NSS, ALSA, GBM and unprivileged user namespaces for Electron's sandbox. FUSE is required to mount the AppImage; on systems without it, launch with `--appimage-extract-and-run`.
 
@@ -31,6 +31,8 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 ## Android
 
 Install JDK 21 and Android SDK 36 with its build tools. Set `JAVA_HOME` and `ANDROID_HOME` (or put `sdk.dir` in the ignored `shells/mobile/android/local.properties`). From the repository root, run `pnpm install` and `pnpm shell:android`. Install `shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk` directly on an Android 7 or newer device, for example with `adb install -r <apk-path>`. This is a debug APK; no Play Store distribution is configured. Keep the original signing key outside Git and backed up: Android only updates an app when its package name and signing certificate match. Builds use `~/.android/debug.keystore` (or `OTHRYS_ANDROID_KEYSTORE`, with `OTHRYS_ANDROID_STORE_PASSWORD`, `OTHRYS_ANDROID_KEY_ALIAS` and `OTHRYS_ANDROID_KEY_PASSWORD`). A missing key fails the build instead of creating another identity. Compare the installed and new APK with `apksigner verify --print-certs <apk>` before distributing a replacement.
+
+Releases include `Othrys-android.apk`, built and certificate-verified on the Mac holding the original signing key after CI publishes the release. Open the downloaded APK and allow installs from the browser when Android asks. Keep the existing app installed when updating.
 
 The UI loads from the connected server, so server upgrades deliver UI changes directly. Native shell changes need an APK. The build derives `versionCode` from the release version and canary number: major × 100000000 + minor × 1000000 + patch × 10000 + canary (9999 for a stable release). Minor and patch must stay below 100 and canary below 9999; builds fail outside that allocation. Rebuilding the same version keeps its code; each newer canary or release increases it.
 

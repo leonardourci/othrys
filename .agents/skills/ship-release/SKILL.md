@@ -24,6 +24,7 @@ Use the release PR body as the notes. GitHub releases are the changelog; do not 
 - Use short bullets for changes users will notice. Start each with a brief bold phrase.
 - End each bullet with its PR numbers in parentheses, such as `(#581, #584)`. For a group of related speed-ups only, use sub-bullets and put the PR numbers on each sub-bullet.
 - Check the notes against the full PR list and omit internal-only changes such as renames, docs, refactors and tests.
+- Include the Downloads and first-launch block below, with links using the release version.
 - Add an `Upgrade notes` section only when the owner must do something to upgrade. Say exactly what to run and whether to stop the server first.
 
 For example:
@@ -35,6 +36,15 @@ For example:
 - **A faster chat.**
   - Sending messages and creating tasks work again on a busy machine. (#583)
   - Scrolling up from the bottom no longer snaps back. (#582, #585, #586)
+
+### Downloads
+
+- [Mac Apple silicon DMG: Othrys-mac-arm64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-mac-arm64.dmg)
+- [Mac Intel DMG: Othrys-mac-x64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-mac-x64.dmg)
+- Linux AppImage: [x64: Othrys-linux-x64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-linux-x64.AppImage), [arm64: Othrys-linux-arm64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-linux-arm64.AppImage)
+- [Android APK: Othrys-android.apk](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-android.apk)
+
+On Mac, open System Settings → Privacy & Security → Open Anyway for the first launch. On Linux, make the AppImage executable before opening it. On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
 ```
 
 ## Publish and check
@@ -46,4 +56,6 @@ Use CI only for the release PR. Its changes go through deslop before they merge 
 3. Watch the `Release` workflow triggered by the push to `release/<version>`. There is no manual dispatch. Branch creation and deletion do not publish. The workflow checks the branch against `package.json`, verifies a merged PR from this repo's `main`, and requires the merge's second parent and tree to match that PR's `main` head.
 4. Verify that `v<version>` points to that `main` commit and that GitHub marks the corresponding release as latest and uses the release PR body as its notes. An existing tag stops publication.
 5. If the run fails, inspect the failed step. If the tag exists and the GitHub release is missing, get explicit approval under `AGENTS.md` before publishing from the existing tag and release PR body. Never move the tag.
-6. Report the version and link to the release PR, workflow run, tag and GitHub release. Include any failure or action the owner still needs to take.
+6. After the release exists, on the Mac with the original `~/.android/debug.keystore`, fetch the tag into a clean checkout at `v<version>`. Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to the SDK with build-tools 36.0.0. Run `bash .agents/skills/ship-release/scripts/upload-android.sh --upload`. The script builds the APK, checks its signature with `apksigner`, compares the certificate against the local key, and uploads `Othrys-android.apk` to the existing release. The signing key stays on this Mac. Use `--dry-run` from the current checkout to build and verify without uploading. Never put the key in CI or generate a replacement. If the upload fails, fix the failure and retry against the same release; inspect an existing asset before replacing it.
+7. Verify the release carries both Mac DMGs, both updater zips and JSON manifests, both Linux AppImages, and `Othrys-android.apk`. Check that every Downloads link resolves.
+8. Report the version and link to the release PR, workflow run, tag and GitHub release. Include any failure or action the owner still needs to take.
