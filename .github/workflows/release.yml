@@ -44,7 +44,8 @@ jobs:
         env:
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          export OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
+          OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
+          export OTHRYS_DESKTOP_VERSION
           pnpm shell:desktop "$ARCHITECTURE"
       - uses: actions/upload-artifact@v4
         with:
@@ -54,9 +55,50 @@ jobs:
             shells/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.zip
           if-no-files-found: error
 
+  linux:
+    name: Linux ${{ matrix.architecture }} distribution
+    if: ${{ !github.event.created && !github.event.deleted }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: x64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the main commit that will be tagged
+        run: git checkout --detach HEAD^2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools
+      - run: pnpm install --frozen-lockfile
+      - name: Build release app
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
+          export OTHRYS_DESKTOP_VERSION
+          pnpm shell:desktop "$ARCHITECTURE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.architecture }}
+          path: shells/desktop/build/Othrys-linux-${{ matrix.architecture }}.AppImage
+          if-no-files-found: error
+
   release:
     name: Tag and publish the release
-    needs: mac
+    needs: [mac, linux]
     if: ${{ !github.event.created && !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -71,7 +113,6 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          pattern: mac-*
           path: release-assets
           merge-multiple: true
 
@@ -119,6 +160,12 @@ jobs:
           for architecture in arm64 x64; do
             if [ ! -s "release-assets/Othrys-mac-$architecture.dmg" ]; then
               echo "::error::Missing Mac installer for $architecture."
+              exit 1
+            fi
+          done
+          for architecture in arm64 x64; do
+            if [ ! -s "release-assets/Othrys-linux-$architecture.AppImage" ]; then
+              echo "::error::Missing Linux AppImage for $architecture."
               exit 1
             fi
           done
