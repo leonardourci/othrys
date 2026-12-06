@@ -94,16 +94,13 @@ for (const engine of [
         { name: 'Open navigation' },
       )
       await trigger.tap()
-      const sheet = page.getByRole(
-        'dialog',
-        { name: 'Navigation' },
-      )
+      const sheet = page.locator('[role="dialog"][aria-label="Navigation"]')
       await sheet.waitFor()
       expect(await sheet.evaluate(element => element.matches(':modal'))).toBe(false)
       expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
-      const triggerHeight = await trigger.evaluate(element =>
-        element.getBoundingClientRect().height)
-      expect(triggerHeight).toBeGreaterThanOrEqual(44)
+      const triggerTarget = await trigger.boundingBox()
+      expect(triggerTarget?.width).toBeGreaterThanOrEqual(44)
+      expect(triggerTarget?.height).toBeGreaterThanOrEqual(44)
       const choice = sheet.getByRole(
         'button',
         {
@@ -111,8 +108,9 @@ for (const engine of [
           exact: true,
         },
       )
-      const choiceHeight = await choice.evaluate(element => element.getBoundingClientRect().height)
-      expect(choiceHeight).toBeGreaterThanOrEqual(44)
+      const choiceTarget = await choice.boundingBox()
+      expect(choiceTarget?.width).toBeGreaterThanOrEqual(44)
+      expect(choiceTarget?.height).toBeGreaterThanOrEqual(44)
       await choice.tap()
       await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${second.id}"][data-active=true]`).waitFor()
@@ -149,6 +147,7 @@ for (const engine of [
       await page.keyboard.press('Enter')
       await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${first.id}"][data-active=true]`).waitFor()
+      expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
       expect(await draft.textContent()).toBe('Keep this draft')
       await trigger.tap()
       await returnChoice.focus()
