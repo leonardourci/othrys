@@ -96,7 +96,10 @@ export function Dialog({
         }
       }
     },
-    [opener, popover],
+    [
+      opener,
+      popover,
+    ],
   )
 
   const backdropPressed = ({ target }: MouseEvent<HTMLElement>) => {

@@ -215,6 +215,7 @@ export function ImageChip({
     setViewer,
   ] = useState<{ opener?: HTMLElement }>()
   const chip = useRef<HTMLSpanElement>(null)
+
   const openViewer = () => {
     const opener = chip.current?.querySelector<HTMLElement>(`[title="${SHOW_IMAGE}"]`)
     setViewer({ opener: opener ?? undefined })
@@ -231,7 +232,14 @@ export function ImageChip({
           open={openViewer}
         />
       </span>
-      {viewer && <ImageViewer path={path} label={label} opener={viewer.opener} close={() => setViewer(undefined)} />}
+      {viewer && (
+        <ImageViewer
+          path={path}
+          label={label}
+          opener={viewer.opener}
+          close={() => setViewer(undefined)}
+        />
+      )}
     </>
   )
 }
