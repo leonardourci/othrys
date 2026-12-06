@@ -213,8 +213,8 @@
   --text-usage-heading: var(--text-count);
   --text-usage-detail: 10px;
   --text-usage-reset: 9px;
-  --spacing-image-viewer: min(960px, calc(100vw - 32px));
-  --spacing-image-viewer-content: calc(100dvh - 140px);
+  --spacing-image-viewer: min(960px, calc(100vw - 32px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))));
+  --spacing-image-viewer-height: min(760px, calc(100dvh - 32px - 2 * max(var(--spacing-safe-top), var(--spacing-safe-bottom))));
   --spacing-chip-inline: .25em;
   --spacing-skill-label: .125em;
   --text-column-chip: .92em;
@@ -505,3 +505,5 @@ kbd {
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }
 ::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }
+
+.image-viewport { contain: strict; }
