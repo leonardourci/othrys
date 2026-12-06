@@ -31,6 +31,10 @@ public class MainActivity extends BridgeActivity {
         server = preferences.getString("server", null);
         WebView webView = bridge.getWebView();
         removeNativeBridge(webView);
+        ((ImageWebView) webView).allowImagePaste(() -> {
+            String current = webView.getUrl();
+            return current != null && sameServer(Uri.parse(current));
+        });
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             private String pageLoading;
 
