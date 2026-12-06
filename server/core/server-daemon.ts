@@ -1,3 +1,4 @@
+import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
@@ -420,6 +421,42 @@ export async function startServer({
           error: 'method not allowed',
           code: 'METHOD_NOT_ALLOWED',
         },
+      })
+    }
+
+    if (path === '/android-update' || path.startsWith('/android-update/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(
+          405,
+          { allow: 'GET, HEAD' },
+        ).end()
+
+        return
+      }
+
+      return serveAndroidUpdate({
+        path,
+        res,
+        head: req.method === 'HEAD',
+      }).catch(error => {
+        if (res.destroyed) {
+          return
+        }
+
+        log({
+          level: 'error',
+          operation: 'serve Android update',
+          error,
+        })
+
+        if (res.headersSent) {
+          res.destroy()
+        } else {
+          res.writeHead(
+            500,
+            { 'cache-control': 'no-store' },
+          ).end()
+        }
       })
     }
 
