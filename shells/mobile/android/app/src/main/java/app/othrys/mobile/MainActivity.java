@@ -149,7 +149,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean sameServer(Uri address) {
-        if (server == null) return false;
+        if (!validServer(server)) return false;
         Uri saved = Uri.parse(server);
         return saved.getScheme().equals(address.getScheme())
                 && saved.getHost().equalsIgnoreCase(address.getHost())

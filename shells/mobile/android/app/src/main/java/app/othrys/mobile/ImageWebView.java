@@ -13,34 +13,29 @@ import android.view.MenuItem;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.Toast;
-import androidx.core.view.ContentInfoCompat;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 import androidx.core.view.inputmethod.InputConnectionCompat;
 import com.getcapacitor.CapacitorWebView;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 public final class ImageWebView extends CapacitorWebView {
+    private static final String IMAGE_MIME_TYPE = "image/*";
+    private static final String LOG_TAG = "OthrysPaste";
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024 * 3 / 4;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private BooleanSupplier allowed = () -> false;
 
     public ImageWebView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        ViewCompat.setOnReceiveContentListener(this, new String[]{"image/*"}, (view, content) -> {
-            if (!allowed.getAsBoolean()) return content;
-            android.util.Pair<ContentInfoCompat, ContentInfoCompat> parts = content.partition(item -> isImage(item.getUri()));
-            if (parts.first != null) paste(parts.first.getClip());
-            return parts.second;
-        });
     }
 
     void allowImagePaste(BooleanSupplier allowed) {
@@ -50,8 +45,30 @@ public final class ImageWebView extends CapacitorWebView {
     @Override public InputConnection onCreateInputConnection(EditorInfo editor) {
         InputConnection connection = super.onCreateInputConnection(editor);
         if (connection == null || !allowed.getAsBoolean()) return connection;
-        EditorInfoCompat.setContentMimeTypes(editor, new String[]{"image/*"});
-        return InputConnectionCompat.createWrapper(this, connection, editor);
+        EditorInfoCompat.setContentMimeTypes(editor, new String[]{IMAGE_MIME_TYPE});
+        return InputConnectionCompat.createWrapper(connection, editor, (content, flags, options) -> {
+            if (!allowed.getAsBoolean()) return false;
+            Uri uri = content.getContentUri();
+            if (!"content".equals(uri.getScheme()) || !content.getDescription().hasMimeType(IMAGE_MIME_TYPE)) return false;
+            String page = getUrl();
+            reader.execute(() -> {
+                boolean permissionRequested = false;
+                try {
+                    if ((flags & InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
+                        content.requestPermission();
+                        permissionRequested = true;
+                    }
+                    JSONArray images = new JSONArray();
+                    appendImage(images, uri);
+                    deliverImages(page, images);
+                } catch (IOException | JSONException | RuntimeException error) {
+                    failed(error);
+                } finally {
+                    if (permissionRequested) content.releasePermission();
+                }
+            });
+            return true;
+        });
     }
 
     private boolean isImage(Uri uri) {
@@ -60,7 +77,7 @@ public final class ImageWebView extends CapacitorWebView {
             String type = getContext().getContentResolver().getType(uri);
             return type != null && type.startsWith("image/");
         } catch (SecurityException error) {
-            Log.w("OthrysPaste", "Image clipboard permission is unavailable", error);
+            Log.w(LOG_TAG, "Image clipboard permission is unavailable", error);
             return false;
         }
     }
@@ -80,20 +97,21 @@ public final class ImageWebView extends CapacitorWebView {
         return super.startActionMode(new ActionMode.Callback2() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 boolean created = callback.onCreateActionMode(mode, menu);
-                addPaste(menu);
+                if (created) addPaste(menu);
                 return created;
             }
             @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
                 boolean changed = callback.onPrepareActionMode(mode, menu);
-                addPaste(menu);
-                return changed;
+                return addPaste(menu) || changed;
             }
             @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                ClipData clip = clipboardImage();
-                if (item.getItemId() == android.R.id.paste && clip != null) {
-                    paste(clip);
-                    mode.finish();
-                    return true;
+                if (item.getItemId() == android.R.id.paste) {
+                    ClipData clip = clipboardImage();
+                    if (clip != null) {
+                        paste(clip);
+                        mode.finish();
+                        return true;
+                    }
                 }
                 return callback.onActionItemClicked(mode, item);
             }
@@ -105,71 +123,67 @@ public final class ImageWebView extends CapacitorWebView {
         }, type);
     }
 
-    private void addPaste(Menu menu) {
+    private boolean addPaste(Menu menu) {
         if (clipboardImage() != null && menu.findItem(android.R.id.paste) == null) {
             menu.add(Menu.NONE, android.R.id.paste, Menu.NONE, android.R.string.paste).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+            return true;
         }
+        return false;
     }
 
     private void paste(ClipData clip) {
         String page = getUrl();
-        List<InputStream> streams = new ArrayList<>();
-        List<String> types = new ArrayList<>();
-        try {
-            for (int index = 0; index < clip.getItemCount(); index++) {
-                Uri uri = clip.getItemAt(index).getUri();
-                if (!isImage(uri)) continue;
-                InputStream input = getContext().getContentResolver().openInputStream(uri);
-                if (input == null) throw new Exception("Image is unavailable");
-                streams.add(input);
-                types.add(getContext().getContentResolver().getType(uri));
-            }
-        } catch (Exception error) {
-            closeStreams(streams);
-            failed(error);
-            return;
-        }
         reader.execute(() -> {
             try {
                 JSONArray images = new JSONArray();
-                for (int index = 0; index < streams.size(); index++) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    int count;
-                    while ((count = streams.get(index).read(buffer)) != -1) {
-                        if (bytes.size() + count > MAX_IMAGE_BYTES) throw new Exception("Image is over 3.75 MB");
-                        bytes.write(buffer, 0, count);
-                    }
-                    images.put(new JSONObject().put("type", types.get(index)).put("bytes", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)));
+                for (int index = 0; index < clip.getItemCount(); index++) {
+                    Uri uri = clip.getItemAt(index).getUri();
+                    if (isImage(uri)) appendImage(images, uri);
                 }
-                post(() -> {
-                    if (!allowed.getAsBoolean() || !java.util.Objects.equals(page, getUrl())) return;
-                    String script = "(()=>{const target=document.activeElement;if(!target?.isContentEditable)return false;"
-                            + "const clipboard=new DataTransfer();for(const image of " + images.toString() + "){"
-                            + "const bytes=Uint8Array.from(atob(image.bytes),c=>c.charCodeAt(0));"
-                            + "clipboard.items.add(new File([bytes],'Pasted image',{type:image.type}));}"
-                            + "return !target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));})()";
-                    evaluateJavascript(script, accepted -> {
-                        if (!"true".equals(accepted)) Toast.makeText(getContext(), "Tap a message box to paste an image.", Toast.LENGTH_SHORT).show();
-                    });
-                });
-            } catch (Exception error) {
+                if (images.length() == 0) throw new IOException("Image is unavailable");
+                deliverImages(page, images);
+            } catch (IOException | JSONException | RuntimeException error) {
                 failed(error);
-            } finally {
-                closeStreams(streams);
             }
         });
     }
 
-    private void closeStreams(List<InputStream> streams) {
-        for (InputStream stream : streams) {
-            try { stream.close(); } catch (Exception error) { Log.w("OthrysPaste", "Could not close image", error); }
+    private void appendImage(JSONArray images, Uri uri) throws IOException, JSONException {
+        String type = getContext().getContentResolver().getType(uri);
+        if (type == null || !type.startsWith("image/")) throw new IOException("Image is unavailable");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream input = getContext().getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException("Image is unavailable");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (bytes.size() + count > MAX_IMAGE_BYTES) throw new IOException("Image is over 3.75 MB");
+                bytes.write(buffer, 0, count);
+            }
         }
+        images.put(new JSONObject().put("type", type).put("bytes", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)));
+    }
+
+    private void deliverImages(String page, JSONArray images) {
+        post(() -> {
+            if (reader.isShutdown() || !allowed.getAsBoolean() || !Objects.equals(page, getUrl())) return;
+            String script = "(()=>{if(location.href!==" + JSONObject.quote(page) + ")return;"
+                    + "const target=document.activeElement;if(!target||!target.isContentEditable)return false;"
+                    + "const clipboard=new DataTransfer();for(const image of " + images + "){"
+                    + "const bytes=Uint8Array.from(atob(image.bytes),c=>c.charCodeAt(0));"
+                    + "clipboard.items.add(new File([bytes],'Pasted image',{type:image.type}));}"
+                    + "return !target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));})()";
+            evaluateJavascript(script, accepted -> {
+                if ("false".equals(accepted)) Toast.makeText(getContext(), "Tap a message box to paste an image.", Toast.LENGTH_SHORT).show();
+            });
+        });
     }
 
     private void failed(Exception error) {
-        Log.w("OthrysPaste", "Could not paste image", error);
-        post(() -> Toast.makeText(getContext(), "Could not paste the image. " + error.getMessage(), Toast.LENGTH_LONG).show());
+        Log.w(LOG_TAG, "Could not paste image", error);
+        post(() -> {
+            if (!reader.isShutdown()) Toast.makeText(getContext(), "Could not paste the image. " + error.getMessage(), Toast.LENGTH_LONG).show();
+        });
     }
 
     @Override public void destroy() {

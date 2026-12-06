@@ -17,6 +17,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputContentInfo;
 import android.webkit.WebView;
+import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -33,7 +34,9 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class ImagePasteTest {
+    private static final long CALLBACK_TIMEOUT_SECONDS = 10;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    private final CountDownLatch imageReceived = new CountDownLatch(1);
     private MainActivity activity;
     private WebView view;
     private String previousServer;
@@ -47,6 +50,11 @@ public class ImagePasteTest {
         view = activity.getBridge().getWebView();
         CountDownLatch loaded = new CountDownLatch(1);
         instrumentation.runOnMainSync(() -> {
+            view.setWebChromeClient(new WebChromeClient() {
+                @Override public void onReceivedTitle(WebView webView, String title) {
+                    if ("Image received".equals(title)) imageReceived.countDown();
+                }
+            });
             view.setWebViewClient(new WebViewClient() {
                 @Override public void onPageFinished(WebView webView, String url) {
                     webView.evaluateJavascript("!!document.getElementById('composer')", ready -> {
@@ -54,9 +62,22 @@ public class ImagePasteTest {
                     });
                 }
             });
-            view.loadDataWithBaseURL("http://127.0.0.1:4799/", "<meta name=viewport content=\"width=device-width,initial-scale=1\"><div style=\"min-height:100px\" contenteditable='plaintext-only' id='composer'>Text</div><script>window.images=[];composer.addEventListener('paste',e=>{window.images=[...e.clipboardData.files].map(f=>({type:f.type,size:f.size}));if(window.images.length)e.preventDefault()})</script>", "text/html", "UTF-8", "http://127.0.0.1:4799/");
+            view.loadDataWithBaseURL("http://127.0.0.1:4799/", """
+                    <meta name="viewport" content="width=device-width,initial-scale=1">
+                    <div style="min-height:100px" contenteditable="plaintext-only" id="composer">Text</div>
+                    <script>
+                      const composer = document.getElementById('composer');
+                      composer.addEventListener('paste', event => {
+                        const files = [...event.clipboardData.files];
+                        if (!files.length) return;
+                        event.preventDefault();
+                        window.images = files.map(file => ({ type: file.type, size: file.size }));
+                        document.title = 'Image received';
+                      });
+                    </script>
+                    """, "text/html", "UTF-8", "http://127.0.0.1:4799/");
         });
-        assertTrue("Editor loaded", loaded.await(10, TimeUnit.SECONDS));
+        assertTrue("Editor loaded", loaded.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         int[] location = new int[2];
         instrumentation.runOnMainSync(() -> view.getLocationOnScreen(location));
         long down = SystemClock.uptimeMillis();
@@ -103,23 +124,17 @@ public class ImagePasteTest {
     }
 
     private void awaitImage() throws Exception {
-        long deadline = android.os.SystemClock.elapsedRealtime() + 10000;
-        while (android.os.SystemClock.elapsedRealtime() < deadline) {
-            if (evaluate("images.length").equals("1")) {
-                assertEquals("\"image/png\"", evaluate("images[0].type"));
-                assertEquals("true", evaluate("images[0].size>0"));
-                return;
-            }
-            Thread.sleep(25);
-        }
-        fail("Native image never reached the paste attachment flow");
+        assertTrue("Native image reached the editor", imageReceived.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertEquals("1", evaluate("images.length"));
+        assertEquals("\"image/png\"", evaluate("images[0].type"));
+        assertEquals("true", evaluate("images[0].size > 0"));
     }
 
     private String evaluate(String script) throws Exception {
         CountDownLatch complete = new CountDownLatch(1);
         AtomicReference<String> value = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> view.evaluateJavascript(script, result -> { value.set(result); complete.countDown(); }));
-        assertTrue("JavaScript completed", complete.await(10, TimeUnit.SECONDS));
+        assertTrue("JavaScript completed", complete.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         return value.get();
     }
 }
