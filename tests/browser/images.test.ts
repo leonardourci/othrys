@@ -589,11 +589,11 @@ for (const engine of [
           exact: true,
         },
       ).click()
-      await parent.getByTitle(
+      const opener = parent.getByTitle(
         'Show image',
         { exact: true },
       ).first()
-        .click()
+      await opener.click()
       const image = page.getByRole(
         'dialog',
         {
@@ -608,11 +608,13 @@ for (const engine of [
           exact: true,
         },
       ).click()
-      expect(await image.evaluate(element => !!element.closest(':popover-open') && element.contains(document.activeElement))).toBe(true)
-      expect(await parent.evaluate(element => element.matches(':modal'))).toBe(true)
+      const picture = image.getByRole('img')
+      await expect.poll(() => picture.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).a)).toBe(2)
+      expect(await image.evaluate(element => element.contains(document.activeElement))).toBe(true)
       await page.keyboard.press('Escape')
       await image.waitFor({ state: 'detached' })
       expect(await parent.isVisible()).toBe(true)
+      expect(await opener.evaluate(element => element === document.activeElement)).toBe(true)
     },
   )
 }

@@ -19,6 +19,7 @@ export function Dialog({
   actions,
   layoutId,
   style,
+  opener,
   close,
   children,
 }: {
@@ -27,6 +28,7 @@ export function Dialog({
   presentation?: 'modal' | 'popover'
   layoutId?: string
   style?: CSSProperties
+  opener?: HTMLElement
   // Buttons for the dialog's subject, shown before Close.
   actions?: ReactNode
   close(): void
@@ -52,7 +54,7 @@ export function Dialog({
       }
 
       const surface = layer.current
-      const previousFocus = document.activeElement
+      const previousFocus = opener ?? document.activeElement
 
       const keepFocus = (event: FocusEvent) => {
         if (surface?.matches(':popover-open') && event.target instanceof Node && !element.contains(event.target)) {
@@ -94,7 +96,7 @@ export function Dialog({
         }
       }
     },
-    [popover],
+    [opener, popover],
   )
 
   const backdropPressed = ({ target }: MouseEvent<HTMLElement>) => {
@@ -113,7 +115,6 @@ export function Dialog({
   const content = (
     <AnimatedOverlaySurface
       layoutScroll
-      // Top-layer dialogs use viewport coordinates, outside their workspace’s projection.
       data-framer-portal-id={heading}
       open={popover || !!layoutId}
       layoutId={layoutId}
@@ -152,8 +153,8 @@ export function Dialog({
       onCancel={e => {
         e.preventDefault(); close()
       }}
-      onMouseDown={backdropPressed}
-      onClick={backdropClicked}
+      onMouseDown={popover ? undefined : backdropPressed}
+      onClick={popover ? undefined : backdropClicked}
     >
       <header className="dialog-head flex items-start gap-2 border-b border-line px-4 pt-3.5 pb-2.5 [&>h2]:flex-1 [&>h2]:font-brand">
         <h2 id={heading}>{title}</h2>
