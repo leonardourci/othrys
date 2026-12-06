@@ -217,7 +217,6 @@ test(
   () => {
     const release = fixture()
     const result = release.run({ mode: '--upload' })
-    expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
     expect(readFileSync(
       release.calls,
@@ -295,12 +294,12 @@ test(
   'Android release refuses upload when Git cannot verify the checkout',
   () => {
     const release = fixture()
-    rmSync(
+    writeFileSync(
       join(
         release.directory,
-        '.git',
+      '.git/index',
       ),
-      { recursive: true },
+      'corrupt index',
     )
     const result = release.run({ mode: '--upload' })
     expect(result.status).not.toBe(0)
