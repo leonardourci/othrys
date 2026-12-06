@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   logDays: DEFAULT_LOG_DAYS,
   logMaxMB: DEFAULT_LOG_MAX_MB,
   allowedHosts: [],
+  androidRefreshOnUpgrade: false,
   desktopRefreshOnUpgrade: false,
   desktopUpdates: false,
   desktopUpdateChannel: 'stable',
