@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startOthrys } from './setup/othrys.ts'
 import { androidVersionCode } from '#shell-scripts/android-version.ts'
@@ -23,10 +23,6 @@ test(
     const folder = join(
       home,
       'android-update',
-    )
-    mkdirSync(
-      folder,
-      { recursive: true },
     )
     const source = join(
       home,
@@ -72,6 +68,12 @@ test(
     expect(apk.headers.get('content-type')).toBe('application/vnd.android.package-archive')
     expect(await apk.text()).toBe(original)
     expect(await (await fetch(`${endpoint}/${rebuilt.apk}`)).text()).toBe('rebuilt apk bytes')
+    rmSync(join(
+      folder,
+      rebuilt.apk,
+    ))
+    expect((await fetch(endpoint)).status).toBe(404)
+    expect((await fetch(`${endpoint}/${rebuilt.apk}`)).status).toBe(404)
     expect((await fetch(`${endpoint}/secret.apk`)).status).toBe(404)
     expect((await fetch(
       endpoint,

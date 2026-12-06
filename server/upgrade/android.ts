@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
 import type { ServerResponse } from 'node:http'
@@ -13,6 +12,13 @@ interface AndroidUpdate {
 }
 
 const apkFilename = /^[1-9]\d{0,9}-[a-f0-9]{64}\.apk$/
+
+function updateNotFound({ res }: { res: ServerResponse }) {
+  res.writeHead(
+    404,
+    { 'cache-control': 'no-store' },
+  ).end()
+}
 
 export const androidUpdateFolder = () => join(
   othrysHome(),
@@ -37,13 +43,10 @@ export async function serveAndroidUpdate({
   const folder = androidUpdateFolder()
 
   if (path === '/android-update') {
-    const manifest = readUpdate({ folder })
+    const manifest = await readUpdate({ folder })
 
     if (!manifest) {
-      res.writeHead(
-        404,
-        { 'cache-control': 'no-store' },
-      ).end()
+      updateNotFound({ res })
 
       return
     }
@@ -63,7 +66,7 @@ export async function serveAndroidUpdate({
   const apk = path.slice('/android-update/'.length)
 
   if (!apkFilename.test(apk)) {
-    res.writeHead(404).end()
+    updateNotFound({ res })
 
     return
   }
@@ -83,21 +86,25 @@ export async function serveAndroidUpdate({
       throw error
     }
 
-    res.writeHead(
-      404,
-      { 'cache-control': 'no-store' },
-    ).end()
+    updateNotFound({ res })
 
     return
   }
 
   try {
-    const { size } = await file.stat()
+    const info = await file.stat()
+
+    if (!info.isFile()) {
+      updateNotFound({ res })
+
+      return
+    }
+
     res.writeHead(
       200,
       {
         'content-type': 'application/vnd.android.package-archive',
-        'content-length': size,
+        'content-length': info.size,
         'cache-control': 'no-store',
       },
     )
@@ -115,11 +122,11 @@ export async function serveAndroidUpdate({
   }
 }
 
-function readUpdate({ folder }: { folder: string }): AndroidUpdate | undefined {
+async function readUpdate({ folder }: { folder: string }): Promise<AndroidUpdate | undefined> {
   let saved: unknown
 
   try {
-    saved = JSON.parse(readFileSync(
+    saved = JSON.parse(await readFile(
       join(
         folder,
         'latest.json',
@@ -144,6 +151,23 @@ function readUpdate({ folder }: { folder: string }): AndroidUpdate | undefined {
     || typeof manifest.versionName !== 'string' || typeof manifest.sha256 !== 'string'
     || typeof manifest.apk !== 'string' || !apkFilename.test(manifest.apk)
     || manifest.apk !== androidUpdateFilename(manifest)) {
+    return undefined
+  }
+
+  try {
+    const info = await stat(join(
+      folder,
+      manifest.apk,
+    ))
+
+    if (!info.isFile()) {
+      return undefined
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
     return undefined
   }
 
