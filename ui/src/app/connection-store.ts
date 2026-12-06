@@ -518,13 +518,16 @@ export function createTitanConnection() {
     const selectedWorkspace = shownWorkspaces.find(
       workspace => workspace.navigation.titanId === selected,
     )
-    const next = selectedWorkspace ?? visible()
 
-    if (next === snapshot && !workspacesChanged) {
+    if (!selectedWorkspace) {
+      throw new Error('Selected Titan has no workspace')
+    }
+
+    if (selectedWorkspace === snapshot && !workspacesChanged) {
       return
     }
 
-    snapshot = next
+    snapshot = selectedWorkspace
     listeners.forEach(listener => listener())
   }
 
