@@ -21,7 +21,6 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputContentInfo;
 import android.widget.Toast;
-import androidx.core.view.inputmethod.EditorInfoCompat;
 import com.getcapacitor.CapacitorWebView;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -40,7 +39,7 @@ public final class ImageWebView extends CapacitorWebView {
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024 * 3 / 4;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private BooleanSupplier imagePasteAllowed = () -> false;
-    private int pageGeneration;
+    private volatile int pageGeneration;
     private float touchX;
     private float touchY;
 
@@ -50,13 +49,17 @@ public final class ImageWebView extends CapacitorWebView {
 
     @Override public boolean performLongClick() {
         if (super.performLongClick()) return true;
+        if (!canOfferImagePaste()) return false;
         if (getHitTestResult().getType() != HitTestResult.EDIT_TEXT_TYPE) return false;
+        int generation = pageGeneration;
         return super.startActionMode(new ActionMode.Callback2() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 return addPaste(menu);
             }
             @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
-            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return pasteImage(mode, item); }
+            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                return pasteImage(mode, item, generation);
+            }
             @Override public void onDestroyActionMode(ActionMode mode) {}
             @Override public void onGetContentRect(ActionMode mode, View view, Rect rect) {
                 rect.set((int) touchX, (int) touchY, (int) touchX + 1, (int) touchY + 1);
@@ -83,7 +86,7 @@ public final class ImageWebView extends CapacitorWebView {
     @Override public InputConnection onCreateInputConnection(EditorInfo editor) {
         InputConnection connection = super.onCreateInputConnection(editor);
         if (connection == null || !imagePasteAllowed.getAsBoolean() || Build.VERSION.SDK_INT < 25) return connection;
-        EditorInfoCompat.setContentMimeTypes(editor, new String[]{IMAGE_MIME_TYPE});
+        editor.contentMimeTypes = new String[]{IMAGE_MIME_TYPE};
         String page = getUrl();
         int generation = pageGeneration;
         return new InputConnectionWrapper(connection, false) {
@@ -93,6 +96,7 @@ public final class ImageWebView extends CapacitorWebView {
                 return post(() -> {
                     if (!canDeliverTo(page, generation)) return;
                     reader.execute(() -> {
+                        if (generation != pageGeneration) return;
                         boolean permissionRequested = false;
                         try {
                             if ((flags & InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
@@ -127,13 +131,21 @@ public final class ImageWebView extends CapacitorWebView {
         return type != null && type.startsWith("image/") ? type : null;
     }
 
+    private boolean isImageOnly(ClipDescription description) {
+        if (description == null || !description.hasMimeType(IMAGE_MIME_TYPE)) return false;
+        return !description.hasMimeType("text/*");
+    }
+
+    private boolean canOfferImagePaste() {
+        if (!imagePasteAllowed.getAsBoolean()) return false;
+        ClipboardManager clipboard = getContext().getSystemService(ClipboardManager.class);
+        return isImageOnly(clipboard.getPrimaryClipDescription());
+    }
+
     private ClipData imageOnlyClip() {
         ClipboardManager clipboard = getContext().getSystemService(ClipboardManager.class);
-        ClipDescription description = clipboard.getPrimaryClipDescription();
-        if (description == null || !description.hasMimeType(IMAGE_MIME_TYPE)) return null;
-        if (description.hasMimeType("text/plain") || description.hasMimeType("text/html")) return null;
         ClipData clip = clipboard.getPrimaryClip();
-        if (clip == null || !clip.getDescription().hasMimeType(IMAGE_MIME_TYPE)) return null;
+        if (clip == null || !isImageOnly(clip.getDescription())) return null;
         boolean containsImageUri = false;
         for (int index = 0; index < clip.getItemCount(); index++) {
             ClipData.Item item = clip.getItemAt(index);
@@ -145,6 +157,8 @@ public final class ImageWebView extends CapacitorWebView {
     }
 
     @Override public ActionMode startActionMode(ActionMode.Callback callback, int type) {
+        if (!imagePasteAllowed.getAsBoolean()) return super.startActionMode(callback, type);
+        int generation = pageGeneration;
         return super.startActionMode(new ActionMode.Callback2() {
             @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 boolean created = callback.onCreateActionMode(mode, menu);
@@ -156,7 +170,7 @@ public final class ImageWebView extends CapacitorWebView {
                 return addPaste(menu) || changed;
             }
             @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                return pasteImage(mode, item) || callback.onActionItemClicked(mode, item);
+                return pasteImage(mode, item, generation) || callback.onActionItemClicked(mode, item);
             }
             @Override public void onDestroyActionMode(ActionMode mode) { callback.onDestroyActionMode(mode); }
             @Override public void onGetContentRect(ActionMode mode, View view, Rect rect) {
@@ -166,27 +180,27 @@ public final class ImageWebView extends CapacitorWebView {
         }, type);
     }
 
-    private boolean pasteImage(ActionMode mode, MenuItem item) {
+    private boolean pasteImage(ActionMode mode, MenuItem item, int generation) {
         if (item.getItemId() != android.R.id.paste) return false;
-        if (!imagePasteAllowed.getAsBoolean()) return false;
+        if (generation != pageGeneration) return false;
+        if (!canOfferImagePaste()) return false;
         ClipData clip = imageOnlyClip();
         if (clip == null) return false;
-        paste(clip);
+        paste(clip, generation);
         mode.finish();
         return true;
     }
 
     private boolean addPaste(Menu menu) {
-        if (!imagePasteAllowed.getAsBoolean() || menu.findItem(android.R.id.paste) != null) return false;
-        if (imageOnlyClip() == null) return false;
+        if (menu.findItem(android.R.id.paste) != null || !canOfferImagePaste()) return false;
         menu.add(Menu.NONE, android.R.id.paste, Menu.NONE, android.R.string.paste).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
         return true;
     }
 
-    private void paste(ClipData clip) {
+    private void paste(ClipData clip, int generation) {
         String page = getUrl();
-        int generation = pageGeneration;
         reader.execute(() -> {
+            if (generation != pageGeneration) return;
             try {
                 JSONArray images = new JSONArray();
                 int remainingBytes = MAX_IMAGE_BYTES;

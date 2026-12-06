@@ -132,6 +132,9 @@ public class ImagePasteTest {
                     previousConnection.commitContent(new InputContentInfo(previousImage,
                             new ClipDescription("image", new String[]{"image/x-png"}), null), 0, null);
                 }
+                Uri oversizedImage = image.buildUpon().appendPath("oversized.png").build();
+                assertTrue(connection.commitContent(new InputContentInfo(oversizedImage,
+                        new ClipDescription("image", new String[]{"image/x-png"}), null), 0, null));
                 assertTrue(connection.commitContent(new InputContentInfo(image,
                         new ClipDescription("image", new String[]{"image/png"}), null), 0, null));
             } catch (Throwable error) {
