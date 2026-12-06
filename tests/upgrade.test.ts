@@ -622,10 +622,12 @@ test(
         return upgrade?.state === 'waiting' && upgrade.steps.some(step => step.step === 'build' && step.state === 'done')
       },
     })
-    expect(upgrades({ titan })).toMatchObject([{
-      id: requested.id,
-      state: 'waiting',
-    }])
+    expect(upgrades({ titan })).toMatchObject([
+      {
+        id: requested.id,
+        state: 'waiting',
+      },
+    ])
     expect(worker.answered).toBe(0)
     expect(restarts).toBe(0)
 
