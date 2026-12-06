@@ -30,7 +30,11 @@ export function BottomSheet({
       tabIndex={-1}
       aria-label={label}
       className="sheet popover-open:flex inset-x-0 bottom-0 max-h-sheet-height w-full max-w-none flex-col overflow-hidden rounded-t-xl bg-surface p-0 pb-safe-bottom shadow-dialog outline-none backdrop:pointer-events-auto backdrop:bg-shadow"
-      onToggle={({ currentTarget, target, newState }) => {
+      onToggle={({
+        currentTarget,
+        target,
+        newState,
+      }) => {
         if (target === currentTarget && newState === 'closed') {
           close()
         }
@@ -43,10 +47,12 @@ export function BottomSheet({
           close()
         }
       }}
-    >{children({ close: () => {
-      sheet.current?.hidePopover()
-      close()
-    } })}
+    >{children({
+        close: () => {
+          sheet.current?.hidePopover()
+          close()
+        },
+      })}
     </FloatingPanel>
   )
 }
