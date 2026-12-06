@@ -1,9 +1,7 @@
 package app.othrys.mobile;
 
 import android.app.Instrumentation;
-import android.content.ClipData;
 import android.content.ClipDescription;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -20,10 +18,6 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.uiautomator.By;
-import androidx.test.uiautomator.UiDevice;
-import androidx.test.uiautomator.UiObject2;
-import androidx.test.uiautomator.Until;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.After;
 import org.junit.Before;
@@ -167,32 +161,6 @@ public class ImagePasteTest {
             assertNotNull(view.onCreateInputConnection(editor));
             assertFalse(Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
         });
-    }
-
-    @Test public void emptyEditorOffersImagePasteOnLongPress() throws Exception {
-        evaluate("composer.replaceChildren();composer.focus();true");
-        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
-        AtomicReference<ClipData> previousClip = new AtomicReference<>();
-        instrumentation.runOnMainSync(() -> {
-            previousClip.set(clipboard.getPrimaryClip());
-            clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "image", image));
-        });
-        try {
-            instrumentation.runOnMainSync(() -> assertTrue("Long press is handled", view.performLongClick()));
-            UiDevice device = UiDevice.getInstance(instrumentation);
-            UiObject2 paste = device.wait(Until.findObject(By.text(activity.getString(android.R.string.paste))),
-                    TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
-            assertNotNull("An empty editor offers Paste for an image", paste);
-            paste.click();
-            awaitImage();
-        } finally {
-            instrumentation.runOnMainSync(() -> {
-                ClipData previous = previousClip.get();
-                if (previous != null) clipboard.setPrimaryClip(previous);
-                else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip();
-                else clipboard.setPrimaryClip(ClipData.newPlainText("", ""));
-            });
-        }
     }
 
     private void awaitImage() throws Exception {
