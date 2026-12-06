@@ -4,6 +4,11 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.graphics.Rect;
+import android.view.MotionEvent;
+import android.view.View;
 import android.util.AttributeSet;
 import android.util.Base64;
 import android.util.Log;
@@ -12,9 +17,10 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
+import android.view.inputmethod.InputContentInfo;
 import android.widget.Toast;
 import androidx.core.view.inputmethod.EditorInfoCompat;
-import androidx.core.view.inputmethod.InputConnectionCompat;
 import com.getcapacitor.CapacitorWebView;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -33,9 +39,36 @@ public final class ImageWebView extends CapacitorWebView {
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024 * 3 / 4;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private BooleanSupplier allowed = () -> false;
+    private float touchX;
+    private float touchY;
 
     public ImageWebView(Context context, AttributeSet attrs) {
         super(context, attrs);
+    }
+
+    @Override public boolean performLongClick() {
+        if (super.performLongClick()) return true;
+        if (getHitTestResult().getType() != HitTestResult.EDIT_TEXT_TYPE || clipboardImage() == null) return false;
+        return startActionMode(new ActionMode.Callback2() {
+            @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+                addPaste(menu);
+                return true;
+            }
+            @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
+            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return false; }
+            @Override public void onDestroyActionMode(ActionMode mode) {}
+            @Override public void onGetContentRect(ActionMode mode, View view, Rect rect) {
+                rect.set((int) touchX, (int) touchY, (int) touchX + 1, (int) touchY + 1);
+            }
+        }, ActionMode.TYPE_FLOATING) != null;
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            touchX = event.getX();
+            touchY = event.getY();
+        }
+        return super.onTouchEvent(event);
     }
 
     void allowImagePaste(BooleanSupplier allowed) {
@@ -44,31 +77,33 @@ public final class ImageWebView extends CapacitorWebView {
 
     @Override public InputConnection onCreateInputConnection(EditorInfo editor) {
         InputConnection connection = super.onCreateInputConnection(editor);
-        if (connection == null || !allowed.getAsBoolean()) return connection;
+        if (connection == null || !allowed.getAsBoolean() || Build.VERSION.SDK_INT < 25) return connection;
         EditorInfoCompat.setContentMimeTypes(editor, new String[]{IMAGE_MIME_TYPE});
-        return InputConnectionCompat.createWrapper(connection, editor, (content, flags, options) -> {
-            if (!allowed.getAsBoolean()) return false;
-            Uri uri = content.getContentUri();
-            if (!"content".equals(uri.getScheme()) || !content.getDescription().hasMimeType(IMAGE_MIME_TYPE)) return false;
-            String page = getUrl();
-            reader.execute(() -> {
-                boolean permissionRequested = false;
-                try {
-                    if ((flags & InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
-                        content.requestPermission();
-                        permissionRequested = true;
+        return new InputConnectionWrapper(connection, false) {
+            @Override public boolean commitContent(InputContentInfo content, int flags, Bundle options) {
+                if (!allowed.getAsBoolean()) return false;
+                Uri uri = content.getContentUri();
+                if (!"content".equals(uri.getScheme()) || !content.getDescription().hasMimeType(IMAGE_MIME_TYPE)) return false;
+                String page = getUrl();
+                reader.execute(() -> {
+                    boolean permissionRequested = false;
+                    try {
+                        if ((flags & InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
+                            content.requestPermission();
+                            permissionRequested = true;
+                        }
+                        JSONArray images = new JSONArray();
+                        appendImage(images, uri);
+                        deliverImages(page, images);
+                    } catch (IOException | JSONException | RuntimeException error) {
+                        failed(error);
+                    } finally {
+                        if (permissionRequested) content.releasePermission();
                     }
-                    JSONArray images = new JSONArray();
-                    appendImage(images, uri);
-                    deliverImages(page, images);
-                } catch (IOException | JSONException | RuntimeException error) {
-                    failed(error);
-                } finally {
-                    if (permissionRequested) content.releasePermission();
-                }
-            });
-            return true;
-        });
+                });
+                return true;
+            }
+        };
     }
 
     private boolean isImage(Uri uri) {

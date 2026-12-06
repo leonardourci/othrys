@@ -8,9 +8,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
-import android.view.ActionMode;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
@@ -21,6 +18,10 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.After;
 import org.junit.Before;
@@ -107,19 +108,18 @@ public class ImagePasteTest {
         assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
     }
 
-    @Test public void pasteMenuAttachesAnImageFromTheSystemClipboard() throws Exception {
+    @Test public void emptyEditorOffersImagePasteOnLongPress() throws Exception {
+        evaluate("composer.replaceChildren();composer.focus();true");
         instrumentation.runOnMainSync(() -> {
             ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "image", image));
-            ActionMode mode = view.startActionMode(new ActionMode.Callback() {
-                @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return true; }
-                @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return true; }
-                @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return false; }
-                @Override public void onDestroyActionMode(ActionMode mode) {}
-            }, ActionMode.TYPE_FLOATING);
-            assertNotNull(mode);
-            assertTrue("Image paste is offered", mode.getMenu().performIdentifierAction(android.R.id.paste, 0));
+            assertTrue("Long press is handled", view.performLongClick());
         });
+        UiDevice device = UiDevice.getInstance(instrumentation);
+        UiObject2 paste = device.wait(Until.findObject(By.text(activity.getString(android.R.string.paste))),
+                TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
+        assertNotNull("An empty editor offers Paste for an image", paste);
+        paste.click();
         awaitImage();
     }
 
