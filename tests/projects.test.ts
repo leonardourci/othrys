@@ -3080,6 +3080,68 @@ test(
 )
 
 test(
+  'task start leaves the branch unallocated when a Git remote is unavailable',
+  async () => {
+    const titan = await othrys.titan()
+    const cwd = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Iris',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Chart',
+        '--key',
+        'chart',
+        '--project',
+        'shop',
+      ],
+    })
+    git({
+      cwd,
+      args: [
+        'remote',
+        'add',
+        'unavailable',
+        join(
+          cwd,
+          'missing-remote.git',
+        ),
+      ],
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'chart',
+      ],
+    })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('remote unavailable'),
+    })
+    expect(git({
+      cwd,
+      args: [
+        'branch',
+        '--list',
+        'iris/chart',
+      ],
+    })).toBe('')
+  },
+)
+
+test(
   'a projectless worker starts in scratch and gets directions to its project copy when a project is attached',
   async () => {
     const titan = await othrys.titan()
