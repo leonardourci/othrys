@@ -123,6 +123,8 @@ Rules:
 - `browser/settings.test.ts`: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored.
 - `browser/status.test.ts`: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
 
+- `browser/images.test.ts`: Chrome and WebKit at desktop and touch phone widths open landscape, portrait and small images fitted in the same modal size, keep image rendering contained and asynchronous, zoom and pan with a mouse, touch double-tap, and wheel, and close through Escape, Back and Close. Chrome also exercises native two-finger pinch and touch pan; desktop WebKit exercises Safari gesture events.
+
 ## Android image paste
 
 On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` puts a PNG content URI on the system clipboard and invokes Paste, then delivers an image through the keyboard’s `commitContent` API. Both paths must produce an image file in the editor’s paste event while the remote Capacitor bridge stays absent. The image provider is packaged only in the test APK.
