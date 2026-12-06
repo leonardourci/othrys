@@ -17,16 +17,7 @@ export function BottomSheet({
       element?.showPopover()
       element?.focus({ preventScroll: true })
 
-      return () => {
-        const focused = document.activeElement
-
-        // Choosing a destination must not restore the previous phone editor and keyboard.
-        if (focused instanceof HTMLElement && element?.contains(focused)) {
-          focused.blur()
-        }
-
-        element?.hidePopover()
-      }
+      return () => element?.hidePopover()
     },
     [],
   )

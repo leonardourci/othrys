@@ -84,6 +84,11 @@ for (const engine of [
       holdReplies = true
       const firstNode = await firstChat.elementHandle()
       const secondNode = await secondChat.elementHandle()
+
+      if (!firstNode || !secondNode) {
+        throw new Error('Both chats must be mounted before switching Titans')
+      }
+
       const trigger = topBar({ page }).getByRole(
         'button',
         { name: 'Open navigation' },
@@ -94,7 +99,6 @@ for (const engine of [
         { name: 'Navigation' },
       )
       await sheet.waitFor()
-      // Modal inertness recalculates every loaded chat on both opening and closing.
       expect(await sheet.evaluate(element => element.matches(':modal'))).toBe(false)
       expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
       const triggerHeight = await trigger.evaluate(element =>
@@ -110,19 +114,41 @@ for (const engine of [
       const choiceHeight = await choice.evaluate(element => element.getBoundingClientRect().height)
       expect(choiceHeight).toBeGreaterThanOrEqual(44)
       await choice.tap()
+      await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${second.id}"][data-active=true]`).waitFor()
       await nextFrames({
         page,
         count: 3,
       })
-      expect(await firstNode!.evaluate(element => element.isConnected)).toBe(true)
-      expect(await secondNode!.evaluate(element => element.isConnected)).toBe(true)
+      expect(await firstNode.evaluate(element => element.isConnected)).toBe(true)
+      expect(await secondNode.evaluate(element => element.isConnected)).toBe(true)
       expect(await secondChat.getByText(
         'Second conversation',
         { exact: true },
       ).isVisible()).toBe(true)
+      await until({
+        what: 'the cached destination chat to enter the viewport',
+        check: () => secondChat.evaluate(element => {
+          const bounds = element.getBoundingClientRect()
+          const center = bounds.left + bounds.width / 2
+
+          return center >= 0 && center < innerWidth
+        }),
+      })
       expect(navigationRequests).toEqual([])
       expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
+      await trigger.tap()
+      await sheet.getByRole(
+        'button',
+        {
+          name: `First ${engine}`,
+          exact: true,
+        },
+      ).tap()
+      await sheet.waitFor({ state: 'detached' })
+      await page.locator(`[data-titan-workspace="${first.id}"][data-active=true]`).waitFor()
+      expect(await draft.textContent()).toBe('Keep this draft')
+      await draft.focus()
       await trigger.tap()
       await sheet.waitFor()
       await page.keyboard.press('Escape')
@@ -131,6 +157,7 @@ for (const engine of [
         what: 'navigation closed',
         check: async () => await trigger.getAttribute('aria-expanded') === 'false',
       })
+      expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
       await trigger.tap()
       await sheet.waitFor()
       await page.touchscreen.tap(

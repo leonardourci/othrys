@@ -192,7 +192,10 @@ export function Panel({
             aria-label="Open navigation"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
-            onClick={() => setSheetOpen(true)}
+            onClick={({ currentTarget }) => {
+              currentTarget.focus({ preventScroll: true })
+              setSheetOpen(true)
+            }}
           >
             {titanLabel}
             <DisclosureChevron expanded={sheetOpen} />

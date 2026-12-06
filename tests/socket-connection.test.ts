@@ -250,7 +250,7 @@ test(
         check: () => shown({ id: background.id })?.state.cards[task.id]?.title === 'Made in the other Titan',
       })
       expect(onChange).toHaveBeenCalled()
-      const destination = shown({ id: background.id })!
+      const destination = shown({ id: background.id })
       vi.stubGlobal(
         'history',
         { pushState: vi.fn() },
