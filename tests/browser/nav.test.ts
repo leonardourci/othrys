@@ -31,6 +31,7 @@ for (const engine of [
       await first.chat({ text: 'First conversation' })
       await second.chat({ text: 'Second conversation' })
       let holdReplies = false
+      const heldReplies: (() => void)[] = []
       const navigationRequests: string[] = []
       const page = await openTitan({
         port: othrys.port(),
@@ -58,9 +59,13 @@ for (const engine of [
                 server.send(message)
               })
               server.onMessage(message => {
-                if (!holdReplies) {
-                  socket.send(message)
+                if (holdReplies) {
+                  heldReplies.push(() => socket.send(message))
+
+                  return
                 }
+
+                socket.send(message)
               })
             },
           )
@@ -134,6 +139,8 @@ for (const engine of [
         }),
       })
       expect(navigationRequests).toEqual([])
+      holdReplies = false
+      heldReplies.splice(0).forEach(forward => forward())
       expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
       await trigger.tap()
       const returnChoice = sheet.getByRole(
