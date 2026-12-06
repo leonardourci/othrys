@@ -180,7 +180,8 @@ for (const engine of [
         } | undefined
 
         for (let index = 0; index < 3; index++) {
-          await chips.nth(index).click()
+          await chips.nth(index).focus()
+          await chips.nth(index).press('Enter')
           const shown = page.getByRole(
             'dialog',
             {
@@ -202,6 +203,9 @@ for (const engine of [
             const area = image.parentElement!
             const style = getComputedStyle(image)
             const modal = image.closest('dialog')!
+            const bounds = modal.getBoundingClientRect()
+            const centered = Math.abs(bounds.top - (innerHeight - bounds.height) / 2) < 1
+              && Math.abs(bounds.left - (innerWidth - bounds.width) / 2) < 1
 
             return {
               fit: style.objectFit,
@@ -212,9 +216,11 @@ for (const engine of [
               within: area.getBoundingClientRect().bottom <= modal.getBoundingClientRect().bottom,
               decoding: image.decoding,
               containment: getComputedStyle(area).contain,
+              centered,
             }
           })
           expect(geometry.fit).toBe('contain')
+          expect(geometry.centered).toBe(true)
           expect(geometry.scale).toBe(1)
           expect(geometry.scrolls).toBe(false)
           expect(geometry.within).toBe(true)
@@ -232,6 +238,10 @@ for (const engine of [
 
           await page.keyboard.press('Escape')
           await shown.waitFor({ state: 'detached' })
+          const restored = await chips.nth(index).evaluate(
+            element => element === document.activeElement,
+          )
+          expect(restored).toBe(true)
         }
       },
     )

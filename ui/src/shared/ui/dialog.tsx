@@ -52,6 +52,7 @@ export function Dialog({
       }
 
       const surface = layer.current
+      const previousFocus = document.activeElement
 
       const keepFocus = (event: FocusEvent) => {
         if (surface?.matches(':popover-open') && event.target instanceof Node && !element.contains(event.target)) {
@@ -84,6 +85,10 @@ export function Dialog({
 
         if (popover) {
           surface?.hidePopover()
+
+          if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+            previousFocus.focus({ preventScroll: true })
+          }
         } else {
           element.close()
         }
@@ -170,7 +175,7 @@ export function Dialog({
       <div
         ref={layer}
         popover="manual"
-        className="popover-open:flex fixed inset-0 m-0 h-dvh w-screen max-w-none items-center justify-center overflow-hidden border-0 bg-shadow p-0"
+        className="fixed inset-0 m-0 h-dvh w-screen max-w-none items-center justify-center overflow-hidden border-0 bg-shadow p-0 open:flex"
         onMouseDown={backdropPressed}
         onClick={backdropClicked}
       >{content}
