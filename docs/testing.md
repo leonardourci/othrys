@@ -87,7 +87,7 @@ Rules:
 
 ## Android image paste
 
-On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the empty editor’s Paste action and the keyboard’s `commitContent` API deliver PNG bytes in a file-only paste event. It also checks that changing the port disables keyboard image input and that the editor on the saved server has no native Capacitor bridge. The image provider is packaged only in the test APK.
+On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the empty editor’s Paste action and the keyboard’s `commitContent` API deliver PNG bytes in a file-only paste event. It checks that changing the port disables keyboard image input and that the saved server has no native Capacitor bridge. On Android 8 and later, it also checks that keyboard input from a previous document is discarded after reloading the same URL. The image provider is packaged only in the test APK.
 
 ## What each file covers
 

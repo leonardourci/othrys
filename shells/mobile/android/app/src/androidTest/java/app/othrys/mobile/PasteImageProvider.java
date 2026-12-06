@@ -14,7 +14,9 @@ import java.io.IOException;
 
 public class PasteImageProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return "image/png"; }
+    @Override public String getType(Uri uri) {
+        return "image/x-png".equals(uri.getQueryParameter("type")) ? "image/x-png" : "image/png";
+    }
     @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) { return null; }
     @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }
     @Override public int delete(Uri uri, String where, String[] args) { throw new UnsupportedOperationException(); }

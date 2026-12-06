@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.view.inputmethod.InputContentInfo;
@@ -45,6 +46,7 @@ public class ImagePasteTest {
     private WebView view;
     private SharedPreferences preferences;
     private String previousServer;
+    private WebViewClient navigationClient;
     private final Uri image = Uri.parse("content://app.othrys.mobile.test.images/paste.png");
 
     @Before public void openEditor() throws Exception {
@@ -54,6 +56,9 @@ public class ImagePasteTest {
         preferences.edit().putString("server", SERVER_URL).commit();
         activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         view = activity.getBridge().getWebView();
+        if (Build.VERSION.SDK_INT >= 26) {
+            instrumentation.runOnMainSync(() -> navigationClient = view.getWebViewClient());
+        }
         loadEditor(SERVER_URL);
         assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
     }
@@ -67,6 +72,10 @@ public class ImagePasteTest {
                 }
             });
             view.setWebViewClient(new WebViewClient() {
+                @Override public void onPageStarted(WebView webView, String url, Bitmap icon) {
+                    if (navigationClient != null) navigationClient.onPageStarted(webView, url, icon);
+                }
+
                 @Override public void onPageFinished(WebView webView, String url) {
                     webView.evaluateJavascript("!!document.getElementById('composer')", ready -> {
                         if (ready.equals("true")) loaded.countDown();
@@ -82,7 +91,9 @@ public class ImagePasteTest {
                         const files = [...event.clipboardData.files];
                         if (!files.length) return;
                         event.preventDefault();
-                        window.images = files.map(file => ({ type: file.type, size: file.size }));
+                        window.pastedImageTypes ??= [];
+                        window.pastedImageTypes.push(...files.map(file => file.type));
+                        if (files[0].type === 'image/x-png') return;
                         window.pastedText = event.clipboardData.getData('text/plain');
                         const signature = await files[0].slice(0, 8).arrayBuffer();
                         window.imageSignature = [...new Uint8Array(signature)];
@@ -109,18 +120,19 @@ public class ImagePasteTest {
 
     @Test public void keyboardCommitContentAttachesAnImageWithoutABridge() throws Exception {
         assumeTrue(Build.VERSION.SDK_INT >= 25);
-        AtomicReference<InputConnection> connection = new AtomicReference<>();
-        instrumentation.runOnMainSync(() -> {
-            EditorInfo editor = new EditorInfo();
-            connection.set(view.onCreateInputConnection(editor));
-            assertNotNull(connection.get());
-            assertTrue("Keyboard must be offered image input", Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
-        });
+        InputConnection previousConnection = createImageConnection();
+        if (Build.VERSION.SDK_INT >= 26) loadEditor(SERVER_URL);
+        InputConnection connection = Build.VERSION.SDK_INT >= 26 ? createImageConnection() : previousConnection;
         CountDownLatch committed = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         new Thread(() -> {
             try {
-                assertTrue(connection.get().commitContent(new InputContentInfo(image,
+                if (Build.VERSION.SDK_INT >= 26) {
+                    Uri previousImage = image.buildUpon().appendQueryParameter("type", "image/x-png").build();
+                    previousConnection.commitContent(new InputContentInfo(previousImage,
+                            new ClipDescription("image", new String[]{"image/x-png"}), null), 0, null);
+                }
+                assertTrue(connection.commitContent(new InputContentInfo(image,
                         new ClipDescription("image", new String[]{"image/png"}), null), 0, null));
             } catch (Throwable error) {
                 failure.set(error);
@@ -131,6 +143,17 @@ public class ImagePasteTest {
         assertTrue("Keyboard commit returned", committed.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         assertNull("Keyboard callbacks must not access WebView off its UI thread: " + failure.get(), failure.get());
         awaitImage();
+    }
+
+    private InputConnection createImageConnection() {
+        AtomicReference<InputConnection> connection = new AtomicReference<>();
+        instrumentation.runOnMainSync(() -> {
+            EditorInfo editor = new EditorInfo();
+            connection.set(view.onCreateInputConnection(editor));
+            assertNotNull(connection.get());
+            assertTrue("Keyboard must be offered image input", Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
+        });
+        return connection.get();
     }
 
     @Test public void keyboardImagesAreOfferedOnlyOnTheSavedOrigin() throws Exception {
@@ -171,8 +194,7 @@ public class ImagePasteTest {
 
     private void awaitImage() throws Exception {
         assertTrue("Native image reached the editor", imageReceived.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-        assertEquals("1", evaluate("images.length"));
-        assertEquals("\"image/png\"", evaluate("images[0].type"));
+        assertEquals("[\"image/png\"]", evaluate("pastedImageTypes"));
         assertEquals("[137,80,78,71,13,10,26,10]", evaluate("imageSignature"));
         assertEquals("\"\"", evaluate("pastedText"));
     }

@@ -29,9 +29,9 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         preferences = getSharedPreferences("connection", MODE_PRIVATE);
         server = preferences.getString("server", null);
-        WebView webView = bridge.getWebView();
+        ImageWebView webView = (ImageWebView) bridge.getWebView();
         removeNativeBridge(webView);
-        ((ImageWebView) webView).allowImagePaste(() -> {
+        webView.allowImagePaste(() -> {
             String current = webView.getUrl();
             return current != null && sameServer(Uri.parse(current));
         });
@@ -40,6 +40,7 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
+                webView.onMainFrameNavigation();
                 super.onPageStarted(view, url, icon);
                 pageLoading = url;
             }
