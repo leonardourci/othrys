@@ -122,3 +122,7 @@ Rules:
 - `browser/memory.test.ts`: on a phone, Memory opens from the nav sheet, follows a file's edits on disk until the owner types, then keeps the owner's text, names the change on disk and saves the owner's text.
 - `browser/settings.test.ts`: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored.
 - `browser/status.test.ts`: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
+
+## Android launcher icon
+
+With an isolated Android emulator running, build the shell with `pnpm shell:android`, then run `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed adaptive layers, safe zone and black ring under circle, squircle and rounded-square masks. It writes the native mask renders to the app’s external files directory on that emulator.

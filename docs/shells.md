@@ -32,6 +32,8 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 
 Install JDK 21 and Android SDK 36 with its build tools. Set `JAVA_HOME` and `ANDROID_HOME` (or put `sdk.dir` in the ignored `shells/mobile/android/local.properties`). From the repository root, run `pnpm install` and `pnpm shell:android`. Install `shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk` directly on an Android 7 or newer device, for example with `adb install -r <apk-path>`. This is a debug APK, signed only with the local Android debug key; no Play Store or release signing is configured.
 
+The launcher uses a full black adaptive background and a transparent gold foreground inside the 66dp safe circle. The foreground also supplies the themed monochrome silhouette. Circle, squircle and rounded-square masks keep a black ring around the mark.
+
 ## Development
 
 `ui/src/shell/` and `ui/shell.html` contain the shared connection page. The existing `ui/` interface stays on the server. `shells/desktop/` contains Electron hosting and `shells/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. No native notification, sharing or clipboard plugins are installed. iOS is not generated.
