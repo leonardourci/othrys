@@ -4,6 +4,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
 import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.View;
@@ -15,9 +17,10 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
+import android.view.inputmethod.InputContentInfo;
 import android.widget.Toast;
 import androidx.core.view.inputmethod.EditorInfoCompat;
-import androidx.core.view.inputmethod.InputConnectionCompat;
 import com.getcapacitor.CapacitorWebView;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -73,38 +76,40 @@ public final class ImageWebView extends CapacitorWebView {
 
     @Override public InputConnection onCreateInputConnection(EditorInfo editor) {
         InputConnection connection = super.onCreateInputConnection(editor);
-        if (connection == null || !imagePasteAllowed.getAsBoolean()) return connection;
-        String page = getUrl();
+        if (connection == null || !imagePasteAllowed.getAsBoolean() || Build.VERSION.SDK_INT < 25) return connection;
         EditorInfoCompat.setContentMimeTypes(editor, new String[]{IMAGE_MIME_TYPE});
-        return InputConnectionCompat.createWrapper(connection, editor, (content, flags, options) -> {
-            Uri uri = content.getContentUri();
-            if (!"content".equals(uri.getScheme()) || !content.getDescription().hasMimeType(IMAGE_MIME_TYPE)) return false;
-            return post(() -> {
-                if (!canDeliverTo(page)) return;
-                reader.execute(() -> {
-                    boolean permissionRequested = false;
-                    try {
-                        if ((flags & InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
-                            content.requestPermission();
-                            permissionRequested = true;
-                        }
-                        JSONArray images = new JSONArray();
-                        appendImage(images, uri);
-                        deliverImages(page, images);
-                    } catch (IOException | JSONException | RuntimeException error) {
-                        failed(error);
-                    } finally {
-                        if (permissionRequested) {
-                            try {
-                                content.releasePermission();
-                            } catch (RuntimeException error) {
-                                Log.w(LOG_TAG, "Could not release image permission", error);
+        String page = getUrl();
+        return new InputConnectionWrapper(connection, false) {
+            @Override public boolean commitContent(InputContentInfo content, int flags, Bundle options) {
+                Uri uri = content.getContentUri();
+                if (!"content".equals(uri.getScheme()) || !content.getDescription().hasMimeType(IMAGE_MIME_TYPE)) return false;
+                return post(() -> {
+                    if (!canDeliverTo(page)) return;
+                    reader.execute(() -> {
+                        boolean permissionRequested = false;
+                        try {
+                            if ((flags & InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
+                                content.requestPermission();
+                                permissionRequested = true;
+                            }
+                            JSONArray images = new JSONArray();
+                            appendImage(images, uri);
+                            deliverImages(page, images);
+                        } catch (IOException | JSONException | RuntimeException error) {
+                            failed(error);
+                        } finally {
+                            if (permissionRequested) {
+                                try {
+                                    content.releasePermission();
+                                } catch (RuntimeException error) {
+                                    Log.w(LOG_TAG, "Could not release image permission", error);
+                                }
                             }
                         }
-                    }
+                    });
                 });
-            });
-        });
+            }
+        };
     }
 
     private boolean isImage(Uri uri) {

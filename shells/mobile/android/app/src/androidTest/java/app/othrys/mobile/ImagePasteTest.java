@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
+import android.view.inputmethod.InputContentInfo;
 import android.view.MotionEvent;
 import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
@@ -16,8 +18,6 @@ import android.webkit.WebView;
 import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import androidx.core.view.inputmethod.EditorInfoCompat;
-import androidx.core.view.inputmethod.InputConnectionCompat;
-import androidx.core.view.inputmethod.InputContentInfoCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
@@ -100,19 +100,31 @@ public class ImagePasteTest {
         if (activity != null) instrumentation.runOnMainSync(() -> activity.finish());
     }
 
-    @Test public void keyboardCommitContentAttachesAnImage() throws Exception {
+    @Test public void keyboardCommitContentAttachesAnImageWithoutABridge() throws Exception {
+        if (Build.VERSION.SDK_INT < 25) return;
+        AtomicReference<InputConnection> connection = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> {
             EditorInfo editor = new EditorInfo();
-            InputConnection connection = view.onCreateInputConnection(editor);
-            assertNotNull(connection);
-            ClipDescription description = new ClipDescription("image", new String[]{"image/png"});
-            assertTrue("Keyboard can insert a PNG",
-                    Arrays.stream(EditorInfoCompat.getContentMimeTypes(editor))
-                            .anyMatch(type -> ClipDescription.compareMimeTypes("image/png", type)));
-            InputContentInfoCompat content = new InputContentInfoCompat(image, description, null);
-            assertTrue(InputConnectionCompat.commitContent(connection, editor, content, 0, null));
+            connection.set(view.onCreateInputConnection(editor));
+            assertNotNull(connection.get());
+            assertTrue("Keyboard must be offered image input", Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
         });
+        CountDownLatch committed = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        new Thread(() -> {
+            try {
+                assertTrue(connection.get().commitContent(new InputContentInfo(image,
+                        new ClipDescription("image", new String[]{"image/png"}), null), 0, null));
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                committed.countDown();
+            }
+        }, "Keyboard input").start();
+        assertTrue("Keyboard commit returned", committed.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertNull("Keyboard callbacks must not access WebView off its UI thread: " + failure.get(), failure.get());
         awaitImage();
+        assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
     }
 
     @Test public void emptyEditorOffersImagePasteOnLongPress() throws Exception {
