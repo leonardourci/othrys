@@ -1,0 +1,517 @@
+{
+  "baselineCommit": "efd512803",
+  "reviewedCommit": "f13ee6e8d88e279f3f3ba7e87ac2d256ae7da0d4",
+  "method": {
+    "paragraphs": 2000,
+    "cpuRate": "4x Chrome at both viewports; native WebKit CPU (no supported throttle API)",
+    "timing": "Input handler through image decoding on open or viewer removal on close, followed by two animation frames. Three warm pairs.",
+    "styleCounts": "Chrome UpdateLayoutTree elementCount, including pseudo-elements; largest event per transition.",
+    "frameSampling": "Ten animation-frame intervals from input; no timing pass/fail budget."
+  },
+  "samples": [
+    {
+      "version": "before",
+      "engine": "chrome",
+      "touch": false,
+      "elements": 4313,
+      "cpuRate": 4,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 297.30000001192093,
+          "longestFrame": 177.0999999642372,
+          "longFrames": 6,
+          "styleMs": 150.68,
+          "layoutMs": 1.3190000000000002,
+          "styleElements": 17287,
+          "largestStyleUpdate": 17272
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 213.89999997615814,
+          "longestFrame": 143.19999998807907,
+          "longFrames": 4,
+          "styleMs": 131.684,
+          "layoutMs": 0.07399999999999984,
+          "styleElements": 17198,
+          "largestStyleUpdate": 17197
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 173.0999999642372,
+          "longestFrame": 156.89999997615814,
+          "longFrames": 4,
+          "styleMs": 141.99200000000002,
+          "layoutMs": 0.20800000000000007,
+          "styleElements": 17287,
+          "largestStyleUpdate": 17272
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 225,
+          "longestFrame": 161.80000001192093,
+          "longFrames": 6,
+          "styleMs": 146.13099999999994,
+          "layoutMs": 0.10399999999999993,
+          "styleElements": 17198,
+          "largestStyleUpdate": 17197
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 184.5,
+          "longestFrame": 131.4000000357628,
+          "longFrames": 5,
+          "styleMs": 120.15200000000004,
+          "layoutMs": 1.4950000000000003,
+          "styleElements": 17287,
+          "largestStyleUpdate": 17272
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 217.80000001192093,
+          "longestFrame": 138.89999997615814,
+          "longFrames": 4,
+          "styleMs": 129.011,
+          "layoutMs": 0.10199999999999966,
+          "styleElements": 17198,
+          "largestStyleUpdate": 17197
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "engine": "chrome",
+      "touch": true,
+      "elements": 4301,
+      "cpuRate": 4,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 168.30000001192093,
+          "longestFrame": 143.30000001192093,
+          "longFrames": 4,
+          "styleMs": 116.902,
+          "layoutMs": 13.414,
+          "styleElements": 17087,
+          "largestStyleUpdate": 17072
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 208.69999998807907,
+          "longestFrame": 144.5999999642372,
+          "longFrames": 2,
+          "styleMs": 125.976,
+          "layoutMs": 0.07300000000000015,
+          "styleElements": 16998,
+          "largestStyleUpdate": 16997
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 183.39999997615814,
+          "longestFrame": 167.29999995231628,
+          "longFrames": 4,
+          "styleMs": 155.205,
+          "layoutMs": 0.19699999999999926,
+          "styleElements": 17087,
+          "largestStyleUpdate": 17072
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 197.30000001192093,
+          "longestFrame": 132.4000000357628,
+          "longFrames": 5,
+          "styleMs": 123.63399999999997,
+          "layoutMs": 0.06899999999999962,
+          "styleElements": 16998,
+          "largestStyleUpdate": 16997
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 248.70000004768372,
+          "longestFrame": 154.10000002384186,
+          "longFrames": 4,
+          "styleMs": 142.08299999999997,
+          "layoutMs": 2.5779999999999985,
+          "styleElements": 17087,
+          "largestStyleUpdate": 17072
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 252.0999999642372,
+          "longestFrame": 159.89999997615814,
+          "longFrames": 2,
+          "styleMs": 151.09700000000004,
+          "layoutMs": 0.5860000000000032,
+          "styleElements": 16998,
+          "largestStyleUpdate": 16997
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "engine": "webkit",
+      "touch": false,
+      "elements": 4313,
+      "cpuRate": 1,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 64,
+          "longestFrame": 30,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 49,
+          "longestFrame": 25,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 47,
+          "longestFrame": 27,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 46,
+          "longestFrame": 32,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 48,
+          "longestFrame": 25,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 50,
+          "longestFrame": 24,
+          "longFrames": 0
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "engine": "webkit",
+      "touch": true,
+      "elements": 4301,
+      "cpuRate": 1,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 75,
+          "longestFrame": 40,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 50,
+          "longestFrame": 24,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 50,
+          "longestFrame": 23,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 50,
+          "longestFrame": 24,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 49,
+          "longestFrame": 26,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 49,
+          "longestFrame": 22,
+          "longFrames": 0
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "chrome",
+      "touch": false,
+      "elements": 4316,
+      "cpuRate": 4,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 52.60000002384186,
+          "longestFrame": 76.39999997615814,
+          "longFrames": 3,
+          "styleMs": 0.5760000000000001,
+          "layoutMs": 0.215,
+          "styleElements": 92,
+          "largestStyleUpdate": 77
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 58.09999996423721,
+          "longestFrame": 74.5,
+          "longFrames": 2,
+          "styleMs": 2.608,
+          "layoutMs": 0.06299999999999999,
+          "styleElements": 9,
+          "largestStyleUpdate": 7
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 114.59999996423721,
+          "longestFrame": 75.5,
+          "longFrames": 4,
+          "styleMs": 2.019,
+          "layoutMs": 0.17,
+          "styleElements": 99,
+          "largestStyleUpdate": 77
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 79.60000002384186,
+          "longestFrame": 74.89999997615814,
+          "longFrames": 1,
+          "styleMs": 2.821999999999999,
+          "layoutMs": 0.06100000000000002,
+          "styleElements": 9,
+          "largestStyleUpdate": 7
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 182.5,
+          "longestFrame": 80.5,
+          "longFrames": 4,
+          "styleMs": 0.3430000000000013,
+          "layoutMs": 0.17,
+          "styleElements": 99,
+          "largestStyleUpdate": 77
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 116.80000001192093,
+          "longestFrame": 79.69999998807907,
+          "longFrames": 3,
+          "styleMs": 0.36699999999999927,
+          "layoutMs": 0.060999999999999964,
+          "styleElements": 9,
+          "largestStyleUpdate": 7
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "chrome",
+      "touch": true,
+      "elements": 4304,
+      "cpuRate": 4,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 97.89999997615814,
+          "longestFrame": 72.60000002384186,
+          "longFrames": 4,
+          "styleMs": 6.67,
+          "layoutMs": 16.684,
+          "styleElements": 92,
+          "largestStyleUpdate": 77
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 166.80000001192093,
+          "longestFrame": 75.60000002384186,
+          "longFrames": 4,
+          "styleMs": 3.0300000000000007,
+          "layoutMs": 0.08299999999999974,
+          "styleElements": 9,
+          "largestStyleUpdate": 7
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 85,
+          "longestFrame": 60.5,
+          "longFrames": 2,
+          "styleMs": 6.100000000000001,
+          "layoutMs": 0.3279999999999984,
+          "styleElements": 99,
+          "largestStyleUpdate": 77
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 102,
+          "longestFrame": 80.89999997615814,
+          "longFrames": 4,
+          "styleMs": 0.6909999999999972,
+          "layoutMs": 2.660000000000003,
+          "styleElements": 9,
+          "largestStyleUpdate": 7
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 140.20000004768372,
+          "longestFrame": 71.60000002384186,
+          "longFrames": 3,
+          "styleMs": 1.7050000000000016,
+          "layoutMs": 0.19099999999999673,
+          "styleElements": 99,
+          "largestStyleUpdate": 77
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 61,
+          "longestFrame": 79.90000003576279,
+          "longFrames": 3,
+          "styleMs": 0.42400000000000077,
+          "layoutMs": 0.07400000000000115,
+          "styleElements": 9,
+          "largestStyleUpdate": 7
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "webkit",
+      "touch": false,
+      "elements": 4316,
+      "cpuRate": 1,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 47,
+          "longestFrame": 25,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 49,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 49,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 48,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 49,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 49,
+          "longestFrame": 17,
+          "longFrames": 0
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "engine": "webkit",
+      "touch": true,
+      "elements": 4304,
+      "cpuRate": 1,
+      "samples": [
+        {
+          "action": "open",
+          "index": 0,
+          "elapsed": 65,
+          "longestFrame": 49,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 0,
+          "elapsed": 50,
+          "longestFrame": 18,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 1,
+          "elapsed": 49,
+          "longestFrame": 18,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 1,
+          "elapsed": 49,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "action": "open",
+          "index": 2,
+          "elapsed": 50,
+          "longestFrame": 17,
+          "longFrames": 0
+        },
+        {
+          "action": "close",
+          "index": 2,
+          "elapsed": 49,
+          "longestFrame": 17,
+          "longFrames": 0
+        }
+      ]
+    }
+  ]
+}
