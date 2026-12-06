@@ -12,6 +12,8 @@ if [ "$mode" != --dry-run ] && [ "$mode" != --upload ]; then
   exit 1
 fi
 
+repository=leonardourci/othrys
+certificate=7e7b8692da5cba0126fc43d16676d47c87db1b43de6d7b19532fd8763a58fdbf
 keystore="$HOME/.android/debug.keystore"
 : "${ANDROID_HOME:?Set ANDROID_HOME to the local Android SDK}"
 : "${JAVA_HOME:?Set JAVA_HOME to JDK 21}"
@@ -26,7 +28,9 @@ if [ "$mode" = --upload ]; then
   working_changes=$(git status --porcelain --untracked-files=normal)
   test "$head_commit" = "$tag_commit"
   test -z "$working_changes"
-  gh-axi release view "$tag"
+  published_commit=$(git ls-remote --exit-code "https://github.com/$repository.git" "refs/tags/$tag" | cut -f1)
+  test "$head_commit" = "$published_commit"
+  gh-axi release view "$tag" --repo "$repository"
 fi
 
 export OTHRYS_ANDROID_KEYSTORE="$keystore"
@@ -39,17 +43,16 @@ staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 asset="$staging/Othrys-android.apk"
 cp shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$asset"
-certificate=$("$JAVA_HOME/bin/keytool" -exportcert -keystore "$keystore" -alias androiddebugkey -storepass android | shasum -a 256 | awk '{print $1}')
 verified=$("$apksigner" verify --print-certs "$asset")
 printf '%s\n' "$verified"
-signer=$(printf '%s\n' "$verified" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+signer=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')
 if [ "$signer" != "$certificate" ]; then
   echo 'APK signing certificate does not match the original local key.' >&2
   exit 1
 fi
 
 if [ "$mode" = --upload ]; then
-  gh-axi release upload "$tag" "$asset"
+  gh-axi release upload "$tag" "$asset" --repo "$repository"
 else
   echo 'Dry run: built and verified the APK; no upload.'
 fi

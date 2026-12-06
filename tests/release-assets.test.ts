@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,8 +6,7 @@ import { expect, onTestFinished, test } from 'vitest'
 import { git } from './setup/upgrade.ts'
 
 const script = resolve('.agents/skills/ship-release/scripts/upload-android.sh')
-const fingerprint = createHash('sha256').update('original certificate')
-  .digest('hex')
+const fingerprint = '7e7b8692da5cba0126fc43d16676d47c87db1b43de6d7b19532fd8763a58fdbf'
 
 function fixture() {
   const directory = mkdtempSync(join(
@@ -67,9 +65,16 @@ function fixture() {
   command({
     path: join(
       bin,
+      'git',
+    ),
+    body: 'if [ "$1" = ls-remote ]; then\n  test "$3" = https://github.com/leonardourci/othrys.git\n  if [ "$REMOTE_MISMATCH" = yes ]; then echo wrong-commit; else PATH="$ORIGINAL_PATH" git rev-parse refs/tags/v0.3.0; fi\nelse PATH="$ORIGINAL_PATH" exec git "$@"; fi',
+  })
+  command({
+    path: join(
+      bin,
       'gh-axi',
     ),
-    body: 'echo "$1 $2 $3" >> "$CALLS"\nif [ "$2" = upload ]; then cat "$4" > "$UPLOADED"; fi',
+    body: 'case "$*" in *"--repo leonardourci/othrys") ;; *) exit 2;; esac\necho "$1 $2 $3" >> "$CALLS"\nif [ "$2" = upload ]; then cat "$4" > "$UPLOADED"; fi',
   })
   command({
     path: join(
@@ -80,17 +85,10 @@ function fixture() {
   })
   command({
     path: join(
-      java,
-      'bin/keytool',
-    ),
-    body: 'printf "original certificate"',
-  })
-  command({
-    path: join(
       sdk,
       'build-tools/36.0.0/apksigner',
     ),
-    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"' ,
+    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"\nif [ "$ADDITIONAL_SIGNER" = yes ]; then echo "Signer #2 certificate SHA-256 digest: another-certificate"; fi' ,
   })
   mkdirSync(join(
     directory,
@@ -153,11 +151,15 @@ function fixture() {
       certificate = fingerprint,
       invalidSignature = 'no',
       replaceApk = 'no',
+      remoteMismatch = 'no',
+      additionalSigner = 'no',
     }: {
       mode: '--upload' | '--dry-run'
       certificate?: string
       invalidSignature?: string
       replaceApk?: string
+      remoteMismatch?: string
+      additionalSigner?: string
     }) {
       return spawnSync(
         'bash',
@@ -178,6 +180,9 @@ function fixture() {
             FINGERPRINT: certificate,
             INVALID_SIGNATURE: invalidSignature,
             REPLACE_APK: replaceApk,
+            ORIGINAL_PATH: process.env.PATH,
+            REMOTE_MISMATCH: remoteMismatch,
+            ADDITIONAL_SIGNER: additionalSigner,
             UPLOADED: join(
               directory,
               'uploaded.apk',
@@ -353,5 +358,38 @@ test(
       ),
       'utf8',
     )).toBe('replacement apk')
+  },
+)
+
+test(
+  'Android release refuses a local tag that differs from the published tag',
+  () => {
+    const release = fixture()
+    const result = release.run({
+      mode: '--upload',
+      remoteMismatch: 'yes',
+    })
+    expect(result.status).not.toBe(0)
+    expect(readFileSync(
+      release.calls,
+      'utf8',
+    )).toBe('')
+  },
+)
+
+test(
+  'Android release refuses an APK with an additional signer',
+  () => {
+    const release = fixture()
+    const result = release.run({
+      mode: '--upload',
+      additionalSigner: 'yes',
+    })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('APK signing certificate does not match')
+    expect(readFileSync(
+      release.calls,
+      'utf8',
+    )).toBe('release view v0.3.0\n')
   },
 )
