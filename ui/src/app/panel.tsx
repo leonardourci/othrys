@@ -206,7 +206,7 @@ export function Panel({
         </header>
         {sheetOpen && (
           <BottomSheet label="Navigation" close={() => setSheetOpen(false)}>
-            {sheet({ close: () => setSheetOpen(false) })}
+            {sheet}
           </BottomSheet>
         )}
       </>,

@@ -138,16 +138,26 @@ for (const engine of [
       expect(navigationRequests).toEqual([])
       expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
       await trigger.tap()
-      await sheet.getByRole(
+      const returnChoice = sheet.getByRole(
         'button',
         {
           name: `First ${engine}`,
           exact: true,
         },
-      ).tap()
+      )
+      await returnChoice.focus()
+      await page.keyboard.press('Enter')
       await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${first.id}"][data-active=true]`).waitFor()
       expect(await draft.textContent()).toBe('Keep this draft')
+      await trigger.tap()
+      await returnChoice.focus()
+      await page.keyboard.press('Enter')
+      await until({
+        what: 'the current Titan choice to close navigation and return focus',
+        check: () => trigger.evaluate(element =>
+          element.getAttribute('aria-expanded') === 'false' && document.activeElement === element),
+      })
       await draft.focus()
       await trigger.tap()
       await sheet.waitFor()
@@ -157,7 +167,7 @@ for (const engine of [
         what: 'navigation closed',
         check: async () => await trigger.getAttribute('aria-expanded') === 'false',
       })
-      expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
+      expect(await trigger.evaluate(element => document.activeElement === element)).toBe(true)
       await trigger.tap()
       await sheet.waitFor()
       await page.touchscreen.tap(

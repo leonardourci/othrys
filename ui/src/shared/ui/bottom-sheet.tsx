@@ -8,7 +8,7 @@ export function BottomSheet({
 }: {
   label: string
   close(): void
-  children: ReactNode
+  children({ close }: { close(): void }): ReactNode
 }) {
   const sheet = useRef<HTMLDivElement>(null)
   useLayoutEffect(
@@ -43,7 +43,7 @@ export function BottomSheet({
           close()
         }
       }}
-    >{children}
+    >{children({ close: () => sheet.current?.hidePopover() })}
     </FloatingPanel>
   )
 }
