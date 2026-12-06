@@ -1,13 +1,16 @@
 package app.othrys.mobile;
 
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -22,11 +25,13 @@ import java.util.concurrent.Executors;
 final class AppUpdate {
     private static final int NETWORK_TIMEOUT_MS = 15000;
     private static final int MAX_APK_BYTES = 100 * 1024 * 1024;
+    private static final int MAX_MANIFEST_BYTES = 16 * 1024;
     private final MainActivity activity;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private String checkedServer;
     private File pending;
     private boolean awaitingPermission;
+    private AlertDialog offer;
 
     AppUpdate(MainActivity activity) {
         this.activity = activity;
@@ -35,6 +40,8 @@ final class AppUpdate {
     void check(String server) {
         if (server == null || server.equals(checkedServer)) return;
         checkedServer = server;
+        if (offer != null) offer.dismiss();
+        discardPending();
         executor.execute(() -> {
             try {
                 URL endpoint = new URL(new URL(server), "/android-update");
@@ -45,7 +52,7 @@ final class AppUpdate {
                     byte[] buffer = new byte[1024];
                     int count;
                     while ((count = input.read(buffer)) != -1) {
-                        if (bytes.size() + count > 16384) throw new Exception("Update manifest is too large");
+                        if (bytes.size() + count > MAX_MANIFEST_BYTES) throw new Exception("Update manifest is too large");
                         bytes.write(buffer, 0, count);
                     }
                     update = new JSONObject(bytes.toString("UTF-8"));
@@ -54,18 +61,19 @@ final class AppUpdate {
                 }
                 int code = update.getInt("versionCode");
                 if (code <= BuildConfig.VERSION_CODE) return;
-                if (!update.getString("apk").equals(code + ".apk")
-                        || !update.getString("sha256").matches("[a-f0-9]{64}")) {
+                String checksum = update.getString("sha256");
+                if (!checksum.matches("[a-f0-9]{64}")
+                        || !update.getString("apk").equals(code + "-" + checksum + ".apk")) {
                     throw new Exception("Invalid update manifest");
                 }
                 activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    new AlertDialog.Builder(activity)
+                    if (!isCurrent(server)) return;
+                    offer = new AlertDialog.Builder(activity)
                             .setTitle("Update Othrys")
                             .setMessage("A new Android app is available (" + update.optString("versionName")
                                     + "). Your connection and login will be kept. Android will ask you to confirm installation.")
                             .setNegativeButton("Later", null)
-                            .setPositiveButton("Update", (dialog, which) -> download(endpoint, update))
+                            .setPositiveButton("Update", (dialog, which) -> download(server, endpoint, update))
                             .show();
                 });
             } catch (Exception error) {
@@ -74,28 +82,38 @@ final class AppUpdate {
         });
     }
 
+    private boolean isCurrent(String server) {
+        return server.equals(checkedServer) && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
     private HttpURLConnection connect(URL url) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setConnectTimeout(NETWORK_TIMEOUT_MS);
         connection.setReadTimeout(NETWORK_TIMEOUT_MS);
         connection.setInstanceFollowRedirects(false);
-        if (connection.getResponseCode() != 200) {
+        try {
+            if (connection.getResponseCode() != 200) throw new Exception("Update server did not return a file");
+            return connection;
+        } catch (Exception error) {
             connection.disconnect();
-            throw new Exception("Update server did not return a file");
+            throw error;
         }
-        return connection;
     }
 
-    private void download(URL endpoint, JSONObject update) {
+    private void download(String server, URL endpoint, JSONObject update) {
+        if (!isCurrent(server)) return;
         Toast.makeText(activity, "Downloading Othrys…", Toast.LENGTH_SHORT).show();
         executor.execute(() -> {
-            File file = new File(activity.getCacheDir(), "updates/Othrys.apk");
+            File downloaded = null;
             try {
-                if (!file.getParentFile().isDirectory() && !file.getParentFile().mkdirs()) {
+                File folder = new File(activity.getCacheDir(), "updates");
+                if (!folder.mkdirs() && !folder.isDirectory()) {
                     throw new Exception("Could not create update folder");
                 }
-                HttpURLConnection connection = connect(new URL(endpoint.toString() + "/" + update.getString("apk")));
+                File file = File.createTempFile("othrys-", ".apk", folder);
+                downloaded = file;
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                HttpURLConnection connection = connect(new URL(endpoint.toString() + "/" + update.getString("apk")));
                 try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(file)) {
                     byte[] buffer = new byte[8192];
                     int size = 0;
@@ -112,14 +130,26 @@ final class AppUpdate {
                 StringBuilder hash = new StringBuilder();
                 for (byte value : digest.digest()) hash.append(String.format("%02x", value));
                 if (!hash.toString().equals(update.getString("sha256"))) throw new Exception("Update checksum mismatch");
+                PackageInfo archive = activity.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
+                if (archive == null || !activity.getPackageName().equals(archive.packageName)
+                        || PackageInfoCompat.getLongVersionCode(archive) != update.getInt("versionCode")) {
+                    throw new Exception("Update APK does not match Othrys and the advertised version");
+                }
                 activity.runOnUiThread(() -> {
+                    if (!isCurrent(server)) {
+                        deleteDownload(file);
+                        return;
+                    }
                     pending = file;
                     install();
                 });
             } catch (Exception error) {
-                file.delete();
+                deleteDownload(downloaded);
                 Log.w("OthrysUpdate", "Update download failed", error);
-                activity.runOnUiThread(() -> Toast.makeText(activity, "Could not download the update. Reopen Othrys to try again.", Toast.LENGTH_LONG).show());
+                activity.runOnUiThread(() -> {
+                    if (!isCurrent(server)) return;
+                    Toast.makeText(activity, "Could not download the update. Reopen Othrys to try again.", Toast.LENGTH_LONG).show();
+                });
             }
         });
     }
@@ -127,13 +157,12 @@ final class AppUpdate {
     private void install() {
         if (activity.isFinishing() || activity.isDestroyed() || pending == null) return;
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            awaitingPermission = true;
-            new AlertDialog.Builder(activity)
+            offer = new AlertDialog.Builder(activity)
                     .setTitle("Allow Othrys updates")
                     .setMessage("Turn on Allow from this source, then return to Othrys to install the update.")
-                    .setNegativeButton("Cancel", (dialog, which) -> awaitingPermission = false)
-                    .setPositiveButton("Open settings", (dialog, which) -> activity.startActivity(new Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName()))))
+                    .setNegativeButton("Cancel", (dialog, which) -> discardPending())
+                    .setOnCancelListener(dialog -> discardPending())
+                    .setPositiveButton("Open settings", (dialog, which) -> openInstallSettings())
                     .show();
             return;
         }
@@ -141,15 +170,54 @@ final class AppUpdate {
         Uri apk = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", pending);
         Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(apk, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        activity.startActivity(install);
+        try {
+            activity.startActivity(install);
+            pending = null;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            installationUnavailable(error);
+        }
+    }
+
+    private void openInstallSettings() {
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + activity.getPackageName())));
+            awaitingPermission = true;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            installationUnavailable(error);
+        }
+    }
+
+    private void installationUnavailable(RuntimeException error) {
+        discardPending();
+        Log.w("OthrysUpdate", "Could not open Android installation", error);
+        Toast.makeText(activity, "Could not open Android installation.", Toast.LENGTH_LONG).show();
+    }
+
+    private void discardPending() {
+        awaitingPermission = false;
+        deleteDownload(pending);
         pending = null;
     }
 
+    private void deleteDownload(File file) {
+        if (file != null && !file.delete()) {
+            Log.w("OthrysUpdate", "Could not remove update download");
+        }
+    }
+
     void resume() {
-        if (awaitingPermission && Build.VERSION.SDK_INT >= 26 && activity.getPackageManager().canRequestPackageInstalls()) install();
+        if (!awaitingPermission || Build.VERSION.SDK_INT < 26) return;
+        if (activity.getPackageManager().canRequestPackageInstalls()) {
+            install();
+        } else {
+            discardPending();
+        }
     }
 
     void close() {
+        if (offer != null) offer.dismiss();
+        discardPending();
         executor.shutdownNow();
     }
 }

@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process'
 import { buildVersion } from '#cli/version.ts'
 import { androidVersionCode } from './android-version.ts'
 import { buildShellUi } from './build-ui.ts'
+import { publishAndroidUpdate } from './refresh-android.ts'
 import { resolve } from 'node:path'
 
-const keystore = process.env.OTHRYS_ANDROID_KEYSTORE ?? resolve(
-  homedir(),
-  '.android/debug.keystore',
+const keystore = resolve(
+  process.env.OTHRYS_ANDROID_KEYSTORE || resolve(homedir(), '.android/debug.keystore'),
 )
 
 if (!existsSync(keystore)) {
@@ -17,6 +17,8 @@ if (!existsSync(keystore)) {
 
 const version = buildVersion({ root: process.cwd() })
 const versionCode = androidVersionCode({ label: version.label })
+const versionName = version.label.slice(1)
+const apk = 'shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk'
 
 await buildShellUi()
 execFileSync(
@@ -37,11 +39,16 @@ execFileSync(
   [
     'assembleDebug',
     `-PothrysVersionCode=${versionCode}`,
-    `-PothrysVersionName=${version.label.slice(1)}`,
+    `-PothrysVersionName=${versionName}`,
   ],
   {
     cwd: 'shells/mobile/android',
     stdio: 'inherit',
+    env: { ...process.env, OTHRYS_ANDROID_KEYSTORE: keystore },
   },
 )
-console.log('shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk')
+if (process.argv.includes('--publish')) {
+  publishAndroidUpdate({ source: apk, versionCode, versionName })
+}
+
+console.log(apk)

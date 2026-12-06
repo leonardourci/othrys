@@ -36,6 +36,8 @@ The UI loads from the connected server, so server upgrades deliver UI changes di
 
 On the computer that builds Android, enable `global.androidRefreshOnUpgrade` in `settings.json`. It defaults to false and is independent of the Mac-only `global.desktopUpdates`. Source upgrades then build the signed APK and retain it under `<OTHRYS_HOME>/android-update/`, publishing `latest.json` only after the APK is complete. The build environment needs JDK 21, the SDK and the same signing key on every upgrade. Run `pnpm shell:refresh-android` to publish one without upgrading the server. The app checks its connected server when it opens and offers Update for a higher versionCode. It verifies the downloaded checksum and opens Android's package installer. Android may first ask to allow installs from Othrys; return to the app after granting it. Confirm Update in the installer. The server address, login and app data stay in place. Outside a managed device or store, Othrys cannot install silently.
 
+To move from an APK that predates in-app updates, install the new APK over the existing app with `adb install -r <apk-path>` or open it in Android's package installer. Use the original signing key and leave the existing app installed. Later APKs can be installed from the in-app prompt.
+
 ## Development
 
 `ui/src/shell/` and `ui/shell.html` contain the shared connection page. The existing `ui/` interface stays on the server. `shells/desktop/` contains Electron hosting and `shells/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. No native notification, sharing or clipboard plugins are installed. iOS is not generated.

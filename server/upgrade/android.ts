@@ -1,4 +1,6 @@
-import { createReadStream, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
 import type { ServerResponse } from 'node:http'
 import { othrysHome } from '#store/paths.ts'
@@ -10,7 +12,14 @@ interface AndroidUpdate {
   apk: string
 }
 
-export function serveAndroidUpdate({
+const apkFilename = /^[1-9]\d{0,9}-[a-f0-9]{64}\.apk$/
+
+export const androidUpdateFolder = () => join(othrysHome(), 'android-update')
+
+export const androidUpdateFilename = ({ versionCode, sha256 }: Pick<AndroidUpdate, 'versionCode' | 'sha256'>) =>
+  `${versionCode}-${sha256}.apk`
+
+export async function serveAndroidUpdate({
   path,
   res,
   head,
@@ -19,19 +28,17 @@ export function serveAndroidUpdate({
   res: ServerResponse
   head: boolean
 }) {
-  const folder = join(
-    othrysHome(),
-    'android-update',
-  )
-  const manifest = readUpdate({ folder })
-
-  if (!manifest) {
-    res.writeHead(404).end()
-
-    return
-  }
+  const folder = androidUpdateFolder()
 
   if (path === '/android-update') {
+    const manifest = readUpdate({ folder })
+
+    if (!manifest) {
+      res.writeHead(404, { 'cache-control': 'no-store' }).end()
+
+      return
+    }
+
     res.writeHead(
       200,
       {
@@ -44,45 +51,44 @@ export function serveAndroidUpdate({
     return
   }
 
-  if (path !== `/android-update/${manifest.apk}`) {
+  const apk = path.slice('/android-update/'.length)
+
+  if (!apkFilename.test(apk)) {
     res.writeHead(404).end()
 
     return
   }
 
-  const stream = createReadStream(join(
-    folder,
-    manifest.apk,
-  ))
-  stream.once(
-    'error',
-    () => {
-      if (!res.headersSent) {
-        res.writeHead(404)
-      }
+  let file
 
+  try {
+    file = await open(join(folder, apk), 'r')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    res.writeHead(404, { 'cache-control': 'no-store' }).end()
+
+    return
+  }
+
+  try {
+    const { size } = await file.stat()
+    res.writeHead(200, {
+      'content-type': 'application/vnd.android.package-archive',
+      'content-length': size,
+      'cache-control': 'no-store',
+    })
+
+    if (head) {
       res.end()
-    },
-  )
-  stream.once(
-    'open',
-    () => {
-      res.writeHead(
-        200,
-        {
-          'content-type': 'application/vnd.android.package-archive',
-          'cache-control': 'no-store',
-        },
-      )
-
-      if (head) {
-        stream.destroy()
-        res.end()
-      } else {
-        stream.pipe(res)
-      }
-    },
-  )
+    } else {
+      await pipeline(file.createReadStream(), res)
+    }
+  } finally {
+    await file.close()
+  }
 }
 
 function readUpdate({ folder }: { folder: string }): AndroidUpdate | undefined {
@@ -111,10 +117,13 @@ function readUpdate({ folder }: { folder: string }): AndroidUpdate | undefined {
   const manifest = saved as AndroidUpdate
 
   if (!Number.isSafeInteger(manifest.versionCode) || manifest.versionCode < 1
-    || typeof manifest.versionName !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.sha256)
-    || manifest.apk !== `${manifest.versionCode}.apk`) {
+    || typeof manifest.versionName !== 'string' || typeof manifest.sha256 !== 'string'
+    || typeof manifest.apk !== 'string' || !apkFilename.test(manifest.apk)
+    || manifest.apk !== androidUpdateFilename(manifest)) {
     return undefined
   }
 
-  return manifest
+  const { versionCode, versionName, sha256, apk } = manifest
+
+  return { versionCode, versionName, sha256, apk }
 }
