@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
@@ -67,7 +67,7 @@ function fixture() {
       bin,
       'git',
     ),
-    body: 'if [ "$1" = ls-remote ]; then\n  test "$3" = https://github.com/leonardourci/othrys.git\n  if [ "$REMOTE_MISMATCH" = yes ]; then echo wrong-commit; else PATH="$ORIGINAL_PATH" git rev-parse refs/tags/v0.3.0; fi\nelse PATH="$ORIGINAL_PATH" exec git "$@"; fi',
+    body: 'if [ "$1" = ls-remote ]; then\n  echo remote >> "$REMOTE_CALLS"\n  test "$3" = https://github.com/leonardourci/othrys.git\n  if [ "$REMOTE_MISMATCH" = yes ]; then echo wrong-commit; else PATH="$ORIGINAL_PATH" git rev-parse refs/tags/v0.3.0; fi\nelse PATH="$ORIGINAL_PATH" exec git "$@"; fi',
   })
   command({
     path: join(
@@ -81,7 +81,7 @@ function fixture() {
       bin,
       'pnpm',
     ),
-    body: 'mkdir -p shells/mobile/android/app/build/outputs/apk/debug\nprintf "signed apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
+    body: 'if [ "$CHANGE_CHECKOUT" = yes ]; then printf "changed" > package.json; fi\nmkdir -p shells/mobile/android/app/build/outputs/apk/debug\nprintf "signed apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
   })
   command({
     path: join(
@@ -113,6 +113,13 @@ function fixture() {
     '',
   )
 
+  writeFileSync(
+    join(
+      directory,
+      '.gitignore',
+    ),
+    'shells/\nverified.apk\nuploaded.apk\ncalls\n',
+  )
   git({
     cwd: directory,
     args: [
@@ -153,6 +160,7 @@ function fixture() {
       replaceApk = 'no',
       remoteMismatch = 'no',
       additionalSigner = 'no',
+      changeCheckout = 'no',
     }: {
       mode: '--upload' | '--dry-run'
       certificate?: string
@@ -160,6 +168,7 @@ function fixture() {
       replaceApk?: string
       remoteMismatch?: string
       additionalSigner?: string
+      changeCheckout?: string
     }) {
       return spawnSync(
         'bash',
@@ -183,6 +192,11 @@ function fixture() {
             ORIGINAL_PATH: process.env.PATH,
             REMOTE_MISMATCH: remoteMismatch,
             ADDITIONAL_SIGNER: additionalSigner,
+            CHANGE_CHECKOUT: changeCheckout,
+            REMOTE_CALLS: join(
+              directory,
+              '.git/remote-calls',
+            ),
             UPLOADED: join(
               directory,
               'uploaded.apk',
@@ -226,6 +240,17 @@ test(
     const result = release.run({ mode: '--dry-run' })
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('Dry run: built and verified the APK; no upload.')
+    expect(readFileSync(
+      join(
+        release.directory,
+        'verified.apk',
+      ),
+      'utf8',
+    )).toBe('signed apk')
+    expect(existsSync(join(
+      release.directory,
+      '.git/remote-calls',
+    ))).toBe(false)
     expect(readFileSync(
       release.calls,
       'utf8',
@@ -387,6 +412,22 @@ test(
     })
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain('APK signing certificate does not match')
+    expect(readFileSync(
+      release.calls,
+      'utf8',
+    )).toBe('release view v0.3.0\n')
+  },
+)
+
+test(
+  'Android release refuses upload when the checkout changes during the build',
+  () => {
+    const release = fixture()
+    const result = release.run({
+      mode: '--upload',
+      changeCheckout: 'yes',
+    })
+    expect(result.status).not.toBe(0)
     expect(readFileSync(
       release.calls,
       'utf8',

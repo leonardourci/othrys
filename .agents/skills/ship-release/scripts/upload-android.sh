@@ -21,13 +21,19 @@ apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
 test -f "$keystore"
 test -x "$apksigner"
 
+check_checkout() {
+  current_commit=$(git rev-parse HEAD)
+  working_changes=$(git status --porcelain --untracked-files=normal)
+  test "$current_commit" = "$head_commit"
+  test -z "$working_changes"
+}
+
 if [ "$mode" = --upload ]; then
   tag="v$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
   head_commit=$(git rev-parse HEAD)
   tag_commit=$(git rev-parse "refs/tags/$tag^{commit}")
-  working_changes=$(git status --porcelain --untracked-files=normal)
   test "$head_commit" = "$tag_commit"
-  test -z "$working_changes"
+  check_checkout
   published_commit=$(git ls-remote --exit-code "https://github.com/$repository.git" "refs/tags/$tag" | cut -f1)
   test "$head_commit" = "$published_commit"
   gh-axi release view "$tag" --repo "$repository"
@@ -52,6 +58,7 @@ if [ "$signer" != "$certificate" ]; then
 fi
 
 if [ "$mode" = --upload ]; then
+  check_checkout
   gh-axi release upload "$tag" "$asset" --repo "$repository"
 else
   echo 'Dry run: built and verified the APK; no upload.'
