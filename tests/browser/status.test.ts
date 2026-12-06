@@ -1,8 +1,10 @@
+import { observedStatus } from '#web-tasks/observed-status.ts'
 import { readEvents } from '#core/event-log.ts'
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { chrome, fillComposer } from './chrome.ts'
+import { openHomePage } from '../setup/home-page.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -130,6 +132,41 @@ const turns = [
 ]
 
 test(
+  'pending sends to ended and interrupted sessions show Starting…',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'pending-restart'
+    await titan.startTask({ key })
+    const task = await titan.task({ key })
+    const page = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = await until({
+      what: 'the worker session to be idle',
+      check: () => {
+        const current = page.read().home.scopes[titan.id]?.state.cards[task.id]
+
+        return current?.sessionActivity === 'finished' ? current : undefined
+      },
+    }).finally(() => page.close())
+
+    for (const sessionActivity of [
+      'ended',
+      'interrupted',
+    ] as const) {
+      expect(observedStatus({
+        card: {
+          ...card,
+          sessionActivity,
+        },
+        pending: {},
+      }).text).toBe('starting…')
+    }
+  },
+)
+
+test(
   'hook activity updates the card and chat and saves only its turn changes',
   async () => {
     const titan = await othrys.titan()
@@ -223,7 +260,7 @@ test(
 )
 
 test(
-  'Titan first send shows Starting… on the first frame, then Thinking and Working, and no status once idle',
+  'Titan sends show Starting… for a new session and Waiting for Claude… for an open session',
   async () => {
     const titan = await othrys.titan()
     const titanChat = `[data-titan="${titan.id}"] .titan-chat`
@@ -237,11 +274,15 @@ test(
     })
     await recordBadges({ selectors: { titan: badge } })
 
-    for (const {
-      text,
-      label,
-      tool,
-    } of turns) {
+    for (const [
+      index,
+      {
+        text,
+        label,
+        tool,
+      },
+    ] of turns.entries()) {
+      const pendingLabel = index === 0 ? 'Starting…' : 'Waiting for Claude…'
       const turn = othrys.claude.plan({
         titan: titan.id,
         text,
@@ -262,7 +303,7 @@ test(
           console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
         `,
         })
-        expect(JSON.parse(started)).toEqual({ titan: 'Starting…' })
+        expect(JSON.parse(started)).toEqual({ titan: pendingLabel })
         await releaseSends()
         const sampled = await chrome({
           script: `
@@ -270,7 +311,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => ({
             active: window.badgeFrames.filter(frame => frame.titan === ${JSON.stringify(label)}).length,
-            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => !['Starting…', 'Thinking', 'Working'].includes(frame.titan)),
+            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => ![${JSON.stringify(pendingLabel)}, 'Thinking', 'Working'].includes(frame.titan)),
           }))));
         `,
         })
@@ -431,7 +472,7 @@ test(
 )
 
 test(
-  'worker first send shows Starting… before attachment, reports a refused start and follows later live turns',
+  'worker first send shows Starting… before attachment and reports a refused start',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'live-badges' })
@@ -500,19 +541,36 @@ test(
       label: 'The copy command of live-badges failed: no copy',
     })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        task.id,
-        '--in-place',
-        '--harness',
-        'claude',
-      ],
+  },
+)
+
+test(
+  'an idle Claude worker shows Waiting for Claude… on the card and chat before its next turn',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'live-badges'
+    await titan.startTask({
+      key,
+      harness: 'claude',
     })
     await until({
-      what: 'the in-place worker start to end',
-      check: async () => (await titan.task({ key: 'live-badges' })).status === 'idle',
+      what: 'the initial worker turn to end',
+      check: async () => (await titan.task({ key })).status === 'idle',
+    })
+    const task = await titan.task({ key })
+    const selector = await openChat({
+      titanId: titan.id,
+      taskId: task.id,
+    })
+    await status({
+      selector,
+      label: 'Idle',
+    })
+    await recordBadges({
+      selectors: {
+        pill: `${selector} .activity-text`,
+        task: `${selector} [aria-label="Worker status"]`,
+      },
     })
 
     for (const {
@@ -541,8 +599,8 @@ test(
         `,
         })
         expect(JSON.parse(started)).toEqual({
-          pill: 'Starting…',
-          task: 'Starting…',
+          pill: 'Waiting for Claude…',
+          task: 'Waiting for Claude…',
         })
 
         await releaseSends()
@@ -555,7 +613,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => {
             const frames = window.badgeFrames.slice(window.sendFrames.worker);
-            const active = ['Starting…', 'Thinking', 'Working'];
+            const active = ['Waiting for Claude…', 'Thinking', 'Working'];
             return {
               active: frames.filter(frame => frame.pill === ${JSON.stringify(label)} && frame.task === ${JSON.stringify(label)}).length,
               interrupted: frames.filter(frame => !active.includes(frame.pill) || !active.includes(frame.task)),
@@ -624,7 +682,13 @@ test(
       await page.click('${titanChat} [aria-label="Send reply"]');
     `,
     })
-    const result = await chrome({
+    await recordBadges({
+      selectors: {
+        pill: `${selector} .activity-text`,
+        task: `${selector} [aria-label="Worker status"]`,
+      },
+    })
+    const pending = await chrome({
       script: `
       ${fillComposer({
         selector: `${selector} [aria-label="Message worker"]`,
@@ -632,6 +696,17 @@ test(
       })}
       await page.wait(${JSON.stringify(`${selector} [aria-label="Send to worker"]:not(:disabled)`)}, 5000);
       await page.click(${JSON.stringify(`${selector} [aria-label="Send to worker"]`)});
+      console.log(JSON.stringify(await page.eval(() => window.firstSentFrame)));
+      await page.eval(() => { WebSocket.prototype.send = window.sendSocketMessage; });
+    `,
+    })
+    expect(JSON.parse(pending)).toEqual({
+      pill: 'Waiting for Codex…',
+      task: 'Waiting for Codex…',
+    })
+    await releaseSends()
+    const result = await chrome({
+      script: `
       await page.wait('${titanChat} [aria-label="Titan status"][data-status*="refused this turn"]', 5000);
       await page.wait(${JSON.stringify(`${selector} .agent-activity[aria-label*="refused this turn"]`)}, 5000);
       await page.wait(${JSON.stringify(`${selector} [aria-label="Worker status"][data-status*="refused this turn"]`)}, 5000);

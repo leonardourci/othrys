@@ -2395,7 +2395,26 @@ test(
       )
     }
 
+    const legacySettings = join(
+      session.cwd,
+      '.agents',
+      'skills',
+      'othrys-settings',
+    )
+    mkdirSync(
+      legacySettings,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        legacySettings,
+        'SKILL.md',
+      ),
+      'old settings guidance',
+    )
+
     await titan.chat({ text: 'hello again' })
+    expect(existsSync(legacySettings)).toBe(false)
 
     for (const folder of [
       withReferences,

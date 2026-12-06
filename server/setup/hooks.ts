@@ -158,6 +158,9 @@ function merged({
   harness: Harness
   remove: boolean
 }): Config {
+  const runtime = process.env.ELECTRON_RUN_AS_NODE === '1'
+    ? `ELECTRON_RUN_AS_NODE=1 OTHRYS_NODE=${quote({ value: process.execPath })} `
+    : ''
   const wanted = new Map(
     remove
       ? []
@@ -165,7 +168,7 @@ function merged({
         event,
         {
           type: 'command',
-          command: `${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: CONTEXT_ENTRY })}` : ''}`,
+          command: `${runtime}${quote({ value: scriptPath() })} ${harness} ${event}${event === 'SessionStart' ? ` ${quote({ value: CONTEXT_ENTRY })}` : ''}`,
           timeout: TIMEOUT_SECONDS,
         },
       ]),

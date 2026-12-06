@@ -250,6 +250,13 @@ test(
         check: () => shown({ id: background.id })?.state.cards[task.id]?.title === 'Made in the other Titan',
       })
       expect(onChange).toHaveBeenCalled()
+      vi.stubGlobal(
+        'history',
+        { pushState: vi.fn() },
+      )
+      await client.navigate({ url: `/titan/${background.id}/` })
+      expect(client.snapshot().navigation.titanId).toBe(background.id)
+      expect(client.snapshot()).toBe(shown({ id: background.id }))
     } finally {
       unsubscribe()
       close()

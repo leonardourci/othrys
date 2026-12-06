@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { OverlaySurface } from './overlay-surface.tsx'
+import { FloatingPanel } from './floating-panel.tsx'
 
 export function BottomSheet({
   label,
@@ -8,38 +8,51 @@ export function BottomSheet({
 }: {
   label: string
   close(): void
-  children: ReactNode
+  children({ close }: { close(): void }): ReactNode
 }) {
-  const sheet = useRef<HTMLDialogElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
   useLayoutEffect(
     () => {
       const element = sheet.current
-      element?.showModal()
+      element?.showPopover()
+      element?.focus({ preventScroll: true })
 
-      return () => element?.close()
+      return () => element?.hidePopover()
     },
     [],
   )
 
   return (
-    <OverlaySurface
+    <FloatingPanel
       ref={sheet}
-      variant="sheet"
+      popover="auto"
+      role="dialog"
+      tabIndex={-1}
       aria-label={label}
-      className="animate-sheet-rise"
-      onCancel={({ nativeEvent }) => {
-        nativeEvent.preventDefault()
-        close()
-      }}
-      onClick={({
-        target,
+      className="sheet popover-open:flex inset-x-0 bottom-0 max-h-sheet-height w-full max-w-none flex-col overflow-hidden rounded-t-xl bg-surface p-0 pb-safe-bottom shadow-dialog outline-none backdrop:pointer-events-auto backdrop:bg-shadow"
+      onToggle={({
         currentTarget,
+        target,
+        newState,
       }) => {
-        if (target === currentTarget) {
+        if (target === currentTarget && newState === 'closed') {
           close()
         }
       }}
-    >{children}
-    </OverlaySurface>
+      onBlur={({
+        currentTarget,
+        relatedTarget,
+      }) => {
+        if (relatedTarget instanceof Node && !currentTarget.contains(relatedTarget)) {
+          close()
+        }
+      }}
+    >{children({
+        close: () => {
+          sheet.current?.hidePopover()
+          close()
+        },
+      })}
+    </FloatingPanel>
   )
 }

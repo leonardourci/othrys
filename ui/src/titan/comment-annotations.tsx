@@ -172,7 +172,7 @@ export function CommentAnnotations({
       paintCommentRanges({
         name: emphasis,
         ranges,
-        priority: 1,
+        emphasis: true,
       })
     },
     [
@@ -405,7 +405,6 @@ export function CommentAnnotations({
 
   return (
     <div className="comment-annotations absolute inset-0 pointer-events-none select-none" ref={layer}>
-      <style>{`::highlight(${emphasis}) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }`}</style>
       {jump && layout.rects.map((
         rect,
         index,

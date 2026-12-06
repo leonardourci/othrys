@@ -43,6 +43,97 @@ async function addRevealProjects({ titan }: { titan: Titan }) {
 }
 
 test(
+  'task cards show full titles without project badges',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'Workshop' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    const title = 'Keep the entire task title readable, including ThisUnbrokenTaskTitleMustWrapEvenWhenItIsWiderThanTheEntireProjectColumnWithoutAnySpacesOrHyphens'
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'full-title',
+        '--title',
+        title,
+        '--project',
+        project,
+      ],
+    })
+    const task = await titan.task({ key: 'full-title' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const card = page.locator(`[data-task="${task.id}"]`)
+    const heading = card.getByRole(
+      'button',
+      {
+        name: title,
+        exact: true,
+      },
+    )
+    await heading.waitFor()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+
+    for (const width of [
+      1440,
+      390,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 900,
+      })
+      await card.scrollIntoViewIfNeeded()
+
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        await titan.owner({
+          args: [
+            'view',
+            'set',
+            '--json',
+            JSON.stringify({ theme }),
+          ],
+        })
+        await until({
+          what: 'the selected theme',
+          check: () => page.locator('html').getAttribute('data-theme')
+            .then(value => value === theme),
+        })
+        const layout = await heading.evaluate(element => {
+          const style = getComputedStyle(element)
+
+          return {
+            height: element.getBoundingClientRect().height,
+            lineHeight: Number.parseFloat(style.lineHeight),
+            fits: element.scrollWidth <= element.clientWidth
+              && element.scrollHeight <= element.clientHeight,
+          }
+        })
+        expect.soft(layout.height).toBeGreaterThan(layout.lineHeight)
+        expect.soft(layout.fits).toBe(true)
+        expect.soft(await card.getByText(
+          'Workshop',
+          { exact: true },
+        ).count()).toBe(0)
+      }
+    }
+  },
+)
+
+test(
   'a pending project reveal resumes when its column arrives',
   async () => {
     const titan = await othrys.titan()

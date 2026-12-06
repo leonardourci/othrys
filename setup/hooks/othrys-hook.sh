@@ -56,7 +56,9 @@ SessionStart | UserPromptSubmit)
 esac
 [ -z "$terminal" ] || terminal="\"terminal\":{$terminal},"
 
-hook_clock=$(node -e 'const now = new Date(); const iso = now.toISOString(); console.log(Math.floor(now.getTime() / 1000), iso, iso.slice(-4, -1))') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%SZ 000')
+run_node() { "${OTHRYS_NODE:-node}" "$@"; }
+
+hook_clock=$(run_node -e 'const now = new Date(); const iso = now.toISOString(); console.log(Math.floor(now.getTime() / 1000), iso, iso.slice(-4, -1))') || hook_clock=$(date -u '+%s %Y-%m-%dT%H:%M:%SZ 000')
 read -r hook_seconds hook_at hook_milliseconds <<EOF
 $hook_clock
 EOF
@@ -85,7 +87,7 @@ fi
 
 summary_context=
 if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -f "$context" ]; then
-  source=$(node -e 'const report = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(report.payload?.source === "resume" ? "resume" : "")' <"$tmp")
+  source=$(run_node -e 'const report = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(report.payload?.source === "resume" ? "resume" : "")' <"$tmp")
   if [ "$source" != resume ]; then
     summary_context=$context
   fi
@@ -104,7 +106,7 @@ fi
 if [ -n "$summary_context" ]; then
   set --
   case $summary_context in *.ts) set -- --conditions=source ;; esac
-  summary=$(OTHRYS_HOME=$home node "$@" "$summary_context" "$titan_name" 2>/dev/null) || summary=
+  summary=$(OTHRYS_HOME=$home run_node "$@" "$summary_context" "$titan_name" 2>/dev/null) || summary=
   [ -z "$summary" ] || printf '%s\n' "$summary" >&3
 fi
 exit 0

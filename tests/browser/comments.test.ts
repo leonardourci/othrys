@@ -1,3 +1,5 @@
+import { TITAN_CARD } from '#titan/identity.ts'
+import { commentPrefix } from '#web-titan/comment-storage.ts'
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
@@ -108,6 +110,172 @@ for (const engine of [
   'chromium',
   'webkit',
 ] as const) {
+  test(
+    `${engine}: paragraph selections trim message boundaries and quote only message text`,
+    async () => {
+      const titan = await othrys.titan()
+      const paragraph = 'Select this whole paragraph.'
+      othrys.claude.plan({
+        titan: titan.id,
+        text: paragraph,
+        reply: 'Following message\n\nAnother paragraph.\n\n- Outer item\n  - Inner item',
+      })
+      await titan.chat({ text: paragraph })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+        viewport: WIDE,
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      const reply = workspace.getByText(
+        paragraph,
+        { exact: true },
+      )
+      const comment = workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      )
+      await reply.click({ clickCount: 3 })
+      await reply.evaluate(element => {
+        const block = element.closest('[data-message-block]')
+        const blocks = [...document.querySelectorAll('[data-message-block]')]
+        const selection = getSelection()
+        const nextMessageStart = block && blocks[blocks.indexOf(block) + 1]
+
+        if (!nextMessageStart || !selection?.rangeCount) {
+          throw new Error('Expected a paragraph selection and a following message')
+        }
+
+        selection.extend(
+          nextMessageStart,
+          0,
+        )
+      })
+
+      const checkQuote = async ({ quote }: { quote: string }) => {
+        await comment.click()
+        const card = workspace.getByRole(
+          'group',
+          {
+            name: /^Comment \d+$/,
+          },
+        )
+        expect(await card.locator('mark').textContent()).toBe(quote)
+        await card.getByRole(
+          'button',
+          {
+            name: 'Remove comment',
+            exact: true,
+          },
+        ).click()
+        await card.waitFor({ state: 'detached' })
+      }
+
+      await checkQuote({ quote: paragraph })
+
+      await reply.click({
+        clickCount: 2,
+        position: {
+          x: 2,
+          y: 8,
+        },
+      })
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe('Select')
+      await checkQuote({ quote: 'Select' })
+
+      await reply.click()
+      await selectReplyText({
+        reply,
+        words: paragraph,
+      })
+      await page.keyboard.press('Shift+ArrowRight')
+      await checkQuote({ quote: paragraph })
+
+      const inner = workspace.getByText(
+        'Inner item',
+        { exact: true },
+      )
+      await inner.click({ clickCount: 3 })
+      await checkQuote({ quote: 'Inner item' })
+
+      const following = workspace.getByText(
+        'Following message',
+        { exact: true },
+      )
+
+      for (const boundary of [
+        'preceding-end',
+        'controls',
+        'two-messages',
+      ] as const) {
+        await following.click()
+        await following.evaluate(
+          (
+            element,
+            mode,
+          ) => {
+            const block = element.closest('[data-message-block]')
+            const blocks = [...document.querySelectorAll('[data-message-block]')]
+            const preceding = block && blocks[blocks.indexOf(block) - 1]
+            const text = element.firstChild
+            const selection = getSelection()
+
+            if (!block || !preceding || !(text instanceof Text) || !selection) {
+              throw new Error('Expected two rendered messages and a browser selection')
+            }
+
+            if (mode === 'preceding-end') {
+              selection.setBaseAndExtent(
+                text,
+                text.length,
+                preceding,
+                preceding.childNodes.length,
+              )
+            } else if (mode === 'controls') {
+              const footer = block.closest('[data-entry-id]')?.nextElementSibling
+
+              if (!footer) {
+                throw new Error('Expected message actions after the reply')
+              }
+
+              selection.setBaseAndExtent(
+                text,
+                0,
+                footer,
+                footer.childNodes.length,
+              )
+            } else {
+              selection.setBaseAndExtent(
+                preceding,
+                0,
+                text,
+                1,
+              )
+            }
+          },
+          boundary,
+        )
+
+        if (boundary === 'two-messages') {
+          await nextFrames({
+            page,
+            count: 2,
+          })
+          expect(await comment.count()).toBe(0)
+        } else {
+          await checkQuote({
+            quote: boundary === 'controls'
+              ? 'Following message\n\nAnother paragraph.\n\nOuter item\n\nInner item' : 'Following message',
+          })
+        }
+      }
+    },
+  )
+
   for (const layout of LAYOUTS) {
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, and comment quotes unfold without popups`,
@@ -368,6 +536,14 @@ for (const engine of [
     `${engine}: opening and removing a comment keeps stylesheets stable`,
     async () => {
       const titan = await othrys.titan()
+      const workerText = 'A worker passage to annotate'
+      const workerPassage = 'A worker passage'
+      othrys.claude.plan({
+        match: ({ text }) => text.includes('Brief for other-chat'),
+        reply: workerText,
+      })
+      await titan.startTask({ key: 'other-chat' })
+      const card = await titan.task({ key: 'other-chat' })
       othrys.claude.plan({
         titan: titan.id,
         text: 'A reply to annotate',
@@ -385,10 +561,13 @@ for (const engine of [
         { exact: true },
       )
       await reply.waitFor()
-      const stylesheets = () => page.evaluate(() => [...document.querySelectorAll('style')].map(style => ({
-        text: style.textContent,
-        rules: [...(style as HTMLStyleElement).sheet?.cssRules ?? []].map(rule => rule.cssText),
-      })))
+      const stylesheets = () => page.evaluate(() => ({
+        count: document.styleSheets.length,
+        inline: [...document.querySelectorAll('style')].map(style => ({
+          text: style.textContent,
+          rules: [...style.sheet?.cssRules ?? []].map(rule => rule.cssText),
+        })),
+      }))
       const before = await stylesheets()
       const stylesheetChanges = await page.evaluateHandle(() => {
         let changed = false
@@ -472,13 +651,16 @@ for (const engine of [
           exact: true,
         },
       )
-      const highlightedPassages = () => reply.evaluate(element => [
-        ...new Set(
-          [...CSS.highlights.values()].flatMap(highlight => [...highlight]
-            .filter(range => element.contains(range.startContainer))
-            .map(range => range.toString())),
-        ),
-      ].sort())
+
+      const highlightedPassages = ({ target }: { target: Locator }) =>
+        target.evaluate(element => [
+          ...new Set(
+            [...CSS.highlights.values()].flatMap(highlight => [...highlight]
+              .filter(range => element.contains(range.startContainer))
+              .map(range => range.toString())),
+          ),
+        ].sort())
+
       const firstPassage = 'I will merge the PR'
       const secondPassage = '233 old instructions'
       await openComment({
@@ -487,7 +669,7 @@ for (const engine of [
         text: 'Keep the first note',
       })
       expect(await stylesheets()).toEqual(before)
-      expect(await highlightedPassages()).toEqual([firstPassage])
+      expect(await highlightedPassages({ target: reply })).toEqual([firstPassage])
 
       const secondNote = workspace.getByRole(
         'group',
@@ -507,10 +689,116 @@ for (const engine of [
         editor: secondNote,
         text: 'Keep the second note',
       })
-      expect(await highlightedPassages()).toEqual([
+      expect(await highlightedPassages({ target: reply })).toEqual([
         secondPassage,
         firstPassage,
       ])
+
+      const task = page.locator(`[data-task="${card.id}"]`)
+      const taskTitle = task.getByRole(
+        'button',
+        {
+          name: 'Task other-chat',
+          exact: true,
+        },
+      )
+      await taskTitle.click()
+      const workerReply = task.getByRole('paragraph').filter({ hasText: workerText })
+      await workerReply.waitFor()
+      expect(await stylesheets()).toEqual(before)
+      const workerComment = await workerReply.evaluate(
+        (
+          element,
+          passage,
+        ) => {
+          const block = element.closest<HTMLElement>('[data-message-block]')
+          const messageId = block?.dataset.messageId
+          const paragraph = element.textContent
+
+          if (!block || !messageId || !paragraph) {
+            throw new Error('The worker reply has no message block')
+          }
+
+          return {
+            id: 'worker-note',
+            messageId,
+            block: Number(block.dataset.blockIndex),
+            offset: Number(block.dataset.blockOffset),
+            start: 0,
+            quote: passage,
+            paragraph,
+            text: 'Keep the worker note',
+          }
+        },
+        workerPassage,
+      )
+      const installation = await page.locator('meta[name=othrys-installation]').getAttribute('content')
+      const commentsKey = `${new URL(page.url()).origin}:${installation}:${titan.id}:${card.id}:comments`
+      const prefix = commentPrefix({
+        key: commentsKey,
+        card: TITAN_CARD,
+      })
+      const otherTab = await page.context().newPage()
+
+      try {
+        await otherTab.goto(page.url())
+        await otherTab.evaluate(
+          ({
+            key,
+            comment,
+          }) => localStorage.setItem(
+            key,
+            JSON.stringify(comment),
+          ),
+          {
+            key: `${prefix}${encodeURIComponent(workerComment.id)}`,
+            comment: workerComment,
+          },
+        )
+      } finally {
+        await otherTab.close()
+      }
+
+      await expect.poll(() => highlightedPassages({ target: workerReply })).toEqual([workerPassage])
+      expect(await highlightedPassages({ target: reply })).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+      await task.getByRole(
+        'button',
+        {
+          name: 'Go to comment 1',
+          exact: true,
+        },
+      ).focus()
+      await expect.poll(() => workerReply.evaluate(element => [...CSS.highlights.values()]
+        .filter(highlight => [...highlight].some(range => element.contains(range.startContainer)))
+        .map(highlight => highlight.priority)
+        .sort())).toEqual([
+        0,
+        1,
+      ])
+      // eslint-disable-next-line othrys/object-params -- Playwright supplies the element.
+      const workerRanges = await workerReply.evaluateHandle(element => {
+        const ranges = [...CSS.highlights.values()].flatMap(highlight => [...highlight])
+          .filter(range => element.contains(range.startContainer))
+
+        if (!ranges.length) {
+          throw new Error('The worker reply has no highlighted ranges to track')
+        }
+
+        return ranges
+      })
+      await taskTitle.click()
+      await task.locator('.card-open-content').waitFor({ state: 'detached' })
+      expect(await stylesheets()).toEqual(before)
+      expect(await highlightedPassages({ target: reply })).toEqual([
+        secondPassage,
+        firstPassage,
+      ])
+      await expect.poll(() => workerRanges.evaluate(ranges => [...CSS.highlights.values()]
+        .some(highlight => ranges.some(range => highlight.has(range))))).toBe(false)
+      await workerRanges.dispose()
 
       const removeFirst = firstComment.getByRole(
         'button',
@@ -520,14 +808,14 @@ for (const engine of [
         },
       )
       await removeFirst.click()
-      await expect.poll(highlightedPassages).toEqual([secondPassage])
+      await expect.poll(() => highlightedPassages({ target: reply })).toEqual([secondPassage])
       expect(await note.textContent()).toBe('Keep the second note')
       expect(await stylesheets()).toEqual(before)
 
       await removeFirst.click()
       await firstComment.waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
-      expect(await highlightedPassages()).toEqual([])
+      expect(await highlightedPassages({ target: reply })).toEqual([])
       expect(await stylesheetChanges.evaluate(stop => stop())).toBe(false)
     },
   )

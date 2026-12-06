@@ -1,6 +1,13 @@
 import { MESSAGE_DECORATIONS, messageBlockKey } from './message-selection.ts'
 import { quoteStart, type ChatComment } from './chat.ts'
 
+const COMMENT_HIGHLIGHT = 'othrys-comments'
+const COMMENT_EMPHASIS = 'othrys-comment-emphasis'
+const paintedRanges = new Map<string, {
+  highlight: Highlight
+  ranges: Range[]
+}>()
+
 // The block's own text: links included, its comment cards and the pill left out.
 function* blockText({ block }: { block: Element }) {
   const walker = document.createTreeWalker(
@@ -215,8 +222,14 @@ export function clearHighlights({ name }: { name: string }) {
     return
   }
 
-  CSS.highlights.delete(name)
-  CSS.highlights.delete(commentEmphasisName({ name }))
+  paintCommentRanges({
+    name,
+    ranges: [],
+  })
+  paintCommentRanges({
+    name: commentEmphasisName({ name }),
+    ranges: [],
+  })
 }
 
 export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emphasis`
@@ -224,27 +237,47 @@ export const commentEmphasisName = ({ name }: { name: string }) => `${name}-emph
 export function paintCommentRanges({
   name,
   ranges,
-  priority = 0,
+  emphasis = false,
 }: {
   name: string
   ranges: Range[]
-  priority?: number
+  emphasis?: boolean
 }) {
-  if (!ranges.length) {
-    CSS.highlights.delete(name)
+  const previous = paintedRanges.get(name)
 
+  if (previous) {
+    for (const range of previous.ranges) {
+      previous.highlight.delete(range)
+    }
+
+    paintedRanges.delete(name)
+  }
+
+  if (!ranges.length) {
     return
   }
 
-  const highlight = new Highlight()
-  highlight.priority = priority
+  const key = emphasis ? COMMENT_EMPHASIS : COMMENT_HIGHLIGHT
+  let highlight = CSS.highlights.get(key)
+
+  if (!highlight) {
+    highlight = new Highlight()
+    highlight.priority = emphasis ? 1 : 0
+    CSS.highlights.set(
+      key,
+      highlight,
+    )
+  }
 
   for (const range of ranges) {
     highlight.add(range)
   }
 
-  CSS.highlights.set(
+  paintedRanges.set(
     name,
-    highlight,
+    {
+      highlight,
+      ranges,
+    },
   )
 }

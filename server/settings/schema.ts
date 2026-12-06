@@ -237,6 +237,27 @@ export const GLOBAL_SCHEMA = {
     uniqueItems: true,
     default: DEFAULT_SETTINGS.allowedHosts,
   },
+  androidRefreshOnUpgrade: bool({
+    description: 'After a source upgrade, build and retain the signed Android APK on this computer for in-app updates. Requires JDK 21, Android SDK and the original signing key. Independent of Mac desktopUpdates.',
+    default: DEFAULT_SETTINGS.androidRefreshOnUpgrade,
+  }),
+  desktopRefreshOnUpgrade: bool({
+    description: 'After a source upgrade builds successfully on Mac, rebuild and replace an existing /Applications/Othrys.app from the same checkout. Relaunch its window without stopping the service.',
+    default: DEFAULT_SETTINGS.desktopRefreshOnUpgrade,
+  }),
+  desktopUpdates: bool({
+    description: 'Download and install Mac app updates from GitHub Releases. Off until Developer ID signing is available. The bundled service restarts only between agent turns; existing source installations are left running.',
+    default: DEFAULT_SETTINGS.desktopUpdates,
+  }),
+  desktopUpdateChannel: choice({
+    description: 'Mac app updates follow stable releases by default. Canary opts into prereleases. Independent of the source upgrade channel.',
+    values: UPGRADE_CHANNELS,
+    default: DEFAULT_SETTINGS.desktopUpdateChannel,
+  }),
+  desktopStopOnQuit: bool({
+    description: 'Stop the Mac app’s bundled Othrys service when quitting the app. Existing installations are never stopped by the app.',
+    default: DEFAULT_SETTINGS.desktopStopOnQuit,
+  }),
   upgradeChannel: choice({
     description: 'Stable moves /upgrade to the newest release tag. Canary follows main, whose builds are labelled as the next patch’s canaries, such as v0.1.1-canary.14.',
     values: UPGRADE_CHANNELS,

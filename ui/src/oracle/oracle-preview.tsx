@@ -31,7 +31,6 @@ import { CardLinks } from '#web-tasks/card-links.tsx'
 import { CardSummary } from '#web-tasks/card-summary.tsx'
 import { CardContent } from '#web-tasks/card-shell.tsx'
 import { taskRollup } from '#web-tasks/project-view.ts'
-import { taskProjectGroup } from '#tasks/order.ts'
 import { cardState } from '#web-tasks/view.ts'
 import type { AskTarget } from './ask.ts'
 import { APPLIES, TYPE_LABELS, type Filter } from './filters.ts'
@@ -139,10 +138,6 @@ function TaskPreview({
             status={status}
             now={now}
             colors={state.labelColors}
-            legacyProject={taskProjectGroup({
-              state,
-              card,
-            }) === 'ideas'}
             heading={<h3 className="oracle-card-title font-semibold"><Highlight text={card.title} terms={terms} /></h3>}
           />
           {said && <p className="oracle-card-said line-clamp-4 text-muted"><Highlight text={markdownText({ text: said.text })} terms={terms} /></p>}

@@ -1,3 +1,4 @@
+import { DesktopSetup } from '#web-shell/setup.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
 import { useMotionDuration, MOTION_EASING } from '#web-shared/motion.ts'
@@ -17,8 +18,12 @@ import { ProfileSurface } from './profile-surface.tsx'
 import { TitanView } from './workspace.tsx'
 import { useComposerShortcut } from '#web-titan/composer-shortcut.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
+import { useKept, useStableActions } from '#web-shared/stable.ts'
 
 const SCROLL_EDGE_EPSILON = 1
+
+type WorkspaceConnection = Pick<ReturnType<typeof useTitan>,
+  'workspaces' | 'commandFor' | 'createTitan' | 'retryTitan' | 'dismissError'>
 
 const WorkspaceInstance = memo(function WorkspaceInstance({
   titan,
@@ -26,7 +31,7 @@ const WorkspaceInstance = memo(function WorkspaceInstance({
   navigate,
   ...props
 }: Omit<ComponentProps<typeof TitanView>, 'titan'> & {
-  titan: ReturnType<typeof useTitan>
+  titan: WorkspaceConnection
   workspace: ReturnType<typeof useTitan>['workspaces'][number]
   navigate: ReturnType<typeof useTitan>['navigate']
 }) {
@@ -44,8 +49,29 @@ const WorkspaceInstance = memo(function WorkspaceInstance({
 })
 
 export function App() {
+  const [
+    setup,
+    setSetup,
+  ] = useState(() => new URLSearchParams(location.search).has('setup'))
   const duration = useMotionDuration()
   const titan = useTitan()
+  const workspaceConnection = useMemo(
+    () => ({
+      workspaces: titan.workspaces,
+      commandFor: titan.commandFor,
+      createTitan: titan.createTitan,
+      retryTitan: titan.retryTitan,
+      dismissError: titan.dismissError,
+    }),
+    [
+      titan.workspaces,
+      titan.commandFor,
+      titan.createTitan,
+      titan.retryTitan,
+      titan.dismissError,
+    ],
+  )
+  const editActions = useStableActions({ actions: { command: titan.command } })
 
   const current = titan.navigation.titanId
   useComposerShortcut({ titanId: current })
@@ -78,16 +104,12 @@ export function App() {
       hiddenTitans,
     ],
   )
-  const shownTitans = useMemo(
-    () => titan.navigation.titans.filter(item => visibleOrCurrent({ id: item.id })),
-    [
-      titan.navigation.titans,
-      visibleOrCurrent,
-    ],
-  )
+  const shownTitans = useKept({
+    value: titan.navigation.titans.filter(item => visibleOrCurrent({ id: item.id })),
+  })
   const edits = useTitanEdits({
     titans: shownTitans,
-    command: titan.command,
+    command: editActions.command,
     notify: rootNotify,
   })
   const orderedTitans = preview?.kind === 'titan' ? movedOrder({
@@ -570,7 +592,11 @@ export function App() {
         inline: 'start',
         block: 'nearest',
       })
-      group?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus({ preventScroll: true })
+
+      if (!phoneLayout({ width: innerWidth })) {
+        group?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus({ preventScroll: true })
+      }
+
       alignment.current?.abort()
       const controller = new AbortController()
       alignment.current = controller
@@ -632,7 +658,7 @@ export function App() {
                         navigate={navigate}
                         edits={shownEdits}
                         preview={preview?.titan === workspace.navigation.titanId ? preview : null}
-                        titan={titan}
+                        titan={workspaceConnection}
                         workspace={workspace}
                       />
                     </ProfileSurface>
@@ -643,6 +669,21 @@ export function App() {
           </WorkspaceViewport>
         </SortableWorkspace>
       </ProfileSurface>
+      {setup && (
+        <DesktopSetup
+          command={titan.command}
+          close={() => {
+            setSetup(false)
+            const url = new URL(location.href)
+            url.searchParams.delete('setup')
+            history.replaceState(
+              history.state,
+              '',
+              url,
+            )
+          }}
+        />
+      )}
     </MotionConfig>
   )
 }

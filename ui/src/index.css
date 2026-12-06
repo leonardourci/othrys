@@ -173,7 +173,6 @@
   --animate-live-label-reduced: chat-fade-in var(--transition-duration-base) var(--ease-ui) var(--transition-duration-fast) backwards;
   --shadow-jump: 0 4px 12px var(--color-shadow);
   --animate-chat-fade: chat-fade-in var(--transition-duration-base) var(--ease-ui);
-  --animate-sheet-rise: sheet-rise var(--transition-duration-base) var(--ease-ui);
   --animate-titan-spin-reduced: titan-spin var(--transition-duration-ambient) var(--ease-linear) infinite;
   --animate-titan-spin: titan-spin var(--transition-duration-ambient) var(--ease-linear) infinite;
   --animate-reply-dot: reply-dot var(--transition-duration-ambient) var(--ease-ui) infinite;
@@ -213,8 +212,8 @@
   --text-usage-heading: var(--text-count);
   --text-usage-detail: 10px;
   --text-usage-reset: 9px;
-  --spacing-image-viewer: min(960px, calc(100vw - 32px));
-  --spacing-image-viewer-content: calc(100dvh - 140px);
+  --spacing-image-viewer: min(960px, calc(100vw - 32px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))));
+  --spacing-image-viewer-height: min(760px, calc(100dvh - 32px - 2 * max(var(--spacing-safe-top), var(--spacing-safe-bottom))));
   --spacing-chip-inline: .25em;
   --spacing-skill-label: .125em;
   --text-column-chip: .92em;
@@ -397,7 +396,6 @@ kbd {
 @keyframes live-label-fade-out { to { opacity: 0; } }
 
 @keyframes chat-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-rise { from { transform: translateY(100%); } to { transform: none; } }
 
 @keyframes comment-jump { 0% { opacity: .2; } 15% { opacity: 1; } 32% { opacity: .5; } 65% { opacity: .5; } 100% { opacity: 0; } }
 
@@ -501,3 +499,9 @@ kbd {
 
 @utility skip-offscreen-row { content-visibility: auto; contain-intrinsic-size: auto var(--spacing-chat-row); }
 .column-cards { container-type: size; }
+
+.messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
+::highlight(othrys-comments) { background-color: var(--comment-highlight); }
+::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }
+
+.image-viewport { contain: strict; }

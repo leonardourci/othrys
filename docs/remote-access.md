@@ -4,6 +4,8 @@ Othrys listens only on `127.0.0.1` and refuses a request whose `Host` or `Origin
 
 Anyone who can reach that name gets in without a password: the page carries the local token, as it does on this computer. Tailscale Serve answers only devices on your tailnet. Limit who can reach the computer with your tailnet's access controls, and never use `tailscale funnel`, which publishes the port to the internet.
 
+Ask any Titan to run `/othrys-set-up-remote-access` to check this computer and return its verified link. Titan handles the local setup and asks you for any sign-in or admin-console step it cannot do.
+
 ## Set it up
 
 1. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on MagicDNS and HTTPS Certificates. Tailscale's certificate puts your computer's name, `<computer>.<tailnet>.ts.net`, in the public Certificate Transparency logs, so give the computer a name you are happy to publish before you turn this on.

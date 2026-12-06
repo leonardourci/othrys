@@ -1,10 +1,13 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ATTACHMENT_NAME, imageLine, imageType } from '#titan/images.ts'
+import { ImageViewport } from './image-viewport.tsx'
 import { AttachmentCard } from './attachment-card.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+
+const SHOW_IMAGE = 'Show image'
 
 // A Titan serves its stored attachments and the images inside its task copies; any other path has no source.
 function attachmentSource({ path }: { path: string }) {
@@ -77,24 +80,93 @@ export function shownImageData({ path }: { path: string }) {
 export function ImageViewer({
   path,
   label,
+  opener,
   close,
 }: {
   path: string
   label: string
+  opener?: HTMLElement
   close(): void
 }) {
+  const [portalTarget] = useState(() => {
+    const source = opener ?? document.activeElement
+
+    return source?.closest('dialog:modal') ?? document.body
+  })
   const src = attachmentSource({ path })
+  const marker = useId()
+  const effectAttached = useRef(false)
+  const backRequested = useRef(false)
+  const onBack = useEffectEvent(close)
+
+  useEffect(
+    () => {
+      effectAttached.current = true
+
+      if (history.state?.imageViewer !== marker) {
+        history.pushState(
+          {
+            ...history.state,
+            imageViewer: marker,
+          },
+          '',
+        )
+      }
+
+      const back = () => {
+        if (history.state?.imageViewer !== marker) {
+          onBack()
+        }
+      }
+
+      addEventListener(
+        'popstate',
+        back,
+      )
+
+      return () => {
+        removeEventListener(
+          'popstate',
+          back,
+        )
+
+        effectAttached.current = false
+        // Strict Mode reattaches effects before this unmount cleanup reaches the browser history.
+        queueMicrotask(() => {
+          const ownsHistoryEntry = history.state?.imageViewer === marker
+
+          if (ownsHistoryEntry && !effectAttached.current && !backRequested.current) {
+            history.back()
+          }
+        })
+      }
+    },
+    [marker],
+  )
+
+  const closeViewer = () => {
+    if (history.state?.imageViewer === marker) {
+      if (!backRequested.current) {
+        backRequested.current = true
+        history.back()
+      }
+    } else {
+      close()
+    }
+  }
 
   return createPortal(
     <Dialog
+      presentation="popover"
+      opener={opener}
       title={label}
-      className="image-viewer w-(--spacing-image-viewer)! max-w-none! [&>img]:block [&>img]:max-w-full [&>img]:max-h-(--spacing-image-viewer-content) [&>img]:mx-auto [&>img]:mt-0 [&>img]:mb-4 [&>img]:px-4 [&>img]:py-0 [&>img]:object-contain"
+      className="image-viewer h-image-viewer-height max-h-none! w-image-viewer! max-w-none! overflow-hidden [&>.dialog-head]:shrink-0 [&_.dialog-head>h2]:min-w-0 [&_.dialog-head>h2]:truncate"
       actions={src && <CopyButton label="Copy image" write={() => copyImage({ src })} />}
-      close={close}
+      close={closeViewer}
     >
-      {src ? <img src={src} alt={label} /> : <p className="muted">{imageLine({ path })}</p>}
+      {src ? <ImageViewport src={src} label={label} /> : <p className="muted">{imageLine({ path })}</p>}
     </Dialog>,
-    document.body,
+    portalTarget,
   )
 }
 
@@ -120,6 +192,7 @@ export const ImageThumb = memo(function ImageThumb({ path }: { path: string }) {
       <img
         src={src}
         alt=""
+        decoding="async"
         data-loading={!loaded || undefined}
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
@@ -138,20 +211,35 @@ export function ImageChip({
   reference?: boolean
 }) {
   const [
-    open,
-    setOpen,
-  ] = useState(false)
+    viewer,
+    setViewer,
+  ] = useState<{ opener?: HTMLElement }>()
+  const chip = useRef<HTMLSpanElement>(null)
+
+  const openViewer = () => {
+    const opener = chip.current?.querySelector<HTMLElement>(`[title="${SHOW_IMAGE}"]`)
+    setViewer({ opener: opener ?? undefined })
+  }
 
   return (
     <>
-      <AttachmentCard
-        slot={<ImageThumb key={path} path={path} />}
-        label={label}
-        title="Show image"
-        tone={reference ? 'reference' : undefined}
-        open={() => setOpen(true)}
-      />
-      {open && <ImageViewer path={path} label={label} close={() => setOpen(false)} />}
+      <span ref={chip} className="contents">
+        <AttachmentCard
+          slot={<ImageThumb key={path} path={path} />}
+          label={label}
+          title={SHOW_IMAGE}
+          tone={reference ? 'reference' : undefined}
+          open={openViewer}
+        />
+      </span>
+      {viewer && (
+        <ImageViewer
+          path={path}
+          label={label}
+          opener={viewer.opener}
+          close={() => setViewer(undefined)}
+        />
+      )}
     </>
   )
 }

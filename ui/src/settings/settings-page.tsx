@@ -395,13 +395,25 @@ export function SettingControl({
           onSlide={slideTo({ key: 'logMaxMB' })}
         />
       )
+    case 'desktopRefreshOnUpgrade':
+    case 'desktopUpdates':
+    case 'desktopStopOnQuit':
+      return (
+        <Switch
+          label={entry.label}
+          caption="On"
+          checked={settings[entry.id]}
+          onChange={({ value }) => save({ patch: { [entry.id]: value } })}
+        />
+      )
+    case 'desktopUpdateChannel':
     case 'upgradeChannel':
       return (
         <Segmented
           label={entry.label}
-          value={settings.upgradeChannel}
+          value={settings[entry.id]}
           options={UPGRADE_CHANNEL_OPTIONS}
-          onChange={({ value }) => save({ patch: { upgradeChannel: value } })}
+          onChange={({ value }) => save({ patch: { [entry.id]: value } })}
         />
       )
     case 'allowedHosts':

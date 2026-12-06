@@ -12,4 +12,4 @@ metadata:
 
 Before retrying an uncertain send, inspect the task's task.log and worker.log for the original instruction ID. Native delivery observations are not history facts, so these logs cannot confirm an uncertain native send. Send the original text with the same `--idempotency-key` used for the first attempt. For a new instruction, use `othrys send --task <task> --text "<instructions>" --idempotency-key <new-key> --titan <id>`.
 
-Change dispatch rules and accounts in `settings.json` with `othrys-settings`. Use the UI for permissions, worker tools, queues and session controls. Recorded completion and landing rules still govern task completion. Ask the owner when the assigned worker cannot proceed through the available controls.
+Change dispatch rules and accounts in `settings.json` with `othrys-change-settings`. Use the UI for permissions, worker tools, queues and session controls. Recorded completion and landing rules still govern task completion. Ask the owner when the assigned worker cannot proceed through the available controls.

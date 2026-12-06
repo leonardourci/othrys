@@ -75,6 +75,8 @@ Send a message in Titan's composer, for example:
 
 The first message starts Titan's agent session. Titan reports missing setup in chat. Sign in through the harness when a login is needed. Use Settings to configure dispatch rules and accounts.
 
+Images in chat, comments and attachments open fitted inside a fixed viewer. Click or double-tap to toggle zoom, use the wheel or pinch to change it, and drag to pan. Fit image resets the view. Close, Escape and browser Back close the viewer.
+
 ### 4. Start a task
 
 Ask Titan to start an agreed task, or create and start one from the CLI:

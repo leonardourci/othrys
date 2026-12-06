@@ -246,7 +246,7 @@ test(
         ],
       },
       {
-        path: 'skills/othrys-cli/SKILL.md',
+        path: 'skills/othrys-use-cli/SKILL.md',
         commands: [],
         instructions: [
           'kill-ai-slop',
@@ -465,13 +465,13 @@ test.each([
   },
   {
     name: 'shipped skills',
-    paths: ['skills/othrys-cli/SKILL.md'],
+    paths: ['skills/othrys-use-cli/SKILL.md'],
     output: 'tests=all\n',
     status: 0,
   },
   {
     name: 'fixture Markdown',
-    paths: ['skills/othrys-cli/fixtures/input.md'],
+    paths: ['skills/othrys-use-cli/fixtures/input.md'],
     output: 'tests=all\n',
     status: 0,
   },
