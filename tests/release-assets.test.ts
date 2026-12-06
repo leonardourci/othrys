@@ -155,6 +155,7 @@ function fixture() {
     calls,
     run({
       mode,
+      extraArguments = [],
       certificate = fingerprint,
       invalidSignature = 'no',
       replaceApk = 'no',
@@ -163,6 +164,7 @@ function fixture() {
       changeCheckout = 'no',
     }: {
       mode: '--upload' | '--dry-run'
+      extraArguments?: string[]
       certificate?: string
       invalidSignature?: string
       replaceApk?: string
@@ -175,6 +177,7 @@ function fixture() {
         [
           script,
           mode,
+          ...extraArguments,
         ],
         {
           cwd: directory,
@@ -250,6 +253,23 @@ test(
       release.directory,
       '.git/remote-calls',
     ))).toBe(false)
+    expect(readFileSync(
+      release.calls,
+      'utf8',
+    )).toBe('')
+  },
+)
+
+test(
+  'Android release rejects conflicting upload and dry-run arguments',
+  () => {
+    const release = fixture()
+    const result = release.run({
+      mode: '--upload',
+      extraArguments: ['--dry-run'],
+    })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('Usage:')
     expect(readFileSync(
       release.calls,
       'utf8',
