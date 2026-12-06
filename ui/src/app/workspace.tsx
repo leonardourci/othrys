@@ -20,7 +20,7 @@ import { UPGRADE_COMMAND } from '#upgrade/model.ts'
 import { useChatDrafts } from '#web-titan/chat-drafts.ts'
 import { TitanComposerSources } from '#web-titan/composer-sources.tsx'
 import { TitanChat } from '#web-titan/titan-chat.tsx'
-import { TitanLabel } from '#web-titan/titan-title.tsx'
+import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-titan/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
@@ -328,9 +328,11 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
-  const view = viewFor({
-    state,
-    settings: shared && pickView({ view: shared }),
+  const view = useKept({
+    value: viewFor({
+      state,
+      settings: shared && pickView({ view: shared }),
+    }),
   })
   const references = useTaskReferences({
     state,
@@ -971,6 +973,7 @@ export function TitanView({
             <Chip
               key={item.id}
               variant="titan"
+              className="min-h-11 min-w-11"
               aria-current={item.id === navigation.titanId ? 'page' : undefined}
               onClick={() => choose({
                 action: () => navigate({ url: `/titan/${encodeURIComponent(item.id)}/` })
@@ -1104,6 +1107,27 @@ export function TitanView({
     chatFont: `${view.chatFontSize}px`,
     codeFont: `${view.codeFontSize}px`,
   }
+  const chatIdentity = useKept({
+    value: shownTitan && {
+      name: shownTitan.name,
+      icon: shownTitan.icon,
+      taken: edits.titans.filter(h => h.id !== shownTitan.id).map(h => h.name),
+    },
+  })
+  const chatActions = useStableActions({
+    actions: {
+      editTitan: ({
+        name,
+        icon,
+      }: TitanIdentity) => edits.edit({
+        id: navigation.titanId,
+        name,
+        icon,
+      }),
+      projectRequested: () => setProjectRequest(false),
+      openTask: revealTask,
+    },
+  })
 
   return (
 
@@ -1282,22 +1306,11 @@ export function TitanView({
                   <ProfileSurface name="chat" titanId={navigation.titanId}>
                     <TitanChat
                       titanId={navigation.titanId}
-                      identity={shownTitan && {
-                        name: shownTitan.name,
-                        icon: shownTitan.icon,
-                        taken: edits.titans.filter(h => h.id !== shownTitan.id).map(h => h.name),
-                      }}
-                      editTitan={({
-                        name,
-                        icon,
-                      }) => edits.edit({
-                        id: navigation.titanId,
-                        name,
-                        icon,
-                      })}
+                      identity={chatIdentity}
+                      editTitan={chatActions.editTitan}
                       storageIdentity={titan.storageTitan}
                       projectRequest={projectRequest}
-                      projectRequested={() => setProjectRequest(false)}
+                      projectRequested={chatActions.projectRequested}
                       state={state}
                       liveThread={titanThread}
                       action={actions[TITAN_CARD]}
@@ -1307,7 +1320,7 @@ export function TitanView({
                       queue={titanQueue}
                       command={command}
                       connected={connected}
-                      openTask={revealTask}
+                      openTask={chatActions.openTask}
                       notify={notify}
                       view={view}
                       save={save}

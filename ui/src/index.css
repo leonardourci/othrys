@@ -173,7 +173,6 @@
   --animate-live-label-reduced: chat-fade-in var(--transition-duration-base) var(--ease-ui) var(--transition-duration-fast) backwards;
   --shadow-jump: 0 4px 12px var(--color-shadow);
   --animate-chat-fade: chat-fade-in var(--transition-duration-base) var(--ease-ui);
-  --animate-sheet-rise: sheet-rise var(--transition-duration-base) var(--ease-ui);
   --animate-titan-spin-reduced: titan-spin var(--transition-duration-ambient) var(--ease-linear) infinite;
   --animate-titan-spin: titan-spin var(--transition-duration-ambient) var(--ease-linear) infinite;
   --animate-reply-dot: reply-dot var(--transition-duration-ambient) var(--ease-ui) infinite;
@@ -397,7 +396,6 @@ kbd {
 @keyframes live-label-fade-out { to { opacity: 0; } }
 
 @keyframes chat-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-rise { from { transform: translateY(100%); } to { transform: none; } }
 
 @keyframes comment-jump { 0% { opacity: .2; } 15% { opacity: 1; } 32% { opacity: .5; } 65% { opacity: .5; } 100% { opacity: 0; } }
 

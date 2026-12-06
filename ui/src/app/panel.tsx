@@ -188,7 +188,7 @@ export function Panel({
             <IconButton label="Back" icon="chevron_left" onClick={() => navigate({ page: 'titan' })} />
           )}
           <Button
-            className="phone-titan min-w-0 gap-1.5 px-1.5 font-semibold"
+            className="phone-titan min-h-11 min-w-11 gap-1.5 px-1.5 font-semibold"
             aria-label="Open navigation"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
