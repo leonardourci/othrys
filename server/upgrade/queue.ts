@@ -180,6 +180,7 @@ export function upgradeQueue({
         root: root!,
         channel: settings.upgradeChannel,
         refreshDesktop: settings.desktopRefreshOnUpgrade,
+        refreshAndroid: settings.androidRefreshOnUpgrade,
         signal: mine.stopping.signal,
         progress: async ({ steps }) => await record({
           operation: {

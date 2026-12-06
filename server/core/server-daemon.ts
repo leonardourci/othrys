@@ -1,3 +1,4 @@
+import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
@@ -420,6 +421,14 @@ export async function startServer({
           error: 'method not allowed',
           code: 'METHOD_NOT_ALLOWED',
         },
+      })
+    }
+
+    if (path === '/android-update' || path.startsWith('/android-update/')) {
+      return serveAndroidUpdate({
+        path,
+        res,
+        head: req.method === 'HEAD',
       })
     }
 
