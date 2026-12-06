@@ -35,9 +35,12 @@ export OTHRYS_ANDROID_KEY_ALIAS=androiddebugkey
 export OTHRYS_ANDROID_KEY_PASSWORD=android
 pnpm shell:android
 
-apk=shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+staging=$(mktemp -d)
+trap 'rm -rf "$staging"' EXIT
+asset="$staging/Othrys-android.apk"
+cp shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$asset"
 certificate=$("$JAVA_HOME/bin/keytool" -exportcert -keystore "$keystore" -alias androiddebugkey -storepass android | shasum -a 256 | awk '{print $1}')
-verified=$("$apksigner" verify --print-certs "$apk")
+verified=$("$apksigner" verify --print-certs "$asset")
 printf '%s\n' "$verified"
 signer=$(printf '%s\n' "$verified" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
 if [ "$signer" != "$certificate" ]; then
@@ -46,8 +49,6 @@ if [ "$signer" != "$certificate" ]; then
 fi
 
 if [ "$mode" = --upload ]; then
-  asset="shells/mobile/android/app/build/outputs/apk/debug/Othrys-android.apk"
-  cp "$apk" "$asset"
   gh-axi release upload "$tag" "$asset"
 else
   echo 'Dry run: built and verified the APK; no upload.'

@@ -69,7 +69,7 @@ function fixture() {
       bin,
       'gh-axi',
     ),
-    body: 'echo "$*" >> "$CALLS"',
+    body: 'echo "$1 $2 $3" >> "$CALLS"\nif [ "$2" = upload ]; then cat "$4" > "$UPLOADED"; fi',
   })
   command({
     path: join(
@@ -90,7 +90,7 @@ function fixture() {
       sdk,
       'build-tools/36.0.0/apksigner',
     ),
-    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"',
+    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"' ,
   })
   mkdirSync(join(
     directory,
@@ -152,10 +152,12 @@ function fixture() {
       mode,
       certificate = fingerprint,
       invalidSignature = 'no',
+      replaceApk = 'no',
     }: {
       mode: '--upload' | '--dry-run'
       certificate?: string
       invalidSignature?: string
+      replaceApk?: string
     }) {
       return spawnSync(
         'bash',
@@ -175,6 +177,15 @@ function fixture() {
             CALLS: calls,
             FINGERPRINT: certificate,
             INVALID_SIGNATURE: invalidSignature,
+            REPLACE_APK: replaceApk,
+            UPLOADED: join(
+              directory,
+              'uploaded.apk',
+            ),
+            VERIFIED: join(
+              directory,
+              'verified.apk',
+            ),
           },
         },
       )
@@ -192,11 +203,11 @@ test(
     expect(readFileSync(
       release.calls,
       'utf8',
-    )).toBe('release view v0.3.0\nrelease upload v0.3.0 shells/mobile/android/app/build/outputs/apk/debug/Othrys-android.apk\n')
+    )).toBe('release view v0.3.0\nrelease upload v0.3.0\n')
     expect(readFileSync(
       join(
         release.directory,
-        'shells/mobile/android/app/build/outputs/apk/debug/Othrys-android.apk',
+        'uploaded.apk',
       ),
       'utf8',
     )).toBe('signed apk')
@@ -309,5 +320,38 @@ test(
       release.calls,
       'utf8',
     )).toBe('')
+  },
+)
+
+test(
+  'Android release uploads the verified bytes when another build replaces Gradle output',
+  () => {
+    const release = fixture()
+    const result = release.run({
+      mode: '--upload',
+      replaceApk: 'yes',
+    })
+    expect(result.status).toBe(0)
+    expect(readFileSync(
+      join(
+        release.directory,
+        'verified.apk',
+      ),
+      'utf8',
+    )).toBe('signed apk')
+    expect(readFileSync(
+      join(
+        release.directory,
+        'uploaded.apk',
+      ),
+      'utf8',
+    )).toBe('signed apk')
+    expect(readFileSync(
+      join(
+        release.directory,
+        'shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
+      ),
+      'utf8',
+    )).toBe('replacement apk')
   },
 )
