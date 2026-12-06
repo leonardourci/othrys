@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
   "name": "othrys",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Every agent and its work in Othrys",
   "type": "module",
