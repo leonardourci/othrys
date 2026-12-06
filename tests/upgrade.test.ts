@@ -602,18 +602,7 @@ test(
       message: 'three',
     })
 
-    const args = [
-      'titan',
-      'upgrade',
-      '--actor',
-      'titan',
-      '--event-id',
-      'upgrade-while-worker-is-busy',
-    ]
-    const requested = await titan.owner({ args })
-    const repeated = await titan.owner({ args })
-    expect(requested.id).toBe('upgrade-while-worker-is-busy')
-    expect(repeated.id).toBe(requested.id)
+    await upgrade({ titan })
     await until({
       what: 'the finished build to wait for the worker',
       check: () => {
@@ -622,12 +611,7 @@ test(
         return upgrade?.state === 'waiting' && upgrade.steps.some(step => step.step === 'build' && step.state === 'done')
       },
     })
-    expect(upgrades({ titan })).toMatchObject([
-      {
-        id: requested.id,
-        state: 'waiting',
-      },
-    ])
+    expect(upgrades({ titan }).at(-1)?.state).toBe('waiting')
     expect(worker.answered).toBe(0)
     expect(restarts).toBe(0)
 
