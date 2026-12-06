@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
@@ -11,6 +11,176 @@ const PHONE = {
 const WIDE = {
   width: 1440,
   height: 900,
+}
+
+for (const engine of [
+  'chromium',
+  'webkit',
+] as const) {
+  test(
+    `phone navigation leaves chats mounted and interactive without opening the keyboard in ${engine}`,
+    async () => {
+      const { titan: first } = await titanWithProjects({
+        name: `First ${engine}`,
+        projects: [],
+      })
+      const { titan: second } = await titanWithProjects({
+        name: `Second ${engine}`,
+        projects: [],
+      })
+      await first.chat({ text: 'First conversation' })
+      await second.chat({ text: 'Second conversation' })
+      let holdReplies = false
+      const heldReplies: (() => void)[] = []
+      const navigationRequests: string[] = []
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: first.id,
+        engine,
+        viewport: PHONE,
+        touch: true,
+        beforeLoad: async ({ page }) => {
+          await page.routeWebSocket(
+            /\/ws(\?|$)/,
+            socket => {
+              const server = socket.connectToServer()
+              socket.onMessage(message => {
+                const sent = JSON.parse(String(message)) as {
+                  type: string
+                  name?: string
+                }
+                const readsChatOrState = sent.type === 'subscribe' || sent.type === 'resync'
+                || sent.name === 'thread' || sent.name === 'page'
+
+                if (holdReplies && readsChatOrState) {
+                  navigationRequests.push(sent.name ?? sent.type)
+                }
+
+                server.send(message)
+              })
+              server.onMessage(message => {
+                if (holdReplies) {
+                  heldReplies.push(() => socket.send(message))
+
+                  return
+                }
+
+                socket.send(message)
+              })
+            },
+          )
+        },
+      })
+      const firstChat = page.locator(`[data-titan-workspace="${first.id}"] .titan-chat`)
+      const secondChat = page.locator(`[data-titan-workspace="${second.id}"] .titan-chat`)
+      await secondChat.waitFor({ state: 'attached' })
+      const destinationMessage = secondChat.getByText(
+        'Second conversation',
+        { exact: true },
+      )
+      await destinationMessage.waitFor({ state: 'attached' })
+      const draft = firstChat.getByRole(
+        'textbox',
+        {
+          name: 'Reply to Titan',
+          exact: true,
+        },
+      )
+      await draft.fill('Keep this draft')
+      holdReplies = true
+      const firstNode = await firstChat.elementHandle()
+      const secondNode = await secondChat.elementHandle()
+
+      if (!firstNode || !secondNode) {
+        throw new Error('Both chats must be mounted before switching Titans')
+      }
+
+      const trigger = topBar({ page }).getByRole(
+        'button',
+        { name: 'Open navigation' },
+      )
+      await trigger.tap()
+      const sheet = page.locator('[aria-label="Navigation"]')
+      await sheet.waitFor()
+      expect(await sheet.evaluate(element => element.matches(':modal'))).toBe(false)
+      expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
+      const triggerTarget = await trigger.boundingBox()
+      expect(triggerTarget?.width).toBeGreaterThanOrEqual(44)
+      expect(triggerTarget?.height).toBeGreaterThanOrEqual(44)
+      const choice = sheet.getByRole(
+        'button',
+        {
+          name: `Second ${engine}`,
+          exact: true,
+        },
+      )
+      const choiceTarget = await choice.boundingBox()
+      expect(choiceTarget?.width).toBeGreaterThanOrEqual(44)
+      expect(choiceTarget?.height).toBeGreaterThanOrEqual(44)
+      await choice.tap()
+      await sheet.waitFor({ state: 'detached' })
+      await page.locator(`[data-titan-workspace="${second.id}"][data-active=true]`).waitFor()
+      await nextFrames({
+        page,
+        count: 3,
+      })
+      expect(await firstNode.evaluate(element => element.isConnected)).toBe(true)
+      expect(await secondNode.evaluate(element => element.isConnected)).toBe(true)
+      await until({
+        what: 'the cached destination message to enter the viewport',
+        check: () => destinationMessage.evaluate(element => new Promise<boolean>(resolve => {
+          const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect()
+            resolve(entry?.isIntersecting === true && entry.intersectionRatio > 0)
+          })
+          observer.observe(element)
+        })),
+      })
+      expect(navigationRequests).toEqual([])
+      holdReplies = false
+      heldReplies.splice(0).forEach(forward => forward())
+      expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
+      await trigger.tap()
+      const returnChoice = sheet.getByRole(
+        'button',
+        {
+          name: `First ${engine}`,
+          exact: true,
+        },
+      )
+      await returnChoice.focus()
+      await page.keyboard.press('Enter')
+      await sheet.waitFor({ state: 'detached' })
+      await page.locator(`[data-titan-workspace="${first.id}"][data-active=true]`).waitFor()
+      expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
+      expect(await draft.textContent()).toBe('Keep this draft')
+      await trigger.tap()
+      await returnChoice.focus()
+      await page.keyboard.press('Enter')
+      await until({
+        what: 'the current Titan choice to close navigation and return focus',
+        check: () => trigger.evaluate(element =>
+          element.getAttribute('aria-expanded') === 'false' && document.activeElement === element),
+      })
+      await draft.focus()
+      await trigger.tap()
+      await sheet.waitFor()
+      await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'detached' })
+      await until({
+        what: 'navigation closed',
+        check: async () => await trigger.getAttribute('aria-expanded') === 'false',
+      })
+      expect(await trigger.evaluate(element => document.activeElement === element)).toBe(true)
+      await trigger.tap()
+      await sheet.waitFor()
+      await page.touchscreen.tap(
+        380,
+        60,
+      )
+      await sheet.waitFor({ state: 'detached' })
+    },
+  )
 }
 
 let othrys: Othrys

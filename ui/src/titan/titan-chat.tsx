@@ -25,7 +25,7 @@ import { CompactionRow,CompactionRun } from '#web-workers/compaction.tsx'
 import { DispatchProposals } from '#web-workers/dispatch-proposals.tsx'
 import { InlinePermissions } from '#web-workers/permissions.tsx'
 import { UsageRing } from '#web-workers/usage-ring.tsx'
-import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
+import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { ActionBubble } from './action-bubble.tsx'
 import { answerLeads } from './answer-leads.ts'
 import { ChatDecisionCard } from './chat-decisions.tsx'
@@ -85,7 +85,7 @@ const withFailure = ({
   failed,
 } : item)
 
-export function TitanChat({
+export const TitanChat = memo(function TitanChat({
   titanId,
   storageIdentity,
   state,
@@ -764,4 +764,4 @@ export function TitanChat({
       />
     </aside>
   )
-}
+})
