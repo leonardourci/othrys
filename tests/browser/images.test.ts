@@ -41,6 +41,7 @@ beforeAll(async () => {
       if (!context) {
         throw new Error('Could not create the image fixture canvas')
       }
+
       context.fillStyle = '#387eaa'
       context.fillRect(
         0,
@@ -81,6 +82,7 @@ beforeAll(async () => {
           body,
         },
       )
+
       if (!response.ok) {
         throw new Error(`Image fixture upload failed: ${response.status}`)
       }

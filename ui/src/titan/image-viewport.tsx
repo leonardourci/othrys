@@ -75,7 +75,10 @@ export function ImageViewport({
         x: 0,
         y: 0,
       }
-      let lastTap: { time: number; at: Point } | undefined
+      let lastTap: {
+        time: number
+        at: Point
+      } | undefined
 
       const paint = () => {
         if (picture.naturalWidth === 0) {
@@ -199,6 +202,7 @@ export function ImageViewport({
           event.pointerId,
           at,
         )
+
         if (distance({
           first: started,
           second: at,
