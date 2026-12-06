@@ -14,9 +14,15 @@ interface AndroidUpdate {
 
 const apkFilename = /^[1-9]\d{0,9}-[a-f0-9]{64}\.apk$/
 
-export const androidUpdateFolder = () => join(othrysHome(), 'android-update')
+export const androidUpdateFolder = () => join(
+  othrysHome(),
+  'android-update',
+)
 
-export const androidUpdateFilename = ({ versionCode, sha256 }: Pick<AndroidUpdate, 'versionCode' | 'sha256'>) =>
+export const androidUpdateFilename = ({
+  versionCode,
+  sha256,
+}: Pick<AndroidUpdate, 'versionCode' | 'sha256'>) =>
   `${versionCode}-${sha256}.apk`
 
 export async function serveAndroidUpdate({
@@ -34,7 +40,10 @@ export async function serveAndroidUpdate({
     const manifest = readUpdate({ folder })
 
     if (!manifest) {
-      res.writeHead(404, { 'cache-control': 'no-store' }).end()
+      res.writeHead(
+        404,
+        { 'cache-control': 'no-store' },
+      ).end()
 
       return
     }
@@ -62,29 +71,44 @@ export async function serveAndroidUpdate({
   let file
 
   try {
-    file = await open(join(folder, apk), 'r')
+    file = await open(
+      join(
+        folder,
+        apk,
+      ),
+      'r',
+    )
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw error
     }
 
-    res.writeHead(404, { 'cache-control': 'no-store' }).end()
+    res.writeHead(
+      404,
+      { 'cache-control': 'no-store' },
+    ).end()
 
     return
   }
 
   try {
     const { size } = await file.stat()
-    res.writeHead(200, {
-      'content-type': 'application/vnd.android.package-archive',
-      'content-length': size,
-      'cache-control': 'no-store',
-    })
+    res.writeHead(
+      200,
+      {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-length': size,
+        'cache-control': 'no-store',
+      },
+    )
 
     if (head) {
       res.end()
     } else {
-      await pipeline(file.createReadStream(), res)
+      await pipeline(
+        file.createReadStream(),
+        res,
+      )
     }
   } finally {
     await file.close()
@@ -123,7 +147,17 @@ function readUpdate({ folder }: { folder: string }): AndroidUpdate | undefined {
     return undefined
   }
 
-  const { versionCode, versionName, sha256, apk } = manifest
+  const {
+    versionCode,
+    versionName,
+    sha256,
+    apk,
+  } = manifest
 
-  return { versionCode, versionName, sha256, apk }
+  return {
+    versionCode,
+    versionName,
+    sha256,
+    apk,
+  }
 }

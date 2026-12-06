@@ -15,27 +15,56 @@ test(
     const endpoint = `${base}/android-update`
     expect((await fetch(endpoint)).status).toBe(404)
     const home = process.env.OTHRYS_HOME
-    if (!home) throw new Error('The test requires a scratch Othrys home')
-    const folder = join(home, 'android-update')
+
+    if (!home) {
+      throw new Error('The test requires a scratch Othrys home')
+    }
+
+    const folder = join(
+      home,
+      'android-update',
+    )
     mkdirSync(
       folder,
       { recursive: true },
     )
-    const source = join(home, 'android-build.apk')
+    const source = join(
+      home,
+      'android-build.apk',
+    )
     const versionCode = 2010012
     const versionName = '0.2.1-canary.12'
     const original = 'apk bytes'
-    const sha256 = createHash('sha256').update(original).digest('hex')
-    writeFileSync(source, original)
-    publishAndroidUpdate({ source, versionCode, versionName })
+    const sha256 = createHash('sha256').update(original)
+      .digest('hex')
+    writeFileSync(
+      source,
+      original,
+    )
+    publishAndroidUpdate({
+      source,
+      versionCode,
+      versionName,
+    })
 
     const response = await fetch(endpoint)
     expect(response.headers.get('cache-control')).toBe('no-store')
     const manifest = await response.json()
-    expect(manifest).toMatchObject({ versionCode, versionName, sha256 })
+    expect(manifest).toMatchObject({
+      versionCode,
+      versionName,
+      sha256,
+    })
 
-    writeFileSync(source, 'rebuilt apk bytes')
-    publishAndroidUpdate({ source, versionCode, versionName })
+    writeFileSync(
+      source,
+      'rebuilt apk bytes',
+    )
+    publishAndroidUpdate({
+      source,
+      versionCode,
+      versionName,
+    })
     const rebuilt = await (await fetch(endpoint)).json()
     expect(rebuilt.apk).not.toBe(manifest.apk)
 
@@ -44,7 +73,10 @@ test(
     expect(await apk.text()).toBe(original)
     expect(await (await fetch(`${endpoint}/${rebuilt.apk}`)).text()).toBe('rebuilt apk bytes')
     expect((await fetch(`${endpoint}/secret.apk`)).status).toBe(404)
-    expect((await fetch(endpoint, { method: 'POST' })).status).toBe(405)
+    expect((await fetch(
+      endpoint,
+      { method: 'POST' },
+    )).status).toBe(405)
     writeFileSync(
       join(
         folder,

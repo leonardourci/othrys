@@ -426,7 +426,10 @@ export async function startServer({
 
     if (path === '/android-update' || path.startsWith('/android-update/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        return res.writeHead(405, { allow: 'GET, HEAD' }).end()
+        return res.writeHead(
+          405,
+          { allow: 'GET, HEAD' },
+        ).end()
       }
 
       return serveAndroidUpdate({
@@ -438,12 +441,19 @@ export async function startServer({
           return
         }
 
-        log({ level: 'error', operation: 'serve Android update', error })
+        log({
+          level: 'error',
+          operation: 'serve Android update',
+          error,
+        })
 
         if (res.headersSent) {
           res.destroy()
         } else {
-          res.writeHead(500, { 'cache-control': 'no-store' }).end()
+          res.writeHead(
+            500,
+            { 'cache-control': 'no-store' },
+          ).end()
         }
       })
     }

@@ -8,7 +8,10 @@ import { publishAndroidUpdate } from './refresh-android.ts'
 import { resolve } from 'node:path'
 
 const keystore = resolve(
-  process.env.OTHRYS_ANDROID_KEYSTORE || resolve(homedir(), '.android/debug.keystore'),
+  process.env.OTHRYS_ANDROID_KEYSTORE || resolve(
+    homedir(),
+    '.android/debug.keystore',
+  ),
 )
 
 if (!existsSync(keystore)) {
@@ -44,11 +47,19 @@ execFileSync(
   {
     cwd: 'shells/mobile/android',
     stdio: 'inherit',
-    env: { ...process.env, OTHRYS_ANDROID_KEYSTORE: keystore },
+    env: {
+      ...process.env,
+      OTHRYS_ANDROID_KEYSTORE: keystore,
+    },
   },
 )
+
 if (process.argv.includes('--publish')) {
-  publishAndroidUpdate({ source: apk, versionCode, versionName })
+  publishAndroidUpdate({
+    source: apk,
+    versionCode,
+    versionName,
+  })
 }
 
 console.log(apk)
