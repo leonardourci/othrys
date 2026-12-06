@@ -44,7 +44,7 @@ For example:
 - Linux AppImage: [x64: Othrys-linux-x64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-linux-x64.AppImage), [arm64: Othrys-linux-arm64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-linux-arm64.AppImage)
 - [Android APK: Othrys-android.apk](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-android.apk)
 
-On Mac, open System Settings → Privacy & Security → Open Anyway for the first launch. On Linux, make the AppImage executable before opening it. On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
+On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
 ```
 
 ## Publish and check
