@@ -10,6 +10,7 @@ import android.graphics.Color;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 
 public class PasteImageProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
@@ -23,9 +24,15 @@ public class PasteImageProvider extends ContentProvider {
         Bitmap bitmap = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888);
         bitmap.eraseColor(Color.YELLOW);
         try (FileOutputStream output = new FileOutputStream(file)) {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
-        } catch (Exception error) {
-            throw new FileNotFoundException(error.toString());
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                throw new IOException("Could not encode the PNG fixture");
+            }
+        } catch (IOException error) {
+            FileNotFoundException unavailable = new FileNotFoundException("Could not write the PNG fixture");
+            unavailable.initCause(error);
+            throw unavailable;
+        } finally {
+            bitmap.recycle();
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
     }

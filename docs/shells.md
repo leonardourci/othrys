@@ -32,7 +32,7 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 
 Install JDK 21 and Android SDK 36 with its build tools. Set `JAVA_HOME` and `ANDROID_HOME` (or put `sdk.dir` in the ignored `shells/mobile/android/local.properties`). From the repository root, run `pnpm install` and `pnpm shell:android`. Install `shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk` directly on an Android 7 or newer device, for example with `adb install -r <apk-path>`. This is a debug APK, signed only with the local Android debug key; no Play Store or release signing is configured.
 
-The Android shell accepts keyboard images, including Gboard clipboard images, and offers long-press Paste for an image on Android’s clipboard. An empty message box gets a floating Paste action when WebView supplies no menu. The focused message box handles the image as a desktop paste. WebView handles text paste. Image insertion is available on the saved server origin, and remote pages have no Capacitor bridge.
+On the saved server, long-press a message box and choose Paste to attach an image from Android’s clipboard. Android 7.1 and later also accept images directly from the keyboard, including Gboard clipboard images. Each paste can contain up to 3.75 MiB of image data. WebView handles text paste. Remote pages have no Capacitor bridge.
 
 ## Development
 

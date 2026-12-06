@@ -33,6 +33,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
 public class ImagePasteTest {
@@ -53,6 +54,11 @@ public class ImagePasteTest {
         preferences.edit().putString("server", SERVER_URL).commit();
         activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         view = activity.getBridge().getWebView();
+        loadEditor(SERVER_URL);
+        assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
+    }
+
+    private void loadEditor(String page) throws Exception {
         CountDownLatch loaded = new CountDownLatch(1);
         instrumentation.runOnMainSync(() -> {
             view.setWebChromeClient(new WebChromeClient() {
@@ -67,21 +73,23 @@ public class ImagePasteTest {
                     });
                 }
             });
-            view.loadDataWithBaseURL(SERVER_URL, """
+            view.loadDataWithBaseURL(page, """
                     <meta name="viewport" content="width=device-width,initial-scale=1">
                     <div style="min-height:100px" contenteditable="plaintext-only" id="composer">Text</div>
                     <script>
                       const composer = document.getElementById('composer');
-                      composer.addEventListener('paste', event => {
+                      composer.addEventListener('paste', async event => {
                         const files = [...event.clipboardData.files];
                         if (!files.length) return;
                         event.preventDefault();
                         window.images = files.map(file => ({ type: file.type, size: file.size }));
                         window.pastedText = event.clipboardData.getData('text/plain');
+                        const signature = await files[0].slice(0, 8).arrayBuffer();
+                        window.imageSignature = [...new Uint8Array(signature)];
                         document.title = 'Image received';
                       });
                     </script>
-                    """, "text/html", "UTF-8", SERVER_URL);
+                    """, "text/html", "UTF-8", page);
         });
         assertTrue("Editor loaded", loaded.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         int[] location = new int[2];
@@ -91,8 +99,7 @@ public class ImagePasteTest {
         instrumentation.sendPointerSync(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, location[0] + 60, location[1] + 60, 0));
         evaluate("composer.focus();getSelection().selectAllChildren(composer);true");
         instrumentation.waitForIdleSync();
-        assertEquals("\"" + SERVER_URL + "\"", evaluate("location.href"));
-        assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
+        assertEquals("\"" + page + "\"", evaluate("location.href"));
     }
 
     @After public void closeEditor() {
@@ -101,7 +108,7 @@ public class ImagePasteTest {
     }
 
     @Test public void keyboardCommitContentAttachesAnImageWithoutABridge() throws Exception {
-        if (Build.VERSION.SDK_INT < 25) return;
+        assumeTrue(Build.VERSION.SDK_INT >= 25);
         AtomicReference<InputConnection> connection = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> {
             EditorInfo editor = new EditorInfo();
@@ -124,29 +131,49 @@ public class ImagePasteTest {
         assertTrue("Keyboard commit returned", committed.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         assertNull("Keyboard callbacks must not access WebView off its UI thread: " + failure.get(), failure.get());
         awaitImage();
-        assertEquals("\"undefined\"", evaluate("typeof androidBridge"));
+    }
+
+    @Test public void keyboardImagesAreOfferedOnlyOnTheSavedOrigin() throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= 25);
+        loadEditor("http://127.0.0.1:4800/");
+        instrumentation.runOnMainSync(() -> {
+            EditorInfo editor = new EditorInfo();
+            assertNotNull(view.onCreateInputConnection(editor));
+            assertFalse(Arrays.asList(EditorInfoCompat.getContentMimeTypes(editor)).contains("image/*"));
+        });
     }
 
     @Test public void emptyEditorOffersImagePasteOnLongPress() throws Exception {
         evaluate("composer.replaceChildren();composer.focus();true");
+        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+        AtomicReference<ClipData> previousClip = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> {
-            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            previousClip.set(clipboard.getPrimaryClip());
             clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "image", image));
-            assertTrue("Long press is handled", view.performLongClick());
         });
-        UiDevice device = UiDevice.getInstance(instrumentation);
-        UiObject2 paste = device.wait(Until.findObject(By.text(activity.getString(android.R.string.paste))),
-                TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
-        assertNotNull("An empty editor offers Paste for an image", paste);
-        paste.click();
-        awaitImage();
+        try {
+            instrumentation.runOnMainSync(() -> assertTrue("Long press is handled", view.performLongClick()));
+            UiDevice device = UiDevice.getInstance(instrumentation);
+            UiObject2 paste = device.wait(Until.findObject(By.text(activity.getString(android.R.string.paste))),
+                    TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
+            assertNotNull("An empty editor offers Paste for an image", paste);
+            paste.click();
+            awaitImage();
+        } finally {
+            instrumentation.runOnMainSync(() -> {
+                ClipData previous = previousClip.get();
+                if (previous != null) clipboard.setPrimaryClip(previous);
+                else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip();
+                else clipboard.setPrimaryClip(ClipData.newPlainText("", ""));
+            });
+        }
     }
 
     private void awaitImage() throws Exception {
         assertTrue("Native image reached the editor", imageReceived.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         assertEquals("1", evaluate("images.length"));
         assertEquals("\"image/png\"", evaluate("images[0].type"));
-        assertEquals("true", evaluate("images[0].size > 0"));
+        assertEquals("[137,80,78,71,13,10,26,10]", evaluate("imageSignature"));
         assertEquals("\"\"", evaluate("pastedText"));
     }
 
