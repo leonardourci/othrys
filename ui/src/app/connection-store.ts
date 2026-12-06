@@ -515,7 +515,10 @@ export function createTitanConnection() {
     const shownBefore = shownWorkspaces
     updateWorkspaces()
     const workspacesChanged = shownWorkspaces !== shownBefore
-    const next = shownWorkspaces.find(workspace => workspace.navigation.titanId === selected) ?? visible()
+    const selectedWorkspace = shownWorkspaces.find(
+      workspace => workspace.navigation.titanId === selected,
+    )
+    const next = selectedWorkspace ?? visible()
 
     if (next === snapshot && !workspacesChanged) {
       return
