@@ -290,6 +290,7 @@ export function createServerCommands({
             chat: args[0],
             draft: value,
           })
+
           if (written) {
             draftMetrics = {
               chat: args[0],
@@ -297,6 +298,7 @@ export function createServerCommands({
             }
             kick()
           }
+
           send({
             ws,
             message: {
