@@ -11,6 +11,7 @@ export type ChatDrafts = ReturnType<typeof createDraftStore>
 interface DraftEntry {
   drafts: ChatDrafts
   key: string
+  cacheKey: string
   chat: string
   titanId: string
   command: Command
@@ -65,6 +66,7 @@ export function useDraftSnapshot({ drafts }: { drafts: ChatDrafts }) {
 export function useChatDrafts({
   titanId,
   chat,
+  identity = chat,
   commentsKey,
   command,
   connected,
@@ -72,6 +74,7 @@ export function useChatDrafts({
 }: {
   titanId: string
   chat: string
+  identity?: string
   commentsKey: string
   command: Command
   connected: boolean
@@ -80,6 +83,10 @@ export function useChatDrafts({
   const key = draftKey({
     titanId,
     chat,
+  })
+  const cacheKey = draftKey({
+    titanId,
+    chat: identity,
   })
   const [entry] = useState(() => {
     const existing = entries.get(key)
@@ -97,6 +104,7 @@ export function useChatDrafts({
     const entry: DraftEntry = {
       command,
       key,
+      cacheKey,
       chat,
       titanId,
       drafts: createDraftStore({
@@ -120,7 +128,7 @@ export function useChatDrafts({
         },
         cache: ({ draft }) => {
           cachedDraft({
-            key: entry.key,
+            key: entry.cacheKey,
             draft,
           }).catch(error => failed({ error }))
         },
@@ -134,16 +142,16 @@ export function useChatDrafts({
 
     const restore = async () => {
       try {
-        const draft = await cachedDraft({ key })
+        const draft = await cachedDraft({ key: cacheKey })
 
-        if (draft && entry.key === key) {
+        if (draft && entry.cacheKey === cacheKey) {
           entry.drafts.restore({ draft })
         }
       } catch (error) {
         failed({ error })
       }
 
-      if (entry.key !== key) {
+      if (entry.cacheKey !== cacheKey) {
         return
       }
 
@@ -165,7 +173,7 @@ export function useChatDrafts({
             ],
           })
           const saved = await cachedDraft({
-            key,
+            key: entry.cacheKey,
             draft: entry.drafts.read(),
           })
 
@@ -197,26 +205,33 @@ export function useChatDrafts({
     )
   }
 
+  entry.cacheKey = cacheKey
   entry.command = command
   entry.chat = chat
   entry.titanId = titanId
   const { drafts } = entry
-  const restoredKey = useRef(key)
+  const restoredKey = useRef({
+    key,
+    cacheKey,
+  })
   useEffect(
     () => {
-      if (restoredKey.current === key) {
+      if (restoredKey.current.key === key && restoredKey.current.cacheKey === cacheKey) {
         return
       }
 
-      restoredKey.current = key
+      restoredKey.current = {
+        key,
+        cacheKey,
+      }
       const remote = incoming.get(key)
 
       if (remote) {
         drafts.receive({ draft: remote })
       }
 
-      cachedDraft({ key }).then(saved => {
-        if (saved && entry.key === key) {
+      cachedDraft({ key: cacheKey }).then(saved => {
+        if (saved && entry.key === key && entry.cacheKey === cacheKey) {
           drafts.restore({ draft: saved })
         }
       })
@@ -230,6 +245,7 @@ export function useChatDrafts({
     [
       entry,
       key,
+      cacheKey,
       drafts,
     ],
   )

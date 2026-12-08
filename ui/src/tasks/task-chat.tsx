@@ -186,6 +186,7 @@ export function TaskChat({
   const drafts = useChatDrafts({
     titanId,
     chat: card.id,
+    identity: card.key,
     commentsKey: `${key}:comments`,
     command,
     connected: connected && !!card.updatedAt,
