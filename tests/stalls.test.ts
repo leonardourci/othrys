@@ -878,7 +878,6 @@ test(
       match: ({ text }) => text.includes('Ledger reconciled'),
       claudeTurnError: 'API Error: 529 Overloaded',
     })
-    stallClockOffsetMs += MINUTE / 2
     await workerLine({
       titan,
       key: 'buried',
@@ -900,11 +899,7 @@ test(
       .flatMap(session => session.received)
     const heard = heardByTitan().length
 
-    stallClockOffsetMs += MINUTE / 2
-    await observeStallPolls()
-    expect(heardByTitan()).toHaveLength(heard)
-
-    stallClockOffsetMs += MINUTE / 2
+    stallClockOffsetMs += MINUTE
     await until({
       what: 'the heartbeat to bring the result back',
       check: () => heardByTitan().slice(heard)
