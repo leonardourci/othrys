@@ -1,5 +1,7 @@
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
+  // Records no log keeps: a saved reference to one would read back as position 0.
+  readonly memoryOnly = new Set<string>()
 
   constructor({ entries = [] }: { entries?: Iterable<readonly [string, number]> } = {}) {
     super()
@@ -15,8 +17,17 @@ export class NativePositions extends Map<string, number> {
     }
   }
 
+  // The newest saved record at or before the position.
   newestIdAt({ position }: { position: number }): string | undefined {
-    return this.#newest.get(position)
+    for (let at = position; at > 0; at -= 1) {
+      const id = this.#newest.get(at)
+
+      if (id !== undefined && !this.memoryOnly.has(id)) {
+        return id
+      }
+    }
+
+    return undefined
   }
 
   // eslint-disable-next-line othrys/object-params -- Map owns this signature.
