@@ -678,6 +678,36 @@ test(
         expect(placeholderFits).toBe(true)
         const word = 'word '
         await composer.fill(word.repeat(80).trim())
+        const widths = await composer.evaluate(field => {
+          const parent = field.parentElement
+          const hint = parent?.querySelector('.composer-hint')
+
+          if (!parent || !hint) {
+            return null
+          }
+
+          const usableWidth = () => {
+            const style = getComputedStyle(field)
+            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+
+            return field.clientWidth - padding
+          }
+
+          const withHint = usableWidth()
+          const next = hint.nextSibling
+          hint.remove()
+          const withoutHint = usableWidth()
+          parent.insertBefore(
+            hint,
+            next,
+          )
+
+          return {
+            withHint,
+            withoutHint,
+          }
+        })
+        expect(widths?.withHint).toBe(widths?.withoutHint)
         const wrapsAtRightEdge = await composer.evaluate(
           (
             field,
