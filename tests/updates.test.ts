@@ -338,3 +338,75 @@ test(
     expect(upgraded.helper).toMatchObject({ carried: true })
   },
 )
+
+test.each([
+  {
+    how: 'shows once on Titan\'s next turn',
+    silent: false,
+    shown: 2,
+  },
+  {
+    how: 'never shows when silent',
+    silent: true,
+    shown: 1,
+  },
+])(
+  'routine helper work wakes nobody and $how',
+  async ({
+    silent,
+    shown,
+  }) => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const { session } = await turn({
+      titan,
+      text: 'Keep the checks green.',
+    })
+    await titan.startTask({ key: 'checks' })
+    const { id: task } = await titan.task({ key: 'checks' })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task,
+            audience: 'routine',
+            silent,
+            summary: 'Reran the flaky check.',
+          },
+        ],
+      }),
+    })
+    await workerLine({
+      titan,
+      key: 'checks',
+      line: 'blocked: A check is flaky',
+    })
+    await until({
+      what: 'the helper to record its routine outcome',
+      check: () => loadTitan({ titanId: titan.id }).state.helper?.outcomes.length === 1,
+    })
+
+    const first = await turn({
+      titan,
+      text: 'Status?',
+    })
+    const second = await turn({
+      titan,
+      text: 'Anything new?',
+    })
+
+    expect(session.received).toHaveLength(3)
+    expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
+    expect(second.heard).not.toContain('Reran the flaky check.')
+    expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)
+  },
+)

@@ -942,6 +942,7 @@ export function createTitanTurns({
         const {
           updates,
           context: asides,
+          routine,
         } = turnNotes({
           notes,
           state: contextState,
@@ -950,6 +951,7 @@ export function createTitanTurns({
         for (const note of [
           ...updates,
           ...asides,
+          ...routine,
         ]) {
           readContextNote({
             note,

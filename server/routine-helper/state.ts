@@ -20,6 +20,8 @@ type HelperOutcomeStatus = 'handled' | 'still_waiting' | 'needs_main'
 export type HelperOutcome = {
   task: string
   summary: string
+  // A routine review that changed nothing and did nothing, which Titan never hears of.
+  silent?: boolean
 } & ({
   status: HelperOutcomeStatus
   audience?: never

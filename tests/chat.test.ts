@@ -2099,7 +2099,7 @@ test(
       })
       expect(main.received).toHaveLength(3)
       const delivered = main.received.find(text => text.includes('Summarize the invoice status'))!
-      expect(delivered).not.toContain('Reran invoice checks.')
+      expect(delivered.split('Reran invoice checks.')).toHaveLength(2)
       expect(delivered).toContain('[handled]')
       expect(delivered.split('Invoice checks rerun under existing instructions')).toHaveLength(2)
     } finally {

@@ -9,6 +9,7 @@ const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
 const CONTEXT_NOTE_CHARS = 400
 const OUTCOME_CHARS = 600
+const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
 const QUESTION_CHARS = 90
 const ANSWER_CHARS = 180
@@ -24,6 +25,8 @@ export interface ContextNote {
   handled?: boolean
   from?: string
   helper?: boolean
+  // What the routine helper did on its own, for Titan to read once.
+  routine?: boolean
   // A turn put it in front of Titan; shown once such a turn also completed.
   presented?: boolean
   shown?: boolean
@@ -112,6 +115,7 @@ export function applyContextNotes({
     ownerAnswer = false,
     report = false,
     helper = false,
+    routine: routineWork = false,
     seq = event.seq,
   }: {
     id?: string
@@ -120,6 +124,7 @@ export function applyContextNotes({
     ownerAnswer?: boolean
     report?: boolean
     helper?: boolean
+    routine?: boolean
     seq?: number
   }) => {
     const notes = state.contextNotes ?? []
@@ -137,6 +142,10 @@ export function applyContextNotes({
       // A helper summary is already one line, and Titan relays it word for word.
       text: helper ? text : line({ text }),
       task,
+    }
+
+    if (routineWork) {
+      next.routine = true
     }
 
     if (helper) {
@@ -256,13 +265,16 @@ export function applyContextNotes({
     })
 
     for (const outcome of event.data.outcomes) {
-      if (needsMain({ outcome })) {
+      const forTitan = needsMain({ outcome })
+
+      if (forTitan || !outcome.silent) {
         add({
           id: `${event.id}:${outcome.task}`,
           task: outcome.task,
           text: outcome.summary,
-          report: true,
-          helper: true,
+          report: forTitan,
+          helper: forTitan,
+          routine: !forTitan,
         })
       }
     }
@@ -403,6 +415,7 @@ export function turnNotes({
 }): {
   updates: ContextNote[]
   context: ContextNote[]
+  routine: ContextNote[]
   held: number
 } {
   const listable = notes.filter(note => isUpdate({ note }) && contextReportStatus({
@@ -429,7 +442,8 @@ export function turnNotes({
     updates.push(note)
   }
 
-  const others = notes.filter(note => !listable.includes(note))
+  const routine = notes.filter(note => note.routine)
+  const others = notes.filter(note => !listable.includes(note) && !note.routine)
   const context = others.slice(
     0,
     CONTEXT_TURN_LINES,
@@ -438,8 +452,52 @@ export function turnNotes({
   return {
     updates,
     context,
+    routine,
     held: listable.length - updates.length + others.length - context.length,
   }
+}
+
+// Newest first within their own budget; the older ones are only counted, and the records keep them all.
+function routineLines({
+  routine,
+  state,
+}: {
+  routine: ContextNote[]
+  state: TitanState
+}): string[] {
+  if (!routine.length) {
+    return []
+  }
+
+  const lines: string[] = []
+  let used = 0
+
+  for (const note of [...routine].reverse()) {
+    const task = note.task ?? TITAN_CARD
+    const mention = taskMention({
+      id: task,
+      title: state.cards[task]?.title ?? task,
+    })
+    const next = `- ${mention}: ${escaped({ text: line({ text: note.text }) })}`
+    used += next.length
+
+    if (lines.length && used > ROUTINE_TURN_CHARS) {
+      break
+    }
+
+    lines.push(next)
+  }
+
+  const omitted = routine.length - lines.length
+
+  if (omitted) {
+    lines.push(`- ${omitted} older routine notes omitted`)
+  }
+
+  return [
+    'Routine helper work, for awareness only; nothing to process:',
+    ...lines,
+  ]
 }
 
 export function contextNoteBlock({
@@ -458,6 +516,7 @@ export function contextNoteBlock({
   const {
     updates,
     context,
+    routine,
     held,
   } = turnNotes({
     notes,
@@ -487,6 +546,11 @@ export function contextNoteBlock({
   if (updates.length) {
     lines.push(`Records marked unhandled or unprocessed come back until you process them. Check each task's current state first, relay or act only on what is still open, then run \`othrys titan processed <record-id>... --titan ${state.config?.id ?? 'default'}\` with every one listed, settled or not.`)
   }
+
+  lines.push(...routineLines({
+    routine,
+    state,
+  }))
 
   return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner. Act on unhandled reports that need you. Reports marked handled or helper handling and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
 }
