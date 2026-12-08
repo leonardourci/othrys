@@ -1,13 +1,11 @@
 import type { Session } from 'electron'
 
 export function limitPermissions({ session }: { session: Pick<Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'> }) {
-  session.setPermissionRequestHandler((...request) => {
-    const [
-      ,
-      permission,
-      answer,
-    ] = request
-    answer(permission === 'clipboard-sanitized-write')
-  })
+  // eslint-disable-next-line othrys/object-params -- Electron owns this signature.
+  session.setPermissionRequestHandler((
+    _contents,
+    permission,
+    answer,
+  ) => answer(permission === 'clipboard-sanitized-write'))
   session.setPermissionCheckHandler(() => false)
 }

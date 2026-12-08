@@ -2337,10 +2337,12 @@ test(
           'clipboard',
           {
             value: {
-              writeText: async (...[text]: Parameters<Clipboard['writeText']>) => {
+              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
+              writeText: async (text: string) => {
                 document.body.dataset.pasted = text
               },
-              write: async (...[items]: Parameters<Clipboard['write']>) => {
+              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns this signature.
+              write: async (items: ClipboardItem[]) => {
                 const [item] = items
 
                 if (!item) {
