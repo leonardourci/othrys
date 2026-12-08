@@ -570,6 +570,14 @@ export function createTitanTurns({
         return { state: 'cancelled' }
       }
 
+      const resumedTurn = /^resume:(\d+)$/.exec(id)
+      const session = state.sessions?.[state.config?.titan.session ?? '']
+      const finishedThrough = session?.turnFinishedSeq ?? 0
+
+      if (actor === 'othrys' && resumedTurn && finishedThrough >= Number(resumedTurn[1])) {
+        return { state: 'cancelled' }
+      }
+
       if (id.startsWith('helper-outcomes:') && !helperPending()) {
         return { state: 'queued' }
       }
