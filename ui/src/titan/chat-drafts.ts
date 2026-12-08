@@ -155,7 +155,10 @@ export function useChatDrafts({
             draft: entry.drafts.read(),
           })
 
-          if (saved && legacy.comments.every(comment => saved.comments.some(item => item.id === comment.id))) {
+          const recoveredAllComments = saved && legacy.comments.every(comment =>
+            saved.comments.some(item => item.id === comment.id))
+
+          if (recoveredAllComments) {
             legacy.clear()
           }
         } else {
