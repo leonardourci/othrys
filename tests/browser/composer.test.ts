@@ -872,3 +872,157 @@ test(
     await touchPage.getByText(/^(⌘L|Ctrl\+L) to focus$/).waitFor({ state: 'hidden' })
   },
 )
+
+test(
+  'mention and skill pickers open upward from the composer across browsers and keyboard layouts',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (let index = 0; index < 8; index++) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          `picker-${index}`,
+          '--title',
+          `Picker task ${index}`,
+        ],
+      })
+    }
+
+    const keyboardPan = 320
+
+    for (const {
+      engine,
+      touch,
+      viewport,
+      pan,
+    } of [
+        {
+          engine: 'webkit',
+          touch: true,
+          viewport: {
+            width: 402,
+            height: 362,
+          },
+          pan: keyboardPan,
+        },
+        {
+          engine: 'chromium',
+          touch: true,
+          viewport: {
+            width: 390,
+            height: 400,
+          },
+          pan: 0,
+        },
+        {
+          engine: 'webkit',
+          touch: false,
+          viewport: {
+            width: 1440,
+            height: 900,
+          },
+          pan: 0,
+        },
+        {
+          engine: 'chromium',
+          touch: false,
+          viewport: {
+            width: 1440,
+            height: 900,
+          },
+          pan: 0,
+        },
+      ] as const) {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+        viewport,
+        touch,
+      })
+      const composer = composerOf({ page })
+      await composer.fill('plain text')
+      expect(await page.getByRole('listbox').count()).toBe(0)
+
+      if (pan) {
+      // The iPhone trace puts fixed top:0 at client y=-320; headless WebKit has no software keyboard.
+        await page.addStyleTag({ content: `.mention-menu { translate: 0 -${pan}px; }` })
+        await page.evaluate(
+          offset => {
+            Object.defineProperties(
+              visualViewport!,
+              {
+                offsetTop: {
+                  configurable: true,
+                  value: offset,
+                },
+                pageTop: {
+                  configurable: true,
+                  value: offset,
+                },
+              },
+            )
+          },
+          pan,
+        )
+      }
+
+      for (const {
+        prefix,
+        label,
+      } of [
+          {
+            prefix: '/',
+            label: 'Skills and commands',
+          },
+          {
+            prefix: '@',
+            label: 'Mention',
+          },
+        ]) {
+        await composer.fill(prefix)
+        const list = page.getByRole(
+          'listbox',
+          {
+            name: label,
+            exact: true,
+          },
+        )
+        const picker = page.locator(':popover-open').filter({ has: list })
+        await picker.waitFor()
+        const placement = await picker.evaluate(menu => {
+          const field = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')!
+          const composer = field.closest('.composer')!.getBoundingClientRect()
+          const panel = menu.getBoundingClientRect()
+
+          return {
+            atComposerTop: Math.abs(panel.bottom - composer.top) < 1,
+            visibleTop: panel.top >= 0,
+            withinWidth: panel.left >= 0 && panel.right <= innerWidth,
+          }
+        })
+        expect(placement).toEqual({
+          atComposerTop: true,
+          visibleTop: true,
+          withinWidth: true,
+        })
+
+        if (touch) {
+          expect(await picker.evaluate(menu => menu.scrollHeight > menu.clientHeight)).toBe(true)
+          await list.getByRole('option').first()
+            .tap()
+        } else {
+          await list.getByRole('option').first()
+            .click()
+        }
+
+        await list.waitFor({ state: 'detached' })
+        expect(await composer.locator('[contenteditable=false]').count()).toBe(1)
+      }
+    }
+  },
+)

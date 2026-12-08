@@ -224,12 +224,28 @@ export function SuggestionPicker<T extends PickerItem>({
       const viewport = window.visualViewport
 
       const position = () => {
-        const bounds = anchor.current?.getBoundingClientRect()
+        const field = anchor.current
 
-        if (!bounds) {
+        if (!field) {
           return
         }
 
+        element.setAttribute(
+          'data-positioning',
+          '',
+        )
+        // Fixed top:0 can be above the client origin while Safari pans for its keyboard.
+        const origin = element.getBoundingClientRect()
+        element.removeAttribute('data-positioning')
+        const clientBounds = field.getBoundingClientRect()
+        const bounds = new DOMRect(
+          clientBounds.left - origin.left,
+          clientBounds.top - origin.top,
+          clientBounds.width,
+          clientBounds.height,
+        )
+        const composer = field.closest('.composer, .composer-compact') ?? field
+        const composerTop = composer.getBoundingClientRect().top - origin.top
         const viewportLeft = viewport?.offsetLeft ?? 0
         const viewportTop = viewport?.offsetTop ?? 0
         const viewportWidth = viewport?.width ?? innerWidth
@@ -237,17 +253,10 @@ export function SuggestionPicker<T extends PickerItem>({
         const viewportRight = viewportLeft + viewportWidth
         const viewportBottom = viewportTop + viewportHeight
         const anchorTop = Math.min(
-          bounds.top,
+          composerTop,
           viewportBottom,
         )
-        const anchorBottom = Math.max(
-          bounds.bottom,
-          viewportTop,
-        )
-        const spaceAbove = anchorTop - viewportTop
-        const spaceBelow = viewportBottom - anchorBottom
-        const above = spaceAbove > spaceBelow
-        const availableHeight = above ? spaceAbove : spaceBelow
+        const availableHeight = anchorTop - viewportTop
         const gutters = PICKER_GUTTER * 2
         applyRuntimeStyle({
           element,
@@ -263,7 +272,7 @@ export function SuggestionPicker<T extends PickerItem>({
               PICKER_MAX_HEIGHT,
               Math.max(
                 0,
-                availableHeight - gutters,
+                availableHeight - PICKER_GUTTER,
               ),
             ),
           },
@@ -279,10 +288,7 @@ export function SuggestionPicker<T extends PickerItem>({
                 viewportRight - panel.width - PICKER_GUTTER,
               ),
             ),
-            top: Math.max(
-              viewportTop + PICKER_GUTTER,
-              above ? anchorTop - panel.height - PICKER_GUTTER : anchorBottom + PICKER_GUTTER,
-            ),
+            top: anchorTop - panel.height,
           },
         })
       }
@@ -377,7 +383,7 @@ export function SuggestionPicker<T extends PickerItem>({
     <FloatingPanel
       ref={root}
       popover="manual"
-      className={`mention-menu group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
+      className={`mention-menu group/suggestions z-8 max-h-80 rounded-panel border-gold-line! p-2.5 shadow-suggestions data-positioning:top-0! data-positioning:left-0! [&_mark]:rounded-sm [&_mark]:bg-comment-emphasis [&_mark]:p-0 [&_mark]:text-inherit [&_p]:text-meta [&_p]:text-muted ${className}`}
       // eslint-disable-next-line othrys/object-params -- React owns the pointer event signature.
       onMouseDown={event => event.preventDefault()}
     >
