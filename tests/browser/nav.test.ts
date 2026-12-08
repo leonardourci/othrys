@@ -287,7 +287,7 @@ const inView = ({
 })
 
 test(
-  'hiding the nav is kept for each layout, and the chip, the top edge and the shortcut bring it back',
+  'hiding the nav is kept for each layout, and takes the whole bar until the top edge or the shortcut brings it back',
   async () => {
     const { titan } = await titanWithProjects({
       name: 'Selene',
@@ -298,10 +298,8 @@ test(
       titanId: titan.id,
     })
     const bar = topBar({ page })
-    const chip = page.getByRole(
-      'button',
-      { name: 'Show the nav' },
-    )
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const composer = workspace.locator('.titan-chat .composer-text')
     const titanChips = bar.getByRole(
       'navigation',
       { name: 'Titan navigation' },
@@ -311,8 +309,11 @@ test(
       'menuitem',
       { name: /^Hide the nav/ },
     ).click()
-    await chip.waitFor()
-    await expect(titanChips.count()).resolves.toBe(0)
+    await bar.waitFor({ state: 'detached' })
+    await until({
+      what: 'the page to take the room the bar left',
+      check: async () => (await workspace.boundingBox())!.y < 20,
+    })
 
     await page.mouse.move(
       600,
@@ -323,15 +324,16 @@ test(
       600,
       500,
     )
-    await chip.waitFor()
+    await bar.waitFor({ state: 'detached' })
 
     await page.reload()
-    await chip.waitFor()
-    await page.keyboard.press('ControlOrMeta+.')
+    await composer.click()
+    await expect(bar.count()).resolves.toBe(0)
+    await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
-    await page.keyboard.press('ControlOrMeta+.')
-    await chip.waitFor()
-    await chip.click()
+    await page.keyboard.press('ControlOrMeta+s')
+    await bar.waitFor({ state: 'detached' })
+    await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
 
     await page.setViewportSize(PHONE)
@@ -351,7 +353,7 @@ test(
     await page.setViewportSize(PHONE)
     await phoneNav.waitFor()
     await expect(phoneNav.getAttribute('aria-expanded')).resolves.toBe('false')
-    await page.keyboard.press('ControlOrMeta+.')
+    await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
     await page.setViewportSize(WIDE)
     await titanChips.waitFor()
@@ -360,10 +362,40 @@ test(
       'menuitem',
       { name: /^Hide the nav/ },
     ).click()
-    await chip.waitFor()
+    await bar.waitFor({ state: 'detached' })
     await page.setViewportSize(PHONE)
     await titanChips.waitFor()
     await expect(phoneNav.count()).resolves.toBe(0)
+  },
+)
+
+test(
+  'a wide touch screen keeps a chip that brings a hidden nav back',
+  async () => {
+    const { titan } = await titanWithProjects({
+      name: 'Nyx',
+      projects: [],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: WIDE,
+      touch: true,
+    })
+    const bar = topBar({ page })
+    await bar.locator('.active-titan .titan-chip').tap()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Hide the nav/ },
+    ).tap()
+    await page.getByRole(
+      'button',
+      { name: 'Show the nav' },
+    ).tap()
+    await bar.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    ).waitFor()
   },
 )
 
