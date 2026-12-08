@@ -360,7 +360,7 @@ function OtherTitan({
             })}
           >
             <span>{project.name}</span>
-            <span><WaitingCount count={project.asks} /></span>
+            <span className="flex-none!"><WaitingCount count={project.asks} /></span>
           </Button>
         ))}
       </div>
