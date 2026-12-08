@@ -68,6 +68,8 @@ import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
 
+const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
+
 export function TitanView({
   titan,
   active,
@@ -991,11 +993,11 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={`Hide the nav (${shortcutLabel({ id: 'hide-nav' })})`}
+          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          Hide {shortcutLabel({ id: 'hide-nav' })}
+          Hide {NAV_SHORTCUT_LABEL}
         </Button>
       </div>
     </>

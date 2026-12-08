@@ -639,11 +639,13 @@ test(
         },
       })
       const composer = composerOf({ page })
-      const hint = page.locator('[data-titan-workspace][data-active=true] .titan-chat .composer-hint')
+      const hint = page.locator('[data-titan-workspace][data-active=true] .titan-chat').getByText(
+        label,
+        { exact: true },
+      )
       await composer.waitFor()
       await composer.blur()
       await hint.waitFor()
-      expect(await hint.textContent()).toBe(label)
       expect(await hint.getAttribute('aria-hidden')).toBe('true')
       await page.setViewportSize({
         width: 825,
@@ -656,7 +658,12 @@ test(
         height: 900,
       })
 
-      await composer.focus()
+      const modifier = platform === 'MacIntel' ? 'Meta' : 'Control'
+      const otherModifier = platform === 'MacIntel' ? 'Control' : 'Meta'
+      await page.keyboard.press(`${otherModifier}+l`)
+      expect(await hint.isVisible()).toBe(true)
+      await page.keyboard.press(`${modifier}+l`)
+      expect(await composer.evaluate(field => field === document.activeElement)).toBe(true)
       await hint.waitFor({ state: 'hidden' })
       await composer.blur()
       await hint.waitFor()
@@ -674,9 +681,10 @@ test(
         { exact: true },
       )
         .click()
-      const workerHint = page.locator('[data-titan-workspace][data-active=true] .task-chat .composer-hint')
-      await workerHint.waitFor()
-      expect(await workerHint.textContent()).toBe(label)
+      await page.getByRole('region', { name: 'Worker chat for Task hinted' }).getByText(
+        label,
+        { exact: true },
+      ).waitFor()
     }
 
     const touchPage = await openTitan({

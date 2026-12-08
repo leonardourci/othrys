@@ -209,6 +209,7 @@
   --composer-control-h: var(--spacing-control);
   --spacing-composer-control: max(var(--spacing-control), calc(var(--text-ui) * 2));
   --spacing-composer-line: calc(var(--text-chat) * var(--chat-line) + 8px);
+  --spacing-composer-hint: calc(var(--text-meta) * 8 + --spacing(3));
   --text-usage-ring: 8px;
   --text-usage-percent: 6.5px;
   --text-usage-heading: var(--text-count);
@@ -454,8 +455,8 @@ kbd {
 }
 .composer-input:focus-within > .composer-hint { @apply invisible; }
 .composer-hint ~ .composer-text {
-  @apply pr-28;
-  &[data-empty]::before { @apply right-28 left-2 truncate; }
+  @apply pr-composer-hint;
+  &[data-empty]::before { @apply right-composer-hint left-2 truncate; }
 }
 /* Utility aliases keep shared layout on semantic elements owned by their callers. */
 @layer utilities{
