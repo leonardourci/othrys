@@ -148,7 +148,7 @@ The shared `upgradeChannel` setting decides what `/upgrade` and its upgrade-avai
 
 `/upgrade` in Titan's chat and `othrys titan upgrade`, which Titan and the owner may run and workers may not, start the same upgrade. It pulls, installs and builds, then restarts the server; it makes no copy of the Othrys home. The scripts in `scripts/migrations` still run by hand with the server stopped.
 
-The restart stops the background jobs agents left running after their turn, such as a backgrounded command or a Lavish poll. Turns the restart cuts resume on their own. Just before restarting, Othrys saves in `runtime/upgrade-restart.json` the tasks whose agent reported background jobs still running, from Claude Code's background task list and Codex's running commands and child agents. After the restart, each of those workers gets one inbox message saying when Othrys restarted and asking it to restart the jobs that should still run.
+The restart stops the background jobs agents left running after their turn, such as a backgrounded command or a Lavish poll. Turns the restart cuts resume on their own. A queued Titan recovery wake is dropped if that session finishes the interrupted turn before the wake can run, including a reply after compaction. Just before restarting, Othrys saves in `runtime/upgrade-restart.json` the tasks whose agent reported background jobs still running, from Claude Code's background task list and Codex's running commands and child agents. After the restart, each of those workers gets one inbox message saying when Othrys restarted and asking it to restart the jobs that should still run.
 
 ## Background reads
 
