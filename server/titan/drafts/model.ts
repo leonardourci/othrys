@@ -67,7 +67,7 @@ export function draftComment({ value }: { value: unknown }): DraftComment | unde
   }
 }
 
-export function validDraft({ value }: { value: unknown }): boolean {
+export function validDraft({ value }: { value: unknown }): value is ComposerDraft {
   if (!value || typeof value !== 'object') {
     return false
   }

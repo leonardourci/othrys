@@ -241,10 +241,32 @@ export function createServerCommands({
 
       try {
         if (name === 'draft') {
+          if (args.length !== 2) {
+            return fail({
+              error: 'Draft save needs a chat and a JSON draft',
+              code: 'VALIDATION_ERROR',
+            })
+          }
+
+          let value: unknown
+
+          try {
+            value = JSON.parse(args[1])
+          } catch (error) {
+            if (!(error instanceof SyntaxError)) {
+              throw error
+            }
+
+            return fail({
+              error: 'Invalid draft JSON',
+              code: 'VALIDATION_ERROR',
+            })
+          }
+
           const draft = saveDraft({
             titanId,
             chat: args[0],
-            draft: JSON.parse(args[1]),
+            draft: value,
           })
           kick()
           send({

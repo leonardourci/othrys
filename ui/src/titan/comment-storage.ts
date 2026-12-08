@@ -1,5 +1,6 @@
 import { draftComment } from '#titan/drafts/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { log } from '#web-app/log.ts'
 import type { ChatComment } from './chat.ts'
 
 export function legacyComments({ key }: { key: string }) {
@@ -14,30 +15,40 @@ export function legacyComments({ key }: { key: string }) {
       index,
     ) => localStorage.key(index),
   )) {
-    if (record !== key && !record?.startsWith(prefix)) {
+    if (record === null || (record !== key && !record.startsWith(prefix))) {
       continue
     }
 
-    if (!record) {
+    const raw = localStorage.getItem(record)
+    let value: unknown
+
+    try {
+      value = JSON.parse(raw ?? 'null')
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'page.draft-migrate',
+        error,
+      })
       continue
     }
+
+    const items = record === key && value && typeof value === 'object'
+      ? (value as Record<string, unknown>)[TITAN_CARD] : [value]
 
     keys.push(record)
 
-    try {
-      const value: unknown = JSON.parse(localStorage.getItem(record) ?? 'null')
-      const items = record === key && value && typeof value === 'object' ? (value as Record<string, unknown>)[TITAN_CARD] : [value]
+    if (!Array.isArray(items)) {
+      continue
+    }
 
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          const comment = draftComment({ value: item })
+    for (const item of items) {
+      const comment = draftComment({ value: item })
 
-          if (comment) {
-            comments.push(comment)
-          }
-        }
+      if (comment) {
+        comments.push(comment)
       }
-    } catch { /* An unreadable legacy record has no recoverable comment. */ }
+    }
   }
 
   return {

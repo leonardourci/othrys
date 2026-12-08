@@ -128,6 +128,10 @@ export function useChatDrafts({
         failed({ error })
       }
 
+      if (text && !entry.drafts.read().id) {
+        entry.drafts.setDraft({ text })
+      }
+
       try {
         const legacy = legacyComments({ key: commentsKey })
 
@@ -155,10 +159,6 @@ export function useChatDrafts({
     }
 
     restore().catch(error => failed({ error }))
-
-    if (text && !entry.drafts.read().text) {
-      entry.drafts.setDraft({ text })
-    }
 
     return entry
   })

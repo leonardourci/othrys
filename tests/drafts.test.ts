@@ -57,6 +57,13 @@ test(
       type: 'receipt',
       draft,
     })
+    expect(await save({
+      value: draft,
+      chat: 'constructor',
+    })).toMatchObject({
+      type: 'receipt',
+      draft,
+    })
     await until({
       what: 'second device draft',
       check: () => second.read().home.scopes[titan.id]?.drafts[TITAN_CARD]?.text === 'Phone draft',
@@ -116,8 +123,12 @@ test(
       chat: 'task-other',
     })
     await until({
-      what: 'cleared draft',
-      check: () => second.read().home.scopes[titan.id]?.drafts[TITAN_CARD]?.id === 'clear',
+      what: 'cleared Titan draft and separate task draft',
+      check: () => {
+        const drafts = second.read().home.scopes[titan.id]?.drafts
+
+        return drafts?.[TITAN_CARD]?.id === 'clear' && drafts['task-other']?.id === draft.id
+      },
     })
     expect(second.read().home.scopes[titan.id].drafts[TITAN_CARD]).toEqual(clear)
     expect(await save({ value: draft })).toMatchObject({ draft: clear })
@@ -136,7 +147,8 @@ test(
       type: 'error',
       code: 'VALIDATION_ERROR',
     })
-    first.close(); second.close()
+    first.close()
+    second.close()
     await othrys.restart()
     const restored = await openHomePage({
       port: othrys.port(),
@@ -199,8 +211,12 @@ test(
     vi.useFakeTimers()
 
     try {
-      // eslint-disable-next-line othrys/object-params -- Promise owns its resolver signature.
-      let complete: ((draft: ComposerDraft) => void) | undefined
+      let complete = () => {
+        throw new Error('Expected a pending draft save')
+      }
+      let disconnectSave = () => {
+        throw new Error('Expected a pending draft save')
+      }
       const saves: ComposerDraft[] = []
       const errors: unknown[] = []
       let refusing = false
@@ -212,8 +228,16 @@ test(
             return Promise.reject(new Error('Disk unavailable'))
           }
 
-          return new Promise(resolve => {
-            complete = resolve
+          return new Promise((
+            resolve,
+            reject,
+          ) => {
+            complete = () => {
+              resolve(draft)
+            }
+            disconnectSave = () => {
+              reject(new Error('Connection lost'))
+            }
           })
         },
         cache: () => {},
@@ -227,12 +251,12 @@ test(
       expect(saves).toHaveLength(1)
       store.setDraft({ text: 'typed while save pending' })
       expect(store.read().text).toBe('typed while save pending')
-      complete!(saves[0])
+      complete()
       await vi.advanceTimersByTimeAsync(0)
       expect(saves).toHaveLength(1)
       await vi.advanceTimersByTimeAsync(500)
       expect(store.read().text).toBe('typed while save pending')
-      complete!(saves[1])
+      complete()
       await vi.advanceTimersByTimeAsync(0)
       store.connect({ connected: false })
       store.setDraft({ text: 'offline edit' })
@@ -242,12 +266,17 @@ test(
       expect(store.read().text).toBe('offline edit')
       store.connect({ connected: true })
       expect(saves[2].text).toBe('offline edit')
-      complete!(saves[2])
+      store.connect({ connected: false })
+      store.connect({ connected: true })
+      disconnectSave()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(saves[3]?.text).toBe('offline edit')
+      complete()
       await vi.advanceTimersByTimeAsync(0)
       refusing = true
       store.setDraft({ text: 'retained after failure' })
       await vi.advanceTimersByTimeAsync(500)
-      expect(errors).toHaveLength(1)
+      expect(errors).toContainEqual(new Error('Disk unavailable'))
       expect(store.read().text).toBe('retained after failure')
       store.setDraft({ text: 'still editable' })
       expect(store.read().text).toBe('still editable')

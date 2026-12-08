@@ -27,6 +27,7 @@ export function createDraftStore({
   let dirty = false
   let online = false
   let saving = false
+  let reconnectedDuringSave = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const publish = () => settled.setState(
     live.getState(),
@@ -52,6 +53,7 @@ export function createDraftStore({
     )
     dirty = false
     clearTimeout(timer)
+    timer = undefined
     publish()
     cache({ draft })
   }
@@ -66,13 +68,12 @@ export function createDraftStore({
     }
 
     const draft = live.getState()
-    cache({ draft })
-
     if (!online || saving) {
       return
     }
 
     saving = true
+    reconnectedDuringSave = false
     save({ draft }).then(saved => {
       if (live.getState().id === draft.id) {
         dirty = false
@@ -84,7 +85,9 @@ export function createDraftStore({
       .finally(() => {
         saving = false
 
-        if (dirty && live.getState().id !== draft.id && timer === undefined) {
+        const needsSave = reconnectedDuringSave || live.getState().id !== draft.id
+
+        if (dirty && needsSave && timer === undefined) {
           flush()
         }
       })
@@ -118,6 +121,7 @@ export function createDraftStore({
       true,
     )
     dirty = true
+    cache({ draft: live.getState() })
 
     if (structural || mentionedTasks({ text }) !== mentionedTasks({ text: current.text })) {
       publish()
@@ -157,6 +161,7 @@ export function createDraftStore({
       online = connected
 
       if (reconnecting) {
+        reconnectedDuringSave = saving
         flush()
       }
     },

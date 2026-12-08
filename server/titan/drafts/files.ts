@@ -35,7 +35,7 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
   const dir = draftsDir({ titanId })
   privateDir({ dir })
 
-  const drafts: Record<string, ComposerDraft> = {}
+  const drafts: Record<string, ComposerDraft> = Object.create(null)
 
   for (const entry of readdirSync(
     dir,
@@ -61,7 +61,7 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
       drafts[entry.name.slice(
         0,
         -5,
-      )] = draft as ComposerDraft
+      )] = draft
     } catch (error) {
       log({
         level: 'error',
@@ -83,7 +83,7 @@ export function saveDraft({
 }: {
   titanId: string
   chat: string
-  draft: ComposerDraft
+  draft: unknown
 }) {
   const path = draftPath({
     titanId,
@@ -99,17 +99,17 @@ export function saveDraft({
 
   const current = readDrafts({ titanId })[chat]
 
-  if (newerDraft({
+  if (current && !newerDraft({
     incoming: draft,
     current,
   })) {
-    replaceFile({
-      path,
-      text: JSON.stringify(draft),
-    })
-
-    return draft
+    return current
   }
 
-  return current!
+  replaceFile({
+    path,
+    text: JSON.stringify(draft),
+  })
+
+  return draft
 }
