@@ -1,3 +1,4 @@
+import { saveDraft } from '#titan/drafts/files.ts'
 import { pageInterest, parsePage } from '#core/page-cli.ts'
 import { invocationOf } from '#cli/run.ts'
 import { log } from '#core/diagnostics.ts'
@@ -228,6 +229,7 @@ export function createServerCommands({
       'models',
       'files',
       'memory',
+      'draft',
       'compact',
     ].includes(String(name))) {
       if (!Array.isArray(args) || !args.every(a => typeof a === 'string')) {
@@ -238,7 +240,22 @@ export function createServerCommands({
       }
 
       try {
-        if (name === 'compact') {
+        if (name === 'draft') {
+          const draft = saveDraft({
+            titanId,
+            chat: args[0],
+            draft: JSON.parse(args[1]),
+          })
+          kick()
+          send({
+            ws,
+            message: {
+              type: 'receipt',
+              id,
+              draft,
+            },
+          })
+        } else if (name === 'compact') {
           compactCommand({
             ws,
             id,
