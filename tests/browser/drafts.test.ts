@@ -478,6 +478,145 @@ test(
   },
 )
 
+test(
+  'a cached task draft survives reload before creation confirmation reaches its device',
+  async () => {
+    const titan = await othrys.titan()
+    let withholding = false
+    let creationId: string | undefined
+    const phone = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(message.toString())
+
+              if (request.name === 'task' && request.args?.[0] === 'create') {
+                withholding = true
+                creationId = request.id
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const response = JSON.parse(message.toString())
+
+              if (withholding && (response.type === 'home.delta' || response.type === 'receipt' && response.id === creationId)) {
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = phone.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    await workspace.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Reload before confirmation')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    const pending = workspace.locator('[data-task]').filter({
+      has: phone.getByText(
+        'Reload before confirmation',
+        { exact: true },
+      ),
+    })
+    await pending.locator('.card-open').click()
+    const temporaryId = await pending.getAttribute('data-task')
+
+    if (!temporaryId) {
+      throw new Error('The provisional task has no identity')
+    }
+
+    await pending.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    ).fill('Recover after uncertain delivery')
+    await phone.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await until({
+      what: 'provisional draft recovery copy',
+      check: () => phone.evaluate(async () => {
+        const database = await new Promise<IDBDatabase>((
+          resolve,
+          reject,
+        ) => {
+          const request = indexedDB.open(
+            'othrys-composer-drafts',
+            1,
+          )
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        const drafts = await new Promise<{ text: string }[]>((
+          resolve,
+          reject,
+        ) => {
+          const request = database.transaction('drafts').objectStore('drafts')
+            .getAll()
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        database.close()
+
+        return drafts.some(draft => draft.text === 'Recover after uncertain delivery')
+      }),
+    })
+    await until({
+      what: 'server accepted task creation',
+      check: () => !!othrys.home().scopes[titan.id]?.state.keys[temporaryId],
+    })
+    const confirmedId = othrys.home().scopes[titan.id].state.keys[temporaryId]
+    expect(await pending.getAttribute('data-task')).toBe(temporaryId)
+    const url = phone.url()
+    await phone.goto('about:blank')
+    withholding = false
+    await phone.goto(url)
+    const confirmed = phone.locator(`[data-task="${confirmedId}"]`)
+    const toggle = confirmed.locator('.card-open')
+
+    if (await toggle.getAttribute('aria-expanded') !== 'true') {
+      await toggle.click()
+    }
+
+    await expect.poll(() => confirmed.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    ).innerText()).toBe('Recover after uncertain delivery')
+    await until({
+      what: 'recovered draft saved under confirmed chat',
+      check: () => othrys.home().scopes[titan.id]?.drafts[confirmedId]?.text === 'Recover after uncertain delivery',
+    })
+  },
+)
+
 for (const engine of [
   'chromium',
   'webkit',
