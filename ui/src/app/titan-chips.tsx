@@ -326,12 +326,16 @@ function TitanDropdown({
           aria-label={label}
           className="titan-menu menu-items z-80 flex max-h-menu-height w-65 max-w-menu-viewport flex-col rounded-lg p-1"
           onPointerEnter={() => clearTimeout(timer.current)}
-          onKeyDown={event => {
+          onKeyDown={({
+            currentTarget,
+            key,
+            nativeEvent,
+          }) => {
             if (!dragged && focusStep({
-              panel: event.currentTarget,
-              key: event.key,
+              panel: currentTarget,
+              key,
             })) {
-              event.preventDefault()
+              nativeEvent.preventDefault()
             }
           }}
           onClick={({ target }) => {
