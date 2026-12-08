@@ -68,6 +68,7 @@ export function createDraftStore({
     }
 
     const draft = live.getState()
+
     if (!online || saving) {
       return
     }

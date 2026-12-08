@@ -214,9 +214,11 @@ test(
       let complete = () => {
         throw new Error('Expected a pending draft save')
       }
+
       let disconnectSave = () => {
         throw new Error('Expected a pending draft save')
       }
+
       const saves: ComposerDraft[] = []
       const errors: unknown[] = []
       let refusing = false
@@ -235,6 +237,7 @@ test(
             complete = () => {
               resolve(draft)
             }
+
             disconnectSave = () => {
               reject(new Error('Connection lost'))
             }
