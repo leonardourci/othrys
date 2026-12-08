@@ -306,7 +306,7 @@ test(
       'navigation',
       { name: 'Titan navigation' },
     )
-    await bar.locator('.active-titan .titan-chip').click()
+    await bar.locator('.titan-chip[aria-current="page"]').click()
     await page.getByRole(
       'menuitem',
       { name: /^Hide the nav/ },
@@ -355,7 +355,7 @@ test(
     await titanChips.waitFor()
     await page.setViewportSize(WIDE)
     await titanChips.waitFor()
-    await bar.locator('.active-titan .titan-chip').click()
+    await bar.locator('.titan-chip[aria-current="page"]').click()
     await page.getByRole(
       'menuitem',
       { name: /^Hide the nav/ },
@@ -364,6 +364,108 @@ test(
     await page.setViewportSize(PHONE)
     await titanChips.waitFor()
     await expect(phoneNav.count()).resolves.toBe(0)
+  },
+)
+
+test(
+  'the open Titan’s chip holds its projects in a menu that hover, click and the keyboard reach',
+  async () => {
+    const {
+      titan,
+      folders,
+    } = await titanWithProjects({
+      name: 'Hestia',
+      projects: [
+        'hearth',
+        'ember',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const bar = topBar({ page })
+    const chip = bar.locator('.titan-chip[aria-current="page"]')
+    const menu = page.getByRole(
+      'menu',
+      { name: 'Hestia menu' },
+    )
+    const rows = menu.getByRole(
+      'group',
+      { name: 'Projects' },
+    ).getByRole('menuitem')
+    const order = async () => (await rows.allTextContents()).map(text => text.replace(
+      /\d+$/,
+      '',
+    ))
+    await chip.waitFor()
+    await expect(bar.getByRole(
+      'button',
+      { name: /^(hearth|ember|Add project)/ },
+    ).count()).resolves.toBe(0)
+
+    await chip.hover()
+    await menu.waitFor()
+    await rows.first().hover()
+    await ask({
+      titan,
+      key: 'ember',
+    })
+    await menu.getByRole(
+      'menuitem',
+      { name: /^ember.*waiting for you/ },
+    ).waitFor()
+    await page.mouse.move(
+      900,
+      700,
+    )
+    await menu.waitFor({ state: 'detached' })
+
+    await chip.focus()
+    await page.keyboard.press('Enter')
+    await menu.waitFor()
+    await page.keyboard.press('ArrowDown')
+    await expect(rows.first().evaluate(row => document.activeElement === row)).resolves.toBe(true)
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
+
+    await chip.click()
+    const initial = await order()
+    expect(initial[0]).toContain('hearth')
+    const from = (await rows.nth(1).boundingBox())!
+    const to = (await rows.first().boundingBox())!
+    await page.mouse.move(
+      from.x + 40,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      to.x + 40,
+      to.y + 4,
+      { steps: 12 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'the dragged project order to survive a reload',
+      check: async () => {
+        await page.reload()
+        await chip.click()
+        const saved = await order()
+
+        return !!saved[0]?.includes('ember')
+      },
+    })
+
+    await rows.first().click()
+    await menu.waitFor({ state: 'detached' })
+    await until({
+      what: 'the chosen project to be in view',
+      check: () => inView({
+        page,
+        selector: `[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[1]! })}"]`,
+      }),
+    })
   },
 )
 
