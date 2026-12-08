@@ -28,7 +28,7 @@ export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks'
   | 'changes requested' | 'merged' | 'closed'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
-  | 'project refresh' | 'no outcome' | 'uncovered' | 'unanswered'
+  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'unanswered'
 
 export interface WakeReason {
   kind: WakeKind
@@ -438,7 +438,7 @@ function ordinaryReasons({
         'done',
       ].includes(code) || (code === 'reply' && answeredRequestId({ text: event.data.text }) !== undefined) ? [
           {
-            kind: 'declared',
+            kind: code === 'reply' ? 'reply' : 'declared',
             card: card.id,
             detail: `${code}: ${text}${question}`,
           },

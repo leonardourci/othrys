@@ -265,10 +265,14 @@ test.each([
         helper.env.OTHRYS_TITAN === titan.id && helper.env.OTHRYS_ACTOR?.startsWith('helper:')
         && helper.received.some(text => text.includes('Granted tasks:'))),
     })
-    await turn({
+    const duringGrant = await turn({
       titan,
       text: 'I have a separate question.',
     })
+    expect(idOf({
+      text: duringGrant.heard,
+      report: 'Findings written',
+    })).toBeUndefined()
     const beforeHandback = session.received.length
     helperTurn.release()
     const wake = await until({

@@ -26,6 +26,7 @@ export interface ContextNote {
   from?: string
   helper?: boolean
   routine?: boolean
+  mainOnly?: boolean
   presented?: boolean
   shown?: boolean
 }
@@ -124,6 +125,7 @@ export function applyContextNotes({
     report = false,
     helper = false,
     routine: routineWork = false,
+    mainOnly = false,
     seq = event.seq,
   }: {
     id?: string
@@ -133,6 +135,7 @@ export function applyContextNotes({
     report?: boolean
     helper?: boolean
     routine?: boolean
+    mainOnly?: boolean
     seq?: number
   }) => {
     const notes = state.contextNotes ?? []
@@ -153,6 +156,10 @@ export function applyContextNotes({
 
     if (routineWork) {
       next.routine = true
+    }
+
+    if (mainOnly) {
+      next.mainOnly = true
     }
 
     if (helper) {
@@ -191,6 +198,7 @@ export function applyContextNotes({
     )) {
       add({
         text: `${event.data.code}: ${event.data.text}`,
+        mainOnly: event.data.code === 'reply',
         report: true,
       })
     }
@@ -200,6 +208,7 @@ export function applyContextNotes({
     add({
       text: `unanswered: request ${event.data.message} got no reply; ${event.data.detail}`,
       report: true,
+      mainOnly: true,
     })
   }
 
@@ -374,7 +383,7 @@ export function contextReportStatus({
     return 'unprocessed'
   }
 
-  const leased = !note.helper && activeHelperBatches({ state }).some(batch =>
+  const leased = !note.helper && !note.mainOnly && activeHelperBatches({ state }).some(batch =>
     batch.seqs.includes(note.seq) || (note.task !== undefined && batch.tasks.includes(note.task)))
 
   return leased ? 'helper handling' : 'unhandled'
@@ -460,7 +469,7 @@ export function turnNotes({
   }
 
   const routine = notes.filter(note => note.routine)
-  const others = notes.filter(note => !listable.includes(note) && !note.routine)
+  const others = notes.filter(note => !isUpdate({ note }) && !note.routine)
   const context = others.slice(
     0,
     CONTEXT_TURN_LINES,

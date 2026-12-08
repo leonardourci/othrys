@@ -144,6 +144,7 @@ export type StallItem = WakeReason & {
   card: string
   fixedRepeatMs?: number
   seq?: number
+  mainOnly?: boolean
 }
 
 export function heartbeatInterval({
@@ -248,6 +249,7 @@ export function createStallChecks({
       kind: 'uncovered',
       detail: `no finished turn has read record ${JSON.stringify(note.id)}`,
       seq: note.seq,
+      mainOnly: note.mainOnly,
     }))
   }
 
@@ -683,7 +685,7 @@ export function createStallChecks({
         after,
       }).mainOnly,
       TITAN_CARD,
-      ...fired.filter(item => !helperReason({
+      ...fired.filter(item => item.mainOnly || !helperReason({
         state,
         task: item.card,
         kind: item.kind,

@@ -130,6 +130,29 @@ test(
       worker,
       send,
     } = await setUp({ key: 'asks' })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    const { id: task } = await titan.task({ key: 'asks' })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:') && text.includes('It runs in the west region'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task,
+            audience: 'routine',
+            silent: false,
+            summary: 'Checked the region.',
+          },
+        ],
+      }),
+    })
     await send({
       text: 'Which port does it use?',
       id: 'ask-port',
@@ -167,14 +190,15 @@ test(
       key: 'asks',
       line: 'reply: ask-region It runs in the west region',
     })
+    await until({
+      what: 'Titan to receive the answer as a pending update',
+      check: () => main.received.some(text => text.split('\n')
+        .some(line => line.startsWith('- record ') && line.includes('It runs in the west region'))),
+    })
     await workerLine({
       titan,
       key: 'asks',
       line: 'done: Everything else checked',
-    })
-    await until({
-      what: 'Titan to hear the answer',
-      check: () => main.received.some(text => text.includes('It runs in the west region')),
     })
     expect(loadTitan({ titanId: titan.id }).state.contextNotes
       ?.some(note => note.text === 'reply: ask-port')).toBe(false)
