@@ -5,13 +5,19 @@ import type { ChatDrafts } from './chat-drafts.ts'
 import { draftView } from './draft.ts'
 
 export function ComposerShortcutHint({ drafts }: { drafts: ChatDrafts }) {
-  const typed = useSyncExternalStore(
+  const hasTypedText = useSyncExternalStore(
     drafts.subscribe,
-    () => draftView({ text: drafts.read().text }).display.replaceAll(
-      CHIP_CHARACTER,
-      '',
-    ).trim() !== '',
-  )
+    () => {
+      const { display } = draftView({ text: drafts.read().text })
+      const plainText = display.replaceAll(
+        CHIP_CHARACTER,
+        '',
+      )
 
-  return <span className="composer-hint" data-typed={typed || undefined} aria-hidden="true">{shortcutLabel({ id: 'focus-composer' })}</span>
+      return plainText.trim() !== ''
+    },
+  )
+  const label = shortcutLabel({ id: 'focus-composer' })
+
+  return <span className="composer-hint" data-typed={hasTypedText || undefined} aria-hidden="true">{label}</span>
 }

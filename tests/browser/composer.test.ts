@@ -658,6 +658,8 @@ test(
 
       await composer.focus()
       await hint.waitFor({ state: 'hidden' })
+      await composer.blur()
+      await hint.waitFor()
 
       await composer.fill('Draft')
       await composer.blur()
@@ -686,7 +688,9 @@ test(
       },
       touch: true,
     })
-    await composerOf({ page: touchPage }).waitFor()
-    await touchPage.locator('.composer-hint').waitFor({ state: 'hidden' })
+    const touchComposer = composerOf({ page: touchPage })
+    await touchComposer.waitFor()
+    await touchComposer.blur()
+    await touchPage.getByText(/^(⌘L|Ctrl\+L)$/).waitFor({ state: 'hidden' })
   },
 )
