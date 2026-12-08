@@ -438,7 +438,10 @@ export function turnNotes({
   }) !== 'helper handling')
   const unshown = listable.filter(note => !note.shown)
   const shown = listable.filter(note => note.shown)
-  const ordered = [...unshown, ...shown]
+  const ordered = [
+    ...unshown,
+    ...shown,
+  ]
   const updates: ContextNote[] = []
   let used = 0
 
