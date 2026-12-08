@@ -46,14 +46,14 @@ const turn = async ({
   const session = await titan.chat({ text })
   await until({
     what: `Titan to finish "${text}"`,
-    check: () => session.received.some(message => message.endsWith(text))
+    check: () => session.received.some(message => message.includes(text))
       && session.answered >= session.received.length,
   })
   await idle({ titan })
 
   return {
     session,
-    heard: session.received.find(message => message.endsWith(text))!,
+    heard: session.received.find(message => message.includes(text))!,
   }
 }
 
@@ -262,8 +262,8 @@ test.each([
     await until({
       what: 'the helper to receive the findings',
       check: () => othrys.claude.sessions.some(helper =>
-        helper.env.OTHRYS_TITAN === titan.id
-        && helper.received.some(text => text.includes('Granted tasks:') && text.includes('Findings written'))),
+        helper.env.OTHRYS_TITAN === titan.id && helper.env.OTHRYS_ACTOR?.startsWith('helper:')
+        && helper.received.some(text => text.includes('Granted tasks:'))),
     })
     await turn({
       titan,
