@@ -1,9 +1,10 @@
+import { flushLogs, logsDir, type LogLine } from '#core/diagnostics.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { draftsDir } from '#titan/drafts/files.ts'
-import { createDraftStore } from '#web-titan/draft-store.ts'
+import { createDraftStore, watchDraftLifecycle } from '#web-titan/draft-store.ts'
 import type { ComposerDraft } from '#titan/drafts/model.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { openHomePage } from './setup/home-page.ts'
@@ -76,6 +77,25 @@ test(
       id: 'laptop',
     }
     await save({ value: latest })
+    await flushLogs()
+    const measured = readdirSync(logsDir()).filter(file => file.endsWith('.jsonl'))
+      .flatMap(file =>
+        readFileSync(
+          join(
+            logsDir(),
+            file,
+          ),
+          'utf8',
+        ).trim()
+          .split('\n')
+          .map(line => JSON.parse(line) as LogLine))
+      .filter(line => line.operation === 'draft.save' && line.titanId === titan.id && line.name === TITAN_CARD)
+    expect(measured).toHaveLength(2)
+    expect(measured[0].bytes).toBe(Buffer.byteLength(JSON.stringify(draft)))
+    expect(measured[0].sincePreviousMs).toBeUndefined()
+    expect(measured[1].bytes).toBe(Buffer.byteLength(JSON.stringify(latest)))
+    expect(typeof measured[1].sincePreviousMs).toBe('number')
+    expect(measured[1].sincePreviousMs).toBeGreaterThanOrEqual(0)
     expect(await save({
       value: {
         ...draft,
@@ -122,12 +142,24 @@ test(
       value: draft,
       chat: 'task-other',
     })
+    await save({
+      value: draft,
+      chat: 'new:portable',
+    })
+    expect(JSON.parse(readFileSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        'new%3Aportable.json',
+      ),
+      'utf8',
+    ))).toEqual(draft)
     await until({
       what: 'cleared Titan draft and separate task draft',
       check: () => {
         const drafts = second.read().home.scopes[titan.id]?.drafts
 
         return drafts?.[TITAN_CARD]?.id === 'clear' && drafts['task-other']?.id === draft.id
+          && drafts['new:portable']?.id === draft.id
       },
     })
     expect(second.read().home.scopes[titan.id].drafts[TITAN_CARD]).toEqual(clear)
@@ -136,7 +168,7 @@ test(
     expect(JSON.parse(readFileSync(
       join(
         draftsDir({ titanId: titan.id }),
-        `${TITAN_CARD}.json`,
+        `${encodeURIComponent(TITAN_CARD)}.json`,
       ),
       'utf8',
     ))).toEqual(clear)
@@ -158,7 +190,7 @@ test(
     writeFileSync(
       join(
         draftsDir({ titanId: titan.id }),
-        `${TITAN_CARD}.json`,
+        `${encodeURIComponent(TITAN_CARD)}.json`,
       ),
       JSON.stringify({
         ...latest,
@@ -209,6 +241,20 @@ test(
   'typing stays synchronous while saving waits, reconnect sends the local draft, and a failed save only logs',
   async () => {
     vi.useFakeTimers()
+    const page = new EventTarget()
+    const visibility = Object.assign(
+      new EventTarget(),
+      { visibilityState: 'visible' },
+    )
+    vi.stubGlobal(
+      'window',
+      page,
+    )
+    vi.stubGlobal(
+      'document',
+      visibility,
+    )
+    let stop: (() => void) | undefined
 
     try {
       let complete = ({ saved }: { saved?: ComposerDraft } = {}): void => {
@@ -219,6 +265,7 @@ test(
         throw new Error('Expected a pending draft save')
       }
 
+      const cached: ComposerDraft[] = []
       const saves: ComposerDraft[] = []
       const errors: unknown[] = []
       let refusing = false
@@ -243,14 +290,22 @@ test(
             }
           })
         },
-        cache: () => {},
+        cache: ({ draft }) => {
+          cached.push(draft)
+        },
         failed: ({ error }) => errors.push(error),
       })
+      stop = watchDraftLifecycle({ drafts: store })
       store.connect({ connected: true })
       store.setDraft({ text: 'first key' })
       expect(store.read().text).toBe('first key')
       expect(saves).toHaveLength(0)
-      await vi.advanceTimersByTimeAsync(500)
+      expect(cached).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(499)
+      expect(cached).toHaveLength(0)
+      expect(saves).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(cached).toHaveLength(1)
       expect(saves).toHaveLength(1)
       store.setDraft({ text: 'typed while save pending' })
       expect(store.read().text).toBe('typed while save pending')
@@ -298,8 +353,19 @@ test(
       store.setDraft({ text: 'still editable' })
       expect(store.read().text).toBe('still editable')
       store.connect({ connected: false })
-      store.flush()
+      page.dispatchEvent(new Event('pagehide'))
+      expect(cached.at(-1)?.text).toBe('still editable')
+      const previousWrites = cached.length
+      store.setDraft({ text: 'cache when hidden' })
+      expect(cached).toHaveLength(previousWrites)
+      visibility.dispatchEvent(new Event('visibilitychange'))
+      expect(cached).toHaveLength(previousWrites)
+      visibility.visibilityState = 'hidden'
+      visibility.dispatchEvent(new Event('visibilitychange'))
+      expect(cached.at(-1)?.text).toBe('cache when hidden')
     } finally {
+      stop?.()
+      vi.unstubAllGlobals()
       vi.useRealTimers()
     }
   },

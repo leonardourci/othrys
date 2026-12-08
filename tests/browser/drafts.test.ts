@@ -64,7 +64,7 @@ test(
     writeFileSync(
       join(
         draftsDir({ titanId: titan.id }),
-        `${TITAN_CARD}.json`,
+        `${encodeURIComponent(TITAN_CARD)}.json`,
       ),
       JSON.stringify({
         ...saved,
@@ -160,7 +160,7 @@ test(
     const titan = await othrys.titan()
     const blocked = join(
       draftsDir({ titanId: titan.id }),
-      `${TITAN_CARD}.json`,
+      `${encodeURIComponent(TITAN_CARD)}.json`,
     )
     mkdirSync(
       blocked,
@@ -477,3 +477,95 @@ test(
     await expect.poll(() => field.innerText()).toBe('Edited on the second device')
   },
 )
+
+for (const engine of [
+  'chromium',
+  'webkit',
+] as const) {
+  test(
+    `${engine}: typing stays immediate while a draft save is deferred and the next save carries the newest text`,
+    async () => {
+      const titan = await othrys.titan()
+      const held = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const saved = Promise.withResolvers<void>()
+      const attempts: {
+        id: string
+        text: string
+      }[] = []
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+        beforeLoad: async ({ page }) => {
+          await page.routeWebSocket(
+            '**/*',
+            socket => {
+              const server = socket.connectToServer()
+              socket.onMessage(async message => {
+                const request = JSON.parse(message.toString()) as {
+                  name?: string
+                  scope?: string
+                  id: string
+                  args: string[]
+                }
+
+                if (request.name === 'draft' && request.scope === titan.id) {
+                  const draft = JSON.parse(request.args[1]) as { text: string }
+                  attempts.push({
+                    id: request.id,
+                    text: draft.text,
+                  })
+
+                  if (attempts.length === 1) {
+                    held.resolve()
+                    await release.promise
+                  }
+                }
+
+                server.send(message)
+              })
+              server.onMessage(message => {
+                const response = JSON.parse(message.toString()) as {
+                  type: string
+                  id?: string
+                }
+                socket.send(message)
+
+                if (response.type === 'receipt' && response.id === attempts[1]?.id) {
+                  saved.resolve()
+                }
+              })
+            },
+          )
+        },
+      })
+      const field = composerOf({ page })
+
+      try {
+        await field.fill('A')
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+        await held.promise
+        let text = 'A'
+
+        for (const character of 'BCDEFG') {
+          await field.pressSequentially(character)
+          text += character
+          expect(await field.innerText()).toBe(text)
+        }
+
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+        expect(attempts.map(attempt => attempt.text)).toEqual(['A'])
+        release.resolve()
+        await saved.promise
+        expect(attempts.map(attempt => attempt.text)).toEqual([
+          'A',
+          'ABCDEFG',
+        ])
+        expect(await field.innerText()).toBe('ABCDEFG')
+      } finally {
+        release.resolve()
+      }
+    },
+  )
+}
