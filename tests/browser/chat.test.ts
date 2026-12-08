@@ -2245,3 +2245,37 @@ test(
     expect(question.deferredUntil).toBeDefined()
   },
 )
+
+test(
+  'a copy button says so when the browser has no clipboard to write to',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Say something to copy',
+      reply: 'A reply to copy.',
+    })
+    await titan.chat({ text: 'Say something to copy' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      // Plain http outside localhost has no navigator.clipboard.
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(
+          navigator,
+          'clipboard',
+          { value: undefined },
+        ))
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'button',
+      { name: 'Copy reply' },
+    ).click()
+    await workspace.getByRole(
+      'button',
+      { name: 'Could not copy' },
+    ).waitFor({ timeout: 5000 })
+  },
+)
