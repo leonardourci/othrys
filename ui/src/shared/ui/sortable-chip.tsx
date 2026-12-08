@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, KeyboardEventHandler } from 'react'
 import { Chip } from './chip.tsx'
 import { Button } from './controls.tsx'
 import { useSortItem, type SortItem } from './sortable.tsx'
@@ -23,7 +23,7 @@ function useSortableProps({
     ref: sort.setNodeRef,
     ...attributes,
     ...sort.listeners,
-    onKeyDown: sort.listeners?.onKeyDown,
+    onKeyDown: sort.listeners?.onKeyDown as KeyboardEventHandler<HTMLButtonElement> | undefined,
     'data-sort-key': sort.key,
     'data-sort-id': item.id,
     'data-sort-kind': item.kind,
