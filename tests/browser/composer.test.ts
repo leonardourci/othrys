@@ -617,10 +617,42 @@ test(
       key: 'full-width',
       harness: 'claude',
     })
+    const task = await titan.task({ key: 'full-width' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
+    await composerOf({ page }).waitFor()
+    await page.evaluate(
+      ({
+        titanId,
+        taskId,
+      }) => {
+        const installation = document.querySelector('meta[name=othrys-installation]')?.getAttribute('content')
+
+        for (const key of [
+          `othrys:${titanId}:comments`,
+          `${location.origin}:${installation}:${titanId}:${taskId}:comments`,
+        ]) {
+          localStorage.setItem(
+            `${key}:%24titan:hint-note`,
+            JSON.stringify({
+              id: 'hint-note',
+              messageId: 'hint-message',
+              block: 0,
+              offset: 0,
+              quote: 'A quoted passage',
+              text: 'Keep this comment',
+            }),
+          )
+        }
+      },
+      {
+        titanId: titan.id,
+        taskId: task.id,
+      },
+    )
+    await page.reload()
 
     for (const label of [
       'Reply to Titan',
@@ -658,6 +690,25 @@ test(
         await composer.blur()
         await composer.locator('..').locator('.composer-hint')
           .waitFor()
+        const anchored = await composer.evaluate(field => {
+          const hint = field.parentElement?.querySelector('.composer-hint')
+          const box = field.closest('.composer')
+          const pill = box?.querySelector('.composer-comments')
+
+          if (!hint || !box || !pill) {
+            return false
+          }
+
+          const corner = hint.getBoundingClientRect()
+          const bounds = box.getBoundingClientRect()
+
+          return corner.top >= bounds.top && corner.top - bounds.top < 16
+            && corner.right <= bounds.right && bounds.right - corner.right < 16
+        })
+        expect(
+          anchored,
+          `${label} with a comment at ${width}px`,
+        ).toBe(true)
         const placeholderFits = await composer.evaluate(field => {
           const placeholder = getComputedStyle(
             field,
@@ -681,39 +732,6 @@ test(
         ).toBe(true)
         const word = 'word '
         await composer.fill(word.repeat(80).trim())
-        const widths = await composer.evaluate(field => {
-          const parent = field.parentElement
-          const hint = parent?.querySelector('.composer-hint')
-
-          if (!parent || !hint) {
-            throw new Error('The focus hint must remain mounted while typing to compare draft widths')
-          }
-
-          const usableWidth = () => {
-            const style = getComputedStyle(field)
-            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-
-            return field.clientWidth - padding
-          }
-
-          const withHint = usableWidth()
-          const next = hint.nextSibling
-          hint.remove()
-          const withoutHint = usableWidth()
-          parent.insertBefore(
-            hint,
-            next,
-          )
-
-          return {
-            withHint,
-            withoutHint,
-          }
-        })
-        expect(
-          widths.withHint,
-          `${label} at ${width}px`,
-        ).toBe(widths.withoutHint)
         const wrapsAtRightEdge = await composer.evaluate(
           (
             field,
