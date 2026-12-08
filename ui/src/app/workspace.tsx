@@ -982,8 +982,7 @@ export function TitanView({
         </Button>
         <Button
           role="menuitem"
-          aria-label="Hide the nav"
-          aria-keyshortcuts="Meta+. Control+."
+          aria-label={`Hide the nav (${NAV_SHORTCUT})`}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
