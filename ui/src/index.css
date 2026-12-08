@@ -454,9 +454,8 @@ kbd {
   @apply pointer-events-none absolute top-0 right-1 flex h-(--spacing-composer-line) items-center text-meta text-muted opacity-85 data-typed:invisible;
 }
 .composer-input:focus-within > .composer-hint { @apply invisible; }
-.composer-hint ~ .composer-text {
-  @apply pr-composer-hint;
-  &[data-empty]::before { @apply right-composer-hint left-2 truncate; }
+.composer-hint ~ .composer-text[data-empty]::before {
+  @apply right-composer-hint left-2 truncate;
 }
 /* Utility aliases keep shared layout on semantic elements owned by their callers. */
 @layer utilities{

@@ -610,6 +610,154 @@ test(
 )
 
 test(
+  'drafts use the full width in both chats and empty placeholders leave room for the focus hint',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'full-width',
+      harness: 'claude',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    for (const label of [
+      'Reply to Titan',
+      'Message worker',
+    ]) {
+      if (label === 'Message worker') {
+        await page.setViewportSize({
+          width: 1440,
+          height: 900,
+        })
+        await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+          'Task full-width',
+          { exact: true },
+        )
+          .click()
+      }
+
+      for (const width of [
+        1440,
+        825,
+        390,
+      ]) {
+        await page.setViewportSize({
+          width,
+          height: 900,
+        })
+        const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+          'textbox',
+          {
+            name: label,
+            exact: true,
+          },
+        )
+        await composer.fill('')
+        await composer.blur()
+        await composer.locator('..').locator('.composer-hint')
+          .waitFor()
+        const placeholderFits = await composer.evaluate(field => {
+          const placeholder = getComputedStyle(
+            field,
+            '::before',
+          )
+          const hint = field.parentElement?.querySelector('.composer-hint')
+
+          if (!hint) {
+            return false
+          }
+
+          const right = field.getBoundingClientRect().right - parseFloat(placeholder.right)
+
+          return placeholder.content !== 'none'
+            && parseFloat(placeholder.width) > 0
+            && right <= hint.getBoundingClientRect().left
+        })
+        expect(
+          placeholderFits,
+          `${label} at ${width}px`,
+        ).toBe(true)
+        const word = 'word '
+        await composer.fill(word.repeat(80).trim())
+        const widths = await composer.evaluate(field => {
+          const parent = field.parentElement
+          const hint = parent?.querySelector('.composer-hint')
+
+          if (!parent || !hint) {
+            throw new Error('The focus hint must remain mounted while typing to compare draft widths')
+          }
+
+          const usableWidth = () => {
+            const style = getComputedStyle(field)
+            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+
+            return field.clientWidth - padding
+          }
+
+          const withHint = usableWidth()
+          const next = hint.nextSibling
+          hint.remove()
+          const withoutHint = usableWidth()
+          parent.insertBefore(
+            hint,
+            next,
+          )
+
+          return {
+            withHint,
+            withoutHint,
+          }
+        })
+        expect(
+          widths.withHint,
+          `${label} at ${width}px`,
+        ).toBe(widths.withoutHint)
+        const wrapsAtRightEdge = await composer.evaluate(
+          (
+            field,
+            wordLength,
+          ) => {
+            const draft = field.firstChild
+
+            if (!(draft instanceof Text)) {
+              return false
+            }
+
+            const text = document.createRange()
+            text.selectNodeContents(field)
+            const textBounds = text.getBoundingClientRect()
+            text.setStart(
+              draft,
+              0,
+            )
+            text.setEnd(
+              draft,
+              wordLength,
+            )
+            const wordBounds = text.getBoundingClientRect()
+            const fieldBounds = field.getBoundingClientRect()
+            const leftInset = textBounds.left - fieldBounds.left
+            const rightInset = fieldBounds.right - textBounds.right
+            const spansMultipleLines = textBounds.height > wordBounds.height
+
+            const reachesRightEdge = rightInset >= 0 && rightInset <= leftInset + wordBounds.width
+
+            return spansMultipleLines && reachesRightEdge
+          },
+          word.length,
+        )
+        expect(
+          wrapsAtRightEdge,
+          `${label} at ${width}px`,
+        ).toBe(true)
+      }
+    }
+  },
+)
+
+test(
   'a chat composer shows its focus shortcut until it has focus or typed text, in a narrow window too, and never on touch',
   async () => {
     const titan = await othrys.titan()
