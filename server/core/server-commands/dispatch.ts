@@ -86,6 +86,7 @@ export function createServerCommands({
   threadEntries: ThreadSubscriptions['threadEntries']
   startWorker: ReturnType<typeof createServerWorkers>['startWorker']
 }) {
+  const previousDraftSaves = new Map<string, number>()
   const oracleSearches = new WeakMap<TitanClient, AbortController>()
   const runCommand = ({
     ws,
@@ -115,6 +116,10 @@ export function createServerCommands({
       ]
       : undefined
     let answered = false
+    let draftMetrics: {
+      chat: string
+      bytes: number
+    } | undefined
 
     // The command's log line is written when its one receipt or error goes out.
     const send: typeof sendToTab = ({
@@ -125,13 +130,27 @@ export function createServerCommands({
 
       if (final && !answered && answer.id === id) {
         answered = true
+        const now = performance.now()
+        const savedDraft = answer.type === 'receipt' ? draftMetrics : undefined
+        const previous = savedDraft ? previousDraftSaves.get(savedDraft.chat) : undefined
+
+        if (savedDraft) {
+          previousDraftSaves.set(
+            savedDraft.chat,
+            now,
+          )
+        }
+
+        const commandName = argv ? invocationOf({ argv }).name : String(message.name)
         log({
-          operation: 'command.page',
-          name: argv ? invocationOf({ argv }).name : String(message.name),
+          operation: savedDraft ? 'draft.save' : 'command.page',
+          name: savedDraft?.chat ?? commandName,
+          bytes: savedDraft?.bytes,
+          sincePreviousMs: previous === undefined ? undefined : now - previous,
           titanId,
           status: answer.type === 'error' ? 'error' : 'ok',
           code: answer.type === 'error' ? answer.code : undefined,
-          ms: performance.now() - started,
+          ms: now - started,
         })
       }
 
@@ -268,6 +287,10 @@ export function createServerCommands({
             chat: args[0],
             draft: value,
           })
+          draftMetrics = {
+            chat: args[0],
+            bytes: Buffer.byteLength(args[1]),
+          }
           kick()
           send({
             ws,
