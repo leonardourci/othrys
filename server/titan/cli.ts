@@ -22,6 +22,7 @@ import { TITAN_ICONS, TITAN_MARK, isTitanIcon, pickName } from './titan-names.ts
 import { otherTitanNames } from './taken-names.ts'
 import { titanEvent } from './titan.ts'
 import { titanMessages, titanSend } from './send-cli.ts'
+import { titanProcessed } from './processed-cli.ts'
 import { titanResize } from '#preferences/cli.ts'
 import { startTitan } from './start.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -477,6 +478,10 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (args[0] === 'ask') {
     return await titanQuestion({ args: args.slice(1) })
+  }
+
+  if (args[0] === 'processed') {
+    return await titanProcessed({ args: args.slice(1) })
   }
 
   if ([

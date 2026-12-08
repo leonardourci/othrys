@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { contextReportStatus, contextTurnNotes } from './context-notes.ts'
+import { contextReportStatus, turnNotes } from './context-notes.ts'
 import { recordContext, recordFiles } from './file-context.ts'
 import { WAKE_TURN, WAKE_HANDLED } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
@@ -129,7 +129,10 @@ export function wakeText({
 
   if (check || overflow) {
     const notes = state.contextNotes ?? []
-    const supplied = pick ? notes : contextTurnNotes({ notes })
+    const supplied = pick ? notes : turnNotes({
+      notes,
+      state,
+    }).updates
     const pending = supplied.filter(note => {
       if (!note.report || note.handled) {
         return false

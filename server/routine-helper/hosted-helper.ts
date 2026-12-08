@@ -1,5 +1,6 @@
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
+import { unshownHelperUpdates } from '#titan/context-notes.ts'
 import { loadTitan } from '#core/store.ts'
 import { accountFor } from '#workers/account-choice.ts'
 import type { trackChildren } from '#workers/children.ts'
@@ -10,7 +11,7 @@ import { titanFastReaches, type Provider } from '#workers/provider.ts'
 import { providerIdOf, type ProviderId } from '#workers/providers.ts'
 import { helperAgent, helperChoice } from './route.ts'
 import { createRoutineHelper } from './runner.ts'
-import { coolingDown, failedBatches, outcomeLines, type HelperAgent } from './state.ts'
+import { coolingDown, failedBatches, type HelperAgent } from './state.ts'
 
 // The routine helper as a Titan's server runs it: whether it may take work, and the agent, account and context it runs with.
 export function createHostedHelper({
@@ -48,7 +49,7 @@ export function createHostedHelper({
   const helperPending = () => {
     const state = loadTitan({ titanId }).state
 
-    return outcomeLines({ state }).length > 0 || hasPendingHandbacks({ state })
+    return unshownHelperUpdates({ state }).length > 0 || hasPendingHandbacks({ state })
   }
 
   // A helper on an account runs only while that account is still registered for its harness.

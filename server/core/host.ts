@@ -874,6 +874,7 @@ export function createHost({
     wake,
     unread,
     queue,
+    queuedSeqs,
     close: stopWake,
   } = createWakeQueue({
     titanId,
@@ -960,6 +961,7 @@ export function createHost({
     routeUpdates,
     wakeMain,
     wakeStart,
+    queuedSeqs,
   })
   const catalogs = createCatalogs({
     titanId,
@@ -1492,7 +1494,20 @@ export function createHost({
       )
     },
 
-    wake,
+    wake: ({
+      seq,
+      card,
+      reasons,
+      event,
+    }) => {
+      stalls.woke()
+      wake({
+        seq,
+        card,
+        reasons,
+        event,
+      })
+    },
 
     unread,
 

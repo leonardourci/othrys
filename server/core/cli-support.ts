@@ -527,6 +527,11 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'task.worker-log': return `worker.log found under file ${event.data.identity}`
     case 'task.wait-resumed': return event.data.message.text
     case 'titan.context-delivered': return 'Context notes delivered to Titan'
+    case 'task.steering.chased': return `Reminded the worker to answer ${event.data.message}`
+    case 'task.steering.unanswered': return `No reply to ${event.data.message}: ${event.data.detail}`
+    case 'titan.presented': return `Updates listed for Titan: ${event.data.ids.join(', ')}`
+    case 'titan.processed': return `Titan processed: ${event.data.ids.join(', ')}`
+    case 'titan.updates-carried': return 'Pending helper outcomes carried over'
     case 'diagnostic.retry': return `Message recovery attempt ${event.data.number}: ${event.data.status}`
     case 'apply.recorded': return `Applied local changes: ${event.id}`
     case 'session.compaction': return event.data.kind === 'status' ? `Compaction ${event.data.operation.state}${event.data.operation.error ? `: ${event.data.operation.error}` : ''}` : `Compaction ${event.data.kind}`

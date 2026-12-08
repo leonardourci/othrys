@@ -3,10 +3,15 @@ import { askWording } from '#tasks/ask-state.ts'
 import { ownerActor, reportActor } from '#core/actors.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
+import { taskMention } from './mentions.ts'
+import { answeredRequestId } from '#workers/steering.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
 const CONTEXT_NOTE_CHARS = 400
+const OUTCOME_CHARS = 600
+const ROUTINE_TURN_CHARS = 2000
+const UPDATES_TURN_CHARS = 3000
 const QUESTION_CHARS = 90
 const ANSWER_CHARS = 180
 
@@ -18,6 +23,18 @@ export interface ContextNote {
   ownerAnswer?: boolean
   report?: boolean
   handled?: boolean
+  from?: string
+  helper?: boolean
+  routine?: boolean
+  mainOnly?: boolean
+  presented?: boolean
+  shown?: boolean
+}
+
+export const isUpdate = ({ note }: { note: ContextNote }) => note.report === true && !note.handled
+
+export function unshownHelperUpdates({ state }: { state: TitanState }): ContextNote[] {
+  return (state.contextNotes ?? []).filter(note => note.helper && !note.shown && isUpdate({ note }))
 }
 
 // Older snapshots recorded owner answers without metadata.
@@ -49,9 +66,44 @@ export function applyContextNotes({
   state: TitanState
   event: TitanEvent
 }): void {
+  if (event.type === 'titan.presented') {
+    for (const note of state.contextNotes ?? []) {
+      if (event.data.ids.includes(note.id)) {
+        note.presented = true
+      }
+    }
+
+    return
+  }
+
+  if (event.type === 'titan.processed') {
+    state.processedUpdates ??= {}
+
+    for (const id of event.data.ids) {
+      state.processedUpdates[`record:${id}`] = true
+    }
+
+    state.contextNotes = state.contextNotes?.filter(note => !event.data.ids.includes(note.id))
+
+    return
+  }
+
   if (event.type === 'titan.context-delivered') {
-    const delivered = event.data.ids
-    state.contextNotes = (state.contextNotes ?? []).filter(note => !delivered.includes(note.id))
+    const delivered = new Set(event.data.ids)
+
+    state.contextNotes = (state.contextNotes ?? []).filter(note => {
+      if (!delivered.has(note.id)) {
+        return true
+      }
+
+      if (!note.presented || !isUpdate({ note })) {
+        return false
+      }
+
+      note.shown = true
+
+      return true
+    })
     state.titanHandledSeq = Math.max(
       state.titanHandledSeq ?? 0,
       event.data.through,
@@ -60,18 +112,31 @@ export function applyContextNotes({
     return
   }
 
+  if (event.type === 'titan.helper-acknowledged' && event.data.through !== undefined) {
+    const through = event.data.through
+    state.contextNotes = state.contextNotes?.filter(note => !(note.helper && note.seq <= through))
+  }
+
   const add = ({
     id = event.id,
     text,
     task = event.type === 'titan.message' ? event.data.task : event.cardId,
     ownerAnswer = false,
     report = false,
+    helper = false,
+    routine: routineWork = false,
+    mainOnly = false,
+    seq = event.seq,
   }: {
     id?: string
     text: string
     task?: string
     ownerAnswer?: boolean
     report?: boolean
+    helper?: boolean
+    routine?: boolean
+    mainOnly?: boolean
+    seq?: number
   }) => {
     const notes = state.contextNotes ?? []
 
@@ -84,9 +149,23 @@ export function applyContextNotes({
     })
     const next: ContextNote = {
       id,
-      seq: event.seq,
-      text: line({ text }),
+      seq,
+      text: helper ? text : line({ text }),
       task,
+    }
+
+    if (routineWork) {
+      next.routine = true
+    }
+
+    if (mainOnly) {
+      next.mainOnly = true
+    }
+
+    if (helper) {
+      next.helper = true
+    } else if (report) {
+      next.from = event.actor
     }
 
     if (ownerAnswer) {
@@ -115,12 +194,22 @@ export function applyContextNotes({
       })
     } else if (event.type === 'task.worker-line' && (
       event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'
+      || (event.data.code === 'reply' && answeredRequestId({ text: event.data.text }) !== undefined)
     )) {
       add({
         text: `${event.data.code}: ${event.data.text}`,
+        mainOnly: event.data.code === 'reply',
         report: true,
       })
     }
+  }
+
+  if (event.type === 'task.steering.unanswered') {
+    add({
+      text: `unanswered: request ${event.data.message} got no reply; ${event.data.detail}`,
+      report: true,
+      mainOnly: true,
+    })
   }
 
   const answered = ({
@@ -198,6 +287,41 @@ export function applyContextNotes({
 
       return true
     })
+
+    for (const outcome of event.data.outcomes) {
+      const forTitan = needsMain({ outcome })
+
+      if (forTitan || outcome.silent === false) {
+        add({
+          id: `${event.id}:${outcome.task}`,
+          task: outcome.task,
+          text: outcome.summary,
+          report: forTitan,
+          helper: true,
+          routine: !forTitan,
+        })
+      }
+    }
+  }
+
+  if (event.type === 'titan.updates-carried') {
+    const delivered = state.helper?.delivered ?? 0
+
+    for (const outcome of state.helper?.outcomes ?? []) {
+      const alreadyRecorded = state.contextNotes?.some(note =>
+        note.helper && note.seq === outcome.seq && note.task === outcome.task)
+
+      if (needsMain({ outcome }) && outcome.seq > delivered && !alreadyRecorded) {
+        add({
+          id: `${event.id}:${outcome.seq}:${outcome.task}`,
+          task: outcome.task,
+          text: outcome.summary,
+          report: true,
+          helper: true,
+          seq: outcome.seq,
+        })
+      }
+    }
   }
 
   let task = event.cardId
@@ -244,30 +368,161 @@ export function applyContextNotes({
   })
 }
 
-export function contextTurnNotes({ notes }: { notes: ContextNote[] }): ContextNote[] {
-  const limit = notes.length > CONTEXT_TURN_LINES ? CONTEXT_TURN_LINES - 1 : CONTEXT_TURN_LINES
-
-  return notes.slice(
-    0,
-    limit,
-  )
-}
-
 export function contextReportStatus({
   note,
   state,
 }: {
   note: ContextNote
   state: TitanState
-}): 'handled' | 'helper handling' | 'unhandled' {
+}): 'handled' | 'helper handling' | 'unprocessed' | 'unhandled' {
   if (note.handled) {
     return 'handled'
   }
 
-  const leased = activeHelperBatches({ state }).some(batch =>
+  if (note.shown) {
+    return 'unprocessed'
+  }
+
+  const leased = !note.helper && !note.mainOnly && activeHelperBatches({ state }).some(batch =>
     batch.seqs.includes(note.seq) || (note.task !== undefined && batch.tasks.includes(note.task)))
 
   return leased ? 'helper handling' : 'unhandled'
+}
+
+const escaped = ({ text }: { text: string }) => text.replace(
+  /</g,
+  '&lt;',
+)
+
+function noteLine({
+  note,
+  state,
+}: {
+  note: ContextNote
+  state: TitanState
+}): string {
+  if (!note.report) {
+    return `- ${line({ text: escaped({ text: note.text }) })}`
+  }
+
+  const status = contextReportStatus({
+    note,
+    state,
+  })
+  const record = `- record ${JSON.stringify(note.id)}`
+
+  if (note.helper) {
+    const task = note.task ?? TITAN_CARD
+    const mention = taskMention({
+      id: task,
+      title: state.cards[task]?.title ?? task,
+    })
+    const summary = note.text.length > OUTCOME_CHARS ? line({
+      text: note.text,
+      limit: OUTCOME_CHARS,
+    }) : note.text
+
+    return `${record} ${mention} [${status}]: ${escaped({ text: summary })}`
+  }
+
+  const from = note.from ? ` (from ${note.from})` : ''
+
+  return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text: note.text })}${from}`
+}
+
+export function turnNotes({
+  notes,
+  state,
+}: {
+  notes: ContextNote[]
+  state: TitanState
+}): {
+  updates: ContextNote[]
+  context: ContextNote[]
+  routine: ContextNote[]
+  held: number
+} {
+  const listable = notes.filter(note => isUpdate({ note }) && contextReportStatus({
+    note,
+    state,
+  }) !== 'helper handling')
+  const unshown = listable.filter(note => !note.shown)
+  const shown = listable.filter(note => note.shown)
+  const ordered = [
+    ...unshown,
+    ...shown,
+  ]
+  const updates: ContextNote[] = []
+  let used = 0
+
+  for (const note of ordered) {
+    used += noteLine({
+      note,
+      state,
+    }).length
+
+    if (updates.length && used > UPDATES_TURN_CHARS) {
+      break
+    }
+
+    updates.push(note)
+  }
+
+  const routine = notes.filter(note => note.routine)
+  const others = notes.filter(note => !isUpdate({ note }) && !note.routine)
+  const context = others.slice(
+    0,
+    CONTEXT_TURN_LINES,
+  )
+
+  return {
+    updates,
+    context,
+    routine,
+    held: listable.length - updates.length + others.length - context.length,
+  }
+}
+
+function routineLines({
+  routine,
+  state,
+}: {
+  routine: ContextNote[]
+  state: TitanState
+}): string[] {
+  if (!routine.length) {
+    return []
+  }
+
+  const lines: string[] = []
+  let used = 0
+
+  for (const note of [...routine].reverse()) {
+    const task = note.task ?? TITAN_CARD
+    const mention = taskMention({
+      id: task,
+      title: state.cards[task]?.title ?? task,
+    })
+    const next = `- ${mention}: ${escaped({ text: line({ text: note.text }) })}`
+    used += next.length
+
+    if (lines.length && used > ROUTINE_TURN_CHARS) {
+      break
+    }
+
+    lines.push(next)
+  }
+
+  const omitted = routine.length - lines.length
+
+  if (omitted) {
+    lines.push(`- ${omitted} older routine notes omitted`)
+  }
+
+  return [
+    'Routine helper work, for awareness only; nothing to process:',
+    ...lines,
+  ]
 }
 
 export function contextNoteBlock({
@@ -283,31 +538,44 @@ export function contextNoteBlock({
     return ''
   }
 
-  const shown = contextTurnNotes({ notes })
-  const lines = shown.map(note => {
-    const text = line({
-      text: note.text.replace(
-        /</g,
-        '&lt;',
-      ),
-    })
-
-    if (!note.report) {
-      return `- ${text}`
-    }
-
-    const status = contextReportStatus({
-      note,
-      state,
-    })
-
-    return `- record ${JSON.stringify(note.id)} ${note.task ?? 'no task'} [${status}]: ${text}`
+  const {
+    updates,
+    context,
+    routine,
+    held,
+  } = turnNotes({
+    notes,
+    state,
   })
-  const omitted = notes.slice(shown.length)
+  const render = ({ note }: { note: ContextNote }) => noteLine({
+    note,
+    state,
+  })
+  const outcomes = updates.filter(note => note.helper).map(note => render({ note }))
+  const lines = [
+    ...updates.filter(note => !note.helper),
+    ...context,
+  ].map(note => render({ note }))
 
-  if (omitted.length) {
-    lines.push(`- ${omitted.length} more worker reports and context notes; read the remaining native records.`)
+  if (outcomes.length) {
+    lines.unshift(
+      'Helper outcomes to relay or resolve, one line each. Resolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait:',
+      ...outcomes,
+    )
   }
 
-  return `<othrys-context>Since your last turn. Act on unhandled reports that need you. Reports marked handled or helper handling and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
+  if (held) {
+    lines.push(`- ${held} more worker reports and context notes; read the remaining native records.`)
+  }
+
+  if (updates.length) {
+    lines.push(`Records marked unhandled or unprocessed stay pending. Check each task's current state and act on what is still open. Run \`othrys titan processed <record-id>... --titan ${state.config?.id ?? 'default'}\` with the IDs you have dealt with.`)
+  }
+
+  lines.push(...routineLines({
+    routine,
+    state,
+  }))
+
+  return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner. Act on unhandled reports that need you. Reports marked handled or helper handling and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
 }

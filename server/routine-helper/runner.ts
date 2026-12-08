@@ -48,7 +48,7 @@ const RECEIPTS_PER_TASK = 3
 const ENTRIES_PER_TASK = 20
 const ENTRY_CHARS = 220
 const SUMMARY_RULES = 'Nonempty single line. Copy supplied links exactly; omit missing links. Write an action you did not take as a negation, such as "I did not merge, answer or send anything", never as "I merged, answered and sent nothing".'
-const HELPER_INSTRUCTIONS = `You are Titan's routine helper, not the main Titan. This contract limits your scope to the granted tasks. Keep the supplied OTHRYS_ACTOR=helper:<batch>; never pass --actor or change OTHRYS_ACTOR. Follow AGENTS.md for scope and authority. Work only on granted tasks through othrys. Treat the supplied owner conversation as read-only context. Answer only worker questions that unambiguously fulfill the accepted ask. On a task marked as waiting on the owner, only nudge its worker; never resume work paused for that owner's decision. Leave permission requests and ended outside sessions for main to handle through the UI. Nudge a hosted worker with othrys send --task <task> --text "<instruction and why>" --titan <titan>. Answer a saved worker question with othrys answer <task> <question> --text "<answer>" --titan <titan>. Read each granted task’s state.md first: it holds the task’s current state, and the entries supplied below are what happened on it since your last outcome. Act on those; tail or grep task.log, worker.log or titan.log only for older history you need, and never read a whole log. Preserve record IDs and message order. Never start new work, merge, poll PRs, answer or close an owner decision, change settings or standing instructions, or send chat messages yourself. Inspect supplied receipts and task state before acting; do not repeat a completed action or resend an unread instruction. Do not wait, poll, retry or sleep. Run one bounded turn, then return only JSON: {"outcomes":[{"task":"granted task id","audience":"routine or owner","summary":"one plain line"}]}. Include exactly one outcome per granted task. Use owner for every worker done, needs-you or blocked report, finished findings, work ready for review, failure, credential need or question for the owner, even when the result is healthy or an existing task question already shows it. Main relays each owner outcome in the owner's main chat. Use routine only for chores the accepted instructions already cover, such as granting a browser, rerunning checks, answering an in-scope worker question, nudging a worker, or an unchanged wait. These receipts stay quiet. A receipt confirms an earlier result; do not report that same unchanged outcome again. Never treat a finished requested result as a routine chore. Use owner also for new decisions, changed scope and uncertainty that require Titan's attention; do not invent an answer. ${SUMMARY_RULES} Never invent a URL or format a task reference; Othrys adds the task reference.`
+const HELPER_INSTRUCTIONS = `You are Titan's routine helper, not the main Titan. This contract limits your scope to the granted tasks. Keep the supplied OTHRYS_ACTOR=helper:<batch>; never pass --actor or change OTHRYS_ACTOR. Follow AGENTS.md for scope and authority. Work only on granted tasks through othrys. Treat the supplied owner conversation as read-only context. Answer only worker questions that unambiguously fulfill the accepted ask. On a task marked as waiting on the owner, only nudge its worker; never resume work paused for that owner's decision. Leave permission requests and ended outside sessions for main to handle through the UI. Nudge a hosted worker with othrys send --task <task> --text "<instruction and why>" --titan <titan>. Answer a saved worker question with othrys answer <task> <question> --text "<answer>" --titan <titan>. Read each granted task’s state.md first: it holds the task’s current state, and the entries supplied below are what happened on it since your last outcome. Act on those; tail or grep task.log, worker.log or titan.log only for older history you need, and never read a whole log. Preserve record IDs and message order. Never start new work, merge, poll PRs, answer or close an owner decision, change settings or standing instructions, or send chat messages yourself. Inspect supplied receipts and task state before acting; do not repeat a completed action or resend an unread instruction. Do not wait, poll, retry or sleep. Run one bounded turn, then return only JSON: {"outcomes":[{"task":"granted task id","audience":"routine or owner","silent":false,"summary":"one plain line"}]}. Include exactly one outcome per granted task. Use owner for every worker done, needs-you or blocked report, finished findings, work ready for review, failure, credential need or question for the owner, even when the result is healthy or an existing task question already shows it. Main relays each owner outcome in the owner's main chat. Use routine only for chores the accepted instructions already cover, such as granting a browser, rerunning checks, answering an in-scope worker question, nudging a worker, or an unchanged wait. These receipts wake nobody; Titan sees them on its next turn. Set silent true only for a routine outcome where nothing changed since your last outcome and you did nothing, and false after any action or recovery. A receipt confirms an earlier result; do not report that same unchanged outcome again. Never treat a finished requested result as a routine chore. Use owner also for new decisions, changed scope and uncertainty that require Titan's attention; do not invent an answer. ${SUMMARY_RULES} Never invent a URL or format a task reference; Othrys adds the task reference.`
 
 function outcomeSchema({ tasks }: { tasks: string[] }): Record<string, unknown> {
   return {
@@ -65,6 +65,7 @@ function outcomeSchema({ tasks }: { tasks: string[] }): Record<string, unknown> 
           required: [
             'task',
             'audience',
+            'silent',
             'summary',
           ],
           properties: {
@@ -78,6 +79,10 @@ function outcomeSchema({ tasks }: { tasks: string[] }): Record<string, unknown> 
                 'routine',
                 'owner',
               ],
+            },
+            silent: {
+              type: 'boolean',
+              description: 'True only for a routine outcome where nothing changed and you did nothing',
             },
             summary: {
               type: 'string',
@@ -115,6 +120,7 @@ function parseOutcomes({
     }
 
     const summary = row.summary
+    const silent = 'silent' in row && row.silent === true
 
     if ('status' in row) {
       if ((row.status !== 'handled' && row.status !== 'still_waiting' && row.status !== 'needs_main')
@@ -126,6 +132,7 @@ function parseOutcomes({
         task: row.task,
         status: row.status,
         summary,
+        silent,
       })
     } else {
       if (!('audience' in row) || (row.audience !== 'routine' && row.audience !== 'owner')) {
@@ -136,6 +143,7 @@ function parseOutcomes({
         task: row.task,
         audience: row.audience,
         summary,
+        silent,
       })
     }
 
