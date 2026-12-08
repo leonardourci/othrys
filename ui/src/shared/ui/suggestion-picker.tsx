@@ -215,37 +215,27 @@ export function SuggestionPicker<T extends PickerItem>({
   useLayoutEffect(
     () => {
       const element = root.current
+      const field = anchor.current
 
-      if (!element) {
+      if (!element || !field) {
         return
       }
 
       element.showPopover()
       const viewport = window.visualViewport
+      const composer = field.closest('.composer, .composer-compact') ?? field
 
       const position = () => {
-        const field = anchor.current
-
-        if (!field) {
-          return
-        }
-
         element.setAttribute(
           'data-positioning',
           '',
         )
         // Fixed top:0 can be above the client origin while Safari pans for its keyboard.
-        const origin = element.getBoundingClientRect()
+        const fixedOrigin = element.getBoundingClientRect()
         element.removeAttribute('data-positioning')
-        const clientBounds = field.getBoundingClientRect()
-        const bounds = new DOMRect(
-          clientBounds.left - origin.left,
-          clientBounds.top - origin.top,
-          clientBounds.width,
-          clientBounds.height,
-        )
-        const composer = field.closest('.composer, .composer-compact') ?? field
-        const composerTop = composer.getBoundingClientRect().top - origin.top
+        const fieldBounds = field.getBoundingClientRect()
+        const fieldLeft = fieldBounds.left - fixedOrigin.left
+        const composerTop = composer.getBoundingClientRect().top - fixedOrigin.top
         const viewportLeft = viewport?.offsetLeft ?? 0
         const viewportTop = viewport?.offsetTop ?? 0
         const viewportWidth = viewport?.width ?? innerWidth
@@ -262,7 +252,7 @@ export function SuggestionPicker<T extends PickerItem>({
           element,
           values: {
             width: Math.min(
-              bounds.width,
+              fieldBounds.width,
               Math.max(
                 0,
                 viewportWidth - gutters,
@@ -284,7 +274,7 @@ export function SuggestionPicker<T extends PickerItem>({
             left: Math.max(
               viewportLeft + PICKER_GUTTER,
               Math.min(
-                bounds.left,
+                fieldLeft,
                 viewportRight - panel.width - PICKER_GUTTER,
               ),
             ),
@@ -296,10 +286,8 @@ export function SuggestionPicker<T extends PickerItem>({
       position()
       const observer = new ResizeObserver(position)
       observer.observe(element)
-
-      if (anchor.current) {
-        observer.observe(anchor.current)
-      }
+      observer.observe(field)
+      observer.observe(composer)
 
       window.addEventListener(
         'resize',

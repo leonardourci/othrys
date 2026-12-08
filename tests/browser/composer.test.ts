@@ -949,12 +949,18 @@ test(
       expect(await page.getByRole('listbox').count()).toBe(0)
 
       if (pan) {
-      // The iPhone trace puts fixed top:0 at client y=-320; headless WebKit has no software keyboard.
+        // The iPhone trace puts fixed top:0 at client y=-320; headless WebKit has no software keyboard.
         await page.addStyleTag({ content: `.mention-menu { translate: 0 -${pan}px; }` })
         await page.evaluate(
           offset => {
+            const viewport = window.visualViewport
+
+            if (!viewport) {
+              throw new Error('Keyboard pan requires a visual viewport')
+            }
+
             Object.defineProperties(
-              visualViewport!,
+              viewport,
               {
                 offsetTop: {
                   configurable: true,
@@ -995,8 +1001,13 @@ test(
         const picker = page.locator(':popover-open').filter({ has: list })
         await picker.waitFor()
         const placement = await picker.evaluate(menu => {
-          const field = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')!
-          const composer = field.closest('.composer')!.getBoundingClientRect()
+          const frame = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')?.closest('.composer')
+
+          if (!frame) {
+            throw new Error('Titan composer frame is missing')
+          }
+
+          const composer = frame.getBoundingClientRect()
           const panel = menu.getBoundingClientRect()
 
           return {
@@ -1012,7 +1023,14 @@ test(
         })
 
         if (touch) {
-          expect(await picker.evaluate(menu => menu.scrollHeight > menu.clientHeight)).toBe(true)
+          expect(await picker.evaluate(menu => {
+            const start = menu.scrollTop
+            menu.scrollTop = menu.scrollHeight
+            const scrolled = menu.scrollTop > start
+            menu.scrollTop = start
+
+            return scrolled
+          })).toBe(true)
           await list.getByRole('option').first()
             .tap()
         } else {
