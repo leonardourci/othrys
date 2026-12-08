@@ -24,7 +24,7 @@ Use the release PR body as the notes. GitHub releases are the changelog; do not 
 - Use short bullets for changes users will notice. Start each with a brief bold phrase.
 - End each bullet with its PR numbers in parentheses, such as `(#581, #584)`. For a group of related speed-ups only, use sub-bullets and put the PR numbers on each sub-bullet.
 - Check the notes against the full PR list and omit internal-only changes such as renames, docs, refactors and tests.
-- Include the Downloads and first-launch block below, with links using the release version.
+- Include the Downloads and first-launch block below, with links and file names using the release version.
 - Add an `Upgrade notes` section only when the owner must do something to upgrade. Say exactly what to run and whether to stop the server first.
 
 For example:
@@ -39,10 +39,10 @@ For example:
 
 ### Downloads
 
-- [Mac Apple silicon DMG: Othrys-mac-arm64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-mac-arm64.dmg)
-- [Mac Intel DMG: Othrys-mac-x64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-mac-x64.dmg)
-- Linux AppImage: [x64: Othrys-linux-x64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-linux-x64.AppImage), [arm64: Othrys-linux-arm64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-linux-arm64.AppImage)
-- [Android APK: Othrys-android.apk](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-android.apk)
+- [Mac Apple silicon DMG: Othrys-0.2.0-mac-arm64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-mac-arm64.dmg)
+- [Mac Intel DMG: Othrys-0.2.0-mac-x64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-mac-x64.dmg)
+- Linux AppImage: [x64: Othrys-0.2.0-linux-x64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-linux-x64.AppImage), [arm64: Othrys-0.2.0-linux-arm64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-linux-arm64.AppImage)
+- [Android APK: Othrys-0.2.0-android.apk](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-android.apk)
 
 On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
 ```
@@ -58,6 +58,6 @@ Get the owner's explicit approval for the Android asset upload under `AGENTS.md`
 3. Watch the `Release` workflow triggered by the push to `release/<version>`. There is no manual dispatch. Branch creation and deletion do not publish. The workflow checks the branch against `package.json`, verifies a merged PR from this repo's `main`, and requires the merge's second parent and tree to match that PR's `main` head.
 4. Verify that `v<version>` points to that `main` commit and that GitHub marks the corresponding release as latest and uses the release PR body as its notes. An existing tag stops publication.
 5. If the run fails, inspect the failed step. If the tag exists and the GitHub release is missing, get explicit approval under `AGENTS.md` before publishing from the existing tag and release PR body. Never move the tag.
-6. After the release exists, on the Mac with the original `~/.android/debug.keystore`, fetch the tag from `leonardourci/othrys` and check out `v<version>` in a clean clone of that repository. The uploader checks the checkout against the published tag and pins the original signing certificate, rejecting a replaced keystore or any additional APK signer. Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to the SDK with build-tools 36.0.0. Install dependencies with `pnpm install --frozen-lockfile`, then run `bash .agents/skills/ship-release/scripts/upload-android.sh --upload`. The script stages and verifies a private APK copy before uploading `Othrys-android.apk`. Keep the signing key on this Mac. Use `--dry-run` to build and verify locally. If the upload fails, fix the failure and retry against the same release. Inspect any existing asset before replacing it.
-7. Verify the release carries both Mac DMGs, both updater zips and JSON manifests, both Linux AppImages, and `Othrys-android.apk`. Check that every Downloads link resolves.
+6. After the release exists, on the Mac with the original `~/.android/debug.keystore`, fetch the tag from `leonardourci/othrys` and check out `v<version>` in a clean clone of that repository. The uploader checks the checkout against the published tag and pins the original signing certificate, rejecting a replaced keystore or any additional APK signer. Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to the SDK with build-tools 36.0.0. Install dependencies with `pnpm install --frozen-lockfile`, then run `bash .agents/skills/ship-release/scripts/upload-android.sh --upload`. The script stages and verifies a private APK copy before uploading `Othrys-<version>-android.apk`. Keep the signing key on this Mac. Use `--dry-run` to build and verify locally. If the upload fails, fix the failure and retry against the same release. Inspect any existing asset before replacing it.
+7. Verify the release carries both Mac DMGs, both updater zips and JSON manifests, both Linux AppImages, and `Othrys-<version>-android.apk`. The DMGs, AppImages and APK carry the version in their names; the updater files do not. Check that every Downloads link resolves.
 8. Report the version and link to the release PR, workflow run, tag and GitHub release. Include any failure or action the owner still needs to take.
