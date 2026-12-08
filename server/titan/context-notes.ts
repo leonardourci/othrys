@@ -4,6 +4,7 @@ import { ownerActor, reportActor } from '#core/actors.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
+import { answeredRequestId } from '#workers/steering.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -186,7 +187,7 @@ export function applyContextNotes({
       })
     } else if (event.type === 'task.worker-line' && (
       event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'
-      || event.data.code === 'reply'
+      || (event.data.code === 'reply' && answeredRequestId({ text: event.data.text }) !== undefined)
     )) {
       add({
         text: `${event.data.code}: ${event.data.text}`,

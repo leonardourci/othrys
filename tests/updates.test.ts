@@ -218,20 +218,20 @@ test.each([
       ],
     }),
     listed: 'The report is ready.',
-    wakesOnce: true,
+    checkForExtraWake: true,
   },
   {
     how: 'a failed helper batch',
     reply: () => 'not an outcome',
     listed: 'done: Findings written',
-    wakesOnce: false,
+    checkForExtraWake: false,
   },
 ])(
   '$how stays with Titan until processed',
   async ({
     reply,
     listed,
-    wakesOnce,
+    checkForExtraWake,
   }) => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -278,8 +278,7 @@ test.each([
     })
     expect(next.heard).toContain(`- record ${JSON.stringify(id)}`)
 
-    // A hand-back wakes Titan through the helper's own path, whose timing this does not pin.
-    if (wakesOnce) {
+    if (checkForExtraWake) {
       expect(next.session.received).toHaveLength(turns + 1)
     }
 

@@ -435,8 +435,7 @@ function ordinaryReasons({
         'needs-you',
         'blocked',
         'done',
-        'reply',
-      ].includes(code) ? [
+      ].includes(code) || (code === 'reply' && answeredRequestId({ text: event.data.text }) !== undefined) ? [
           {
             kind: 'declared',
             card: card.id,
@@ -889,3 +888,4 @@ export function wakeReasons({
 
   return reasons
 }
+import { answeredRequestId } from '#workers/steering.ts'

@@ -67,6 +67,9 @@ export function sameClaim({
   return current?.session === claim.session && current.generation === claim.generation
 }
 
+export const answeredRequestId = ({ text }: { text: string }) =>
+  /^(\S+)\s+\S/.exec(text.trim())?.[1]
+
 export function applyReplyLine({
   card,
   event,
@@ -78,7 +81,7 @@ export function applyReplyLine({
     return
   }
 
-  const id = /^(\S+)\s+\S/.exec(event.data.text.trim())?.[1]
+  const id = answeredRequestId({ text: event.data.text })
 
   if (!id) {
     return

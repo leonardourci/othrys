@@ -132,20 +132,13 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
   const record = async ({
     card,
     request,
-    change,
+    now,
+    deliveryError,
   }: {
     card: string
     request: string
-    change: {
-      type: 'task.steering.chased'
-      data: { message: string }
-    } | {
-      type: 'task.steering.unanswered'
-      data: {
-        message: string
-        detail: string
-      }
-    }
+    now: number
+    deliveryError?: string
   }) => await withWriter({
     titanId,
     fn: ({ writer }) => {
@@ -174,13 +167,47 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
         return false
       }
 
+      const step = nextStep({
+        state: writer.state,
+        card: current,
+        request: message,
+        turns: ({ session }) => savedSessionTurns({
+          card,
+          session,
+        }),
+      })
+
+      if (!step || ('turnEndedAt' in step && now - Date.parse(step.turnEndedAt) < REPLY_GRACE_MS)) {
+        return false
+      }
+
+      let detail: string | undefined
+
+      if ('unanswered' in step) {
+        detail = step.unanswered
+      } else if ('turnEndedAt' in step && message.awaiting.chased) {
+        detail = 'the reminder\'s turn ended without one'
+      } else if ('chase' in step) {
+        detail = deliveryError
+      }
+
+      const change = detail === undefined ? {
+        type: 'task.steering.chased' as const,
+        data: { message: request },
+      } : {
+        type: 'task.steering.unanswered' as const,
+        data: {
+          message: request,
+          detail,
+        },
+      }
       const id = `${change.type}:${card}:${request}`
 
       if (Object.hasOwn(
         writer.state.eventIds,
         id,
       )) {
-        return true
+        return detail === undefined
       }
 
       writer.append({
@@ -195,44 +222,23 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
         },
       })
 
-      return true
+      return detail === undefined
     },
   })
 
-  const unanswered = async ({
+  const follow = async ({
     card,
     request,
-    detail,
-  }: {
-    card: string
-    request: string
-    detail: string
-  }) => await record({
-    card,
-    request,
-    change: {
-      type: 'task.steering.unanswered',
-      data: {
-        message: request,
-        detail,
-      },
-    },
-  })
-
-  const chase = async ({
-    card,
-    request,
+    now,
   }: {
     card: string
     request: SteeringMessage
+    now: number
   }) => {
     const stillOwed = await record({
       card,
       request: request.id,
-      change: {
-        type: 'task.steering.chased',
-        data: { message: request.id },
-      },
+      now,
     })
 
     if (!stillOwed) {
@@ -257,66 +263,14 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
         taskId: card,
         error,
       })
-      await unanswered({
+      const message = error instanceof Error ? error.message : String(error)
+      await record({
         card,
         request: request.id,
-        detail: `the reminder could not be sent: ${(error as Error).message}`,
+        now,
+        deliveryError: `the reminder could not be sent: ${message}`,
       })
     }
-  }
-
-  const follow = async ({
-    card,
-    request,
-    now,
-  }: {
-    card: Card
-    request: SteeringMessage
-    now: number
-  }) => {
-    const step = parked({
-      card,
-      request,
-    }) ? undefined : nextStep({
-        state: loadTitan({ titanId }).state,
-        card,
-        request,
-        turns: ({ session }) => savedSessionTurns({
-          card: card.id,
-          session,
-        }),
-      })
-
-    if (!step) {
-      return
-    }
-
-    if ('unanswered' in step) {
-      return await unanswered({
-        card: card.id,
-        request: request.id,
-        detail: step.unanswered,
-      })
-    }
-
-    if ('turnEndedAt' in step) {
-      if (now - Date.parse(step.turnEndedAt) < REPLY_GRACE_MS) {
-        return
-      }
-
-      if (request.awaiting?.chased) {
-        return await unanswered({
-          card: card.id,
-          request: request.id,
-          detail: 'the reminder\'s turn ended without one',
-        })
-      }
-    }
-
-    await chase({
-      card: card.id,
-      request,
-    })
   }
 
   return async ({ now }: { now: number }) => {
@@ -326,7 +280,7 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
 
         if (awaiting && !awaiting.resolved && !awaiting.unanswered && !request.stopped) {
           await follow({
-            card,
+            card: card.id,
             request,
             now,
           })

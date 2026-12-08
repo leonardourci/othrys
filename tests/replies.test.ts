@@ -176,6 +176,8 @@ test(
       what: 'Titan to hear the answer',
       check: () => main.received.some(text => text.includes('It runs in the west region')),
     })
+    expect(loadTitan({ titanId: titan.id }).state.contextNotes
+      ?.some(note => note.text === 'reply: ask-port')).toBe(false)
 
     await passGrace()
     await until({

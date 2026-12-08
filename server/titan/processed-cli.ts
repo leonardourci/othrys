@@ -8,7 +8,7 @@ import { isUpdate } from './context-notes.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanEvent } from './titan.ts'
 
-const MAX_IDS = 100
+const MAX_PROCESSED_IDS = 100
 
 function pendingIds({
   state,
@@ -52,7 +52,7 @@ export async function titanProcessed({ args }: { args: string[] }): Promise<Outp
       ...COMMON,
       actor: { type: 'string' },
     },
-    positionals: MAX_IDS,
+    positionals: MAX_PROCESSED_IDS,
   })
   const m = meta({ values })
 
