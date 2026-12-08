@@ -42,6 +42,7 @@ export async function prepareRelease({
       directory,
       releaseName,
     )
+
     if (lstatSync(
       destination,
       { throwIfNoEntry: false },
