@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, rename, writeFile } from 'node:fs/promises'
+import { lstat, readdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export async function prepareRelease({
@@ -19,8 +19,13 @@ export async function prepareRelease({
     'linux-x64.AppImage',
   ]
 
-  for (const download of downloads) {
-    const name = `Othrys-${download}`
+  const existingNames = new Set(await readdir(directory))
+  const installers = downloads.map(download => ({
+    name: `Othrys-${download}`,
+    releaseName: `Othrys-${version}-${download}`,
+  }))
+
+  for (const { name, releaseName } of installers) {
     const path = join(
       directory,
       name,
@@ -30,6 +35,10 @@ export async function prepareRelease({
     if (!installer.isFile() || installer.size === 0) {
       throw new Error(`Expected a nonempty release download: ${name}`)
     }
+
+    if (existingNames.has(releaseName)) {
+      throw new Error(`Release download already exists: ${releaseName}`)
+    }
   }
 
   const manifests = await releaseManifests({
@@ -38,15 +47,15 @@ export async function prepareRelease({
     baseUrl,
   })
 
-  for (const download of downloads) {
+  for (const { name, releaseName } of installers) {
     await rename(
       join(
         directory,
-        `Othrys-${download}`,
+        name,
       ),
       join(
         directory,
-        `Othrys-${version}-${download}`,
+        releaseName,
       ),
     )
   }

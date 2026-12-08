@@ -234,7 +234,7 @@ test(
 )
 
 test(
-  'release preparation leaves installers in place when a later download is missing, empty or a directory',
+  'release preparation preserves input files when a download is invalid or its destination exists',
   async () => {
     const directory = await root()
     const prepare = () => prepareRelease({
@@ -245,7 +245,9 @@ test(
     const downloads = [
       'Othrys-linux-arm64.AppImage',
       'Othrys-mac-arm64.dmg',
+      'Othrys-mac-arm64.zip',
       'Othrys-mac-x64.dmg',
+      'Othrys-mac-x64.zip',
     ]
 
     for (const name of downloads) {
@@ -267,15 +269,59 @@ test(
     expect((await readdir(directory)).sort()).toEqual(downloads)
     await mkdir(installer)
     await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
-    const empty = join(
-      directory,
-      'Othrys-linux-arm64.AppImage',
-    )
+    expect((await readdir(directory)).sort()).toEqual([
+      downloads[0],
+      missing,
+      ...downloads.slice(1),
+    ])
     await writeFile(
-      empty,
+      join(
+        directory,
+        downloads[0],
+      ),
       '',
     )
     await expect(prepare()).rejects.toThrow('Expected a nonempty release download: Othrys-linux-arm64.AppImage')
+  },
+)
+
+test(
+  'release preparation refuses to overwrite a versioned installer',
+  async () => {
+    const directory = await root()
+    const files = [
+      'Othrys-1.2.3-linux-x64.AppImage',
+      'Othrys-linux-arm64.AppImage',
+      'Othrys-linux-x64.AppImage',
+      'Othrys-mac-arm64.dmg',
+      'Othrys-mac-arm64.zip',
+      'Othrys-mac-x64.dmg',
+      'Othrys-mac-x64.zip',
+    ]
+
+    for (const name of files) {
+      await writeFile(
+        join(
+          directory,
+          name,
+        ),
+        name,
+      )
+    }
+
+    await expect(prepareRelease({
+      directory,
+      version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+    })).rejects.toThrow('Release download already exists: Othrys-1.2.3-linux-x64.AppImage')
+    expect((await readdir(directory)).sort()).toEqual(files)
+    expect(await readFile(
+      join(
+        directory,
+        files[0],
+      ),
+      'utf8',
+    )).toBe(files[0])
   },
 )
 

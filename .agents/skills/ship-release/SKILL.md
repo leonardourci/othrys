@@ -24,7 +24,7 @@ Use the release PR body as the notes. GitHub releases are the changelog; do not 
 - Use short bullets for changes users will notice. Start each with a brief bold phrase.
 - End each bullet with its PR numbers in parentheses, such as `(#581, #584)`. For a group of related speed-ups only, use sub-bullets and put the PR numbers on each sub-bullet.
 - Check the notes against the full PR list and omit internal-only changes such as renames, docs, refactors and tests.
-- Include the Downloads and first-launch block below, with links and file names using the release version.
+- Include the Downloads and first-launch block below, replacing `X.Y.Z` with the release version.
 - Add an `Upgrade notes` section only when the owner must do something to upgrade. Say exactly what to run and whether to stop the server first.
 
 For example:
@@ -59,5 +59,5 @@ Get the owner's explicit approval for the Android asset upload under `AGENTS.md`
 4. Verify that `v<version>` points to that `main` commit and that GitHub marks the corresponding release as latest and uses the release PR body as its notes. An existing tag stops publication.
 5. If the run fails, inspect the failed step. If the tag exists and the GitHub release is missing, get explicit approval under `AGENTS.md` before publishing from the existing tag and release PR body. Never move the tag.
 6. After the release exists, on the Mac with the original `~/.android/debug.keystore`, fetch the tag from `leonardourci/othrys` and check out `v<version>` in a clean clone of that repository. The uploader checks the checkout against the published tag and pins the original signing certificate, rejecting a replaced keystore or any additional APK signer. Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to the SDK with build-tools 36.0.0. Install dependencies with `pnpm install --frozen-lockfile`, then run `bash .agents/skills/ship-release/scripts/upload-android.sh --upload`. The script stages and verifies a private APK copy before uploading `Othrys-<version>-android.apk`. Keep the signing key on this Mac. Use `--dry-run` to build and verify locally. If the upload fails, fix the failure and retry against the same release. Inspect any existing asset before replacing it.
-7. Verify the release carries both Mac DMGs, both updater zips and JSON manifests, both Linux AppImages, and `Othrys-<version>-android.apk`. The DMGs, AppImages and APK carry the version in their names; the updater files do not. Check that every Downloads link resolves.
+7. Verify the release carries both Mac DMGs, both updater zips and JSON manifests, both Linux AppImages, and `Othrys-<version>-android.apk`. Check that every Downloads link resolves.
 8. Report the version and link to the release PR, workflow run, tag and GitHub release. Include any failure or action the owner still needs to take.
