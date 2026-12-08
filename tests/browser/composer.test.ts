@@ -678,32 +678,41 @@ test(
         expect(placeholderFits).toBe(true)
         const word = 'word '
         await composer.fill(word.repeat(80).trim())
-        const wrapsAtRightEdge = await composer.evaluate((field, wordLength) => {
-          const draft = field.firstChild
-
-          if (!(draft instanceof Text)) {
-            return false
-          }
-
-          const text = document.createRange()
-          text.selectNodeContents(field)
-          const textBounds = text.getBoundingClientRect()
-          text.setStart(
-            draft,
-            0,
-          )
-          text.setEnd(
-            draft,
+        const wrapsAtRightEdge = await composer.evaluate(
+          (
+            field,
             wordLength,
-          )
-          const wordWidth = text.getBoundingClientRect().width
-          const fieldBounds = field.getBoundingClientRect()
-          const leftInset = textBounds.left - fieldBounds.left
-          const rightInset = fieldBounds.right - textBounds.right
+          ) => {
+            const draft = field.firstChild
 
-          return rightInset >= 0 && rightInset <= leftInset + wordWidth
-        }, word.length)
-        expect(wrapsAtRightEdge, `${label} at ${width}px`).toBe(true)
+            if (!(draft instanceof Text)) {
+              return false
+            }
+
+            const text = document.createRange()
+            text.selectNodeContents(field)
+            const textBounds = text.getBoundingClientRect()
+            text.setStart(
+              draft,
+              0,
+            )
+            text.setEnd(
+              draft,
+              wordLength,
+            )
+            const wordWidth = text.getBoundingClientRect().width
+            const fieldBounds = field.getBoundingClientRect()
+            const leftInset = textBounds.left - fieldBounds.left
+            const rightInset = fieldBounds.right - textBounds.right
+
+            return rightInset >= 0 && rightInset <= leftInset + wordWidth
+          },
+          word.length,
+        )
+        expect(
+          wrapsAtRightEdge,
+          `${label} at ${width}px`,
+        ).toBe(true)
       }
     }
   },
