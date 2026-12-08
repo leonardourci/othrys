@@ -67,15 +67,19 @@ export function draftComment({ value }: { value: unknown }): DraftComment | unde
   }
 }
 
-export function validDraft({ value }: { value: unknown }): value is ComposerDraft {
+export function draftValue({ value }: { value: unknown }): ComposerDraft | undefined {
   if (!value || typeof value !== 'object') {
-    return false
+    return
   }
 
   const draft = value as ComposerDraft
 
-  return typeof draft.text === 'string' && Array.isArray(draft.comments)
+  const valid = typeof draft.text === 'string' && Array.isArray(draft.comments)
     && draft.comments.every(value => draftComment({ value }) !== undefined)
     && Number.isSafeInteger(draft.edited) && draft.edited >= 0
     && typeof draft.id === 'string' && !!draft.id
+
+  if (valid) {
+    return draft
+  }
 }

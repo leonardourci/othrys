@@ -211,11 +211,11 @@ test(
     vi.useFakeTimers()
 
     try {
-      let complete = () => {
+      let complete = (): void => {
         throw new Error('Expected a pending draft save')
       }
 
-      let disconnectSave = () => {
+      let disconnectSave = (): void => {
         throw new Error('Expected a pending draft save')
       }
 

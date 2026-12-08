@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
-import { newerDraft, validDraft, type ComposerDraft } from './model.ts'
+import { draftValue, newerDraft, type ComposerDraft } from './model.ts'
 
 export const draftsDir = ({ titanId }: { titanId: string }) => join(
   titanDir({ titanId }),
@@ -46,7 +46,7 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
     }
 
     try {
-      const draft: unknown = JSON.parse(readFileSync(
+      const value: unknown = JSON.parse(readFileSync(
         join(
           dir,
           entry.name,
@@ -54,7 +54,9 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
         'utf8',
       ))
 
-      if (!validDraft({ value: draft })) {
+      const draft = draftValue({ value })
+
+      if (!draft) {
         throw new Error('Invalid composer draft file')
       }
 
@@ -79,7 +81,7 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
 export function saveDraft({
   titanId,
   chat,
-  draft,
+  draft: value,
 }: {
   titanId: string
   chat: string
@@ -90,7 +92,9 @@ export function saveDraft({
     chat,
   })
 
-  if (!validDraft({ value: draft })) {
+  const draft = draftValue({ value })
+
+  if (!draft) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'Invalid composer draft',
