@@ -610,7 +610,7 @@ test(
 )
 
 test(
-  'a chat composer shows its focus shortcut until it has focus or typed text, and never on touch or phone',
+  'a chat composer shows its focus shortcut until it has focus or typed text, in a narrow window too, and never on touch',
   async () => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -645,14 +645,16 @@ test(
       await hint.waitFor()
       expect(await hint.textContent()).toBe(label)
       expect(await hint.getAttribute('aria-hidden')).toBe('true')
-      await page.setViewportSize(PHONE)
+      await page.setViewportSize({
+        width: 825,
+        height: 900,
+      })
       await composer.waitFor()
-      await hint.waitFor({ state: 'hidden' })
+      await hint.waitFor()
       await page.setViewportSize({
         width: 1440,
         height: 900,
       })
-      await hint.waitFor()
 
       await composer.focus()
       await hint.waitFor({ state: 'hidden' })
