@@ -76,6 +76,12 @@ test(
         edited: 101,
       },
     })).toMatchObject({ draft: latest })
+    const winner = { ...draft, text: 'Tie winner', edited: 102, id: 'z' }
+    const loser = { ...draft, text: 'Tie loser', edited: 102, id: 'a' }
+    await save({ chat: 'tie-forward', value: loser })
+    expect(await save({ chat: 'tie-forward', value: winner })).toMatchObject({ draft: winner })
+    await save({ chat: 'tie-reverse', value: winner })
+    expect(await save({ chat: 'tie-reverse', value: loser })).toMatchObject({ draft: winner })
     const clear = {
       text: '',
       comments: [],
@@ -200,6 +206,8 @@ test(
       store.setDraft({ text: 'typed while save pending' })
       expect(store.read().text).toBe('typed while save pending')
       complete!(saves[0])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(saves).toHaveLength(1)
       await vi.advanceTimersByTimeAsync(500)
       expect(store.read().text).toBe('typed while save pending')
       complete!(saves[1])
