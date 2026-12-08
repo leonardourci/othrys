@@ -1,6 +1,6 @@
 import { desktopProfile } from '../shells/desktop/profile.ts'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { cp, mkdir, mkdtemp, readdir, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, readlink, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { replaceDesktopApp } from '../shells/desktop/install.ts'
@@ -234,7 +234,7 @@ test(
 )
 
 test(
-  'release preparation preserves input files when a download is invalid or its destination exists',
+  'release preparation preserves input files when an installer is missing, a directory, or empty',
   async () => {
     const directory = await root()
     const prepare = () => prepareRelease({
@@ -269,19 +269,19 @@ test(
     expect((await readdir(directory)).sort()).toEqual(downloads)
     await mkdir(installer)
     await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
-    expect((await readdir(directory)).sort()).toEqual([
+    const filesWithInstaller = [
       downloads[0],
       missing,
       ...downloads.slice(1),
-    ])
+    ]
+    expect((await readdir(directory)).sort()).toEqual(filesWithInstaller)
+    await rmdir(installer)
     await writeFile(
-      join(
-        directory,
-        downloads[0],
-      ),
+      installer,
       '',
     )
-    await expect(prepare()).rejects.toThrow('Expected a nonempty release download: Othrys-linux-arm64.AppImage')
+    await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
+    expect((await readdir(directory)).sort()).toEqual(filesWithInstaller)
   },
 )
 
@@ -290,7 +290,6 @@ test(
   async () => {
     const directory = await root()
     const files = [
-      'Othrys-1.2.3-linux-x64.AppImage',
       'Othrys-linux-arm64.AppImage',
       'Othrys-linux-x64.AppImage',
       'Othrys-mac-arm64.dmg',
@@ -309,19 +308,34 @@ test(
       )
     }
 
+    const destination = 'Othrys-1.2.3-linux-x64.AppImage'
+    const caseInsensitive = existsSync(join(
+      directory,
+      'OTHRYS-LINUX-X64.APPIMAGE',
+    ))
+    const existingName = caseInsensitive ? destination.toUpperCase() : destination
+    const existingInstaller = join(
+      directory,
+      existingName,
+    )
+    await writeFile(
+      existingInstaller,
+      'existing installer',
+    )
+
     await expect(prepareRelease({
       directory,
       version: '1.2.3',
       baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
     })).rejects.toThrow('Release download already exists: Othrys-1.2.3-linux-x64.AppImage')
-    expect((await readdir(directory)).sort()).toEqual(files)
+    expect((await readdir(directory)).sort()).toEqual([
+      existingName,
+      ...files,
+    ].sort())
     expect(await readFile(
-      join(
-        directory,
-        files[0],
-      ),
+      existingInstaller,
       'utf8',
-    )).toBe(files[0])
+    )).toBe('existing installer')
   },
 )
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { lstat, readdir, rename, writeFile } from 'node:fs/promises'
+import { createReadStream, lstatSync } from 'node:fs'
+import { lstat, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export async function prepareRelease({
@@ -19,7 +19,6 @@ export async function prepareRelease({
     'linux-x64.AppImage',
   ]
 
-  const existingNames = new Set(await readdir(directory))
   const installers = downloads.map(download => ({
     name: `Othrys-${download}`,
     releaseName: `Othrys-${version}-${download}`,
@@ -39,7 +38,14 @@ export async function prepareRelease({
       throw new Error(`Expected a nonempty release download: ${name}`)
     }
 
-    if (existingNames.has(releaseName)) {
+    const destination = join(
+      directory,
+      releaseName,
+    )
+    if (lstatSync(
+      destination,
+      { throwIfNoEntry: false },
+    )) {
       throw new Error(`Release download already exists: ${releaseName}`)
     }
   }
