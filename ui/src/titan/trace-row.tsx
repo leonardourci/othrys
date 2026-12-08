@@ -57,25 +57,39 @@ export function ProgressTrace({
     row: tool,
     texts: loaded.texts,
   }) : {}
-  const fallbackCopy = tool?.call?.tool ?? 'Tool output'
-  const read = useContext(TraceTexts)
+  const readTraceTexts = useContext(TraceTexts)
+  const copyContent = row.kind === 'tool' ? {
+    write: async () => {
+      const clipboard = navigator.clipboard
 
-  // A closed row has not loaded its texts yet, so copying reads them first.
-  const copiedBlob = async () => {
-    const texts = loaded.texts ?? (tool && await read?.({ ids: tool.texts }))
-    const full = tool && texts ? openedTool({
-      row: tool,
-      texts,
-    }) : {}
+      if (!clipboard) {
+        throw new Error('Clipboard is unavailable.')
+      }
 
-    return new Blob(
-      [full.input ?? full.output ?? fallbackCopy],
-      { type: 'text/plain' },
-    )
-  }
+      const fallback = row.call?.tool ?? 'Tool output'
 
-  // The clipboard takes the pending text at once; Safari refuses a write that starts after the click.
-  const copy = () => navigator.clipboard.write([new ClipboardItem({ 'text/plain': copiedBlob() })])
+      if (loaded.texts || !readTraceTexts) {
+        await clipboard.writeText(shown.input ?? shown.output ?? fallback)
+
+        return
+      }
+
+      const pendingText = Promise.resolve().then(async () => {
+        const texts = await readTraceTexts({ ids: row.texts })
+        const { input, output } = texts ? openedTool({ row, texts }) : {}
+
+        return new Blob(
+          [input ?? output ?? fallback],
+          { type: 'text/plain' },
+        )
+      })
+      const writeDuringClick = async () => clipboard.write([new ClipboardItem({ 'text/plain': pendingText })])
+      await Promise.all([
+        pendingText,
+        writeDuringClick(),
+      ])
+    },
+  } : { text: () => row.entry.text }
   const words = label.sentence.map((
     part,
     index,
@@ -93,7 +107,7 @@ export function ProgressTrace({
       <summary className="[&:hover_.trace-copy]:opacity-100 [&:focus-within_.trace-copy]:opacity-100 flex items-center gap-2 min-w-0 py-1 px-0 cursor-pointer list-none [&::-webkit-details-marker]:hidden [&_strong]:shrink-0 [&_strong]:font-medium [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&>svg]:bg-raised [&>svg]:rounded-full [&>svg]:size-5 [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />
         <span className="trace-label">{words}</span>
-        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" {...tool ? { write: copy } : { text: () => row.entry.text }} />
+        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" {...copyContent} />
       </summary>
       {tool ? (
         <>

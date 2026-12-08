@@ -2337,13 +2337,18 @@ test(
           'clipboard',
           {
             value: {
-              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns these signatures.
-              writeText: async (text: string) => {
+              writeText: async (...[text]: Parameters<Clipboard['writeText']>) => {
                 document.body.dataset.pasted = text
               },
-              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns these signatures.
-              write: async ([item]: ClipboardItem[]) => {
-                document.body.dataset.pasted = await (await item!.getType('text/plain')).text()
+              write: async (...[items]: Parameters<Clipboard['write']>) => {
+                const [item] = items
+
+                if (!item) {
+                  throw new Error('No clipboard item was supplied.')
+                }
+
+                const blob = await item.getType('text/plain')
+                document.body.dataset.pasted = await blob.text()
               },
             },
           },
@@ -2352,7 +2357,9 @@ test(
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
     await workspace.locator('.turn-actions > .disclosure > summary').click()
-    await workspace.locator('.trace-copy').click()
+    const tool = workspace.locator('details[data-progress-kind=tool]')
+    await tool.getByRole('button', { name: 'Copy', exact: true }).click()
+    await tool.getByRole('button', { name: 'Copied', exact: true }).waitFor()
     await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe('echo 0')
   },
 )
