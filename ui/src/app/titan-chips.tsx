@@ -31,14 +31,14 @@ function TitanChip({
   current,
   expanded,
   onClick,
-  onKeyDown,
+  onKeyDownCapture,
   children,
 }: {
   titan: TitanSummary
   current: boolean
   expanded?: boolean
   onClick: MouseEventHandler<HTMLButtonElement>
-  onKeyDown?: KeyboardEventHandler<HTMLButtonElement>
+  onKeyDownCapture?: KeyboardEventHandler<HTMLButtonElement>
   children?: ReactNode
 }) {
   return (
@@ -54,7 +54,7 @@ function TitanChip({
       aria-haspopup="menu"
       aria-expanded={expanded}
       onClick={onClick}
-      onKeyDown={onKeyDown}
+      onKeyDownCapture={onKeyDownCapture}
     >
       <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
       <WaitingCount count={titanWaiting({ titan })} />
@@ -324,12 +324,15 @@ function TitanDropdown({
       {chip({
         expanded: shown,
         toggle,
-        openFromKeyboard: event => {
-          if (event.key !== 'ArrowDown' || dragging.current) {
+        openFromKeyboard: ({
+          key,
+          nativeEvent,
+        }) => {
+          if (key !== 'ArrowDown' || dragging.current) {
             return
           }
 
-          event.preventDefault()
+          nativeEvent.preventDefault()
           clearTimeout(timer.current)
 
           if (open === 'click' && panel.current) {
@@ -405,7 +408,7 @@ function OtherTitan({
           titan={titan}
           current={false}
           expanded={expanded}
-          onKeyDown={openFromKeyboard}
+          onKeyDownCapture={openFromKeyboard}
           onClick={() => navigate({ url: `/titan/${encodeURIComponent(titan.id)}/` })}
         />
       )}
@@ -492,7 +495,7 @@ export function TitanChips({
                   current
                   expanded={expanded}
                   onClick={toggle}
-                  onKeyDown={openFromKeyboard}
+                  onKeyDownCapture={openFromKeyboard}
                 >
                   <DisclosureChevron expanded={expanded} />
                 </TitanChip>

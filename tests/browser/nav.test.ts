@@ -432,7 +432,8 @@ test(
     )
     await expect(harvest.evaluate(item => document.activeElement === item)).resolves.toBe(true)
     await page.keyboard.press('Escape')
-    await expect(otherChip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
+    const focusReturned = await otherChip.evaluate(element => document.activeElement === element)
+    expect(focusReturned).toBe(true)
 
     await expect(bar.getByRole(
       'button',
