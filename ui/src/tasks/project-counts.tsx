@@ -30,10 +30,10 @@ export function ProjectRowLabel({
   return (
     <>
       <span>{title}</span>
-      <div className="flex items-center gap-2">
+      <span className="flex items-center gap-2">
         <ProjectCounts asks={asks} running={running} />
         <span className="text-meta text-muted">{cards}</span>
-      </div>
+      </span>
     </>
   )
 }

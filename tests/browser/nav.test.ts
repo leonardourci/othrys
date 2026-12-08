@@ -394,10 +394,8 @@ test(
       'group',
       { name: 'Projects' },
     ).getByRole('menuitem')
-    const order = async () => (await rows.allTextContents()).map(text => text.replace(
-      /\d+$/,
-      '',
-    ))
+    const firstProjectIs = ({ name }: { name: RegExp }) =>
+      rows.first().and(menu.getByRole('menuitem', { name })).count()
     await chip.waitFor()
     await expect(bar.getByRole(
       'button',
@@ -431,10 +429,21 @@ test(
     await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
 
     await chip.click()
-    const initial = await order()
-    expect(initial[0]).toContain('hearth')
-    const from = (await rows.nth(1).boundingBox())!
-    const to = (await rows.first().boundingBox())!
+    await page.mouse.move(
+      900,
+      700,
+    )
+    const hideNav = menu.getByRole('menuitem', { name: /^Hide the nav/ })
+    await page.keyboard.press('End')
+    await expect(hideNav.evaluate(item => document.activeElement === item)).resolves.toBe(true)
+    await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
+    const from = await rows.nth(1).boundingBox()
+    const to = await rows.first().boundingBox()
+
+    if (!from || !to) {
+      throw new Error('Both project rows must be visible to drag')
+    }
+
     await page.mouse.move(
       from.x + 40,
       from.y + from.height / 2,
@@ -451,9 +460,7 @@ test(
       check: async () => {
         await page.reload()
         await chip.click()
-        const saved = await order()
-
-        return !!saved[0]?.includes('ember')
+        return (await firstProjectIs({ name: /^ember\b/ })) === 1
       },
     })
 

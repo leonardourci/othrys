@@ -930,6 +930,7 @@ export function TitanView({
           titan: navigation.titanId,
         }}
         disabledSort={pinned || !connected}
+        data-sort-disabled={pinned}
         variant="menu-choice"
         className="w-full flex-none"
         onClick={() => revealProject({ id: column.id })}
@@ -1249,6 +1250,7 @@ export function TitanView({
           <TitanChips
             titans={edits.titans}
             current={navigation.titanId}
+            connected={connected}
             navigate={navigate}
             menu={titanMenu}
             openProject={async ({

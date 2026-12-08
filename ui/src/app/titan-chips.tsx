@@ -71,6 +71,11 @@ function focusStep({
   key: string
 }) {
   const items = menuItems({ panel })
+
+  if (items.length === 0) {
+    return false
+  }
+
   const at = items.indexOf(document.activeElement as HTMLElement)
   const targets: Record<string, number> = {
     ArrowDown: (at + 1) % items.length,
@@ -78,18 +83,15 @@ function focusStep({
     Home: 0,
     End: items.length - 1,
   }
-  const target = targets[key]
-
-  if (target === undefined) {
+  if (!Object.hasOwn(targets, key)) {
     return false
   }
 
-  items[target]?.focus()
+  items[targets[key]]?.focus()
 
   return true
 }
 
-// Hovering opens the panel until the pointer leaves; a click keeps it until a choice, Escape or a press elsewhere.
 function TitanDropdown({
   label,
   chip,
@@ -127,7 +129,7 @@ function TitanDropdown({
     setOpen(null)
   }
 
-  const later = ({
+  const scheduleHover = ({
     delay,
     next,
   }: {
@@ -141,7 +143,7 @@ function TitanDropdown({
     )
   }
 
-  const leave = () => later({
+  const closeOnPointerLeave = () => scheduleHover({
     delay: HOVER_CLOSE_MS,
     next: ({ current }) => current === 'hover' && !dragging.current ? null : current,
   })
@@ -151,14 +153,15 @@ function TitanDropdown({
     [],
   )
 
-  // A drag that ends outside the panel sends no further pointerleave.
   useEffect(
     () => {
-      if (!dragged && anchor.current && !anchor.current.matches(':hover')) {
-        leave()
+      const pointerOutside = !anchor.current?.matches(':hover')
+
+      if (!dragged && open === 'hover' && pointerOutside) {
+        closeOnPointerLeave()
       }
     },
-    [dragged],
+    [dragged, open],
   )
 
   useEffect(
@@ -174,7 +177,6 @@ function TitanDropdown({
       }
 
       const escape = (event: KeyboardEvent) => {
-        // A keyboard drag takes Escape for itself and marks it handled.
         if (event.key === 'Escape' && !event.defaultPrevented) {
           event.preventDefault()
           close()
@@ -255,13 +257,13 @@ function TitanDropdown({
       className="titan-hover contents"
       onPointerEnter={event => {
         if (event.pointerType === 'mouse') {
-          later({
+          scheduleHover({
             delay: HOVER_OPEN_MS,
             next: ({ current }) => current ?? 'hover',
           })
         }
       }}
-      onPointerLeave={leave}
+      onPointerLeave={closeOnPointerLeave}
       onBlur={({ relatedTarget }) => {
         if (relatedTarget && !anchor.current?.contains(relatedTarget)) {
           close()
@@ -273,24 +275,25 @@ function TitanDropdown({
         toggle,
       })}
       {shown && (
-        // Not a popover: the top layer would cover the row being dragged.
         <FloatingPanel
           ref={panel}
           role="menu"
           aria-label={label}
           className="titan-menu menu-items z-80 flex max-h-menu-height w-65 max-w-menu-viewport flex-col rounded-lg p-1"
-          // eslint-disable-next-line othrys/object-params -- React owns the div event signature.
-          onKeyDown={event => {
+          onKeyDown={({
+            currentTarget,
+            key,
+            nativeEvent,
+          }) => {
             if (!dragged && focusStep({
-              panel: event.currentTarget,
-              key: event.key,
+              panel: currentTarget,
+              key,
             })) {
-              event.preventDefault()
+              nativeEvent.preventDefault()
             }
           }}
-          // eslint-disable-next-line othrys/object-params -- React owns the div event signature.
-          onClick={event => {
-            if ((event.target as Element).closest('button')) {
+          onClick={({ target }) => {
+            if (target instanceof Element && target.closest('[role="menuitem"]')) {
               close()
             }
           }}
@@ -308,11 +311,13 @@ export function MenuTitle({ titan }: { titan: TitanSummary }) {
 
 function OtherTitan({
   titan,
+  connected,
   navigate,
   openProject,
   addProject,
 }: {
   titan: TitanSummary
+  connected: boolean
   navigate({ url }: { url: string }): Promise<void>
   openProject({
     titan,
@@ -335,25 +340,28 @@ function OtherTitan({
       )}
     >
       <MenuTitle titan={titan} />
-      {titan.projects.map(project => (
-        <Button
-          key={project.name}
-          role="menuitem"
-          variant="menu-choice"
-          className="w-full flex-none"
-          onClick={() => openProject({
-            titan: titan.id,
-            path: project.name,
-          })}
-        >
-          <span>{project.name}</span>
-          <div><WaitingCount count={project.asks} /></div>
-        </Button>
-      ))}
+      <div className="project-list flex max-h-76.5 min-h-0 flex-col overflow-y-auto" role="group" aria-label="Projects">
+        {titan.projects.map(project => (
+          <Button
+            key={project.name}
+            role="menuitem"
+            variant="menu-choice"
+            className="w-full flex-none"
+            onClick={() => openProject({
+              titan: titan.id,
+              path: project.name,
+            })}
+          >
+            <span>{project.name}</span>
+            <span><WaitingCount count={project.asks} /></span>
+          </Button>
+        ))}
+      </div>
       <Button
         role="menuitem"
         variant="menu-choice"
         className="w-full flex-none text-gold"
+        disabled={!connected}
         onClick={() => addProject({ titan: titan.id })}
       >
         <Icon name="plus" size={ICON_SIZE.inline} />
@@ -366,6 +374,7 @@ function OtherTitan({
 export function TitanChips({
   titans,
   current,
+  connected,
   navigate,
   createTitan,
   menu,
@@ -374,6 +383,7 @@ export function TitanChips({
 }: {
   titans: TitanSummary[]
   current: string
+  connected: boolean
   navigate({ url }: { url: string }): Promise<void>
   createTitan(): unknown
   menu: ReactNode
@@ -418,6 +428,7 @@ export function TitanChips({
           ) : (
             <OtherTitan
               titan={titan}
+              connected={connected}
               navigate={navigate}
               openProject={openProject}
               addProject={addProject}
