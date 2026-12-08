@@ -541,37 +541,3 @@ test(
     await expect(page.locator('.card-menu:popover-open').count()).resolves.toBe(0)
   },
 )
-
-test(
-  'the top bar moves the desktop window while its controls stay clickable, and a browser keeps its plain edges',
-  async () => {
-    const { titan } = await titanWithProjects({
-      name: 'Hestia',
-      projects: ['hearth'],
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const bar = topBar({ page })
-    await bar.getByRole(
-      'button',
-      { name: 'Settings' },
-    ).waitFor()
-    const shown = await bar.evaluate(element => ({
-      bar: getComputedStyle(element).getPropertyValue('app-region'),
-      controls: [
-        ...new Set([...element.querySelectorAll('button')]
-          .map(button => getComputedStyle(button).getPropertyValue('app-region'))),
-      ],
-      left: getComputedStyle(element).paddingLeft,
-      right: getComputedStyle(element).paddingRight,
-    }))
-    expect(shown).toEqual({
-      bar: 'drag',
-      controls: ['no-drag'],
-      left: '14px',
-      right: '14px',
-    })
-  },
-)

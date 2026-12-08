@@ -309,10 +309,8 @@
   *, *::before, *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
 }
 
-/* The desktop app has no native title bar, so the top bar moves the window. The strip covers screens without a bar and is empty in browsers. */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(titlebar-area-height, 0px); pointer-events: none; app-region: drag; }
-/* A drag region swallows the pointer, so the edge that reveals a hidden nav stays out of it. */
-:root[data-nav-hidden] body::before { top: 4px; }
+:root[data-nav-hidden] { --nav-reveal-edge: 4px; }
+body::before { content: ""; position: fixed; inset: var(--nav-reveal-edge, 0px) 0 auto; height: max(0px, env(titlebar-area-height, 0px) - var(--nav-reveal-edge, 0px)); pointer-events: none; app-region: drag; }
 .topbar { app-region: drag; }
 button, a, input, textarea, dialog, [contenteditable], [popover], [role="dialog"], [role="menu"], [role="listbox"] { app-region: no-drag; }
 
@@ -465,7 +463,6 @@ kbd {
  .empty{
   @apply my-1.25 mx-0 py-4 px-2 text-center border-0 rounded-control text-muted text-ui; } }
 
-/* The desktop app's window controls sit over the top bar; elsewhere the env() fallbacks leave the plain gutter. */
 @utility window-controls-gutter {
   --gutter: --spacing(3.5);
   padding-left: max(var(--gutter), env(titlebar-area-x, 0px));
