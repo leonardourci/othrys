@@ -8,12 +8,13 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
-import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
+import { useTouch } from '#web-shared/screen.ts'
+import { NavChip } from './nav-chip.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { UpgradeHint } from '#web-upgrade/upgrade-hint.tsx'
 
 const NAV_REVEAL_EDGE = 4
-const BAR = 'topbar visible fixed inset-x-0 top-0 z-70 flex h-topbar-height items-center gap-3 border-b border-line bg-background px-3.5 pt-safe-top max-phone:gap-1.5 max-phone:px-2'
+const BAR = 'topbar visible fixed inset-x-0 top-0 z-70 flex h-bar-height items-center gap-3 border-b border-line bg-background window-controls-gutter pt-safe-top max-phone:gap-1.5'
 
 function useTopEdgePeek({ enabled }: { enabled: boolean }) {
   const [
@@ -107,6 +108,8 @@ export function Panel({
     setSheetOpen,
   ] = useState(false)
   const compact = hidden && (phone || !peeking)
+  const touch = useTouch()
+  const navOverlay = hidden && !phone && !touch
   const phoneHeader = shown && phone && compact
   useEffect(
     () => {
@@ -126,10 +129,15 @@ export function Panel({
         'data-nav-hidden',
         hidden,
       )
+      document.documentElement.toggleAttribute(
+        'data-nav-overlay',
+        navOverlay,
+      )
     },
     [
       shown,
       hidden,
+      navOverlay,
     ],
   )
 
@@ -163,21 +171,10 @@ export function Panel({
   )
 
   if (compact && !phone) {
-    return createPortal(
-      <header className="topbar-chip fixed top-0 left-3 z-70 flex h-topbar-height items-center pt-safe-top" aria-label="Othrys navigation">
-        <Button
-          variant="surface"
-          className="nav-chip gap-1.75 rounded-full border-gold-line bg-gold-wash px-2.5 py-1"
-          aria-label="Show the nav"
-          onClick={reveal}
-        >
-          {titanLabel}
-          <WaitingCount count={waiting} />
-          <DisclosureChevron expanded={false} />
-        </Button>
-      </header>,
+    return touch ? createPortal(
+      <NavChip label={titanLabel} waiting={waiting} reveal={reveal} />,
       document.body,
-    )
+    ) : null
   }
 
   if (compact) {

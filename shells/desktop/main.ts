@@ -1,6 +1,6 @@
 import { desktopProfile } from './profile.ts'
 import { desktopUpdates } from './updates.ts'
-import { autoUpdater, app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
+import { autoUpdater, app, BrowserWindow, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -80,6 +80,29 @@ const preferences = () => join(
 let window: BrowserWindow | undefined
 let server: string | undefined
 let savingServer = false
+const TOP_BAR_HEIGHT = 49
+const systemBackground = () => nativeTheme.shouldUseDarkColors ? '#0e0f11' : '#ffffff'
+
+function titleBar() {
+  if (process.platform === 'darwin') {
+    return {
+      titleBarStyle: 'hiddenInset' as const,
+      titleBarOverlay: { height: TOP_BAR_HEIGHT },
+      trafficLightPosition: {
+        x: 14,
+        y: 17,
+      },
+    }
+  }
+
+  return {
+    titleBarStyle: 'hidden' as const,
+    titleBarOverlay: {
+      color: systemBackground(),
+      height: TOP_BAR_HEIGHT,
+    },
+  }
+}
 
 function isWebAddress({ address }: { address: URL }) {
   return address.protocol === 'http:' || address.protocol === 'https:'
@@ -210,6 +233,7 @@ async function createWindow() {
     title: 'Othrys',
     width: 1200,
     height: 850,
+    ...titleBar(),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -239,6 +263,17 @@ async function createWindow() {
     if (mainFrame && remote && code !== ABORTED_NAVIGATION) {
       void showConnection({ offline: true }).catch(console.error)
     }
+  }
+
+  if (process.platform === 'linux') {
+    window.setMenuBarVisibility(false)
+    contents.on(
+      'did-change-theme-color',
+      (
+        _event,
+        color,
+      ) => window?.setTitleBarOverlay({ color: color ?? systemBackground() }),
+    )
   }
 
   contents.on(
@@ -432,6 +467,7 @@ void app.whenReady().then(async () => {
       submenu: [
         {
           label: 'Set up Othrys…',
+          accelerator: 'CmdOrCtrl+Shift+,',
           click: () => {
             if (server) {
               void window?.loadURL(`${server.split('?')[0]}?setup=1`).catch(console.error)

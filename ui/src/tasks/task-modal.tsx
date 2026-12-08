@@ -23,7 +23,7 @@ export function TaskCardModal({
     <Dialog
       title={title}
       layoutId={layoutId}
-      className="task-modal max-h-none! max-w-none! overflow-visible! max-phone:m-0 max-phone:h-dvh! max-phone:w-screen! max-phone:rounded-none max-phone:border-0 max-phone:pt-safe-top max-phone:pb-safe-bottom"
+      className="task-modal max-h-none! max-w-none! overflow-visible! max-phone:m-0 max-phone:h-dvh! max-phone:w-screen! max-phone:rounded-none max-phone:border-0 max-phone:pt-window-top max-phone:pb-safe-bottom"
       style={runtimeStyle(modal.size)}
       close={close}
     >

@@ -24,9 +24,15 @@ Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux mach
 
 Make the AppImage executable (`chmod +x Othrys-linux-x64.AppImage`) and open it. First launch copies the runtime into `~/.local/share/othrys/app`, installs a systemd user service and `~/.local/bin/othrys`, and opens the same setup screen as the Mac. Add `~/.local/bin` to your shell's PATH. The installed runtime must stay in place while the service is installed. The desktop needs GTK 3, NSS, ALSA, GBM and unprivileged user namespaces for Electron's sandbox. FUSE is required to mount the AppImage; on systems without it, launch with `--appimage-extract-and-run`.
 
+Linux shows no menu bar; press Ctrl+Shift+, to open the setup screen again, and the other menu shortcuts still work.
+
 Closing the window quits the Linux app and leaves the service running. The shared Stop Othrys when quitting the app setting is off by default; enabling it stops only the unchanged app-owned service. Opening the app starts that service again. An existing local server is opened without replacing its service. Use `othrys setup --remove` to uninstall the background service. Automatic app updates are available only on Mac with a signing identity.
 
 For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOME` to a temporary folder and `OTHRYS_DESKTOP_PORT` to an unused port. The user service uses that Linux user's systemd configuration; never point a Linux trial at a shared Mac home.
+
+## Desktop window
+
+The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
 
 ## Android
 
