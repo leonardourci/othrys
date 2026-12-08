@@ -186,10 +186,6 @@ export function TaskChat({
   const drafts = useChatDrafts({
     titanId,
     chat: card.id,
-    text: stored({
-      key: `${key}:draft`,
-      fallback: '',
-    }),
     commentsKey: `${key}:comments`,
     command,
     connected,

@@ -160,7 +160,6 @@ export function TitanView({
   const chatDrafts = useChatDrafts({
     titanId: navigation.titanId,
     chat: TITAN_CARD,
-    text: restored.drafts?.[TITAN_CARD],
     commentsKey,
     command,
     connected,

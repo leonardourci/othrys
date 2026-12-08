@@ -9,7 +9,6 @@ export type Restore = {
     ids: string[]
   }
   page?: string
-  drafts?: Record<string, string>
   scroll?: Record<string, [number, number]>
 }
 
