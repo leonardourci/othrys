@@ -116,37 +116,45 @@ export function useChatDrafts({
       key,
       entry,
     )
-    cachedDraft({ key }).then(draft => {
-      if (draft) {
-        entry.drafts.restore({ draft })
-      }
-    })
-      .catch(error => failed({ error }))
 
-    try {
-      const legacy = legacyComments({ key: commentsKey })
+    const restore = async () => {
+      try {
+        const draft = await cachedDraft({ key })
 
-      if (legacy.comments.length) {
-        const current = entry.drafts.read()
-        const migrated = legacy.comments.filter(comment =>
-          !current.comments.some(item => item.id === comment.id))
-        entry.drafts.setComments({
-          items: [
-            ...current.comments,
-            ...migrated,
-          ],
-        })
-        cachedDraft({
-          key,
-          draft: entry.drafts.read(),
-        }).then(legacy.clear)
-          .catch(error => failed({ error }))
-      } else {
-        legacy.clear()
+        if (draft) {
+          entry.drafts.restore({ draft })
+        }
+      } catch (error) {
+        failed({ error })
       }
-    } catch (error) {
-      failed({ error })
+
+      try {
+        const legacy = legacyComments({ key: commentsKey })
+
+        if (legacy.comments.length) {
+          const current = entry.drafts.read()
+          const migrated = legacy.comments.filter(comment =>
+            !current.comments.some(item => item.id === comment.id))
+          entry.drafts.setComments({
+            items: [
+              ...current.comments,
+              ...migrated,
+            ],
+          })
+          await cachedDraft({
+            key,
+            draft: entry.drafts.read(),
+          })
+          legacy.clear()
+        } else {
+          legacy.clear()
+        }
+      } catch (error) {
+        failed({ error })
+      }
     }
+
+    restore().catch(error => failed({ error }))
 
     if (text && !entry.drafts.read().text) {
       entry.drafts.setDraft({ text })

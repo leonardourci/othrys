@@ -34,10 +34,15 @@ export function createDraftStore({
   )
 
   const receive = ({ draft }: { draft: ComposerDraft }) => {
-    if (!newerDraft({
+    const current = live.getState()
+    const newer = newerDraft({
       incoming: draft,
-      current: live.getState(),
-    })) {
+      current,
+    })
+    const fileEdit = !dirty && draft.id === current.id && draft.edited === current.edited
+      && JSON.stringify(draft) !== JSON.stringify(current)
+
+    if (!newer && !fileEdit) {
       return
     }
 
@@ -79,7 +84,7 @@ export function createDraftStore({
       .finally(() => {
         saving = false
 
-        if (dirty && live.getState().id !== draft.id) {
+        if (dirty && live.getState().id !== draft.id && timer === undefined) {
           flush()
         }
       })

@@ -109,7 +109,7 @@ export function TaskCreate({
   })
   const drafts = useChatDrafts({
     titanId,
-    chat: `new:${attempt.current}`,
+    chat: `new:${identity}`,
     text: draft?.prompt ?? '',
     commentsKey: `${storageIdentity}:new:${attempt.current}:comments`,
     command,
