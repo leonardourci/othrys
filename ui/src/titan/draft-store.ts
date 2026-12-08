@@ -68,6 +68,7 @@ export function createDraftStore({
     }
 
     const draft = live.getState()
+    cache({ draft })
 
     if (!online || saving) {
       return
@@ -130,7 +131,6 @@ export function createDraftStore({
       true,
     )
     dirty = true
-    cache({ draft: live.getState() })
 
     if (structural || mentionedTasks({ text }) !== mentionedTasks({ text: current.text })) {
       publish()
@@ -196,5 +196,34 @@ export function createDraftStore({
         text,
       } : comment),
     }),
+  }
+}
+
+export function watchDraftLifecycle({ drafts }: { drafts: { flush(): void } }) {
+  const hidden = () => {
+    if (document.visibilityState === 'hidden') {
+      drafts.flush()
+    }
+  }
+
+  window.addEventListener(
+    'pagehide',
+    drafts.flush,
+  )
+  document.addEventListener(
+    'visibilitychange',
+    hidden,
+  )
+
+  return () => {
+    window.removeEventListener(
+      'pagehide',
+      drafts.flush,
+    )
+    document.removeEventListener(
+      'visibilitychange',
+      hidden,
+    )
+    drafts.flush()
   }
 }

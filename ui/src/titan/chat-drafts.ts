@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { draftValue, type ComposerDraft } from '#titan/drafts/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { log } from '#web-app/log.ts'
-import { createDraftStore } from './draft-store.ts'
+import { createDraftStore, watchDraftLifecycle } from './draft-store.ts'
 import { cachedDraft } from './draft-cache.ts'
 import { legacyComments } from './comment-storage.ts'
 
@@ -238,20 +238,7 @@ export function useChatDrafts({
     ],
   )
   useEffect(
-    () => {
-      addEventListener(
-        'pagehide',
-        drafts.flush,
-      )
-
-      return () => {
-        removeEventListener(
-          'pagehide',
-          drafts.flush,
-        )
-        drafts.flush()
-      }
-    },
+    () => watchDraftLifecycle({ drafts }),
     [drafts],
   )
 
