@@ -683,7 +683,7 @@ test(
           const hint = parent?.querySelector('.composer-hint')
 
           if (!parent || !hint) {
-            return null
+            throw new Error('The focus hint must remain mounted while typing to compare draft widths')
           }
 
           const usableWidth = () => {
@@ -707,7 +707,10 @@ test(
             withoutHint,
           }
         })
-        expect(widths?.withHint).toBe(widths?.withoutHint)
+        expect(
+          widths.withHint,
+          `${label} at ${width}px`,
+        ).toBe(widths.withoutHint)
         const wrapsAtRightEdge = await composer.evaluate(
           (
             field,
