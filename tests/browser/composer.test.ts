@@ -675,7 +675,10 @@ test(
             && parseFloat(placeholder.width) > 0
             && right <= hint.getBoundingClientRect().left
         })
-        expect(placeholderFits).toBe(true)
+        expect(
+          placeholderFits,
+          `${label} at ${width}px`,
+        ).toBe(true)
         const word = 'word '
         await composer.fill(word.repeat(80).trim())
         const widths = await composer.evaluate(field => {
@@ -733,12 +736,13 @@ test(
               draft,
               wordLength,
             )
-            const wordWidth = text.getBoundingClientRect().width
+            const wordBounds = text.getBoundingClientRect()
             const fieldBounds = field.getBoundingClientRect()
             const leftInset = textBounds.left - fieldBounds.left
             const rightInset = fieldBounds.right - textBounds.right
+            const spansMultipleLines = textBounds.height > wordBounds.height
 
-            return rightInset >= 0 && rightInset <= leftInset + wordWidth
+            return spansMultipleLines && rightInset >= 0 && rightInset <= leftInset + wordBounds.width
           },
           word.length,
         )
