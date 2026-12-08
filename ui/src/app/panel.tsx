@@ -109,7 +109,7 @@ export function Panel({
   ] = useState(false)
   const compact = hidden && (phone || !peeking)
   const touch = useTouch()
-  const gone = hidden && !phone && !touch
+  const navOverlay = hidden && !phone && !touch
   const phoneHeader = shown && phone && compact
   useEffect(
     () => {
@@ -130,14 +130,14 @@ export function Panel({
         hidden,
       )
       document.documentElement.toggleAttribute(
-        'data-nav-gone',
-        gone,
+        'data-nav-overlay',
+        navOverlay,
       )
     },
     [
       shown,
       hidden,
-      gone,
+      navOverlay,
     ],
   )
 

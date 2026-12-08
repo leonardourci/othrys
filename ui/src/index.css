@@ -180,7 +180,7 @@
   --animate-reply-appear: reply-appear var(--transition-duration-fast) var(--ease-ui);
   --spacing-dialog: min(600px, calc(100vw - 32px));
   --spacing-oracle: min(980px, calc(100vw - 32px));
-  --spacing-bar-height: calc(var(--spacing) * 12.5 + var(--spacing-safe-top));
+  --spacing-bar-height: max(calc(var(--spacing) * 12.5 + var(--spacing-safe-top)), env(titlebar-area-height, 0px));
   --spacing-topbar-height: var(--spacing-bar-height);
   --spacing-oracle-top: calc(var(--spacing-topbar-height) + var(--spacing) * 3.5);
   --spacing-oracle-bottom: calc(var(--spacing) * 5.5);
@@ -300,11 +300,15 @@
   --block-gap: .75em;
 }
 
-:root[data-nav-hidden] { --spacing-bar-height: calc(var(--spacing) * 11 + var(--spacing-safe-top)); }
-/* A hidden nav takes no room; the bar the top edge brings back lies over the page. */
-:root[data-nav-gone] { --spacing-topbar-height: var(--spacing-safe-top); --spacing-workspace-axis-top: calc(var(--spacing-safe-top) + max(0px, var(--spacing) * 2.5 - env(titlebar-area-height, 0px))); }
-/* The desktop app's window buttons then sit inside the Titan's header, which starts one frame in from the window edge. */
-:root[data-nav-gone] .titan-head { padding-left: max(var(--spacing) * 3.5, env(titlebar-area-x, 0px) - var(--spacing) * 5.5); }
+:root[data-nav-hidden] { --spacing-bar-height: max(calc(var(--spacing) * 11 + var(--spacing-safe-top)), env(titlebar-area-height, 0px)); }
+:root[data-nav-overlay] {
+  --spacing-topbar-height: var(--spacing-safe-top);
+  --spacing-workspace-axis-top: calc(var(--spacing-safe-top) + max(0px, --spacing(2.5) - env(titlebar-area-height, 0px)));
+}
+:root[data-nav-overlay] .titan-head {
+  --titan-header-inset: --spacing(5.5);
+  padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - var(--titan-header-inset));
+}
 /* The global switch and OS preference also cover third-party and inline animations. */
 :root[data-motion="off"] { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
@@ -313,9 +317,7 @@
   *, *::before, *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
 }
 
-/* The strip drags screens without a bar; without a nav it would cover the page's own controls. */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(titlebar-area-height, 0px); pointer-events: none; app-region: drag; }
-:root[data-nav-gone] body::before { display: none; }
+:root:not([data-nav-overlay]) body:not(:has(.topbar))::before { content: ""; position: fixed; inset: 0 0 auto; height: env(titlebar-area-height, 0px); pointer-events: none; app-region: drag; }
 .topbar { app-region: drag; }
 button, a, input, textarea, dialog, [contenteditable], [popover], [role="dialog"], [role="menu"], [role="listbox"] { app-region: no-drag; }
 

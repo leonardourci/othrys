@@ -266,6 +266,7 @@ async function createWindow() {
   }
 
   if (process.platform === 'linux') {
+    window.setMenuBarVisibility(false)
     contents.on(
       'did-change-theme-color',
       (

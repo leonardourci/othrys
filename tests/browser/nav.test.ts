@@ -299,7 +299,10 @@ test(
     })
     const bar = topBar({ page })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    const composer = workspace.locator('.titan-chat .composer-text')
+    const composer = workspace.getByRole(
+      'textbox',
+      { name: 'Reply to Titan' },
+    )
     const titanChips = bar.getByRole(
       'navigation',
       { name: 'Titan navigation' },
@@ -312,14 +315,20 @@ test(
     await bar.waitFor({ state: 'detached' })
     await until({
       what: 'the page to take the room the bar left',
-      check: async () => (await workspace.boundingBox())!.y < 20,
+      check: async () => {
+        const bounds = await workspace.boundingBox()
+
+        return bounds !== null && bounds.y < 20
+      },
     })
+    const hiddenBounds = await workspace.boundingBox()
 
     await page.mouse.move(
       600,
       1,
     )
     await titanChips.waitFor()
+    await expect(workspace.boundingBox()).resolves.toEqual(hiddenBounds)
     await page.mouse.move(
       600,
       500,
@@ -333,6 +342,7 @@ test(
     await titanChips.waitFor()
     await page.keyboard.press('ControlOrMeta+s')
     await bar.waitFor({ state: 'detached' })
+
     await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
 
