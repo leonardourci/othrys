@@ -230,6 +230,39 @@ test(
 )
 
 test(
+  'a wait the worker declared before the request does not silence it',
+  async () => {
+    const {
+      titan,
+      worker,
+      send,
+    } = await setUp({ key: 'earlier-wait' })
+    await workerLine({
+      titan,
+      key: 'earlier-wait',
+      line: 'waiting: the nightly job until 200',
+    })
+    await send({
+      text: 'Which job is it?',
+      id: 'ask-job',
+    })
+    await read({
+      titan,
+      key: 'earlier-wait',
+      id: 'ask-job',
+    })
+
+    await afterGrace({
+      what: 'the reminder despite the earlier wait',
+      check: () => heard({
+        worker,
+        text: 'Request ask-job still has no reply',
+      }) === 1,
+    })
+  },
+)
+
+test(
   'a worker that says it is waiting is not reminded',
   async () => {
     const {

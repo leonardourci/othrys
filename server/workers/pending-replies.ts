@@ -23,9 +23,17 @@ const reminderText = ({ id }: { id: string }) =>
   `Request ${id} still has no reply. If you have the answer, append one line to your worker.log: reply: ${id} <your answer>. If you cannot answer, say why in that line. Do not redo work or repeat side effects; only report.`
 
 // A task that waits on purpose, or on someone else, owes nothing yet.
-function parked({ card }: { card: Card }): boolean {
+function parked({
+  card,
+  request,
+}: {
+  card: Card
+  request: SteeringMessage
+}): boolean {
   const paused = card.hidden || card.hold || card.wait || card.queue || taskDone({ card })
-  const waiting = card.workerLog?.latest.code === 'waiting' || activeCompaction({ card })
+  const latest = card.workerLog?.latest
+  const declaredWait = latest?.code === 'waiting' && latest.at >= request.at
+  const waiting = declaredWait || activeCompaction({ card })
   const asked = openAsks({ card }).length || ownerGates({ card }).length
     || pendingPermissions({ card }).length
 
@@ -201,11 +209,14 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
     now: number
   }) => {
     const key = `${card.id}:${request.id}`
-    const step = parked({ card }) ? undefined : nextStep({
-      state: loadTitan({ titanId }).state,
+    const step = parked({
       card,
       request,
-    })
+    }) ? undefined : nextStep({
+        state: loadTitan({ titanId }).state,
+        card,
+        request,
+      })
 
     if (!step || !('idle' in step)) {
       idleSince.delete(key)
