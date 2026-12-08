@@ -1,6 +1,5 @@
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
-  // Records no log keeps: a saved reference to one would read back as position 0.
   readonly memoryOnly = new Set<string>()
 
   constructor({ entries = [] }: { entries?: Iterable<readonly [string, number]> } = {}) {
@@ -17,7 +16,6 @@ export class NativePositions extends Map<string, number> {
     }
   }
 
-  // The newest saved record at or before the position.
   newestIdAt({ position }: { position: number }): string | undefined {
     for (let at = position; at > 0; at -= 1) {
       const id = this.#newest.get(at)
@@ -63,6 +61,7 @@ export class NativePositions extends Map<string, number> {
     }
 
     super.delete(id)
+    this.memoryOnly.delete(id)
 
     if (this.#newest.get(position) === id) {
       this.#rescanNewest({ position })
@@ -74,6 +73,7 @@ export class NativePositions extends Map<string, number> {
   clear(): void {
     super.clear()
     this.#newest.clear()
+    this.memoryOnly.clear()
   }
 
   #rescanNewest({ position }: { position: number }): void {

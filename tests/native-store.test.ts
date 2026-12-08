@@ -207,8 +207,12 @@ test(
           actor: 'othrys',
           at: new Date().toISOString(),
         })
-        const read = writer.state.titanMessages!.find(message => message.text === answered[1])!
-        // Titan's receipt is kept in memory only, and the stop's start position falls on it.
+        const read = writer.state.titanMessages?.find(message => message.text === answered[1])
+
+        if (!read) {
+          throw new Error(`Missing answered message: ${answered[1]}`)
+        }
+
         writer.append({
           event: {
             ...base({
@@ -223,7 +227,7 @@ test(
             },
           },
         })
-        const after = writer.state.seq
+        const receiptPosition = writer.state.seq
         writer.append({
           event: {
             ...base({
@@ -251,7 +255,7 @@ test(
               id: 'waiting-restart',
               kind: 'upgrade',
               state: 'started',
-              after,
+              after: receiptPosition,
             },
           }),
         })
