@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest'
 import { connectionRequest } from '../ui/src/shell/connection.ts'
 import { archiveDesktop } from '../scripts/shells/archive-desktop.ts'
+import { limitPermissions } from '../shells/desktop/permissions.ts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { PermissionCheckHandlerHandlerDetails, PermissionRequest, Session, WebContents } from 'electron'
 
 test.skipIf(process.platform !== 'darwin')(
   'the Mac download preserves a valid bundle signature and bundle symlinks',
@@ -160,4 +162,51 @@ test.each([
 ].map(address => ({ address })))(
   'the shell refuses an unsafe or invalid server address: $address',
   ({ address }) => expect(() => connectionRequest({ address })).toThrow(),
+)
+
+test(
+  'the desktop window grants clipboard writes, so copy buttons work, and no other permission',
+  () => {
+    let request!: Parameters<Session['setPermissionRequestHandler']>[0]
+    let check!: Parameters<Session['setPermissionCheckHandler']>[0]
+    limitPermissions({
+      session: {
+        // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
+        setPermissionRequestHandler: handler => {
+          request = handler
+        },
+        // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
+        setPermissionCheckHandler: handler => {
+          check = handler
+        },
+      },
+    })
+    const answers: boolean[] = []
+
+    for (const permission of [
+      'clipboard-sanitized-write',
+      'clipboard-read',
+      'media',
+    ] as const) {
+      request(
+        {} as WebContents,
+        permission,
+        // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
+        answer => answers.push(answer),
+        {} as PermissionRequest,
+      )
+    }
+
+    expect(answers).toEqual([
+      true,
+      false,
+      false,
+    ])
+    expect(check!(
+      null,
+      'clipboard-sanitized-write',
+      '',
+      {} as PermissionCheckHandlerHandlerDetails,
+    )).toBe(false)
+  },
 )

@@ -44,6 +44,7 @@ for (const name of [
   'install',
   'updates',
   'profile',
+  'permissions',
 ]) {
   const source = await readFile(
     `shells/desktop/${name}.ts`,
