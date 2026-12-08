@@ -429,11 +429,13 @@ test(
       'menuitem',
       { name: /^ember.*waiting for you/ },
     ).waitFor()
+    await rows.first().focus()
     await page.mouse.move(
       900,
       700,
     )
     await menu.waitFor({ state: 'detached' })
+    await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
 
     await chip.focus()
     await page.keyboard.press('Enter')

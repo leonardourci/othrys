@@ -133,24 +133,39 @@ function TitanDropdown({
     setOpen(null)
   }
 
-  const scheduleHover = ({
-    delay,
-    next,
-  }: {
-    delay: number
-    next({ current }: { current: typeof open }): typeof open
-  }) => {
+  const openOnPointerEnter = () => {
     clearTimeout(timer.current)
+
+    if (open || dragging.current) {
+      return
+    }
+
     timer.current = setTimeout(
-      () => setOpen(current => next({ current })),
-      delay,
+      () => {
+        if (!dragging.current) {
+          setOpen('hover')
+        }
+      },
+      HOVER_OPEN_MS,
     )
   }
 
-  const closeOnPointerLeave = () => scheduleHover({
-    delay: HOVER_CLOSE_MS,
-    next: ({ current }) => current === 'hover' && !dragging.current ? null : current,
-  })
+  const closeOnPointerLeave = () => {
+    clearTimeout(timer.current)
+
+    if (open !== 'hover') {
+      return
+    }
+
+    timer.current = setTimeout(
+      () => {
+        if (!dragging.current) {
+          close()
+        }
+      },
+      HOVER_CLOSE_MS,
+    )
+  }
 
   useEffect(
     () => () => clearTimeout(timer.current),
@@ -289,10 +304,7 @@ function TitanDropdown({
       className="titan-hover contents"
       onPointerEnter={event => {
         if (event.pointerType === 'mouse') {
-          scheduleHover({
-            delay: HOVER_OPEN_MS,
-            next: ({ current }) => current ?? 'hover',
-          })
+          openOnPointerEnter()
         }
       }}
       onPointerLeave={closeOnPointerLeave}
@@ -313,16 +325,13 @@ function TitanDropdown({
           role="menu"
           aria-label={label}
           className="titan-menu menu-items z-80 flex max-h-menu-height w-65 max-w-menu-viewport flex-col rounded-lg p-1"
-          onKeyDown={({
-            currentTarget,
-            key,
-            nativeEvent,
-          }) => {
+          onPointerEnter={() => clearTimeout(timer.current)}
+          onKeyDown={event => {
             if (!dragged && focusStep({
-              panel: currentTarget,
-              key,
+              panel: event.currentTarget,
+              key: event.key,
             })) {
-              nativeEvent.preventDefault()
+              event.preventDefault()
             }
           }}
           onClick={({ target }) => {
