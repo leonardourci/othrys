@@ -614,14 +614,11 @@ test(
       width: 1440,
       height: 900,
     })
-    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
-      'button',
-      {
-        name: 'Project-7',
-        exact: true,
-      },
-    )
-      .click()
+    await page.locator('.titan-chip[aria-current="page"]').click()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Project-7/ },
+    ).click()
     await until({
       what: 'the requested project to be in view',
       check: () => workspace.locator('[data-column]').last()
@@ -642,14 +639,11 @@ test(
       axis.style.width = `${column.getBoundingClientRect().width}px`
       axis.scrollLeft = 0
     })
-    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
-      'button',
-      {
-        name: 'Project-7',
-        exact: true,
-      },
-    )
-      .click()
+    await page.locator('.titan-chip[aria-current="page"]').click()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Project-7/ },
+    ).click()
     await until({
       what: 'the requested project to fit when it fills the scroller',
       check: () => finalColumn.evaluate(column => {
@@ -677,7 +671,7 @@ test(
       'Fold all projects',
       'Fold Titan',
     ]) {
-      await page.locator('.active-titan .titan-chip').click()
+      await page.locator('.titan-chip[aria-current="page"]').click()
       await page.getByRole(
         'menuitem',
         {
@@ -687,14 +681,11 @@ test(
       ).click()
     }
 
-    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
-      'button',
-      {
-        name: 'Project-7',
-        exact: true,
-      },
-    )
-      .click()
+    await page.locator('.titan-chip[aria-current="page"]').click()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Project-7/ },
+    ).click()
     await until({
       what: 'the folded final project to unfold fully in view',
       check: () => workspace.locator('[data-column]').last()
@@ -1726,9 +1717,9 @@ test(
 
     const fold = ({ item }: { item: string }) => chrome({
       script: `
-    await page.click('.active-titan .titan-chip');
+    await page.click('.titan-chip[aria-current="page"]');
     await page.wait('[role="menu"] [role="menuitem"]');
-    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => item.textContent === ${JSON.stringify(item)}).click());
+    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === ${JSON.stringify(item)}).click());
   `,
     })
 

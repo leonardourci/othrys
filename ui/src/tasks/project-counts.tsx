@@ -15,3 +15,25 @@ export function ProjectCounts({
     </span>
   )
 }
+
+export function ProjectRowLabel({
+  title,
+  asks,
+  running,
+  cards,
+}: {
+  title: string
+  asks?: number
+  running?: number
+  cards: number
+}) {
+  return (
+    <>
+      <span>{title}</span>
+      <div className="flex items-center gap-2">
+        <ProjectCounts asks={asks} running={running} />
+        <span className="text-meta text-muted">{cards}</span>
+      </div>
+    </>
+  )
+}

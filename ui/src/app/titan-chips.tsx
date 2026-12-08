@@ -1,13 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type MouseEventHandler, type ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { FloatingPanel } from '#web-shared/ui/floating-panel.tsx'
-import { ContextMenu, menuPoint } from '#web-shared/ui/menu.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { SortGroup } from '#web-shared/ui/sortable.tsx'
+import { SortGroup, useSortState } from '#web-shared/ui/sortable.tsx'
 import { SortableChip } from '#web-shared/ui/sortable-chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
@@ -30,12 +29,16 @@ export const titanWaiting = ({ titan }: { titan: TitanSummary }) =>
 function TitanChip({
   titan,
   current,
+  expanded,
   onClick,
+  onKeyDownCapture,
   children,
 }: {
   titan: TitanSummary
   current: boolean
+  expanded?: boolean
   onClick: MouseEventHandler<HTMLButtonElement>
+  onKeyDownCapture?: KeyboardEventHandler<HTMLButtonElement>
   children?: ReactNode
 }) {
   return (
@@ -48,8 +51,10 @@ function TitanChip({
       }}
       variant="titan"
       aria-current={current ? 'page' : undefined}
-      aria-haspopup={current ? 'menu' : undefined}
+      aria-haspopup="menu"
+      aria-expanded={expanded}
       onClick={onClick}
+      onKeyDownCapture={onKeyDownCapture}
     >
       <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
       <WaitingCount count={titanWaiting({ titan })} />
@@ -58,42 +63,112 @@ function TitanChip({
   )
 }
 
-function HoverProjects({
-  titan,
-  openProject,
-  addProject,
+const menuItems = ({ panel }: { panel: HTMLElement }) =>
+  [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
+
+function focusStep({
+  panel,
+  key,
+}: {
+  panel: HTMLElement
+  key: string
+}) {
+  const items = menuItems({ panel })
+
+  if (items.length === 0) {
+    return false
+  }
+
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const targets: Record<string, number> = {
+    ArrowDown: (at + 1) % items.length,
+    ArrowUp: (at <= 0 ? items.length : at) - 1,
+    Home: 0,
+    End: items.length - 1,
+  }
+
+  if (!Object.hasOwn(
+    targets,
+    key,
+  )) {
+    return false
+  }
+
+  items[targets[key]]?.focus()
+
+  return true
+}
+
+function TitanDropdown({
+  label,
+  chip,
   children,
 }: {
-  titan: TitanSummary
-  openProject({
-    titan,
-    path,
+  label: string
+  chip({
+    expanded,
+    toggle,
+    openFromKeyboard,
   }: {
-    titan: string
-    path: string
-  }): void
-  addProject({ titan }: { titan: string }): void
+    expanded: boolean
+    toggle(): void
+    openFromKeyboard: KeyboardEventHandler<HTMLButtonElement>
+  }): ReactNode
   children: ReactNode
 }) {
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const dragged = useSortState().active?.kind
+  const dragging = useRef(dragged)
+  dragging.current = dragged
   const [
     open,
     setOpen,
-  ] = useState(false)
+  ] = useState<'hover' | 'click' | null>(null)
+  const shown = !!open && dragged !== 'titan'
 
-  const later = ({
-    value,
-    delay,
-  }: {
-    value: boolean
-    delay: number
-  }) => {
+  const close = () => {
     clearTimeout(timer.current)
+
+    if (panel.current?.contains(document.activeElement)) {
+      anchor.current?.querySelector<HTMLElement>('.titan-chip')?.focus()
+    }
+
+    setOpen(null)
+  }
+
+  const openOnPointerEnter = () => {
+    clearTimeout(timer.current)
+
+    if (open || dragging.current) {
+      return
+    }
+
     timer.current = setTimeout(
-      () => setOpen(value),
-      delay,
+      () => {
+        if (!dragging.current) {
+          setOpen('hover')
+        }
+      },
+      HOVER_OPEN_MS,
+    )
+  }
+
+  const closeOnPointerLeave = () => {
+    clearTimeout(timer.current)
+
+    if (open !== 'hover') {
+      return
+    }
+
+    timer.current = setTimeout(
+      () => {
+        if (!dragging.current) {
+          close()
+        }
+      },
+      HOVER_CLOSE_MS,
     )
   }
 
@@ -102,37 +177,131 @@ function HoverProjects({
     [],
   )
 
-  useLayoutEffect(
+  useEffect(
     () => {
-      const element = panel.current
-      const chip = anchor.current?.querySelector('.titan-chip')?.getBoundingClientRect()
+      const pointerOverChip = anchor.current?.querySelector('.titan-chip:hover')
+      const pointerOverPanel = panel.current?.matches(':hover')
 
-      if (!open || !element || !chip) {
+      if (!dragged && open === 'hover' && !pointerOverChip && !pointerOverPanel) {
+        closeOnPointerLeave()
+      }
+    },
+    [
+      dragged,
+      open,
+    ],
+  )
+
+  useEffect(
+    () => {
+      if (!shown) {
         return
       }
 
-      element.showPopover()
-      applyRuntimeStyle({
-        element,
-        values: {
-          left: Math.max(
-            VIEWPORT_GAP,
-            Math.min(
-              chip.left,
-              innerWidth - element.offsetWidth - VIEWPORT_GAP,
+      const outside = (event: PointerEvent) => {
+        if (!anchor.current?.contains(event.target as Node)) {
+          close()
+        }
+      }
+
+      const escape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !event.defaultPrevented && !dragging.current) {
+          event.preventDefault()
+          close()
+        }
+      }
+
+      document.addEventListener(
+        'pointerdown',
+        outside,
+      )
+      document.addEventListener(
+        'keydown',
+        escape,
+      )
+
+      return () => {
+        document.removeEventListener(
+          'pointerdown',
+          outside,
+        )
+        document.removeEventListener(
+          'keydown',
+          escape,
+        )
+      }
+    },
+    [shown],
+  )
+
+  useLayoutEffect(
+    () => {
+      const element = panel.current
+      const chipElement = anchor.current?.querySelector('.titan-chip')
+
+      if (!shown || !element || !chipElement) {
+        return
+      }
+
+      const position = () => {
+        const box = chipElement.getBoundingClientRect()
+        applyRuntimeStyle({
+          element,
+          values: {
+            left: Math.max(
+              VIEWPORT_GAP,
+              Math.min(
+                box.left,
+                innerWidth - element.offsetWidth - VIEWPORT_GAP,
+              ),
             ),
-          ),
-          top: chip.bottom + PANEL_GAP,
-        },
-      })
+            top: box.bottom + PANEL_GAP,
+          },
+        })
+      }
+
+      position()
+      const nav = chipElement.closest('nav')
+      nav?.addEventListener(
+        'scroll',
+        position,
+      )
+      window.addEventListener(
+        'resize',
+        position,
+      )
+
+      return () => {
+        nav?.removeEventListener(
+          'scroll',
+          position,
+        )
+        window.removeEventListener(
+          'resize',
+          position,
+        )
+      }
+    },
+    [shown],
+  )
+
+  useLayoutEffect(
+    () => {
+      if (open === 'click' && panel.current) {
+        menuItems({ panel: panel.current })[0]?.focus()
+      }
     },
     [open],
   )
 
-  const choose = ({ action }: { action(): void }) => {
+  const toggle = () => {
     clearTimeout(timer.current)
-    setOpen(false)
-    action()
+
+    if (open === 'click') {
+      close()
+    } else {
+      setOpen('click')
+    }
   }
 
   return (
@@ -141,116 +310,159 @@ function HoverProjects({
       className="titan-hover contents"
       onPointerEnter={event => {
         if (event.pointerType === 'mouse') {
-          later({
-            value: true,
-            delay: HOVER_OPEN_MS,
-          })
+          openOnPointerEnter()
         }
       }}
-      onPointerLeave={() => later({
-        value: false,
-        delay: HOVER_CLOSE_MS,
-      })}
+      onPointerLeave={closeOnPointerLeave}
+      onBlur={({ relatedTarget }) => {
+        if (relatedTarget && !anchor.current?.contains(relatedTarget)) {
+          clearTimeout(timer.current)
+          setOpen(null)
+        }
+      }}
     >
-      {children}
-      {open && (
+      {chip({
+        expanded: shown,
+        toggle,
+        openFromKeyboard: ({
+          key,
+          nativeEvent,
+        }) => {
+          if (key !== 'ArrowDown' || dragging.current) {
+            return
+          }
+
+          nativeEvent.preventDefault()
+          clearTimeout(timer.current)
+
+          if (open === 'click' && panel.current) {
+            menuItems({ panel: panel.current })[0]?.focus()
+          }
+
+          setOpen('click')
+        },
+      })}
+      {shown && (
         <FloatingPanel
           ref={panel}
-          popover="manual"
           role="menu"
-          aria-label={`${titanTitle(titan)} projects`}
-          className="titan-projects-menu menu-items z-80 max-h-menu-height min-w-menu rounded-lg p-1"
+          aria-label={label}
+          className="titan-menu menu-items z-80 flex max-h-menu-height w-65 max-w-menu-viewport flex-col rounded-lg p-1"
           onPointerEnter={() => clearTimeout(timer.current)}
-          onPointerLeave={() => later({
-            value: false,
-            delay: HOVER_CLOSE_MS,
-          })}
+          onKeyDown={({
+            currentTarget,
+            key,
+            nativeEvent,
+          }) => {
+            if (!dragged && focusStep({
+              panel: currentTarget,
+              key,
+            })) {
+              nativeEvent.preventDefault()
+            }
+          }}
+          onClick={({ target }) => {
+            if (target instanceof Element && target.closest('[role="menuitem"]')) {
+              close()
+            }
+          }}
         >
-          <p className="px-2.5 pt-1 pb-1.5 text-meta font-semibold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
-          {titan.projects.map(project => (
-            <Button
-              key={project.name}
-              role="menuitem"
-              variant="menu-choice"
-              className="w-full"
-              onClick={() => choose({
-                action: () => openProject({
-                  titan: titan.id,
-                  path: project.name,
-                }),
-              })}
-            >
-              <span>{project.name}</span>
-              <div><WaitingCount count={project.asks} /></div>
-            </Button>
-          ))}
-          <Button
-            role="menuitem"
-            variant="menu-choice"
-            className="w-full text-gold"
-            onClick={() => choose({ action: () => addProject({ titan: titan.id }) })}
-          >
-            <Icon name="plus" size={ICON_SIZE.inline} />
-            <span>Add project</span>
-          </Button>
+          {children}
         </FloatingPanel>
       )}
     </span>
   )
 }
 
-function ActiveTitan({
+export function MenuTitle({ titan }: { titan: TitanSummary }) {
+  return <p className="px-2.5 pt-1 pb-1.5 text-meta font-semibold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
+}
+
+function OtherTitan({
   titan,
-  menu,
-  projects,
+  connected,
+  navigate,
+  openProject,
+  addProject,
 }: {
   titan: TitanSummary
-  menu: ReactNode
-  projects: ReactNode
+  connected: boolean
+  navigate({ url }: { url: string }): Promise<void>
+  openProject({
+    titan,
+    path,
+  }: {
+    titan: string
+    path: string
+  }): void
+  addProject({ titan }: { titan: string }): void
 }) {
-  const [
-    at,
-    setAt,
-  ] = useState<{
-    x: number
-    y: number
-  } | null>(null)
-
   return (
-    <div className="active-titan flex min-w-0 flex-none items-center gap-1.25 rounded-full border border-gold-line py-0.5 pr-0.5 pl-0.5">
-      <TitanChip
-        titan={titan}
-        current
-        onClick={({ currentTarget }) => setAt(menuPoint({ event: { currentTarget } }))}
-      >
-        <DisclosureChevron expanded={!!at} />
-      </TitanChip>
-      {projects}
-      {at && (
-        <ContextMenu label={`${titanTitle(titan)} menu`} at={at} close={() => setAt(null)}>
-          {menu}
-        </ContextMenu>
+    <TitanDropdown
+      label={`${titanTitle(titan)} projects`}
+      chip={({
+        expanded,
+        openFromKeyboard,
+      }) => (
+        <TitanChip
+          titan={titan}
+          current={false}
+          expanded={expanded}
+          onKeyDownCapture={openFromKeyboard}
+          onClick={() => navigate({ url: `/titan/${encodeURIComponent(titan.id)}/` })}
+        />
       )}
-    </div>
+    >
+      <MenuTitle titan={titan} />
+      <div className="project-list flex max-h-76.5 min-h-0 flex-col overflow-y-auto" role="group" aria-label="Projects">
+        {titan.projects.map(project => (
+          <Button
+            key={project.name}
+            role="menuitem"
+            tabIndex={-1}
+            variant="menu-choice"
+            className="w-full flex-none"
+            onClick={() => openProject({
+              titan: titan.id,
+              path: project.name,
+            })}
+          >
+            <span>{project.name}</span>
+            <span className="flex-none!"><WaitingCount count={project.asks} /></span>
+          </Button>
+        ))}
+      </div>
+      <Button
+        role="menuitem"
+        tabIndex={-1}
+        variant="menu-choice"
+        className="w-full flex-none text-gold"
+        disabled={!connected}
+        onClick={() => addProject({ titan: titan.id })}
+      >
+        <Icon name="plus" size={ICON_SIZE.inline} />
+        <span>Add project</span>
+      </Button>
+    </TitanDropdown>
   )
 }
 
 export function TitanChips({
   titans,
   current,
+  connected,
   navigate,
   createTitan,
   menu,
-  projects,
   openProject,
   addProject,
 }: {
   titans: TitanSummary[]
   current: string
+  connected: boolean
   navigate({ url }: { url: string }): Promise<void>
   createTitan(): unknown
   menu: ReactNode
-  projects: ReactNode
   openProject({
     titan,
     path,
@@ -270,15 +482,35 @@ export function TitanChips({
           const polis = titan.polis ?? 'shared'
           const previousPolis = titans[index - 1]?.polis ?? 'shared'
           const startsPolis = index > 0 && previousPolis !== polis
-          const active = <ActiveTitan titan={titan} menu={menu} projects={projects} />
-          const chip = titan.id === current ? active : (
-            <HoverProjects titan={titan} openProject={openProject} addProject={addProject}>
-              <TitanChip
-                titan={titan}
-                current={false}
-                onClick={() => navigate({ url: `/titan/${encodeURIComponent(titan.id)}/` })}
-              />
-            </HoverProjects>
+          const chip = titan.id === current ? (
+            <TitanDropdown
+              label={`${titanTitle(titan)} menu`}
+              chip={({
+                expanded,
+                toggle,
+                openFromKeyboard,
+              }) => (
+                <TitanChip
+                  titan={titan}
+                  current
+                  expanded={expanded}
+                  onClick={toggle}
+                  onKeyDownCapture={openFromKeyboard}
+                >
+                  <DisclosureChevron expanded={expanded} />
+                </TitanChip>
+              )}
+            >
+              {menu}
+            </TitanDropdown>
+          ) : (
+            <OtherTitan
+              titan={titan}
+              connected={connected}
+              navigate={navigate}
+              openProject={openProject}
+              addProject={addProject}
+            />
           )
 
           return (
