@@ -211,7 +211,7 @@ test(
     vi.useFakeTimers()
 
     try {
-      let complete = (): void => {
+      let complete: (result?: { saved: ComposerDraft }) => void = () => {
         throw new Error('Expected a pending draft save')
       }
 
@@ -234,8 +234,8 @@ test(
             resolve,
             reject,
           ) => {
-            complete = () => {
-              resolve(draft)
+            complete = ({ saved } = { saved: draft }) => {
+              resolve(saved)
             }
 
             disconnectSave = () => {
@@ -274,8 +274,22 @@ test(
       disconnectSave()
       await vi.advanceTimersByTimeAsync(0)
       expect(saves[3]?.text).toBe('offline edit')
-      complete()
+      const remoteEdit = {
+        ...saves[3],
+        text: 'Newer remote edit',
+        edited: saves[3].edited + 1,
+        id: 'remote',
+      }
+      store.receive({ draft: remoteEdit })
+      store.receive({
+        draft: {
+          ...remoteEdit,
+          text: 'Edited on disk',
+        },
+      })
+      complete({ saved: remoteEdit })
       await vi.advanceTimersByTimeAsync(0)
+      expect(store.read().text).toBe('Edited on disk')
       refusing = true
       store.setDraft({ text: 'retained after failure' })
       await vi.advanceTimersByTimeAsync(500)

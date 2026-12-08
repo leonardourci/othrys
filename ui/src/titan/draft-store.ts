@@ -76,11 +76,19 @@ export function createDraftStore({
     saving = true
     reconnectedDuringSave = false
     save({ draft }).then(saved => {
-      if (live.getState().id === draft.id) {
+      const current = live.getState()
+      const acknowledgesLocalEdit = dirty && current.id === draft.id
+
+      if (acknowledgesLocalEdit) {
         dirty = false
       }
 
-      receive({ draft: saved })
+      if (acknowledgesLocalEdit || newerDraft({
+        incoming: saved,
+        current,
+      })) {
+        receive({ draft: saved })
+      }
     })
       .catch(error => failed({ error }))
       .finally(() => {

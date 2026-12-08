@@ -439,11 +439,16 @@ test(
       },
     )
     await field.fill('Typed before confirmation')
+    const mountedField = await field.elementHandle()
     await until({
       what: 'held task creation',
       check: () => !!releaseCreate,
     })
-    releaseCreate!()
+    if (!releaseCreate) {
+      throw new Error('Task creation was not held')
+    }
+
+    releaseCreate()
     await until({
       what: 'confirmed task identity',
       check: () => !!othrys.home().scopes[titan.id]?.state.keys[temporaryId],
@@ -453,6 +458,8 @@ test(
       what: 'draft under confirmed identity',
       check: () => othrys.home().scopes[titan.id]?.drafts[confirmedId]?.text === 'Typed before confirmation',
     })
+    expect(await mountedField.evaluate(element => element.isConnected)).toBe(true)
+    await mountedField.dispose()
     const otherTask = laptop.locator(`[data-task="${confirmedId}"]`)
     await otherTask.locator('.card-open').click()
     const otherField = otherTask.getByRole(

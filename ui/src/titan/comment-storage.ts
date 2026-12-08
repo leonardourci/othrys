@@ -25,6 +25,7 @@ export function legacyComments({ key }: { key: string }) {
     }
 
     const raw = localStorage.getItem(record)
+    keys.push(record)
     let value: unknown
 
     try {
@@ -41,8 +42,6 @@ export function legacyComments({ key }: { key: string }) {
     const aggregate = record === key
     const items = aggregate && value && typeof value === 'object'
       ? (value as Record<string, unknown>)[TITAN_CARD] : [value]
-
-    keys.push(record)
 
     if (!Array.isArray(items)) {
       continue

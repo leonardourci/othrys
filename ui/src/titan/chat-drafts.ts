@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
-import type { ComposerDraft } from '#titan/drafts/model.ts'
+import { draftValue, type ComposerDraft } from '#titan/drafts/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { log } from '#web-app/log.ts'
 import { createDraftStore } from './draft-store.ts'
@@ -110,7 +110,13 @@ export function useChatDrafts({
             ],
           })
 
-          return receipt.draft as ComposerDraft
+          const saved = draftValue({ value: receipt.draft })
+
+          if (!saved) {
+            throw new Error('Draft save receipt is missing a valid draft')
+          }
+
+          return saved
         },
         cache: ({ draft }) => {
           cachedDraft({
