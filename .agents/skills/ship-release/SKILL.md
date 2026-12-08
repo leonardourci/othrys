@@ -30,7 +30,7 @@ Use the release PR body as the notes. GitHub releases are the changelog; do not 
 For example:
 
 ```markdown
-**Othrys 0.2.0: task costs and a faster chat**
+**Othrys X.Y.Z: task costs and a faster chat**
 
 - **See what work costs.** Each task's Summary tab shows its cost, tokens and pull requests. (#581, #584)
 - **A faster chat.**
@@ -39,10 +39,10 @@ For example:
 
 ### Downloads
 
-- [Mac Apple silicon DMG: Othrys-0.2.0-mac-arm64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-mac-arm64.dmg)
-- [Mac Intel DMG: Othrys-0.2.0-mac-x64.dmg](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-mac-x64.dmg)
-- Linux AppImage: [x64: Othrys-0.2.0-linux-x64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-linux-x64.AppImage), [arm64: Othrys-0.2.0-linux-arm64.AppImage](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-linux-arm64.AppImage)
-- [Android APK: Othrys-0.2.0-android.apk](https://github.com/leonardourci/othrys/releases/download/v0.2.0/Othrys-0.2.0-android.apk)
+- [Mac Apple silicon DMG](https://github.com/leonardourci/othrys/releases/download/vX.Y.Z/Othrys-X.Y.Z-mac-arm64.dmg)
+- [Mac Intel DMG](https://github.com/leonardourci/othrys/releases/download/vX.Y.Z/Othrys-X.Y.Z-mac-x64.dmg)
+- Linux AppImage: [x64](https://github.com/leonardourci/othrys/releases/download/vX.Y.Z/Othrys-X.Y.Z-linux-x64.AppImage), [arm64](https://github.com/leonardourci/othrys/releases/download/vX.Y.Z/Othrys-X.Y.Z-linux-arm64.AppImage)
+- [Android APK](https://github.com/leonardourci/othrys/releases/download/vX.Y.Z/Othrys-X.Y.Z-android.apk)
 
 On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
 ```

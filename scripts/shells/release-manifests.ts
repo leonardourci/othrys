@@ -1,38 +1,57 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { rename, stat, writeFile } from 'node:fs/promises'
+import { lstat, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-export async function versionDownloads({
+export async function prepareRelease({
   directory,
   version,
+  baseUrl,
 }: {
   directory: string
   version: string
+  baseUrl: string
 }) {
-  for (const download of [
+  const downloads = [
     'mac-arm64.dmg',
     'mac-x64.dmg',
     'linux-arm64.AppImage',
     'linux-x64.AppImage',
-  ]) {
+  ]
+
+  for (const download of downloads) {
+    const name = `Othrys-${download}`
     const path = join(
       directory,
-      `Othrys-${download}`,
+      name,
     )
+    const installer = await lstat(path)
 
-    if ((await stat(path)).size === 0) {
-      throw new Error(`Empty release download: Othrys-${download}`)
+    if (!installer.isFile() || installer.size === 0) {
+      throw new Error(`Expected a nonempty release download: ${name}`)
     }
+  }
 
+  const manifests = await releaseManifests({
+    directory,
+    version,
+    baseUrl,
+  })
+
+  for (const download of downloads) {
     await rename(
-      path,
+      join(
+        directory,
+        `Othrys-${download}`,
+      ),
       join(
         directory,
         `Othrys-${version}-${download}`,
       ),
     )
   }
+
+  return manifests
 }
 
 export async function releaseManifests({

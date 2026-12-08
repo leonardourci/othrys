@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { replaceDesktopApp } from '../shells/desktop/install.ts'
 import { EventEmitter } from 'node:events'
 import { desktopUpdates, updateFeed } from '../shells/desktop/updates.ts'
-import { releaseManifests, versionDownloads } from '../scripts/shells/release-manifests.ts'
+import { prepareRelease, releaseManifests } from '../scripts/shells/release-manifests.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { building, upgradeFolder } from './setup/upgrade.ts'
 import { until } from './setup/othrys.ts'
@@ -197,17 +197,13 @@ test(
   'release downloads carry the version while the Mac updater files keep their names',
   async () => {
     const directory = await root()
-    const downloads = [
-      'mac-arm64.dmg',
-      'mac-x64.dmg',
-      'linux-arm64.AppImage',
-      'linux-x64.AppImage',
-    ]
-
     for (const name of [
-      ...downloads.map(download => `Othrys-${download}`),
+      'Othrys-mac-arm64.dmg',
+      'Othrys-mac-x64.dmg',
+      'Othrys-linux-arm64.AppImage',
+      'Othrys-linux-x64.AppImage',
       'Othrys-mac-arm64.zip',
-      'Othrys-mac-arm64.json',
+      'Othrys-mac-x64.zip',
     ]) {
       await writeFile(
         join(
@@ -218,9 +214,10 @@ test(
       )
     }
 
-    await versionDownloads({
+    await prepareRelease({
       directory,
       version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
     })
     expect((await readdir(directory)).sort()).toEqual([
       'Othrys-1.2.3-linux-arm64.AppImage',
@@ -229,27 +226,53 @@ test(
       'Othrys-1.2.3-mac-x64.dmg',
       'Othrys-mac-arm64.json',
       'Othrys-mac-arm64.zip',
+      'Othrys-mac-x64.json',
+      'Othrys-mac-x64.zip',
     ])
   },
 )
 
 test(
-  'release preparation refuses a missing or empty download',
+  'release preparation leaves installers in place when a later download is missing, empty or a directory',
   async () => {
     const directory = await root()
-    const prepare = () => versionDownloads({
+    const prepare = () => prepareRelease({
       directory,
       version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
     })
-    await expect(prepare()).rejects.toThrow('Othrys-mac-arm64.dmg')
+    const downloads = [
+      'Othrys-linux-arm64.AppImage',
+      'Othrys-mac-arm64.dmg',
+      'Othrys-mac-x64.dmg',
+    ]
+    for (const name of downloads) {
+      await writeFile(
+        join(
+          directory,
+          name,
+        ),
+        name,
+      )
+    }
+    const missing = 'Othrys-linux-x64.AppImage'
+    const installer = join(
+      directory,
+      missing,
+    )
+    await expect(prepare()).rejects.toThrow(missing)
+    expect((await readdir(directory)).sort()).toEqual(downloads)
+    await mkdir(installer)
+    await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
+    const empty = join(
+      directory,
+      'Othrys-linux-arm64.AppImage',
+    )
     await writeFile(
-      join(
-        directory,
-        'Othrys-mac-arm64.dmg',
-      ),
+      empty,
       '',
     )
-    await expect(prepare()).rejects.toThrow('Empty release download: Othrys-mac-arm64.dmg')
+    await expect(prepare()).rejects.toThrow('Expected a nonempty release download: Othrys-linux-arm64.AppImage')
   },
 )
 
