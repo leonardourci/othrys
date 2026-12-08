@@ -1083,7 +1083,7 @@ export function ComposerField({
         }
       }}
     >
-      <div className="composer-input group/composer-input relative flex min-h-(--spacing-composer-line) flex-[0_1_auto] flex-col overflow-hidden group-data-[standalone=true]/composer-field:min-h-0">
+      <div className="composer-input group/composer-input group-data-[standalone=true]/composer-field:relative flex min-h-(--spacing-composer-line) flex-[0_1_auto] flex-col overflow-hidden group-data-[standalone=true]/composer-field:min-h-0">
         {mention && (
           <MentionPicker
             anchor={input}

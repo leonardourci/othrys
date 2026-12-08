@@ -213,12 +213,21 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           transaction: id === titanId ? transaction?.id : undefined,
           committed: stage.committed,
           onAppend: ({ event }) => {
+            const scope = event.cardId.startsWith('$') || event.type.startsWith('titan.') ? id : event.cardId
             home.position({
               titan: id,
-              scope: event.cardId.startsWith('$') || event.type.startsWith('titan.') ? id : event.cardId,
+              scope,
               id: event.id,
               seq: event.seq,
             })
+
+            if (!durableEvent({ event }) || event.type === 'apply.recorded') {
+              home.references({ titan: id }).memoryOnly.add(nativeId({
+                scope,
+                id: event.id,
+              }))
+            }
+
             stage.pending.push(event)
           },
           onApplied: ({

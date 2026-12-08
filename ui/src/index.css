@@ -451,7 +451,7 @@ kbd {
   }
 }
 .composer-hint {
-  @apply pointer-events-none absolute top-0 right-1 flex h-(--spacing-composer-line) items-center text-meta text-muted opacity-85 data-typed:invisible;
+  @apply pointer-events-none absolute top-2.5 right-3.5 flex h-(--spacing-composer-line) items-center text-meta text-muted opacity-85 data-typed:invisible;
 }
 .composer-input:focus-within > .composer-hint { @apply invisible; }
 .composer-hint ~ .composer-text[data-empty]::before {
