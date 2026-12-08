@@ -9,6 +9,8 @@ import { promisify } from 'node:util'
 import { homedir } from 'node:os'
 import { installDesktopApp, installLinuxDesktopApp } from './install.ts'
 
+const LOCAL_RUNTIME_TIMEOUT_MS = 180_000
+
 const run = promisify(execFile)
 let ownsService = false
 let quitting = false
@@ -30,7 +32,7 @@ async function localRuntime({ action }: { action: string }) {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
       },
-      timeout: 120_000,
+      timeout: LOCAL_RUNTIME_TIMEOUT_MS,
     },
   )
 }
