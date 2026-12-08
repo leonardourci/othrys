@@ -18,10 +18,7 @@ function recorded({
   state: TitanState
   id: string
 }): boolean {
-  const batchRecord = id.slice(
-    0,
-    id.lastIndexOf(':'),
-  )
+  const batchRecord = /^(helper-finished:[^:]+):/.exec(id)?.[1] ?? id
 
   return Object.hasOwn(
     state.eventIds,
