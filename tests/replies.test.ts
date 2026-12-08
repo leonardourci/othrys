@@ -2,6 +2,10 @@ import { beforeAll, expect, test } from 'vitest'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { emptyTitan } from '#core/reducer.ts'
+import { nextStep } from '#workers/pending-replies.ts'
+import type { Card } from '#tasks/model.ts'
+import type { SteeringMessage } from '#workers/model.ts'
 
 const PAST_GRACE_MS = 121_000
 
@@ -33,6 +37,22 @@ const passGrace = async () => {
   clockOffsetMs += PAST_GRACE_MS
   await observePolls()
 }
+
+// Moves the clock past the grace again until the server, having seen the turn end, acts.
+const afterGrace = ({
+  what,
+  check,
+}: {
+  what: string
+  check(): boolean | undefined
+}) => until({
+  what,
+  check: async () => {
+    await passGrace()
+
+    return check()
+  },
+})
 
 const setUp = async ({ key }: { key: string }) => {
   const titan = await othrys.titan()
@@ -168,8 +188,7 @@ test(
       check: () => main.received.some(text => text.includes('It runs in the west region')),
     })
 
-    await passGrace()
-    await until({
+    await afterGrace({
       what: 'one reminder for the unanswered request',
       check: () => heard({
         worker,
@@ -182,8 +201,7 @@ test(
       id: 'chase:ask-port',
     })
     await othrys.restart()
-    await passGrace()
-    await until({
+    await afterGrace({
       what: 'Titan to hear the request went unanswered',
       check: () => loadTitan({ titanId: titan.id }).state.contextNotes
         ?.some(note => note.text.includes('unanswered: request ask-port')),
@@ -281,5 +299,128 @@ test(
       session: main,
       args: [],
     })).toBe('VALIDATION_ERROR')
+  },
+)
+
+test(
+  'a request stays owed across the worker\'s compaction and a restart, with one reminder',
+  async () => {
+    const {
+      titan,
+      worker,
+      send,
+    } = await setUp({ key: 'compacts' })
+    await send({
+      text: 'Which tables changed?',
+      id: 'ask-tables',
+    })
+    await read({
+      titan,
+      key: 'compacts',
+      id: 'ask-tables',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 1000,
+    })
+    await titan.owner({
+      args: [
+        'reply',
+        'compacts',
+        '--text',
+        '/compact',
+      ],
+    })
+    await until({
+      what: 'the worker to compact',
+      check: () => worker.received.includes('/compact') && worker.answered === worker.received.length,
+    })
+    await othrys.restart()
+
+    const reminded = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(text => text.includes('Request ask-tables still has no reply'))
+    await afterGrace({
+      what: 'the reminder',
+      check: () => reminded().length === 1,
+    })
+    await othrys.restart()
+
+    expect(request({
+      titan,
+      key: 'compacts',
+      id: 'ask-tables',
+    })?.awaiting?.resolved).toBeUndefined()
+    expect(reminded()).toHaveLength(1)
+  },
+)
+
+test.each([
+  {
+    worker: 'whose session ended',
+    activity: 'ended',
+    session: 'claude:one',
+    step: { idle: true },
+  },
+  {
+    worker: 'the owner interrupted',
+    activity: 'interrupted',
+    session: 'claude:one',
+    step: undefined,
+  },
+  {
+    worker: 'that was replaced',
+    activity: 'finished',
+    session: 'claude:two',
+    step: { unanswered: 'the worker that read it no longer holds the task' },
+  },
+])(
+  'a request read by a worker $worker',
+  ({
+    activity,
+    session,
+    step,
+  }) => {
+    const asked: SteeringMessage = {
+      id: 'ask',
+      order: 1,
+      text: 'Question',
+      source: 'titan',
+      at: '2026-12-07T00:00:00.000Z',
+      actor: 'titan',
+      attempts: [],
+      awaiting: {},
+      ack: {
+        at: '2026-12-07T00:00:00.000Z',
+        actor: 'worker:task',
+        outcome: 'read',
+        claim: {
+          session: 'claude:one',
+          generation: 1,
+        },
+      },
+    }
+    const card = {
+      id: 'task',
+      createdSeq: 1,
+      sessionIds: [session],
+      activity,
+      links: [],
+      attention: [],
+      agent: {
+        provider: 'claude',
+        sessionId: session,
+      },
+      steering: [asked],
+    } as unknown as Card
+
+    expect(nextStep({
+      state: emptyTitan(),
+      card,
+      request: asked,
+    })).toEqual(step)
   },
 )

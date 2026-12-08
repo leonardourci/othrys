@@ -285,6 +285,87 @@ test.each([
 )
 
 test(
+  'compacting, changing model and restarting keep the pending update, and processing it leaves a newer one',
+  async () => {
+    const titan = await othrys.titan()
+    await turn({
+      titan,
+      text: 'Ship the migration.',
+    })
+    await titan.startTask({ key: 'migration' })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Schema migrated'),
+      reply: 'NO_REPLY',
+    })
+    await workerLine({
+      titan,
+      key: 'migration',
+      line: 'done: Schema migrated',
+    })
+    const first = await until({
+      what: 'Titan to be shown the result',
+      check: () => notes({ titan }).find(note => note.shown),
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 1000,
+    })
+    await turn({
+      titan,
+      text: '/compact',
+    })
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          model: 'sonnet',
+        }),
+      ],
+    })
+    page.close()
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.endsWith('Hold this turn.'),
+      hold: true,
+    })
+    const switched = await titan.chat({ text: 'Hold this turn.' })
+    expect(switched.received.at(-1)).toContain(`- record ${JSON.stringify(first.id)}`)
+
+    await workerLine({
+      titan,
+      key: 'migration',
+      line: 'blocked: Backfill needs approval',
+    })
+    const second = await until({
+      what: 'the newer report to be saved',
+      check: () => notes({ titan }).find(note => note.text.includes('Backfill needs approval')),
+    })
+    const process = async ({ id }: { id: string }) => (await agentCli({
+      titan,
+      session: switched,
+      args: [
+        'titan',
+        'processed',
+        id,
+      ],
+    })).output
+    expect(await process({ id: second.id })).toMatchObject({ code: 'NOT_PRESENTED' })
+    expect(await process({ id: first.id })).toMatchObject({ processed: [first.id] })
+    held.release()
+    await idle({ titan })
+    await othrys.restart()
+
+    expect(notes({ titan }).filter(note => note.report)
+      .map(note => note.id)).toEqual([second.id])
+  },
+)
+
+test(
   'an upgrade keeps the helper outcomes the earlier server had not delivered',
   () => {
     const state = {
@@ -396,6 +477,16 @@ test.each([
       check: () => loadTitan({ titanId: titan.id }).state.helper?.outcomes.length === 1,
     })
 
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 1000,
+    })
+    await turn({
+      titan,
+      text: '/compact',
+    })
     const first = await turn({
       titan,
       text: 'Status?',
@@ -405,7 +496,7 @@ test.each([
       text: 'Anything new?',
     })
 
-    expect(session.received).toHaveLength(3)
+    expect(session.received).toHaveLength(4)
     expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)

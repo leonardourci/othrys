@@ -35,7 +35,7 @@ function parked({ card }: { card: Card }): boolean {
 type Step = { chase: true } | { unanswered: string } | { idle: true } | undefined
 
 // What an open request needs now: nothing, the grace to run, its one reminder or its one report.
-function nextStep({
+export function nextStep({
   state,
   card,
   request,
@@ -77,8 +77,11 @@ function nextStep({
     cards: state.cards,
     sessions: state.sessions,
   })
+  const session = state.sessions?.[claim.session]
+  // A session that ended will not answer; one the owner interrupted waits for the owner.
+  const ended = (session?.sessionActivity ?? session?.activity ?? card.activity) === 'ended'
 
-  return activity === 'finished' ? { idle: true } : undefined
+  return activity === 'finished' || ended ? { idle: true } : undefined
 }
 
 export function createPendingReplies({ titanId }: { titanId: string }) {

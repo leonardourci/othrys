@@ -82,3 +82,19 @@ Files: `server/workers/pending-replies.ts` (new), `server/workers/{inbox,steerin
 
 - [ ] `pnpm run lint`, `pnpm knip`, `pnpm test`; run each new test against the old behaviour and see it fail.
 - [ ] Walk the four behaviours on a scratch home with the built CLI and fake agents; keep the output.
+
+## Transition coverage
+
+Pending updates and reply expectations live in Titan and task records, not in an agent's context, so compaction, a model change, inscribe and a restart need no new behaviour. What pins that:
+
+| Boundary | Covered by |
+| --- | --- |
+| Compaction, model change and restart with a listed update and a newer unlisted one | `tests/updates.test.ts` |
+| Routine helper work recorded before a compaction waits for the next ordinary turn | `tests/updates.test.ts` |
+| Worker compaction and restarts with a request owed: still owed, one reminder | `tests/replies.test.ts` |
+| Ended, interrupted and replaced workers with a request owed | `tests/replies.test.ts` |
+| Held and re-held inputs keep their IDs and order through compaction | existing `tests/chat.test.ts` compaction queue tests |
+| Inscribe keeps its starting cutoff; `/inscribe-compact` compacts only after a finished pass | existing `tests/inscribe.test.ts` |
+| A fresh digest after a native context reset | existing digest tests; pending updates are listed on turns independently of the digest |
+
+A request's 120-second grace is measured again after a server restart, which can only delay its one reminder or report. A turn that ends in a session already replaced marks nothing processed, because only `othrys titan processed` does.
