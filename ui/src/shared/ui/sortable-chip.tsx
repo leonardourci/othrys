@@ -23,6 +23,7 @@ function useSortableProps({
     ref: sort.setNodeRef,
     ...attributes,
     ...sort.listeners,
+    onKeyDown: sort.listeners?.onKeyDown,
     'data-sort-key': sort.key,
     'data-sort-id': item.id,
     'data-sort-kind': item.kind,
