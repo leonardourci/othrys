@@ -930,7 +930,8 @@ export function createTitanTurns({
 
           return !legacyHelperOutcome
         })
-        const joinedNotes = pendingNotes.filter(note => note.helper && !note.shown && isUpdate({ note }))
+        const joinedNotes = pendingNotes.filter(note =>
+          note.helper && !note.shown && isUpdate({ note }))
         const turnPending = continuingTurn ? joinedNotes : pendingNotes
         const notes = compacting ? [] : turnPending
         const context = contextNoteBlock({
