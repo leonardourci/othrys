@@ -681,10 +681,14 @@ test(
         { exact: true },
       )
         .click()
-      await page.getByRole('region', { name: 'Worker chat for Task hinted' }).getByText(
+      await page.getByRole(
+        'region',
+        { name: 'Worker chat for Task hinted' },
+      ).getByText(
         label,
         { exact: true },
-      ).waitFor()
+      )
+        .waitFor()
     }
 
     const touchPage = await openTitan({
