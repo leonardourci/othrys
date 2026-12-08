@@ -76,7 +76,13 @@ export function ProgressTrace({
 
       const pendingText = Promise.resolve().then(async () => {
         const texts = await readTraceTexts({ ids: row.texts })
-        const { input, output } = texts ? openedTool({ row, texts }) : {}
+        const {
+          input,
+          output,
+        } = texts ? openedTool({
+          row,
+          texts,
+        }) : {}
 
         return new Blob(
           [input ?? output ?? fallback],

@@ -2358,8 +2358,20 @@ test(
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
     await workspace.locator('.turn-actions > .disclosure > summary').click()
     const tool = workspace.locator('details[data-progress-kind=tool]')
-    await tool.getByRole('button', { name: 'Copy', exact: true }).click()
-    await tool.getByRole('button', { name: 'Copied', exact: true }).waitFor()
+    await tool.getByRole(
+      'button',
+      {
+        name: 'Copy',
+        exact: true,
+      },
+    ).click()
+    await tool.getByRole(
+      'button',
+      {
+        name: 'Copied',
+        exact: true,
+      },
+    ).waitFor()
     await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe('echo 0')
   },
 )
