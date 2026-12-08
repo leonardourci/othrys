@@ -769,6 +769,7 @@ export function createStallChecks({
   return {
     unconfirmedReplies,
     woke: () => {
+      beatAt = clock()
       quietBeats = 0
     },
     close: () => clearInterval(stallTimer),

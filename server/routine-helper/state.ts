@@ -70,7 +70,6 @@ export interface HelperState {
   outcomes: (HelperOutcome & { seq: number })[]
   handled: number[]
   wakes: string[]
-  // How far a server before processed updates had delivered outcomes; only the one-time carry reads it.
   delivered?: number
   carried?: boolean
   usage?: HelperUsageTotal

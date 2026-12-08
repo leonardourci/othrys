@@ -248,19 +248,35 @@ test.each([
     })
     await titan.startTask({ key: 'findings' })
     const { id: task } = await titan.task({ key: 'findings' })
-    othrys.claude.plan({
+    const helperTurn = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Granted tasks:'),
       reply: reply({ task }),
+      hold: true,
     })
     await workerLine({
       titan,
       key: 'findings',
       line: 'done: Findings written',
     })
-    const wake = await reportWake({
-      session,
-      report: listed,
+    await until({
+      what: 'the helper to receive the findings',
+      check: () => othrys.claude.sessions.some(helper =>
+        helper.env.OTHRYS_TITAN === titan.id
+        && helper.received.some(text => text.includes('Granted tasks:') && text.includes('Findings written'))),
+    })
+    await turn({
+      titan,
+      text: 'I have a separate question.',
+    })
+    const beforeHandback = session.received.length
+    helperTurn.release()
+    const wake = await until({
+      what: 'Titan to receive the helper outcome or handback',
+      check: () => session.received.slice(beforeHandback).find(text => idOf({
+        text,
+        report: listed,
+      })),
     })
     const id = idOf({
       text: wake,

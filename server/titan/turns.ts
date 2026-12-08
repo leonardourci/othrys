@@ -72,9 +72,6 @@ function conversationContext({
   ].filter(Boolean).join('\n\n')
 }
 
-const outcomesListed = ({ updates }: { updates: ContextNote[] }) =>
-  updates.some(note => note.helper)
-
 // Titan's turns: admitting and starting one, the context its session opens with, and what Titan's live session does as a turn starts, finishes or ends.
 export function createTitanTurns({
   titanId,
@@ -950,7 +947,7 @@ export function createTitanTurns({
 
         for (const note of [
           ...updates,
-          ...asides,
+          ...asides.filter(note => !isUpdate({ note })),
           ...routine,
         ]) {
           readContextNote({
@@ -979,7 +976,7 @@ export function createTitanTurns({
           })
         }
 
-        const replyRules = outcomesListed({ updates }) && !inputText.includes(REPLY_RULES)
+        const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
           ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
 
         if (closing()) {

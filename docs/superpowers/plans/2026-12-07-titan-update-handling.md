@@ -1,4 +1,4 @@
-# Titan update handling Implementation Plan
+# Titan update handling
 
 **Goal:** A meaningful update stays Titan's until Titan says it processed it, routine helper work is visible without a wake, a heartbeat finds updates nothing delivered, and a request that needs an answer is followed until one arrives.
 
@@ -46,42 +46,6 @@ The request falls due 120 seconds after the end of the turn that took it, taken 
 - An unprocessed update must not start a wake loop.
 - Two requests on one task answered out of order resolve only their own.
 - A server restart between recording and sending the reminder sends it once.
-
-## Tasks
-
-### Task 1: Processed updates
-
-Files: `server/titan/context-notes.ts`, `server/titan/turns.ts`, `server/titan/wake-queue.ts`, `server/titan/wakes.ts`, `server/titan/processed-cli.ts` (new), `server/titan/cli.ts`, `server/cli/run.ts`, `server/routine-helper/{state,hosted-helper}.ts`, `server/core/{model,host-recovery,cli-support}.ts`, `tests/updates.test.ts` (new), `skills/othrys-orchestrate`, `skills/othrys-use-cli`, `docs/othrys.md`.
-
-- [ ] Write failing tests: helper on, off and failing, each report stays listed after a `NO_REPLY` turn and across a restart until `titan processed`; an unpresented or later ID is not cleared; no second wake.
-- [ ] Implement, then `pnpm run build && pnpm exec vitest run tests/updates.test.ts tests/chat.test.ts`.
-- [ ] Commit.
-
-### Task 2: Routine awareness
-
-Files: `server/routine-helper/{state,runner}.ts`, `server/titan/context-notes.ts`, `tests/updates.test.ts`, `docs/othrys.md`.
-
-- [ ] Failing test: a routine outcome opens no Titan turn, shows once on the next one, a silent one never.
-- [ ] Implement, run, commit.
-
-### Task 3: Heartbeat
-
-Files: `server/titan/stalls.ts`, `server/titan/wake-queue.ts`, `server/core/host.ts`, `server/settings/schema.ts`, `settings.schema.json`, `tests/stalls.test.ts`, `docs/development.md`.
-
-- [ ] Failing test: a result buried under later notes that no turn completed with is found by a beat; a shown or waiting one is not.
-- [ ] Implement, `pnpm settings-schema`, run, commit.
-
-### Task 4: Pending replies
-
-Files: `server/workers/pending-replies.ts` (new), `server/workers/{inbox,steering,reply,worker-log,final-report,model}.ts`, `server/tasks/model.ts`, `server/titan/{stalls,wake-reasons,context-notes}.ts`, `server/cli/{run,arguments}.ts`, `server/core/{model,cli-support}.ts`, `tests/replies.test.ts` (new), `skills/othrys-report-progress`, `skills/othrys-orchestrate`, `skills/othrys-use-cli`, `docs/othrys.md`.
-
-- [ ] Failing tests: two requests answered out of order, a duplicate send, a read receipt that resolves nothing, one reminder then one escalation, none while the worker waits.
-- [ ] Implement, run, commit.
-
-### Task 5: Verification and trial
-
-- [ ] `pnpm run lint`, `pnpm knip`, `pnpm test`; run each new test against the old behaviour and see it fail.
-- [ ] Walk the four behaviours on a scratch home with the built CLI and fake agents; keep the output.
 
 ## Transition coverage
 
