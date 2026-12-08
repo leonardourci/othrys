@@ -197,6 +197,7 @@ test(
   'release downloads carry the version while the Mac updater files keep their names',
   async () => {
     const directory = await root()
+
     for (const name of [
       'Othrys-mac-arm64.dmg',
       'Othrys-mac-x64.dmg',
@@ -246,6 +247,7 @@ test(
       'Othrys-mac-arm64.dmg',
       'Othrys-mac-x64.dmg',
     ]
+
     for (const name of downloads) {
       await writeFile(
         join(
@@ -255,6 +257,7 @@ test(
         name,
       )
     }
+
     const missing = 'Othrys-linux-x64.AppImage'
     const installer = join(
       directory,
