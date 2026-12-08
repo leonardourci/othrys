@@ -62,7 +62,6 @@ import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.ts
 import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
 import { useNavHidden, NAV_SHORTCUT } from './nav-visibility.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
-import { Keycap } from '#web-shared/ui/keycap.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
@@ -988,7 +987,7 @@ export function TitanView({
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          <span>Hide <Keycap>{NAV_SHORTCUT}</Keycap></span>
+          Hide {NAV_SHORTCUT}
         </Button>
       </div>
     </>
