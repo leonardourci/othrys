@@ -444,6 +444,7 @@ test(
       what: 'held task creation',
       check: () => !!releaseCreate,
     })
+
     if (!releaseCreate) {
       throw new Error('Task creation was not held')
     }
