@@ -96,6 +96,8 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 ## What each file covers
 
 - `access.test.ts`: agent command notices, the guard against self-approval, Titan's own permission requests, the page's token, socket, `/api/run` and image files.
+- `drafts.test.ts`: draft file persistence, push to a second client, last-edit-wins and clear tombstones, rejected saves, synchronous typing during pending saves and offline reconnect recovery.
+- `browser/drafts.test.ts`: separate phone and laptop contexts share and clear drafts, restore offline edits after reload, and log background save failures without an error banner.
 - `socket-state.test.ts`: ordered home changes, snapshot fallback, unchanged card identity and exclusion of private steering.
 - `chat.test.ts`: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.

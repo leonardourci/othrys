@@ -57,3 +57,11 @@ MCP servers, plugins and apps use the harness’s own configuration and need no 
 A worker requests a capability by appending `needs-you: I need <capability> to <action>` to its assigned `worker.log`. A grant enables a tool. Writes by the tool still require the applicable authorization.
 
 Othrys records each selection in the event log, waits for native turns, tools, background work, queues, pending controls and accepted inputs to settle, then reopens the same saved conversation with the selection. It confirms application after the replacement accepts input. Pending grants recover after restart. Discussion holds block tool changes; a previously pending grant waits for release. Pending application also waits for copy settlement and resumes afterward if its session folder remains available. Grants belong to the task; another task starts empty. Outside launch routes retain their own configuration and refuse dispatch tool flags.
+
+## Composer drafts
+
+Titan and task chats each keep one draft, including typed text and comments, in `titans/<titan>/drafts/<chat>.json` under the Othrys home. Draft changes travel over the same resumed home socket as chat state, so another open device sees them. Sending clears the draft on every device. Concurrent edits use last-edit-wins: compare the edit timestamp, then the edit ID to break a tie. Empty drafts retain their edit identity so a delayed offline save cannot resurrect sent text. Device clocks should agree; each device advances its next edit beyond the latest draft it has seen.
+
+Typing updates the local draft immediately. Saves run in the background after a 500 ms pause and flush on send, page hide and chat unmount. IndexedDB keeps the device's recovery copy; disconnected edits retry when the connection returns. A failed save leaves the draft editable and is recorded only in logs. Existing localStorage comments are imported once and their old keys are removed after the recovery copy is saved. Draft keys include the server installation, Titan and chat so separate installations cannot share drafts accidentally.
+
+The task-creation prompt uses the same persistence, but the open form, title, repository and form identity remain local to the device. Task-creation forms have no cross-device synchronization guarantee.
