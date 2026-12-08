@@ -1,4 +1,4 @@
-import { releaseManifests } from './release-manifests.ts'
+import { releaseManifests, versionDownloads } from './release-manifests.ts'
 
 const [
   directory,
@@ -15,3 +15,7 @@ console.log((await releaseManifests({
   version,
   baseUrl,
 })).join('\n'))
+await versionDownloads({
+  directory,
+  version,
+})

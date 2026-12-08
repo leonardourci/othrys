@@ -1,12 +1,12 @@
 import { desktopProfile } from '../shells/desktop/profile.ts'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { cp, mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { replaceDesktopApp } from '../shells/desktop/install.ts'
 import { EventEmitter } from 'node:events'
 import { desktopUpdates, updateFeed } from '../shells/desktop/updates.ts'
-import { releaseManifests } from '../scripts/shells/release-manifests.ts'
+import { releaseManifests, versionDownloads } from '../scripts/shells/release-manifests.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { building, upgradeFolder } from './setup/upgrade.ts'
 import { until } from './setup/othrys.ts'
@@ -190,6 +190,66 @@ test(
       'utf8',
     ))
     expect(armManifest.currentRelease).toBe('1.2.3')
+  },
+)
+
+test(
+  'release downloads carry the version while the Mac updater files keep their names',
+  async () => {
+    const directory = await root()
+    const downloads = [
+      'mac-arm64.dmg',
+      'mac-x64.dmg',
+      'linux-arm64.AppImage',
+      'linux-x64.AppImage',
+    ]
+
+    for (const name of [
+      ...downloads.map(download => `Othrys-${download}`),
+      'Othrys-mac-arm64.zip',
+      'Othrys-mac-arm64.json',
+    ]) {
+      await writeFile(
+        join(
+          directory,
+          name,
+        ),
+        name,
+      )
+    }
+
+    await versionDownloads({
+      directory,
+      version: '1.2.3',
+    })
+    expect((await readdir(directory)).sort()).toEqual([
+      'Othrys-1.2.3-linux-arm64.AppImage',
+      'Othrys-1.2.3-linux-x64.AppImage',
+      'Othrys-1.2.3-mac-arm64.dmg',
+      'Othrys-1.2.3-mac-x64.dmg',
+      'Othrys-mac-arm64.json',
+      'Othrys-mac-arm64.zip',
+    ])
+  },
+)
+
+test(
+  'release preparation refuses a missing or empty download',
+  async () => {
+    const directory = await root()
+    const prepare = () => versionDownloads({
+      directory,
+      version: '1.2.3',
+    })
+    await expect(prepare()).rejects.toThrow('Othrys-mac-arm64.dmg')
+    await writeFile(
+      join(
+        directory,
+        'Othrys-mac-arm64.dmg',
+      ),
+      '',
+    )
+    await expect(prepare()).rejects.toThrow('Empty release download: Othrys-mac-arm64.dmg')
   },
 )
 

@@ -1,7 +1,39 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+
+export async function versionDownloads({
+  directory,
+  version,
+}: {
+  directory: string
+  version: string
+}) {
+  for (const download of [
+    'mac-arm64.dmg',
+    'mac-x64.dmg',
+    'linux-arm64.AppImage',
+    'linux-x64.AppImage',
+  ]) {
+    const path = join(
+      directory,
+      `Othrys-${download}`,
+    )
+
+    if ((await stat(path)).size === 0) {
+      throw new Error(`Empty release download: Othrys-${download}`)
+    }
+
+    await rename(
+      path,
+      join(
+        directory,
+        `Othrys-${version}-${download}`,
+      ),
+    )
+  }
+}
 
 export async function releaseManifests({
   directory,
