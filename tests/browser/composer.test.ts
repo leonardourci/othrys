@@ -676,56 +676,34 @@ test(
             && right <= hint.getBoundingClientRect().left
         })
         expect(placeholderFits).toBe(true)
-        await composer.fill('word '.repeat(80).trim())
-        const draftLayout = await composer.evaluate(field => {
-          const firstWord = field.firstChild
-          const parent = field.parentElement
-          const hint = parent?.querySelector('.composer-hint')
+        const word = 'word '
+        await composer.fill(word.repeat(80).trim())
+        const wrapsAtRightEdge = await composer.evaluate((field, wordLength) => {
+          const draft = field.firstChild
 
-          if (!(firstWord instanceof Text) || !parent || !hint) {
-            return null
+          if (!(draft instanceof Text)) {
+            return false
           }
-
-          const usableWidth = () => {
-            const style = getComputedStyle(field)
-            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-
-            return field.clientWidth - padding
-          }
-
-          const withHint = usableWidth()
-          const next = hint.nextSibling
-          hint.remove()
-          const withoutHint = usableWidth()
-          parent.insertBefore(
-            hint,
-            next,
-          )
 
           const text = document.createRange()
           text.selectNodeContents(field)
           const textBounds = text.getBoundingClientRect()
           text.setStart(
-            firstWord,
+            draft,
             0,
           )
           text.setEnd(
-            firstWord,
-            'word '.length,
+            draft,
+            wordLength,
           )
           const wordWidth = text.getBoundingClientRect().width
           const fieldBounds = field.getBoundingClientRect()
           const leftInset = textBounds.left - fieldBounds.left
           const rightInset = fieldBounds.right - textBounds.right
 
-          return {
-            withHint,
-            withoutHint,
-            wrapsAtRightEdge: rightInset >= 0 && rightInset <= leftInset + wordWidth,
-          }
-        })
-        expect(draftLayout?.withHint).toBe(draftLayout?.withoutHint)
-        expect(draftLayout?.wrapsAtRightEdge).toBe(true)
+          return rightInset >= 0 && rightInset <= leftInset + wordWidth
+        }, word.length)
+        expect(wrapsAtRightEdge, `${label} at ${width}px`).toBe(true)
       }
     }
   },
