@@ -395,7 +395,11 @@ test(
       { name: 'Projects' },
     ).getByRole('menuitem')
     const firstProjectIs = ({ name }: { name: RegExp }) =>
-      rows.first().and(menu.getByRole('menuitem', { name })).count()
+      rows.first().and(menu.getByRole(
+        'menuitem',
+        { name },
+      ))
+        .count()
     await chip.waitFor()
     await expect(bar.getByRole(
       'button',
@@ -433,7 +437,10 @@ test(
       900,
       700,
     )
-    const hideNav = menu.getByRole('menuitem', { name: /^Hide the nav/ })
+    const hideNav = menu.getByRole(
+      'menuitem',
+      { name: /^Hide the nav/ },
+    )
     await page.keyboard.press('End')
     await expect(hideNav.evaluate(item => document.activeElement === item)).resolves.toBe(true)
     await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
@@ -460,6 +467,7 @@ test(
       check: async () => {
         await page.reload()
         await chip.click()
+
         return (await firstProjectIs({ name: /^ember\b/ })) === 1
       },
     })

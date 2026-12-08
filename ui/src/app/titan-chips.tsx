@@ -83,7 +83,11 @@ function focusStep({
     Home: 0,
     End: items.length - 1,
   }
-  if (!Object.hasOwn(targets, key)) {
+
+  if (!Object.hasOwn(
+    targets,
+    key,
+  )) {
     return false
   }
 
@@ -161,7 +165,10 @@ function TitanDropdown({
         closeOnPointerLeave()
       }
     },
-    [dragged, open],
+    [
+      dragged,
+      open,
+    ],
   )
 
   useEffect(
