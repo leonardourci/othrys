@@ -1,0 +1,62 @@
+import { chmodSync, readFileSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import { startOthrys } from './setup/othrys.ts'
+
+test(
+  'restart keeps unchanged derived task files and repairs stale, missing or unreadable ones',
+  async () => {
+    const app = await startOthrys()
+    const titan = await app.titan()
+    const paths: string[] = []
+
+    for (const title of [
+      'Unchanged task',
+      'Stale task',
+      'Missing task',
+      'Unreadable task',
+    ]) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+      paths.push(join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        titan.id,
+        'tasks',
+        created.card.id as string,
+        'state.md',
+      ))
+    }
+
+    const contents = paths.map(path => readFileSync(
+      path,
+      'utf8',
+    ))
+    const inode = statSync(paths[0]).ino
+    await app.restart({
+      whileStopped: () => {
+        writeFileSync(
+          paths[1],
+          'stale content',
+        )
+        unlinkSync(paths[2])
+        chmodSync(
+          paths[3],
+          0,
+        )
+      },
+    })
+    expect(statSync(paths[0]).ino).toBe(inode)
+    expect(paths.map(path => readFileSync(
+      path,
+      'utf8',
+    ))).toEqual(contents)
+  },
+)
