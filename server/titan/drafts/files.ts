@@ -27,7 +27,7 @@ function draftPath({
 
   return join(
     draftsDir({ titanId }),
-    `${chat}.json`,
+    `${encodeURIComponent(chat)}.json`,
   )
 }
 
@@ -60,10 +60,11 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
         throw new Error('Invalid composer draft file')
       }
 
-      drafts[entry.name.slice(
+      const chat = decodeURIComponent(entry.name.slice(
         0,
         -5,
-      )] = draft
+      ))
+      drafts[chat] = draft
     } catch (error) {
       log({
         level: 'error',
