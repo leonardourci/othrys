@@ -610,6 +610,100 @@ test(
 )
 
 test(
+  'typed text uses the full composer width with or without the shortcut hint in both chats',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'full-width',
+      harness: 'claude',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await composerOf({ page }).waitFor()
+
+    for (const label of [
+      'Reply to Titan',
+      'Message worker',
+    ]) {
+      await page.setViewportSize({
+        width: 1440,
+        height: 900,
+      })
+
+      if (label === 'Message worker') {
+        await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+          'Task full-width',
+          { exact: true },
+        )
+          .click()
+      }
+
+      for (const width of [
+        1440,
+        825,
+        390,
+      ]) {
+        await page.setViewportSize({
+          width,
+          height: 900,
+        })
+        const composer = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+          'textbox',
+          {
+            name: label,
+            exact: true,
+          },
+        )
+        await composer.fill('')
+        await composer.blur()
+        await composer.locator('..').locator('.composer-hint')
+          .waitFor()
+        const placeholderFits = await composer.evaluate(field => {
+          const placeholder = getComputedStyle(
+            field,
+            '::before',
+          )
+          const hint = field.parentElement!.querySelector('.composer-hint')!.getBoundingClientRect()
+          const right = field.getBoundingClientRect().right - parseFloat(placeholder.right)
+
+          return parseFloat(placeholder.width) > 0 && right <= hint.left
+        })
+        expect(placeholderFits).toBe(true)
+        const draft = 'Text should use the whole width of the composer on every line. '.repeat(8)
+        await composer.fill(draft)
+        const widths = await composer.evaluate(field => {
+          const hint = field.parentElement!.querySelector('.composer-hint')!
+          const next = hint.nextSibling
+
+          const usableWidth = () => {
+            const style = getComputedStyle(field)
+            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+
+            return field.clientWidth - padding
+          }
+
+          const withHint = usableWidth()
+          hint.remove()
+          const withoutHint = usableWidth()
+          field.parentElement!.insertBefore(
+            hint,
+            next,
+          )
+
+          return {
+            withHint,
+            withoutHint,
+          }
+        })
+        expect(widths.withHint).toBe(widths.withoutHint)
+      }
+    }
+  },
+)
+
+test(
   'a chat composer shows its focus shortcut until it has focus or typed text, in a narrow window too, and never on touch',
   async () => {
     const titan = await othrys.titan()
