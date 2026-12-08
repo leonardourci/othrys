@@ -16,7 +16,10 @@ export function legacyComments({ key }: { key: string }) {
     ) => localStorage.key(index),
   ).filter(record => record?.startsWith(prefix))
 
-  for (const record of [key, ...records]) {
+  for (const record of [
+    key,
+    ...records,
+  ]) {
     if (record === null) {
       continue
     }

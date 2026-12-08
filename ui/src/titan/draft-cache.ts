@@ -39,6 +39,7 @@ export async function cachedDraft({
     const store = transaction.objectStore('drafts')
     const request = store.get(key)
     let retained: ComposerDraft | undefined
+
     request.onsuccess = () => {
       const previous: ComposerDraft | undefined = request.result
       retained = previous
@@ -49,7 +50,10 @@ export async function cachedDraft({
 
       const sameEdit = draft.edited === previous?.edited && draft.id === previous.id
 
-      if (sameEdit || newerDraft({ incoming: draft, current: previous })) {
+      if (sameEdit || newerDraft({
+        incoming: draft,
+        current: previous,
+      })) {
         store.put(
           draft,
           key,
@@ -57,6 +61,7 @@ export async function cachedDraft({
         retained = draft
       }
     }
+
     transaction.oncomplete = () => resolve(retained)
     transaction.onerror = () => reject(transaction.error)
     transaction.onabort = () => reject(transaction.error)

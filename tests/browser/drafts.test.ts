@@ -226,7 +226,11 @@ test(
     const legacyList = `${origin}:${installation}:${titan.id}:${card.id}:comments`
     const legacyKey = `${legacyList}:${encodeURIComponent(TITAN_CARD)}:legacy-note`
     await phone.evaluate(
-      ({ key, list, chat }) => {
+      ({
+        key,
+        list,
+        chat,
+      }) => {
         const comment = {
           id: 'legacy-note',
           messageId: 'older-message',
@@ -241,10 +245,21 @@ test(
         )
         localStorage.setItem(
           list,
-          JSON.stringify({ [chat]: [{ ...comment, text: 'Older revision' }] }),
+          JSON.stringify({
+            [chat]: [
+              {
+                ...comment,
+                text: 'Older revision',
+              },
+            ],
+          }),
         )
       },
-      { key: legacyKey, list: legacyList, chat: TITAN_CARD },
+      {
+        key: legacyKey,
+        list: legacyList,
+        chat: TITAN_CARD,
+      },
     )
     const laptop = await openTitan({
       port: othrys.port(),
