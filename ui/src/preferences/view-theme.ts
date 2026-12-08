@@ -3,7 +3,8 @@ import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 
 function publishWindowControlsColor() {
-  const color = getComputedStyle(document.documentElement).getPropertyValue('--color-background').trim()
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--color-background')
+    .trim()
   const existing = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
 
   if (existing) {
