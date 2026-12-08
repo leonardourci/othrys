@@ -6,6 +6,7 @@ import type { AgentRef } from '#workers/model.ts'
 import type { Card, WorkerLine } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from './identity.ts'
+import { contextReportStatus, isUpdate } from './context-notes.ts'
 import { INTERRUPTED, sessionId } from '#workers/session-attachments.ts'
 import { QUIET_REPLY, hostedTitan } from './titan.ts'
 import { REPLY_RULES, sealed, decisionsText, wakeCursor } from './wakes.ts'
@@ -26,6 +27,7 @@ import { taskDone } from '#tasks/select.ts'
 import { owesReport } from '#workers/final-report.ts'
 
 const MINUTE_MS = 60_000
+const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
@@ -136,11 +138,29 @@ function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   )
 }
 
-// A stall, ended wait or unconfirmed reply the stall check found, as one reason line.
+// A stall, ended wait, unconfirmed reply or uncovered update the stall check found, as one reason line.
 export type StallItem = WakeReason & {
   id: string
   card: string
   fixedRepeatMs?: number
+  // The uncovered update's record, so a helper batch that takes it covers it.
+  seq?: number
+}
+
+export function heartbeatInterval({
+  base,
+  quiet,
+}: {
+  base: number
+  quiet: number
+}): number {
+  return Math.min(
+    base * 2 ** quiet,
+    Math.max(
+      HEARTBEAT_MAX_MS,
+      base,
+    ),
+  )
 }
 
 // Stalled workers, ended waits and unconfirmed replies: the checks that wake Titan when nothing else would.
@@ -158,6 +178,7 @@ export function createStallChecks({
   routeUpdates,
   wakeMain,
   wakeStart,
+  queuedSeqs,
 }: {
   titanId: string
   stallDelay: number
@@ -187,8 +208,50 @@ export function createStallChecks({
   }): unknown
   // Where Titan's checks start before its first recorded wake.
   wakeStart(): number | undefined
+  // The changes a wake already on its way to Titan carries.
+  queuedSeqs(): Set<number>
 }) {
   let checking = false
+  let beatAt = clock()
+  let quietBeats = 0
+
+  // The backstop for an update no completed turn has shown and nothing else is bringing to Titan.
+  const heartbeat = ({
+    state,
+    now,
+    base,
+  }: {
+    state: TitanState
+    now: number
+    base: number
+  }): StallItem[] => {
+    if (!base || now - beatAt < heartbeatInterval({
+      base,
+      quiet: quietBeats,
+    })) {
+      return []
+    }
+
+    beatAt = now
+    const carried = queuedSeqs()
+    const uncovered = (state.contextNotes ?? []).filter(note => isUpdate({ note })
+      && !carried.has(note.seq) && contextReportStatus({
+      note,
+      state,
+    }) === 'unhandled')
+
+    if (!uncovered.length) {
+      quietBeats++
+    }
+
+    return uncovered.map(note => ({
+      id: `heartbeat:${note.id}:${now}`,
+      card: note.task ?? TITAN_CARD,
+      kind: 'uncovered',
+      detail: `no finished turn has read record ${JSON.stringify(note.id)}`,
+      seq: note.seq,
+    }))
+  }
 
   const checkStalls = async () => {
     if (checking) {
@@ -537,9 +600,20 @@ export function createStallChecks({
         now,
       }))
     const unconfirmed = missingReplies({ state }).filter(reply => !stalled.has(reply.id))
+
+    if (stalls.length || unconfirmed.length) {
+      quietBeats = 0
+    }
+
+    const uncovered = titanUnavailable ? [] : heartbeat({
+      state,
+      now,
+      base: recheck,
+    })
     const fired = [
       ...stalls,
       ...unconfirmed,
+      ...uncovered,
     ]
 
     if (!fired.length) {
@@ -605,6 +679,7 @@ export function createStallChecks({
         state,
         after,
       }).mainOnly,
+      TITAN_CARD,
       ...fired.filter(item => !helperReason({
         state,
         task: item.card,
@@ -632,7 +707,7 @@ export function createStallChecks({
     const accepted = batch && await helper.offer({
       tasks: batch.tasks,
       prompt: batch.text,
-      seqs: [],
+      seqs: offered.flatMap(item => item.seq ?? []),
       once: offered.filter(item => item.kind === 'not confirmed').map(item => item.id),
     })
 
@@ -646,12 +721,14 @@ export function createStallChecks({
       }
 
       const workerRecheck = item.kind === 'stopped' || item.kind === 'wait ended'
+        || item.kind === 'uncovered'
 
       return workerRecheck && (!helperAvailable || (offered.includes(item) && !accepted))
     })
     const [first] = [
       ...unconfirmed,
       ...stalls,
+      ...uncovered,
     ].filter(item => rest.includes(item))
 
     if (titanUnavailable || !first || titanHidden({ titanId })) {
@@ -688,6 +765,9 @@ export function createStallChecks({
 
   return {
     unconfirmedReplies,
+    woke: () => {
+      quietBeats = 0
+    },
     close: () => clearInterval(stallTimer),
   }
 }

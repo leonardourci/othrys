@@ -27,7 +27,7 @@ export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks'
   | 'changes requested' | 'merged' | 'closed'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
-  | 'project refresh' | 'no outcome'
+  | 'project refresh' | 'no outcome' | 'uncovered'
 
 export interface WakeReason {
   kind: WakeKind

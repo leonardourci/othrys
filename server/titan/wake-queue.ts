@@ -530,6 +530,7 @@ export function createWakeQueue({
     wake,
     unread,
     queue,
+    queuedSeqs: () => new Set(updates.map(update => update.seq)),
     close: () => clearTimeout(wakeTimer),
   }
 }

@@ -340,7 +340,7 @@ export const TITAN_SCHEMA = {
   },
   reviewMinutes: {
     type: 'number',
-    description: 'How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck, in minutes; 0 turns both off.',
+    description: 'How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.',
     minimum: 0,
     maximum: MAX_REVIEW_MINUTES,
     default: DEFAULT_SETTINGS.reviewMinutes,
