@@ -188,7 +188,7 @@ export function TaskChat({
     chat: card.id,
     commentsKey: `${key}:comments`,
     command,
-    connected,
+    connected: connected && !!card.updatedAt,
   })
   const draft = useDraftSnapshot({ drafts })
   useLayoutEffect(

@@ -8,10 +8,14 @@ import { cachedDraft } from './draft-cache.ts'
 import { legacyComments } from './comment-storage.ts'
 
 export type ChatDrafts = ReturnType<typeof createDraftStore>
-const entries = new Map<string, {
+interface DraftEntry {
   drafts: ChatDrafts
+  key: string
+  chat: string
+  titanId: string
   command: Command
-}>()
+}
+const entries = new Map<string, DraftEntry>()
 const incoming = new Map<string, ComposerDraft>()
 
 function draftKey({
@@ -87,21 +91,21 @@ export function useChatDrafts({
     const failed = ({ error }: { error: unknown }) => log({
       level: 'error',
       operation: 'page.draft-save',
-      titanId,
+      titanId: entry.titanId,
       error,
     })
-    const entry: {
-      command: Command
-      drafts: ChatDrafts
-    } = {
+    const entry: DraftEntry = {
       command,
+      key,
+      chat,
+      titanId,
       drafts: createDraftStore({
         initial: incoming.get(key),
         save: async ({ draft }) => {
           const receipt = await entry.command({
             name: 'draft',
             args: [
-              chat,
+              entry.chat,
               JSON.stringify(draft),
             ],
           })
@@ -110,7 +114,7 @@ export function useChatDrafts({
         },
         cache: ({ draft }) => {
           cachedDraft({
-            key,
+            key: entry.key,
             draft,
           }).catch(error => failed({ error }))
         },
@@ -173,8 +177,50 @@ export function useChatDrafts({
 
     return entry
   })
+
+  if (entry.key !== key) {
+    entries.delete(entry.key)
+    entry.key = key
+    entries.set(
+      key,
+      entry,
+    )
+  }
+
   entry.command = command
+  entry.chat = chat
+  entry.titanId = titanId
   const { drafts } = entry
+  useEffect(
+    () => {
+      const remote = incoming.get(key)
+
+      if (remote) {
+        drafts.receive({ draft: remote })
+      }
+
+      const current = drafts.read()
+      cachedDraft({
+        key,
+        draft: current.id ? current : undefined,
+      }).then(saved => {
+        if (saved && entry.key === key) {
+          drafts.restore({ draft: saved })
+        }
+      })
+        .catch(error => log({
+          level: 'error',
+          operation: 'page.draft-save',
+          titanId: entry.titanId,
+          error,
+        }))
+    },
+    [
+      entry,
+      key,
+      drafts,
+    ],
+  )
   useEffect(
     () => {
       drafts.connect({ connected })
@@ -182,6 +228,7 @@ export function useChatDrafts({
     [
       drafts,
       connected,
+      key,
     ],
   )
   useEffect(
