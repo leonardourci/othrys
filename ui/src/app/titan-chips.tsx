@@ -174,9 +174,10 @@ function TitanDropdown({
 
   useEffect(
     () => {
-      const pointerOutside = !anchor.current?.matches(':hover')
+      const pointerOverChip = anchor.current?.querySelector('.titan-chip:hover')
+      const pointerOverPanel = panel.current?.matches(':hover')
 
-      if (!dragged && open === 'hover' && pointerOutside) {
+      if (!dragged && open === 'hover' && !pointerOverChip && !pointerOverPanel) {
         closeOnPointerLeave()
       }
     },

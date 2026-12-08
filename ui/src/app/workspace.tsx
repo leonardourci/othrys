@@ -1033,12 +1033,11 @@ export function TitanView({
           <h3>Projects</h3>
           {columns.map(column => (
             <Button key={column.id} variant="menu-choice" onClick={() => choose({ action: () => revealProject({ id: column.id }) })}>
-              <ProjectRowLabel
-                title={column.title}
-                asks={column.asks}
-                running={column.running}
-                cards={column.cards.length}
-              />
+              <span>{column.title}</span>
+              <div className="flex items-center gap-2">
+                <ProjectCounts asks={column.asks} running={column.running} />
+                <span className="text-meta text-muted">{column.cards.length}</span>
+              </div>
             </Button>
           ))}
           <Button

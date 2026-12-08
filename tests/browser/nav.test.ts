@@ -440,6 +440,11 @@ test(
     await chip.focus()
     await page.keyboard.press('Enter')
     await menu.waitFor()
+    const ideas = menu.getByRole(
+      'menuitem',
+      { name: /^Ideas\b/ },
+    )
+    await expect(ideas.evaluate(item => document.activeElement === item)).resolves.toBe(true)
     await page.keyboard.press('ArrowDown')
     await expect(rows.first().evaluate(row => document.activeElement === row)).resolves.toBe(true)
     await page.keyboard.press('Escape')
