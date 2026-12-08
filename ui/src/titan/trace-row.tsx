@@ -1,10 +1,10 @@
-import { useState, type ComponentProps } from 'react'
+import { type ComponentProps, useContext, useState } from 'react'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SentencePart } from './action-bubble.tsx'
 import type { OthrysLookup } from './othrys-action.ts'
 import { openedTool, progressLabel, type TraceRow } from './progress-rows.ts'
-import { useTraceTexts } from './trace-texts.ts'
+import { TraceTexts, useTraceTexts } from './trace-texts.ts'
 
 export const roleLabel = ({
   role,
@@ -57,8 +57,25 @@ export function ProgressTrace({
     row: tool,
     texts: loaded.texts,
   }) : {}
-  const fallbackCopy = tool ? tool.call?.tool ?? 'Tool output' : row.entry.text
-  const copied = shown.input ?? shown.output ?? fallbackCopy
+  const fallbackCopy = tool?.call?.tool ?? 'Tool output'
+  const read = useContext(TraceTexts)
+
+  // A closed row has not loaded its texts yet, so copying reads them first.
+  const copiedBlob = async () => {
+    const texts = loaded.texts ?? (tool && await read?.({ ids: tool.texts }))
+    const full = tool && texts ? openedTool({
+      row: tool,
+      texts,
+    }) : {}
+
+    return new Blob(
+      [full.input ?? full.output ?? fallbackCopy],
+      { type: 'text/plain' },
+    )
+  }
+
+  // The clipboard takes the pending text at once; Safari refuses a write that starts after the click.
+  const copy = () => navigator.clipboard.write([new ClipboardItem({ 'text/plain': copiedBlob() })])
   const words = label.sentence.map((
     part,
     index,
@@ -76,7 +93,7 @@ export function ProgressTrace({
       <summary className="[&:hover_.trace-copy]:opacity-100 [&:focus-within_.trace-copy]:opacity-100 flex items-center gap-2 min-w-0 py-1 px-0 cursor-pointer list-none [&::-webkit-details-marker]:hidden [&_strong]:shrink-0 [&_strong]:font-medium [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&>svg]:bg-raised [&>svg]:rounded-full [&>svg]:size-5 [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />
         <span className="trace-label">{words}</span>
-        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" text={() => copied} />
+        <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" {...tool ? { write: copy } : { text: () => row.entry.text }} />
       </summary>
       {tool ? (
         <>

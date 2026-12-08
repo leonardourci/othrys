@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { Page } from 'playwright-core'
 import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
-import { appendRecords } from '../setup/transcripts.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nextFrames, openTitan } from './page.ts'
 import { chatLog, jumps, offEnd, recordChatFrames } from './chat-frames.ts'
@@ -2302,5 +2302,57 @@ test(
       { name: 'Copied' },
     ).waitFor({ timeout: 5000 })
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('A reply to copy.')
+  },
+)
+
+test(
+  'a closed tool row copies its command, not the tool name',
+  async () => {
+    const titan = await othrys.titan()
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+    onTestFinished(async () => {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    })
+    const session = await titan.chat({ text: 'Run it' })
+    await until({
+      what: 'Titan to finish its first reply',
+      check: () => session.answered === session.received.length,
+    })
+    await appendToolCalls({
+      session,
+      tools: 1,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(
+          navigator,
+          'clipboard',
+          {
+            value: {
+              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns these signatures.
+              writeText: async (text: string) => {
+                document.body.dataset.pasted = text
+              },
+              // eslint-disable-next-line othrys/object-params -- The Clipboard API owns these signatures.
+              write: async ([item]: ClipboardItem[]) => {
+                document.body.dataset.pasted = await (await item!.getType('text/plain')).text()
+              },
+            },
+          },
+        ))
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.locator('.turn-actions > .disclosure > summary').click()
+    await workspace.locator('.trace-copy').click()
+    await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe('echo 0')
   },
 )
