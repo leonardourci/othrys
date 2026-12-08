@@ -674,9 +674,24 @@ test(
         })
         expect(placeholderFits).toBe(true)
         await composer.fill('word '.repeat(80).trim())
-        const draftFits = await composer.evaluate(field => {
+        const draftLayout = await composer.evaluate(field => {
           const firstWord = field.firstChild
-          if (!(firstWord instanceof Text)) return false
+          const parent = field.parentElement
+          const hint = parent?.querySelector('.composer-hint')
+          if (!(firstWord instanceof Text) || !parent || !hint) return null
+
+          const usableWidth = () => {
+            const style = getComputedStyle(field)
+            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+
+            return field.clientWidth - padding
+          }
+
+          const withHint = usableWidth()
+          const next = hint.nextSibling
+          hint.remove()
+          const withoutHint = usableWidth()
+          parent.insertBefore(hint, next)
 
           const text = document.createRange()
           text.selectNodeContents(field)
@@ -694,9 +709,14 @@ test(
           const leftInset = textBounds.left - fieldBounds.left
           const rightInset = fieldBounds.right - textBounds.right
 
-          return rightInset >= 0 && rightInset <= leftInset + wordWidth
+          return {
+            withHint,
+            withoutHint,
+            wrapsAtRightEdge: rightInset >= 0 && rightInset <= leftInset + wordWidth,
+          }
         })
-        expect(draftFits).toBe(true)
+        expect(draftLayout?.withHint).toBe(draftLayout?.withoutHint)
+        expect(draftLayout?.wrapsAtRightEdge).toBe(true)
       }
     }
   },
