@@ -22,6 +22,7 @@ import {
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
 import { doneCheckText } from '#tasks/delivery/done-check.ts'
+import { answeredRequestId } from '#workers/steering.ts'
 
 export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
@@ -888,5 +889,3 @@ export function wakeReasons({
 
   return reasons
 }
-
-import { answeredRequestId } from '#workers/steering.ts'
