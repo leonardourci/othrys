@@ -2287,10 +2287,10 @@ test(
         'clipboard',
         {
           value: {
-            writeText: (text: string) => Promise.resolve().then(() => clipboard.setData(
+            writeText: clipboard.setData.bind(
+              clipboard,
               'text/plain',
-              text,
-            )),
+            ),
             readText: () => Promise.resolve(clipboard.getData('text/plain')),
           },
         },

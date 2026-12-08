@@ -199,7 +199,7 @@ test(
           false,
         ],
       ] as const) {
-      const answer = vi.fn<(allowed: boolean) => void>()
+      const answer = vi.fn()
       request(
         {} as WebContents,
         permission,
