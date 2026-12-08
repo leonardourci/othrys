@@ -1,4 +1,4 @@
-import type { ComposerDraft } from '#titan/drafts/model.ts'
+import { newerDraft, type ComposerDraft } from '#titan/drafts/model.ts'
 
 let database: Promise<IDBDatabase> | undefined
 
@@ -37,11 +37,27 @@ export async function cachedDraft({
       draft ? 'readwrite' : 'readonly',
     )
     const store = transaction.objectStore('drafts')
-    const request = draft ? store.put(
-      draft,
-      key,
-    ) : store.get(key)
-    transaction.oncomplete = () => resolve(draft ?? request.result)
+    const request = store.get(key)
+    let retained: ComposerDraft | undefined
+    request.onsuccess = () => {
+      const previous: ComposerDraft | undefined = request.result
+      retained = previous
+
+      if (!draft) {
+        return
+      }
+
+      const sameEdit = draft.edited === previous?.edited && draft.id === previous.id
+
+      if (sameEdit || newerDraft({ incoming: draft, current: previous })) {
+        store.put(
+          draft,
+          key,
+        )
+        retained = draft
+      }
+    }
+    transaction.oncomplete = () => resolve(retained)
     transaction.onerror = () => reject(transaction.error)
     transaction.onabort = () => reject(transaction.error)
   })

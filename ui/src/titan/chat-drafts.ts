@@ -28,10 +28,10 @@ function draftKey({
 
 export function receiveDrafts({
   titanId,
-  drafts,
+  drafts = {},
 }: {
   titanId: string
-  drafts: Record<string, ComposerDraft>
+  drafts?: Record<string, ComposerDraft>
 }) {
   for (const [
     chat,
@@ -41,6 +41,11 @@ export function receiveDrafts({
       titanId,
       chat,
     })
+
+    if (incoming.get(key) === draft) {
+      continue
+    }
+
     incoming.set(
       key,
       draft,
@@ -145,11 +150,14 @@ export function useChatDrafts({
               ...migrated,
             ],
           })
-          await cachedDraft({
+          const saved = await cachedDraft({
             key,
             draft: entry.drafts.read(),
           })
-          legacy.clear()
+
+          if (saved && legacy.comments.every(comment => saved.comments.some(item => item.id === comment.id))) {
+            legacy.clear()
+          }
         } else {
           legacy.clear()
         }

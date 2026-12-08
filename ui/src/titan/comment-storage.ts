@@ -1,21 +1,23 @@
 import { draftComment } from '#titan/drafts/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { log } from '#web-app/log.ts'
-import type { ChatComment } from './chat.ts'
+import { sendableComment, type ChatComment } from './chat.ts'
 
 export function legacyComments({ key }: { key: string }) {
-  const comments: ChatComment[] = []
+  const comments = new Map<string, ChatComment>()
   const keys: string[] = []
   const prefix = `${key}:${encodeURIComponent(TITAN_CARD)}:`
 
-  for (const record of Array.from(
+  const records = Array.from(
     { length: localStorage.length },
     (
       _,
       index,
     ) => localStorage.key(index),
-  )) {
-    if (record === null || (record !== key && !record.startsWith(prefix))) {
+  ).filter(record => record?.startsWith(prefix))
+
+  for (const record of [key, ...records]) {
+    if (record === null) {
       continue
     }
 
@@ -33,7 +35,8 @@ export function legacyComments({ key }: { key: string }) {
       continue
     }
 
-    const items = record === key && value && typeof value === 'object'
+    const aggregate = record === key
+    const items = aggregate && value && typeof value === 'object'
       ? (value as Record<string, unknown>)[TITAN_CARD] : [value]
 
     keys.push(record)
@@ -45,19 +48,21 @@ export function legacyComments({ key }: { key: string }) {
     for (const item of items) {
       const comment = draftComment({ value: item })
 
-      if (comment) {
-        comments.push(comment)
+      if (!comment || !sendableComment({ comment })) {
+        continue
+      }
+
+      if (aggregate || record === `${prefix}${encodeURIComponent(comment.id)}`) {
+        comments.set(
+          comment.id,
+          comment,
+        )
       }
     }
   }
 
   return {
-    comments: [
-      ...new Map(comments.map(comment => [
-        comment.id,
-        comment,
-      ])).values(),
-    ],
+    comments: [...comments.values()],
     clear: () => {
       for (const record of keys) {
         localStorage.removeItem(record)

@@ -202,7 +202,7 @@ test(
 )
 
 test(
-  'task text and migrated comments reach a second device and remain cleared after send and reload',
+  'task text and the latest migrated comment reach a second device and remain cleared after send and reload',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -223,20 +223,28 @@ test(
     })
     const origin = new URL(phone.url()).origin
     const installation = await phone.locator('meta[name=othrys-installation]').getAttribute('content')
-    const legacyKey = `${origin}:${installation}:${titan.id}:${card.id}:comments:${encodeURIComponent(TITAN_CARD)}:legacy-note`
+    const legacyList = `${origin}:${installation}:${titan.id}:${card.id}:comments`
+    const legacyKey = `${legacyList}:${encodeURIComponent(TITAN_CARD)}:legacy-note`
     await phone.evaluate(
-      ({ key }) => localStorage.setItem(
-        key,
-        JSON.stringify({
+      ({ key, list, chat }) => {
+        const comment = {
           id: 'legacy-note',
           messageId: 'older-message',
           block: 0,
           offset: 0,
           quote: 'an older reply',
           text: 'Keep this note',
-        }),
-      ),
-      { key: legacyKey },
+        }
+        localStorage.setItem(
+          key,
+          JSON.stringify(comment),
+        )
+        localStorage.setItem(
+          list,
+          JSON.stringify({ [chat]: [{ ...comment, text: 'Older revision' }] }),
+        )
+      },
+      { key: legacyKey, list: legacyList, chat: TITAN_CARD },
     )
     const laptop = await openTitan({
       port: othrys.port(),
