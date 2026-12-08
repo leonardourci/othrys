@@ -9,7 +9,7 @@ const HIDDEN_BY_DEFAULT = {
 
 type Layout = keyof typeof HIDDEN_BY_DEFAULT
 
-export const NAV_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘.' : 'Ctrl+.'
+export const NAV_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S' : 'Ctrl+S'
 
 let sessionSnapshot: string | undefined
 
@@ -123,9 +123,12 @@ export function useNavHidden({
       const key = (event: KeyboardEvent) => {
         const command = event.metaKey || event.ctrlKey
 
-        if (command && event.key === '.' && !event.altKey && !event.shiftKey && !event.repeat) {
+        if (command && event.key.toLowerCase() === 's' && !event.altKey && !event.shiftKey) {
           event.preventDefault()
-          toggle()
+
+          if (!event.repeat) {
+            toggle()
+          }
         }
       }
 
