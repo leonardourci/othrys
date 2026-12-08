@@ -742,7 +742,9 @@ test(
             const rightInset = fieldBounds.right - textBounds.right
             const spansMultipleLines = textBounds.height > wordBounds.height
 
-            return spansMultipleLines && rightInset >= 0 && rightInset <= leftInset + wordBounds.width
+            const reachesRightEdge = rightInset >= 0 && rightInset <= leftInset + wordBounds.width
+
+            return spansMultipleLines && reachesRightEdge
           },
           word.length,
         )
