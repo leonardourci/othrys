@@ -180,12 +180,14 @@
   --animate-reply-appear: reply-appear var(--transition-duration-fast) var(--ease-ui);
   --spacing-dialog: min(600px, calc(100vw - 32px));
   --spacing-oracle: min(980px, calc(100vw - 32px));
-  --spacing-topbar-height: calc(var(--spacing) * 12.5 + var(--spacing-safe-top));
+  --spacing-bar-height: max(calc(var(--spacing) * 12.5 + var(--spacing-safe-top)), env(titlebar-area-height, 0px));
+  --spacing-topbar-height: var(--spacing-bar-height);
   --spacing-oracle-top: calc(var(--spacing-topbar-height) + var(--spacing) * 3.5);
   --spacing-oracle-bottom: calc(var(--spacing) * 5.5);
   --spacing-dialog-height: min(78vh, 760px);
   --spacing-sheet-height: min(85dvh, 720px);
   --spacing-safe-top: env(safe-area-inset-top);
+  --spacing-window-top: max(env(safe-area-inset-top), env(titlebar-area-height, 0px));
   --spacing-safe-bottom: env(safe-area-inset-bottom);
   --spacing-oracle-height: min(660px, calc(100dvh - var(--spacing-oracle-top) - var(--spacing-oracle-bottom)));
   --spacing-menu: 180px;
@@ -298,7 +300,15 @@
   --block-gap: .75em;
 }
 
-:root[data-nav-hidden] { --spacing-topbar-height: calc(var(--spacing) * 11 + var(--spacing-safe-top)); }
+:root[data-nav-hidden] { --spacing-bar-height: max(calc(var(--spacing) * 11 + var(--spacing-safe-top)), env(titlebar-area-height, 0px)); }
+:root[data-nav-overlay] {
+  --spacing-topbar-height: var(--spacing-safe-top);
+  --spacing-workspace-axis-top: calc(var(--spacing-safe-top) + max(0px, --spacing(2.5) - env(titlebar-area-height, 0px)));
+}
+:root[data-nav-overlay] .titan-head {
+  --titan-header-inset: --spacing(5.5);
+  padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - var(--titan-header-inset));
+}
 /* The global switch and OS preference also cover third-party and inline animations. */
 :root[data-motion="off"] { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
@@ -306,6 +316,10 @@
   :root { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
   *, *::before, *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
 }
+
+:root:not([data-nav-overlay]) body:not(:has(.topbar))::before { content: ""; position: fixed; inset: 0 0 auto; height: env(titlebar-area-height, 0px); pointer-events: none; app-region: drag; }
+.topbar { app-region: drag; }
+button, a, input, textarea, dialog, [contenteditable], [popover], [role="dialog"], [role="menu"], [role="listbox"] { app-region: no-drag; }
 
 /* Native elements share defaults before component utilities, where no React component fits. */
 
@@ -456,6 +470,12 @@ kbd {
  .empty{
   @apply my-1.25 mx-0 py-4 px-2 text-center border-0 rounded-control text-muted text-ui; } }
 
+@utility window-controls-gutter {
+  --gutter: --spacing(3.5);
+  padding-left: max(var(--gutter), env(titlebar-area-x, 0px));
+  padding-right: max(var(--gutter), 100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%));
+  @variant max-phone { --gutter: --spacing(2); }
+}
 @utility writing-horizontal { writing-mode: horizontal-tb; }
 @utility rounded-inherit { border-radius: inherit; }
 @utility writing-vertical { writing-mode: vertical-rl; }
