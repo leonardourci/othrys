@@ -772,7 +772,7 @@ export async function mountOwnedTitan({
           }
         },
       })
-      readDrafts({ titanId })
+      privateDir({ dir: draftsDir({ titanId }) })
       watchers.push(watchPath({
         path: draftsDir({ titanId }),
         changed: titansChanged,

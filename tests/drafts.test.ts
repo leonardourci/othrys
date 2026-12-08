@@ -51,7 +51,11 @@ test(
       name: 'draft',
       args: [
         chat,
-        JSON.stringify(value),
+        JSON.stringify(
+          value,
+          null,
+          2,
+        ),
       ],
     })
     expect(await save({ value: draft })).toMatchObject({
@@ -378,6 +382,27 @@ test(
       visibility.visibilityState = 'hidden'
       visibility.dispatchEvent(new Event('visibilitychange'))
       expect(cached.at(-1)?.text).toBe('cache when hidden')
+
+      refusing = false
+      store.connect({ connected: true })
+      const attemptsBeforeRebind = saves.length
+      store.connect({
+        connected: true,
+        rebound: true,
+      })
+      complete({
+        saved: {
+          ...store.read(),
+          text: 'Receipt from the previous chat',
+          edited: store.read().edited + 1,
+        },
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(saves).toHaveLength(attemptsBeforeRebind + 1)
+      expect(saves.at(-1)?.text).toBe('cache when hidden')
+      expect(store.read().text).toBe('cache when hidden')
+      complete()
+      await vi.advanceTimersByTimeAsync(0)
     } finally {
       stop?.()
       vi.unstubAllGlobals()

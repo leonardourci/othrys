@@ -60,12 +60,16 @@ test(
     await phone.reload()
     await expect.poll(() => phoneComposer.innerText()).toBe('Continue on the laptop')
 
-    const saved = othrys.home().scopes[titan.id].drafts[TITAN_CARD]
+    const path = join(
+      draftsDir({ titanId: titan.id }),
+      `${encodeURIComponent(TITAN_CARD)}.json`,
+    )
+    const saved = JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))
     writeFileSync(
-      join(
-        draftsDir({ titanId: titan.id }),
-        `${encodeURIComponent(TITAN_CARD)}.json`,
-      ),
+      path,
       JSON.stringify({
         ...saved,
         text: 'Edited directly in the draft file',
@@ -184,7 +188,8 @@ test(
             'utf8',
           )
 
-          return lines.includes('page.draft-save') && lines.includes(titan.id)
+          return lines.split('\n').some(line => line.includes('"operation":"page.draft-save"')
+            && line.includes(`"titanId":"${titan.id}"`))
         }),
     })
     expect(await composer.innerText()).toBe('Keep this draft')
@@ -284,7 +289,7 @@ test(
       what: 'migrated comment in server draft',
       check: () => othrys.home().scopes[titan.id]?.drafts[card.id]?.comments[0]?.text === 'Keep this note',
     })
-    expect(await phone.evaluate(
+    await expect.poll(() => phone.evaluate(
       ({ key }) => localStorage.getItem(key),
       { key: legacyKey },
     )).toBeNull()

@@ -5,7 +5,7 @@ import { sendableComment, type ChatComment } from './chat.ts'
 
 export function legacyComments({ key }: { key: string }) {
   const comments = new Map<string, ChatComment>()
-  const keys: string[] = []
+  const imported = new Map<string, string>()
   const prefix = `${key}:${encodeURIComponent(TITAN_CARD)}:`
 
   const records = Array.from(
@@ -25,11 +25,19 @@ export function legacyComments({ key }: { key: string }) {
     }
 
     const raw = localStorage.getItem(record)
-    keys.push(record)
+
+    if (raw === null) {
+      continue
+    }
+
+    imported.set(
+      record,
+      raw,
+    )
     let value: unknown
 
     try {
-      value = JSON.parse(raw ?? 'null')
+      value = JSON.parse(raw)
     } catch (error) {
       log({
         level: 'error',
@@ -66,8 +74,13 @@ export function legacyComments({ key }: { key: string }) {
   return {
     comments: [...comments.values()],
     clear: () => {
-      for (const record of keys) {
-        localStorage.removeItem(record)
+      for (const [
+        record,
+        raw,
+      ] of imported) {
+        if (localStorage.getItem(record) === raw) {
+          localStorage.removeItem(record)
+        }
       }
     },
   }

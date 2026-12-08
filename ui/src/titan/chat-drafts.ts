@@ -214,6 +214,7 @@ export function useChatDrafts({
     key,
     cacheKey,
   })
+  const connectedKey = useRef(key)
   useEffect(
     () => {
       if (restoredKey.current.key === key && restoredKey.current.cacheKey === cacheKey) {
@@ -251,7 +252,11 @@ export function useChatDrafts({
   )
   useEffect(
     () => {
-      drafts.connect({ connected })
+      drafts.connect({
+        connected,
+        rebound: connectedKey.current !== key,
+      })
+      connectedKey.current = key
     },
     [
       drafts,

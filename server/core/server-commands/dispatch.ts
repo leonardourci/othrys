@@ -294,7 +294,7 @@ export function createServerCommands({
           if (written) {
             draftMetrics = {
               chat: args[0],
-              bytes: Buffer.byteLength(args[1]),
+              bytes: Buffer.byteLength(JSON.stringify(draft)),
             }
             kick()
           }

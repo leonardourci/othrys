@@ -28,6 +28,7 @@ export function createDraftStore({
   let online = false
   let saving = false
   let reconnectedDuringSave = false
+  let destination = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   const publish = () => settled.setState(
     live.getState(),
@@ -76,7 +77,12 @@ export function createDraftStore({
 
     saving = true
     reconnectedDuringSave = false
+    const savedDestination = destination
     save({ draft }).then(saved => {
+      if (savedDestination !== destination) {
+        return
+      }
+
       const current = live.getState()
       const acknowledgesLocalEdit = dirty && current.id === draft.id
 
@@ -95,7 +101,8 @@ export function createDraftStore({
       .finally(() => {
         saving = false
 
-        const needsSave = reconnectedDuringSave || live.getState().id !== draft.id
+        const needsSave = savedDestination !== destination || reconnectedDuringSave
+          || live.getState().id !== draft.id
 
         if (dirty && needsSave && timer === undefined) {
           flush()
@@ -165,8 +172,19 @@ export function createDraftStore({
       publish()
       flush()
     },
-    connect: ({ connected }: { connected: boolean }) => {
-      const reconnecting = connected && !online
+    connect: ({
+      connected,
+      rebound = false,
+    }: {
+      connected: boolean
+      rebound?: boolean
+    }) => {
+      if (rebound) {
+        destination += 1
+        dirty = !!live.getState().id
+      }
+
+      const reconnecting = connected && (!online || rebound)
       online = connected
 
       if (reconnecting) {
