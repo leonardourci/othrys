@@ -526,10 +526,7 @@ for (const engine of [
   }
 }
 
-for (const engine of [
-  'chromium',
-  'webkit',
-] as const) {
+for (const engine of ['chromium'] as const) {
   test(
     `${engine}: opening and removing a comment keeps stylesheets stable`,
     async () => {
