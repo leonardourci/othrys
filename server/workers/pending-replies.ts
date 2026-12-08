@@ -47,8 +47,7 @@ export interface SavedTurn {
   activity?: string
 }
 
-// The turn records already on disk, so neither a restart nor a later turn moves a request's due time.
-function savedTurns({
+function savedSessionTurns({
   card,
   session,
 }: {
@@ -82,29 +81,36 @@ export function nextStep({
   turns({ session }: { session: string }): SavedTurn[]
 }): Step {
   const reminder = card.steering?.find(message => message.id === reminderId({ request }))
+  const claim = steeringClaim({ card })
+  const session = claim ? state.sessions?.[claim.session] : undefined
+  const current = session?.sessionActivity ?? session?.activity ?? card.activity
+
+  if (current === 'interrupted') {
+    return undefined
+  }
+
+  const watched = reminder ?? request
+  const receipt = request.ack
+
+  if (receipt && !sameClaim({
+    current: claim,
+    claim: receipt.claim,
+  })) {
+    return { unanswered: 'the worker that read it no longer holds the task' }
+  }
 
   if (request.awaiting?.chased && !reminder) {
     return { chase: true }
   }
 
-  const watched = reminder ?? request
   const undeliverable = watched.recovery?.some(attempt => attempt.result === 'exhausted')
 
-  if (reminder && undeliverable) {
-    return { unanswered: 'the reminder was never read' }
+  if (undeliverable && !watched.ack) {
+    return { unanswered: reminder ? 'the reminder was never read' : 'the request was never read' }
   }
 
-  if (!watched.ack) {
+  if (!watched.ack || !claim) {
     return undefined
-  }
-
-  const claim = steeringClaim({ card })
-
-  if (!claim || !sameClaim({
-    current: claim,
-    claim: watched.ack.claim,
-  })) {
-    return { unanswered: 'the worker that read it no longer holds the task' }
   }
 
   const activity = agentActivity({
@@ -112,20 +118,12 @@ export function nextStep({
     cards: state.cards,
     sessions: state.sessions,
   })
-  const session = state.sessions?.[claim.session]
-  const current = session?.sessionActivity ?? session?.activity ?? card.activity
-
-  // A turn the owner interrupted waits for the owner.
-  if (current === 'interrupted') {
-    return undefined
-  }
-
   const ends = turns({ session: claim.session }).filter(turn => turn.at >= watched.at
     && (turn.activity === 'finished' || turn.activity === 'ended'))
-  const afterRead = ends.find(turn => turn.at >= watched.ack!.at)
-  // A receipt can be saved just after the turn that took the instruction ended.
-  const beforeReceipt = activity === 'working' ? undefined : ends.at(-1)
-  const ended = afterRead ?? beforeReceipt
+  const receiptAt = watched.ack.at
+  const afterReceipt = ends.find(turn => turn.at >= receiptAt)
+  const endedBeforeReceipt = activity === 'working' ? undefined : ends.at(-1)
+  const ended = afterReceipt ?? endedBeforeReceipt
 
   return ended ? { turnEndedAt: ended.at } : undefined
 }
@@ -283,7 +281,7 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
         state: loadTitan({ titanId }).state,
         card,
         request,
-        turns: ({ session }) => savedTurns({
+        turns: ({ session }) => savedSessionTurns({
           card: card.id,
           session,
         }),

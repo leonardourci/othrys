@@ -243,8 +243,7 @@ test(
       id: 'ask-branch',
     })
     await workerIdle({ worker })
-    // Held until the answer is in, so the reminder's own turn cannot come due first.
-    const reminderTurn = othrys.claude.plan({
+    const reminderHeldUntilAnswer = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Request ask-branch still has no reply'),
       hold: true,
@@ -280,7 +279,7 @@ test(
       key: 'overdue',
       line: 'reply: ask-branch Still main',
     })
-    reminderTurn.release()
+    reminderHeldUntilAnswer.release()
     await passGrace()
 
     expect(first).toBeDefined()
@@ -522,11 +521,19 @@ test.each([
     session: 'claude:two',
     step: { unanswered: 'the worker that read it no longer holds the task' },
   },
+  {
+    worker: 'that was replaced before reading its reminder',
+    activity: 'finished',
+    session: 'claude:two',
+    reminderPending: true,
+    step: { unanswered: 'the worker that read it no longer holds the task' },
+  },
 ])(
   'a request read by a worker $worker',
   ({
     activity,
     session,
+    reminderPending,
     step,
   }) => {
     const asked: SteeringMessage = {
@@ -548,6 +555,17 @@ test.each([
         },
       },
     }
+    const steering = [asked]
+
+    if (reminderPending) {
+      steering.push({
+        ...asked,
+        id: 'chase:ask',
+        awaiting: undefined,
+        ack: undefined,
+      })
+    }
+
     const card = {
       id: 'task',
       createdSeq: 1,
@@ -559,7 +577,7 @@ test.each([
         provider: 'claude',
         sessionId: session,
       },
-      steering: [asked],
+      steering,
     } as unknown as Card
 
     expect(nextStep({

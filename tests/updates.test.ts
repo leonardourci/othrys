@@ -165,7 +165,11 @@ test(
       text: 'Busy for now.',
       hold: true,
     })
-    await titan.chat({ text: 'Busy for now.' })
+    const busy = await titan.chat({ text: 'Busy for now.' })
+    await until({
+      what: 'Titan to receive the held turn',
+      check: () => busy.received.some(text => text.endsWith('Busy for now.')),
+    })
     await workerLine({
       titan,
       key: 'import',
