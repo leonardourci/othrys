@@ -6,6 +6,7 @@ import { outcome } from '#tasks/delivery/cli.ts'
 import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#workers/reply.ts'
+import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#core/task-cli.ts'
@@ -29,7 +30,7 @@ othrys task ask <task> --to owner --question <question> [--context <why>] [--cho
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
 othrys task project <task> --project <name|path>
-othrys send --text <message> [--task <id>] [--idempotency-key <key>]
+othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
 othrys answer <task> <question> --from-message <id> [--choice <label>]
 othrys outcome <task> done|cancelled [--note <why>]
@@ -40,6 +41,7 @@ othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
+othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
 othrys serve [--port <n>]
@@ -57,7 +59,7 @@ with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. --file <path|-> reads message text.
 Read titan.log, tasks/<task>/task.log, worker.log and snapshot.json directly.
 Add --json when a script reads an action receipt or the Titan.
-Workers append needs-you, blocked, done, link or note lines to their worker.log.
+Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
 Only Titan and the owner set a task's outcome.
 `
 
@@ -106,6 +108,7 @@ const ROUTES: Record<string, {
       'inscribe',
       'messages',
       'message',
+      'processed',
       'upgrade',
     ],
   },
@@ -224,6 +227,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
+        'needs-reply': { type: 'boolean' },
       },
       positionals: 0,
     })
@@ -239,6 +243,15 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const text = file === undefined ? values.text as string : readInput({ file })
     const m = meta({ values })
     const task = values.task as string | undefined
+    const needsReply = values['needs-reply'] === true
+    const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
+
+    if (needsReply && (task === undefined || !asksAsTitan)) {
+      throw new TitanError({
+        message: '--needs-reply is for a request Titan or the owner sends to a --task worker',
+        code: 'VALIDATION_ERROR',
+      })
+    }
 
     if (task !== undefined) {
       return {
@@ -261,6 +274,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
               actor: m.actor,
               reason: m.reason,
               id: values['idempotency-key'] as string | undefined,
+              needsReply,
             },
           }),
         }),

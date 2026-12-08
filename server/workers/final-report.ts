@@ -9,6 +9,7 @@ import { withWriter } from '#core/writer.ts'
 import { foldWorkerLog, workerLogPath } from './worker-log.ts'
 import { sessionId } from './session-attachments.ts'
 import { pendingPermissions } from './permission-rules.ts'
+import { answeredRequestId } from './steering.ts'
 
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
@@ -36,7 +37,8 @@ export function owesReport({ card }: { card: Card }): boolean {
   }
 
   const lineIsFromThisTurn = !card.turnStartedAt || latest.at >= card.turnStartedAt
-  const hasFinalReport = FINAL_REPORT_CODES.includes(latest.code) && lineIsFromThisTurn
+  const isReply = latest.code === 'reply' && answeredRequestId({ text: latest.text }) !== undefined
+  const hasFinalReport = lineIsFromThisTurn && (isReply || FINAL_REPORT_CODES.includes(latest.code))
 
   return !hasFinalReport
 }

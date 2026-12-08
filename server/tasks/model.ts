@@ -141,7 +141,7 @@ interface CardFacts {
   } | undefined>
 }
 
-export type WorkerCode = 'needs-you' | 'blocked' | 'done' | 'link' | 'note' | 'waiting' | 'invalid'
+export type WorkerCode = 'needs-you' | 'blocked' | 'done' | 'link' | 'note' | 'waiting' | 'reply' | 'invalid'
 
 export interface WorkerLine {
   identity: string

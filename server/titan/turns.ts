@@ -5,7 +5,7 @@ import { createDigestContext } from './digest-context.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
 import type { createPermissionBridge } from '#workers/permission-bridge.ts'
-import { contextNoteBlock, contextTurnNotes, contextReportStatus, type ContextNote } from './context-notes.ts'
+import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from './history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from './inscribe-compact.ts'
@@ -32,7 +32,7 @@ import { readEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Writer } from '#core/writer.ts'
 import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
-import { activeHelperBatches, failedBatches, helperLeases, outcomeLines, ownerOutcomes } from '#routine-helper/state.ts'
+import { activeHelperBatches, failedBatches, helperLeases } from '#routine-helper/state.ts'
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
 import { background } from '#core/background.ts'
@@ -192,7 +192,6 @@ export function createTitanTurns({
     }
   }
 
-  let outcomesPresented = 0
   const contextPresented = new Set<string>()
 
   const readContextNote = ({
@@ -894,29 +893,12 @@ export function createTitanTurns({
 
         const helperState = loadTitan({ titanId }).state
         const compacting = compactCommand({ text })
-        const helperLines = compacting ? [] : outcomeLines({ state: helperState })
         const pendingBatches = compacting ? [] : failedBatches({ state: helperState })
         let helperText = ''
-        let outcomeText = ''
-        const presentedOutcomeTasks = helperLines.length
-          ? ownerOutcomes({ state: helperState }).map(outcome => outcome.task)
-          : []
-        const presentedTasks = [
-          ...presentedOutcomeTasks,
-          ...pendingBatches.flatMap(batch => batch.tasks),
-        ]
+        const presentedTasks = pendingBatches.flatMap(batch => batch.tasks)
 
         if (activeHelperBatches({ state: helperState }).length) {
           helperText = `\n<othrys-wake>${sealed({ text: helperLeases({ state: helperState }).join('\n') })}</othrys-wake>`
-        }
-
-        if (helperLines.length) {
-          outcomesPresented = Math.max(
-            outcomesPresented,
-            ...(helperState.helper?.outcomes ?? []).map(outcome => outcome.seq),
-          )
-          const replyRules = inputText.includes(REPLY_RULES) ? '' : `\n${REPLY_RULES}`
-          outcomeText = `<othrys-wake>Helper outcomes to relay or resolve, one line each:\n${sealed({ text: helperLines.join('\n') })}\nResolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait.${replyRules}</othrys-wake>`
         }
 
         if (pendingBatches.length) {
@@ -945,19 +927,57 @@ export function createTitanTurns({
 
           return !legacyHelperOutcome
         })
-        const notes = continuingTurn || compactCommand({ text }) ? [] : pendingNotes
+        const joinedNotes = pendingNotes.filter(note =>
+          note.helper && !note.shown && isUpdate({ note }))
+        const turnPending = continuingTurn ? joinedNotes : pendingNotes
+        const notes = compacting ? [] : turnPending
         const context = contextNoteBlock({
           notes,
           records: recordContext({ titanId }),
           state: contextState,
         })
+        const {
+          updates,
+          context: asides,
+          routine,
+        } = turnNotes({
+          notes,
+          state: contextState,
+        })
 
-        for (const note of contextTurnNotes({ notes })) {
+        for (const note of [
+          ...updates,
+          ...asides.filter(note => !isUpdate({ note })),
+          ...routine,
+        ]) {
           readContextNote({
             note,
             state: contextState,
           })
         }
+
+        if (updates.some(note => !note.presented)) {
+          await write({
+            fn: ({ writer }) => applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: TITAN_CARD,
+                meta: {
+                  at: at(),
+                  actor: 'othrys',
+                },
+                change: {
+                  type: 'titan.presented',
+                  data: { ids: updates.map(note => note.id) },
+                },
+              }),
+            }),
+          })
+        }
+
+        const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
+          ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
 
         if (closing()) {
           throw new Error('Othrys is stopping')
@@ -981,8 +1001,8 @@ export function createTitanTurns({
 
         entry.input.push({
           text: compacting ? text : [
-            outcomeText,
             context,
+            replyRules,
             inputText + helperText,
           ].filter(Boolean).join('\n'),
           original: original ?? text,
@@ -1156,8 +1176,7 @@ export function createTitanTurns({
 
       const batches = [...helperBatchesPresented]
 
-      if (outcome?.status === 'completed'
-        && (batches.length || outcomesPresented > (writer.state.helper?.delivered ?? 0))) {
+      if (outcome?.status === 'completed' && batches.length) {
         applyDecision({
           writer,
           decision: titanEvent({
@@ -1169,10 +1188,7 @@ export function createTitanTurns({
             },
             change: {
               type: 'titan.helper-acknowledged',
-              data: {
-                batches,
-                through: outcomesPresented,
-              },
+              data: { batches },
             },
           }),
         })

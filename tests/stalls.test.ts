@@ -4,6 +4,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { heartbeatInterval } from '#titan/stalls.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
 
@@ -861,5 +862,99 @@ test(
     })
     const testingAlarm = escalated.split('\n').find(line => line.includes(testing.quiet))
     expect(testingAlarm).toContain('its folder was last written')
+  },
+)
+
+test(
+  'a heartbeat brings Titan a result no turn finished reading, even under a later waiting line, and then rests',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await titan.startTask({ key: 'buried' })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Ledger reconciled'),
+      claudeTurnError: 'API Error: 529 Overloaded',
+    })
+    await workerLine({
+      titan,
+      key: 'buried',
+      line: 'done: Ledger reconciled',
+    })
+    await until({
+      what: 'the failed turn to end',
+      check: () => main.received.some(text => text.includes('Ledger reconciled'))
+        && loadTitan({ titanId: titan.id }).state.cards.$titan?.activity !== 'working',
+    })
+    await workerLine({
+      titan,
+      key: 'buried',
+      line: 'waiting: the nightly export until 600',
+    })
+    await observeStallPolls()
+    const heardByTitan = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+    const heard = heardByTitan().length
+
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the heartbeat to bring the result back',
+      check: () => heardByTitan().slice(heard)
+        .some(text => text.includes('uncovered')
+        && text.includes('done: Ledger reconciled')),
+    })
+    await until({
+      what: 'that turn to be saved as shown',
+      check: () => loadTitan({ titanId: titan.id }).state.contextNotes
+        ?.every(note => !note.report || note.shown),
+    })
+    const surfaced = heardByTitan().length
+
+    stallClockOffsetMs += 4 * MINUTE
+    await observeStallPolls()
+    await observeStallPolls()
+    expect(heardByTitan()).toHaveLength(surfaced)
+  },
+)
+
+test(
+  'a quiet heartbeat backs off by doubling up to two hours, or the review interval when that is longer',
+  () => {
+    const minutes = ({
+      base,
+      quiet,
+    }: {
+      base: number
+      quiet: number
+    }) => heartbeatInterval({
+      base: base * MINUTE,
+      quiet,
+    }) / MINUTE
+
+    expect([
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+    ].map(quiet => minutes({
+      base: 10,
+      quiet,
+    }))).toEqual([
+      10,
+      20,
+      40,
+      80,
+      120,
+      120,
+    ])
+    expect(minutes({
+      base: 180,
+      quiet: 2,
+    })).toBe(180)
   },
 )

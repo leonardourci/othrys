@@ -17,6 +17,7 @@ const NUDGES: WakeKind[] = [
   'stopped',
   'wait ended',
   'not confirmed',
+  'uncovered',
 ]
 
 const UPDATES: WakeKind[] = [
