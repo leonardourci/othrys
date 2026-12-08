@@ -725,6 +725,7 @@ export const TitanChat = memo(function TitanChat({
         </Chat>
       </TraceTexts.Provider>
       <Composer
+        showFocusShortcut
         titanId={titanId}
         storageIdentity={storageIdentity}
         loadComment={thread.loadComment}

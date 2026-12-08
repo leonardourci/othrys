@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
+import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { focusAtEnd } from './composer-editable.ts'
 
-const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
 const COMPOSER = '.composer .composer-text'
 
 export const chatAround = ({ from }: { from: Element | null }) => from?.closest('.chat-frame') ?? null
@@ -20,21 +20,16 @@ export function focusChatComposer({ from }: { from: Element | null }) {
   }
 }
 
-const isComposerShortcut = ({ event }: { event: KeyboardEvent }) => {
-  const appleCommand = event.metaKey && !event.ctrlKey
-  const controlCommand = event.ctrlKey && !event.metaKey
-  const commandKey = APPLE_PLATFORM ? appleCommand : controlCommand
-  const otherModifier = event.shiftKey || event.altKey
-  const handled = event.isComposing || event.defaultPrevented
-
-  return commandKey && !otherModifier && !handled && event.key.toLowerCase() === 'l'
-}
-
 export function useComposerShortcut({ titanId }: { titanId: string }) {
   useEffect(
     () => {
       const focusComposer = (event: KeyboardEvent) => {
-        if (!isComposerShortcut({ event })) {
+        const handled = event.isComposing || event.defaultPrevented
+
+        if (handled || !matchesShortcut({
+          id: 'focus-composer',
+          event,
+        })) {
           return
         }
 

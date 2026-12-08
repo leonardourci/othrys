@@ -60,12 +60,15 @@ import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
-import { useNavHidden, NAV_SHORTCUT } from './nav-visibility.ts'
+import { useNavHidden } from './nav-visibility.ts'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
+
+const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
 
 export function TitanView({
   titan,
@@ -990,11 +993,11 @@ export function TitanView({
         <Button
           role="menuitem"
           tabIndex={-1}
-          aria-label={`Hide the nav (${NAV_SHORTCUT})`}
+          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
           onClick={nav.toggle}
         >
           <Icon name="chevron_up" />
-          Hide {NAV_SHORTCUT}
+          Hide {NAV_SHORTCUT_LABEL}
         </Button>
       </div>
     </>

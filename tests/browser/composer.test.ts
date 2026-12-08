@@ -608,3 +608,101 @@ test(
     }
   },
 )
+
+test(
+  'a chat composer shows its focus shortcut until it has focus or typed text, in a narrow window too, and never on touch',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'hinted',
+      harness: 'claude',
+    })
+
+    for (const [
+      platform,
+      label,
+    ] of [
+        [
+          'MacIntel',
+          '⌘L to focus',
+        ],
+        [
+          'Win32',
+          'Ctrl+L to focus',
+        ],
+      ]) {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        beforeLoad: async ({ page }) => {
+          await page.addInitScript(`Object.defineProperty(navigator, 'platform', { get: () => '${platform}' })`)
+        },
+      })
+      const composer = composerOf({ page })
+      const hint = page.locator('[data-titan-workspace][data-active=true] .titan-chat').getByText(
+        label,
+        { exact: true },
+      )
+      await composer.waitFor()
+      await composer.blur()
+      await hint.waitFor()
+      expect(await hint.getAttribute('aria-hidden')).toBe('true')
+      await page.setViewportSize({
+        width: 825,
+        height: 900,
+      })
+      await composer.waitFor()
+      await hint.waitFor()
+      await page.setViewportSize({
+        width: 1440,
+        height: 900,
+      })
+
+      const modifier = platform === 'MacIntel' ? 'Meta' : 'Control'
+      const otherModifier = platform === 'MacIntel' ? 'Control' : 'Meta'
+      await page.keyboard.press(`${otherModifier}+l`)
+      expect(await hint.isVisible()).toBe(true)
+      await page.keyboard.press(`${modifier}+l`)
+      expect(await composer.evaluate(field => field === document.activeElement)).toBe(true)
+      await hint.waitFor({ state: 'hidden' })
+      await composer.blur()
+      await hint.waitFor()
+
+      await composer.fill('Draft')
+      await composer.blur()
+      await hint.waitFor({ state: 'hidden' })
+
+      await composer.fill('[@Fix the slow starts](othrys-task:task-1) [image: /tmp/shot.png] ')
+      await composer.blur()
+      await hint.waitFor()
+
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+        'Task hinted',
+        { exact: true },
+      )
+        .click()
+      await page.getByRole(
+        'region',
+        { name: 'Worker chat for Task hinted' },
+      ).getByText(
+        label,
+        { exact: true },
+      )
+        .waitFor()
+    }
+
+    const touchPage = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 900,
+      },
+      touch: true,
+    })
+    const touchComposer = composerOf({ page: touchPage })
+    await touchComposer.waitFor()
+    await touchComposer.blur()
+    await touchPage.getByText(/^(⌘L|Ctrl\+L) to focus$/).waitFor({ state: 'hidden' })
+  },
+)
