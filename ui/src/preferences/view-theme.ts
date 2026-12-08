@@ -28,11 +28,13 @@ export function useViewTheme({
       const { windowControlsOverlay } = navigator as Navigator & {
         windowControlsOverlay?: EventTarget & { visible: boolean }
       }
+
       const updateWindowControls = () => {
         if (windowControlsOverlay?.visible) {
           publishWindowControlsColor()
         }
       }
+
       applyRuntimeStyle({
         element: root,
         values: {
