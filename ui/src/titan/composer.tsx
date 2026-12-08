@@ -250,6 +250,7 @@ export function Composer({
         caret: 0,
       })
       setComments({ items: comments.filter(comment => !sendableComment({ comment })) })
+      drafts.flush()
       field.current?.closePickers()
       setTall(false)
     }

@@ -1,3 +1,4 @@
+import { draftsDir, readDrafts } from '#titan/drafts/files.ts'
 import { discoverableTasks } from '#tasks/delivery/discover.ts'
 import { followWorkerLogs } from '#workers/worker-log.ts'
 import { captureCpuProfile } from '#diagnostics/cpu-profile.ts'
@@ -771,6 +772,11 @@ export async function mountOwnedTitan({
           }
         },
       })
+      privateDir({ dir: draftsDir({ titanId }) })
+      watchers.push(watchPath({
+        path: draftsDir({ titanId }),
+        changed: titansChanged,
+      }))
       watchers.push(watchPath({
         path: dir,
         changed: kick,
@@ -805,6 +811,7 @@ export async function mountOwnedTitan({
       url,
       socket: ingest && socketPath({ titanId }),
       view: () => ({
+        drafts: readDrafts({ titanId }),
         state: pageState({
           state,
           interest: {

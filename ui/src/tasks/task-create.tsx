@@ -1,4 +1,4 @@
-import { useSessionView, useSessionViewResource, sessionViewKey } from '#web-app/session-view.ts'
+import { useSessionView, sessionViewKey } from '#web-app/session-view.ts'
 import { useTaskEditorFocus } from './task-view.ts'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
@@ -107,19 +107,13 @@ export function TaskCreate({
     connected,
     initial: draft?.agent,
   })
-  const prompt = useSessionViewResource({
-    key: sessionViewKey({
-      scope: 'create',
-      id: identity,
-      field: 'prompt',
-    }),
-    initial: draft?.prompt ?? '',
-  })
   const drafts = useChatDrafts({
-    text: prompt.snapshot(),
-    identity: `new:${storageIdentity}:${attempt.current}`,
+    titanId,
+    chat: `new:${identity}`,
+    text: draft?.prompt ?? '',
     commentsKey: `${storageIdentity}:new:${attempt.current}:comments`,
-    saveText: ({ text }) => prompt.set(text),
+    command,
+    connected,
   })
   const description = useSyncExternalStore(
     drafts.subscribe,
@@ -213,8 +207,16 @@ export function TaskCreate({
     })
     submitted()
 
+    const submittedDraft = drafts.read()
+
     try {
       await saving
+
+      if (drafts.read().id === submittedDraft.id) {
+        drafts.setDraft({ text: '' })
+        drafts.setComments({ items: [] })
+        drafts.flush()
+      }
     } catch (error) {
       if (!(error instanceof CommandFailure) || error.outcome === 'refused') {
         recover({

@@ -51,6 +51,7 @@ interface LogFields {
   commitMs?: number
   ms?: number
   bytes?: number
+  sincePreviousMs?: number
   // Bytes still waiting in the socket after a send.
   backlog?: number
   repeatCount?: number
@@ -118,6 +119,7 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   provider: true,
   pid: true,
   bytes: true,
+  sincePreviousMs: true,
   backlog: true,
   repeatCount: true,
   pages: true,

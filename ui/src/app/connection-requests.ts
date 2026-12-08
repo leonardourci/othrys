@@ -12,7 +12,7 @@ import type { Scope, Request, TitanListResource } from './connection-model.ts'
 import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
 
-const chatRead = ({ request }: { request: { name: string } }) => request.name === 'thread'
+const backgroundRequest = ({ request }: { request: { name: string } }) => request.name === 'draft' || request.name === 'thread'
 
 export function createConnectionRequests({
   connection,
@@ -116,7 +116,7 @@ export function createConnectionRequests({
             requests.delete(request.id)
             request.reject({ error })
 
-            if (!chatRead({ request })) {
+            if (!backgroundRequest({ request })) {
               request.scope.error = error.message
             }
           }
@@ -462,7 +462,7 @@ export function createConnectionRequests({
 
       const cancelledSearch = request.name === 'oracle' && message.code === 'CANCELLED'
 
-      if (!cancelledSearch && !chatRead({ request })) {
+      if (!cancelledSearch && !backgroundRequest({ request })) {
         scope.error = message.error
       }
 

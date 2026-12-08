@@ -1,3 +1,4 @@
+import { saveDraft } from '#titan/drafts/files.ts'
 import { pageInterest, parsePage } from '#core/page-cli.ts'
 import { invocationOf } from '#cli/run.ts'
 import { log } from '#core/diagnostics.ts'
@@ -85,6 +86,7 @@ export function createServerCommands({
   threadEntries: ThreadSubscriptions['threadEntries']
   startWorker: ReturnType<typeof createServerWorkers>['startWorker']
 }) {
+  const previousDraftSaves = new Map<string, number>()
   const oracleSearches = new WeakMap<TitanClient, AbortController>()
   const runCommand = ({
     ws,
@@ -114,6 +116,10 @@ export function createServerCommands({
       ]
       : undefined
     let answered = false
+    let draftMetrics: {
+      chat: string
+      bytes: number
+    } | undefined
 
     // The command's log line is written when its one receipt or error goes out.
     const send: typeof sendToTab = ({
@@ -124,13 +130,27 @@ export function createServerCommands({
 
       if (final && !answered && answer.id === id) {
         answered = true
+        const now = performance.now()
+        const savedDraft = answer.type === 'receipt' ? draftMetrics : undefined
+        const previous = savedDraft ? previousDraftSaves.get(savedDraft.chat) : undefined
+
+        if (savedDraft) {
+          previousDraftSaves.set(
+            savedDraft.chat,
+            now,
+          )
+        }
+
+        const commandName = argv ? invocationOf({ argv }).name : String(message.name)
         log({
-          operation: 'command.page',
-          name: argv ? invocationOf({ argv }).name : String(message.name),
+          operation: savedDraft ? 'draft.save' : 'command.page',
+          name: savedDraft?.chat ?? commandName,
+          bytes: savedDraft?.bytes,
+          sincePreviousMs: previous === undefined ? undefined : now - previous,
           titanId,
           status: answer.type === 'error' ? 'error' : 'ok',
           code: answer.type === 'error' ? answer.code : undefined,
-          ms: performance.now() - started,
+          ms: now - started,
         })
       }
 
@@ -228,6 +248,7 @@ export function createServerCommands({
       'models',
       'files',
       'memory',
+      'draft',
       'compact',
     ].includes(String(name))) {
       if (!Array.isArray(args) || !args.every(a => typeof a === 'string')) {
@@ -238,7 +259,55 @@ export function createServerCommands({
       }
 
       try {
-        if (name === 'compact') {
+        if (name === 'draft') {
+          if (args.length !== 2) {
+            return fail({
+              error: 'Draft save needs a chat and a JSON draft',
+              code: 'VALIDATION_ERROR',
+            })
+          }
+
+          let value: unknown
+
+          try {
+            value = JSON.parse(args[1])
+          } catch (error) {
+            if (!(error instanceof SyntaxError)) {
+              throw error
+            }
+
+            return fail({
+              error: 'Invalid draft JSON',
+              code: 'VALIDATION_ERROR',
+            })
+          }
+
+          const {
+            draft,
+            written,
+          } = saveDraft({
+            titanId,
+            chat: args[0],
+            draft: value,
+          })
+
+          if (written) {
+            draftMetrics = {
+              chat: args[0],
+              bytes: Buffer.byteLength(JSON.stringify(draft)),
+            }
+            kick()
+          }
+
+          send({
+            ws,
+            message: {
+              type: 'receipt',
+              id,
+              draft,
+            },
+          })
+        } else if (name === 'compact') {
           compactCommand({
             ws,
             id,

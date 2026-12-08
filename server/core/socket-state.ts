@@ -6,7 +6,10 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import type { SocketCursor } from './socket-history.ts'
 
+import type { ComposerDraft } from '#titan/drafts/model.ts'
+
 export interface TitanPage {
+  drafts: Record<string, ComposerDraft>
   state: PageState
   queue: TitanQueue
 }

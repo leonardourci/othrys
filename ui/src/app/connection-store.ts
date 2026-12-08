@@ -1,3 +1,4 @@
+import { receiveDrafts } from '#web-titan/chat-drafts.ts'
 import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import type { TitanState } from '#core/model.ts'
@@ -843,6 +844,10 @@ export function createTitanConnection() {
           page,
         ] of Object.entries(home.scopes)) {
           const scope = scopeFor({ id })
+          receiveDrafts({
+            titanId: id,
+            drafts: page.drafts,
+          })
 
           if (previous?.scopes[id]?.state !== page.state || !scope.hasSnapshot) {
             scope.queue = page.queue

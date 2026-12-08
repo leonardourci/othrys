@@ -157,26 +157,12 @@ export function TitanView({
     notice,
     setNotice,
   ] = useState<{ text: string } | null>(null)
-  // The view persistence reads the same record the chat's saves write into.
-  const drafts = useRef<Record<string, string>>(restored.drafts ?? {})
   const chatDrafts = useChatDrafts({
-    identity: restoreKey,
-    text: drafts.current[TITAN_CARD] ?? '',
+    titanId: navigation.titanId,
+    chat: TITAN_CARD,
     commentsKey,
-    saveText: ({ text }) => {
-      drafts.current[TITAN_CARD] = text
-
-      try {
-        const saved = restoreView({ key: restoreKey })
-        sessionStorage.setItem(
-          restoreKey,
-          JSON.stringify({
-            ...saved,
-            drafts: drafts.current,
-          }),
-        )
-      } catch { /* The mounted chat retains the draft when storage is blocked. */ }
-    },
+    command,
+    connected,
   })
   const [
     creatingTask,
@@ -325,7 +311,6 @@ export function TitanView({
     expanded,
     revealed,
     page,
-    drafts: drafts.current,
     scroll: restored.scroll,
     seq: state.seq,
   })
