@@ -24,6 +24,7 @@ test(
   'two isolated devices share drafts, recover offline edits after reload, and sending clears every device',
   async () => {
     const titan = await othrys.titan()
+    let transmitting = true
     const phone = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -32,6 +33,19 @@ test(
         height: 844,
       },
       touch: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              if (transmitting) {
+                server.send(message)
+              }
+            })
+          },
+        )
+      },
     })
     const laptop = await openTitan({
       port: othrys.port(),
@@ -60,6 +74,7 @@ test(
     await expect.poll(() => phoneComposer.innerText()).toBe('Edited directly in the draft file')
     await expect.poll(() => laptopComposer.innerText()).toBe('Edited directly in the draft file')
 
+    transmitting = false
     await phone.context().setOffline(true)
     await phoneComposer.fill('Offline phone edit')
     await until({
@@ -91,10 +106,35 @@ test(
       }),
     })
     expect(await laptopComposer.innerText()).toBe('Edited directly in the draft file')
+    await phone.evaluate(
+      ({ key }) => localStorage.setItem(
+        key,
+        JSON.stringify({
+          id: 'recovery-note',
+          messageId: 'older-message',
+          block: 0,
+          offset: 0,
+          quote: 'an older reply',
+          text: 'Keep recovery text too',
+        }),
+      ),
+      { key: `othrys:${titan.id}:comments:${encodeURIComponent(TITAN_CARD)}:recovery-note` },
+    )
+    const phoneUrl = phone.url()
+    await phone.goto('about:blank')
+    transmitting = true
     await phone.context().setOffline(false)
-    await phone.reload()
+    await phone.goto(phoneUrl)
     await expect.poll(() => phoneComposer.innerText()).toBe('Offline phone edit')
     await expect.poll(() => laptopComposer.innerText()).toBe('Offline phone edit')
+    await until({
+      what: 'recovered text together with migrated comment',
+      check: () => {
+        const draft = othrys.home().scopes[titan.id]?.drafts[TITAN_CARD]
+
+        return draft?.text === 'Offline phone edit' && draft.comments.some(comment => comment.text === 'Keep recovery text too')
+      },
+    })
 
     await laptop.locator('[data-titan-workspace][data-active=true]').getByRole(
       'button',
