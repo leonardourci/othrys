@@ -184,16 +184,11 @@ export function TaskChat({
     resource.snapshot,
   )
   const drafts = useChatDrafts({
-    identity: `${location.origin}:${installation}:${titanId}:${card.key}`,
-    text: stored({
-      key: `${key}:draft`,
-      fallback: '',
-    }),
+    titanId,
+    chat: card.id,
     commentsKey: `${key}:comments`,
-    saveText: ({ text }) => saveLocal({
-      key: `${key}:draft`,
-      value: text,
-    }),
+    command,
+    connected,
   })
   const draft = useDraftSnapshot({ drafts })
   useLayoutEffect(

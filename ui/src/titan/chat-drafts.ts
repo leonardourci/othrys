@@ -1,304 +1,172 @@
-import { TITAN_CARD } from '#titan/identity.ts'
-import { taskMentions } from '#titan/mentions.ts'
-import { useEffect, useRef, useState } from 'react'
-import { createStore, useStore } from 'zustand'
-import type { ChatComment } from './chat.ts'
-import { commentChanges, commentPrefix, loadCommentRecords, readCommentRecord, saveCommentRecords } from './comment-storage.ts'
+import { useEffect, useState } from 'react'
+import { useStore } from 'zustand'
+import type { ComposerDraft } from '#titan/drafts/model.ts'
+import type { Command } from '#web-app/connection.ts'
+import { log } from '#web-app/log.ts'
+import { createDraftStore } from './draft-store.ts'
+import { cachedDraft } from './draft-cache.ts'
+import { legacyComments } from './comment-storage.ts'
 
-const SAVE_PAUSE_MS = 500
+export type ChatDrafts = ReturnType<typeof createDraftStore>
+const entries = new Map<string, {
+  drafts: ChatDrafts
+  command: Command
+}>()
+const incoming = new Map<string, ComposerDraft>()
 
-const mentionedTasks = ({ text }: { text: string }) =>
-  [...new Set(taskMentions({ text }).map(mention => mention.id))].sort().join('\n')
-
-function mergeComments({
-  current,
-  previous,
-  incoming,
+function draftKey({
+  titanId,
+  chat,
 }: {
-  current: ChatComment[]
-  previous: ChatComment[]
-  incoming: ChatComment[]
-}): ChatComment[] {
-  const {
-    changed: dirty,
-    removed,
-  } = commentChanges({
-    comments: current,
-    previous,
-  })
-  const merged = incoming.filter(item => !removed.some(saved => saved.id === item.id))
-    .map(item => dirty.find(comment => comment.id === item.id) ?? item)
-  const added = dirty.filter(comment => !incoming.some(item => item.id === comment.id))
-
-  return [
-    ...merged,
-    ...added,
-  ]
-}
-
-function createChatDrafts({
-  text = '',
-  comments = [],
-  save,
-}: {
-  text?: string
-  comments?: ChatComment[]
-  save({
-    text,
-    comments,
-  }: {
-    text: string
-    comments: ChatComment[]
-    previous: ChatComment[]
-  }): ChatComment[] | false
+  titanId: string
+  chat: string
 }) {
-  // The live draft changes on every key; the settled copy, which renders the chat, only at a pause or a structural edit.
-  const live = createStore(() => ({
-    text,
-    comments,
-  }))
-  const settled = createStore(() => live.getState())
-  let persistedComments = comments
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content ?? ''
 
-  const publish = () => settled.setState(
-    live.getState(),
-    true,
-  )
-
-  const flush = () => {
-    clearTimeout(timer)
-    timer = undefined
-    publish()
-    const current = live.getState()
-    const saved = save({
-      ...current,
-      previous: persistedComments,
-    })
-
-    if (saved !== false) {
-      const comments = mergeComments({
-        current: current.comments,
-        previous: persistedComments,
-        incoming: saved,
-      })
-      persistedComments = saved
-
-      if (JSON.stringify(comments) !== JSON.stringify(current.comments)) {
-        live.setState({ comments })
-        publish()
-      }
-    }
-  }
-
-  const write = ({
-    text,
-    comments,
-    structural = false,
-  }: {
-    text: string
-    comments: ChatComment[]
-    structural?: boolean
-  }) => {
-    live.setState({
-      text,
-      comments,
-    })
-
-    if (structural) {
-      publish()
-    }
-
-    clearTimeout(timer)
-    timer = setTimeout(
-      flush,
-      SAVE_PAUSE_MS,
-    )
-  }
-
-  return {
-    read: live.getState,
-    subscribe: live.subscribe,
-    settled,
-    flush,
-    // The chat shows the questions of the tasks a draft mentions, so a change to which tasks it names publishes at once.
-    setDraft: ({ text }: { text: string }) => write({
-      text,
-      comments: live.getState().comments,
-      structural: mentionedTasks({ text }) !== mentionedTasks({ text: live.getState().text }),
-    }),
-    setComments: ({ items }: { items: ChatComment[] }) => write({
-      text: live.getState().text,
-      comments: items,
-      structural: true,
-    }),
-    syncComment: ({
-      id,
-      comment,
-    }: {
-      id: string
-      comment: ChatComment | null
-    }) => {
-      const incoming = persistedComments.filter(saved => saved.id !== id)
-
-      if (comment) {
-        const index = persistedComments.findIndex(saved => saved.id === id)
-        incoming.splice(
-          index < 0 ? incoming.length : index,
-          0,
-          comment,
-        )
-      }
-
-      const comments = mergeComments({
-        current: live.getState().comments,
-        previous: persistedComments,
-        incoming,
-      })
-      persistedComments = incoming
-      write({
-        text: live.getState().text,
-        comments,
-        structural: true,
-      })
-    },
-    editComment: ({
-      id,
-      text,
-    }: {
-      id: string
-      text: string
-    }) => write({
-      text: live.getState().text,
-      comments: live.getState().comments.map(comment => comment.id === id ? {
-        ...comment,
-        text,
-      } : comment),
-    }),
-  }
+  return `${location.origin}:${installation}:${titanId}:${chat}`
 }
 
-export type ChatDrafts = ReturnType<typeof createChatDrafts>
+export function receiveDrafts({
+  titanId,
+  drafts,
+}: {
+  titanId: string
+  drafts: Record<string, ComposerDraft>
+}) {
+  for (const [
+    chat,
+    draft,
+  ] of Object.entries(drafts)) {
+    const key = draftKey({
+      titanId,
+      chat,
+    })
+    incoming.set(
+      key,
+      draft,
+    )
+    entries.get(key)?.drafts.receive({ draft })
+  }
+}
 
 export function useDraftSnapshot({ drafts }: { drafts: ChatDrafts }) {
   return useStore(drafts.settled)
 }
 
-interface DraftPersistence {
-  commentsKey: string
-  saveText({ text }: { text: string }): void
-}
-
-// A project move remounts its card before a deferred storage write can preserve the draft.
-const cachedDrafts = new Map<string, {
-  drafts: ChatDrafts
-  persistence: { current: DraftPersistence }
-}>()
-
 export function useChatDrafts({
-  text,
+  titanId,
+  chat,
   commentsKey,
-  saveText,
-  identity,
+  command,
+  connected,
+  text = '',
 }: {
-  text: string
+  titanId: string
+  chat: string
   commentsKey: string
-  saveText({ text }: { text: string }): void
-  identity?: string
+  command: Command
+  connected: boolean
+  text?: string
 }) {
-  const persistence = useRef({
-    commentsKey,
-    saveText,
+  const key = draftKey({
+    titanId,
+    chat,
   })
   const [entry] = useState(() => {
-    const existing = identity ? cachedDrafts.get(identity) : undefined
+    const existing = entries.get(key)
 
     if (existing) {
       return existing
     }
 
-    let comments: ChatComment[] = []
+    const failed = ({ error }: { error: unknown }) => log({
+      level: 'error',
+      operation: 'page.draft-save',
+      titanId,
+      error,
+    })
+    const entry: {
+      command: Command
+      drafts: ChatDrafts
+    } = {
+      command,
+      drafts: createDraftStore({
+        initial: incoming.get(key),
+        save: async ({ draft }) => {
+          const receipt = await entry.command({
+            name: 'draft',
+            args: [
+              chat,
+              JSON.stringify(draft),
+            ],
+          })
+
+          return receipt.draft as ComposerDraft
+        },
+        cache: ({ draft }) => {
+          cachedDraft({
+            key,
+            draft,
+          }).catch(error => failed({ error }))
+        },
+        failed,
+      }),
+    }
+    entries.set(
+      key,
+      entry,
+    )
+    cachedDraft({ key }).then(draft => {
+      if (draft) {
+        entry.drafts.restore({ draft })
+      }
+    })
+      .catch(error => failed({ error }))
 
     try {
-      comments = loadCommentRecords({
-        storage: localStorage,
-        key: commentsKey,
-      })
-    } catch { /* Blocked storage starts with an empty draft. */ }
+      const legacy = legacyComments({ key: commentsKey })
 
-    const drafts = createChatDrafts({
-      text,
-      comments,
-      save: ({
-        text,
-        comments,
-        previous,
-      }) => {
-        const {
-          commentsKey,
-          saveText,
-        } = persistence.current
-        saveText({ text })
-
-        try {
-          return saveCommentRecords({
-            storage: localStorage,
-            key: commentsKey,
-            comments,
-            previous,
-          })
-        } catch {
-          // Keep unsaved edits dirty when storage is full or blocked.
-          return false
-        }
-      },
-    })
-    const created = {
-      drafts,
-      persistence,
+      if (legacy.comments.length) {
+        const current = entry.drafts.read()
+        const migrated = legacy.comments.filter(comment =>
+          !current.comments.some(item => item.id === comment.id))
+        entry.drafts.setComments({
+          items: [
+            ...current.comments,
+            ...migrated,
+          ],
+        })
+        cachedDraft({
+          key,
+          draft: entry.drafts.read(),
+        }).then(legacy.clear)
+          .catch(error => failed({ error }))
+      } else {
+        legacy.clear()
+      }
+    } catch (error) {
+      failed({ error })
     }
 
-    if (identity) {
-      cachedDrafts.set(
-        identity,
-        created,
-      )
+    if (text && !entry.drafts.read().text) {
+      entry.drafts.setDraft({ text })
     }
 
-    return created
+    return entry
   })
-  entry.persistence.current = {
-    commentsKey,
-    saveText,
-  }
+  entry.command = command
   const { drafts } = entry
   useEffect(
     () => {
-      const prefix = commentPrefix({
-        key: commentsKey,
-        card: TITAN_CARD,
-      })
-
-      const sync = ({ key }: StorageEvent) => {
-        if (key === null || !key.startsWith(prefix)) {
-          return
-        }
-
-        const record = readCommentRecord({
-          storage: localStorage,
-          key,
-          prefix,
-        })
-
-        if (record) {
-          drafts.syncComment(record)
-        }
-      }
-
-      addEventListener(
-        'storage',
-        sync,
-      )
+      drafts.connect({ connected })
+    },
+    [
+      drafts,
+      connected,
+    ],
+  )
+  useEffect(
+    () => {
       addEventListener(
         'pagehide',
         drafts.flush,
@@ -306,20 +174,13 @@ export function useChatDrafts({
 
       return () => {
         removeEventListener(
-          'storage',
-          sync,
-        )
-        removeEventListener(
           'pagehide',
           drafts.flush,
         )
         drafts.flush()
       }
     },
-    [
-      drafts,
-      commentsKey,
-    ],
+    [drafts],
   )
 
   return drafts
