@@ -3,7 +3,11 @@ import { newerDraft, type ComposerDraft } from '#titan/drafts/model.ts'
 let database: Promise<IDBDatabase> | undefined
 
 function openCache() {
-  database ??= new Promise<IDBDatabase>((
+  if (database) {
+    return database
+  }
+
+  database = new Promise<IDBDatabase>((
     resolve,
     reject,
   ) => {
@@ -14,6 +18,9 @@ function openCache() {
     request.onupgradeneeded = () => request.result.createObjectStore('drafts')
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
+  }).catch(error => {
+    database = undefined
+    throw error
   })
 
   return database

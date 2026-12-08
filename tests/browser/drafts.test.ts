@@ -486,9 +486,8 @@ for (const engine of [
     `${engine}: typing stays immediate while a draft save is deferred and the next save carries the newest text`,
     async () => {
       const titan = await othrys.titan()
-      const held = Promise.withResolvers<void>()
       const release = Promise.withResolvers<void>()
-      const saved = Promise.withResolvers<void>()
+      let newestSaveReceived = false
       const attempts: {
         id: string
         text: string
@@ -518,7 +517,6 @@ for (const engine of [
                   })
 
                   if (attempts.length === 1) {
-                    held.resolve()
                     await release.promise
                   }
                 }
@@ -533,7 +531,7 @@ for (const engine of [
                 socket.send(message)
 
                 if (response.type === 'receipt' && response.id === attempts[1]?.id) {
-                  saved.resolve()
+                  newestSaveReceived = true
                 }
               })
             },
@@ -545,7 +543,10 @@ for (const engine of [
       try {
         await field.fill('A')
         await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-        await held.promise
+        await until({
+          what: 'first draft save held',
+          check: () => attempts.length === 1,
+        })
         let text = 'A'
 
         for (const character of 'BCDEFG') {
@@ -557,7 +558,10 @@ for (const engine of [
         await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
         expect(attempts.map(attempt => attempt.text)).toEqual(['A'])
         release.resolve()
-        await saved.promise
+        await until({
+          what: 'newest draft save received',
+          check: () => newestSaveReceived,
+        })
         expect(attempts.map(attempt => attempt.text)).toEqual([
           'A',
           'ABCDEFG',

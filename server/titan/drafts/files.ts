@@ -1,10 +1,13 @@
 import { log } from '#core/diagnostics.ts'
-import { readdirSync, readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { draftValue, newerDraft, type ComposerDraft } from './model.ts'
+
+const MAX_DRAFT_FILENAME_LENGTH = 255
+const DRAFT_EXTENSION = '.json'
 
 export const draftsDir = ({ titanId }: { titanId: string }) => join(
   titanDir({ titanId }),
@@ -25,10 +28,33 @@ function draftPath({
     })
   }
 
+  const filename = `${encodeURIComponent(chat)}${DRAFT_EXTENSION}`
+
+  if (filename.length > MAX_DRAFT_FILENAME_LENGTH) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'Draft filename is too long',
+    })
+  }
+
   return join(
     draftsDir({ titanId }),
-    `${encodeURIComponent(chat)}.json`,
+    filename,
   )
+}
+
+function readDraft({ path }: { path: string }) {
+  const value: unknown = JSON.parse(readFileSync(
+    path,
+    'utf8',
+  ))
+  const draft = draftValue({ value })
+
+  if (!draft) {
+    throw new Error('Invalid composer draft file')
+  }
+
+  return draft
 }
 
 export function readDrafts({ titanId }: { titanId: string }): Record<string, ComposerDraft> {
@@ -41,30 +67,30 @@ export function readDrafts({ titanId }: { titanId: string }): Record<string, Com
     dir,
     { withFileTypes: true },
   )) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) {
+    if (!entry.isFile() || !entry.name.endsWith(DRAFT_EXTENSION)) {
       continue
     }
 
     try {
-      const value: unknown = JSON.parse(readFileSync(
-        join(
-          dir,
-          entry.name,
-        ),
-        'utf8',
-      ))
-
-      const draft = draftValue({ value })
-
-      if (!draft) {
-        throw new Error('Invalid composer draft file')
-      }
-
       const chat = decodeURIComponent(entry.name.slice(
         0,
-        -5,
+        -DRAFT_EXTENSION.length,
       ))
-      drafts[chat] = draft
+      const path = draftPath({
+        titanId,
+        chat,
+      })
+
+      const entryPath = join(
+        dir,
+        entry.name,
+      )
+
+      if (path !== entryPath) {
+        continue
+      }
+
+      drafts[chat] = readDraft({ path })
     } catch (error) {
       log({
         level: 'error',
@@ -102,13 +128,21 @@ export function saveDraft({
     })
   }
 
-  const current = readDrafts({ titanId })[chat]
+  privateDir({ dir: draftsDir({ titanId }) })
+  const file = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+  const current = file?.isFile() ? readDraft({ path }) : undefined
 
   if (current && !newerDraft({
     incoming: draft,
     current,
   })) {
-    return current
+    return {
+      draft: current,
+      written: false,
+    }
   }
 
   replaceFile({
@@ -116,5 +150,8 @@ export function saveDraft({
     text: JSON.stringify(draft),
   })
 
-  return draft
+  return {
+    draft,
+    written: true,
+  }
 }

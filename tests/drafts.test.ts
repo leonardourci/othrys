@@ -77,6 +77,14 @@ test(
       id: 'laptop',
     }
     await save({ value: latest })
+    expect(await save({ value: latest })).toMatchObject({ draft: latest })
+    expect(await save({
+      value: {
+        ...draft,
+        text: 'Delayed offline edit',
+        edited: 101,
+      },
+    })).toMatchObject({ draft: latest })
     await flushLogs()
     const measured = readdirSync(logsDir()).filter(file => file.endsWith('.jsonl'))
       .flatMap(file =>
@@ -96,13 +104,6 @@ test(
     expect(measured[1].bytes).toBe(Buffer.byteLength(JSON.stringify(latest)))
     expect(typeof measured[1].sincePreviousMs).toBe('number')
     expect(measured[1].sincePreviousMs).toBeGreaterThanOrEqual(0)
-    expect(await save({
-      value: {
-        ...draft,
-        text: 'Delayed offline edit',
-        edited: 101,
-      },
-    })).toMatchObject({ draft: latest })
     const winner = {
       ...draft,
       text: 'Tie winner',
@@ -179,6 +180,13 @@ test(
       type: 'error',
       code: 'VALIDATION_ERROR',
     })
+    expect(await save({
+      value: draft,
+      chat: ':'.repeat(200),
+    })).toMatchObject({
+      type: 'error',
+      code: 'VALIDATION_ERROR',
+    })
     first.close()
     second.close()
     await othrys.restart()
@@ -222,6 +230,13 @@ test(
       type: 'error',
       code: 'VALIDATION_ERROR',
     })
+    expect(await restored.send({
+      name: 'draft',
+      args: [
+        'broken',
+        JSON.stringify(latest),
+      ],
+    })).toMatchObject({ type: 'error' })
     expect(await restored.send({
       name: 'draft',
       args: [

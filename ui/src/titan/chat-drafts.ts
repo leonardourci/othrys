@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { draftValue, type ComposerDraft } from '#titan/drafts/model.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -136,11 +136,15 @@ export function useChatDrafts({
       try {
         const draft = await cachedDraft({ key })
 
-        if (draft) {
+        if (draft && entry.key === key) {
           entry.drafts.restore({ draft })
         }
       } catch (error) {
         failed({ error })
+      }
+
+      if (entry.key !== key) {
+        return
       }
 
       if (text && !entry.drafts.read().id) {
@@ -197,19 +201,21 @@ export function useChatDrafts({
   entry.chat = chat
   entry.titanId = titanId
   const { drafts } = entry
+  const restoredKey = useRef(key)
   useEffect(
     () => {
+      if (restoredKey.current === key) {
+        return
+      }
+
+      restoredKey.current = key
       const remote = incoming.get(key)
 
       if (remote) {
         drafts.receive({ draft: remote })
       }
 
-      const current = drafts.read()
-      cachedDraft({
-        key,
-        draft: current.id ? current : undefined,
-      }).then(saved => {
+      cachedDraft({ key }).then(saved => {
         if (saved && entry.key === key) {
           drafts.restore({ draft: saved })
         }

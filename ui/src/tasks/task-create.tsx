@@ -207,19 +207,17 @@ export function TaskCreate({
     })
     submitted()
 
+    const submittedDraft = drafts.read()
+
     try {
       await saving
 
-      if (drafts.read().text === text) {
+      if (drafts.read().id === submittedDraft.id) {
         drafts.setDraft({ text: '' })
         drafts.setComments({ items: [] })
         drafts.flush()
       }
     } catch (error) {
-      if (!drafts.read().text) {
-        drafts.setDraft({ text })
-      }
-
       if (!(error instanceof CommandFailure) || error.outcome === 'refused') {
         recover({
           draft: {

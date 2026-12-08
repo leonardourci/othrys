@@ -282,16 +282,21 @@ export function createServerCommands({
             })
           }
 
-          const draft = saveDraft({
+          const {
+            draft,
+            written,
+          } = saveDraft({
             titanId,
             chat: args[0],
             draft: value,
           })
-          draftMetrics = {
-            chat: args[0],
-            bytes: Buffer.byteLength(args[1]),
+          if (written) {
+            draftMetrics = {
+              chat: args[0],
+              bytes: Buffer.byteLength(args[1]),
+            }
+            kick()
           }
-          kick()
           send({
             ws,
             message: {
