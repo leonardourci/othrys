@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type MouseEventHandler, type ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import type { TitanSummary } from '#core/server-titans.ts'
@@ -31,12 +31,14 @@ function TitanChip({
   current,
   expanded,
   onClick,
+  onKeyDown,
   children,
 }: {
   titan: TitanSummary
   current: boolean
   expanded?: boolean
   onClick: MouseEventHandler<HTMLButtonElement>
+  onKeyDown?: KeyboardEventHandler<HTMLButtonElement>
   children?: ReactNode
 }) {
   return (
@@ -49,9 +51,10 @@ function TitanChip({
       }}
       variant="titan"
       aria-current={current ? 'page' : undefined}
-      aria-haspopup={current ? 'menu' : undefined}
+      aria-haspopup="menu"
       aria-expanded={expanded}
       onClick={onClick}
+      onKeyDown={onKeyDown}
     >
       <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
       <WaitingCount count={titanWaiting({ titan })} />
@@ -105,9 +108,11 @@ function TitanDropdown({
   chip({
     expanded,
     toggle,
+    openFromKeyboard,
   }: {
     expanded: boolean
     toggle(): void
+    openFromKeyboard: KeyboardEventHandler<HTMLButtonElement>
   }): ReactNode
   children: ReactNode
 }) {
@@ -319,6 +324,19 @@ function TitanDropdown({
       {chip({
         expanded: shown,
         toggle,
+        openFromKeyboard: event => {
+          if (event.key !== 'ArrowDown' || dragging.current) {
+            return
+          }
+
+          event.preventDefault()
+          clearTimeout(timer.current)
+          if (open === 'click' && panel.current) {
+            menuItems({ panel: panel.current })[0]?.focus()
+          }
+
+          setOpen('click')
+        },
       })}
       {shown && (
         <FloatingPanel
@@ -378,10 +396,15 @@ function OtherTitan({
   return (
     <TitanDropdown
       label={`${titanTitle(titan)} projects`}
-      chip={() => (
+      chip={({
+        expanded,
+        openFromKeyboard,
+      }) => (
         <TitanChip
           titan={titan}
           current={false}
+          expanded={expanded}
+          onKeyDown={openFromKeyboard}
           onClick={() => navigate({ url: `/titan/${encodeURIComponent(titan.id)}/` })}
         />
       )}
@@ -461,12 +484,14 @@ export function TitanChips({
               chip={({
                 expanded,
                 toggle,
+                openFromKeyboard,
               }) => (
                 <TitanChip
                   titan={titan}
                   current
                   expanded={expanded}
                   onClick={toggle}
+                  onKeyDown={openFromKeyboard}
                 >
                   <DisclosureChevron expanded={expanded} />
                 </TitanChip>

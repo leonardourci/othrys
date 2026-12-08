@@ -392,6 +392,10 @@ test(
         'ember',
       ],
     })
+    await titanWithProjects({
+      name: 'Demeter',
+      projects: ['harvest'],
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -413,6 +417,23 @@ test(
       ))
         .count()
     await chip.waitFor()
+    const otherChip = bar.getByRole(
+      'button',
+      { name: 'Demeter' },
+    )
+    await otherChip.focus()
+    await page.keyboard.press('ArrowDown')
+    const harvest = page.getByRole(
+      'menu',
+      { name: 'Demeter projects' },
+    ).getByRole(
+      'menuitem',
+      { name: /^harvest\b/ },
+    )
+    await expect(harvest.evaluate(item => document.activeElement === item)).resolves.toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(otherChip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
+
     await expect(bar.getByRole(
       'button',
       { name: /^(hearth|ember|Add project)/ },

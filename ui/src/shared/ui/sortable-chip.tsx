@@ -35,6 +35,7 @@ export function SortableChip({
   item,
   disabledSort = false,
   className = '',
+  onKeyDown,
   ...props
 }: ComponentProps<typeof Chip> & {
   item: SortItem
@@ -46,7 +47,19 @@ export function SortableChip({
     className,
   })
 
-  return <Chip {...props} {...sortable} />
+  return (
+    <Chip
+      {...props}
+      {...sortable}
+      onKeyDown={event => {
+        onKeyDown?.(event)
+
+        if (!event.defaultPrevented) {
+          sortable.onKeyDown?.(event)
+        }
+      }}
+    />
+  )
 }
 
 export function SortableMenuItem({
