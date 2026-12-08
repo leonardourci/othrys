@@ -478,7 +478,11 @@ export function fakeClaude() {
           stopped,
         ]) : undefined
 
-        if (plan?.compacting) {
+        if (plan?.compactTo !== undefined && !plan.compacting) {
+          await held
+        }
+
+        if (plan?.compacting || plan?.compactTo !== undefined) {
           yield {
             type: 'system',
             subtype: 'status',
@@ -501,7 +505,7 @@ export function fakeClaude() {
           } as SDKMessage
         }
 
-        if (plan?.compacting && plan.compactTo !== undefined && !interrupted) {
+        if (plan?.compactTo !== undefined && !interrupted) {
           for (const matcher of options.hooks?.SessionStart ?? []) {
             for (const hook of matcher.hooks) {
               const output = await hook(
@@ -533,7 +537,7 @@ export function fakeClaude() {
               subtype: 'compact_boundary',
               timestamp: new Date().toISOString(),
               compactMetadata: {
-                trigger: 'manual',
+                trigger: plan.compacting ? 'manual' : 'auto',
                 postTokens: plan.compactTo,
               },
             })}\n`,
@@ -543,31 +547,34 @@ export function fakeClaude() {
             type: 'system',
             subtype: 'compact_boundary',
             compact_metadata: {
-              trigger: 'manual',
+              trigger: plan.compacting ? 'manual' : 'auto',
               pre_tokens: 0,
               post_tokens: plan.compactTo,
             },
             uuid: randomUUID(),
             session_id: id,
           } as SDKMessage
-          await held
 
-          // /compact sends no request after its boundary, so a released or stopped turn ends here, without the recorded request's usage.
-          if (interrupted) {
-            yield stoppedResult({ message })
-          } else {
-            yield {
-              ...claudeRecording.turn.find(recorded => recorded.type === 'result')!,
-              session_id: id,
-              user_message_uuids: [message.uuid],
-              queued_turn_count: 0,
-              result: '',
-            } as SDKMessage
+          if (plan.compacting) {
+            await held
+
+            // /compact sends no request after its boundary, so a released or stopped turn ends here, without the recorded request's usage.
+            if (interrupted) {
+              yield stoppedResult({ message })
+            } else {
+              yield {
+                ...claudeRecording.turn.find(recorded => recorded.type === 'result')!,
+                session_id: id,
+                user_message_uuids: [message.uuid],
+                queued_turn_count: 0,
+                result: '',
+              } as SDKMessage
+            }
+
+            stop = undefined
+            session.answered = session.received.length
+            continue
           }
-
-          stop = undefined
-          session.answered = session.received.length
-          continue
         }
 
         if (plan?.claudeTurnError) {
