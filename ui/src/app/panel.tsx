@@ -13,7 +13,7 @@ import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { UpgradeHint } from '#web-upgrade/upgrade-hint.tsx'
 
 const NAV_REVEAL_EDGE = 4
-const BAR = 'topbar visible fixed inset-x-0 top-0 z-70 flex h-topbar-height items-center gap-3 border-b border-line bg-background px-3.5 pt-safe-top max-phone:gap-1.5 max-phone:px-2'
+const BAR = 'topbar visible fixed inset-x-0 top-0 z-70 flex h-topbar-height items-center gap-3 border-b border-line bg-background window-controls-gutter pt-safe-top max-phone:gap-1.5'
 
 function useTopEdgePeek({ enabled }: { enabled: boolean }) {
   const [
@@ -164,7 +164,7 @@ export function Panel({
 
   if (compact && !phone) {
     return createPortal(
-      <header className="topbar-chip fixed top-0 left-3 z-70 flex h-topbar-height items-center pt-safe-top" aria-label="Othrys navigation">
+      <header className="topbar-chip fixed top-0 left-nav-chip-left z-70 flex h-topbar-height items-center pt-safe-top" aria-label="Othrys navigation">
         <Button
           variant="surface"
           className="nav-chip gap-1.75 rounded-full border-gold-line bg-gold-wash px-2.5 py-1"

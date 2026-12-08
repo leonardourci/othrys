@@ -2,6 +2,24 @@ import { useEffect } from 'react'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 
+// The Linux app paints its window controls with this color. Browsers have no overlay.
+function colorWindowControls() {
+  const { windowControlsOverlay } = navigator as Navigator & {
+    windowControlsOverlay?: { visible: boolean }
+  }
+
+  if (!windowControlsOverlay?.visible) {
+    return
+  }
+
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    ?? document.head.appendChild(Object.assign(
+      document.createElement('meta'),
+      { name: 'theme-color' },
+    ))
+  meta.content = getComputedStyle(document.documentElement).getPropertyValue('--color-background')
+}
+
 export function useViewTheme({
   view,
   active = true,
@@ -27,6 +45,7 @@ export function useViewTheme({
 
       const apply = () => {
         root.dataset.theme = view.theme === 'system' ? (dark.matches ? 'dark' : 'light') : view.theme
+        colorWindowControls()
       }
 
       apply(); dark.addEventListener(
