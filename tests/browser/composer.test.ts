@@ -610,7 +610,7 @@ test(
 )
 
 test(
-  'typed text uses the full composer width with or without the shortcut hint in both chats',
+  'drafts use the full width in both chats and empty placeholders leave room for the focus hint',
   async () => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -621,18 +621,16 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await composerOf({ page }).waitFor()
 
     for (const label of [
       'Reply to Titan',
       'Message worker',
     ]) {
-      await page.setViewportSize({
-        width: 1440,
-        height: 900,
-      })
-
       if (label === 'Message worker') {
+        await page.setViewportSize({
+          width: 1440,
+          height: 900,
+        })
         await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
           'Task full-width',
           { exact: true },
@@ -665,39 +663,40 @@ test(
             field,
             '::before',
           )
-          const hint = field.parentElement!.querySelector('.composer-hint')!.getBoundingClientRect()
+          const hint = field.parentElement?.querySelector('.composer-hint')
+          if (!hint) return false
+
           const right = field.getBoundingClientRect().right - parseFloat(placeholder.right)
 
-          return parseFloat(placeholder.width) > 0 && right <= hint.left
+          return placeholder.content !== 'none'
+            && parseFloat(placeholder.width) > 0
+            && right <= hint.getBoundingClientRect().left
         })
         expect(placeholderFits).toBe(true)
-        const draft = 'Text should use the whole width of the composer on every line. '.repeat(8)
-        await composer.fill(draft)
-        const widths = await composer.evaluate(field => {
-          const hint = field.parentElement!.querySelector('.composer-hint')!
-          const next = hint.nextSibling
+        await composer.fill('word '.repeat(80).trim())
+        const draftFits = await composer.evaluate(field => {
+          const firstWord = field.firstChild
+          if (!(firstWord instanceof Text)) return false
 
-          const usableWidth = () => {
-            const style = getComputedStyle(field)
-            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-
-            return field.clientWidth - padding
-          }
-
-          const withHint = usableWidth()
-          hint.remove()
-          const withoutHint = usableWidth()
-          field.parentElement!.insertBefore(
-            hint,
-            next,
+          const text = document.createRange()
+          text.selectNodeContents(field)
+          const textBounds = text.getBoundingClientRect()
+          text.setStart(
+            firstWord,
+            0,
           )
+          text.setEnd(
+            firstWord,
+            'word '.length,
+          )
+          const wordWidth = text.getBoundingClientRect().width
+          const fieldBounds = field.getBoundingClientRect()
+          const leftInset = textBounds.left - fieldBounds.left
+          const rightInset = fieldBounds.right - textBounds.right
 
-          return {
-            withHint,
-            withoutHint,
-          }
+          return rightInset >= 0 && rightInset <= leftInset + wordWidth
         })
-        expect(widths.withHint).toBe(widths.withoutHint)
+        expect(draftFits).toBe(true)
       }
     }
   },
