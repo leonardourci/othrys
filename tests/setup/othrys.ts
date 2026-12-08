@@ -632,3 +632,29 @@ function titanClient({
     }),
   }
 }
+
+// The built CLI as one agent runs it, with the identity Othrys gave its session.
+export async function agentCli({
+  session,
+  titan,
+  args,
+}: {
+  session: AgentSession
+  titan: Titan
+  args: string[]
+}) {
+  const run = await othrys({
+    args: [
+      ...args,
+      '--titan',
+      titan.id,
+      '--json',
+    ],
+    env: session.env,
+  })
+
+  return {
+    status: run.status,
+    output: parsed({ stdout: run.stdout || run.stderr }),
+  }
+}

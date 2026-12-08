@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest'
-import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
+import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { emptyTitan, reduce } from '#core/reducer.ts'
@@ -107,7 +107,6 @@ test(
       text: 'Anything left?',
     })
     expect(after.heard).toContain(`- record ${JSON.stringify(id)}`)
-    const asTitan = titan.as({ session: after.session })
 
     await workerLine({
       titan,
@@ -122,20 +121,22 @@ test(
       })),
     })
     await idle({ titan })
-    await asTitan.run({
-      args: [
-        'titan',
-        'processed',
-        id,
-      ],
-    })
-    await asTitan.run({
-      args: [
-        'titan',
-        'processed',
-        id,
-      ],
-    })
+
+    for (const processed of [
+      [id],
+      [],
+    ]) {
+      const run = await agentCli({
+        titan,
+        session: after.session,
+        args: [
+          'titan',
+          'processed',
+          id,
+        ],
+      })
+      expect(run.output).toMatchObject({ processed })
+    }
 
     const final = await turn({
       titan,
