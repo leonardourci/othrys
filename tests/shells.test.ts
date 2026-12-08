@@ -1,10 +1,12 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { connectionRequest } from '../ui/src/shell/connection.ts'
 import { archiveDesktop } from '../scripts/shells/archive-desktop.ts'
+import { limitPermissions } from '../shells/desktop/permissions.ts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { PermissionCheckHandlerHandlerDetails, PermissionRequest, Session, WebContents } from 'electron'
 
 test.skipIf(process.platform !== 'darwin')(
   'the Mac download preserves a valid bundle signature and bundle symlinks',
@@ -160,4 +162,58 @@ test.each([
 ].map(address => ({ address })))(
   'the shell refuses an unsafe or invalid server address: $address',
   ({ address }) => expect(() => connectionRequest({ address })).toThrow(),
+)
+
+test(
+  'the desktop permission policy permits only sanitized clipboard write requests',
+  () => {
+    const setPermissionRequestHandler = vi.fn<Session['setPermissionRequestHandler']>()
+    const setPermissionCheckHandler = vi.fn<Session['setPermissionCheckHandler']>()
+    limitPermissions({
+      session: {
+        setPermissionRequestHandler,
+        setPermissionCheckHandler,
+      },
+    })
+    const request = setPermissionRequestHandler.mock.lastCall?.[0]
+    const check = setPermissionCheckHandler.mock.lastCall?.[0]
+
+    if (!request || !check) {
+      throw new Error('Desktop permission handlers were not registered.')
+    }
+
+    for (const [
+      permission,
+      allowed,
+    ] of [
+        [
+          'clipboard-sanitized-write',
+          true,
+        ],
+        [
+          'clipboard-read',
+          false,
+        ],
+        [
+          'media',
+          false,
+        ],
+      ] as const) {
+      const answer = vi.fn()
+      request(
+        {} as WebContents,
+        permission,
+        answer,
+        {} as PermissionRequest,
+      )
+      expect(answer).toHaveBeenCalledExactlyOnceWith(allowed)
+    }
+
+    expect(check(
+      null,
+      'clipboard-sanitized-write',
+      '',
+      {} as PermissionCheckHandlerHandlerDetails,
+    )).toBe(false)
+  },
 )

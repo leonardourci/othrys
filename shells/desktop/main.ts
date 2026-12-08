@@ -1,4 +1,5 @@
 import { desktopProfile } from './profile.ts'
+import { limitPermissions } from './permissions.ts'
 import { desktopUpdates } from './updates.ts'
 import { autoUpdater, app, BrowserWindow, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { realpath, rename, writeFile } from 'node:fs/promises'
@@ -242,13 +243,7 @@ async function createWindow() {
     },
   })
   const contents = window.webContents
-  // eslint-disable-next-line othrys/object-params
-  contents.session.setPermissionRequestHandler((
-    _contents,
-    _permission,
-    callback,
-  ) => callback(false))
-  contents.session.setPermissionCheckHandler(() => false)
+  limitPermissions({ session: contents.session })
 
   // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
   function failedNavigation(

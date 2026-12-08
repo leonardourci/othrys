@@ -34,6 +34,8 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 
 The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
 
+The desktop window lets the page write to the clipboard, which the copy buttons need, and denies every other permission request.
+
 ## Android
 
 Install JDK 21 and Android SDK 36 with its build tools. Set `JAVA_HOME` and `ANDROID_HOME` (or put `sdk.dir` in the ignored `shells/mobile/android/local.properties`). From the repository root, run `pnpm install` and `pnpm shell:android`. Install `shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk` directly on an Android 7 or newer device, for example with `adb install -r <apk-path>`. This is a debug APK; no Play Store distribution is configured. Keep the original signing key outside Git and backed up: Android only updates an app when its package name and signing certificate match. Builds use `~/.android/debug.keystore` (or `OTHRYS_ANDROID_KEYSTORE`, with `OTHRYS_ANDROID_STORE_PASSWORD`, `OTHRYS_ANDROID_KEY_ALIAS` and `OTHRYS_ANDROID_KEY_PASSWORD`). A missing key fails the build instead of creating another identity. Compare the installed and new APK with `apksigner verify --print-certs <apk>` before distributing a replacement.
