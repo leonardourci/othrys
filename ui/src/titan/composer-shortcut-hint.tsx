@@ -13,6 +13,5 @@ export function ComposerShortcutHint({ drafts }: { drafts: ChatDrafts }) {
     ).trim() !== '',
   )
 
-  // It stays mounted when hidden, so the room it keeps beside the text never changes.
   return <span className="composer-hint" data-typed={typed || undefined} aria-hidden="true">{shortcutLabel({ id: 'focus-composer' })}</span>
 }

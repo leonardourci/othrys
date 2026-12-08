@@ -1,14 +1,13 @@
 const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
 
-// `anyCommandKey` accepts Command and Control on every platform; the others take only the platform's own.
 const SHORTCUTS = {
   'hide-nav': {
     key: 's',
-    anyCommandKey: true,
+    acceptCommandOrControl: true,
   },
   'focus-composer': {
     key: 'l',
-    anyCommandKey: false,
+    acceptCommandOrControl: false,
   },
 }
 
@@ -29,13 +28,13 @@ export function matchesShortcut({
 }) {
   const {
     key,
-    anyCommandKey,
+    acceptCommandOrControl,
   } = SHORTCUTS[id]
   const appleCommand = event.metaKey && !event.ctrlKey
   const controlCommand = event.ctrlKey && !event.metaKey
   const platformCommand = APPLE_PLATFORM ? appleCommand : controlCommand
   const eitherCommand = event.metaKey || event.ctrlKey
-  const commandHeld = anyCommandKey ? eitherCommand : platformCommand
+  const commandHeld = acceptCommandOrControl ? eitherCommand : platformCommand
   const otherModifier = event.shiftKey || event.altKey
 
   return commandHeld && !otherModifier && event.key.toLowerCase() === key

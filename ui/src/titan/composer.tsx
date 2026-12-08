@@ -44,15 +44,14 @@ export function Composer({
   sendLabel = 'Send reply',
   unavailable = false,
   limitHeight = true,
-  focusHint = false,
+  showFocusShortcut = false,
 }: {
   fieldLabel?: string
   placeholder?: string
   sendLabel?: string
   unavailable?: boolean
   limitHeight?: boolean
-  // For a chat's composer, which the focus-composer shortcut reaches.
-  focusHint?: boolean
+  showFocusShortcut?: boolean
   titanId: string
   storageIdentity: string
   card: string
@@ -310,6 +309,7 @@ export function Composer({
   const sendHint = touch ? 'Send' : 'Send · Enter'
   const expanded = touch && tall
   const touchPadding = touch ? '[&_.composer-text]:pr-7' : ''
+  const showShortcutHint = showFocusShortcut && !touch
 
   return (
     <>
@@ -367,7 +367,7 @@ export function Composer({
           projectRequests
           projectRequest={projectRequest}
           projectRequested={projectRequested}
-          corner={focusHint && !touch && <ComposerShortcutHint drafts={drafts} />}
+          corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
         />
         <ComposerBar>
           <Popover label="Add to message" className="composer-add [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap" trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}>

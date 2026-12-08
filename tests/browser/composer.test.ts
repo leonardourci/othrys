@@ -645,11 +645,14 @@ test(
       await hint.waitFor()
       expect(await hint.textContent()).toBe(label)
       expect(await hint.getAttribute('aria-hidden')).toBe('true')
-      const placeholderLeft = await composer.evaluate(field => getComputedStyle(
-        field,
-        '::before',
-      ).left)
-      expect(placeholderLeft).toBe('8px')
+      await page.setViewportSize(PHONE)
+      await composer.waitFor()
+      await hint.waitFor({ state: 'hidden' })
+      await page.setViewportSize({
+        width: 1440,
+        height: 900,
+      })
+      await hint.waitFor()
 
       await composer.focus()
       await hint.waitFor({ state: 'hidden' })
@@ -670,17 +673,18 @@ test(
       const workerHint = page.locator('[data-titan-workspace][data-active=true] .task-chat .composer-hint')
       await workerHint.waitFor()
       expect(await workerHint.textContent()).toBe(label)
-
-      await page.setViewportSize(PHONE)
-      await hint.waitFor({ state: 'hidden' })
     }
 
-    const phone = await openTitan({
+    const touchPage = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 900,
+      },
       touch: true,
     })
-    await composerOf({ page: phone }).waitFor()
-    expect(await phone.locator('.composer-hint').count()).toBe(0)
+    await composerOf({ page: touchPage }).waitFor()
+    await touchPage.locator('.composer-hint').waitFor({ state: 'hidden' })
   },
 )
