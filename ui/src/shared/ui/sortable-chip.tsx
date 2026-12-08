@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, KeyboardEvent } from 'react'
 import { Chip } from './chip.tsx'
 import { Button } from './controls.tsx'
 import { useSortItem, type SortItem } from './sortable.tsx'
@@ -17,13 +17,16 @@ function useSortableProps({
     disabled: disabledSort,
   })
   const attributes = disabledSort ? {} : sort.attributes
+  const handleSortKey = sort.listeners?.onKeyDown
 
   return {
     className: `${className} ${sort.isDragging ? 'opacity-0' : ''}`,
     ref: sort.setNodeRef,
     ...attributes,
     ...sort.listeners,
-    onKeyDown: sort.listeners?.onKeyDown,
+    onKeyDown: handleSortKey
+      ? (event: KeyboardEvent<HTMLButtonElement>) => handleSortKey(event)
+      : undefined,
     'data-sort-key': sort.key,
     'data-sort-id': item.id,
     'data-sort-kind': item.kind,
