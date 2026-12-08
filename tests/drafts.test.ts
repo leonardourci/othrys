@@ -211,8 +211,8 @@ test(
     vi.useFakeTimers()
 
     try {
-      let complete: (result?: { saved: ComposerDraft }) => void = () => {
-        throw new Error('Expected a pending draft save')
+      let complete = ({ saved }: { saved?: ComposerDraft } = {}): void => {
+        throw new Error(saved ? `No pending draft save for ${saved.id}` : 'Expected a pending draft save')
       }
 
       let disconnectSave = (): void => {
@@ -234,8 +234,8 @@ test(
             resolve,
             reject,
           ) => {
-            complete = ({ saved } = { saved: draft }) => {
-              resolve(saved)
+            complete = ({ saved } = {}) => {
+              resolve(saved ?? draft)
             }
 
             disconnectSave = () => {
