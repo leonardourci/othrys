@@ -363,3 +363,109 @@ test(
     })
   },
 )
+
+test(
+  'a draft typed into a provisional task follows its confirmed chat identity',
+  async () => {
+    const titan = await othrys.titan()
+    let releaseCreate: (() => void) | undefined
+    const phone = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(message.toString())
+
+              if (request.name === 'task' && request.args?.[0] === 'create') {
+                releaseCreate = () => server.send(message)
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const laptop = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = phone.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    await workspace.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Draft through confirmation')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    const pending = workspace.locator('[data-task]').filter({
+      has: phone.getByText(
+        'Draft through confirmation',
+        { exact: true },
+      ),
+    })
+    await pending.locator('.card-open').click()
+    const temporaryId = await pending.getAttribute('data-task')
+
+    if (!temporaryId) {
+      throw new Error('The provisional task has no identity')
+    }
+
+    const field = pending.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    await field.fill('Typed before confirmation')
+    await until({
+      what: 'held task creation',
+      check: () => !!releaseCreate,
+    })
+    releaseCreate!()
+    await until({
+      what: 'confirmed task identity',
+      check: () => !!othrys.home().scopes[titan.id]?.state.keys[temporaryId],
+    })
+    const confirmedId = othrys.home().scopes[titan.id].state.keys[temporaryId]
+    await until({
+      what: 'draft under confirmed identity',
+      check: () => othrys.home().scopes[titan.id]?.drafts[confirmedId]?.text === 'Typed before confirmation',
+    })
+    const otherTask = laptop.locator(`[data-task="${confirmedId}"]`)
+    await otherTask.locator('.card-open').click()
+    const otherField = otherTask.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    await expect.poll(() => otherField.innerText()).toBe('Typed before confirmation')
+    await otherField.fill('Edited on the second device')
+    await expect.poll(() => field.innerText()).toBe('Edited on the second device')
+    await phone.reload()
+    await expect.poll(() => field.innerText()).toBe('Edited on the second device')
+  },
+)
