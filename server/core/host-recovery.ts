@@ -469,6 +469,29 @@ export function createHostRecovery({
 
     await helper.recover()
 
+    const helperRecords = loadTitan({ titanId }).state.helper
+
+    if (helperRecords && !helperRecords.carried) {
+      await write({
+        fn: ({ writer }) => applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: TITAN_CARD,
+            meta: {
+              at: at(),
+              actor: 'othrys',
+              id: 'titan.updates-carried',
+            },
+            change: {
+              type: 'titan.updates-carried',
+              data: {},
+            },
+          }),
+        }),
+      })
+    }
+
     for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
       if (card.compaction?.inputs.length) {
         releaseCompact({ card: card.id })

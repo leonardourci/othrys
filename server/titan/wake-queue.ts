@@ -6,10 +6,11 @@ import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { helperBatch, helperEvent } from '#routine-helper/route.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
-import { activeHelperBatches, failedBatches, ownerOutcomes } from '#routine-helper/state.ts'
+import { activeHelperBatches, failedBatches } from '#routine-helper/state.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
 import { othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
+import { unshownHelperUpdates } from './context-notes.ts'
 import { logQuiet, reasonLine, mergeFactSettled, type WakeReason } from './wake-reasons.ts'
 import { wakeCursor, wakeText, type QueuedUpdate } from './wakes.ts'
 import { wakeId, WAKE_ID } from './wake-ids.ts'
@@ -221,11 +222,11 @@ export function createWakeQueue({
           ],
         ] as const : []
       }) : [])
-    // Main keeps a task whose outcome or hand-back it has not acknowledged, so it can act on what the helper escalated.
+    // Main keeps a task whose outcome or hand-back it has not read, so it can act on what the helper escalated.
     const mainOnly = new Set([
       ...mainTasks,
       ...unread.filter(update => !routed.has(update.seq)).map(update => update.card),
-      ...ownerOutcomes({ state }).map(outcome => outcome.task),
+      ...unshownHelperUpdates({ state }).flatMap(note => note.task ?? []),
       ...failedBatches({ state }).flatMap(batch => batch.tasks),
     ])
     const items = [...routed]

@@ -40,6 +40,7 @@ othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
+othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
 othrys serve [--port <n>]
@@ -106,6 +107,7 @@ const ROUTES: Record<string, {
       'inscribe',
       'messages',
       'message',
+      'processed',
       'upgrade',
     ],
   },

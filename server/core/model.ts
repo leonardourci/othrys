@@ -82,6 +82,14 @@ export type TitanChange = EventBase & (
     }
   }
   | {
+    type: 'titan.presented' | 'titan.processed'
+    data: { ids: string[] }
+  }
+  | {
+    type: 'titan.updates-carried'
+    data: Record<string, never>
+  }
+  | {
     type: 'titan.context-delivered'
     data: {
       through: number
@@ -454,6 +462,9 @@ export const EVENT_TYPES: readonly EventType[] = [
   'titan.helper-started',
   'titan.helper-finished',
   'titan.helper-acknowledged',
+  'titan.presented',
+  'titan.processed',
+  'titan.updates-carried',
   'titan.dispatch-proposed',
   'titan.dispatch-resolved',
   'titan.dispatch-progress',

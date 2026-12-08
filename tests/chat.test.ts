@@ -1305,7 +1305,7 @@ test.each([
 )
 
 test(
-  'a helper owner outcome reaches Titan on every turn, across restarts, until a turn that showed it completes',
+  'a helper owner outcome reaches Titan on every turn, across restarts, until Titan processes it',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1399,17 +1399,33 @@ test(
         && queue({ titanId: titan.id })?.working === false,
     })
     await othrys.restart()
-    const restored = loadTitan({ titanId: titan.id }).state.helper
-    const restoredOutcome = restored?.outcomes.find(outcome => outcome.summary === ready)
-    expect(restoredOutcome).toBeDefined()
-    expect(restored?.delivered).toBe(restoredOutcome?.seq)
-    const next = await titan.chat({ text: 'Anything else?' })
-    await until({
-      what: 'Titan to answer',
-      check: () => next.received.some(text => text.includes('Anything else?'))
-        && queue({ titanId: titan.id })?.working === false,
+
+    const ask = async ({ text }: { text: string }) => {
+      const session = await titan.chat({ text })
+      await until({
+        what: 'Titan to answer',
+        check: () => session.received.some(heard => heard.includes(text))
+          && queue({ titanId: titan.id })?.working === false,
+      })
+
+      return {
+        session,
+        heard: session.received.find(heard => heard.includes(text))!,
+      }
+    }
+
+    const next = await ask({ text: 'Anything else?' })
+    expect(next.heard).toContain(ready)
+    const record = next.heard.split('\n').find(line => line.includes(ready))
+      ?.match(/^- record ("[^"]+")/)?.[1]
+    await titan.as({ session: next.session }).run({
+      args: [
+        'titan',
+        'processed',
+        JSON.parse(record!),
+      ],
     })
-    expect(next.received.find(text => text.includes('Anything else?'))).not.toContain(ready)
+    expect((await ask({ text: 'Still anything?' })).heard).not.toContain(ready)
 
     othrys.claude.plan({
       titan: titan.id,

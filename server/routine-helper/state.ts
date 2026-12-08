@@ -58,10 +58,7 @@ export type HelperChange = {
   }
 } | {
   type: 'titan.helper-acknowledged'
-  data: {
-    batches: string[]
-    through: number
-  }
+  data: { batches: string[] }
 }
 
 export interface HelperState {
@@ -69,7 +66,9 @@ export interface HelperState {
   outcomes: (HelperOutcome & { seq: number })[]
   handled: number[]
   wakes: string[]
-  delivered: number
+  // How far a server before processed updates had delivered outcomes; only the one-time carry reads it.
+  delivered?: number
+  carried?: boolean
   usage?: HelperUsageTotal
   failures?: number
   cooldown?: {
@@ -89,6 +88,14 @@ export function applyHelper({
   state: TitanState
   event: TitanEvent
 }): boolean {
+  if (event.type === 'titan.updates-carried') {
+    if (state.helper) {
+      state.helper.carried = true
+    }
+
+    return true
+  }
+
   if (event.type !== 'titan.helper-started' && event.type !== 'titan.helper-finished'
     && event.type !== 'titan.helper-acknowledged') {
     return false
@@ -99,7 +106,7 @@ export function applyHelper({
     outcomes: [],
     handled: [],
     wakes: [],
-    delivered: 0,
+    carried: true,
   }
   const helper = state.helper
 
@@ -175,11 +182,6 @@ export function applyHelper({
     for (const batch of event.data.batches) {
       delete helper.runs[batch]
     }
-
-    helper.delivered = Math.max(
-      helper.delivered,
-      event.data.through,
-    )
   }
 
   return true
@@ -187,22 +189,9 @@ export function applyHelper({
 
 export const handbackId = ({ id }: { id: string }) => `helper-handback:${id}`
 
-export function ownerOutcomes({ state }: { state: TitanState }): HelperOutcome[] {
-  return (state.helper?.outcomes ?? [])
-    .filter(outcome => needsMain({ outcome }) && outcome.seq > (state.helper?.delivered ?? 0))
-}
-
 // Batches the helper handed back with an error; their tasks are main's until it has seen them.
 export function failedBatches({ state }: { state: TitanState }): HelperBatch[] {
   return Object.values(state.helper?.runs ?? {}).filter(batch => batch.error)
-}
-
-export function outcomeLines({ state }: { state: TitanState }): string[] {
-  return ownerOutcomes({ state })
-    .map(outcome => `- ${taskMention({
-      id: outcome.task,
-      title: state.cards[outcome.task]?.title ?? outcome.task,
-    })}: ${outcome.summary}`)
 }
 
 export const wakeHandled = ({
