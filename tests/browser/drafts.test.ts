@@ -1,0 +1,237 @@
+import { draftsDir } from '#titan/drafts/files.ts'
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { logsDir } from '#core/diagnostics.ts'
+import { beforeAll, expect, test } from 'vitest'
+import type { Page } from 'playwright-core'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+let othrys: Othrys
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+const composerOf = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]').getByRole(
+  'textbox',
+  {
+    name: 'Reply to Titan',
+    exact: true,
+  },
+)
+
+test(
+  'two isolated devices share drafts, recover offline edits after reload, and sending clears every device',
+  async () => {
+    const titan = await othrys.titan()
+    const phone = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    const laptop = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const phoneComposer = composerOf({ page: phone })
+    const laptopComposer = composerOf({ page: laptop })
+    await phoneComposer.fill('Start on the phone')
+    await expect.poll(() => laptopComposer.innerText()).toBe('Start on the phone')
+    await laptopComposer.fill('Continue on the laptop')
+    await expect.poll(() => phoneComposer.innerText()).toBe('Continue on the laptop')
+    await phone.reload()
+    await expect.poll(() => phoneComposer.innerText()).toBe('Continue on the laptop')
+
+    await phone.context().setOffline(true)
+    await phoneComposer.fill('Offline phone edit')
+    await until({
+      what: 'offline draft cache',
+      check: () => phone.evaluate(async () => {
+        const database = await new Promise<IDBDatabase>((
+          resolve,
+          reject,
+        ) => {
+          const request = indexedDB.open(
+            'othrys-composer-drafts',
+            1,
+          )
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        const drafts = await new Promise<{ text: string }[]>((
+          resolve,
+          reject,
+        ) => {
+          const request = database.transaction('drafts').objectStore('drafts')
+            .getAll()
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        database.close()
+
+        return drafts.some(draft => draft.text === 'Offline phone edit')
+      }),
+    })
+    expect(await laptopComposer.innerText()).toBe('Continue on the laptop')
+    await phone.context().setOffline(false)
+    await phone.reload()
+    await expect.poll(() => phoneComposer.innerText()).toBe('Offline phone edit')
+    await expect.poll(() => laptopComposer.innerText()).toBe('Offline phone edit')
+
+    await laptop.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'button',
+      {
+        name: 'Send reply',
+        exact: true,
+      },
+    )
+      .click()
+    await expect.poll(() => phoneComposer.innerText()).toBe('')
+    await phone.reload()
+    await expect.poll(() => phoneComposer.innerText()).toBe('')
+    await until({
+      what: 'cleared draft on disk and socket',
+      check: () => othrys.home().scopes[titan.id]?.drafts[TITAN_CARD]?.text === '',
+    })
+  },
+)
+
+test(
+  'a refused background save logs its failure and keeps the composer editable without an error banner',
+  async () => {
+    const titan = await othrys.titan()
+    const blocked = join(
+      draftsDir({ titanId: titan.id }),
+      `${TITAN_CARD}.json`,
+    )
+    mkdirSync(
+      blocked,
+      { recursive: true },
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const composer = composerOf({ page })
+    await composer.fill('Keep this draft')
+    await until({
+      what: 'failed draft save logged',
+      check: () => readdirSync(logsDir()).filter(file => file.endsWith('.jsonl'))
+        .some(file => {
+          const lines = readFileSync(
+            join(
+              logsDir(),
+              file,
+            ),
+            'utf8',
+          )
+
+          return lines.includes('page.draft-save') && lines.includes(titan.id)
+        }),
+    })
+    expect(await composer.innerText()).toBe('Keep this draft')
+    expect(await page.getByText(
+      /EISDIR|ENOTDIR|illegal operation|rename.*drafts/,
+      { exact: true },
+    ).count()).toBe(0)
+    await composer.fill('Still editable')
+    expect(await composer.innerText()).toBe('Still editable')
+    rmSync(
+      blocked,
+      { recursive: true },
+    )
+  },
+)
+
+test(
+  'task text and migrated comments reach a second device and remain cleared after send and reload',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'draft-worker',
+        '--title',
+        'Draft worker',
+      ],
+    })
+    const card = await titan.task({ key: 'draft-worker' })
+    const phone = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const origin = new URL(phone.url()).origin
+    const installation = await phone.locator('meta[name=othrys-installation]').getAttribute('content')
+    const legacyKey = `${origin}:${installation}:${titan.id}:${card.id}:comments:${encodeURIComponent(TITAN_CARD)}:legacy-note`
+    await phone.evaluate(
+      ({ key }) => localStorage.setItem(
+        key,
+        JSON.stringify({
+          id: 'legacy-note',
+          messageId: 'older-message',
+          block: 0,
+          offset: 0,
+          quote: 'an older reply',
+          text: 'Keep this note',
+        }),
+      ),
+      { key: legacyKey },
+    )
+    const laptop = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    for (const page of [
+      phone,
+      laptop,
+    ]) {
+      await page.locator(`[data-task="${card.id}"] .card-open`).click()
+    }
+
+    const taskComposer = ({ page }: { page: Page }) => page.locator(`[data-task="${card.id}"]`).getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'migrated comment in server draft',
+      check: () => othrys.home().scopes[titan.id]?.drafts[card.id]?.comments[0]?.text === 'Keep this note',
+    })
+    expect(await phone.evaluate(
+      ({ key }) => localStorage.getItem(key),
+      { key: legacyKey },
+    )).toBeNull()
+    await taskComposer({ page: phone }).fill('Task draft from phone')
+    await expect.poll(() => taskComposer({ page: laptop }).innerText()).toBe('Task draft from phone')
+    await laptop.locator(`[data-task="${card.id}"]`).getByRole(
+      'button',
+      {
+        name: 'Send to worker',
+        exact: true,
+      },
+    )
+      .click()
+    await expect.poll(() => taskComposer({ page: phone }).innerText()).toBe('')
+    await until({
+      what: 'task draft and comments cleared',
+      check: () => {
+        const draft = othrys.home().scopes[titan.id]?.drafts[card.id]
+
+        return draft?.text === '' && draft.comments.length === 0
+      },
+    })
+    await phone.reload()
+    await expect.poll(() => taskComposer({ page: phone }).innerText()).toBe('')
+    expect(othrys.home().scopes[titan.id].drafts[card.id].comments).toEqual([])
+  },
+)

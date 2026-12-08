@@ -1,0 +1,258 @@
+import { TITAN_CARD } from '#titan/identity.ts'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, test, vi } from 'vitest'
+import { draftsDir } from '#titan/drafts/files.ts'
+import { createDraftStore } from '#web-titan/draft-store.ts'
+import type { ComposerDraft } from '#titan/drafts/model.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { openHomePage } from './setup/home-page.ts'
+
+let othrys: Othrys
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+test(
+  'draft saves push text and comments to another device, reject older edits and survive restart and file edits',
+  async () => {
+    const titan = await othrys.titan()
+    const first = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const second = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const draft: ComposerDraft = {
+      text: 'Phone draft',
+      comments: [
+        {
+          id: 'comment',
+          messageId: 'message',
+          block: 0,
+          offset: 0,
+          quote: 'quote',
+          text: 'a note',
+        },
+      ],
+      edited: 100,
+      id: 'phone',
+    }
+    const save = ({
+      value,
+      chat = TITAN_CARD,
+    }: {
+      value: ComposerDraft
+      chat?: string
+    }) => first.send({
+      name: 'draft',
+      args: [
+        chat,
+        JSON.stringify(value),
+      ],
+    })
+    expect(await save({ value: draft })).toMatchObject({
+      type: 'receipt',
+      draft,
+    })
+    await until({
+      what: 'second device draft',
+      check: () => second.read().home.scopes[titan.id]?.drafts[TITAN_CARD]?.text === 'Phone draft',
+    })
+    expect(second.read().home.scopes[titan.id].drafts[TITAN_CARD].comments).toEqual(draft.comments)
+    const latest = {
+      ...draft,
+      text: 'Laptop edit',
+      edited: 102,
+      id: 'laptop',
+    }
+    await save({ value: latest })
+    expect(await save({
+      value: {
+        ...draft,
+        text: 'Delayed offline edit',
+        edited: 101,
+      },
+    })).toMatchObject({ draft: latest })
+    const clear = {
+      text: '',
+      comments: [],
+      edited: 103,
+      id: 'clear',
+    }
+    await save({ value: clear })
+    await save({
+      value: draft,
+      chat: 'task-other',
+    })
+    await until({
+      what: 'cleared draft',
+      check: () => second.read().home.scopes[titan.id]?.drafts[TITAN_CARD]?.id === 'clear',
+    })
+    expect(second.read().home.scopes[titan.id].drafts[TITAN_CARD]).toEqual(clear)
+    expect(await save({ value: draft })).toMatchObject({ draft: clear })
+    expect(second.read().home.scopes[titan.id].drafts['task-other']).toEqual(draft)
+    expect(JSON.parse(readFileSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        `${TITAN_CARD}.json`,
+      ),
+      'utf8',
+    ))).toEqual(clear)
+    expect(await save({
+      value: draft,
+      chat: '../escape',
+    })).toMatchObject({
+      type: 'error',
+      code: 'VALIDATION_ERROR',
+    })
+    first.close(); second.close()
+    await othrys.restart()
+    const restored = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    expect(restored.read().home.scopes[titan.id].drafts[TITAN_CARD]).toEqual(clear)
+    writeFileSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        `${TITAN_CARD}.json`,
+      ),
+      JSON.stringify({
+        ...latest,
+        edited: 104,
+      }),
+    )
+    await until({
+      what: 'file edit pushed',
+      check: () => restored.read().home.scopes[titan.id]?.drafts[TITAN_CARD]?.edited === 104,
+    })
+    writeFileSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        'broken.json',
+      ),
+      '{',
+    )
+    const malformed = {
+      ...latest,
+      comments: [null],
+    }
+    expect(await restored.send({
+      name: 'draft',
+      args: [
+        'invalid',
+        JSON.stringify(malformed),
+      ],
+    })).toMatchObject({
+      type: 'error',
+      code: 'VALIDATION_ERROR',
+    })
+    expect(await restored.send({
+      name: 'draft',
+      args: [
+        'after-broken-file',
+        JSON.stringify(latest),
+      ],
+    })).toMatchObject({ type: 'receipt' })
+    await until({
+      what: 'valid draft beside malformed file',
+      check: () => restored.read().home.scopes[titan.id]?.drafts['after-broken-file']?.text === 'Laptop edit',
+    })
+    restored.close()
+  },
+)
+
+test(
+  'typing stays synchronous while saving waits, reconnect sends the local draft, and a failed save only logs',
+  async () => {
+    vi.useFakeTimers()
+
+    try {
+      // eslint-disable-next-line othrys/object-params -- Promise owns its resolver signature.
+      let complete: ((draft: ComposerDraft) => void) | undefined
+      const saves: ComposerDraft[] = []
+      const errors: unknown[] = []
+      let refusing = false
+      const store = createDraftStore({
+        save: ({ draft }) => {
+          saves.push(draft)
+
+          if (refusing) {
+            return Promise.reject(new Error('Disk unavailable'))
+          }
+
+          return new Promise(resolve => {
+            complete = resolve
+          })
+        },
+        cache: () => {},
+        failed: ({ error }) => errors.push(error),
+      })
+      store.connect({ connected: true })
+      store.setDraft({ text: 'first key' })
+      expect(store.read().text).toBe('first key')
+      expect(saves).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(saves).toHaveLength(1)
+      store.setDraft({ text: 'typed while save pending' })
+      expect(store.read().text).toBe('typed while save pending')
+      complete!(saves[0])
+      await vi.advanceTimersByTimeAsync(500)
+      expect(store.read().text).toBe('typed while save pending')
+      complete!(saves[1])
+      await vi.advanceTimersByTimeAsync(0)
+      store.connect({ connected: false })
+      store.setDraft({ text: 'offline edit' })
+      await vi.advanceTimersByTimeAsync(500)
+      expect(saves).toHaveLength(2)
+      store.receive({ draft: saves[0] })
+      expect(store.read().text).toBe('offline edit')
+      store.connect({ connected: true })
+      expect(saves[2].text).toBe('offline edit')
+      complete!(saves[2])
+      await vi.advanceTimersByTimeAsync(0)
+      refusing = true
+      store.setDraft({ text: 'retained after failure' })
+      await vi.advanceTimersByTimeAsync(500)
+      expect(errors).toHaveLength(1)
+      expect(store.read().text).toBe('retained after failure')
+      store.setDraft({ text: 'still editable' })
+      expect(store.read().text).toBe('still editable')
+      store.connect({ connected: false })
+      store.flush()
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
+test(
+  'a failed draft file write returns a refusal without changing the saved draft',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    mkdirSync(
+      join(
+        draftsDir({ titanId: titan.id }),
+        'blocked.json',
+      ),
+      { recursive: true },
+    )
+    expect(await page.send({
+      name: 'draft',
+      args: [
+        'blocked',
+        JSON.stringify({
+          text: 'keep locally',
+          comments: [],
+          edited: 1,
+          id: 'edit',
+        }),
+      ],
+    })).toMatchObject({ type: 'error' })
+    page.close()
+  },
+)
