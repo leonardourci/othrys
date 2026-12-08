@@ -62,7 +62,6 @@ export interface ReplyRequest {
   }
   reason?: string
   steering?: string
-  // The worker owes an answer, which a `reply:` line naming this reply gives.
   needsReply?: boolean
 }
 
@@ -366,12 +365,11 @@ export async function sendReply({
         throw invalid({ message: 'a request that needs a reply takes an --idempotency-key without spaces' })
       }
 
-      const payload = [
+      const instruction = [
         request.ask || retained ? text : entered,
         context,
-        request.needsReply ? replyInstruction({ id: reply }) : '',
       ].filter(Boolean).join('\n\n')
-      const nativeCompact = route?.kind === 'othrys' && compactCommand({ text: payload })
+      const nativeCompact = route?.kind === 'othrys' && compactCommand({ text: instruction })
       const steering = !nativeCompact && !isManagedTask({ card })
         && !control && !answers
         ? reply : undefined
@@ -379,6 +377,10 @@ export async function sendReply({
       if (request.needsReply && !steering) {
         throw invalid({ message: 'only an ordinary instruction to a worker can need a reply' })
       }
+
+      const payload = request.needsReply
+        ? `${instruction}\n\n${replyInstruction({ id: reply })}`
+        : instruction
 
       if (steering) {
         enqueueSteering({

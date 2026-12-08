@@ -137,7 +137,6 @@ export interface SteeringRecovery {
 }
 
 export interface SteeringMessage {
-  // Set while the sender expects an answer: reminded once, then reported unanswered once.
   awaiting?: {
     chased?: string
     unanswered?: string

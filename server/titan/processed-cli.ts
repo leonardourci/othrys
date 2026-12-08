@@ -10,25 +10,6 @@ import { titanEvent } from './titan.ts'
 
 const MAX_IDS = 100
 
-// An ID with no pending update was processed or settled before; a helper outcome's ID extends its batch's record ID.
-function recorded({
-  state,
-  id,
-}: {
-  state: TitanState
-  id: string
-}): boolean {
-  const batchRecord = /^(helper-finished:[^:]+):/.exec(id)?.[1] ?? id
-
-  return Object.hasOwn(
-    state.eventIds,
-    id,
-  ) || Object.hasOwn(
-    state.eventIds,
-    batchRecord,
-  )
-}
-
 function pendingIds({
   state,
   ids,
@@ -36,7 +17,7 @@ function pendingIds({
   state: TitanState
   ids: string[]
 }): string[] {
-  return ids.filter(id => {
+  return [...new Set(ids)].filter(id => {
     const note = state.contextNotes?.find(note => note.id === id && isUpdate({ note }))
 
     if (note && !note.presented) {
@@ -46,10 +27,10 @@ function pendingIds({
       })
     }
 
-    if (!note && !recorded({
-      state,
-      id,
-    })) {
+    if (!note && !Object.hasOwn(
+      state.processedUpdates ?? {},
+      `record:${id}`,
+    )) {
       throw new TitanError({
         message: `no update ${id}`,
         code: 'NOT_FOUND',

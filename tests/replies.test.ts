@@ -38,7 +38,6 @@ const passGrace = async () => {
   await observePolls()
 }
 
-// Moves the clock past the grace again until the server, having seen the turn end, acts.
 const afterGrace = ({
   what,
   check,
@@ -173,6 +172,11 @@ test(
       text: 'reply: ask-port',
     })).toBe(1)
 
+    await workerLine({
+      titan,
+      key: 'asks',
+      line: 'reply: ask-port',
+    })
     await workerLine({
       titan,
       key: 'asks',

@@ -498,6 +498,7 @@ export interface TitanState {
     at: string
   }[]
   contextNotes?: import('#titan/context-notes.ts').ContextNote[]
+  processedUpdates?: Record<string, true>
   titanHandledSeq?: number
   diagnosticRetries?: Record<string, RecoveryAttempt[]>
   dispatchProposals?: DispatchProposal[]

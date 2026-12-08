@@ -46,7 +46,8 @@ const turn = async ({
   const session = await titan.chat({ text })
   await until({
     what: `Titan to finish "${text}"`,
-    check: () => session.answered >= session.received.length,
+    check: () => session.received.some(message => message.endsWith(text))
+      && session.answered >= session.received.length,
   })
   await idle({ titan })
 
@@ -270,6 +271,13 @@ test.each([
     })
     expect(next.heard).toContain(`- record ${JSON.stringify(id)}`)
     expect(next.session.received).toHaveLength(turns + 1)
+    expect((await titan.as({ session: next.session }).refused({
+      args: [
+        'titan',
+        'processed',
+        `${id}:unknown`,
+      ],
+    })).code).toBe('NOT_FOUND')
     await titan.as({ session: next.session }).run({
       args: [
         'titan',

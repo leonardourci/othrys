@@ -20,7 +20,6 @@ type HelperOutcomeStatus = 'handled' | 'still_waiting' | 'needs_main'
 export type HelperOutcome = {
   task: string
   summary: string
-  // A routine review that changed nothing and did nothing, which Titan never hears of.
   silent?: boolean
 } & ({
   status: HelperOutcomeStatus
@@ -60,7 +59,10 @@ export type HelperChange = {
   }
 } | {
   type: 'titan.helper-acknowledged'
-  data: { batches: string[] }
+  data: {
+    batches: string[]
+    through?: number
+  }
 }
 
 export interface HelperState {
@@ -181,6 +183,13 @@ export function applyHelper({
       seq: event.seq,
     })))
   } else {
+    if (event.data.through !== undefined) {
+      helper.delivered = Math.max(
+        helper.delivered ?? 0,
+        event.data.through,
+      )
+    }
+
     for (const batch of event.data.batches) {
       delete helper.runs[batch]
     }

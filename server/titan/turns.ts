@@ -5,7 +5,7 @@ import { createDigestContext } from './digest-context.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
 import type { createPermissionBridge } from '#workers/permission-bridge.ts'
-import { contextNoteBlock, turnNotes, contextReportStatus, type ContextNote } from './context-notes.ts'
+import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from './history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from './inscribe-compact.ts'
@@ -930,8 +930,7 @@ export function createTitanTurns({
 
           return !legacyHelperOutcome
         })
-        // A message that joins a running turn carries only the helper outcomes it has yet to read.
-        const joinedNotes = pendingNotes.filter(note => note.helper && !note.shown)
+        const joinedNotes = pendingNotes.filter(note => note.helper && !note.shown && isUpdate({ note }))
         const turnPending = continuingTurn ? joinedNotes : pendingNotes
         const notes = compacting ? [] : turnPending
         const context = contextNoteBlock({

@@ -13,8 +13,8 @@ import type { SteeringMessage } from './model.ts'
 import { pendingPermissions } from './permission-rules.ts'
 import { sendReply } from './reply.ts'
 import { sameClaim, steeringClaim } from './steering.ts'
+import { foldWorkerLog } from './worker-log.ts'
 
-// How long a worker's turn may have ended without the answer before Othrys acts.
 const REPLY_GRACE_MS = 120_000
 
 const reminderId = ({ request }: { request: SteeringMessage }) => `chase:${request.id}`
@@ -22,7 +22,6 @@ const reminderId = ({ request }: { request: SteeringMessage }) => `chase:${reque
 const reminderText = ({ id }: { id: string }) =>
   `Request ${id} still has no reply. If you have the answer, append one line to your worker.log: reply: ${id} <your answer>. If you cannot answer, say why in that line. Do not redo work or repeat side effects; only report.`
 
-// A task that waits on purpose, or on someone else, owes nothing yet.
 function parked({
   card,
   request,
@@ -42,7 +41,6 @@ function parked({
 
 type Step = { chase: true } | { unanswered: string } | { idle: true } | undefined
 
-// What an open request needs now: nothing, the grace to run, its one reminder or its one report.
 export function nextStep({
   state,
   card,
@@ -52,18 +50,16 @@ export function nextStep({
   card: Card
   request: SteeringMessage
 }): Step {
-  const chased = request.awaiting?.chased
   const reminder = card.steering?.find(message => message.id === reminderId({ request }))
 
-  if (chased && !reminder) {
+  if (request.awaiting?.chased && !reminder) {
     return { chase: true }
   }
 
-  const watched = chased ? reminder! : request
+  const watched = reminder ?? request
   const undeliverable = watched.recovery?.some(attempt => attempt.result === 'exhausted')
 
-  // An unread request already reaches Titan as an unread instruction.
-  if (chased && undeliverable) {
+  if (reminder && undeliverable) {
     return { unanswered: 'the reminder was never read' }
   }
 
@@ -86,14 +82,12 @@ export function nextStep({
     sessions: state.sessions,
   })
   const session = state.sessions?.[claim.session]
-  // A session that ended will not answer; one the owner interrupted waits for the owner.
   const ended = (session?.sessionActivity ?? session?.activity ?? card.activity) === 'ended'
 
   return activity === 'finished' || ended ? { idle: true } : undefined
 }
 
 export function createPendingReplies({ titanId }: { titanId: string }) {
-  // When each request was first seen with its turn over; a restart starts the grace again.
   const idleSince = new Map<string, number>()
 
   const record = async ({
@@ -116,10 +110,38 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
   }) => await withWriter({
     titanId,
     fn: ({ writer }) => {
+      if (!writer.state.cards[card]) {
+        return false
+      }
+
+      let moreWorkerReports = true
+
+      while (moreWorkerReports) {
+        moreWorkerReports = foldWorkerLog({
+          writer,
+          task: card,
+        })
+      }
+
+      const current = writer.state.cards[card]
+      const message = current?.steering?.find(message => message.id === request)
+
+      if (!current || !message?.awaiting || message.stopped
+        || message.awaiting.resolved || message.awaiting.unanswered
+        || parked({
+          card: current,
+          request: message,
+        })) {
+        return false
+      }
+
       const id = `${change.type}:${card}:${request}`
 
-      if (id in writer.state.eventIds) {
-        return
+      if (Object.hasOwn(
+        writer.state.eventIds,
+        id,
+      )) {
+        return true
       }
 
       writer.append({
@@ -133,6 +155,8 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
           ...change,
         },
       })
+
+      return true
     },
   })
 
@@ -156,7 +180,6 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
     },
   })
 
-  // Recorded before it is sent, under one reply ID, so a restart in between sends it once.
   const chase = async ({
     card,
     request,
@@ -164,7 +187,7 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
     card: string
     request: SteeringMessage
   }) => {
-    await record({
+    const stillOwed = await record({
       card,
       request: request.id,
       change: {
@@ -172,6 +195,10 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
         data: { message: request.id },
       },
     })
+
+    if (!stillOwed) {
+      return
+    }
 
     try {
       await sendReply({

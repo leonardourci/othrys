@@ -139,12 +139,10 @@ function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   )
 }
 
-// A stall, ended wait, unconfirmed reply or uncovered update the stall check found, as one reason line.
 export type StallItem = WakeReason & {
   id: string
   card: string
   fixedRepeatMs?: number
-  // The uncovered update's record, so a helper batch that takes it covers it.
   seq?: number
 }
 
@@ -209,7 +207,6 @@ export function createStallChecks({
   }): unknown
   // Where Titan's checks start before its first recorded wake.
   wakeStart(): number | undefined
-  // The changes a wake already on its way to Titan carries.
   queuedSeqs(): Set<number>
 }) {
   let checking = false
@@ -217,7 +214,6 @@ export function createStallChecks({
   let beatAt = clock()
   let quietBeats = 0
 
-  // The backstop for an update no completed turn has shown and nothing else is bringing to Titan.
   const heartbeat = ({
     state,
     now,

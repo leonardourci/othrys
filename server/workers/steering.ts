@@ -67,7 +67,6 @@ export function sameClaim({
   return current?.session === claim.session && current.generation === claim.generation
 }
 
-// A `reply: <id> <answer>` line settles the request it names on its own task, and no other.
 export function applyReplyLine({
   card,
   event,
@@ -79,7 +78,12 @@ export function applyReplyLine({
     return
   }
 
-  const [id] = event.data.text.split(/\s+/)
+  const id = /^(\S+)\s+\S/.exec(event.data.text.trim())?.[1]
+
+  if (!id) {
+    return
+  }
+
   const request = card.steering?.find(message => message.id === id && !message.stopped)
 
   if (request?.awaiting) {

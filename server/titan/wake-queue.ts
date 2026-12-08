@@ -222,7 +222,6 @@ export function createWakeQueue({
           ],
         ] as const : []
       }) : [])
-    // Main keeps a task whose outcome or hand-back it has not read, so it can act on what the helper escalated.
     const mainOnly = new Set([
       ...mainTasks,
       ...unread.filter(update => !routed.has(update.seq)).map(update => update.card),

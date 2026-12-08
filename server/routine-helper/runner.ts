@@ -120,7 +120,7 @@ function parseOutcomes({
     }
 
     const summary = row.summary
-    const silent = 'silent' in row && row.silent === true ? true : undefined
+    const silent = 'silent' in row && row.silent === true
 
     if ('status' in row) {
       if ((row.status !== 'handled' && row.status !== 'still_waiting' && row.status !== 'needs_main')
