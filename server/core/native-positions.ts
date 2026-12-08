@@ -1,5 +1,6 @@
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
+  readonly memoryOnly = new Set<string>()
 
   constructor({ entries = [] }: { entries?: Iterable<readonly [string, number]> } = {}) {
     super()
@@ -16,7 +17,15 @@ export class NativePositions extends Map<string, number> {
   }
 
   newestIdAt({ position }: { position: number }): string | undefined {
-    return this.#newest.get(position)
+    for (let at = position; at > 0; at -= 1) {
+      const id = this.#newest.get(at)
+
+      if (id !== undefined && !this.memoryOnly.has(id)) {
+        return id
+      }
+    }
+
+    return undefined
   }
 
   // eslint-disable-next-line othrys/object-params -- Map owns this signature.
@@ -52,6 +61,7 @@ export class NativePositions extends Map<string, number> {
     }
 
     super.delete(id)
+    this.memoryOnly.delete(id)
 
     if (this.#newest.get(position) === id) {
       this.#rescanNewest({ position })
@@ -63,6 +73,7 @@ export class NativePositions extends Map<string, number> {
   clear(): void {
     super.clear()
     this.#newest.clear()
+    this.memoryOnly.clear()
   }
 
   #rescanNewest({ position }: { position: number }): void {

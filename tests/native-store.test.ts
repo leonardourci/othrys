@@ -176,6 +176,108 @@ test.each([
 )
 
 test(
+  'a stop that begins right after Titan read a message recaps only what still waits after the restart',
+  async () => {
+    const titan = await othrys.titan()
+    const answered = [
+      'answered long ago',
+      'answered yesterday',
+    ]
+
+    for (const text of answered) {
+      othrys.claude.plan({
+        titan: titan.id,
+        text,
+        reply: 'Done.',
+      })
+      const session = await titan.chat({ text })
+      await until({
+        what: `the answer to ${text}`,
+        check: () => session.answered > 0
+          && session.received.some(received => received.endsWith(text)),
+      })
+      await othrys.restart()
+    }
+
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        const meta = ({ id }: { id: string }) => ({
+          id,
+          actor: 'othrys',
+          at: new Date().toISOString(),
+        })
+        const read = writer.state.titanMessages?.find(message => message.text === answered[1])
+
+        if (!read) {
+          throw new Error(`Missing answered message: ${answered[1]}`)
+        }
+
+        writer.append({
+          event: {
+            ...base({
+              state: writer.state,
+              cardId: '$titan',
+              meta: meta({ id: 'late-receipt' }),
+            }),
+            type: 'titan.received',
+            data: {
+              message: read.id,
+              at: new Date().toISOString(),
+            },
+          },
+        })
+        const receiptPosition = writer.state.seq
+        writer.append({
+          event: {
+            ...base({
+              state: writer.state,
+              cardId: '$all',
+              meta: {
+                ...meta({ id: 'still-waiting' }),
+                actor: 'web',
+              },
+            }),
+            type: 'titan.message',
+            data: {
+              action: 'send',
+              text: 'still waiting for you',
+              titan: 'titan',
+            },
+          },
+        })
+        applyDecision({
+          writer,
+          decision: operationEvent({
+            state: writer.state,
+            meta: meta({ id: 'waiting-restart' }),
+            operation: {
+              id: 'waiting-restart',
+              kind: 'upgrade',
+              state: 'started',
+              after: receiptPosition,
+            },
+          }),
+        })
+      },
+    })
+    await othrys.restart()
+
+    const recap = await until({
+      what: 'the recap after the restart',
+      check: () => othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .flatMap(session => session.received)
+        .find(text => text.includes('back after a stop')),
+    })
+    expect(recap).toContain('still waiting for you')
+
+    for (const text of answered) {
+      expect(recap).not.toContain(text)
+    }
+  },
+)
+
+test(
   'event ids stay above saved ones across a restart that drops unsaved changes and in the Titan a task moves to',
   async () => {
     const source = await othrys.titan()
