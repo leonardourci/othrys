@@ -331,6 +331,7 @@ function TitanDropdown({
 
           event.preventDefault()
           clearTimeout(timer.current)
+
           if (open === 'click' && panel.current) {
             menuItems({ panel: panel.current })[0]?.focus()
           }
