@@ -664,7 +664,10 @@ test(
             '::before',
           )
           const hint = field.parentElement?.querySelector('.composer-hint')
-          if (!hint) return false
+
+          if (!hint) {
+            return false
+          }
 
           const right = field.getBoundingClientRect().right - parseFloat(placeholder.right)
 
@@ -678,7 +681,10 @@ test(
           const firstWord = field.firstChild
           const parent = field.parentElement
           const hint = parent?.querySelector('.composer-hint')
-          if (!(firstWord instanceof Text) || !parent || !hint) return null
+
+          if (!(firstWord instanceof Text) || !parent || !hint) {
+            return null
+          }
 
           const usableWidth = () => {
             const style = getComputedStyle(field)
@@ -691,7 +697,10 @@ test(
           const next = hint.nextSibling
           hint.remove()
           const withoutHint = usableWidth()
-          parent.insertBefore(hint, next)
+          parent.insertBefore(
+            hint,
+            next,
+          )
 
           const text = document.createRange()
           text.selectNodeContents(field)
