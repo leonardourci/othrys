@@ -184,7 +184,7 @@ function TitanDropdown({
       }
 
       const escape = (event: KeyboardEvent) => {
-        if (event.key === 'Escape' && !event.defaultPrevented) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !dragging.current) {
           event.preventDefault()
           close()
         }
@@ -216,25 +216,38 @@ function TitanDropdown({
   useLayoutEffect(
     () => {
       const element = panel.current
-      const box = anchor.current?.querySelector('.titan-chip')?.getBoundingClientRect()
+      const chipElement = anchor.current?.querySelector('.titan-chip')
 
-      if (!shown || !element || !box) {
+      if (!shown || !element || !chipElement) {
         return
       }
 
-      applyRuntimeStyle({
-        element,
-        values: {
-          left: Math.max(
-            VIEWPORT_GAP,
-            Math.min(
-              box.left,
-              innerWidth - element.offsetWidth - VIEWPORT_GAP,
+      const position = () => {
+        const box = chipElement.getBoundingClientRect()
+        applyRuntimeStyle({
+          element,
+          values: {
+            left: Math.max(
+              VIEWPORT_GAP,
+              Math.min(
+                box.left,
+                innerWidth - element.offsetWidth - VIEWPORT_GAP,
+              ),
             ),
-          ),
-          top: box.bottom + PANEL_GAP,
-        },
-      })
+            top: box.bottom + PANEL_GAP,
+          },
+        })
+      }
+
+      position()
+      const nav = chipElement.closest('nav')
+      nav?.addEventListener('scroll', position)
+      window.addEventListener('resize', position)
+
+      return () => {
+        nav?.removeEventListener('scroll', position)
+        window.removeEventListener('resize', position)
+      }
     },
     [shown],
   )
@@ -273,7 +286,8 @@ function TitanDropdown({
       onPointerLeave={closeOnPointerLeave}
       onBlur={({ relatedTarget }) => {
         if (relatedTarget && !anchor.current?.contains(relatedTarget)) {
-          close()
+          clearTimeout(timer.current)
+          setOpen(null)
         }
       }}
     >
@@ -352,6 +366,7 @@ function OtherTitan({
           <Button
             key={project.name}
             role="menuitem"
+            tabIndex={-1}
             variant="menu-choice"
             className="w-full flex-none"
             onClick={() => openProject({
@@ -366,6 +381,7 @@ function OtherTitan({
       </div>
       <Button
         role="menuitem"
+        tabIndex={-1}
         variant="menu-choice"
         className="w-full flex-none text-gold"
         disabled={!connected}

@@ -52,6 +52,7 @@ export function SortableMenuItem({
   item,
   disabledSort = false,
   className = '',
+  onKeyDown,
   ...props
 }: ComponentProps<typeof Button> & {
   item: SortItem
@@ -63,5 +64,19 @@ export function SortableMenuItem({
     className,
   })
 
-  return <Button {...props} {...sortable} role="menuitem" />
+  return (
+    <Button
+      {...props}
+      {...sortable}
+      role="menuitem"
+      tabIndex={-1}
+      onKeyDown={event => {
+        onKeyDown?.(event)
+
+        if (event.code === 'Space' && !event.defaultPrevented) {
+          sortable.onKeyDown?.(event)
+        }
+      }}
+    />
+  )
 }

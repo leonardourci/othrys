@@ -964,6 +964,7 @@ export function TitanView({
       </SortGroup>
       <Button
         role="menuitem"
+        tabIndex={-1}
         variant="menu-choice"
         className="w-full flex-none border-t-line! text-gold"
         disabled={!connected}
@@ -973,16 +974,17 @@ export function TitanView({
         <span>Add project</span>
       </Button>
       <div className="flex flex-none border-t border-line pt-1 [&>.button]:flex-1 [&>.button]:flex-col [&>.button]:gap-0.5 [&>.button]:px-1 [&>.button]:text-meta [&>.button]:text-muted">
-        <Button role="menuitem" onClick={toggleTitan}>
+        <Button role="menuitem" tabIndex={-1} onClick={toggleTitan}>
           <Icon name={view.workspace.collapsed ? 'summary_show' : 'summary_hide'} />
           {view.workspace.collapsed ? 'Unfold Titan' : 'Fold Titan'}
         </Button>
-        <Button role="menuitem" aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'} onClick={toggleAllProjects}>
+        <Button role="menuitem" tabIndex={-1} aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'} onClick={toggleAllProjects}>
           <Icon name={allProjectsFolded ? 'unfold_columns' : 'fold_columns'} />
           {allProjectsFolded ? 'Unfold all' : 'Fold all'}
         </Button>
         <Button
           role="menuitem"
+          tabIndex={-1}
           aria-label={`Hide the nav (${NAV_SHORTCUT})`}
           onClick={nav.toggle}
         >

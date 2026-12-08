@@ -445,6 +445,14 @@ test(
     await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
 
     await chip.click()
+    await menu.waitFor()
+    await page.mouse.click(
+      900,
+      700,
+    )
+    await menu.waitFor({ state: 'detached' })
+
+    await chip.click()
     await page.mouse.move(
       900,
       700,
@@ -484,7 +492,9 @@ test(
       },
     })
 
-    await rows.first().click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
     await menu.waitFor({ state: 'detached' })
     await until({
       what: 'the chosen project to be in view',
