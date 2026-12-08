@@ -37,7 +37,7 @@ In the stall check, every `reviewMinutes`, doubling after each beat that finds n
 
 `othrys send --task <task> --text <request> --needs-reply` saves the expectation on the inbox instruction before it is sent. The worker answers with `reply: <instruction-id> <answer>` in `worker.log`; only that line on that task resolves it. Delivery and read receipts never do. Without the flag nothing is owed.
 
-When the worker has read the request and then been idle for 120 seconds, Othrys sends one reminder (instruction `chase:<id>`) that asks only for the answer. If the reminder's turn also ends unanswered for 120 seconds, its delivery is exhausted, or the task's assignment changed, Othrys records `task.steering.unanswered` once, which becomes an update for Titan. A held, done or waiting task, an open question or permission request, and a working or interrupted worker are left alone. Expectations never expire.
+The request falls due 120 seconds after the end of the turn that took it, taken from the turn records in the task's `activity.log`, so restarts and later turns keep that time. Othrys then sends one reminder (instruction `chase:<id>`) that asks only for the answer. If the reminder's turn also ends unanswered for 120 seconds, its delivery is exhausted, or the task's assignment changed, Othrys records `task.steering.unanswered` once, which becomes an update for Titan. A held, done or waiting task, an open question or permission request and an interrupted worker are left alone until that clears. Expectations never expire.
 
 ## Review focus
 
@@ -91,10 +91,10 @@ Pending updates and reply expectations live in Titan and task records, not in an
 | --- | --- |
 | Compaction, model change and restart with a listed update and a newer unlisted one | `tests/updates.test.ts` |
 | Routine helper work recorded before a compaction waits for the next ordinary turn | `tests/updates.test.ts` |
-| Worker compaction and restarts with a request owed: still owed, one reminder | `tests/replies.test.ts` |
+| Worker compaction, restarts and later unrelated turns with a request owed: still owed, same due time, one reminder | `tests/replies.test.ts` |
 | Ended, interrupted and replaced workers with a request owed | `tests/replies.test.ts` |
 | Held and re-held inputs keep their IDs and order through compaction | existing `tests/chat.test.ts` compaction queue tests |
 | Inscribe keeps its starting cutoff; `/inscribe-compact` compacts only after a finished pass | existing `tests/inscribe.test.ts` |
 | A fresh digest after a native context reset | existing digest tests; pending updates are listed on turns independently of the digest |
 
-A request's 120-second grace is measured again after a server restart, which can only delay its one reminder or report. A turn that ends in a session already replaced marks nothing processed, because only `othrys titan processed` does.
+A turn that ends in a session already replaced marks nothing processed, because only `othrys titan processed` does.

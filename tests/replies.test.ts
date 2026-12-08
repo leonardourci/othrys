@@ -33,27 +33,12 @@ const observePolls = async () => {
 }
 
 const passGrace = async () => {
-  await observePolls()
   clockOffsetMs += PAST_GRACE_MS
   await observePolls()
 }
 
-const afterGrace = ({
-  what,
-  check,
-}: {
-  what: string
-  check(): boolean | undefined
-}) => until({
-  what,
-  check: async () => {
-    await passGrace()
-
-    return check()
-  },
-})
-
 const setUp = async ({ key }: { key: string }) => {
+  clockOffsetMs = 0
   const titan = await othrys.titan()
   const main = await titan.chat({ text: 'Run the work.' })
   await until({
@@ -192,7 +177,8 @@ test(
       check: () => main.received.some(text => text.includes('It runs in the west region')),
     })
 
-    await afterGrace({
+    await passGrace()
+    await until({
       what: 'one reminder for the unanswered request',
       check: () => heard({
         worker,
@@ -205,7 +191,8 @@ test(
       id: 'chase:ask-port',
     })
     await othrys.restart()
-    await afterGrace({
+    await passGrace()
+    await until({
       what: 'Titan to hear the request went unanswered',
       check: () => loadTitan({ titanId: titan.id }).state.contextNotes
         ?.some(note => note.text.includes('unanswered: request ask-port')),
@@ -233,6 +220,125 @@ test(
   },
 )
 
+const workerIdle = ({ worker }: { worker: AgentSession }) => until({
+  what: 'the worker\'s turn to end',
+  check: () => worker.answered === worker.received.length,
+})
+
+test(
+  'a restart does not give an overdue request a fresh grace',
+  async () => {
+    const {
+      titan,
+      worker,
+      send,
+    } = await setUp({ key: 'overdue' })
+    await send({
+      text: 'Which branch is it?',
+      id: 'ask-branch',
+    })
+    await read({
+      titan,
+      key: 'overdue',
+      id: 'ask-branch',
+    })
+    await workerIdle({ worker })
+    // Held until the answer is in, so the reminder's own turn cannot come due first.
+    const reminderTurn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Request ask-branch still has no reply'),
+      hold: true,
+    })
+
+    await othrys.restart({
+      whileStopped: () => {
+        clockOffsetMs += PAST_GRACE_MS
+      },
+    })
+
+    await until({
+      what: 'the reminder on the first checks after the restart',
+      check: () => request({
+        titan,
+        key: 'overdue',
+        id: 'chase:ask-branch',
+      }),
+    })
+    const answered = () => request({
+      titan,
+      key: 'overdue',
+      id: 'ask-branch',
+    })?.awaiting
+    await workerLine({
+      titan,
+      key: 'overdue',
+      line: 'reply: ask-branch It is main',
+    })
+    const first = answered()?.resolved
+    await workerLine({
+      titan,
+      key: 'overdue',
+      line: 'reply: ask-branch Still main',
+    })
+    reminderTurn.release()
+    await passGrace()
+
+    expect(first).toBeDefined()
+    expect(answered()).toMatchObject({ resolved: first })
+    expect(answered()?.unanswered).toBeUndefined()
+  },
+)
+
+test(
+  'a later unrelated turn does not restart the request\'s grace',
+  async () => {
+    const {
+      titan,
+      worker,
+      send,
+    } = await setUp({ key: 'unrelated' })
+    await send({
+      text: 'Which flag is it?',
+      id: 'ask-flag',
+    })
+    await read({
+      titan,
+      key: 'unrelated',
+      id: 'ask-flag',
+    })
+    await workerIdle({ worker })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Tidy the notes'),
+      hold: true,
+    })
+    await send({
+      text: 'Tidy the notes.',
+      id: 'tidy',
+      flags: [],
+    })
+    await until({
+      what: 'the unrelated turn to start',
+      check: () => heard({
+        worker,
+        text: 'Tidy the notes',
+      }) === 1,
+    })
+
+    clockOffsetMs += PAST_GRACE_MS
+
+    await until({
+      what: 'the reminder while the unrelated turn still runs',
+      check: () => request({
+        titan,
+        key: 'unrelated',
+        id: 'chase:ask-flag',
+      }),
+    })
+    held.release()
+  },
+)
+
 test(
   'a wait the worker declared before the request does not silence it',
   async () => {
@@ -256,7 +362,8 @@ test(
       id: 'ask-job',
     })
 
-    await afterGrace({
+    await passGrace()
+    await until({
       what: 'the reminder despite the earlier wait',
       check: () => heard({
         worker,
@@ -380,7 +487,8 @@ test(
       .filter(session => session.env.OTHRYS_TITAN === titan.id)
       .flatMap(session => session.received)
       .filter(text => text.includes('Request ask-tables still has no reply'))
-    await afterGrace({
+    await passGrace()
+    await until({
       what: 'the reminder',
       check: () => reminded().length === 1,
     })
@@ -400,7 +508,7 @@ test.each([
     worker: 'whose session ended',
     activity: 'ended',
     session: 'claude:one',
-    step: { idle: true },
+    step: { turnEndedAt: '2026-12-07T00:00:01.000Z' },
   },
   {
     worker: 'the owner interrupted',
@@ -458,6 +566,12 @@ test.each([
       state: emptyTitan(),
       card,
       request: asked,
+      turns: () => [
+        {
+          at: '2026-12-07T00:00:01.000Z',
+          activity,
+        },
+      ],
     })).toEqual(step)
   },
 )

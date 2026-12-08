@@ -1,4 +1,5 @@
 import { log } from '#core/diagnostics.ts'
+import { nativeHome } from '#core/native-home.ts'
 import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
@@ -39,16 +40,46 @@ function parked({
   return Boolean(paused || waiting || asked)
 }
 
-type Step = { chase: true } | { unanswered: string } | { idle: true } | undefined
+type Step = { chase: true } | { unanswered: string } | { turnEndedAt: string } | undefined
+
+export interface SavedTurn {
+  at: string
+  activity?: string
+}
+
+// The turn records already on disk, so neither a restart nor a later turn moves a request's due time.
+function savedTurns({
+  card,
+  session,
+}: {
+  card: string
+  session: string
+}): SavedTurn[] {
+  const dir = nativeHome().files.locateTask({ task: card })?.dir
+  const entries = dir ? nativeHome().activityLog({ dir }).entries : []
+
+  return entries.flatMap(entry => {
+    const saved = entry.sessions[session]
+
+    return saved ? [
+      {
+        at: entry.at,
+        activity: saved.sessionActivity ?? saved.activity,
+      },
+    ] : []
+  })
+}
 
 export function nextStep({
   state,
   card,
   request,
+  turns,
 }: {
   state: TitanState
   card: Card
   request: SteeringMessage
+  turns({ session }: { session: string }): SavedTurn[]
 }): Step {
   const reminder = card.steering?.find(message => message.id === reminderId({ request }))
 
@@ -82,14 +113,24 @@ export function nextStep({
     sessions: state.sessions,
   })
   const session = state.sessions?.[claim.session]
-  const ended = (session?.sessionActivity ?? session?.activity ?? card.activity) === 'ended'
+  const current = session?.sessionActivity ?? session?.activity ?? card.activity
 
-  return activity === 'finished' || ended ? { idle: true } : undefined
+  // A turn the owner interrupted waits for the owner.
+  if (current === 'interrupted') {
+    return undefined
+  }
+
+  const ends = turns({ session: claim.session }).filter(turn => turn.at >= watched.at
+    && (turn.activity === 'finished' || turn.activity === 'ended'))
+  const afterRead = ends.find(turn => turn.at >= watched.ack!.at)
+  // A receipt can be saved just after the turn that took the instruction ended.
+  const beforeReceipt = activity === 'working' ? undefined : ends.at(-1)
+  const ended = afterRead ?? beforeReceipt
+
+  return ended ? { turnEndedAt: ended.at } : undefined
 }
 
 export function createPendingReplies({ titanId }: { titanId: string }) {
-  const idleSince = new Map<string, number>()
-
   const record = async ({
     card,
     request,
@@ -235,7 +276,6 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
     request: SteeringMessage
     now: number
   }) => {
-    const key = `${card.id}:${request.id}`
     const step = parked({
       card,
       request,
@@ -243,11 +283,11 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
         state: loadTitan({ titanId }).state,
         card,
         request,
+        turns: ({ session }) => savedTurns({
+          card: card.id,
+          session,
+        }),
       })
-
-    if (!step || !('idle' in step)) {
-      idleSince.delete(key)
-    }
 
     if (!step) {
       return
@@ -261,23 +301,10 @@ export function createPendingReplies({ titanId }: { titanId: string }) {
       })
     }
 
-    if ('idle' in step) {
-      const since = idleSince.get(key)
-
-      if (since === undefined) {
-        idleSince.set(
-          key,
-          now,
-        )
-
+    if ('turnEndedAt' in step) {
+      if (now - Date.parse(step.turnEndedAt) < REPLY_GRACE_MS) {
         return
       }
-
-      if (now - since < REPLY_GRACE_MS) {
-        return
-      }
-
-      idleSince.delete(key)
 
       if (request.awaiting?.chased) {
         return await unanswered({
