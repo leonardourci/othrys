@@ -9,7 +9,7 @@ import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
 import { launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
-const START_ATTEMPTS = 240
+const START_ATTEMPTS = 120
 const START_RETRY_MS = 500
 const EXECUTABLE_MODE = 0o755
 const quote = ({ text }: { text: string }) => `'${text.replaceAll(
