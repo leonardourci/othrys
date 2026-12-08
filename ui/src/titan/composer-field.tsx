@@ -14,7 +14,7 @@ import { SuggestionPicker } from '#web-shared/ui/suggestion-picker.tsx'
 import { useStableActions } from '#web-shared/stable.ts'
 import { columnLook } from '#web-tasks/view.ts'
 import { filterRows,prepareRow } from '#titan/suggestion-matches.ts'
-import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type Ref } from 'react'
+import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerChip } from './composer-chip.tsx'
 import { paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
@@ -122,6 +122,7 @@ export function ComposerField({
   label,
   id,
   placeholder,
+  corner,
   className = '',
   standalone = true,
   limitHeight = false,
@@ -137,6 +138,7 @@ export function ComposerField({
   label: string
   id?: string
   placeholder?: string
+  corner?: ReactNode
   className?: string
   // A field on its own is a compact box; the Titan composer draws its own box, menu and controls around it.
   standalone?: boolean
@@ -1127,6 +1129,7 @@ export function ComposerField({
 
           />
         )}
+        {corner}
         <div
           className="composer-text relative min-h-composer-line w-full cursor-text group-[.comment-note]/composer-field:select-text bg-transparent outline-none data-[limit-height=true]:max-h-[min(50vh,var(--spacing-composer-max))] data-[limit-height=true]:overflow-y-auto"
           data-limit-height={limitHeight || undefined}

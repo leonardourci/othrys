@@ -449,6 +449,14 @@ kbd {
     content: attr(data-placeholder);
   }
 }
+.composer-hint {
+  @apply pointer-events-none absolute top-0 right-1 flex h-(--spacing-composer-line) items-center text-meta text-muted opacity-85 data-typed:invisible max-phone:hidden;
+}
+.composer-input:focus-within > .composer-hint { @apply invisible; }
+.composer-hint ~ .composer-text {
+  @apply pr-14 max-phone:pr-2;
+  &[data-empty]::before { @apply right-14 left-2 truncate max-phone:right-2; }
+}
 /* Utility aliases keep shared layout on semantic elements owned by their callers. */
 @layer utilities{
  .eyebrow{

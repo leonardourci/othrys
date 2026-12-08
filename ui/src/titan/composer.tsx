@@ -19,6 +19,7 @@ import { fileBlock } from '#titan/attachments.ts'
 import { draftView, hasPendingImage } from './draft.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ComposerExpand } from './composer-expand.tsx'
+import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
 
 export function Composer({
   titanId,
@@ -43,12 +44,15 @@ export function Composer({
   sendLabel = 'Send reply',
   unavailable = false,
   limitHeight = true,
+  focusHint = false,
 }: {
   fieldLabel?: string
   placeholder?: string
   sendLabel?: string
   unavailable?: boolean
   limitHeight?: boolean
+  // For a chat's composer, which the focus-composer shortcut reaches.
+  focusHint?: boolean
   titanId: string
   storageIdentity: string
   card: string
@@ -363,6 +367,7 @@ export function Composer({
           projectRequests
           projectRequest={projectRequest}
           projectRequested={projectRequested}
+          corner={focusHint && !touch && <ComposerShortcutHint drafts={drafts} />}
         />
         <ComposerBar>
           <Popover label="Add to message" className="composer-add [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap" trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}>

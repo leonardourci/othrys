@@ -608,3 +608,79 @@ test(
     }
   },
 )
+
+test(
+  'a chat composer shows its focus shortcut until it has focus or typed text, and never on touch or phone',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'hinted',
+      harness: 'claude',
+    })
+
+    for (const [
+      platform,
+      label,
+    ] of [
+        [
+          'MacIntel',
+          '⌘L',
+        ],
+        [
+          'Win32',
+          'Ctrl+L',
+        ],
+      ]) {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        beforeLoad: async ({ page }) => {
+          await page.addInitScript(`Object.defineProperty(navigator, 'platform', { get: () => '${platform}' })`)
+        },
+      })
+      const composer = composerOf({ page })
+      const hint = page.locator('[data-titan-workspace][data-active=true] .titan-chat .composer-hint')
+      await composer.waitFor()
+      await composer.blur()
+      await hint.waitFor()
+      expect(await hint.textContent()).toBe(label)
+      expect(await hint.getAttribute('aria-hidden')).toBe('true')
+      const placeholderLeft = await composer.evaluate(field => getComputedStyle(
+        field,
+        '::before',
+      ).left)
+      expect(placeholderLeft).toBe('8px')
+
+      await composer.focus()
+      await hint.waitFor({ state: 'hidden' })
+
+      await composer.fill('Draft')
+      await composer.blur()
+      await hint.waitFor({ state: 'hidden' })
+
+      await composer.fill('[@Fix the slow starts](othrys-task:task-1) [image: /tmp/shot.png] ')
+      await composer.blur()
+      await hint.waitFor()
+
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+        'Task hinted',
+        { exact: true },
+      )
+        .click()
+      const workerHint = page.locator('[data-titan-workspace][data-active=true] .task-chat .composer-hint')
+      await workerHint.waitFor()
+      expect(await workerHint.textContent()).toBe(label)
+
+      await page.setViewportSize(PHONE)
+      await hint.waitFor({ state: 'hidden' })
+    }
+
+    const phone = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      touch: true,
+    })
+    await composerOf({ page: phone }).waitFor()
+    expect(await phone.locator('.composer-hint').count()).toBe(0)
+  },
+)

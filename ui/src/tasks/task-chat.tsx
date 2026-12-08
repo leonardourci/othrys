@@ -456,6 +456,7 @@ export function TaskChat({
         </div>
       )}
       <Composer
+        focusHint
         titanId={titanId}
         storageIdentity={storageIdentity}
         card={card.id}
