@@ -978,7 +978,12 @@ export function TitanView({
           <Icon name={view.workspace.collapsed ? 'summary_show' : 'summary_hide'} />
           {view.workspace.collapsed ? 'Unfold Titan' : 'Fold Titan'}
         </Button>
-        <Button role="menuitem" tabIndex={-1} aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'} onClick={toggleAllProjects}>
+        <Button
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'}
+          onClick={toggleAllProjects}
+        >
           <Icon name={allProjectsFolded ? 'unfold_columns' : 'fold_columns'} />
           {allProjectsFolded ? 'Unfold all' : 'Fold all'}
         </Button>

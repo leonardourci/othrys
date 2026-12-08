@@ -241,12 +241,24 @@ function TitanDropdown({
 
       position()
       const nav = chipElement.closest('nav')
-      nav?.addEventListener('scroll', position)
-      window.addEventListener('resize', position)
+      nav?.addEventListener(
+        'scroll',
+        position,
+      )
+      window.addEventListener(
+        'resize',
+        position,
+      )
 
       return () => {
-        nav?.removeEventListener('scroll', position)
-        window.removeEventListener('resize', position)
+        nav?.removeEventListener(
+          'scroll',
+          position,
+        )
+        window.removeEventListener(
+          'resize',
+          position,
+        )
       }
     },
     [shown],
