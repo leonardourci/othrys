@@ -182,11 +182,23 @@ test(
       throw new Error('Desktop permission handlers were not registered.')
     }
 
-    for (const [permission, allowed] of [
-      ['clipboard-sanitized-write', true],
-      ['clipboard-read', false],
-      ['media', false],
-    ] as const) {
+    for (const [
+      permission,
+      allowed,
+    ] of [
+        [
+          'clipboard-sanitized-write',
+          true,
+        ],
+        [
+          'clipboard-read',
+          false,
+        ],
+        [
+          'media',
+          false,
+        ],
+      ] as const) {
       const answer = vi.fn<(allowed: boolean) => void>()
       request(
         {} as WebContents,
