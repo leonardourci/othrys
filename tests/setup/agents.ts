@@ -558,7 +558,6 @@ export function fakeClaude() {
           if (plan.compacting) {
             await held
 
-            // /compact sends no request after its boundary, so a released or stopped turn ends here, without the recorded request's usage.
             if (interrupted) {
               yield stoppedResult({ message })
             } else {
