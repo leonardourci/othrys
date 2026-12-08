@@ -1,0 +1,126 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test, vi } from 'vitest'
+import { infoPath } from '#core/server-state.ts'
+import { startServer } from '#core/server-daemon.ts'
+import { startOthrys } from './setup/othrys.ts'
+
+const mount = vi.hoisted(() => ({
+  blocked: false,
+  entered: () => {},
+  wait: Promise.resolve(),
+  delayClose: false,
+  closeEntered: () => {},
+  closeWait: Promise.resolve(),
+  closes: 0,
+}))
+vi.mock(
+  '#core/server.ts',
+  async () => {
+    const original = await vi.importActual<typeof import('#core/server.ts')>('#core/server.ts')
+
+    return {
+      ...original,
+      mountOwnedTitan: async ({ ...options }: Parameters<typeof original.mountOwnedTitan>[0]) => {
+        if (mount.blocked && options.titanId === 'another') {
+          mount.entered()
+          await mount.wait
+        }
+
+        const loaded = await original.mountOwnedTitan(options)
+
+        if (!mount.delayClose || options.titanId !== 'another') {
+          return loaded
+        }
+
+        return {
+          ...loaded,
+          close: async ({ ...closeOptions } = {}) => {
+            mount.closes++
+            mount.closeEntered()
+            await mount.closeWait
+            await loaded.close(closeOptions)
+          },
+        }
+      },
+    }
+  },
+)
+
+test(
+  'the named Titan becomes ready while another Titan is still restoring',
+  async () => {
+    const app = await startOthrys()
+    await app.titan({ id: 'another' })
+    await app.stop()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    mount.blocked = true
+    mount.entered = entered.resolve
+    mount.wait = release.promise
+    const starting = startServer({ port: 0 })
+
+    try {
+      await entered.promise
+      expect(existsSync(infoPath())).toBe(true)
+      const info = JSON.parse(readFileSync(
+        infoPath(),
+        'utf8',
+      )) as { port: number }
+      const response = await fetch(`http://127.0.0.1:${info.port}/health`)
+      expect(response.status).toBe(200)
+      const health = await response.json() as { titans: string[] }
+      expect(health.titans).toContain('default')
+      expect(health.titans).not.toContain('another')
+    } finally {
+      release.resolve()
+      const server = await starting
+      mount.blocked = false
+      await server.close()
+    }
+  },
+)
+
+test(
+  'shutdown closes a restoring Titan once and waits for its cleanup before releasing the home',
+  async () => {
+    const app = await startOthrys()
+    await app.titan({ id: 'another' })
+    await app.stop()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const closeEntered = Promise.withResolvers<void>()
+    const closeRelease = Promise.withResolvers<void>()
+    mount.blocked = true
+    mount.entered = entered.resolve
+    mount.wait = release.promise
+    mount.delayClose = true
+    mount.closes = 0
+    mount.closeEntered = closeEntered.resolve
+    mount.closeWait = closeRelease.promise
+    const server = await startServer({ port: 0 })
+    await entered.promise
+    const closing = server.close()
+
+    try {
+      release.resolve()
+      await closeEntered.promise
+      expect(existsSync(join(
+        process.env.OTHRYS_HOME!,
+        'server.lock',
+      ))).toBe(true)
+    } finally {
+      release.resolve()
+      closeRelease.resolve()
+      await closing
+      mount.blocked = false
+      mount.delayClose = false
+    }
+
+    expect(mount.closes).toBe(1)
+    expect(existsSync(join(
+      process.env.OTHRYS_HOME!,
+      'server.lock',
+    ))).toBe(false)
+  },
+)
