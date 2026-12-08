@@ -25,7 +25,10 @@ export async function prepareRelease({
     releaseName: `Othrys-${version}-${download}`,
   }))
 
-  for (const { name, releaseName } of installers) {
+  for (const {
+    name,
+    releaseName,
+  } of installers) {
     const path = join(
       directory,
       name,
@@ -47,7 +50,10 @@ export async function prepareRelease({
     baseUrl,
   })
 
-  for (const { name, releaseName } of installers) {
+  for (const {
+    name,
+    releaseName,
+  } of installers) {
     await rename(
       join(
         directory,
