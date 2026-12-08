@@ -21,6 +21,8 @@ apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
 test -f "$keystore"
 test -x "$apksigner"
 
+version=$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')
+
 check_checkout() {
   current_commit=$(git rev-parse HEAD)
   working_changes=$(git status --porcelain --untracked-files=normal)
@@ -29,7 +31,7 @@ check_checkout() {
 }
 
 if [ "$mode" = --upload ]; then
-  tag="v$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
+  tag="v$version"
   head_commit=$(git rev-parse HEAD)
   tag_commit=$(git rev-parse "refs/tags/$tag^{commit}")
   test "$head_commit" = "$tag_commit"
@@ -47,7 +49,7 @@ pnpm shell:android
 
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
-asset="$staging/Othrys-android.apk"
+asset="$staging/Othrys-$version-android.apk"
 cp shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$asset"
 verified=$("$apksigner" verify --print-certs "$asset")
 printf '%s\n' "$verified"
