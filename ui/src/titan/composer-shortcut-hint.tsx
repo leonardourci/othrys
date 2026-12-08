@@ -17,7 +17,7 @@ export function ComposerShortcutHint({ drafts }: { drafts: ChatDrafts }) {
       return plainText.trim() !== ''
     },
   )
-  const label = shortcutLabel({ id: 'focus-composer' })
+  const label = `${shortcutLabel({ id: 'focus-composer' })} to focus`
 
   return <span className="composer-hint" data-typed={hasTypedText || undefined} aria-hidden="true">{label}</span>
 }

@@ -624,11 +624,11 @@ test(
     ] of [
         [
           'MacIntel',
-          '⌘L',
+          '⌘L to focus',
         ],
         [
           'Win32',
-          'Ctrl+L',
+          'Ctrl+L to focus',
         ],
       ]) {
       const page = await openTitan({
@@ -691,6 +691,6 @@ test(
     const touchComposer = composerOf({ page: touchPage })
     await touchComposer.waitFor()
     await touchComposer.blur()
-    await touchPage.getByText(/^(⌘L|Ctrl\+L)$/).waitFor({ state: 'hidden' })
+    await touchPage.getByText(/^(⌘L|Ctrl\+L) to focus$/).waitFor({ state: 'hidden' })
   },
 )

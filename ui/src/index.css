@@ -454,8 +454,8 @@ kbd {
 }
 .composer-input:focus-within > .composer-hint { @apply invisible; }
 .composer-hint ~ .composer-text {
-  @apply pr-14;
-  &[data-empty]::before { @apply right-14 left-2 truncate; }
+  @apply pr-28;
+  &[data-empty]::before { @apply right-28 left-2 truncate; }
 }
 /* Utility aliases keep shared layout on semantic elements owned by their callers. */
 @layer utilities{
