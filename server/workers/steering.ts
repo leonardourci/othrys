@@ -67,6 +67,26 @@ export function sameClaim({
   return current?.session === claim.session && current.generation === claim.generation
 }
 
+// A `reply: <id> <answer>` line settles the request it names on its own task, and no other.
+export function applyReplyLine({
+  card,
+  event,
+}: {
+  card: Card
+  event: Extract<TitanEvent, { type: 'task.worker-line' }>
+}): void {
+  if (event.data.code !== 'reply') {
+    return
+  }
+
+  const [id] = event.data.text.split(/\s+/)
+  const request = card.steering?.find(message => message.id === id && !message.stopped)
+
+  if (request?.awaiting) {
+    request.awaiting.resolved ??= event.id
+  }
+}
+
 export function applySteering({
   state,
   event,
@@ -74,7 +94,8 @@ export function applySteering({
   state: TitanState
   event: TitanEvent
 }): boolean {
-  if (event.type !== 'task.steering.stopped' && event.type !== 'task.steering.queued' && event.type !== 'task.steering.notified' && event.type !== 'task.steering.handled' && event.type !== 'task.steering.recovery') {
+  if (event.type !== 'task.steering.chased' && event.type !== 'task.steering.unanswered'
+    && event.type !== 'task.steering.stopped' && event.type !== 'task.steering.queued' && event.type !== 'task.steering.notified' && event.type !== 'task.steering.handled' && event.type !== 'task.steering.recovery') {
     return false
   }
 
@@ -84,7 +105,15 @@ export function applySteering({
     return true
   }
 
-  if (event.type === 'task.steering.stopped') {
+  if (event.type === 'task.steering.chased' || event.type === 'task.steering.unanswered') {
+    const awaiting = card.steering?.find(message => message.id === event.data.message)?.awaiting
+
+    if (awaiting && event.type === 'task.steering.chased') {
+      awaiting.chased = event.at
+    } else if (awaiting) {
+      awaiting.unanswered = event.at
+    }
+  } else if (event.type === 'task.steering.stopped') {
     for (const message of card.steering ?? []) {
       if (!message.ack && event.data.messages.includes(message.id)) {
         message.stopped = true

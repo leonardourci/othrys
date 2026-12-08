@@ -27,7 +27,7 @@ export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks'
   | 'changes requested' | 'merged' | 'closed'
   | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
-  | 'project refresh' | 'no outcome' | 'uncovered'
+  | 'project refresh' | 'no outcome' | 'uncovered' | 'unanswered'
 
 export interface WakeReason {
   kind: WakeKind
@@ -435,6 +435,7 @@ function ordinaryReasons({
         'needs-you',
         'blocked',
         'done',
+        'reply',
       ].includes(code) ? [
           {
             kind: 'declared',
@@ -443,6 +444,14 @@ function ordinaryReasons({
           },
         ] : []
     }
+    case 'task.steering.unanswered':
+      return [
+        {
+          kind: 'unanswered',
+          card: card.id,
+          detail: `request ${event.data.message} got no reply; ${event.data.detail}`,
+        },
+      ]
     case 'task.done-checked':
       return [
         {

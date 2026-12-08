@@ -25,6 +25,7 @@ import { agentActivity } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { owesReport } from '#workers/final-report.ts'
+import { createPendingReplies } from '#workers/pending-replies.ts'
 
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
@@ -212,6 +213,7 @@ export function createStallChecks({
   queuedSeqs(): Set<number>
 }) {
   let checking = false
+  const followReplies = createPendingReplies({ titanId })
   let beatAt = clock()
   let quietBeats = 0
 
@@ -261,6 +263,11 @@ export function createStallChecks({
     checking = true
 
     try {
+      if (!closing() && !titanHidden({ titanId })
+        && hostedTitan({ state: loadTitan({ titanId }).state })) {
+        await followReplies({ now: clock() })
+      }
+
       return await wakeOnStall()
     } catch (error) {
       log({

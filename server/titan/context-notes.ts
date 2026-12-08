@@ -180,12 +180,20 @@ export function applyContextNotes({
       })
     } else if (event.type === 'task.worker-line' && (
       event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'
+      || event.data.code === 'reply'
     )) {
       add({
         text: `${event.data.code}: ${event.data.text}`,
         report: true,
       })
     }
+  }
+
+  if (event.type === 'task.steering.unanswered') {
+    add({
+      text: `unanswered: request ${event.data.message} got no reply; ${event.data.detail}`,
+      report: true,
+    })
   }
 
   const answered = ({

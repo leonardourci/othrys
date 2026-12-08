@@ -1,0 +1,285 @@
+import { beforeAll, expect, test } from 'vitest'
+import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
+import { loadTitan } from '#core/store.ts'
+
+const PAST_GRACE_MS = 121_000
+
+let othrys: Othrys
+let clockOffsetMs = 0
+let polls = 0
+
+beforeAll(async () => {
+  othrys = await startOthrys({
+    stallDelay: 1000,
+    stallNow: () => {
+      polls++
+
+      return Date.now() + clockOffsetMs
+    },
+  })
+})
+
+const observePolls = async () => {
+  const started = polls
+  await until({
+    what: 'two more stall polls',
+    check: () => polls >= started + 2,
+  })
+}
+
+const passGrace = async () => {
+  await observePolls()
+  clockOffsetMs += PAST_GRACE_MS
+  await observePolls()
+}
+
+const setUp = async ({ key }: { key: string }) => {
+  const titan = await othrys.titan()
+  const main = await titan.chat({ text: 'Run the work.' })
+  await until({
+    what: 'the first Titan turn',
+    check: () => main.answered === 1,
+  })
+  const { worker } = await titan.startTask({ key })
+
+  const send = async ({
+    text,
+    id,
+    flags = ['--needs-reply'],
+  }: {
+    text: string
+    id: string
+    flags?: string[]
+  }) => {
+    const sent = await agentCli({
+      titan,
+      session: main,
+      args: [
+        'send',
+        '--task',
+        key,
+        '--text',
+        text,
+        '--idempotency-key',
+        id,
+        ...flags,
+      ],
+    })
+    expect(sent.status).toBe(0)
+  }
+
+  return {
+    titan,
+    main,
+    worker,
+    send,
+  }
+}
+
+const heard = ({
+  worker,
+  text,
+}: {
+  worker: AgentSession
+  text: string
+}) => worker.received.filter(message => message.includes(text)).length
+
+const request = ({
+  titan,
+  key,
+  id,
+}: {
+  titan: Titan
+  key: string
+  id: string
+}) => {
+  const card = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+    .find(card => card.key === key)
+
+  return card?.steering?.find(message => message.id === id)
+}
+
+const read = ({
+  titan,
+  key,
+  id,
+}: {
+  titan: Titan
+  key: string
+  id: string
+}) => until({
+  what: `${id} to be read`,
+  check: () => request({
+    titan,
+    key,
+    id,
+  })?.ack,
+})
+
+test(
+  'only a reply naming the request settles it; the rest get one reminder, then Titan hears once',
+  async () => {
+    const {
+      titan,
+      main,
+      worker,
+      send,
+    } = await setUp({ key: 'asks' })
+    await send({
+      text: 'Which port does it use?',
+      id: 'ask-port',
+    })
+    await send({
+      text: 'Which port does it use?',
+      id: 'ask-port',
+    })
+    await send({
+      text: 'Which region is it in?',
+      id: 'ask-region',
+    })
+    await send({
+      text: 'Keep the logs.',
+      id: 'keep-logs',
+      flags: [],
+    })
+    await read({
+      titan,
+      key: 'asks',
+      id: 'ask-region',
+    })
+    expect(heard({
+      worker,
+      text: 'reply: ask-port',
+    })).toBe(1)
+
+    await workerLine({
+      titan,
+      key: 'asks',
+      line: 'reply: ask-region It runs in the west region',
+    })
+    await workerLine({
+      titan,
+      key: 'asks',
+      line: 'done: Everything else checked',
+    })
+    await until({
+      what: 'Titan to hear the answer',
+      check: () => main.received.some(text => text.includes('It runs in the west region')),
+    })
+
+    await passGrace()
+    await until({
+      what: 'one reminder for the unanswered request',
+      check: () => heard({
+        worker,
+        text: 'Request ask-port still has no reply',
+      }) === 1,
+    })
+    await read({
+      titan,
+      key: 'asks',
+      id: 'chase:ask-port',
+    })
+    await othrys.restart()
+    await passGrace()
+    await until({
+      what: 'Titan to hear the request went unanswered',
+      check: () => loadTitan({ titanId: titan.id }).state.contextNotes
+        ?.some(note => note.text.includes('unanswered: request ask-port')),
+    })
+    await passGrace()
+
+    const sessions = othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+    const received = sessions.flatMap(session => session.received)
+    expect(received.filter(text => text.includes('Request ask-port still has no reply'))).toHaveLength(1)
+    expect(received.some(text => /Request (ask-region|keep-logs) still has no reply/.test(text))).toBe(false)
+    const unanswered = loadTitan({ titanId: titan.id }).state.contextNotes
+      ?.filter(note => note.text.startsWith('unanswered:'))
+    expect(unanswered).toHaveLength(1)
+
+    await workerLine({
+      titan,
+      key: 'asks',
+      line: 'reply: ask-port It uses port 8080',
+    })
+    expect(request({
+      titan,
+      key: 'asks',
+      id: 'ask-port',
+    })?.awaiting?.resolved).toBeDefined()
+  },
+)
+
+test(
+  'a worker that says it is waiting is not reminded',
+  async () => {
+    const {
+      titan,
+      worker,
+      send,
+    } = await setUp({ key: 'waits' })
+    await send({
+      text: 'What did the build print?',
+      id: 'ask-build',
+    })
+    await read({
+      titan,
+      key: 'waits',
+      id: 'ask-build',
+    })
+    await workerLine({
+      titan,
+      key: 'waits',
+      line: 'waiting: the build until 200',
+    })
+
+    await passGrace()
+    await passGrace()
+
+    expect(heard({
+      worker,
+      text: 'still has no reply',
+    })).toBe(0)
+  },
+)
+
+test(
+  'a request that needs a reply goes only from Titan or the owner to a task',
+  async () => {
+    const {
+      titan,
+      main,
+      worker,
+    } = await setUp({ key: 'refusals' })
+    const refused = async ({
+      session,
+      args,
+    }: {
+      session: AgentSession
+      args: string[]
+    }) => (await agentCli({
+      titan,
+      session,
+      args: [
+        'send',
+        ...args,
+        '--text',
+        'Answer me',
+        '--needs-reply',
+      ],
+    })).output.code
+
+    expect(await refused({
+      session: worker,
+      args: [
+        '--task',
+        'refusals',
+      ],
+    })).toBe('VALIDATION_ERROR')
+    expect(await refused({
+      session: main,
+      args: [],
+    })).toBe('VALIDATION_ERROR')
+  },
+)

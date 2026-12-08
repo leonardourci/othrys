@@ -137,6 +137,12 @@ export interface SteeringRecovery {
 }
 
 export interface SteeringMessage {
+  // Set while the sender expects an answer: reminded once, then reported unanswered once.
+  awaiting?: {
+    chased?: string
+    unanswered?: string
+    resolved?: string
+  }
   id: string
   order: number
   text: string
@@ -153,6 +159,17 @@ export interface SteeringMessage {
 }
 
 export type SteeringEvent = EventBase & (
+  | {
+    type: 'task.steering.chased'
+    data: { message: string }
+  }
+  | {
+    type: 'task.steering.unanswered'
+    data: {
+      message: string
+      detail: string
+    }
+  }
   | {
     type: 'task.steering.stopped'
     data: { messages: string[] }

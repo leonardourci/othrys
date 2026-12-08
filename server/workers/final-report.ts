@@ -14,6 +14,7 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
   'needs-you',
   'blocked',
+  'reply',
 ]
 
 export function owesReport({ card }: { card: Card }): boolean {

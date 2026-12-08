@@ -465,6 +465,8 @@ export const EVENT_TYPES: readonly EventType[] = [
   'titan.presented',
   'titan.processed',
   'titan.updates-carried',
+  'task.steering.chased',
+  'task.steering.unanswered',
   'titan.dispatch-proposed',
   'titan.dispatch-resolved',
   'titan.dispatch-progress',
