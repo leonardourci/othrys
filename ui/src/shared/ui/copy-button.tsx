@@ -53,7 +53,8 @@ export function CopyButton({
         event.preventDefault()
 
         try {
-          await ('write' in copied ? copied.write() : navigator.clipboard.writeText(copied.text()))
+          const writing = 'write' in copied ? copied.write() : navigator.clipboard.writeText(copied.text())
+          await writing
           setResult('copied')
         } catch {
           setResult('failed')

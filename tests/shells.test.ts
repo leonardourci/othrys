@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { connectionRequest } from '../ui/src/shell/connection.ts'
 import { archiveDesktop } from '../scripts/shells/archive-desktop.ts'
 import { limitPermissions } from '../shells/desktop/permissions.ts'
@@ -165,44 +165,39 @@ test.each([
 )
 
 test(
-  'the desktop window grants clipboard writes, so copy buttons work, and no other permission',
+  'the desktop permission policy permits only sanitized clipboard write requests',
   () => {
-    let request!: Parameters<Session['setPermissionRequestHandler']>[0]
-    let check!: Parameters<Session['setPermissionCheckHandler']>[0]
+    const setPermissionRequestHandler = vi.fn<Session['setPermissionRequestHandler']>()
+    const setPermissionCheckHandler = vi.fn<Session['setPermissionCheckHandler']>()
     limitPermissions({
       session: {
-        // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
-        setPermissionRequestHandler: handler => {
-          request = handler
-        },
-        // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
-        setPermissionCheckHandler: handler => {
-          check = handler
-        },
+        setPermissionRequestHandler,
+        setPermissionCheckHandler,
       },
     })
-    const answers: boolean[] = []
+    const request = setPermissionRequestHandler.mock.lastCall?.[0]
+    const check = setPermissionCheckHandler.mock.lastCall?.[0]
 
-    for (const permission of [
-      'clipboard-sanitized-write',
-      'clipboard-read',
-      'media',
+    if (!request || !check) {
+      throw new Error('Desktop permission handlers were not registered.')
+    }
+
+    for (const [permission, allowed] of [
+      ['clipboard-sanitized-write', true],
+      ['clipboard-read', false],
+      ['media', false],
     ] as const) {
+      const answer = vi.fn<(allowed: boolean) => void>()
       request(
         {} as WebContents,
         permission,
-        // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
-        answer => answers.push(answer),
+        answer,
         {} as PermissionRequest,
       )
+      expect(answer).toHaveBeenCalledExactlyOnceWith(allowed)
     }
 
-    expect(answers).toEqual([
-      true,
-      false,
-      false,
-    ])
-    expect(check!(
+    expect(check(
       null,
       'clipboard-sanitized-write',
       '',

@@ -2247,7 +2247,7 @@ test(
 )
 
 test(
-  'a copy button says so when the browser has no clipboard to write to',
+  'a reply copy button reports failure and confirms a successful retry',
   async () => {
     const titan = await othrys.titan()
     othrys.claude.plan({
@@ -2259,23 +2259,48 @@ test(
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      // Plain http outside localhost has no navigator.clipboard.
       beforeLoad: async ({ page }) => {
         await page.addInitScript(() => Object.defineProperty(
           navigator,
           'clipboard',
-          { value: undefined },
+          {
+            configurable: true,
+            value: undefined,
+          },
         ))
       },
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
-    await workspace.getByRole(
+    const copy = workspace.getByRole(
       'button',
-      { name: 'Copy reply' },
-    ).click()
+      { name: /^(Copy reply|Could not copy)$/ },
+    )
+    await copy.click()
     await workspace.getByRole(
       'button',
       { name: 'Could not copy' },
     ).waitFor({ timeout: 5000 })
+    await page.evaluate(() => {
+      const clipboard = new DataTransfer()
+      Object.defineProperty(
+        navigator,
+        'clipboard',
+        {
+          value: {
+            writeText: (text: string) => Promise.resolve().then(() => clipboard.setData(
+              'text/plain',
+              text,
+            )),
+            readText: () => Promise.resolve(clipboard.getData('text/plain')),
+          },
+        },
+      )
+    })
+    await copy.click()
+    await workspace.getByRole(
+      'button',
+      { name: 'Copied' },
+    ).waitFor({ timeout: 5000 })
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('A reply to copy.')
   },
 )
