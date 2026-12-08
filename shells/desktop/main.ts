@@ -466,6 +466,7 @@ void app.whenReady().then(async () => {
       submenu: [
         {
           label: 'Set up Othrys…',
+          accelerator: 'CmdOrCtrl+Shift+,',
           click: () => {
             if (server) {
               void window?.loadURL(`${server.split('?')[0]}?setup=1`).catch(console.error)
