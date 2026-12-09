@@ -31,7 +31,6 @@ export function titanCandidate({
     ?? dispatch.default[0] ?? { harness }
 }
 
-// The agent a new Titan is saved with: the Titan rule picks the login and Fast, newTitanDefaults the rest.
 export function newTitanAgent(): Candidate {
   const effective = effectiveDispatch()
   const {
@@ -42,23 +41,31 @@ export function newTitanAgent(): Candidate {
     state: {},
     dispatch: effective.dispatch,
   })
-  const resolved = harnessAccount({
+  const startingAccount = harnessAccount({
     effective,
     harness,
     prefer: account,
   })
 
-  return {
+  const registeredAccount = effective.fallback ? undefined : startingAccount
+  const agent: Candidate = {
     harness,
-    // Without registered accounts Titan runs on the harness's own login, so there is no account to keep.
-    ...resolved && !effective.fallback ? { account: resolved } : {},
-    ...fast === undefined ? {} : { fast },
     ...newTitanSettings({
       defaults: readSettingsFile().document.global.newTitanDefaults,
       harness,
-      account: resolved,
+      account: startingAccount,
     }),
   }
+
+  if (registeredAccount !== undefined) {
+    agent.account = registeredAccount
+  }
+
+  if (fast !== undefined) {
+    agent.fast = fast
+  }
+
+  return agent
 }
 
 // An agent choice with the account it resolves to for its harness.

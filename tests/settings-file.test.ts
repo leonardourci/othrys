@@ -822,7 +822,6 @@ test(
         'show',
       ],
     })).titan.titan.agent
-    // Creates the Titan whose rules and accounts the edits below start from.
     await othrys.titan()
     const before = savedSettings()
 
@@ -861,7 +860,12 @@ test(
               model: 'sonnet',
               effort: 'high',
             },
-            accounts: { 'claude:second': { model: 'haiku' } },
+            accounts: {
+              'claude:second': {
+                model: 'haiku',
+                mode: 'default',
+              },
+            },
           }
         },
       })
@@ -870,7 +874,7 @@ test(
         account: 'claude:second',
         model: 'haiku',
         effort: 'high',
-        mode: 'bypassPermissions',
+        mode: 'default',
       }
       expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
 
@@ -890,13 +894,17 @@ test(
       expect(await agentOf({ titan: fromPage })).toEqual(configured)
       expect((await fromPage.chat({ text: 'Hello' })).model).toBe('haiku')
 
-      expect((await agentOf({ titan: builtIn })).model).toBeUndefined()
+      expect(await agentOf({ titan: builtIn })).toEqual({
+        harness: 'claude',
+        account: 'claude:second',
+        mode: 'bypassPermissions',
+      })
     } finally {
       editSettings({
         change: ({ document }) => {
           document.accounts = before.accounts
           document.dispatch = before.dispatch
-          document.global.newTitanDefaults = {}
+          document.global.newTitanDefaults = before.global.newTitanDefaults
         },
       })
     }

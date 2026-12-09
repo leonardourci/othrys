@@ -175,7 +175,6 @@ test(
     expect(history.events).toContainEqual(expect.objectContaining({
       actor: worker.env.OTHRYS_ACTOR,
     }))
-    // A new Titan starts with bypass permissions, so lower it for the change below to raise.
     await (await titan.page()).send({
       name: 'titan-agent',
       args: [

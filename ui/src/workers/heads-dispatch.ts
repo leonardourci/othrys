@@ -41,7 +41,6 @@ export const resolvedAccount = ({
   harness: agent.harness,
 }) : undefined)
 
-// The Titan rule picks the login new Titans start on; switching it drops the other login's leftovers.
 export const titanLogin = ({
   harness,
   account,

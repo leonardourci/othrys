@@ -10,7 +10,7 @@ import { PickerField, PickerShell, useModels, type CellMark } from './agent-pick
 import { modelOptions } from './model-options.ts'
 import { AccountModelPicker, type Selection } from './account-model-picker.tsx'
 import { AgentSettingsMenu, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
-import { titanLogin, resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
+import { resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
 import { saveSharedSettings, useSharedSettings } from '#web-settings/shared-settings.ts'
 import { newTitanSettings } from '#titan/new-titan-defaults.ts'
 
@@ -50,7 +50,6 @@ export function AgentPickers({
   disabled?: boolean
   label: string
   onChange({ next }: { next: AgentConfig }): void | Promise<unknown>
-  // What a model's pin does: make it the default for new Titans, or show no pin.
   defaultAction?: 'save' | 'none'
   // The pickers shown beside the model; the routine helper has no permissions.
   fields?: readonly (typeof ALL_FIELDS)[number][]
@@ -70,7 +69,6 @@ export function AgentPickers({
   const {
     effective,
     error: dispatchError,
-    saveTitan,
   } = useTitanDispatch({ command })
   const [
     saveError,
@@ -154,27 +152,28 @@ export function AgentPickers({
     setSaveError('')
 
     try {
-      if (next.harness !== defaultAgent?.harness || next.account !== defaultAgent.account) {
-        await saveTitan({ patch: titanLogin(next) })
+      const account = next.account
+      const newTitanDefaults = account ? {
+        ...defaults,
+        accounts: {
+          ...defaults.accounts,
+          [account]: {
+            ...defaults.accounts?.[account],
+            model: next.model,
+          },
+        },
+      } : {
+        ...defaults,
+        [next.harness]: {
+          ...defaults[next.harness],
+          model: next.model,
+        },
       }
 
-      if (next.account) {
-        await saveSharedSettings({
-          command,
-          patch: {
-            newTitanDefaults: {
-              ...defaults,
-              accounts: {
-                ...defaults.accounts,
-                [next.account]: {
-                  ...defaults.accounts?.[next.account],
-                  model: next.model,
-                },
-              },
-            },
-          },
-        })
-      }
+      await saveSharedSettings({
+        command,
+        patch: { newTitanDefaults },
+      })
     } catch (error) {
       setSaveError((error as Error).message)
     }

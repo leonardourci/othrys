@@ -218,14 +218,18 @@ export function StartingAccount({
         }))}
         disabled={!connected}
         onChange={({ value }) => {
-          if (value !== current) {
-            saveTitan({
-              patch: titanLogin({
-                harness: effective.accounts[value]!.provider,
-                account: value,
-              }),
-            })
+          const login = effective.accounts[value]
+
+          if (!login || value === current) {
+            return
           }
+
+          saveTitan({
+            patch: titanLogin({
+              harness: login.provider,
+              account: value,
+            }),
+          })
         }}
       />
     </SettingStack>

@@ -132,10 +132,15 @@ const titanIds = ({
   default: defaults,
 })
 
-const permissionModes = ({ harness }: { harness: Harness }) => harnessControls({
-  provider: providerIdOf({ harness }),
-  hosted: true,
-})!.controls.find(control => control.setting === 'mode')!.options.map(option => option.value)
+const permissionModes = ({ harness }: { harness: Harness }) => {
+  const controls = harnessControls({
+    provider: providerIdOf({ harness }),
+    hosted: true,
+  })?.controls
+  const mode = controls?.find(control => control.setting === 'mode')
+
+  return mode?.options.map(option => option.value) ?? []
+}
 
 const agentDefaults = ({
   description,
@@ -218,7 +223,7 @@ export const GLOBAL_SCHEMA = {
   }),
   newTitanDefaults: {
     type: 'object',
-    description: 'The model, effort and permission mode a new Titan starts with. Each comes from its account’s entry, else its provider’s, else Othrys’s own: the login’s model and effort, with bypass permissions. Existing Titans and workers’ dispatch rules are unaffected.',
+    description: 'Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.',
     additionalProperties: false,
     default: DEFAULT_SETTINGS.newTitanDefaults,
     properties: {

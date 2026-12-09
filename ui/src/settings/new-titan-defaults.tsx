@@ -31,7 +31,7 @@ function DefaultsRow({
   account,
   folder,
   value,
-  unset,
+  inheritedLabels,
   command,
   connected,
   change,
@@ -41,8 +41,7 @@ function DefaultsRow({
   account?: string
   folder?: string
   value: AgentDefaults
-  // What a field left out falls back to.
-  unset: Required<AgentDefaults>
+  inheritedLabels: Required<AgentDefaults>
   command: Command
   connected: boolean
   change({ next }: { next: AgentDefaults }): void
@@ -57,7 +56,7 @@ function DefaultsRow({
   const controls = harnessControls({
     provider: providerIdOf({ harness }),
     hosted: true,
-  })!.controls
+  })?.controls ?? []
 
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={title}>
@@ -72,11 +71,11 @@ function DefaultsRow({
             models: catalog.models ?? [],
             selected: chosen,
           }).options
-          : controls.find(control => control.setting === field)!.options
+          : controls.find(control => control.setting === field)?.options ?? []
         const options = [
           {
             value: '',
-            label: unset[field],
+            label: inheritedLabels[field],
           },
           ...listed.map(option => ({
             value: option.value,
@@ -122,8 +121,7 @@ const ACCOUNT_UNSET = {
   mode: 'Provider’s mode',
 }
 
-// The record with this entry saved, or dropped once nothing in it is set.
-function withEntry({
+function replaceOrRemoveEmptyEntry({
   record,
   key,
   entry,
@@ -133,9 +131,9 @@ function withEntry({
   entry: object
 }) {
   const others = Object.entries(record).filter(([name]) => name !== key)
-  const set = Object.values(entry).some(Boolean)
+  const hasOverrides = Object.values(entry).some(Boolean)
 
-  return Object.fromEntries(set ? [
+  return Object.fromEntries(hasOverrides ? [
     ...others,
     [
       key,
@@ -176,11 +174,11 @@ export function NewTitanDefaultsFields({
             account={account}
             folder={account ? effective.accounts[account]?.folder : undefined}
             value={defaults[harness] ?? {}}
-            unset={PROVIDER_UNSET}
+            inheritedLabels={PROVIDER_UNSET}
             command={command}
             connected={connected}
             change={({ next }) => store({
-              next: withEntry({
+              next: replaceOrRemoveEmptyEntry({
                 record: defaults,
                 key: harness,
                 entry: next,
@@ -203,14 +201,14 @@ export function NewTitanDefaultsFields({
           account={name}
           folder={login.folder}
           value={defaults.accounts?.[name] ?? {}}
-          unset={ACCOUNT_UNSET}
+          inheritedLabels={ACCOUNT_UNSET}
           command={command}
           connected={connected}
           change={({ next }) => store({
-            next: withEntry({
+            next: replaceOrRemoveEmptyEntry({
               record: defaults,
               key: 'accounts',
-              entry: withEntry({
+              entry: replaceOrRemoveEmptyEntry({
                 record: defaults.accounts ?? {},
                 key: name,
                 entry: next,

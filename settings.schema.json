@@ -83,7 +83,7 @@
         },
         "newTitanDefaults": {
           "type": "object",
-          "description": "The model, effort and permission mode a new Titan starts with. Each comes from its account’s entry, else its provider’s, else Othrys’s own: the login’s model and effort, with bypass permissions. Existing Titans and workers’ dispatch rules are unaffected.",
+          "description": "Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.",
           "additionalProperties": false,
           "default": {},
           "properties": {
