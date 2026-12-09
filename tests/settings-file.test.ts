@@ -885,6 +885,26 @@ test(
         fast: true,
       }
       expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
+      editSettings({
+        change: ({ document }) => {
+          delete document.global.newTitanDefaults.accounts?.['claude:second']
+        },
+      })
+      expect(await agentOf({ titan: await othrys.titan() })).toEqual({
+        ...configured,
+        model: 'sonnet',
+        mode: 'bypassPermissions',
+      })
+      editSettings({
+        change: ({ document }) => {
+          document.global.newTitanDefaults.accounts = {
+            'claude:second': {
+              model: 'haiku',
+              mode: 'default',
+            },
+          }
+        },
+      })
       const refused = await builtIn.ownerRefused({
         args: [
           'settings',
@@ -894,6 +914,7 @@ test(
         ],
       })
       expect(refused.code).toBe('VALIDATION_ERROR')
+      expect(refused.error).toContain('global.newTitanDefaults.accounts.claude:second.mode')
 
       const page = await builtIn.page()
       const created = await page.send({

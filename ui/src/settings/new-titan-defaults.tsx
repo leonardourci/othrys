@@ -168,7 +168,7 @@ export function NewTitanDefaultsFields({
 
         return (
           <DefaultsRow
-            key={harness}
+            key={`provider:${harness}`}
             title={providerFor({ harness }).label}
             harness={harness}
             account={account}
@@ -192,7 +192,7 @@ export function NewTitanDefaultsFields({
         login,
       ]) => (
         <DefaultsRow
-          key={name}
+          key={`account:${name}`}
           title={accountName({
             account: name,
             effective,

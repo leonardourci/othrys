@@ -121,14 +121,14 @@ export function AgentPickers({
   const fastShown = fields.includes('fast') && (!ready || offered?.fast || agent.fast)
   // A table cell keeps its place with a dash instead.
   const fastDash = fields.includes('fast') && !fastShown && marks !== undefined
-  const defaults = useSharedSettings()?.newTitanDefaults ?? {}
+  const defaults = useSharedSettings()?.newTitanDefaults
 
   const defaultModel = ({
     harness,
     account,
   }: Pick<AgentConfig, 'harness' | 'account'>) => account
-    ? defaults.accounts?.[account]?.model
-    : defaults[harness]?.model
+    ? defaults?.accounts?.[account]?.model
+    : defaults?.[harness]?.model
 
   const change = async ({ next }: { next: AgentConfig }) => {
     setSaveError('')
@@ -141,6 +141,10 @@ export function AgentPickers({
   }
 
   const saveDefault = async ({ next }: { next: AgentConfig }) => {
+    if (!defaults) {
+      return
+    }
+
     setSaveError('')
 
     try {
@@ -185,7 +189,7 @@ export function AgentPickers({
     connected,
     change,
     defaultModel,
-    saveDefault: defaultAction === 'none' ? undefined : saveDefault,
+    saveDefault: defaults && defaultAction !== 'none' ? saveDefault : undefined,
   }
   const choices: SettingChoice[] = ([
     'effort',
