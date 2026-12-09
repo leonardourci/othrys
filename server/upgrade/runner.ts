@@ -709,8 +709,12 @@ async function upgrade({
 
   const cut = began !== undefined
   const from = cut ? began : head
+  let to: string | undefined
+  let mergeTarget = previousAttempt?.mergeTarget
+  let checkoutMayHaveChanged = head === mergeTarget
+  let savingLocalWork = false
 
-  const saveAttempt = ({ mergeTarget }: { mergeTarget?: string }) => {
+  const saveAttempt = () => {
     replaceFile({
       path: startFile,
       text: JSON.stringify({
@@ -741,11 +745,6 @@ async function upgrade({
       ],
     }
   }
-
-  let to: string | undefined
-  let checkoutMayHaveChanged = cut && head === previousAttempt?.mergeTarget
-  let savingLocalWork = false
-  let mergeTarget = previousAttempt?.mergeTarget
 
   const step = async ({
     name,
@@ -784,16 +783,16 @@ async function upgrade({
       work: async () => {
         const clearPreviousUpgrade = `Once the checkout is as you want it, delete ${startFile} and upgrade again.`
 
-        if (cut && head === from && mergeTarget) {
-          checkoutMayHaveChanged = true
-          throw new Error('The previous upgrade stopped during the pull. Restoring the previous checkout.')
-        }
+        if (mergeTarget) {
+          if (head === from) {
+            checkoutMayHaveChanged = true
+            throw new Error('The previous upgrade stopped during the pull. Restoring the previous checkout.')
+          }
 
-        if (mergeTarget && head !== mergeTarget) {
-          throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
-        }
+          if (head !== mergeTarget) {
+            throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
+          }
 
-        if (head === mergeTarget) {
           to = head
 
           return
@@ -827,14 +826,16 @@ async function upgrade({
           ],
         })
 
-        if (cut && head !== from && mergeTarget === undefined) {
+        if (head !== from) {
           if (head !== to) {
             throw new Error(`The checkout differs from the target of the previous upgrade, so it was left alone. ${clearPreviousUpgrade}`)
           }
 
           mergeTarget = head
           checkoutMayHaveChanged = true
-          saveAttempt({ mergeTarget })
+          saveAttempt()
+
+          return
         }
 
         const pulledAlready = await isAncestor({
@@ -853,7 +854,7 @@ async function upgrade({
         })
         await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
-        saveAttempt({ mergeTarget })
+        saveAttempt()
         checkoutMayHaveChanged = true
         savingLocalWork = true
         const saved = await stashTrackedChanges({
@@ -863,13 +864,13 @@ async function upgrade({
 
         if (saved) {
           savedStashes.push(saved)
-          saveAttempt({ mergeTarget })
+          saveAttempt()
         }
 
         savingLocalWork = false
         signal?.throwIfAborted()
-        saveAttempt({ mergeTarget: to })
         mergeTarget = to
+        saveAttempt()
         await rewriteCheckout({
           root,
           args: [

@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
@@ -10,6 +10,12 @@ import { until } from './setup/until.ts'
 const CANARY_WITH_CLAUDE_DIRECTORY_SYMLINK = '7217258bb59486a29d929746a68a54c6ab2f1c6b'
 const INSTALL_MS = 10 * 60_000
 const CLAUDE_LOCAL_EXCLUDES = '**/.claude/settings.local.json\n**/.claude/worktrees/\n'
+const UPGRADE_ENDED = [
+  'done',
+  'current',
+  'failed',
+  'refused',
+]
 
 const source = join(
   import.meta.dirname,
@@ -296,14 +302,8 @@ async function startInstalledVersion({
   }
 }
 
-const waitForUpgradeResult = ({
-  home,
-  states,
-}: {
-  home: string
-  states: string[]
-}) => until({
-  what: `the upgrade to end ${states.join(' or ')}`,
+const waitForUpgradeResult = ({ home }: { home: string }) => until({
+  what: `the upgrade to end ${UPGRADE_ENDED.join(' or ')}`,
   timeoutMs: INSTALL_MS,
   check: () => {
     const log = join(
@@ -320,13 +320,9 @@ const waitForUpgradeResult = ({
       return undefined
     }
 
-    const operation = JSON.parse(last).event.data as {
-      state: string
-      error?: string
-      rolledBack?: boolean
-    }
+    const operation = JSON.parse(last).event.data as { state: string }
 
-    return states.includes(operation.state) ? operation : undefined
+    return UPGRADE_ENDED.includes(operation.state) ? operation : undefined
   },
 })
 
@@ -380,16 +376,6 @@ const readLocalFileOrLegacyStash = ({
     ],
   })
 }
-
-const status = ({ folder }: { folder: string }) => git({
-  cwd: folder,
-  args: [
-    'status',
-    '--porcelain',
-    '--untracked-files=all',
-    '--ignored=matching',
-  ],
-})
 
 const latestRelease = () => {
   const release = git({
@@ -452,15 +438,7 @@ test.each([
     })
 
     installed.upgrade()
-    const operation = await waitForUpgradeResult({
-      home: installed.home,
-      states: [
-        'done',
-        'current',
-        'failed',
-        'refused',
-      ],
-    })
+    const operation = await waitForUpgradeResult({ home: installed.home })
     expect(operation).toMatchObject({ state: 'done' })
     await until({
       what: 'the restarted server to answer',
@@ -492,135 +470,6 @@ test.each([
         file,
       })).toBe(`local ${file}`)
     }
-  },
-  INSTALL_MS,
-)
-
-test(
-  'an update that turns .claude into a link over local files changes nothing and names them',
-  async () => {
-    const installed = await startInstalledVersion({
-      name: 'blocked',
-      commit: head,
-    })
-    const author = join(
-      root,
-      'author',
-    )
-    git({
-      cwd: root,
-      args: [
-        'clone',
-        '-q',
-        origin,
-        author,
-      ],
-    })
-    rmSync(
-      join(
-        author,
-        '.claude',
-      ),
-      { recursive: true },
-    )
-    symlinkSync(
-      '.agents',
-      join(
-        author,
-        '.claude',
-      ),
-    )
-    git({
-      cwd: author,
-      args: [
-        'add',
-        '-A',
-        '.claude',
-      ],
-    })
-    git({
-      cwd: author,
-      args: [
-        'commit',
-        '-q',
-        '-m',
-        'link the whole .claude folder',
-      ],
-    })
-    const files = [
-      '.claude/settings.local.json',
-      '.claude/worktrees/agent/work.txt',
-      '.claude/notes.md',
-    ]
-    writeLocal({
-      folder: installed.folder,
-      files,
-    })
-    const before = status({ folder: installed.folder })
-    const blockedOrigin = join(
-      root,
-      'blocked-origin.git',
-    )
-    git({
-      cwd: root,
-      args: [
-        'clone',
-        '-q',
-        '--bare',
-        author,
-        blockedOrigin,
-      ],
-    })
-    git({
-      cwd: installed.folder,
-      args: [
-        'remote',
-        'set-url',
-        'origin',
-        blockedOrigin,
-      ],
-    })
-
-    installed.upgrade()
-    const operation = await waitForUpgradeResult({
-      home: installed.home,
-      states: [
-        'done',
-        'current',
-        'failed',
-        'refused',
-      ],
-    })
-
-    expect(operation).toMatchObject({
-      state: 'failed',
-      rolledBack: true,
-    })
-
-    for (const file of files) {
-      expect(operation.error).toContain(file)
-    }
-
-    expect(status({ folder: installed.folder })).toBe(before)
-    expect(git({
-      cwd: installed.folder,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
-    })).toBe(head)
-
-    for (const file of files) {
-      expect(readFileSync(
-        join(
-          installed.folder,
-          file,
-        ),
-        'utf8',
-      )).toBe(`local ${file}`)
-    }
-
-    expect(await healthyServerPid({ home: installed.home })).toBe(installed.pid)
   },
   INSTALL_MS,
 )

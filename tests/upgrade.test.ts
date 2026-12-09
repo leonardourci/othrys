@@ -649,6 +649,40 @@ test(
 )
 
 test(
+  'a failed upgrade stays on the new commit rather than go back over an ignored file the previous commit tracks',
+  async () => {
+    const titan = await othrys.titan()
+    rmSync(join(
+      folder.authorCheckout,
+      'build.sh',
+    ))
+    const next = folder.publish({
+      files: {
+        '.gitignore': 'built.txt\ndist/\nbuild.sh\n',
+        'install.sh': 'echo "exit 1" > build.sh\n',
+      },
+      message: 'build.sh becomes a generated file',
+    })
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed).toMatchObject({
+      failed: 'build',
+      rolledBack: false,
+    })
+    expect(failed.error).toContain('build.sh')
+    expect(folder.head()).toBe(next)
+    expect(readFileSync(
+      inInstall({ path: 'build.sh' }),
+      'utf8',
+    )).toBe('exit 1\n')
+  },
+)
+
+test(
   'a folder that cannot fast-forward is left alone',
   async () => {
     const titan = await othrys.titan()
