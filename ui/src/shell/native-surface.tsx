@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
+import { StatusNotice } from '#web-shared/ui/status-message.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type {} from './native-surface-state.ts'
 
@@ -53,13 +55,22 @@ export function NativeSurface() {
   }
 
   const { action } = surface
-  let dismissLabel = 'Close'
 
-  if (action === 'settings') {
-    dismissLabel = 'Cancel'
-  } else if (action === 'download') {
-    dismissLabel = 'Later'
+  if (!action) {
+    return (
+      <StatusNotice role="status" aria-label={surface.title}>
+        <span>{surface.message}</span>
+        <IconButton
+          icon="close"
+          label="Close"
+          size="small"
+          onClick={() => act({ action: 'dismiss' })}
+        />
+      </StatusNotice>
+    )
   }
+
+  const dismissLabel = action === 'settings' ? 'Cancel' : 'Later'
 
   return (
     <Dialog title={surface.title} close={() => act({ action: 'dismiss' })}>
@@ -67,9 +78,7 @@ export function NativeSurface() {
         <p role="status">{surface.message}</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => act({ action: 'dismiss' })}>{dismissLabel}</Button>
-          {action && (
-            <Button variant="primary" onClick={() => act({ action })}>{surface.label}</Button>
-          )}
+          <Button variant="primary" onClick={() => act({ action })}>{surface.label}</Button>
         </div>
       </div>
     </Dialog>

@@ -191,24 +191,30 @@ test(
       }
     })
     await page.goto(`http://127.0.0.1:${port}/`)
-    const dialog = page.getByRole(
-      'dialog',
+    const notice = page.getByRole(
+      'status',
       {
         name: 'Othrys',
         exact: true,
       },
     )
-    await dialog.waitFor()
-    expect(await dialog.getByRole('status').innerText()).toBe('Could not paste the image.')
-    await dialog.getByRole(
+    await notice.waitFor()
+    expect(await notice.innerText()).toBe('Could not paste the image.')
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    const address = page.getByRole(
+      'textbox',
+      { name: 'Server address' },
+    )
+    await address.fill('https://example.com/')
+    expect(await address.inputValue()).toBe('https://example.com/')
+    await notice.getByRole(
       'button',
       {
         name: 'Close',
         exact: true,
       },
-    ).last()
-      .click()
-    await dialog.waitFor({ state: 'hidden' })
+    ).click()
+    await notice.waitFor({ state: 'hidden' })
     expect(await page.evaluate(() => window.othrysNativeSurface)).toBe(null)
   },
 )
