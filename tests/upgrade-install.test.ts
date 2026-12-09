@@ -15,8 +15,14 @@ const source = join(
   import.meta.dirname,
   '..',
 )
+const scratch = process.env.TMPDIR
+
+if (!scratch) {
+  throw new Error('The install tests need a scratch directory.')
+}
+
 const root = join(
-  process.env.TMPDIR!,
+  scratch,
   'installs',
 )
 const origin = join(
@@ -211,6 +217,7 @@ async function startInstalledVersion({
           CI: 'true',
         },
         stdio: 'pipe',
+        timeout: INSTALL_MS,
       },
     )
   }
@@ -239,7 +246,7 @@ async function startInstalledVersion({
     ...process.env,
     OTHRYS_HOME: home,
   }
-  spawn(
+  const child = spawn(
     process.execPath,
     [
       cli,
@@ -252,12 +259,20 @@ async function startInstalledVersion({
       detached: true,
       stdio: 'ignore',
     },
-  ).unref()
+  )
+  child.unref()
   servers.push(home)
-  const pid = await until({
-    what: 'the installed server to answer',
-    check: () => healthyServerPid({ home }),
-  })
+  let pid: number
+
+  try {
+    pid = await until({
+      what: 'the installed server to answer',
+      check: () => healthyServerPid({ home }),
+    })
+  } catch (error) {
+    child.kill()
+    throw error
+  }
 
   return {
     folder,
@@ -275,6 +290,7 @@ async function startInstalledVersion({
       {
         env,
         stdio: 'pipe',
+        timeout: INSTALL_MS,
       },
     ),
   }
@@ -583,7 +599,7 @@ test(
 
     for (const path of [
       '.claude/settings.local.json',
-      '.claude/worktrees/',
+      '.claude/worktrees/agent/work.txt',
       '.claude/notes.md',
     ]) {
       expect(operation.error).toContain(path)

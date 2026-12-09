@@ -132,38 +132,13 @@ async function isAncestor({
   }
 }
 
-function nonDirectoryParent({
-  root,
-  path,
-}: {
-  root: string
-  path: string
-}) {
+function parentPaths({ path }: { path: string }) {
   const parts = path.split('/')
 
-  for (let length = 1; length < parts.length; length++) {
-    const parent = parts.slice(
-      0,
-      length,
-    ).join('/')
-    const found = lstatSync(
-      join(
-        root,
-        parent,
-      ),
-      { throwIfNoEntry: false },
-    )
-
-    if (!found) {
-      return undefined
-    }
-
-    if (!found.isDirectory()) {
-      return parent
-    }
-  }
-
-  return undefined
+  return parts.slice(1).map((_, index) => parts.slice(
+    0,
+    index + 1,
+  ).join('/'))
 }
 
 async function blockingPaths({
@@ -190,36 +165,48 @@ async function blockingPaths({
     return []
   }
 
-  const parentFiles = added.flatMap(path => nonDirectoryParent({
+  const ignoresCase = await git({
     root,
-    path,
-  }) ?? [])
+    args: ['config', '--type=bool', '--default=false', '--get', 'core.ignoreCase'],
+  }) === 'true'
+  const comparePath = (path: string) => ignoresCase ? path.toLowerCase() : path
+  const incoming = new Set(added.map(comparePath))
+  const incomingParents = new Set(added.flatMap(path => parentPaths({ path: comparePath(path) })))
+  const roots = new Set(added.map(path => path.split('/')[0]))
+  const pathspec = ignoresCase ? ':(icase,literal)' : ':(literal)'
   const listed = await git({
     root,
     args: [
       'ls-files',
       '-z',
       '--others',
-      '--directory',
-      '--no-empty-directory',
       '--',
-      ...new Set([
-        ...added,
-        ...parentFiles,
-      ].map(path => `:(literal)${path}`)),
+      ...[...roots].map(path => `${pathspec}${path}`),
     ],
   })
 
-  return listed.split('\0').filter(Boolean)
+  return listed.split('\0').filter(entry => {
+    const path = comparePath(entry.endsWith('/') ? entry.slice(0, -1) : entry)
+
+    return incoming.has(path)
+      || incomingParents.has(path)
+      || parentPaths({ path }).some(parent => incoming.has(parent))
+  })
 }
 
-const named = ({ paths }: { paths: string[] }) => [
-  ...paths.slice(
+function named({ paths }: { paths: string[] }) {
+  const shown = paths.slice(
     0,
     SHOWN_PATHS,
-  ),
-  ...paths.length > SHOWN_PATHS ? [`and ${paths.length - SHOWN_PATHS} more`] : [],
-].join('\n')
+  )
+  const remaining = paths.length - shown.length
+
+  if (remaining > 0) {
+    shown.push(`and ${remaining} more`)
+  }
+
+  return shown.join('\n')
+}
 
 async function checkFastForwardAndLocalFiles({
   root,
@@ -257,19 +244,22 @@ const trackedChanges = ({ root }: { root: string }) => git({
   ],
 })
 
-async function checkStagedDeletions({ root }: { root: string }) {
-  const stagedDeletions = (await git({
+async function checkReplacedDeletions({ root }: { root: string }) {
+  const deletions = await Promise.all([
+    ['diff', '--cached'],
+    ['diff'],
+  ].map(command => git({
     root,
     args: [
-      'diff',
-      '--cached',
+      ...command,
       '--no-renames',
       '--diff-filter=D',
       '--name-only',
       '-z',
     ],
-  })).split('\0').filter(Boolean)
-  const replacements = stagedDeletions.filter(path => lstatSync(
+  })))
+  const deletedPaths = new Set(deletions.flatMap(paths => paths.split('\0').filter(Boolean)))
+  const replacements = [...deletedPaths].filter(path => lstatSync(
     join(
       root,
       path,
@@ -278,7 +268,7 @@ async function checkStagedDeletions({ root }: { root: string }) {
   ))
 
   if (replacements.length) {
-    throw new Error(`Local files replace staged deletions. Move them out of the Othrys folder before saving tracked changes:\n${named({ paths: replacements })}`)
+    throw new Error(`Local files replace deleted tracked files. Move them out of the Othrys folder before saving tracked changes:\n${named({ paths: replacements })}`)
   }
 }
 
@@ -312,7 +302,7 @@ async function stashTrackedChanges({
   })
 }
 
-const restoreHint = ({ saved }: { saved: string }) => `Use git stash apply ${saved} in the Othrys folder to restore it.`
+const restoreHint = ({ saved }: { saved: string }) => `Use git stash apply --index ${saved} in the Othrys folder to restore it.`
 
 // pnpm stops to ask before replacing node_modules unless it knows no one can answer.
 const pnpm = ({
@@ -586,6 +576,7 @@ const startCommitFile = async ({ root }: { root: string }) => resolve(
 function upgradeStart({ startFile }: { startFile: string }): {
   from: string
   stashes: string[]
+  mergeTarget?: string
 } | undefined {
   if (!existsSync(startFile)) {
     return undefined
@@ -710,15 +701,15 @@ async function upgrade({
   const savedStashes = previousAttempt?.stashes ?? []
 
   const cut = began !== undefined
-  // An upgrade cut before it ended is finished from the commit it began on, or goes back to it.
   const from = cut ? began : head
 
-  if (!cut) {
+  const saveAttempt = ({ mergeTarget }: { mergeTarget?: string }) => {
     replaceFile({
       path: startFile,
       text: JSON.stringify({
         from,
         stashes: savedStashes,
+        mergeTarget,
       }),
     })
   }
@@ -726,7 +717,6 @@ async function upgrade({
   const ended = ({ result }: { result: UpgradeResult }) => {
     const partlyUpgraded = result.rolledBack === false
 
-    // A folder left partly upgraded keeps the file, so the next upgrade still knows where it began.
     if (!partlyUpgraded) {
       rmSync(
         startFile,
@@ -746,9 +736,9 @@ async function upgrade({
   }
 
   let to: string | undefined
-  let checkoutMayHaveChanged = false
+  let checkoutMayHaveChanged = cut && head === previousAttempt?.mergeTarget
   let savingLocalWork = false
-  let mergeTarget: string | undefined
+  let mergeTarget = previousAttempt?.mergeTarget
 
   const step = async ({
     name,
@@ -785,6 +775,15 @@ async function upgrade({
     await step({
       name: 'pull',
       work: async () => {
+        if (cut && head === from && mergeTarget) {
+          checkoutMayHaveChanged = true
+          throw new Error('The previous upgrade stopped during the pull. Restoring the previous checkout.')
+        }
+
+        if (mergeTarget && head !== mergeTarget) {
+          throw new Error('HEAD changed since the previous upgrade. The checkout was left alone.')
+        }
+
         const target = channel === 'stable' ? await remoteTarget({
           root,
           channel,
@@ -812,6 +811,17 @@ async function upgrade({
             'FETCH_HEAD^{commit}',
           ],
         })
+
+        if (cut && head !== from && mergeTarget === undefined) {
+          if (head !== to) {
+            throw new Error('The checkout differs from the target of the previous upgrade. The checkout was left alone.')
+          }
+
+          mergeTarget = head
+          checkoutMayHaveChanged = true
+          saveAttempt({ mergeTarget })
+        }
+
         const pulledAlready = await isAncestor({
           root,
           commit: 'HEAD',
@@ -828,13 +838,12 @@ async function upgrade({
         signal?.throwIfAborted()
 
         if (pulledAlready) {
-          checkoutMayHaveChanged = cut && head !== from
-
           return
         }
 
-        await checkStagedDeletions({ root })
+        await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
+        saveAttempt({ mergeTarget })
         checkoutMayHaveChanged = true
         savingLocalWork = true
         const saved = await stashTrackedChanges({
@@ -844,17 +853,12 @@ async function upgrade({
 
         if (saved) {
           savedStashes.push(saved)
-          replaceFile({
-            path: startFile,
-            text: JSON.stringify({
-              from,
-              stashes: savedStashes,
-            }),
-          })
+          saveAttempt({ mergeTarget })
         }
 
         savingLocalWork = false
         signal?.throwIfAborted()
+        saveAttempt({ mergeTarget: to })
         mergeTarget = to
         await rewriteCheckout({
           root,
@@ -877,6 +881,11 @@ async function upgrade({
     })
 
     if (pulled === from) {
+      if (savedStashes.length) {
+        checkoutMayHaveChanged = true
+        throw new Error('The previous upgrade stopped before the pull. Restoring saved local work.')
+      }
+
       return ended({
         result: {
           state: 'current',
@@ -976,10 +985,9 @@ async function upgrade({
         await rollback({
           root,
           from,
-          mergeTarget: mergeTarget ?? (cut ? head : undefined),
+          mergeTarget,
           stashes: savedStashes,
           reasons,
-          // The cut upgrade may have installed already, whatever step failed in this one.
           failed: cut ? 'build' : failed,
         })
         rolledBack = true
@@ -1052,6 +1060,7 @@ async function rollback({
       ],
     })
   } else if (mergeTarget) {
+    await checkReplacedDeletions({ root })
     const untrackedMergeFiles = await blockingPaths({
       root,
       to: mergeTarget,

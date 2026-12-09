@@ -247,6 +247,7 @@ test(
       'tools/settings.local.json': 'untracked settings',
       'notes.txt': 'untracked notes',
       'new-folder': 'local file where the update needs a directory',
+      'new-tree/settings.json': 'local file inside an untracked directory',
       'unrelated.txt': 'out of the way',
       'build.sh': building({ version: 'edited locally' }),
     }
@@ -286,6 +287,14 @@ test(
       ),
       text: 'an incoming tracked file\n',
     })
+    write({
+      path: join(
+        folder.authorCheckout,
+        'new-tree',
+        'settings.json',
+      ),
+      text: 'an incoming tracked file\n',
+    })
     const next = folder.publish({
       files: { 'notes.txt': 'tracked notes\n' },
       message: 'a folder becomes a link',
@@ -304,9 +313,10 @@ test(
     expect(blocked.error?.split('\n').slice(1)
       .sort()).toEqual([
       'new-folder',
+      'new-tree/settings.json',
       'notes.txt',
       'tools/settings.local.json',
-      'tools/worktrees/',
+      'tools/worktrees/agent/work.txt',
     ])
     expect(checkout()).toEqual(before)
 
@@ -322,6 +332,7 @@ test(
 
     for (const path of [
       'new-folder',
+      'new-tree/settings.json',
       'notes.txt',
       'tools/worktrees',
       'tools/settings.local.json',
@@ -425,6 +436,102 @@ test.each([
       'utf8',
     )).toBe(edit)
     expect(failed.reasons?.join(' ')).not.toContain('Saved local work')
+  },
+)
+
+test(
+  'an interrupted pull with unchanged HEAD restores the old checkout and its staged edits',
+  async () => {
+    const titan = await othrys.titan()
+    const from = folder.head()
+    const mergeTarget = folder.publish({
+      files: { 'incoming.txt': 'incoming\n' },
+      message: 'add an incoming file',
+    })
+    const edit = building({ version: 'staged locally' })
+    writeFileSync(
+      inInstall({ path: 'build.sh' }),
+      edit,
+    )
+    git({
+      cwd: folder.install,
+      args: ['add', 'build.sh'],
+    })
+    const [, before] = checkout()
+    git({
+      cwd: folder.install,
+      args: ['stash', 'push'],
+    })
+    const saved = git({
+      cwd: folder.install,
+      args: ['rev-parse', 'refs/stash'],
+    })
+    git({
+      cwd: folder.install,
+      args: ['fetch', 'origin', 'main'],
+    })
+    const incoming = inInstall({ path: 'incoming.txt' })
+    writeFileSync(
+      incoming,
+      'incoming\n',
+    )
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from,
+        mergeTarget,
+        stashes: [saved],
+      }),
+    )
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed.rolledBack).toBe(true)
+    expect(folder.head()).toBe(from)
+    expect(existsSync(incoming)).toBe(false)
+    const [, restored] = checkout()
+    expect(restored).toBe(before)
+    expect(readFileSync(
+      inInstall({ path: 'build.sh' }),
+      'utf8',
+    )).toBe(edit)
+  },
+)
+
+test(
+  'a directory replacing a tracked file is preserved when saving local edits would overwrite it',
+  async () => {
+    const titan = await othrys.titan()
+    folder.publish({
+      files: { 'upgrade.txt': 'incoming\n' },
+      message: 'an unrelated update',
+    })
+    const replaced = inInstall({ path: 'build.sh' })
+    rmSync(replaced)
+    const localFile = join(
+      replaced,
+      'local.txt',
+    )
+    write({
+      path: localFile,
+      text: 'local work',
+    })
+    const before = checkout()
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed.error).toContain('build.sh')
+    expect(checkout()).toEqual(before)
+    expect(readFileSync(
+      localFile,
+      'utf8',
+    )).toBe('local work')
   },
 )
 
