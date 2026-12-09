@@ -13,6 +13,7 @@ function followEvent<Event extends SyntheticEvent>({
   first?: EventHandler<Event>
   next: EventHandler<Event>
 }): EventHandler<Event> {
+  // eslint-disable-next-line othrys/object-params
   return event => {
     first?.(event)
     next(event)
@@ -70,6 +71,7 @@ export function Tooltip({
   const childRef = child?.props.ref
 
   const attach = useCallback<RefCallback<HTMLElement>>(
+    // eslint-disable-next-line othrys/object-params
     element => {
       anchor.current = element
 
