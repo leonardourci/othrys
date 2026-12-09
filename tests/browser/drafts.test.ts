@@ -430,7 +430,11 @@ test(
     const confirmedId = othrys.home().scopes[titan.id].state.keys[temporaryId]
     await until({
       what: 'saved creation prompt cleared',
-      check: async () => (await cachedDraftTexts({ page: phone })).every(text => text !== creationPrompt),
+      check: async () => {
+        const cachedTexts = await cachedDraftTexts({ page: phone })
+
+        return cachedTexts.every(text => text !== creationPrompt)
+      },
     })
     await until({
       what: 'draft under confirmed identity',
