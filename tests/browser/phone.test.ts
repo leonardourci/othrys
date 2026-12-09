@@ -2,12 +2,19 @@ import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
+import { appendRecords } from '../setup/transcripts.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
   height: 844,
 }
+const PHONE_WIDTHS = [
+  320,
+  375,
+  390,
+]
 const ENGINES = [
   'chromium',
   'webkit',
@@ -79,6 +86,38 @@ const sideways = ({ page }: { page: Page }) => page.evaluate(() => ({
     return (overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth + 1
   }).length,
 }))
+
+const workingBar = ({
+  page,
+  titanId,
+}: {
+  page: Page
+  titanId: string
+}) => page.locator(`[data-titan-workspace="${titanId}"] .titan-chat .chat-running-status`)
+
+const oneLine = async ({
+  page,
+  bar,
+  width,
+}: {
+  page: Page
+  bar: Locator
+  width: number
+}) => {
+  await page.setViewportSize({
+    width,
+    height: PHONE.height,
+  })
+
+  return bar.evaluate(row => {
+    const {
+      height,
+      right,
+    } = row.getBoundingClientRect()
+
+    return height <= 24 && right <= innerWidth && row.scrollWidth <= row.clientWidth
+  })
+}
 
 for (const engine of ENGINES) {
   test(
@@ -177,3 +216,158 @@ for (const engine of ENGINES) {
     },
   )
 }
+
+test(
+  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'observability-dashboard-rework'
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ focusMode: false }),
+      ],
+    })
+    await titan.startTask({
+      key,
+      harness: 'codex',
+    })
+    const first = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Hold the first turn'),
+      hold: true,
+    })
+    const send = {
+      id: 'phone_bar_send',
+      name: 'Bash',
+      input: { command: `othrys send --task ${key} --text "Rerun the export"` },
+    }
+    const reading = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Need the SFTP password'),
+      tool: send,
+      hold: true,
+    })
+
+    try {
+      const session = await titan.chat({ text: 'Hold the first turn' })
+      await workerLine({
+        titan,
+        key,
+        line: 'blocked: Need the SFTP password',
+      })
+      first.release()
+      await until({
+        what: 'Titan to take the update',
+        check: () => session.received.length === 2,
+      })
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: [
+              {
+                type: 'tool_use',
+                ...send,
+              },
+            ],
+          },
+        ],
+      })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine: 'webkit',
+        viewport: PHONE,
+        touch: true,
+        reducedMotion: true,
+      })
+      const bar = workingBar({
+        page,
+        titanId: titan.id,
+      })
+      await bar.getByText('’s worker').waitFor({ state: 'attached' })
+      await bar.getByText(/^Reading \d+ updates?/).waitFor({ state: 'attached' })
+
+      for (const width of PHONE_WIDTHS) {
+        await until({
+          what: `the action, its task and the update count on one line at ${width}px`,
+          check: async () => {
+            const fits = await oneLine({
+              page,
+              bar,
+              width,
+            })
+            const actionCut = await bar.locator('.action-words').first()
+              .evaluate(words => words.scrollWidth > words.clientWidth)
+            const task = await bar.locator('.task-reference-title').boundingBox()
+
+            return fits && !actionCut && task!.width >= 24
+              && await bar.getByText(/^\+\d+$/).isVisible()
+          },
+        })
+      }
+    } finally {
+      first.release()
+      reading.release()
+    }
+  },
+)
+
+test(
+  'webkit phone: a long tool name is cut short on the working bar’s one line',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ focusMode: false }),
+      ],
+    })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Run the long tool'),
+      tool: {
+        id: 'phone_bar_long',
+        name: 'mcp__observability_warehouse_for_every_quarterly_dashboard__read',
+        input: {},
+      },
+      hold: true,
+    })
+
+    try {
+      await titan.chat({ text: 'Run the long tool' })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine: 'webkit',
+        viewport: PHONE,
+        touch: true,
+        reducedMotion: true,
+      })
+      const bar = workingBar({
+        page,
+        titanId: titan.id,
+      })
+      await bar.getByText(/^Using Observability/).waitFor()
+
+      for (const width of PHONE_WIDTHS) {
+        await until({
+          what: `a long tool name on one line at ${width}px`,
+          check: () => oneLine({
+            page,
+            bar,
+            width,
+          }),
+        })
+      }
+    } finally {
+      turn.release()
+    }
+  },
+)

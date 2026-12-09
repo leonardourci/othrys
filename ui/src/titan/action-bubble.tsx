@@ -28,9 +28,12 @@ const ShownLabel = ({ value }: { value: Shown }) => (
         index,
       ) => {
         const className = typeof part === 'string' ? 'action-words flex-[0_1_auto] min-w-0 truncate'
-          : 'action-reference flex-[1_1_38%] min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
+          : 'action-reference flex-[1_1_38%] max-phone:in-[.action-bubble]:basis-0 max-phone:in-[.action-bubble]:max-w-none min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
 
-        return <span key={index} className={className}><SentencePart part={part} /></span>
+        // A phone's bubble ends at the first task or column, so its words and that name stay readable.
+        const trailing = index > 1 ? 'max-phone:in-[.action-bubble]:hidden' : ''
+
+        return <span key={index} className={`${className} ${trailing}`}><SentencePart part={part} /></span>
       })}
     </span>
   </>

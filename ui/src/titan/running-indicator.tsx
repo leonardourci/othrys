@@ -57,6 +57,8 @@ export function Running({
     tasks: new Set(reading.map(update => update.card).filter(card => card !== TITAN_CARD)).size,
   })
   const cards = knownCards({ state })
+  // A working label is a word or two and holds its line; an error is a sentence and wraps between words.
+  const labelFit = running ? 'shrink-0 whitespace-nowrap' : 'min-w-0 break-words'
 
   if (!label && !words) {
     return null
@@ -85,7 +87,7 @@ export function Running({
         )}
         {label && (
           <span
-            className="chat-status-label min-w-0 break-words"
+            className={`chat-status-label ${labelFit}`}
             role="status"
             aria-label={labelName}
             data-status={label}
@@ -120,11 +122,14 @@ export function Running({
             )}
           >
             <span tabIndex={0}>
-              <LiveLabel
-                value={words}
-                keyOf={({ value }) => value}
-                render={({ value }) => value}
-              />
+              <span className="max-phone:sr-only">
+                <LiveLabel
+                  value={words}
+                  keyOf={({ value }) => value}
+                  render={({ value }) => value}
+                />
+              </span>
+              <span className="hidden max-phone:inline" aria-hidden="true">+{reading.length + waiting.length}</span>
             </span>
           </Tooltip>
         )}
