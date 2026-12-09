@@ -118,18 +118,19 @@ const answering = async ({ home }: { home: string }) => {
 
 afterAll(async () => {
   for (const home of servers) {
-    const pid = await answering({ home })
-
-    if (pid) {
-      process.kill(
-        pid,
-        'SIGTERM',
-      )
-      await until({
-        what: 'the scratch server to stop',
-        check: async () => !await answering({ home }),
-      })
-    }
+    // A test that failed mid-restart leaves the next server still starting; wait for it, so none outlives the run.
+    const pid = await until({
+      what: 'the scratch server to answer before it is stopped',
+      check: () => answering({ home }),
+    })
+    process.kill(
+      pid,
+      'SIGTERM',
+    )
+    await until({
+      what: 'the scratch server to stop',
+      check: async () => !await answering({ home }),
+    })
   }
 
   // Whole installs are too big to keep with the other test files.
