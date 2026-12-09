@@ -812,3 +812,93 @@ test(
     ]))
   },
 )
+
+test(
+  'a new Titan starts with the defaults of its account, then its provider, then bypass permissions, and keeps them',
+  async () => {
+    const agentOf = async ({ titan }: { titan: Titan }) => (await titan.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })).titan.titan.agent
+    // Creates the Titan whose rules and accounts the edits below start from.
+    await othrys.titan()
+    const before = savedSettings()
+
+    try {
+      editSettings({
+        change: ({ document }) => {
+          document.accounts['claude:second'] = {
+            provider: 'claude',
+            folder: document.accounts['claude:test']!.folder,
+          }
+          document.dispatch.rules.titan = {
+            when: 'Titan',
+            candidates: [
+              {
+                harness: 'claude',
+                account: 'claude:second',
+                model: 'opus',
+                effort: 'low',
+              },
+            ],
+          }
+          document.global.newTitanDefaults = {}
+        },
+      })
+      const builtIn = await othrys.titan()
+      expect(await agentOf({ titan: builtIn })).toEqual({
+        harness: 'claude',
+        account: 'claude:second',
+        mode: 'bypassPermissions',
+      })
+
+      editSettings({
+        change: ({ document }) => {
+          document.global.newTitanDefaults = {
+            claude: {
+              model: 'sonnet',
+              effort: 'high',
+            },
+            accounts: { 'claude:second': { model: 'haiku' } },
+          }
+        },
+      })
+      const configured = {
+        harness: 'claude',
+        account: 'claude:second',
+        model: 'haiku',
+        effort: 'high',
+        mode: 'bypassPermissions',
+      }
+      expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
+
+      const page = await builtIn.page()
+      const created = await page.send({
+        name: 'titans',
+        args: [
+          'create',
+          'From the page',
+          'new-titan-defaults',
+        ],
+      }) as unknown as { creation: { titanId: string } }
+      const fromPage = await othrys.titan({
+        id: created.creation.titanId,
+        create: false,
+      })
+      expect(await agentOf({ titan: fromPage })).toEqual(configured)
+      expect((await fromPage.chat({ text: 'Hello' })).model).toBe('haiku')
+
+      expect((await agentOf({ titan: builtIn })).model).toBeUndefined()
+    } finally {
+      editSettings({
+        change: ({ document }) => {
+          document.accounts = before.accounts
+          document.dispatch = before.dispatch
+          document.global.newTitanDefaults = {}
+        },
+      })
+    }
+  },
+)

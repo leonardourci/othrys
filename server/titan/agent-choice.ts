@@ -6,7 +6,9 @@ import { effectiveDispatch, type TitanDispatch, type Candidate } from '#workers/
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
 import { DEFAULT_HARNESS, harnessOf } from '#workers/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
+import { readSettingsFile } from '#settings/file.ts'
 import { TITAN_CARD } from './identity.ts'
+import { newTitanSettings } from './new-titan-defaults.ts'
 
 export function startsFromSummary({ state }: { state: TitanState }): boolean {
   const agent = state.cards[TITAN_CARD]?.agent
@@ -27,6 +29,36 @@ export function titanCandidate({
 
   return state.config?.titan.agent ?? dispatch.rules.titan?.candidates[0]
     ?? dispatch.default[0] ?? { harness }
+}
+
+// The agent a new Titan is saved with: the Titan rule picks the login and Fast, newTitanDefaults the rest.
+export function newTitanAgent(): Candidate {
+  const effective = effectiveDispatch()
+  const {
+    harness,
+    account,
+    fast,
+  } = titanCandidate({
+    state: {},
+    dispatch: effective.dispatch,
+  })
+  const resolved = harnessAccount({
+    effective,
+    harness,
+    prefer: account,
+  })
+
+  return {
+    harness,
+    // Without registered accounts Titan runs on the harness's own login, so there is no account to keep.
+    ...resolved && !effective.fallback ? { account: resolved } : {},
+    ...fast === undefined ? {} : { fast },
+    ...newTitanSettings({
+      defaults: readSettingsFile().document.global.newTitanDefaults,
+      harness,
+      account: resolved,
+    }),
+  }
 }
 
 // An agent choice with the account it resolves to for its harness.
