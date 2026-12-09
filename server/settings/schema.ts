@@ -11,7 +11,7 @@ import { NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
 import type { Settings } from './model.ts'
-import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_REVIEW_MINUTES } from './settings.ts'
+import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES } from './settings.ts'
 
 export interface SettingSchema {
   type?: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean'
@@ -263,7 +263,7 @@ export const GLOBAL_SCHEMA = {
     values: UPGRADE_CHANNELS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
-} satisfies Record<Exclude<keyof Settings, 'helper' | 'reviewMinutes'>, DescribedSetting>
+} satisfies Record<Exclude<keyof Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>, DescribedSetting>
 
 const HELPER_AGENT: SettingSchema = {
   type: 'object',
@@ -338,11 +338,17 @@ export const TITAN_SCHEMA = {
     ],
     requires: ['accounts.<account> registered for its harness, when it names one'],
   },
+  helperTurnMinutes: whole({
+    description: 'Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.',
+    minimum: 1,
+    maximum: MAX_TIMER_MINUTES,
+    default: DEFAULT_SETTINGS.helperTurnMinutes,
+  }),
   reviewMinutes: {
     type: 'number',
     description: 'How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.',
     minimum: 0,
-    maximum: MAX_REVIEW_MINUTES,
+    maximum: MAX_TIMER_MINUTES,
     default: DEFAULT_SETTINGS.reviewMinutes,
     affects: ['the reminder questions of this Titan’s tasks, which 0 also turns off'],
   },

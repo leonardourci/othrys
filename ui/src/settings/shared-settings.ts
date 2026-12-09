@@ -57,11 +57,13 @@ const applied = ({
   return {
     ...next,
     helper: settings.helper,
+    helperTurnMinutes: settings.helperTurnMinutes,
     reviewMinutes: settings.reviewMinutes,
     titans: titanId && own ? {
       ...settings.titans,
       [titanId]: {
         helper: next.helper,
+        helperTurnMinutes: next.helperTurnMinutes,
         reviewMinutes: next.reviewMinutes,
       },
     } : settings.titans,

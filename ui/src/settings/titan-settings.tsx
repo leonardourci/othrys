@@ -1,7 +1,7 @@
 import { SettingStack } from '#web-shared/ui/setting-row.tsx'
 import { HELPER_MODELS, type DoneAfterHours, type HelperSetting } from '#settings/model.ts'
 import { useEffect, useRef } from 'react'
-import { DEFAULT_REVIEW_MINUTES, MAX_REVIEW_MINUTES } from '#settings/settings.ts'
+import { DEFAULT_REVIEW_MINUTES, MAX_TIMER_MINUTES } from '#settings/settings.ts'
 import { DEFAULT_DONE_HOURS, MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
@@ -96,7 +96,7 @@ export function ReviewCadence({
         label="Recheck interval"
         value={minutes}
         min={0}
-        max={MAX_REVIEW_MINUTES}
+        max={MAX_TIMER_MINUTES}
         step={5}
         slider={{
           max: REVIEW_SLIDER_MAX,

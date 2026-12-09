@@ -113,7 +113,7 @@ test(
 )
 
 test(
-  'each Titan keeps its own helper and recheck interval in settings.json',
+  'each Titan keeps its own helper, turn limit and recheck interval in settings.json',
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
@@ -123,20 +123,23 @@ test(
         'settings',
         'set',
         '--json',
-        '{"reviewMinutes":45,"helper":"auto"}',
+        '{"reviewMinutes":45,"helper":"auto","helperTurnMinutes":15}',
       ],
     })
     expect(await settings({ titan: first })).toMatchObject({
       reviewMinutes: 45,
       helper: 'auto',
+      helperTurnMinutes: 15,
     })
     expect(await settings({ titan: second })).toMatchObject({
       reviewMinutes: before,
       helper: 'off',
+      helperTurnMinutes: 10,
     })
     expect(savedSettings().titans[first.id]).toMatchObject({
       reviewMinutes: 45,
       helper: 'auto',
+      helperTurnMinutes: 15,
     })
     expect((await first.owner({
       args: [
@@ -146,7 +149,8 @@ test(
     })).settings).toMatchObject({ reviewMinutes: 45 })
     await until({
       what: 'the page to show the first Titan its own interval',
-      check: () => othrys.home().settings.settings.titans[first.id]?.reviewMinutes === 45,
+      check: () => othrys.home().settings.settings.titans[first.id]?.reviewMinutes === 45
+        && othrys.home().settings.settings.titans[first.id]?.helperTurnMinutes === 15,
     })
     expect(changeLines()).toContainEqual(expect.objectContaining({
       key: `titans.${first.id}.reviewMinutes`,

@@ -3,7 +3,8 @@ import { DEFAULT_DONE_HOURS } from '#tasks/retention-rules.ts'
 import { SHARED_VIEW_KEYS, type Settings, type SharedView } from './model.ts'
 
 export const DEFAULT_REVIEW_MINUTES = 10
-export const MAX_REVIEW_MINUTES = Math.floor(2_147_483_647 / 60_000)
+export const MILLISECONDS_PER_MINUTE = 60_000
+export const MAX_TIMER_MINUTES = Math.floor(2_147_483_647 / MILLISECONDS_PER_MINUTE)
 export const DEFAULT_LOG_DAYS = 7
 export const MAX_LOG_DAYS = 365
 export const DEFAULT_LOG_MAX_MB = 500
@@ -15,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,
   helper: 'auto',
+  helperTurnMinutes: 10,
   oracleRememberFilters: false,
   titanOrder: [],
   hiddenTitans: [],
