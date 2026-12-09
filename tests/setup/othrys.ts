@@ -294,6 +294,8 @@ export async function startOthrys({
       port,
       recordFrames: false,
     })
+
+    return server
   }
 
   const stop = async () => {
@@ -328,13 +330,19 @@ export async function startOthrys({
     restart: async ({
       whileStopped,
       queueDelay,
+      restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
+      restored?: { id: string }
     } = {}) => {
       await stop()
       await whileStopped?.()
-      await start({ queueDelay })
+      const restarted = await start({ queueDelay })
+
+      if (restored) {
+        await restarted.open({ id: restored.id })
+      }
     },
     start,
     stop,

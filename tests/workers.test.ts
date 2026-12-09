@@ -4489,10 +4489,11 @@ test(
         { flag: 'a' },
       ),
     })
-    expect(await titan.task({ key: 'completed-worker' })).toMatchObject({
-      status: 'done',
-      latest: 'recorded while hidden',
+    await until({
+      what: 'the line recorded while hidden to be folded after the restart',
+      check: async () => (await titan.task({ key: 'completed-worker' })).latest === 'recorded while hidden',
     })
+    expect((await titan.task({ key: 'completed-worker' })).status).toBe('done')
     writeFileSync(
       path,
       'note: truncated\n',
@@ -4787,7 +4788,7 @@ test(
         activity: 'working',
       }),
     })
-    await othrys.restart()
+    await othrys.restart({ restored: titan })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(4)
     expect((await titan.owner({
       args: [
