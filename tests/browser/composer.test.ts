@@ -959,17 +959,12 @@ test(
               throw new Error('Keyboard pan requires a visual viewport')
             }
 
-            Object.defineProperties(
+            Object.defineProperty(
               viewport,
+              'offsetTop',
               {
-                offsetTop: {
-                  configurable: true,
-                  value: offset,
-                },
-                pageTop: {
-                  configurable: true,
-                  value: offset,
-                },
+                configurable: true,
+                value: offset,
               },
             )
           },
@@ -996,6 +991,7 @@ test(
           {
             name: label,
             exact: true,
+            includeHidden: true,
           },
         )
         const picker = page.locator(':popover-open').filter({ has: list })

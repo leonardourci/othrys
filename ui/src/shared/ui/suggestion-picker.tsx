@@ -289,8 +289,19 @@ export function SuggestionPicker<T extends PickerItem>({
       position()
       const observer = new ResizeObserver(position)
       observer.observe(element)
-      observer.observe(field)
       observer.observe(composer)
+
+      if (field !== composer) {
+        observer.observe(field)
+      }
+
+      const repositionOnScroll = ({ target }: Event) => {
+        if (target instanceof Node && element.contains(target)) {
+          return
+        }
+
+        position()
+      }
 
       window.addEventListener(
         'resize',
@@ -306,7 +317,7 @@ export function SuggestionPicker<T extends PickerItem>({
       )
       document.addEventListener(
         'scroll',
-        position,
+        repositionOnScroll,
         true,
       )
 
@@ -326,7 +337,7 @@ export function SuggestionPicker<T extends PickerItem>({
         )
         document.removeEventListener(
           'scroll',
-          position,
+          repositionOnScroll,
           true,
         )
       }
