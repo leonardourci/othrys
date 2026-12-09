@@ -55,11 +55,10 @@ function connectLocal() {
   if (!connectingLocal) {
     connectingLocal = startLocal().then(connect)
       .catch(async error => {
-        await showConnection({ offline: true })
-        dialog.showErrorBox(
-          'Othrys could not start',
-          (error as Error).message,
-        )
+        await showConnection({
+          offline: true,
+          error: (error as Error).message,
+        })
       })
       .finally(() => {
         connectingLocal = undefined
@@ -126,7 +125,13 @@ function serverAddress({ value }: { value: string }) {
   return address.href
 }
 
-async function showConnection({ offline = false }: { offline?: boolean } = {}) {
+async function showConnection({
+  offline = false,
+  error,
+}: {
+  offline?: boolean
+  error?: string
+} = {}) {
   const parameters = new URLSearchParams()
 
   if (process.platform === 'darwin' || process.platform === 'linux') {
@@ -147,6 +152,13 @@ async function showConnection({ offline = false }: { offline?: boolean } = {}) {
     parameters.set(
       'offline',
       '1',
+    )
+  }
+
+  if (error) {
+    parameters.set(
+      'error',
+      error,
     )
   }
 
@@ -522,6 +534,16 @@ void app.whenReady().then(async () => {
 })
   .catch(error => {
     console.error(error)
+
+    if (window) {
+      void showConnection({
+        offline: true,
+        error: (error as Error).message,
+      }).catch(console.error)
+
+      return
+    }
+
     dialog.showErrorBox(
       'Othrys could not start',
       (error as Error).message,
