@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
@@ -16,6 +16,7 @@ const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
 const MAIN = 'refs/heads/main'
 const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)}`)
+const SHOWN_PATHS = 10
 const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary to follow main.'
 
 // The last lines of a failed command, enough to recognize the error.
@@ -87,6 +88,208 @@ const git = ({
   args,
   signal,
 })
+
+// A command that rewrites the folder gets as long as a build: killing it part-way leaves the folder half-written.
+const rewrite = ({
+  root,
+  args,
+}: {
+  root: string
+  args: string[]
+}) => run({
+  root,
+  command: 'git',
+  args,
+  timeout: BUILD_MS,
+})
+
+// Whether commit holds ancestor; false too when git cannot say, such as for a commit never fetched.
+async function contains({
+  root,
+  commit,
+  ancestor,
+}: {
+  root: string
+  commit: string
+  ancestor: string
+}) {
+  try {
+    await git({
+      root,
+      args: [
+        'merge-base',
+        '--is-ancestor',
+        ancestor,
+        commit,
+      ],
+    })
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+// A file or link on disk where the update needs a folder.
+function fileInTheWay({
+  root,
+  path,
+}: {
+  root: string
+  path: string
+}) {
+  const parts = path.split('/')
+
+  for (let length = 1; length < parts.length; length++) {
+    const parent = parts.slice(
+      0,
+      length,
+    ).join('/')
+    const found = lstatSync(
+      join(
+        root,
+        parent,
+      ),
+      { throwIfNoEntry: false },
+    )
+
+    if (!found) {
+      return undefined
+    }
+
+    if (!found.isDirectory()) {
+      return parent
+    }
+  }
+
+  return undefined
+}
+
+// Local files git does not track, ignored ones included, where moving to the commit writes. Git deletes ignored ones without asking.
+async function blockingPaths({
+  root,
+  to,
+}: {
+  root: string
+  to: string
+}) {
+  const added = (await git({
+    root,
+    args: [
+      'diff',
+      '-z',
+      '--name-only',
+      '--no-renames',
+      '--diff-filter=A',
+      'HEAD',
+      to,
+    ],
+  })).split('\0').filter(Boolean)
+
+  if (!added.length) {
+    return []
+  }
+
+  const inTheWay = added.flatMap(path => fileInTheWay({
+    root,
+    path,
+  }) ?? [])
+  const listed = await git({
+    root,
+    args: [
+      'ls-files',
+      '-z',
+      '--others',
+      '--directory',
+      '--no-empty-directory',
+      '--',
+      ...new Set([
+        ...added,
+        ...inTheWay,
+      ].map(path => `:(literal)${path}`)),
+    ],
+  })
+
+  return listed.split('\0').filter(Boolean)
+}
+
+const named = ({ paths }: { paths: string[] }) => [
+  ...paths.slice(
+    0,
+    SHOWN_PATHS,
+  ),
+  ...paths.length > SHOWN_PATHS ? [`and ${paths.length - SHOWN_PATHS} more`] : [],
+].join('\n')
+
+// Fails, before anything is changed, on an update that cannot apply cleanly.
+async function checkApplies({
+  root,
+  to,
+}: {
+  root: string
+  to: string
+}) {
+  const forward = await contains({
+    root,
+    commit: to,
+    ancestor: 'HEAD',
+  })
+
+  if (!forward) {
+    throw new Error('The Othrys folder has commits the update does not, so it cannot fast-forward. Nothing was changed.')
+  }
+
+  const blocking = await blockingPaths({
+    root,
+    to,
+  })
+
+  if (blocking.length) {
+    throw new Error(`Local files are where the update writes, so nothing was changed. Move them out of the Othrys folder and upgrade again:\n${named({ paths: blocking })}`)
+  }
+}
+
+const trackedChanges = ({ root }: { root: string }) => git({
+  root,
+  args: [
+    'status',
+    '--porcelain',
+    '--untracked-files=no',
+  ],
+})
+
+// Stashes the changes to tracked files, if any, and names the stash.
+async function stashChanges({
+  root,
+  message,
+}: {
+  root: string
+  message: string
+}) {
+  if (!await trackedChanges({ root })) {
+    return undefined
+  }
+
+  await rewrite({
+    root,
+    args: [
+      'stash',
+      'push',
+      '-m',
+      message,
+    ],
+  })
+
+  return await git({
+    root,
+    args: [
+      'rev-parse',
+      'refs/stash',
+    ],
+  })
+}
+
+const restoreHint = ({ saved }: { saved: string }) => `Use git stash apply ${saved} in the Othrys folder to restore it.`
 
 // pnpm stops to ask before replacing node_modules unless it knows no one can answer.
 const pnpm = ({
@@ -262,21 +465,11 @@ export async function upgradeAvailable({
     }
 
     // A remote commit this checkout already contains is not news; one it never fetched is.
-    try {
-      await git({
-        root,
-        args: [
-          'merge-base',
-          '--is-ancestor',
-          remote,
-          'HEAD',
-        ],
-      })
-
-      return false
-    } catch {
-      return true
-    }
+    return !await contains({
+      root,
+      commit: 'HEAD',
+      ancestor: remote,
+    })
   } catch {
     // Offline or no origin: no answer, so the page shows no hint.
     return undefined
@@ -479,10 +672,6 @@ async function upgrade({
   const began = previousAttempt?.from
   const savedStashes = previousAttempt?.stashes ?? []
 
-  for (const saved of savedStashes) {
-    reasons.push(`Saved local work as ${saved}. Use git stash apply ${saved} in the Othrys folder to restore it.`)
-  }
-
   const cut = began !== undefined
   // An upgrade cut before it ended is finished from the commit it began on, or goes back to it.
   const from = cut ? began : head
@@ -508,14 +697,21 @@ async function upgrade({
       )
     }
 
+    // Going back puts the saved work back in the folder, so there is nothing left to restore by hand.
+    const stashed = result.rolledBack ? [] : savedStashes
+
     return {
       ...result,
-      reasons,
+      reasons: [
+        ...reasons,
+        ...stashed.map(saved => `Saved local work as ${saved}. ${restoreHint({ saved })}`),
+      ],
     }
   }
 
   let to: string | undefined
   let checkoutMayHaveChanged = false
+  let merging = false
 
   const step = async ({
     name,
@@ -562,46 +758,6 @@ async function upgrade({
           throw new Error(NO_RELEASE)
         }
 
-        signal?.throwIfAborted()
-        checkoutMayHaveChanged = true
-        const changes = await git({
-          root,
-          args: [
-            'status',
-            '--porcelain',
-            '--untracked-files=all',
-          ],
-        })
-
-        if (changes) {
-          await git({
-            root,
-            args: [
-              'stash',
-              'push',
-              '--include-untracked',
-              '-m',
-              'Othrys upgrade saved local work',
-            ],
-          })
-          const saved = await git({
-            root,
-            args: [
-              'rev-parse',
-              'refs/stash',
-            ],
-          })
-          savedStashes.push(saved)
-          replaceFile({
-            path: startFile,
-            text: JSON.stringify({
-              from,
-              stashes: savedStashes,
-            }),
-          })
-          reasons.push(`Saved local work as ${saved}. Use git stash apply ${saved} in the Othrys folder to restore it.`)
-        }
-
         await git({
           root,
           args: [
@@ -619,11 +775,49 @@ async function upgrade({
             'FETCH_HEAD^{commit}',
           ],
         })
-        await git({
+        const pulledAlready = await contains({
+          root,
+          commit: 'HEAD',
+          ancestor: to,
+        })
+
+        if (!pulledAlready) {
+          await checkApplies({
+            root,
+            to,
+          })
+        }
+
+        signal?.throwIfAborted()
+        checkoutMayHaveChanged = true
+
+        if (pulledAlready) {
+          return
+        }
+
+        const saved = await stashChanges({
+          root,
+          message: 'Othrys upgrade saved local work',
+        })
+
+        if (saved) {
+          savedStashes.push(saved)
+          replaceFile({
+            path: startFile,
+            text: JSON.stringify({
+              from,
+              stashes: savedStashes,
+            }),
+          })
+        }
+
+        merging = true
+        await rewrite({
           root,
           args: [
             'merge',
             '--ff-only',
+            '--no-overwrite-ignore',
             to,
           ],
         })
@@ -731,6 +925,9 @@ async function upgrade({
         await rollback({
           root,
           from,
+          to: merging ? to : undefined,
+          stashes: savedStashes,
+          reasons,
           // The cut upgrade may have installed already, whatever step failed in this one.
           failed: cut ? 'build' : failed,
         })
@@ -758,25 +955,87 @@ async function upgrade({
   }
 }
 
-// Undoes what ran: the commit, then the install and build of the old commit when they had changed.
+// Undoes what ran: the commit and the saved work, then the install and build of the old commit when they had changed.
 async function rollback({
   root,
   from,
+  to,
+  stashes,
+  reasons,
   failed,
 }: {
   root: string
   from: string
+  // The commit a merge that ran was moving to.
+  to?: string
+  stashes: string[]
+  reasons: string[]
   failed: UpgradeStepName
 }) {
-  await git({
+  const head = await git({
     root,
     args: [
-      'reset',
-      // Keeps, or refuses over, any edit made in the folder while the upgrade ran.
-      '--keep',
-      from,
+      'rev-parse',
+      'HEAD',
     ],
   })
+
+  if (head !== from) {
+    await rewrite({
+      root,
+      args: [
+        'reset',
+        // Keeps, or refuses over, any edit made in the folder while the upgrade ran.
+        '--keep',
+        from,
+      ],
+    })
+  } else if (to && await trackedChanges({ root })) {
+    // A merge that stopped part-way leaves HEAD where it was and the files half-written, new ones included.
+    const written = await blockingPaths({
+      root,
+      to,
+    })
+
+    if (written.length) {
+      await rewrite({
+        root,
+        args: [
+          'add',
+          '--force',
+          '--',
+          ...written,
+        ],
+      })
+    }
+
+    const halfWritten = await stashChanges({
+      root,
+      message: 'Othrys upgrade half-applied files',
+    })
+    reasons.push(`Saved the half-applied files as ${halfWritten}.`)
+  }
+
+  for (const saved of stashes) {
+    await rewrite({
+      root,
+      args: [
+        'stash',
+        'apply',
+        '--index',
+        saved,
+      ],
+    })
+  }
+
+  const leftOver = to ? await blockingPaths({
+    root,
+    to,
+  }) : []
+
+  if (leftOver.length) {
+    throw new Error(`These files are still where the update writes:\n${named({ paths: leftOver })}`)
+  }
 
   if (failed === 'install' || failed === 'build') {
     await pnpm({

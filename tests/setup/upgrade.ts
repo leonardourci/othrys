@@ -369,7 +369,7 @@ esac
       args: [
         'clean',
         '-q',
-        '-fd',
+        '-fdx',
       ],
     })
 
@@ -415,6 +415,8 @@ esac
   }
 
   return {
+    // Where a test shapes the next commit when writing files is not enough.
+    author,
     install,
     first,
     publish,
