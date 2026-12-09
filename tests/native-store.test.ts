@@ -142,10 +142,13 @@ test.each([
     }
 
     await othrys.restart()
-    // The server is ready before this Titan is restored, and restoring is what fails the open operations.
+    const titanHealthUrl = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/health`
     await until({
-      what: 'the restored Titan',
-      check: async () => (await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/health`)).ok,
+      what: `Titan ${titan.id} to become healthy after restart`,
+      check: async () => {
+        const response = await fetch(titanHealthUrl)
+        return response.ok
+      },
     })
     const recovered = readNativeTitan({ titanId: titan.id }).state
     const restoredThrough = recovered.eventIds[boundary]
