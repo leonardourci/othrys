@@ -973,9 +973,7 @@ export async function startServer({
         })
         pendingLogs.get(id)?.()
 
-        if (closed) {
-          void m.close()
-        } else {
+        if (!closed) {
           served.set(
             id,
             m,
@@ -1349,12 +1347,6 @@ export async function startServer({
       await mount({ id: 'default' })
     }
 
-    for (const id of titanIds()) {
-      if (!mounts.has(id)) {
-        await mountDiscoveredTitan({ id })
-      }
-    }
-
     importing = false
     checkUpgrade()
     upgradeTimer = setInterval(
@@ -1384,6 +1376,12 @@ export async function startServer({
     // Other lines leave the process id out; this one says which process the lines after it come from.
     pid: process.pid,
     ms: performance.now() - starting,
+  })
+
+  setImmediate(() => {
+    if (!closed) {
+      mountAll()
+    }
   })
 
   background({
