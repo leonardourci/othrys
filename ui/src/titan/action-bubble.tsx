@@ -38,7 +38,17 @@ const ShownLabel = ({ value }: { value: Shown }) => (
   </>
 )
 
-const endAtFirstReference = ({ sentence }: { sentence: Segment[] }) => {
+const shownSentence = ({
+  sentence,
+  phone,
+}: {
+  sentence: Segment[]
+  phone: boolean
+}) => {
+  if (!phone) {
+    return sentence
+  }
+
   const firstReference = sentence.findIndex(part => typeof part !== 'string')
 
   if (firstReference < 0) {
@@ -85,7 +95,10 @@ export function ActionBubble({
   const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const value = label ? {
     ...label,
-    sentence: phone ? endAtFirstReference({ sentence: label.sentence }) : label.sentence,
+    sentence: shownSentence({
+      sentence: label.sentence,
+      phone,
+    }),
     done,
   } : label
 
