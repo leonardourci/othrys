@@ -294,6 +294,8 @@ export async function startOthrys({
       port,
       recordFrames: false,
     })
+
+    return server
   }
 
   const stop = async () => {
@@ -325,7 +327,6 @@ export async function startOthrys({
     home: () => homePage!.read().home,
     cursor: () => homePage!.read().cursor,
     // Stops the server and starts it again on the same home and port, as a restart does.
-    // The server reports ready before it restores a Titan other than the default; `restored` waits for that restore.
     restart: async ({
       whileStopped,
       queueDelay,
@@ -337,10 +338,10 @@ export async function startOthrys({
     } = {}) => {
       await stop()
       await whileStopped?.()
-      await start({ queueDelay })
+      const restarted = await start({ queueDelay })
 
       if (restored) {
-        await server!.open({ id: restored.id })
+        await restarted.open({ id: restored.id })
       }
     },
     start,
