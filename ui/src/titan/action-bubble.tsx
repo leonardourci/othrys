@@ -4,6 +4,8 @@ import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { columnLook } from '#web-tasks/view.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { LiveLabel } from '#web-shared/ui/live-label.tsx'
+import { phoneLayout } from '#web-shared/card-sizing.ts'
+import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 import { currentLabel } from './action-label.ts'
 import type { OthrysLookup,Segment } from './othrys-action.ts'
 
@@ -28,13 +30,36 @@ const ShownLabel = ({ value }: { value: Shown }) => (
         index,
       ) => {
         const className = typeof part === 'string' ? 'action-words flex-[0_1_auto] min-w-0 truncate'
-          : 'action-reference flex-[1_1_38%] min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
+          : 'action-reference flex-[1_1_38%] max-phone:basis-0 max-phone:max-w-none min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
 
         return <span key={index} className={className}><SentencePart part={part} /></span>
       })}
     </span>
   </>
 )
+
+const shownSentence = ({
+  sentence,
+  phone,
+}: {
+  sentence: Segment[]
+  phone: boolean
+}) => {
+  if (!phone) {
+    return sentence
+  }
+
+  const firstReference = sentence.findIndex(part => typeof part !== 'string')
+
+  if (firstReference < 0) {
+    return sentence
+  }
+
+  return sentence.slice(
+    0,
+    firstReference + 1,
+  )
+}
 
 const idleLabel = ({ idle }: { idle?: string }): Shown | undefined => {
   if (idle === undefined) {
@@ -67,8 +92,13 @@ export function ActionBubble({
     lookup,
   })
   const done = !!action?.done
+  const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const value = label ? {
     ...label,
+    sentence: shownSentence({
+      sentence: label.sentence,
+      phone,
+    }),
     done,
   } : label
 

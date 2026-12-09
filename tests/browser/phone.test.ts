@@ -1,13 +1,24 @@
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
+import { appendRecords } from '../setup/transcripts.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from './page.ts'
 
 const PHONE = {
   width: 390,
   height: 844,
 }
+const PHONE_WIDTHS = [
+  320,
+  375,
+  390,
+]
+const WIDE_SCREEN_WIDTH = 1440
+const ONE_LINE_HEIGHT = 24
+const SUBPIXEL = 1
+const READABLE_TASK_WIDTH = 24
 const ENGINES = [
   'chromium',
   'webkit',
@@ -79,6 +90,50 @@ const sideways = ({ page }: { page: Page }) => page.evaluate(() => ({
     return (overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth + 1
   }).length,
 }))
+
+const titanShowingTools = async () => {
+  const titan = await othrys.titan()
+  await titan.owner({
+    args: [
+      'view',
+      'set',
+      '--json',
+      JSON.stringify({ focusMode: false }),
+    ],
+  })
+
+  return titan
+}
+
+const openWorkingBar = async ({ titan }: { titan: Titan }) => {
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    engine: 'webkit',
+    viewport: PHONE,
+    touch: true,
+    reducedMotion: true,
+  })
+
+  return {
+    page,
+    bar: page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat .chat-running-status`),
+  }
+}
+
+const fitsOneLine = async ({ bar }: { bar: Locator }) => {
+  const space = await bar.evaluate(row => ({
+    height: row.getBoundingClientRect().height,
+    pastScreen: row.getBoundingClientRect().right - innerWidth,
+    overflow: row.scrollWidth - row.clientWidth,
+  }))
+
+  const oneLine = space.height <= ONE_LINE_HEIGHT
+  const onScreen = space.pastScreen <= SUBPIXEL
+  const nothingOverflows = space.overflow <= SUBPIXEL
+
+  return oneLine && onScreen && nothingOverflows
+}
 
 for (const engine of ENGINES) {
   test(
@@ -177,3 +232,151 @@ for (const engine of ENGINES) {
     },
   )
 }
+
+test(
+  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view, and a wide screen shows the whole action and no count',
+  async () => {
+    const titan = await titanShowingTools()
+    const key = 'observability-dashboard-rework'
+    await titan.startTask({
+      key,
+      harness: 'codex',
+    })
+    const first = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Hold the first turn'),
+      hold: true,
+    })
+    const send = {
+      id: 'phone_bar_send',
+      name: 'Bash',
+      input: { command: `othrys send --task ${key} --text "Rerun the export"` },
+    }
+    const reading = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Need the SFTP password'),
+      tool: send,
+      hold: true,
+    })
+
+    try {
+      const session = await titan.chat({ text: 'Hold the first turn' })
+      await workerLine({
+        titan,
+        key,
+        line: 'blocked: Need the SFTP password',
+      })
+      first.release()
+      await until({
+        what: 'Titan to take the update',
+        check: () => session.received.length === 2,
+      })
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: [
+              {
+                type: 'tool_use',
+                ...send,
+              },
+            ],
+          },
+        ],
+      })
+      const {
+        page,
+        bar,
+      } = await openWorkingBar({ titan })
+      const afterTask = '’s worker'
+      const updateCount = /^\+\d+$/
+      await bar.locator('.task-reference-title').waitFor()
+      await until({
+        what: 'screen readers to hear the queued updates in words',
+        check: async () => /Reading \d+ updates?/.test(await bar.ariaSnapshot()),
+      })
+
+      for (const width of PHONE_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await until({
+          what: `the working bar on one line at ${width}px`,
+          check: () => fitsOneLine({ bar }),
+        })
+        await until({
+          what: `the action's verb uncut at ${width}px`,
+          check: () => bar.locator('.action-words').first()
+            .evaluate(
+              (
+                words,
+                slack,
+              ) => words.scrollWidth <= words.clientWidth + slack,
+              SUBPIXEL,
+            ),
+        })
+        await bar.getByText(afterTask).waitFor({ state: 'hidden' })
+        await until({
+          what: `the task name readable at ${width}px`,
+          check: async () => {
+            const task = await bar.locator('.task-reference-title').boundingBox()
+
+            return task !== null && task.width >= READABLE_TASK_WIDTH
+          },
+        })
+        await bar.getByText(updateCount).waitFor()
+      }
+
+      await page.setViewportSize({
+        width: WIDE_SCREEN_WIDTH,
+        height: PHONE.height,
+      })
+      await bar.getByText(afterTask).waitFor()
+      await bar.getByText(updateCount).waitFor({ state: 'hidden' })
+    } finally {
+      first.release()
+      reading.release()
+    }
+  },
+)
+
+test(
+  'webkit phone: a long tool name is cut short on the working bar’s one line',
+  async () => {
+    const titan = await titanShowingTools()
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Run the long tool'),
+      tool: {
+        id: 'phone_bar_long',
+        name: 'mcp__observability_warehouse_for_every_quarterly_dashboard__read',
+        input: {},
+      },
+      hold: true,
+    })
+
+    try {
+      await titan.chat({ text: 'Run the long tool' })
+      const {
+        page,
+        bar,
+      } = await openWorkingBar({ titan })
+      await bar.getByText(/^Using Observability/).waitFor()
+
+      for (const width of PHONE_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await until({
+          what: `a long tool name on one line at ${width}px`,
+          check: () => fitsOneLine({ bar }),
+        })
+      }
+    } finally {
+      turn.release()
+    }
+  },
+)
