@@ -227,14 +227,14 @@ async function createWindow() {
     return
   }
 
+  let startupFailure: string | undefined
+
   if (process.platform === 'darwin' || process.platform === 'linux') {
     try {
       await startLocal()
     } catch (error) {
-      dialog.showErrorBox(
-        'Othrys could not start',
-        (error as Error).message,
-      )
+      console.error(error)
+      startupFailure = (error as Error).message
     }
   }
 
@@ -372,6 +372,16 @@ async function createWindow() {
       window = undefined
     },
   )
+
+  if (startupFailure !== undefined) {
+    await showConnection({
+      offline: true,
+      error: startupFailure,
+    })
+
+    return
+  }
+
   await connect()
 }
 
