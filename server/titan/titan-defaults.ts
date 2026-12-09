@@ -1,15 +1,15 @@
-import type { NewTitanDefaults, AgentDefaults } from '#settings/model.ts'
+import type { TitanDefaults, AgentDefaults } from '#settings/model.ts'
 import { permissionModes } from '#settings/schema.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 
 const BUILT_IN_MODE = 'bypassPermissions'
 
-export function newTitanSettings({
+export function defaultsForTitan({
   defaults,
   harness,
   account,
 }: {
-  defaults: NewTitanDefaults
+  defaults: TitanDefaults
   harness: Harness
   account?: string
 }): AgentDefaults {

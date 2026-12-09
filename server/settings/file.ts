@@ -161,11 +161,11 @@ function checkDefaultModes({ document }: { document: SettingsDocument }) {
   for (const [
     name,
     { mode },
-  ] of Object.entries(document.global.newTitanDefaults.accounts ?? {})) {
+  ] of Object.entries(document.global.titanDefaults.accounts ?? {})) {
     const provider = document.accounts?.[name]?.provider
 
     if (mode && provider && !permissionModes({ harness: provider }).includes(mode)) {
-      invalid({ issue: `global.newTitanDefaults.accounts.${name}.mode: ${provider} has no ${mode} mode` })
+      invalid({ issue: `global.titanDefaults.accounts.${name}.mode: ${provider} has no ${mode} mode` })
     }
   }
 }

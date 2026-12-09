@@ -28,7 +28,7 @@ export type DoneAfterHours = number | 'off'
 export type HelperSetting = 'auto' | 'off' | AgentConfig
 
 export type AgentDefaults = Pick<AgentConfig, 'model' | 'effort' | 'mode'>
-export type NewTitanDefaults = Partial<Record<AgentConfig['harness'], AgentDefaults>> & {
+export type TitanDefaults = Partial<Record<AgentConfig['harness'], AgentDefaults>> & {
   accounts?: Record<string, AgentDefaults>
 }
 
@@ -43,7 +43,7 @@ export interface Settings extends SharedView {
   reviewMinutes: number
   helper: HelperSetting
   helperTurnMinutes: number
-  newTitanDefaults: NewTitanDefaults
+  titanDefaults: TitanDefaults
   // The Oracle opens with the filters it last had instead of only the current Titan's.
   oracleRememberFilters: boolean
   // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
@@ -69,7 +69,7 @@ export const SETTING_KEYS = [
   'reviewMinutes',
   'helper',
   'helperTurnMinutes',
-  'newTitanDefaults',
+  'titanDefaults',
   'oracleRememberFilters',
   'titanOrder',
   'hiddenTitans',

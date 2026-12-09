@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reviewMinutes: DEFAULT_REVIEW_MINUTES,
   helper: 'auto',
   helperTurnMinutes: 10,
-  newTitanDefaults: {},
+  titanDefaults: {},
   oracleRememberFilters: false,
   titanOrder: [],
   hiddenTitans: [],

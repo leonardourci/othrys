@@ -8,7 +8,7 @@ import { DEFAULT_HARNESS, harnessOf } from '#workers/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TITAN_CARD } from './identity.ts'
-import { newTitanSettings } from './new-titan-defaults.ts'
+import { defaultsForTitan } from './titan-defaults.ts'
 
 export function startsFromSummary({ state }: { state: TitanState }): boolean {
   const agent = state.cards[TITAN_CARD]?.agent
@@ -50,8 +50,8 @@ export function newTitanAgent(): Candidate {
   const registeredAccount = effective.fallback ? undefined : startingAccount
   const agent: Candidate = {
     harness,
-    ...newTitanSettings({
-      defaults: readSettingsFile().document.global.newTitanDefaults,
+    ...defaultsForTitan({
+      defaults: readSettingsFile().document.global.titanDefaults,
       harness,
       account: startingAccount,
     }),

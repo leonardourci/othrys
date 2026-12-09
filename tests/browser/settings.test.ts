@@ -171,12 +171,12 @@ test(
     await choose({ name: 'high' })
     await until({
       what: 'the default effort to save',
-      check: () => othrys.home().settings.settings.newTitanDefaults.claude?.effort === 'high',
+      check: () => othrys.home().settings.settings.titanDefaults.claude?.effort === 'high',
     })
     await choose({ name: 'Model’s effort' })
     await until({
       what: 'the default effort to clear',
-      check: () => othrys.home().settings.settings.newTitanDefaults.claude === undefined,
+      check: () => othrys.home().settings.settings.titanDefaults.claude === undefined,
     })
   },
 )
@@ -223,7 +223,7 @@ test(
       .click()
     await until({
       what: 'the pinned model to save',
-      check: () => /haiku/.test(othrys.home().settings.settings.newTitanDefaults.accounts?.['claude:test']?.model ?? ''),
+      check: () => /haiku/.test(othrys.home().settings.settings.titanDefaults.accounts?.['claude:test']?.model ?? ''),
     })
     expect(await startingRule()).toEqual(before)
     await open()

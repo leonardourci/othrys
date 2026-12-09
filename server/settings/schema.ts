@@ -221,11 +221,11 @@ export const GLOBAL_SCHEMA = {
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
-  newTitanDefaults: {
+  titanDefaults: {
     type: 'object',
     description: 'Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.',
     additionalProperties: false,
-    default: DEFAULT_SETTINGS.newTitanDefaults,
+    default: DEFAULT_SETTINGS.titanDefaults,
     properties: {
       claude: agentDefaults({
         description: 'New Claude Code Titans',

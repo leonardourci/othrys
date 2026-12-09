@@ -1,4 +1,4 @@
-import type { AgentDefaults, NewTitanDefaults } from '#settings/model.ts'
+import type { AgentDefaults, TitanDefaults } from '#settings/model.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
 import { harnessControls } from '#workers/controls.ts'
 import type { EffectiveDispatch, Harness } from '#workers/dispatch-config.ts'
@@ -142,21 +142,21 @@ function replaceOrRemoveEmptyEntry({
   ] : others)
 }
 
-export function NewTitanDefaultsFields({
+export function TitanDefaultsFields({
   defaults,
   effective,
   command,
   connected,
   save,
 }: {
-  defaults: NewTitanDefaults
+  defaults: TitanDefaults
   effective: EffectiveDispatch
   command: Command
   connected: boolean
   save: Save
 }) {
-  const store = ({ next }: { next: NewTitanDefaults }) =>
-    save({ patch: { newTitanDefaults: next } })
+  const store = ({ next }: { next: TitanDefaults }) =>
+    save({ patch: { titanDefaults: next } })
 
   return (
     <SettingStack >

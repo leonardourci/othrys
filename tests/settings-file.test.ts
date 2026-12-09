@@ -849,7 +849,7 @@ test(
               },
             ],
           }
-          document.global.newTitanDefaults = {}
+          document.global.titanDefaults = {}
         },
       })
       const builtIn = await othrys.titan()
@@ -862,7 +862,7 @@ test(
 
       editSettings({
         change: ({ document }) => {
-          document.global.newTitanDefaults = {
+          document.global.titanDefaults = {
             claude: {
               model: 'sonnet',
               effort: 'high',
@@ -887,7 +887,7 @@ test(
       expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
       editSettings({
         change: ({ document }) => {
-          delete document.global.newTitanDefaults.accounts?.['claude:second']
+          delete document.global.titanDefaults.accounts?.['claude:second']
         },
       })
       expect(await agentOf({ titan: await othrys.titan() })).toEqual({
@@ -897,7 +897,7 @@ test(
       })
       editSettings({
         change: ({ document }) => {
-          document.global.newTitanDefaults.accounts = {
+          document.global.titanDefaults.accounts = {
             'claude:second': {
               model: 'haiku',
               mode: 'default',
@@ -910,11 +910,11 @@ test(
           'settings',
           'set',
           '--json',
-          '{"newTitanDefaults":{"accounts":{"claude:second":{"mode":"never"}}}}',
+          '{"titanDefaults":{"accounts":{"claude:second":{"mode":"never"}}}}',
         ],
       })
       expect(refused.code).toBe('VALIDATION_ERROR')
-      expect(refused.error).toContain('global.newTitanDefaults.accounts.claude:second.mode')
+      expect(refused.error).toContain('global.titanDefaults.accounts.claude:second.mode')
 
       const page = await builtIn.page()
       const created = await page.send({
@@ -943,7 +943,7 @@ test(
         change: ({ document }) => {
           document.accounts = before.accounts
           document.dispatch = before.dispatch
-          document.global.newTitanDefaults = before.global.newTitanDefaults
+          document.global.titanDefaults = before.global.titanDefaults
         },
       })
     }

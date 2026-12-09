@@ -81,7 +81,7 @@
           "minimum": 240,
           "default": 520
         },
-        "newTitanDefaults": {
+        "titanDefaults": {
           "type": "object",
           "description": "Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.",
           "additionalProperties": false,
