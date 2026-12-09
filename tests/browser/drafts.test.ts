@@ -19,6 +19,31 @@ const composerOf = ({ page }: { page: Page }) => page.locator('[data-titan-works
     exact: true,
   },
 )
+const cachedDraftTexts = ({ page }: { page: Page }) => page.evaluate(async () => {
+  const database = await new Promise<IDBDatabase>((
+    resolve,
+    reject,
+  ) => {
+    const request = indexedDB.open(
+      'othrys-composer-drafts',
+      1,
+    )
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  const drafts = await new Promise<{ text: string }[]>((
+    resolve,
+    reject,
+  ) => {
+    const request = database.transaction('drafts').objectStore('drafts')
+      .getAll()
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  database.close()
+
+  return drafts.map(draft => draft.text)
+})
 
 test(
   'two isolated devices share drafts, recover offline edits after reload, and sending clears every device',
@@ -83,31 +108,7 @@ test(
     await phoneComposer.fill('Offline phone edit')
     await until({
       what: 'offline draft cache',
-      check: () => phone.evaluate(async () => {
-        const database = await new Promise<IDBDatabase>((
-          resolve,
-          reject,
-        ) => {
-          const request = indexedDB.open(
-            'othrys-composer-drafts',
-            1,
-          )
-          request.onsuccess = () => resolve(request.result)
-          request.onerror = () => reject(request.error)
-        })
-        const drafts = await new Promise<{ text: string }[]>((
-          resolve,
-          reject,
-        ) => {
-          const request = database.transaction('drafts').objectStore('drafts')
-            .getAll()
-          request.onsuccess = () => resolve(request.result)
-          request.onerror = () => reject(request.error)
-        })
-        database.close()
-
-        return drafts.some(draft => draft.text === 'Offline phone edit')
-      }),
+      check: async () => (await cachedDraftTexts({ page: phone })).includes('Offline phone edit'),
     })
     expect(await laptopComposer.innerText()).toBe('Edited directly in the draft file')
     await phone.evaluate(
@@ -319,9 +320,10 @@ test(
 )
 
 test(
-  'a draft typed into a provisional task follows its confirmed chat identity',
+  'a task-creation prompt survives reload and clears once saved, and a draft typed into the provisional task follows its confirmed chat identity',
   async () => {
     const titan = await othrys.titan()
+    const creationPrompt = 'An unsent creation prompt'
     let releaseCreate: (() => void) | undefined
     const phone = await openTitan({
       port: othrys.port(),
@@ -358,13 +360,30 @@ test(
         exact: true,
       },
     ).click()
-    await workspace.getByRole(
+    const taskTitle = workspace.getByRole(
       'textbox',
       {
         name: 'Task title',
         exact: true,
       },
-    ).fill('Draft through confirmation')
+    )
+    const description = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Description',
+        exact: true,
+      },
+    )
+    await taskTitle.fill('Draft through confirmation')
+    await description.fill(creationPrompt)
+    await phone.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await until({
+      what: 'creation prompt recovery copy',
+      check: async () => (await cachedDraftTexts({ page: phone })).includes(creationPrompt),
+    })
+    await phone.reload()
+    await expect.poll(() => taskTitle.inputValue()).toBe('Draft through confirmation')
+    await expect.poll(() => description.innerText()).toBe(creationPrompt)
     await workspace.getByRole(
       'button',
       {
@@ -409,6 +428,10 @@ test(
       check: () => !!othrys.home().scopes[titan.id]?.state.keys[temporaryId],
     })
     const confirmedId = othrys.home().scopes[titan.id].state.keys[temporaryId]
+    await until({
+      what: 'saved creation prompt cleared',
+      check: async () => (await cachedDraftTexts({ page: phone })).every(text => text !== creationPrompt),
+    })
     await until({
       what: 'draft under confirmed identity',
       check: () => othrys.home().scopes[titan.id]?.drafts[confirmedId]?.text === 'Typed before confirmation',
@@ -514,31 +537,7 @@ test(
     await phone.evaluate(() => window.dispatchEvent(new Event('pagehide')))
     await until({
       what: 'provisional draft recovery copy',
-      check: () => phone.evaluate(async () => {
-        const database = await new Promise<IDBDatabase>((
-          resolve,
-          reject,
-        ) => {
-          const request = indexedDB.open(
-            'othrys-composer-drafts',
-            1,
-          )
-          request.onsuccess = () => resolve(request.result)
-          request.onerror = () => reject(request.error)
-        })
-        const drafts = await new Promise<{ text: string }[]>((
-          resolve,
-          reject,
-        ) => {
-          const request = database.transaction('drafts').objectStore('drafts')
-            .getAll()
-          request.onsuccess = () => resolve(request.result)
-          request.onerror = () => reject(request.error)
-        })
-        database.close()
-
-        return drafts.some(draft => draft.text === 'Recover after uncertain delivery')
-      }),
+      check: async () => (await cachedDraftTexts({ page: phone })).includes('Recover after uncertain delivery'),
     })
     await until({
       what: 'server accepted task creation',
