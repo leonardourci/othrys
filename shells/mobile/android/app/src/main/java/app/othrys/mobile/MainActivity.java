@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
     private JSONObject nativeSurface;
     private Runnable surfaceAction;
     private Runnable surfaceDismiss;
+    private String displayedError;
     private final ArrayDeque<String> deferredErrors = new ArrayDeque<>();
     private boolean checkOnPageFinished;
     private String pageLoading;
@@ -186,10 +187,15 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         showNativeSurface("Othrys", message, null, null, null, null);
+        displayedError = message;
     }
 
     String showNativeSurface(String title, String message, String label, String action,
                            Runnable runAction, Runnable dismiss) {
+        if (displayedError != null) {
+            deferredErrors.addFirst(displayedError);
+            displayedError = null;
+        }
         if (surfaceDismiss != null) surfaceDismiss.run();
         String token = UUID.randomUUID().toString();
         try {
@@ -224,6 +230,7 @@ public class MainActivity extends BridgeActivity {
 
     void clearNativeSurface() {
         nativeSurface = null;
+        displayedError = null;
         surfaceAction = null;
         surfaceDismiss = null;
         publishNativeSurface();

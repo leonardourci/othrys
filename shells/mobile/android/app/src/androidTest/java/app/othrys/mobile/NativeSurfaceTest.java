@@ -42,9 +42,11 @@ public class NativeSurfaceTest {
         String previousServer = preferences.getString("server", null);
         MainActivity activity = null;
         CountDownLatch observerInstalled = new CountDownLatch(1);
+        CountDownLatch manifestRequested = new CountDownLatch(1);
+        CountDownLatch releaseManifest = new CountDownLatch(1);
         InetAddress loopback = InetAddress.getByName("127.0.0.1");
         try (ServerSocket server = new ServerSocket(0, 0, loopback)) {
-            Thread responses = new Thread(() -> serve(server, observerInstalled));
+            Thread responses = new Thread(() -> serve(server, observerInstalled, manifestRequested, releaseManifest));
             responses.start();
             String address = "http://127.0.0.1:" + server.getLocalPort() + "/";
             preferences.edit().putString("server", address).commit();
@@ -76,11 +78,13 @@ public class NativeSurfaceTest {
                 });
             });
             observerInstalled.countDown();
-            waitFor("window.othrysNativeSurface?.title === 'Update Othrys'");
-            String oldToken = surfaceToken();
+            assertTrue("Update manifest was not requested", manifestRequested.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             MainActivity running = activity;
             instrumentation.runOnMainSync(() -> running.showNativeError("Could not paste the image."));
-            assertEquals(oldToken, surfaceToken());
+            waitFor("window.othrysNativeSurface?.message === 'Could not paste the image.'");
+            releaseManifest.countDown();
+            waitFor("window.othrysNativeSurface?.title === 'Update Othrys'");
+            String oldToken = surfaceToken();
             navigate("download", oldToken);
             waitFor("window.othrysNativeSurface?.title === 'Update failed'");
             String failureToken = surfaceToken();
@@ -108,6 +112,7 @@ public class NativeSurfaceTest {
             waitFor("location.origin === 'https://localhost'");
         } finally {
             observerInstalled.countDown();
+            releaseManifest.countDown();
             if (activity != null) {
                 MainActivity running = activity;
                 instrumentation.runOnMainSync(running::finish);
@@ -154,7 +159,8 @@ public class NativeSurfaceTest {
         fail("Page did not reach: " + expression + "; surface: " + evaluate("window.othrysNativeSurface"));
     }
 
-    private void serve(ServerSocket server, CountDownLatch observerInstalled) {
+    private void serve(ServerSocket server, CountDownLatch observerInstalled, CountDownLatch manifestRequested,
+                       CountDownLatch releaseManifest) {
         try {
             if (!observerInstalled.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("WebView observer was not installed");
@@ -169,7 +175,14 @@ public class NativeSurfaceTest {
                         if (line == null || line.isEmpty()) break;
                     }
                     String checksum = "0000000000000000000000000000000000000000000000000000000000000000";
-                    String body = first != null && first.startsWith("GET /android-update HTTP/")
+                    boolean manifest = first != null && first.startsWith("GET /android-update HTTP/");
+                    if (manifest) {
+                        manifestRequested.countDown();
+                        if (!releaseManifest.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Update manifest was not released");
+                        }
+                    }
+                    String body = manifest
                             ? "{\"versionCode\":2000000000,\"versionName\":\"trial\",\"sha256\":\"" + checksum
                               + "\",\"apk\":\"2000000000-" + checksum + ".apk\"}"
                             : "<html><title>Scratch Othrys</title></html>";
