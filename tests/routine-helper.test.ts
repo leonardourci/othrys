@@ -151,6 +151,7 @@ test.each([
     })).toBe(true)
     await opened.promise
     const batch = helper.inspect().batchId
+
     if (!batch) {
       throw new Error('Expected an active helper batch')
     }
