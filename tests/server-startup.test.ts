@@ -6,6 +6,8 @@ import { infoPath } from '#core/server-state.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { othrys, parsed, startOthrys } from './setup/othrys.ts'
 
+const EARLY_ANSWER_WINDOW_MS = 1000
+
 const mount = vi.hoisted(() => ({
   blocked: false,
   entered: () => {},
@@ -158,11 +160,14 @@ test(
     })
 
     try {
-      // Gives a command that does not wait the chance to answer while the Titan is still unrestored.
-      await Promise.race([
-        sending,
-        setTimeout(1000),
+      const answeredBeforeRestore = await Promise.race([
+        sending.then(() => true),
+        setTimeout(
+          EARLY_ANSWER_WINDOW_MS,
+          false,
+        ),
       ])
+      expect(answeredBeforeRestore).toBe(false)
     } finally {
       mount.blocked = false
       release.resolve()
@@ -191,7 +196,6 @@ test(
         args: [
           'titan',
           'messages',
-          '--titan=default',
           '--titan',
           titan.id,
           '--json',

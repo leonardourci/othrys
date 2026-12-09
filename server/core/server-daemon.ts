@@ -1093,7 +1093,7 @@ export async function startServer({
   }
 
   async function waitForTitanRestore({ titanId: id }: { titanId: string }): Promise<void> {
-    if (served.has(id) || !titanIds().includes(id)) {
+    if (closed || served.has(id) || !titanIds().includes(id)) {
       return
     }
 
