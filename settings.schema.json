@@ -81,6 +81,119 @@
           "minimum": 240,
           "default": 520
         },
+        "newTitanDefaults": {
+          "type": "object",
+          "description": "The model, effort and permission mode a new Titan starts with. Each comes from its account’s entry, else its provider’s, else Othrys’s own: the login’s model and effort, with bypass permissions. Existing Titans and workers’ dispatch rules are unaffected.",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "claude": {
+              "type": "object",
+              "description": "New Claude Code Titans",
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "The model; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "effort": {
+                  "type": "string",
+                  "description": "The effort; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "mode": {
+                  "type": "string",
+                  "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
+                  "enum": [
+                    "default",
+                    "acceptEdits",
+                    "plan",
+                    "auto",
+                    "bypassPermissions"
+                  ]
+                }
+              }
+            },
+            "codex": {
+              "type": "object",
+              "description": "New Codex Titans",
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "The model; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "effort": {
+                  "type": "string",
+                  "description": "The effort; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "mode": {
+                  "type": "string",
+                  "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
+                  "enum": [
+                    "untrusted",
+                    "on-request",
+                    "never",
+                    "bypassPermissions"
+                  ]
+                }
+              }
+            },
+            "accounts": {
+              "type": "object",
+              "description": "Overrides of the provider’s entry, by account name",
+              "propertyNames": {
+                "type": "string",
+                "description": "An account name",
+                "minLength": 1,
+                "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "description": "New Titans on this account",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "The model; leave it out for the next default in line",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "The effort; leave it out for the next default in line",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
+                    "enum": [
+                      "default",
+                      "acceptEdits",
+                      "plan",
+                      "auto",
+                      "bypassPermissions",
+                      "untrusted",
+                      "on-request",
+                      "never"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "affects": [
+            "the model, effort and permission mode of Titans created from now on"
+          ]
+        },
         "doneAfterHours": {
           "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
           "default": 1,
@@ -356,7 +469,7 @@
       "type": "object",
       "description": "Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
       "affects": [
-        "which harness, model and account new workers and Titan start on"
+        "which harness, model and account new workers start on, and which harness and account new Titans start on"
       ]
     },
     "accounts": {

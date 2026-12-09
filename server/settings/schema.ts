@@ -9,7 +9,9 @@ import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
 import { ACCOUNT_LABEL_MAX } from '#workers/account-choice.ts'
 import { NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
-import { HARNESSES } from '#workers/providers.ts'
+import { harnessControls } from '#workers/controls.ts'
+import { HARNESSES, providerIdOf } from '#workers/providers.ts'
+import type { Harness } from '#workers/dispatch-config.ts'
 import type { Settings } from './model.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES } from './settings.ts'
 
@@ -130,6 +132,37 @@ const titanIds = ({
   default: defaults,
 })
 
+const permissionModes = ({ harness }: { harness: Harness }) => harnessControls({
+  provider: providerIdOf({ harness }),
+  hosted: true,
+})!.controls.find(control => control.setting === 'mode')!.options.map(option => option.value)
+
+const agentDefaults = ({
+  description,
+  harnesses,
+}: {
+  description: string
+  harnesses: readonly Harness[]
+}): SettingSchema => ({
+  type: 'object',
+  description,
+  additionalProperties: false,
+  properties: {
+    model: text({
+      description: 'The model; leave it out for the next default in line',
+      pattern: AGENT_FLAG,
+    }),
+    effort: text({
+      description: 'The effort; leave it out for the next default in line',
+      pattern: AGENT_FLAG,
+    }),
+    mode: choice({
+      description: 'The permission mode; leave it out for the next default in line, which ends at bypassPermissions',
+      values: [...new Set(harnesses.flatMap(harness => permissionModes({ harness })))],
+    }),
+  },
+})
+
 export const GLOBAL_SCHEMA = {
   theme: choice({
     description: 'System follows your computer’s light or dark setting.',
@@ -183,6 +216,35 @@ export const GLOBAL_SCHEMA = {
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
+  newTitanDefaults: {
+    type: 'object',
+    description: 'The model, effort and permission mode a new Titan starts with. Each comes from its account’s entry, else its provider’s, else Othrys’s own: the login’s model and effort, with bypass permissions. Existing Titans and workers’ dispatch rules are unaffected.',
+    additionalProperties: false,
+    default: DEFAULT_SETTINGS.newTitanDefaults,
+    properties: {
+      claude: agentDefaults({
+        description: 'New Claude Code Titans',
+        harnesses: ['claude'],
+      }),
+      codex: agentDefaults({
+        description: 'New Codex Titans',
+        harnesses: ['codex'],
+      }),
+      accounts: {
+        type: 'object',
+        description: 'Overrides of the provider’s entry, by account name',
+        propertyNames: text({
+          description: 'An account name',
+          pattern: NAME,
+        }),
+        additionalProperties: agentDefaults({
+          description: 'New Titans on this account',
+          harnesses: HARNESSES,
+        }),
+      },
+    },
+    affects: ['the model, effort and permission mode of Titans created from now on'],
+  },
   doneAfterHours: {
     description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.',
     default: DEFAULT_SETTINGS.doneAfterHours,
@@ -471,7 +533,7 @@ export const SETTINGS_SCHEMA: SettingSchema = {
     dispatch: {
       type: 'object',
       description: 'Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
-      affects: ['which harness, model and account new workers and Titan start on'],
+      affects: ['which harness, model and account new workers start on, and which harness and account new Titans start on'],
     },
     accounts: {
       type: 'object',
