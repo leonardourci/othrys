@@ -33,20 +33,17 @@ function taskStateText({
   return `# ${card.title}\n\n${lines.map(line => `- ${line}`).join('\n')}\n`
 }
 
-function readTaskState({ path }: { path: string }): string | undefined {
+function matchesTaskState({ path, text }: { path: string; text: string }): boolean {
   try {
-    return readFileSync(
-      path,
-      'utf8',
-    )
+    return readFileSync(path).equals(Buffer.from(text))
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
+    log({
+      level: 'warn',
+      operation: 'task.state-file.read',
+      error,
+    })
 
-    if (code === 'ENOENT' || code === 'EACCES' || code === 'EPERM') {
-      return undefined
-    }
-
-    throw error
+    return false
   }
 }
 
@@ -89,9 +86,10 @@ export function writeTaskStates({
       )
 
       const previous = written.get(card.id)
-        ?? (current?.isFile() ? readTaskState({ path }) : undefined)
+      const unchanged = current?.isFile()
+        && (previous === undefined ? matchesTaskState({ path, text }) : previous === text)
 
-      if (previous === text && current?.isFile()) {
+      if (unchanged) {
         written.set(
           card.id,
           text,

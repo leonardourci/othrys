@@ -12,7 +12,7 @@ test(
 
     for (const title of [
       'Unchanged task',
-      'Stale task',
+      'Stale task �',
       'Missing task',
       'Unreadable task',
     ]) {
@@ -35,16 +35,18 @@ test(
       ))
     }
 
-    const contents = paths.map(path => readFileSync(
-      path,
-      'utf8',
-    ))
+    const contents = paths.map(path => readFileSync(path))
     const inode = statSync(paths[0]).ino
     await app.restart({
       whileStopped: () => {
+        const [before, ...after] = contents[1].toString('utf8').split('�')
         writeFileSync(
           paths[1],
-          'stale content',
+          Buffer.concat([
+            Buffer.from(before),
+            Buffer.from([0xff]),
+            Buffer.from(after.join('�')),
+          ]),
         )
         unlinkSync(paths[2])
         chmodSync(
@@ -54,9 +56,6 @@ test(
       },
     })
     expect(statSync(paths[0]).ino).toBe(inode)
-    expect(paths.map(path => readFileSync(
-      path,
-      'utf8',
-    ))).toEqual(contents)
+    expect(paths.map(path => readFileSync(path))).toEqual(contents)
   },
 )
