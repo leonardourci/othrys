@@ -132,3 +132,51 @@ test(
     expect(await updates.getAttribute('aria-checked')).toBe('true')
   },
 )
+
+test(
+  'a default for new Titans saves from Settings and clears back to the built-in one',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    ).fill('new titan')
+    const effort = page.getByRole(
+      'group',
+      {
+        name: 'Claude Code',
+        exact: true,
+      },
+    ).getByRole(
+      'combobox',
+      { name: 'Effort' },
+    )
+
+    const choose = async ({ name }: { name: string }) => {
+      await effort.click()
+      await page.getByRole(
+        'option',
+        {
+          name,
+          exact: true,
+        },
+      ).click()
+    }
+
+    await choose({ name: 'high' })
+    await until({
+      what: 'the default effort to save',
+      check: () => othrys.home().settings.settings.newTitanDefaults.claude?.effort === 'high',
+    })
+    await choose({ name: 'Model’s effort' })
+    await until({
+      what: 'the default effort to clear',
+      check: () => othrys.home().settings.settings.newTitanDefaults.claude === undefined,
+    })
+  },
+)
