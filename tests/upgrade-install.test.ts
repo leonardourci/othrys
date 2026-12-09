@@ -15,6 +15,7 @@ const UPGRADE_ENDED = [
   'current',
   'failed',
   'refused',
+  'stopped',
 ]
 
 const source = join(

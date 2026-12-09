@@ -207,7 +207,7 @@ const checkout = () => [
 
 test(
   'an update that would write over untracked or ignored files fails before changing anything and names them',
-  async ({ onTestFinished }) => {
+  async () => {
     const titan = await othrys.titan()
     write({
       path: join(
@@ -344,9 +344,9 @@ test(
     }
 
     await upgrade({ titan })
-    await until({
-      what: 'the unblocked upgrade to restart',
-      check: () => upgrades({ titan }).find(operation => operation.state === 'restarting'),
+    await settled({
+      titan,
+      state: 'restarting',
     })
     expect(folder.head()).toBe(next)
     expect(readFileSync(
@@ -361,7 +361,7 @@ test.each([
   { changeTrackedFile: true },
   { changeTrackedFile: false },
 ])(
-  'a partial pull restores the folder when updating a tracked file is $changeTrackedFile',
+  'a pull that stops part-way restores the folder (incoming change to a tracked file: $changeTrackedFile)',
   async ({ changeTrackedFile }) => {
     const titan = await othrys.titan()
     const config = ({ args }: { args: string[] }) => git({

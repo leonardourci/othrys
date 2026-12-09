@@ -259,24 +259,18 @@ const trackedChanges = ({ root }: { root: string }) => git({
 })
 
 async function checkReplacedDeletions({ root }: { root: string }) {
-  const deletions = await Promise.all([
-    [
-      'diff',
-      '--cached',
-    ],
-    ['diff'],
-  ].map(command => git({
+  const deletedPaths = (await git({
     root,
     args: [
-      ...command,
+      'diff',
+      'HEAD',
       '--no-renames',
       '--diff-filter=D',
       '--name-only',
       '-z',
     ],
-  })))
-  const deletedPaths = new Set(deletions.flatMap(paths => paths.split('\0').filter(Boolean)))
-  const replacements = [...deletedPaths].filter(path => lstatSync(
+  })).split('\0').filter(Boolean)
+  const replacements = deletedPaths.filter(path => lstatSync(
     join(
       root,
       path,
