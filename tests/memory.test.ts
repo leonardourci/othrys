@@ -216,6 +216,11 @@ test.each([
     const project = titan.folder({ name: projectName })
     const projectMemory = `projects/${projectName}.md`
 
+    rmSync(
+      memoryFile({ file: 'workers.md' }),
+      { force: true },
+    )
+
     if (sharedRules) {
       writeMemory({
         file: 'workers.md',
