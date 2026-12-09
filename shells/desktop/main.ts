@@ -511,7 +511,10 @@ void app.whenReady().then(async () => {
         dirname(dirname(dirname(process.execPath))),
       ],
     ).catch(error => {
-      console.error('Could not read the Othrys app signature', error)
+      console.error(
+        'Could not read the Othrys app signature',
+        error,
+      )
 
       return undefined
     })
