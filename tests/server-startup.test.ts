@@ -183,7 +183,7 @@ test(
     mount.wait = release.promise
     const server = await startServer({
       port: 0,
-      restoreWait: 50,
+      commandRestoreTimeoutMs: 50,
     })
 
     try {
@@ -191,6 +191,7 @@ test(
         args: [
           'titan',
           'messages',
+          '--titan=default',
           '--titan',
           titan.id,
           '--json',

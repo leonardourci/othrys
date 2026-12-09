@@ -10,7 +10,6 @@ import { withLogRequest } from '#diagnostics/context.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename, dirname } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { mkdirSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
@@ -47,7 +46,7 @@ import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
-const RESTORE_WAIT_MS = 60_000
+const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 
 // Only the named and default Titans must load; any other Titan that fails is skipped and reported.
 const bearer = ({ req }: { req: IncomingMessage }) => {
@@ -102,8 +101,7 @@ export async function startServer({
   followDelay?: number
   queueDelay?: number
   recoveryPause?: number
-  // How long a command waits for its Titan's restore; tests shorten it.
-  restoreWait?: number
+  commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   reminderScheduler?: ReminderScheduler
@@ -416,7 +414,7 @@ export async function startServer({
         status: 200,
         body: await runForRequest({
           body: await readBody({ req }),
-          restored,
+          waitForTitanRestore,
         }),
       })
     }
@@ -1094,26 +1092,27 @@ export async function startServer({
     }
   }
 
-  // The server is ready before most Titans are restored, so a command waits for the one it names.
-  async function restored({ titanId: id }: { titanId: string }): Promise<void> {
+  async function waitForTitanRestore({ titanId: id }: { titanId: string }): Promise<void> {
     if (served.has(id) || !titanIds().includes(id)) {
       return
     }
 
-    const settled = await Promise.race([
-      mountDiscoveredTitan({ id }).then(() => true),
-      delay(
-        options.restoreWait ?? RESTORE_WAIT_MS,
-        false,
-        { ref: false },
-      ),
-    ])
-
-    if (!settled) {
-      throw new TitanError({
+    const deadline = Promise.withResolvers<never>()
+    const timer = setTimeout(
+      () => deadline.reject(new TitanError({
         message: `Titan ${id} is still being restored after a restart; nothing was done, so try again`,
         code: 'NOT_RUNNING',
-      })
+      })),
+      options.commandRestoreTimeoutMs ?? COMMAND_RESTORE_TIMEOUT_MS,
+    ).unref()
+
+    try {
+      await Promise.race([
+        mountDiscoveredTitan({ id }),
+        deadline.promise,
+      ])
+    } finally {
+      clearTimeout(timer)
     }
   }
 

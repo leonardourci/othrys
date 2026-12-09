@@ -435,13 +435,13 @@ export async function runCli({
   stdout,
   stderr = stdout,
   remote = false,
-  ready,
+  beforeCommand,
 }: {
   argv: string[]
   stdout: Writable
   stderr?: Writable
   remote?: boolean
-  ready?(): Promise<void>
+  beforeCommand?(): Promise<void>
 }): Promise<void> {
   let json = argv.includes('--json')
 
@@ -480,7 +480,7 @@ export async function runCli({
       })
     }
 
-    await ready?.()
+    await beforeCommand?.()
 
     let output = command === 'serve'
       ? await serve({
