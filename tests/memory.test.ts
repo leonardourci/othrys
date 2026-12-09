@@ -215,6 +215,7 @@ test.each([
     const projectName = `worker-app-${fileState}`
     const project = titan.folder({ name: projectName })
     const projectMemory = `projects/${projectName}.md`
+    const taskKey = `memory-worker-${fileState}`
 
     rmSync(
       memoryFile({ file: 'workers.md' }),
@@ -245,7 +246,7 @@ test.each([
         'create',
         '--no-start',
         '--key',
-        'memory-worker',
+        taskKey,
         '--title',
         'Use project memory',
         '--project',
@@ -256,7 +257,7 @@ test.each([
       args: [
         'task',
         'start',
-        'memory-worker',
+        taskKey,
         '--folder',
         project,
         '--harness',
@@ -269,7 +270,9 @@ test.each([
       check: () => worker.received.length > 0,
     })
     expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
-    expect(worker.received[0]).toContain(`Before asking Titan for permission or starting a long or heavy job, read ${memoryFile({ file: 'workers.md' })} if it exists.`)
+    expect(worker.received[0]).toContain('Before asking Titan for permission or starting a long or heavy job, read')
+    expect(worker.received[0]).toContain(memoryFile({ file: 'workers.md' }))
+    expect(worker.received[0]).toContain('if the file exists')
 
     if (sharedRules) {
       expect(worker.received[0]).not.toContain(sharedRules)

@@ -60,10 +60,10 @@ function workerHeader({
     'Scope: work inside your current folder, the task\'s own copy, and on nothing outside this task.',
     'Authority: run routine commands (reading, building, testing, linting, committing on your own branch) without asking. Hosted tool permission requests still use the harness permission flow.',
     'Ask Titan, never the owner, by appending `needs-you: <question>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. Wait for the answer before dependent work; continue independent, already-authorized work.',
-    `Before asking Titan for permission or starting a long or heavy job, read ${join(
+    `Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${join(
       memoryDir(),
       WORKERS_FILE,
-    )} if it exists.`,
+    )}" if the file exists. This read is allowed outside your task folder.`,
     READINESS_INSTRUCTIONS,
     ...stops,
     '</othrys-worker>',
