@@ -229,7 +229,7 @@ for (const engine of ENGINES) {
 }
 
 test(
-  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view, and a wide screen shows the whole action without the count again',
+  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view, and a wide screen shows the whole action and no count',
   async () => {
     const titan = await titanShowingTools()
     const key = 'observability-dashboard-rework'
@@ -285,6 +285,7 @@ test(
         bar,
       } = await openWorkingBar({ titan })
       const afterTask = '’s worker'
+      const updateCount = /^\+\d+$/
       await bar.locator('.task-reference-title').waitFor()
       await until({
         what: 'screen readers to hear the queued updates in words',
@@ -302,8 +303,7 @@ test(
           check: async () => {
             const task = await bar.locator('.task-reference-title').boundingBox()
             const space = await barSpace({ bar })
-            seen = {
-              space,
+            const clauses = {
               fits: fitsOneLine({ space }),
               actionWhole: await bar.locator('.action-words').first()
                 .evaluate(
@@ -315,10 +315,14 @@ test(
                 ),
               endsAtTask: !await bar.getByText(afterTask).isVisible(),
               taskReadable: task !== null && task.width >= READABLE_TASK_WIDTH,
-              countShown: await bar.getByText(/^\+\d+$/).isVisible(),
+              countShown: await bar.getByText(updateCount).isVisible(),
+            }
+            seen = {
+              space,
+              ...clauses,
             }
 
-            return Object.values(seen).every(Boolean)
+            return Object.values(clauses).every(Boolean)
           },
         }).catch((error: Error) => {
           throw new Error(`${error.message}: ${JSON.stringify(seen)}`)
@@ -330,7 +334,7 @@ test(
         height: PHONE.height,
       })
       await bar.getByText(afterTask).waitFor()
-      await bar.getByText(/^\+\d+$/).waitFor({ state: 'hidden' })
+      await bar.getByText(updateCount).waitFor({ state: 'hidden' })
     } finally {
       first.release()
       reading.release()
