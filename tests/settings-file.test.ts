@@ -824,13 +824,18 @@ test(
     })).titan.titan.agent
     await othrys.titan()
     const before = savedSettings()
+    const login = before.accounts['claude:test']
+
+    if (!login) {
+      throw new Error('Missing Claude test account')
+    }
 
     try {
       editSettings({
         change: ({ document }) => {
           document.accounts['claude:second'] = {
             provider: 'claude',
-            folder: document.accounts['claude:test']!.folder,
+            folder: login.folder,
           }
           document.dispatch.rules.titan = {
             when: 'Titan',
@@ -840,6 +845,7 @@ test(
                 account: 'claude:second',
                 model: 'opus',
                 effort: 'low',
+                fast: true,
               },
             ],
           }
@@ -851,6 +857,7 @@ test(
         harness: 'claude',
         account: 'claude:second',
         mode: 'bypassPermissions',
+        fast: true,
       })
 
       editSettings({
@@ -875,6 +882,7 @@ test(
         model: 'haiku',
         effort: 'high',
         mode: 'default',
+        fast: true,
       }
       expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
 
@@ -898,6 +906,7 @@ test(
         harness: 'claude',
         account: 'claude:second',
         mode: 'bypassPermissions',
+        fast: true,
       })
     } finally {
       editSettings({

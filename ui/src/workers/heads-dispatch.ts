@@ -41,18 +41,6 @@ export const resolvedAccount = ({
   harness: agent.harness,
 }) : undefined)
 
-export const titanLogin = ({
-  harness,
-  account,
-}: Pick<AgentConfig, 'harness' | 'account'>): Partial<AgentConfig> => ({
-  harness,
-  account,
-  model: undefined,
-  effort: undefined,
-  mode: undefined,
-  fast: undefined,
-})
-
 type Readable = Pick<ReturnType<typeof dispatchSettings>, 'refresh'>
 
 function useRefreshed({

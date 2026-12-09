@@ -6,7 +6,7 @@ import { DEFAULT_DONE_HOURS, MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
-import { DISPATCH_CHANGED, resolvedAccount, titanLogin } from '#web-workers/heads-dispatch.ts'
+import { DISPATCH_CHANGED, resolvedAccount } from '#web-workers/heads-dispatch.ts'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { PickerField } from '#web-workers/agent-picker.tsx'
 import { accountName, providerFor } from '#web-workers/account-model-picker.tsx'
@@ -224,12 +224,18 @@ export function StartingAccount({
             return
           }
 
-          saveTitan({
-            patch: titanLogin({
-              harness: login.provider,
-              account: value,
-            }),
-          })
+          const patch: Partial<AgentConfig> = {
+            harness: login.provider,
+            account: value,
+          }
+
+          if (login.provider !== rule.harness) {
+            patch.model = undefined
+            patch.effort = undefined
+            patch.mode = undefined
+          }
+
+          saveTitan({ patch })
         }}
       />
     </SettingStack>

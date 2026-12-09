@@ -185,6 +185,13 @@ test(
   'pinning a model saves it as that account’s default for new Titans and marks it',
   async () => {
     const titan = await othrys.titan()
+    const startingRule = async () => (await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })).document.rules.titan
+    const before = await startingRule()
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -218,6 +225,7 @@ test(
       what: 'the pinned model to save',
       check: () => /haiku/.test(othrys.home().settings.settings.newTitanDefaults.accounts?.['claude:test']?.model ?? ''),
     })
+    expect(await startingRule()).toEqual(before)
     await open()
     await page.getByRole(
       'button',

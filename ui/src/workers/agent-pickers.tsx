@@ -12,7 +12,6 @@ import { AccountModelPicker, type Selection } from './account-model-picker.tsx'
 import { AgentSettingsMenu, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
 import { resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
 import { saveSharedSettings, useSharedSettings } from '#web-settings/shared-settings.ts'
-import { newTitanSettings } from '#titan/new-titan-defaults.ts'
 
 const PICKERS_CLASS = 'titan-agent-pickers flex min-w-0 flex-1 flex-wrap items-center gap-0.5 in-[.settings-page]:gap-(--settings-column-gap) data-folded:relative in-[.settings-page]:[&_.fast-toggle]:w-(--agent-control-h) [&_.picker-field]:block [&_.picker-field]:min-w-0 [&_.picker-field]:text-meta [&_.picker-field>span]:hidden [&_.select]:min-w-0 [&_.select-menu]:absolute [&_.select-menu]:top-auto [&_.select-menu]:bottom-control-menu [&_.select>.button]:min-h-6.5 [&_.select>.button]:gap-0.75 [&_.select>.button]:border-0 [&_.select>.button]:bg-transparent [&_.select>.button]:px-1.25 [&_.select>.button]:py-0.5 [&_.select>.button]:text-meta [&_.select>.button]:text-muted [&_.select>.button>svg:not(:last-child)]:text-ink in-[.settings-page]:[&_:is(.select>.button,.account-model-picker>.button,.fast-toggle)]:min-h-(--agent-control-h) in-[.settings-page]:[&_:is(.select>.button,.account-model-picker>.button,.fast-toggle)]:text-ui [&_:is(.select>.button,.account-model-picker>.button,.fast-toggle):is(:hover,:focus-visible):not(:disabled)]:bg-hover [&[data-folded]>.agent-pickers-row]:pointer-events-none [&[data-folded]>.agent-pickers-row]:invisible [&[data-folded]>.agent-pickers-row]:absolute'
 
@@ -127,11 +126,9 @@ export function AgentPickers({
   const defaultModel = ({
     harness,
     account,
-  }: Pick<AgentConfig, 'harness' | 'account'>) => newTitanSettings({
-    defaults,
-    harness,
-    account,
-  }).model
+  }: Pick<AgentConfig, 'harness' | 'account'>) => account
+    ? defaults.accounts?.[account]?.model
+    : defaults[harness]?.model
 
   const change = async ({ next }: { next: AgentConfig }) => {
     setSaveError('')
