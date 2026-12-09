@@ -11,6 +11,7 @@ import { titanIds, titanDir } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { liveTask } from '#tasks/select.ts'
 import { titanConfig } from './config.ts'
+import { newTitanAgent } from './agent-choice.ts'
 import { readServer, askHost } from '#core/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { findSession } from '#workers/session-attachments.ts'
@@ -308,6 +309,10 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         ...kept,
         id: identity,
         ...(session ? { session: session.id } : {}),
+      }
+
+      if (!state.config && !state.cards[TITAN_CARD]) {
+        titan.agent = newTitanAgent()
       }
 
       const command = values.command === undefined ? current.command : String(values.command).trim()
