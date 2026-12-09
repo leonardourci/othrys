@@ -1,5 +1,5 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
-import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type EventHandler, type SyntheticEvent } from 'react'
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefCallback, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type EventHandler, type SyntheticEvent } from 'react'
 
 export const HOVER_CLAIM = 'othrys-tooltip'
 export const LINK_TOOLTIP_DELAY = 1500
@@ -12,9 +12,8 @@ function followEvent<Event extends SyntheticEvent>({
 }: {
   first?: EventHandler<Event>
   next: EventHandler<Event>
-}) {
-  // eslint-disable-next-line othrys/object-params -- React owns event callback signatures.
-  return (event: Event) => {
+}): EventHandler<Event> {
+  return event => {
     first?.(event)
     next(event)
   }
@@ -63,15 +62,15 @@ export function Tooltip({
     requested,
     setVisible,
   ] = useState(false)
-  const visible = requested && !disabled && content != null && content !== ''
+  const hasContent = content != null && content !== '' && typeof content !== 'boolean'
+  const visible = requested && !disabled && hasContent
 
   const child = isValidElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }>(children)
     ? children : undefined
   const childRef = child?.props.ref
 
-  const attach = useCallback(
-    // eslint-disable-next-line othrys/object-params -- React owns ref callback signatures.
-    (element: HTMLElement | null) => {
+  const attach = useCallback<RefCallback<HTMLElement>>(
+    element => {
       anchor.current = element
 
       if (typeof childRef === 'function') {
@@ -114,11 +113,14 @@ export function Tooltip({
   // Disabling drops a tooltip already showing or waiting on its delay, so it needs a new hover or focus to return.
   useEffect(
     () => {
-      if (disabled) {
+      if (disabled || !hasContent) {
         hide()
       }
     },
-    [disabled],
+    [
+      disabled,
+      hasContent,
+    ],
   )
 
   const leave = () => {
@@ -136,7 +138,7 @@ export function Tooltip({
   }
 
   const show = () => {
-    if (disabled || anchor.current?.closest('[data-dragging]')) {
+    if (disabled || !hasContent || anchor.current?.closest('[data-dragging]')) {
       return
     }
 
@@ -199,6 +201,7 @@ export function Tooltip({
       clearTimeout(timer.current)
       clearTimeout(closeTimer.current)
       dismissal.current?.abort()
+      dismissal.current = null
     },
     [],
   )
@@ -288,6 +291,7 @@ export function Tooltip({
     [
       visible,
       id,
+      asChild,
     ],
   )
 
@@ -395,7 +399,6 @@ export function Tooltip({
     >
       {children}
       {tooltip}
-
     </span>
   )
 }

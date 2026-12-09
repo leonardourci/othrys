@@ -19,6 +19,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.ArrayDeque;
 import java.util.UUID;
 
 public class MainActivity extends BridgeActivity {
@@ -29,6 +30,7 @@ public class MainActivity extends BridgeActivity {
     private JSONObject nativeSurface;
     private Runnable surfaceAction;
     private Runnable surfaceDismiss;
+    private final ArrayDeque<String> deferredErrors = new ArrayDeque<>();
     private boolean checkOnPageFinished;
     private String pageLoading;
 
@@ -49,7 +51,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageStarted(WebView view, String url, Bitmap icon) {
                 pageLoading = url;
                 webView.onMainFrameNavigation();
-                appUpdate.clearCheck();
+                clearPageState();
                 super.onPageStarted(view, url, icon);
             }
 
@@ -179,6 +181,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     void showNativeError(String message) {
+        if (surfaceAction != null) {
+            deferredErrors.add(message);
+            return;
+        }
         showNativeSurface("Othrys", message, null, null, null, null);
     }
 
@@ -207,6 +213,13 @@ public class MainActivity extends BridgeActivity {
         Runnable callback = dismissing ? surfaceDismiss : surfaceAction;
         clearNativeSurface();
         if (callback != null) callback.run();
+        showDeferredError();
+    }
+
+    void showDeferredError() {
+        if (nativeSurface == null && !deferredErrors.isEmpty()) {
+            showNativeError(deferredErrors.remove());
+        }
     }
 
     void clearNativeSurface() {
@@ -259,10 +272,15 @@ public class MainActivity extends BridgeActivity {
 
     private void showConnection(boolean offline) {
         checkOnPageFinished = false;
-        appUpdate.clearCheck();
+        clearPageState();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         if (server != null) page.appendQueryParameter("server", server);
         if (offline) page.appendQueryParameter("offline", "1");
         bridge.getWebView().loadUrl(page.build().toString());
+    }
+
+    private void clearPageState() {
+        deferredErrors.clear();
+        appUpdate.clearCheck();
     }
 }

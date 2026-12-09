@@ -19,7 +19,11 @@ export default {
           && attribute.name.name === 'type')
         const value = type?.value?.type === 'JSXExpressionContainer'
           ? type.value.expression : type?.value
-        const input = name.name === 'input' || name.name === 'NativeInput'
+        const input = [
+          'input',
+          'Input',
+          'NativeInput',
+        ].includes(name.name)
         const pickerType = value?.type === 'TemplateLiteral' && value.expressions.length === 0
           ? value.quasis[0].value.cooked : value?.value
         const nativePicker = input && typeof pickerType === 'string' && PICKER_TYPES.test(pickerType)
@@ -33,9 +37,9 @@ export default {
         const nativeTitle = nativeElement
           && attributes.some(attribute => attribute.type === 'JSXAttribute' && attribute.name.name === 'title')
 
-        const validation = attributes.findLast(attribute => attribute.type === 'JSXAttribute'
-          && attribute.name.name === 'noValidate')
-        const withoutValidation = validation && (validation.value === null
+        const validation = attributes.findLast(attribute => attribute.type === 'JSXSpreadAttribute'
+          || attribute.name.name === 'noValidate')
+        const withoutValidation = validation?.type === 'JSXAttribute' && (validation.value === null
           || (validation.value.type === 'JSXExpressionContainer' && validation.value.expression.value === true))
         const nativeValidation = name.name === 'form' && !withoutValidation
 

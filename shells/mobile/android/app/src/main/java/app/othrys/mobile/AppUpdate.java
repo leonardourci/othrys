@@ -134,6 +134,7 @@ final class AppUpdate {
                     activity.clearNativeSurface(progressToken);
                     pending = file;
                     install();
+                    activity.showDeferredError();
                 });
             } catch (Exception error) {
                 deleteDownload(downloaded);

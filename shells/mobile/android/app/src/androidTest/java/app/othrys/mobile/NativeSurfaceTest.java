@@ -33,6 +33,7 @@ public class NativeSurfaceTest {
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private WebView view;
     private final AtomicReference<CountDownLatch> pageFinished = new AtomicReference<>();
+    private final AtomicReference<CountDownLatch> surfaceActionHandled = new AtomicReference<>();
 
     @Test public void updateActionsRejectStaleTokensAndDismissErrorsInTheHost() throws Exception {
         Context context = instrumentation.getTargetContext();
@@ -62,21 +63,28 @@ public class NativeSurfaceTest {
                         return navigation.shouldInterceptRequest(webView, request);
                     }
                     @Override public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
-                        return navigation.shouldOverrideUrlLoading(webView, request);
+                        boolean handled = navigation.shouldOverrideUrlLoading(webView, request);
+                        if ("othrys".equals(request.getUrl().getScheme()) && "surface".equals(request.getUrl().getHost())) {
+                            CountDownLatch action = surfaceActionHandled.getAndSet(null);
+                            if (action != null) action.countDown();
+                        }
+                        return handled;
                     }
                 });
             });
             waitFor("window.othrysNativeSurface?.title === 'Update Othrys'");
             String oldToken = surfaceToken();
+            MainActivity running = activity;
+            instrumentation.runOnMainSync(() -> running.showNativeError("Could not paste the image."));
+            assertEquals(oldToken, surfaceToken());
             navigate("download", oldToken);
             waitFor("window.othrysNativeSurface?.title === 'Update failed'");
             String failureToken = surfaceToken();
             navigate("dismiss", oldToken);
             assertEquals(failureToken, surfaceToken());
+            navigate("download", failureToken);
+            assertEquals(failureToken, surfaceToken());
             navigate("dismiss", failureToken);
-            waitFor("window.othrysNativeSurface === null");
-            MainActivity running = activity;
-            instrumentation.runOnMainSync(() -> running.showNativeError("Could not paste the image."));
             waitFor("window.othrysNativeSurface?.message === 'Could not paste the image.'");
             String errorToken = surfaceToken();
             navigate("dismiss", errorToken);
@@ -114,8 +122,10 @@ public class NativeSurfaceTest {
     }
 
     private void navigate(String action, String token) throws Exception {
+        CountDownLatch handled = new CountDownLatch(1);
+        surfaceActionHandled.set(handled);
         evaluate("location.href='othrys://surface?action=" + action + "&token=" + token + "'");
-        instrumentation.waitForIdleSync();
+        assertTrue("Surface navigation did not reach the host", handled.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     private String evaluate(String script) throws Exception {

@@ -510,7 +510,16 @@ void app.whenReady().then(async () => {
         '--verbose=4',
         dirname(dirname(dirname(process.execPath))),
       ],
-    )
+    ).catch(error => {
+      console.error('Could not read the Othrys app signature', error)
+
+      return undefined
+    })
+
+    if (!signature) {
+      return
+    }
+
     const signed = /TeamIdentifier=[A-Z0-9]{10}\b/.test(signature.stderr)
     const updates = desktopUpdates({
       updater: autoUpdater,

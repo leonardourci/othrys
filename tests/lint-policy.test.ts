@@ -55,6 +55,7 @@ test(
       'const time = <time title="Yesterday">Now</time>',
       'const form = <form><input required /></form>',
       'const form = <form noValidate={false}><input required /></form>',
+      'const form = <form noValidate {...props} />',
       'confirm("Continue?")',
       'window.prompt("Name")',
       'const picker = <select><option>One</option></select>',
@@ -63,6 +64,7 @@ test(
       'const picker = <input type={`time`} />',
       'const picker = <input type="color" />',
       'const picker = <NativeInput type={"date"} />',
+      'const picker = <Input type="date" />',
       'import { Dialog } from "@capacitor/dialog"',
       'import { Toast } from "@capacitor/toast"',
       'import { ActionSheet } from "@capacitor/action-sheet"',
@@ -86,7 +88,7 @@ test(
     }
 
     const allowed = await eslint.lintText(
-      'const picker = <Dialog title="Update"><Button>Update</Button></Dialog>',
+      'const form = <form {...props} noValidate><Dialog title="Update"><Button>Update</Button></Dialog></form>',
       { filePath: 'ui/src/shell/policy.tsx' },
     )
     expect(allowed.flatMap(result => result.messages).filter(message => message.ruleId === 'othrys/native-ui')).toHaveLength(0)

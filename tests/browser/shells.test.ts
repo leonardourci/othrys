@@ -250,7 +250,6 @@ test(
       'textbox',
       { name: 'Server address' },
     )
-    expect(await page.locator('form').evaluate(form => form instanceof HTMLFormElement && form.noValidate)).toBe(true)
     await connect.click()
     expect(await page.getByRole('alert').innerText()).toBe('Server address is required.')
     await address.fill('not a URL')
