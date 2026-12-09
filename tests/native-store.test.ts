@@ -147,6 +147,7 @@ test.each([
       what: `Titan ${titan.id} to become healthy after restart`,
       check: async () => {
         const response = await fetch(titanHealthUrl)
+
         return response.ok
       },
     })
