@@ -17,6 +17,7 @@ Edit the Markdown files under `memory/` in the Othrys home (`$OTHRYS_HOME`, defa
 | File | Holds | Sections, in this order |
 |---|---|---|
 | `owner.md` | the owner's preferences and know-how for every Titan | Preferences, Know-how |
+| `workers.md` | rules every worker needs in every project: permissions already given, limits and how to run long or heavy jobs | one section per topic |
 | `poleis/<polis>.md` | what applies only to Titans in that polis | Preferences, Know-how |
 | `titans/<titan>.md` | what applies only to this Titan: its scope and its own way of working | Scope, Preferences, Know-how |
 | `projects/<name>.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
@@ -37,7 +38,7 @@ Use this layout for active memory files:
 
 - The title line names the file; the comment line points here. Keep only the sections in the table, in that order, and leave out empty ones.
 - One fact per bullet, one line each, in plain words a fresh agent can act on. No nested bullets, tables or prose paragraphs.
-- Put a fact in the narrowest file it applies to: one project's fact goes to that project's file, a polis's to its polis file, a rule for every Titan to `owner.md`.
+- Put a fact in the narrowest file it applies to: one project's fact goes to that project's file, a polis's to its polis file, a rule for every Titan to `owner.md`, a rule for every project's workers to `workers.md`.
 - When the fact already lives in a project's code, `AGENTS.md`, `README.md` or docs, write a one-line pointer to that source instead of a copy.
 
 ## Tiers
@@ -53,7 +54,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 ## Pass
 
 1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after`, `through` and `memory` fields. `memory` is the startup memory every session loads: its estimated `tokens` (bytes / 3), the `budget`, `overBudget` and each file's tokens. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
-2. Read `owner.md`, the assigned polis file, this Titan's file, each attached project's file and `archive.md` in full before writing. Use the paths in the digest for active files and read the archive separately. Start with an empty file for any path that does not exist.
+2. Read `owner.md`, `workers.md`, the assigned polis file, this Titan's file, each attached project's file and `archive.md` in full before writing. Use the paths in the digest for active files and read the archive separately. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
    - Your own replies in that range: follow the transcript path and position in the Titan's turn records from the milestone on. Read `activity.log` and include any older turn records in `titan.log`. To read around one message, use `othrys titan message --id <id> --before <n> --after <n>`.
