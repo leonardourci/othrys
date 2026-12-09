@@ -12,7 +12,7 @@ import { patchSettings } from './patch.ts'
 import { effectiveDispatch, lockedDocument } from '#workers/dispatch-config.ts'
 import { harnessAccount } from '#workers/account-choice.ts'
 import { settingsNotice } from '#titan/settings-notice.ts'
-import { readSettingsFile, defaultTitanSettings, updateSettingsFile, type SettingsDocument } from './file.ts'
+import { defaultTitanSettings, readSettingsFile, updateSettingsFile, type SettingsDocument } from './file.ts'
 
 export interface SettingsRead {
   settings: Settings

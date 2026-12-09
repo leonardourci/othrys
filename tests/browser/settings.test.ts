@@ -145,7 +145,7 @@ test(
     await page.getByRole(
       'textbox',
       { name: 'Search settings' },
-    ).fill('new titan')
+    ).fill('titan defaults')
     const effort = page.getByRole(
       'group',
       {

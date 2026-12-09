@@ -159,7 +159,7 @@ export function TitanDefaultsFields({
     save({ patch: { titanDefaults: next } })
 
   return (
-    <SettingStack >
+    <SettingStack>
       {HARNESSES.map(harness => {
         const account = harnessAccount({
           effective,

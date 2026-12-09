@@ -1,4 +1,4 @@
-import type { TitanDefaults, AgentDefaults } from '#settings/model.ts'
+import type { AgentDefaults, TitanDefaults } from '#settings/model.ts'
 import { permissionModes } from '#settings/schema.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 

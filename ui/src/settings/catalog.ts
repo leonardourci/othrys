@@ -296,7 +296,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     label: 'Starting account',
     description: 'The provider and named account a new Titan starts on.',
     related: [
-      'default',
+      'defaults',
       'login',
       'provider',
       'orchestrator',
@@ -313,7 +313,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     label: 'Model, effort and permissions',
     description: GLOBAL_SCHEMA.titanDefaults.description,
     related: [
-      'default',
+      'defaults',
       'orchestrator',
       'opus',
       'sonnet',

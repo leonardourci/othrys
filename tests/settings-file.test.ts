@@ -922,7 +922,7 @@ test(
         args: [
           'create',
           'From the page',
-          'new-titan-defaults',
+          'titan-defaults',
         ],
       }) as unknown as { creation: { titanId: string } }
       const fromPage = await othrys.titan({
