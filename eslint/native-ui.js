@@ -50,11 +50,14 @@ export default {
           })
         }
       },
-      'ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration, TSExternalModuleReference'(node) {
-        const { loc } = node
-        const source = node.type === 'TSExternalModuleReference' ? node.expression : node.source
-        const specifier = source?.type === 'TemplateLiteral' && source.expressions.length === 0
-          ? source.quasis[0].value.cooked : source?.value
+      'ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration, TSExternalModuleReference'({
+        source,
+        expression,
+        loc,
+      }) {
+        const moduleSource = source ?? expression
+        const specifier = moduleSource?.type === 'TemplateLiteral' && moduleSource.expressions.length === 0
+          ? moduleSource.quasis[0].value.cooked : moduleSource?.value
 
         if (typeof specifier === 'string' && NATIVE_MODULE.test(specifier)) {
           context.report({
