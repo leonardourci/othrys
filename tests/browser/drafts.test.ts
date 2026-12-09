@@ -319,6 +319,57 @@ test(
 )
 
 test(
+  'a task-creation prompt survives reload on its own device and clears after Save task',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    await workspace.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Keep a local form')
+    const description = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Description',
+        exact: true,
+      },
+    )
+    await description.fill('An unsent creation prompt')
+    await until({
+      what: 'creation prompt persisted',
+      check: () => Object.values(othrys.home().scopes[titan.id]?.drafts ?? {}).some(draft => draft.text === 'An unsent creation prompt'),
+    })
+    await page.reload()
+    await expect.poll(() => description.innerText()).toBe('An unsent creation prompt')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'saved creation prompt cleared',
+      check: () => Object.values(othrys.home().scopes[titan.id]?.drafts ?? {}).every(draft => draft.text !== 'An unsent creation prompt'),
+    })
+  },
+)
+
+test(
   'a draft typed into a provisional task follows its confirmed chat identity',
   async () => {
     const titan = await othrys.titan()

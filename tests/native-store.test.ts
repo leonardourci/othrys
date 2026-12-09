@@ -28,6 +28,153 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+test.each([
+  { phase: 'interrupted' },
+  { phase: 'finished' },
+] as const)(
+  'receiptless compaction and $phase child inscribe keep their file-only cutoff and recovery bounds',
+  async ({ phase }) => {
+    const titan = await othrys.titan()
+    const boundary = readEvents({ titanId: titan.id }).at(-1)!.id
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        const through = writer.state.eventIds[boundary]!
+        applyDecision({
+          writer,
+          decision: operationEvent({
+            state: writer.state,
+            meta: {
+              actor: 'othrys',
+              at: new Date().toISOString(),
+            },
+            operation: {
+              id: 'cutoff-compaction',
+              kind: 'compaction',
+              state: 'started',
+              through,
+              after: through,
+            },
+          }),
+        })
+        writer.append({
+          event: {
+            ...base({
+              state: writer.state,
+              cardId: '$all',
+              meta: {
+                id: 'after-cutoff-message',
+                actor: 'cli',
+                at: new Date().toISOString(),
+              },
+            }),
+            type: 'titan.message',
+            data: {
+              action: 'send',
+              text: 'Owner message after the saved cutoff',
+              titan: 'titan',
+            },
+          },
+        })
+        applyDecision({
+          writer,
+          decision: operationEvent({
+            state: writer.state,
+            meta: {
+              actor: 'othrys',
+              at: new Date().toISOString(),
+            },
+            operation: {
+              id: 'cutoff-inscribe',
+              kind: 'inscribe',
+              state: 'started',
+              through,
+              historySince: 'origin',
+              parent: 'cutoff-compaction',
+              blocking: false,
+            },
+          }),
+        })
+      },
+    })
+    const saved = readNativeTitan({ titanId: titan.id }).state
+    const through = saved.eventIds[boundary]
+    expect(saved.titanOperation).toMatchObject({
+      id: 'cutoff-compaction',
+      kind: 'compaction',
+      seq: through,
+    })
+    expect(saved.historyMilestones).toContainEqual(expect.objectContaining({
+      id: 'cutoff-compaction',
+      state: 'started',
+      through,
+      after: through,
+    }))
+    expect(saved.historyMilestones).toContainEqual(expect.objectContaining({
+      id: 'cutoff-inscribe',
+      state: 'started',
+      through,
+      parent: 'cutoff-compaction',
+      blocking: false,
+      historySince: 'origin',
+    }))
+    expect(saved.eventIds['after-cutoff-message']).toBeGreaterThan(through!)
+
+    if (phase === 'finished') {
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => applyDecision({
+          writer,
+          decision: operationEvent({
+            state: writer.state,
+            meta: {
+              actor: 'othrys',
+              at: new Date().toISOString(),
+            },
+            operation: {
+              id: 'cutoff-inscribe',
+              kind: 'inscribe',
+              state: 'finished',
+            },
+          }),
+        }),
+      })
+    }
+
+    await othrys.restart()
+    const recovered = readNativeTitan({ titanId: titan.id }).state
+    const restoredThrough = recovered.eventIds[boundary]
+    expect(recovered.titanOperation).toBeUndefined()
+    expect(readEvents({
+      titanId: titan.id,
+      types: ['titan.operation'],
+    })).toContainEqual(expect.objectContaining({
+      data: expect.objectContaining({
+        id: 'cutoff-compaction',
+        state: 'started',
+        after: restoredThrough,
+      }),
+    }))
+
+    for (const id of [
+      'cutoff-compaction',
+      'cutoff-inscribe',
+    ]) {
+      expect(recovered.historyMilestones).toContainEqual(expect.objectContaining({
+        id,
+        state: id === 'cutoff-inscribe' && phase === 'finished' ? 'finished' : 'failed',
+        through: restoredThrough,
+      }))
+    }
+
+    const child = recovered.historyMilestones?.find(item => item.id === 'cutoff-inscribe')
+    expect(child).toMatchObject({
+      parent: 'cutoff-compaction',
+      blocking: false,
+    })
+  },
+)
+
 test(
   'a stop that begins right after Titan read a message recaps only what still waits after the restart',
   async () => {
