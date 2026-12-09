@@ -121,14 +121,15 @@ const openWorkingBar = async ({ titan }: { titan: Titan }) => {
   }
 }
 
-const barSpace = ({ bar }: { bar: Locator }) => bar.evaluate(row => ({
-  height: row.getBoundingClientRect().height,
-  pastScreen: row.getBoundingClientRect().right - innerWidth,
-  overflow: row.scrollWidth - row.clientWidth,
-}))
+const fitsOneLine = async ({ bar }: { bar: Locator }) => {
+  const space = await bar.evaluate(row => ({
+    height: row.getBoundingClientRect().height,
+    pastScreen: row.getBoundingClientRect().right - innerWidth,
+    overflow: row.scrollWidth - row.clientWidth,
+  }))
 
-const fitsOneLine = ({ space }: { space: Awaited<ReturnType<typeof barSpace>> }) =>
-  space.height <= ONE_LINE_HEIGHT && space.pastScreen <= SUBPIXEL && space.overflow <= SUBPIXEL
+  return space.height <= ONE_LINE_HEIGHT && space.pastScreen <= SUBPIXEL && space.overflow <= SUBPIXEL
+}
 
 for (const engine of ENGINES) {
   test(
@@ -297,36 +298,31 @@ test(
           width,
           height: PHONE.height,
         })
-        let seen = {}
         await until({
-          what: `the action ending at its task, with the update count, on one line at ${width}px`,
+          what: `the working bar on one line at ${width}px`,
+          check: () => fitsOneLine({ bar }),
+        })
+        await until({
+          what: `the action's verb uncut at ${width}px`,
+          check: () => bar.locator('.action-words').first()
+            .evaluate(
+              (
+                words,
+                slack,
+              ) => words.scrollWidth <= words.clientWidth + slack,
+              SUBPIXEL,
+            ),
+        })
+        await bar.getByText(afterTask).waitFor({ state: 'hidden' })
+        await until({
+          what: `the task name readable at ${width}px`,
           check: async () => {
             const task = await bar.locator('.task-reference-title').boundingBox()
-            const space = await barSpace({ bar })
-            const clauses = {
-              fits: fitsOneLine({ space }),
-              actionWhole: await bar.locator('.action-words').first()
-                .evaluate(
-                  (
-                    words,
-                    slack,
-                  ) => words.scrollWidth <= words.clientWidth + slack,
-                  SUBPIXEL,
-                ),
-              endsAtTask: !await bar.getByText(afterTask).isVisible(),
-              taskReadable: task !== null && task.width >= READABLE_TASK_WIDTH,
-              countShown: await bar.getByText(updateCount).isVisible(),
-            }
-            seen = {
-              space,
-              ...clauses,
-            }
 
-            return Object.values(clauses).every(Boolean)
+            return task !== null && task.width >= READABLE_TASK_WIDTH
           },
-        }).catch((error: Error) => {
-          throw new Error(`${error.message}: ${JSON.stringify(seen)}`)
         })
+        await bar.getByText(updateCount).waitFor()
       }
 
       await page.setViewportSize({
@@ -372,7 +368,7 @@ test(
         })
         await until({
           what: `a long tool name on one line at ${width}px`,
-          check: async () => fitsOneLine({ space: await barSpace({ bar }) }),
+          check: () => fitsOneLine({ bar }),
         })
       }
     } finally {
