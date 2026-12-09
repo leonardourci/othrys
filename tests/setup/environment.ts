@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll } from 'vitest'
@@ -67,6 +67,13 @@ if (configuredBrowserCache === '0') {
   )
 }
 
+// The real pnpm, for the upgrade test that installs a real copy of Othrys; nothing else has it on its PATH.
+const pnpm = process.env.PATH?.split(':').map(folder => join(
+  folder,
+  'pnpm',
+))
+  .find(path => existsSync(path))
+
 for (const key of Object.keys(process.env)) {
   if (!KEEP.test(key)) {
     delete process.env[key]
@@ -98,6 +105,7 @@ Object.assign(
       'codex',
     ),
     OTHRYS_GH_AXI: 'false',
+    OTHRYS_TEST_PNPM: pnpm ?? 'false',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: join(
       root,
