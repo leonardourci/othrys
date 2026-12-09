@@ -10,7 +10,7 @@ Open Othrys.app. If it is outside Applications, it installs itself in `~/Applica
 
 When this computer already runs Othrys, the app opens that installation without changing its service or installing a command. Existing dev installations keep their own canary upgrades through `othrys titan upgrade`.
 
-The server loads native state and mounts the named and default Titans before publishing readiness. The remaining Titan hosts restore in the background. Startup reuses unchanged task summaries and regenerates stale, missing or unreadable summaries. The launcher pauses for half a second between readiness probes, with up to two minutes of pauses. The probes also count toward the three-minute command timeout.
+The server loads native state and mounts the named and default Titans before publishing readiness. The remaining Titan hosts restore in the background; a command for one of them waits up to a minute for its restore. Startup reuses unchanged task summaries and regenerates stale, missing or unreadable summaries. The launcher pauses for half a second between readiness probes, with up to two minutes of pauses. The probes also count toward the three-minute command timeout.
 
 On a fresh installation, the app installs a per-home launchd service pointing at its bundled server and Electron’s Node runtime, then opens Othrys directly. No server address or separate Node installation is needed; installed reporting hooks use the bundled runtime too. It also installs `~/.local/bin/othrys`; add `~/.local/bin` to your terminal’s PATH. Keep the installed app in place while its service is installed. Use `othrys setup --remove` to uninstall the background service.
 
