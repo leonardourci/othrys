@@ -1,3 +1,4 @@
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import type { AgentUsage } from '#workers/provider.ts'
@@ -159,7 +160,11 @@ export function Usage({
             )}
             <UsageRow variant="source" className="shared-source"><Icon name={sourceIcon} size={ICON_SIZE.inline} />{source}</UsageRow>
           </UsageStack>
-        ) : <span className="context-empty py-1 text-xs leading-question opacity-70" title={usage?.unavailable}>Usage unavailable</span>}
+        ) : (
+          <Tooltip asChild content={usage?.unavailable}>
+            <span className="context-empty py-1 text-xs leading-question opacity-70">Usage unavailable</span>
+          </Tooltip>
+        )}
       </UsageSection>
       <UsageSection divided className="shared-plan">
         <UsageRow variant="header" className="shared-header">
@@ -177,7 +182,9 @@ export function Usage({
             />
           )}
         </UsageRow>
-        <UsageRow variant="account" className="plan-account"><Icon name={who?.icon ?? 'agent'} size={ICON_SIZE.inline} /><span>{provider}</span>{who?.account && <span>{who.account}</span>}{who?.plan && <span className="subscription-badge rounded-compact border border-usage-badge px-1.75 py-px text-usage-detail leading-question capitalize">{who.plan}</span>}</UsageRow>
+        <UsageRow variant="account" className="plan-account"><Icon name={who?.icon ?? 'agent'} size={ICON_SIZE.inline} />
+          <span>{provider}</span>{who?.account && <span>{who.account}</span>}{who?.plan && <span className="subscription-badge rounded-compact border border-usage-badge px-1.75 py-px text-usage-detail leading-question capitalize">{who.plan}</span>}
+        </UsageRow>
         {who?.model && <UsageText className="shared-sub">{who.model}</UsageText>}
         {windows.map(window => {
           const windowTone = usageTone({ percent: window.used })
@@ -207,7 +214,10 @@ export function Usage({
               key={window.label}
               data-tone={windowTone}
             >
-              <UsageRow variant="header" className="shared-window-label"><span>{window.label}</span><span>{window.used}% used</span></UsageRow>
+              <UsageRow variant="header" className="shared-window-label">
+                <span>{window.label}</span>
+                <span>{window.used}% used</span>
+              </UsageRow>
               <UsageBar percent={window.used} label={`${window.label} plan use`} />
               {reset && (
                 <UsageRow variant="reset" className="shared-reset">
@@ -225,7 +235,9 @@ export function Usage({
       </UsageSection>
       {showFooter && (
         <UsageSection divided className="shared-footer">
-          <UsageRow variant="icon" className="usage-icon-line"><Icon name={footerIcon} size={ICON_SIZE.inline} /><span>{footerTitle}</span><b>{footerValue}</b></UsageRow>
+          <UsageRow variant="icon" className="usage-icon-line"><Icon name={footerIcon} size={ICON_SIZE.inline} />
+            <span>{footerTitle}</span><b>{footerValue}</b>
+          </UsageRow>
           <UsageText className="shared-sub">{footerSource}</UsageText>
         </UsageSection>
       )}

@@ -63,74 +63,78 @@ export function Running({
   }
 
   return (
-    <div
-      className="chat-running absolute left-4 bottom-1.5 z-3 flex flex-wrap items-center gap-y-1 gap-x-2 py-0.5 pr-2 pl-0 rounded-card bg-surface text-muted text-meta tabular-nums max-w-[calc(100%-_--spacing(8))] [&_.working-dots_i]:size-1.25 in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-[calc(100%-2*var(--chat-inset))] in-[.chat-frame]:py-1 in-[.chat-frame]:px-0 in-[.chat-frame]:flex-none"
-      title={running && since ? `Started ${clock({
+    <Tooltip
+      asChild
+      content={running && since ? `Started ${clock({
         at: since,
         seconds: true,
       })}` : undefined}
     >
-      <span
-        className="chat-running-status inline-flex items-center gap-2 min-w-0 max-w-full [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
+      <div
+        className="chat-running absolute left-4 bottom-1.5 z-3 flex flex-wrap items-center gap-y-1 gap-x-2 py-0.5 pr-2 pl-0 rounded-card bg-surface text-muted text-meta tabular-nums max-w-[calc(100%-_--spacing(8))] [&_.working-dots_i]:size-1.25 in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-[calc(100%-2*var(--chat-inset))] in-[.chat-frame]:py-1 in-[.chat-frame]:px-0 in-[.chat-frame]:flex-none"
       >
-        {running && <WorkingDots />}
-        {running && since && (
-          <span aria-hidden="true">{duration({
-            ms: Math.max(
-              0,
-              now - Date.parse(since),
-            ),
-          })}
-          </span>
-        )}
-        {label && (
-          <span
-            className="chat-status-label min-w-0 break-words"
-            role="status"
-            aria-label={labelName}
-            data-status={label}
-          >{label}
-          </span>
-        )}
-        {children}
-        {words && (
-          <Tooltip
-            content={(
-              <TooltipPanel>
-                {[
-                  {
-                    label: 'Reading',
-                    updates: reading,
-                  },
-                  {
-                    label: 'Waiting',
-                    updates: waiting,
-                  },
-                ].filter(group => group.updates.length).map(group => (
-                  <TooltipSection key={group.label}>
-                    <strong>{group.label} {group.updates.length} {group.updates.length === 1 ? 'update' : 'updates'}</strong>
-                    {group.updates.map(update => (
-                      <span key={update.seq}>
-                        {cards[update.card]?.title ?? 'Titan'} · {update.kind ?? 'update'}
-                      </span>
-                    ))}
-                  </TooltipSection>
-                ))}
-              </TooltipPanel>
-            )}
-          >
-            <span tabIndex={0}>
-              <LiveLabel
-                value={words}
-                keyOf={({ value }) => value}
-                render={({ value }) => value}
-              />
+        <span
+          className="chat-running-status inline-flex items-center gap-2 min-w-0 max-w-full [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
+        >
+          {running && <WorkingDots />}
+          {running && since && (
+            <span aria-hidden="true">{duration({
+              ms: Math.max(
+                0,
+                now - Date.parse(since),
+              ),
+            })}
             </span>
-          </Tooltip>
-        )}
-      </span>
+          )}
+          {label && (
+            <span
+              className="chat-status-label min-w-0 break-words"
+              role="status"
+              aria-label={labelName}
+              data-status={label}
+            >{label}
+            </span>
+          )}
+          {children}
+          {words && (
+            <Tooltip
+              content={(
+                <TooltipPanel>
+                  {[
+                    {
+                      label: 'Reading',
+                      updates: reading,
+                    },
+                    {
+                      label: 'Waiting',
+                      updates: waiting,
+                    },
+                  ].filter(group => group.updates.length).map(group => (
+                    <TooltipSection key={group.label}>
+                      <strong>{group.label} {group.updates.length} {group.updates.length === 1 ? 'update' : 'updates'}</strong>
+                      {group.updates.map(update => (
+                        <span key={update.seq}>
+                          {cards[update.card]?.title ?? 'Titan'} · {update.kind ?? 'update'}
+                        </span>
+                      ))}
+                    </TooltipSection>
+                  ))}
+                </TooltipPanel>
+              )}
+            >
+              <span tabIndex={0}>
+                <LiveLabel
+                  value={words}
+                  keyOf={({ value }) => value}
+                  render={({ value }) => value}
+                />
+              </span>
+            </Tooltip>
+          )}
+        </span>
 
-    </div>
+      </div>
+    </Tooltip>
   )
 }
 

@@ -1,3 +1,4 @@
+import { Tooltip } from './tooltip.tsx'
 import { runtimeStyle } from './runtime-style.ts'
 import { composing } from '#web-shared/ime.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
@@ -9,6 +10,7 @@ import { MenuOption } from './menu-option.tsx'
 export function Button({
   className = '',
   variant = 'quiet',
+  title,
   ...props
 }: ComponentProps<'button'> & { variant?: 'quiet' | 'primary' | 'surface' | 'menu-choice' }) {
   const appearance = {
@@ -18,7 +20,9 @@ export function Button({
     primary: 'border-gold-fill bg-gold-fill text-gold-ink enabled:hover:bg-hover enabled:hover:brightness-108',
   }[variant]
 
-  return <button type="button" className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`} {...props} />
+  const button = <button type="button" className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`} {...props} />
+
+  return title ? <Tooltip asChild content={title}>{button}</Tooltip> : button
 }
 
 const INPUT_CLASSES = 'input placeholder:text-muted placeholder:opacity-85 [:where(&)]:min-w-0 [:where(&)]:appearance-none [:where(&)]:rounded-md [:where(&)]:border [:where(&)]:border-control [:where(&)]:px-2.25 [:where(&)]:py-1.75 [:where(&)]:text-ui [:where(&)]:leading-normal'
@@ -530,14 +534,15 @@ export function Select({
                   {o.icon && <Icon name={o.icon} size={iconSize} />}
                   {o.label}
                   {onDefault && o.value === defaultValue && (
-                    <span
-                      className="select-default inline-flex text-gold"
-                      role="img"
-                      aria-label="Default"
-                      title="The default"
-                    >
-                      <Icon name="pinned" size={ICON_SIZE.badge} />
-                    </span>
+                    <Tooltip asChild content="The default">
+                      <span
+                        className="select-default inline-flex text-gold"
+                        role="img"
+                        aria-label="Default"
+                      >
+                        <Icon name="pinned" size={ICON_SIZE.badge} />
+                      </span>
+                    </Tooltip>
                   )}
                 </span>
                 <span aria-hidden="true">{o.value === value && <Icon name="check" size={ICON_SIZE.inline} />}</span>

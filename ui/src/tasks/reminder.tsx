@@ -1,3 +1,4 @@
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey, useTaskEditorFocus } from './task-view.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -31,7 +32,11 @@ export function ReminderLabel({ card }: { card: Card }) {
   const repeat = card.reminder.repeat
   const cadence = repeat ? ` · every ${reminderIntervalText({ milliseconds: repeat.everyMs })}, until ${STOP_LABELS[repeat.until]}` : ''
 
-  return <span className="reminder-label mt-2 inline-flex items-center gap-1.25 text-meta text-gold" title={date.toISOString()}><Icon name="reminder" size={ICON_SIZE.inline} />reminds you {when}{cadence}</span>
+  return (
+    <Tooltip asChild content={date.toISOString()}>
+      <span className="reminder-label mt-2 inline-flex items-center gap-1.25 text-meta text-gold"><Icon name="reminder" size={ICON_SIZE.inline} />reminds you {when}{cadence}</span>
+    </Tooltip>
+  )
 }
 
 export interface ReminderDraft {

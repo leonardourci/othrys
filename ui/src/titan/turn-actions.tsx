@@ -1,3 +1,4 @@
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { MessageFooter } from './message-surface.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
@@ -134,15 +135,22 @@ export function TurnFooter({
         />
       )}
       {turn.latest
-        ? <time dateTime={turn.end} title={`Worked for ${took} · started ${started}`}>{clock({ at: turn.end })}</time>
+        ? (
+          <Tooltip asChild content={`Worked for ${took} · started ${started}`}>
+            <time dateTime={turn.end}>{clock({ at: turn.end })}</time>
+          </Tooltip>
+        )
         : (
-          <span
-            title={`Started ${started} · stopped ${clock({
+          <Tooltip
+            asChild
+            content={`Started ${started} · stopped ${clock({
               at: turn.end,
               seconds: true,
             })}`}
-          >Worked for {took}
-          </span>
+          >
+            <span>Worked for {took}
+            </span>
+          </Tooltip>
         )}
     </MessageFooter>
   )

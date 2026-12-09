@@ -1,10 +1,24 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type EventHandler, type SyntheticEvent } from 'react'
 
 export const HOVER_CLAIM = 'othrys-tooltip'
 export const LINK_TOOLTIP_DELAY = 1500
 const GAP = 8
 const CLOSE_DELAY_MS = 180
+
+function followEvent<Event extends SyntheticEvent>({
+  first,
+  next,
+}: {
+  first?: EventHandler<Event>
+  next: EventHandler<Event>
+}) {
+  // eslint-disable-next-line othrys/object-params -- React owns event callback signatures.
+  return (event: Event) => {
+    first?.(event)
+    next(event)
+  }
+}
 
 export function TooltipPanel({ children }: { children: ReactNode }) {
   return <span className="tooltip-panel flex min-w-60 flex-col gap-2.5 px-0.5 py-1 has-[>.shared-usage]:gap-0 has-[>.shared-usage]:p-0 [&_.usage-session-details]:px-3.25 [&_.usage-session-details]:pt-0 [&_.usage-session-details]:pb-3.25">{children}</span>
@@ -28,6 +42,7 @@ export function Tooltip({
   interactive = false,
   label,
   disabled = false,
+  asChild = false,
 }: {
   content: ReactNode
   anchorClassName?: string
@@ -36,9 +51,10 @@ export function Tooltip({
   interactive?: boolean
   label?: string
   disabled?: boolean
+  asChild?: boolean
 }) {
   const id = useId()
-  const anchor = useRef<HTMLSpanElement>(null)
+  const anchor = useRef<HTMLElement>(null)
   const panel = useRef<HTMLSpanElement>(null)
   const dismissal = useRef<AbortController | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -47,7 +63,45 @@ export function Tooltip({
     requested,
     setVisible,
   ] = useState(false)
-  const visible = requested && !disabled
+  const visible = requested && !disabled && content != null && content !== ''
+
+  const child = isValidElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }>(children)
+    ? children : undefined
+  const childRef = child?.props.ref
+
+  const attach = useCallback(
+    // eslint-disable-next-line othrys/object-params -- React owns ref callback signatures.
+    (element: HTMLElement | null) => {
+      anchor.current = element
+
+      if (typeof childRef === 'function') {
+        const cleanup = childRef(element)
+
+        return () => {
+          anchor.current = null
+
+          if (cleanup) {
+            cleanup()
+          } else {
+            childRef(null)
+          }
+        }
+      }
+
+      if (childRef) {
+        childRef.current = element
+      }
+
+      return () => {
+        anchor.current = null
+
+        if (childRef) {
+          childRef.current = null
+        }
+      }
+    },
+    [childRef],
+  )
 
   const hide = () => {
     clearTimeout(timer.current)
@@ -91,7 +145,14 @@ export function Tooltip({
       dismissal.current = controller
 
       const claimed = (event: Event) => {
-        if (event instanceof CustomEvent && event.detail.id !== id) {
+        if (!(event instanceof CustomEvent) || event.detail.id === id) {
+          return
+        }
+
+        const nested = event.detail.anchor instanceof Node
+          && panel.current?.contains(event.detail.anchor)
+
+        if (!nested) {
           hide()
         }
       }
@@ -193,6 +254,11 @@ export function Tooltip({
           top: above ? rect.top - element.offsetHeight - GAP : rect.bottom + GAP,
         },
       })
+
+      if (asChild) {
+        return
+      }
+
       const focused = document.activeElement
 
       if (!(focused instanceof HTMLElement) || !anchor.current?.contains(focused)) {
@@ -225,6 +291,81 @@ export function Tooltip({
     ],
   )
 
+  const tooltip = (visible && (
+    <span
+      ref={panel}
+      id={id}
+      role={interactive ? 'dialog' : 'tooltip'}
+      aria-label={label}
+      popover="manual"
+      className="tooltip pointer-events-auto fixed inset-auto m-0 max-w-floating-panel overflow-y-auto overscroll-contain rounded-md border-0 bg-ink px-2 py-1.25 text-meta leading-question wrap-anywhere text-surface opacity-100 transition-opacity duration-base ease-ui has-[.shared-usage]:w-84 has-[.shared-usage]:max-w-usage-tooltip has-[.shared-usage]:p-0 motion-reduce:transition-none starting:opacity-0 [&_mark]:rounded-xs [&_mark]:bg-gold/45 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit [:where(&)_:is(strong,span)]:block"
+      onPointerEnter={() => clearTimeout(closeTimer.current)}
+      onPointerLeave={leave}
+    >{content}
+    </span>
+  ))
+
+  if (asChild) {
+    if (!child) {
+      throw new TypeError('Tooltip asChild requires one element.')
+    }
+
+    const blur = ({
+      currentTarget,
+      relatedTarget,
+    }: FocusEvent<HTMLElement>) => {
+      if (!currentTarget.contains(relatedTarget)) {
+        hide()
+      }
+    }
+
+    const keydown = ({ key }: KeyboardEvent<HTMLElement>) => {
+      if (key === 'Escape') {
+        hide()
+      }
+    }
+
+    const description = [
+      child.props['aria-describedby'],
+      visible ? id : undefined,
+    ].filter(Boolean).join(' ')
+
+    return (
+      <>{cloneElement(
+        child,
+        {
+          ref: attach,
+          'aria-describedby': description || undefined,
+          onPointerEnter: followEvent({
+            first: child.props.onPointerEnter,
+            next: show,
+          }),
+          onPointerLeave: followEvent({
+            first: child.props.onPointerLeave,
+            next: leave,
+          }),
+          onFocus: followEvent({
+            first: child.props.onFocus,
+            next: show,
+          }),
+          onBlur: followEvent({
+            first: child.props.onBlur,
+            next: blur,
+          }),
+          onPointerDown: followEvent({
+            first: child.props.onPointerDown,
+            next: hide,
+          }),
+          onKeyDown: followEvent({
+            first: child.props.onKeyDown,
+            next: keydown,
+          }),
+        },
+      )}{tooltip}
+      </>
+    )
+  }
+
   return (
     <span
       ref={anchor}
@@ -253,19 +394,8 @@ export function Tooltip({
       }}
     >
       {children}
-      {visible && (
-        <span
-          ref={panel}
-          id={id}
-          role={interactive ? 'dialog' : 'tooltip'}
-          aria-label={label}
-          popover="manual"
-          className="tooltip pointer-events-auto fixed inset-auto m-0 max-w-floating-panel overflow-y-auto overscroll-contain rounded-md border-0 bg-ink px-2 py-1.25 text-meta leading-question wrap-anywhere text-surface opacity-100 transition-opacity duration-base ease-ui has-[.shared-usage]:w-84 has-[.shared-usage]:max-w-usage-tooltip has-[.shared-usage]:p-0 motion-reduce:transition-none starting:opacity-0 [&_mark]:rounded-xs [&_mark]:bg-gold/45 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit [:where(&)_:is(strong,span)]:block"
-          onPointerEnter={() => clearTimeout(closeTimer.current)}
-          onPointerLeave={leave}
-        >{content}
-        </span>
-      )}
+      {tooltip}
+
     </span>
   )
 }

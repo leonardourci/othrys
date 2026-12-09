@@ -272,6 +272,24 @@ test(
       othrys.claude.models.failure = undefined
       othrys.claude.models.list = recorded
     }
+
+    const trigger = workspace.getByRole(
+      'button',
+      { name: /^Model: / },
+    )
+    await trigger.click()
+    await models.waitFor({ state: 'hidden' })
+    expect(await trigger.getAttribute('title')).toBe(null)
+    await trigger.hover()
+    const hint = page.getByRole('tooltip')
+    await hint.waitFor()
+    expect(await hint.innerText()).toMatch(/^Model: /)
+    expect(await trigger.getAttribute('aria-describedby')).toBe(await hint.getAttribute('id'))
+    await trigger.click()
+    await page.getByRole(
+      'listbox',
+      { name: 'Providers' },
+    ).waitFor()
   },
 )
 
