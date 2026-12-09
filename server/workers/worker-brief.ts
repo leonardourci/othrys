@@ -4,6 +4,8 @@ import { runForClient, requestEnv, requestCwd } from '#core/request-context.ts'
 import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
 import { taskInstructions } from '#tasks/owner-ask.ts'
 import { projectWorkerContext } from '#projects/context.ts'
+import { memoryDir } from '#memory/files.ts'
+import { WORKERS_FILE } from '#memory/names.ts'
 import { READINESS_INSTRUCTIONS, taskStops } from '#tasks/delivery/rule.ts'
 import { dirname, join } from 'node:path'
 import { currentState } from '#tasks/card-status.ts'
@@ -58,6 +60,10 @@ function workerHeader({
     'Scope: work inside your current folder, the task\'s own copy, and on nothing outside this task.',
     'Authority: run routine commands (reading, building, testing, linting, committing on your own branch) without asking. Hosted tool permission requests still use the harness permission flow.',
     'Ask Titan, never the owner, by appending `needs-you: <question>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. Wait for the answer before dependent work; continue independent, already-authorized work.',
+    `Before asking Titan for permission or starting a long or heavy job, read ${join(
+      memoryDir(),
+      WORKERS_FILE,
+    )} if it exists.`,
     READINESS_INSTRUCTIONS,
     ...stops,
     '</othrys-worker>',

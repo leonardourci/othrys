@@ -197,7 +197,7 @@ test(
 )
 
 test(
-  'a worker started on a project gets that project\'s memory file in its start prompt',
+  'a worker\'s start prompt holds its project\'s memory and names the shared workers.md, even before that file exists',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'worker-app' })
@@ -242,5 +242,6 @@ test(
       check: () => worker.received.length > 0,
     })
     expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: 'projects/worker-app.md' })}:\nRun the linter before committing`)
+    expect(worker.received[0]).toContain(`read ${memoryFile({ file: 'workers.md' })} if it exists.`)
   },
 )
