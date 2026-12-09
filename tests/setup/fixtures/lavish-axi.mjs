@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path'
 
 const [
   action,
-  page, ,
+  page,
+  flag,
   text,
 ] = process.argv.slice(2)
 const folder = dirname(page)
@@ -46,7 +47,10 @@ if (action === 'reply') {
   )
   appendFileSync(
     calls,
-    JSON.stringify({ action }) + '\n',
+    JSON.stringify({
+      action,
+      owner: flag === '--owner' ? text : undefined,
+    }) + '\n',
   )
   consume()
 } else {

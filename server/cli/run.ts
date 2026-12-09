@@ -31,12 +31,10 @@ othrys task ask <task> --to owner --question <question> [--context <why>] [--cho
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
 othrys task project <task> --project <name|path>
-othrys task source lavish <task> <round> --page <absolute-html> --executable <absolute-lavish-axi>
-othrys task source lavish <task> <next-round> --page <absolute-html> --executable <absolute-lavish-axi> --after <round> --sequence <n> --session <session> --generation <native-reference> --agent-reply-file <absolute-file>
-othrys task source list <task>
-othrys task source read <task> <round> [--all]
-othrys task source handled <task> <round> <sequence> --session <session> --generation <native-reference>
-othrys task source stop <task> <round>
+othrys task source lavish <task> <round> --page <absolute-html>
+othrys task source lavish <task> <next-round> --page <absolute-html> --after <round> --sequence <n> --session <session> --generation <native-reference> --agent-reply-file <absolute-file>
+othrys task source lavish-handled <task> <round> <sequence> --session <session> --generation <native-reference>
+othrys task source lavish-stop <task> <round>
 othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
 othrys answer <task> <question> --from-message <id> [--choice <label>]

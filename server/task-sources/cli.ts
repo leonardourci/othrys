@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto'
+import { accessSync, constants, statSync } from 'node:fs'
+import { delimiter, extname, isAbsolute, join } from 'node:path'
 import { COMMON, integer, meta, parse, required, type Options, type Output } from '#core/cli-support.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { steeringClaim } from '#workers/steering.ts'
-import { assignmentGeneration, assignmentReference, parseAssignmentReference } from '#workers/assignment-reference.ts'
+import { assignmentGeneration, parseAssignmentReference } from '#workers/assignment-reference.ts'
 import { armLavish } from './lavish.ts'
 import { requestEnv } from '#core/request-context.ts'
 import {
@@ -10,8 +13,18 @@ import {
   SOURCE_MAX_BYTES, SOURCE_TIMEOUT_MS, sourceById, sourceTask,
 } from './sources.ts'
 
-export const SOURCE_OPTIONS: Options = {
+const LAVISH_OPTIONS: Options = {
   ...COMMON,
+  session: { type: 'string' },
+  generation: { type: 'string' },
+  page: { type: 'string' },
+  after: { type: 'string' },
+  sequence: { type: 'string' },
+  'agent-reply-file': { type: 'string' },
+}
+
+export const SOURCE_OPTIONS: Options = {
+  ...LAVISH_OPTIONS,
   actor: { type: 'string' },
   executable: { type: 'string' },
   argv: { type: 'string' },
@@ -21,13 +34,31 @@ export const SOURCE_OPTIONS: Options = {
   'max-runs': { type: 'string' },
   restart: { type: 'string' },
   expires: { type: 'string' },
-  session: { type: 'string' },
-  generation: { type: 'string' },
   all: { type: 'boolean' },
-  page: { type: 'string' },
-  after: { type: 'string' },
-  sequence: { type: 'string' },
-  'agent-reply-file': { type: 'string' },
+}
+
+function lavishExecutable(): string {
+  for (const directory of (process.env.PATH ?? '').split(delimiter).filter(isAbsolute)) {
+    const executable = join(
+      directory,
+      'lavish-axi',
+    )
+
+    try {
+      accessSync(
+        executable,
+        constants.X_OK,
+      )
+
+      if (statSync(executable).isFile()) {
+        return executable
+      }
+    } catch {
+      continue
+    }
+  }
+
+  invalidSource({ message: 'lavish-axi is not available on the Othrys server PATH; use foreground or static review' })
 }
 
 export async function sourceCommand({
@@ -44,10 +75,10 @@ export async function sourceCommand({
   } = parse({
     args,
     positionals: 4,
-    options: SOURCE_OPTIONS,
+    options: publicLavish ? LAVISH_OPTIONS : SOURCE_OPTIONS,
   })
   const [
-    action,
+    requested,
     ref,
     id,
   ] = positionals
@@ -58,8 +89,49 @@ export async function sourceCommand({
   const actor = meta({ values })
   const worker = requestEnv().OTHRYS_STEERING_WORKER
 
-  if (publicLavish && action === 'register') {
-    invalidSource({ message: 'The public task source command supports Lavish reviews, not generic registration' })
+  if (publicLavish && ![
+    'lavish',
+    'lavish-handled',
+    'lavish-stop',
+  ].includes(requested ?? '')) {
+    invalidSource({ message: 'Use task source lavish|lavish-handled|lavish-stop for Lavish reviews' })
+  }
+
+  const action = publicLavish ? requested?.replace(
+    /^lavish-/,
+    '',
+  ) : requested
+
+  if (publicLavish) {
+    const allowed = action === 'lavish' ? Object.keys(LAVISH_OPTIONS)
+      : action === 'handled' ? [
+        'titan',
+        'session',
+        'generation',
+      ] : ['titan']
+
+    if (positionals.length !== (action === 'handled' ? 4 : 3) || Object.keys(values).some(key => !allowed.includes(key)) || Object.values(values).includes('')) {
+      invalidSource({ message: 'Use othrys --help for the Lavish review action arguments' })
+    }
+
+    if (action === 'lavish') {
+      const page = String(values.page ?? '')
+      const reply = values['agent-reply-file'] as string | undefined
+
+      if (!isAbsolute(page) || ![
+        '.html',
+        '.htm',
+      ].includes(extname(page).toLowerCase())) {
+        invalidSource({ message: 'Use an absolute HTML page for Lavish review' })
+      }
+
+      if (reply !== undefined && (!values.after || !isAbsolute(reply) || !statSync(
+        reply,
+        { throwIfNoEntry: false },
+      )?.isFile())) {
+        invalidSource({ message: 'A reply needs --after and an absolute existing reply file' })
+      }
+    }
   }
 
   const claimGeneration = () => {
@@ -112,15 +184,7 @@ export async function sourceCommand({
       source: source.id,
       state: source.state,
       lavish: source.lavish ?? 'none: generic source',
-      claim: claim && publicLavish
-        ? {
-          session: claim.session,
-          generation: assignmentReference({
-            titanId,
-            generation: claim.generation,
-          }),
-        }
-        : claim ?? 'none: no worker',
+      claim: claim ?? 'none: no worker',
       results: results.length ? results : 'none: no unread results',
     }
   }
@@ -132,9 +196,7 @@ export async function sourceCommand({
     'lavish',
   ].includes(action ?? '')) {
     invalidSource({
-      message: publicLavish
-        ? 'Use task source lavish|list|read|handled|stop'
-        : 'Use task source register|lavish|list|read|handled|stop',
+      message: 'Use task source register|lavish|list|read|handled|stop',
     })
   }
 
@@ -146,6 +208,37 @@ export async function sourceCommand({
   return await withWriter({
     titanId,
     fn: ({ writer }) => {
+      let listener: string | undefined
+
+      if (publicLavish) {
+        const card = sourceTask({
+          writer,
+          ref: task,
+          meta: actor,
+          worker,
+        })
+
+        if (actor.actor !== `worker:${card.id}` || card.agent?.host !== 'othrys' || !worker) {
+          invalidSource({ message: 'Lavish review actions require the assigned hosted worker' })
+        }
+
+        if (action !== 'lavish' && !sourceById({
+          card,
+          id: sourceId,
+        }).lavish) {
+          invalidSource({ message: 'Choose a Lavish review round on this task' })
+        }
+
+        if (action === 'lavish') {
+          listener = `Othrys:${createHash('sha256').update(JSON.stringify([
+            titanId,
+            card.id,
+            sourceId,
+          ]))
+            .digest('hex')}`
+        }
+      }
+
       if (action === 'lavish') {
         let claim
 
@@ -168,10 +261,11 @@ export async function sourceCommand({
               value: values.page as string | undefined,
               what: '--page',
             }),
-            executable: required({
+            executable: publicLavish ? lavishExecutable() : required({
               value: values.executable as string | undefined,
               what: '--executable',
             }),
+            listener,
             replyFile: values['agent-reply-file'] as string | undefined,
             after: values.after as string | undefined,
             sequence: integer({
@@ -182,7 +276,10 @@ export async function sourceCommand({
             meta: actor,
             worker,
           }),
-          next: 'Registration saved. Read task source list/read to confirm reply acceptance and a running listener before reporting listening.',
+          ...(listener ? { listener } : {}),
+          next: listener
+            ? `Registration saved. Read task.log and confirm listener ${listener} for the page in lavish-axi before reporting listening.`
+            : 'Registration saved. Read task source list/read to confirm reply acceptance and a running listener before reporting listening.',
         }
       }
 
