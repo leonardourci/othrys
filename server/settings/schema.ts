@@ -132,7 +132,7 @@ const titanIds = ({
   default: defaults,
 })
 
-const permissionModes = ({ harness }: { harness: Harness }) => {
+export const permissionModes = ({ harness }: { harness: Harness }) => {
   const controls = harnessControls({
     provider: providerIdOf({ harness }),
     hosted: true,

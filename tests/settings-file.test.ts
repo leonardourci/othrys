@@ -885,6 +885,15 @@ test(
         fast: true,
       }
       expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
+      const refused = await builtIn.ownerRefused({
+        args: [
+          'settings',
+          'set',
+          '--json',
+          '{"newTitanDefaults":{"accounts":{"claude:second":{"mode":"never"}}}}',
+        ],
+      })
+      expect(refused.code).toBe('VALIDATION_ERROR')
 
       const page = await builtIn.page()
       const created = await page.send({
