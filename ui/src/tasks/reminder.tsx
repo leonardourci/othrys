@@ -147,6 +147,7 @@ export function ReminderEditor({
 
   return (
     <form
+      noValidate
       className={DATE_EDITOR}
       aria-label={`Reminder for ${card.title}`}
       onSubmit={event => {

@@ -1,3 +1,4 @@
+import { Form } from '#web-shared/ui/form.tsx'
 import { NativeSurface } from '#web-shell/native-surface.tsx'
 import { createRoot } from 'react-dom/client'
 import { useState, type FormEvent } from 'react'
@@ -41,7 +42,10 @@ function Connection() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-6 text-ink">
-      <form className="flex w-full max-w-sm flex-col gap-4" onSubmit={event => connect({ event })}>
+      <Form
+        className="flex w-full max-w-sm flex-col gap-4"
+        submit={connect}
+      >
         <img className="size-16" src="./icon-192.png" alt="" />
         <h1 className="text-2xl">{local ? 'Othrys is offline' : 'Connect to your Othrys'}</h1>
         <p className="text-ui text-muted">
@@ -75,7 +79,7 @@ function Connection() {
         )}
         {error && <p role="alert" className="text-ui">{error}</p>}
         <Button type="submit" variant="primary">{local ? 'Try again' : 'Connect'}</Button>
-      </form>
+      </Form>
     </main>
   )
 }

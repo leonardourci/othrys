@@ -1,3 +1,4 @@
+import { Form } from '#web-shared/ui/form.tsx'
 import type { ComponentProps, SubmitEvent } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 
@@ -5,7 +6,7 @@ export function ProjectForm({
   submit,
   ...props
 }: Omit<ComponentProps<'form'>, 'onSubmit'> & { submit({ event }: { event: SubmitEvent<HTMLFormElement> }): void }) {
-  return <form {...props} onSubmit={event => submit({ event })} className="project-form mt-4 grid gap-2 [&_fieldset]:m-0 [&_fieldset]:grid [&_fieldset]:min-w-0 [&_fieldset]:gap-2 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_fieldset_label]:grid [&_fieldset_label]:gap-1 [&>label]:grid [&>label]:gap-1.5 [&>label]:text-meta" />
+  return <Form {...props} submit={submit} className="project-form mt-4 grid gap-2 [&_fieldset]:m-0 [&_fieldset]:grid [&_fieldset]:min-w-0 [&_fieldset]:gap-2 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_fieldset_label]:grid [&_fieldset_label]:gap-1 [&>label]:grid [&>label]:gap-1.5 [&>label]:text-meta" />
 }
 
 export function ProjectList({ ...props }: ComponentProps<'ul'>) {

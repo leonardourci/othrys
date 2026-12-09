@@ -229,3 +229,33 @@ test(
     ).isVisible()).toBe(true)
   },
 )
+
+test(
+  'connection validation uses inline Othrys feedback',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.goto(`http://127.0.0.1:${port}/`)
+    const connect = page.getByRole(
+      'button',
+      {
+        name: 'Connect',
+        exact: true,
+      },
+    )
+    const address = page.getByRole(
+      'textbox',
+      { name: 'Server address' },
+    )
+    expect(await page.locator('form').evaluate(form => form instanceof HTMLFormElement && form.noValidate)).toBe(true)
+    await connect.click()
+    expect(await page.getByRole('alert').innerText()).toBe('Server address is required.')
+    await address.fill('not a URL')
+    expect(await page.getByRole('alert').count()).toBe(0)
+    await connect.click()
+    expect(await page.getByRole('alert').innerText()).toBe('Enter a valid server address.')
+  },
+)

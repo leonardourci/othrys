@@ -130,6 +130,7 @@ export function Questions({
 
   return (
     <form
+      noValidate
       onSubmit={e => {
         e.preventDefault()
 

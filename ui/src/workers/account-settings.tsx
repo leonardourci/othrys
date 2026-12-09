@@ -189,6 +189,7 @@ export function AccountSettings({
 
   const editor = draft && (
     <form
+      noValidate
       ref={form}
       id={`${errorId}-form`}
       className={`${SETTING_STACK} account-form min-w-0 gap-(--settings-column-gap) [&_.select>.button]:justify-start [&_.select>.button>svg:last-child]:ml-auto [&_:is(.input,.select)]:w-settings-field`}
