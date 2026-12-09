@@ -57,8 +57,8 @@ export function Running({
     tasks: new Set(reading.map(update => update.card).filter(card => card !== TITAN_CARD)).size,
   })
   const cards = knownCards({ state })
-  // A working label is a word or two and holds its line; an error is a sentence and wraps between words.
   const labelFit = running ? 'shrink-0 whitespace-nowrap' : 'min-w-0 break-words'
+  const queueCount = `+${reading.length + waiting.length}`
 
   if (!label && !words) {
     return null
@@ -129,7 +129,7 @@ export function Running({
                   render={({ value }) => value}
                 />
               </span>
-              <span className="hidden max-phone:inline" aria-hidden="true">+{reading.length + waiting.length}</span>
+              <span className="hidden max-phone:inline" aria-hidden="true">{queueCount}</span>
             </span>
           </Tooltip>
         )}

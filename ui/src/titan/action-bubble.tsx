@@ -19,25 +19,28 @@ const shownKey = ({ value }: { value: Shown }) => {
   return `${value.icon}:${words.join('')}`
 }
 
-const ShownLabel = ({ value }: { value: Shown }) => (
-  <>
-    {value.icon && <Icon name={value.icon} size={ICON_SIZE.inline} />}
-    <span className="action-text flex items-center gap-1 min-w-0 overflow-hidden">
-      {value.sentence.map((
-        part,
-        index,
-      ) => {
-        const className = typeof part === 'string' ? 'action-words flex-[0_1_auto] min-w-0 truncate'
-          : 'action-reference flex-[1_1_38%] max-phone:in-[.action-bubble]:basis-0 max-phone:in-[.action-bubble]:max-w-none min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
+const ShownLabel = ({ value }: { value: Shown }) => {
+  const firstReference = value.sentence.findIndex(part => typeof part !== 'string')
 
-        // A phone's bubble ends at the first task or column, so its words and that name stay readable.
-        const trailing = index > 1 ? 'max-phone:in-[.action-bubble]:hidden' : ''
+  return (
+    <>
+      {value.icon && <Icon name={value.icon} size={ICON_SIZE.inline} />}
+      <span className="action-text flex items-center gap-1 min-w-0 overflow-hidden">
+        {value.sentence.map((
+          part,
+          index,
+        ) => {
+          const className = typeof part === 'string' ? 'action-words flex-[0_1_auto] min-w-0 truncate'
+            : 'action-reference flex-[1_1_38%] max-phone:in-[.action-bubble]:basis-0 max-phone:in-[.action-bubble]:max-w-none min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
+          const afterFirstReference = firstReference >= 0 && index > firstReference
+          const phoneHidden = afterFirstReference ? 'max-phone:in-[.action-bubble]:hidden' : ''
 
-        return <span key={index} className={`${className} ${trailing}`}><SentencePart part={part} /></span>
-      })}
-    </span>
-  </>
-)
+          return <span key={index} className={`${className} ${phoneHidden}`}><SentencePart part={part} /></span>
+        })}
+      </span>
+    </>
+  )
+}
 
 const idleLabel = ({ idle }: { idle?: string }): Shown | undefined => {
   if (idle === undefined) {
