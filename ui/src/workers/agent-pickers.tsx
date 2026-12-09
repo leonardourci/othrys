@@ -122,21 +122,16 @@ export function AgentPickers({
   const fastShown = fields.includes('fast') && (!ready || offered?.fast || agent.fast)
   // A table cell keeps its place with a dash instead.
   const fastDash = fields.includes('fast') && !fastShown && marks !== undefined
-  const rule = effective?.dispatch.rules.titan?.candidates[0] ?? effective?.dispatch.default[0]
   const defaults = useSharedSettings()?.newTitanDefaults ?? {}
-  const loginAccount = rule && resolvedAccount({
-    effective,
-    agent: rule,
-  })
-  const defaultAgent = rule && effective ? {
-    ...newTitanSettings({
-      defaults,
-      harness: rule.harness,
-      account: loginAccount,
-    }),
-    harness: rule.harness,
-    account: loginAccount,
-  } : undefined
+
+  const defaultModel = ({
+    harness,
+    account,
+  }: Pick<AgentConfig, 'harness' | 'account'>) => newTitanSettings({
+    defaults,
+    harness,
+    account,
+  }).model
 
   const change = async ({ next }: { next: AgentConfig }) => {
     setSaveError('')
@@ -192,7 +187,7 @@ export function AgentPickers({
     command,
     connected,
     change,
-    defaultAgent,
+    defaultModel,
     saveDefault: defaultAction === 'none' ? undefined : saveDefault,
   }
   const choices: SettingChoice[] = ([

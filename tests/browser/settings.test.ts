@@ -180,3 +180,49 @@ test(
     })
   },
 )
+
+test(
+  'pinning a model saves it as that account’s default for new Titans and marks it',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    const open = async () => {
+      await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'button',
+        { name: /^Model: Claude Code/ },
+      )
+        .click()
+      await page.getByRole(
+        'option',
+        { name: 'Claude Code' },
+      ).getByRole('button')
+        .click()
+      await page.getByRole(
+        'option',
+        { name: 'claude:test' },
+      ).getByRole('button')
+        .click()
+    }
+
+    await open()
+    await page.getByRole(
+      'button',
+      { name: /^Set as default for new Titans: .*Haiku/ },
+    ).first()
+      .click()
+    await until({
+      what: 'the pinned model to save',
+      check: () => /haiku/.test(othrys.home().settings.settings.newTitanDefaults.accounts?.['claude:test']?.model ?? ''),
+    })
+    await open()
+    await page.getByRole(
+      'button',
+      { name: /^Default for new Titans: .*Haiku/ },
+    ).first()
+      .waitFor()
+  },
+)
