@@ -9,7 +9,7 @@ import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
 import { launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
-const START_ATTEMPTS = 240
+const START_RETRY_COUNT = 240
 const START_RETRY_MS = 500
 const EXECUTABLE_MODE = 0o755
 const quote = ({ text }: { text: string }) => `'${text.replaceAll(
@@ -229,7 +229,11 @@ export async function startDesktop({
     })
   }
 
-  for (let attempt = 0; attempt < START_ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt <= START_RETRY_COUNT; attempt++) {
+    if (attempt > 0) {
+      await setTimeout(START_RETRY_MS)
+    }
+
     const server = await readHomeServer()
 
     if (server) {
@@ -242,8 +246,6 @@ export async function startDesktop({
         }) !== undefined,
       }
     }
-
-    await setTimeout(START_RETRY_MS)
   }
 
   throw new Error(`Othrys did not start. Read ${join(

@@ -21,7 +21,7 @@ vi.mock(
 )
 
 test(
-  'desktop startup accepts a service becoming ready after the first minute and still bounds a failed start',
+  'desktop startup probes after the last polling pause and bounds a failed start',
   async () => {
     const bin = join(
       homedir(),
@@ -36,7 +36,6 @@ test(
       '#!/bin/sh\nexit 0\n',
       { mode: 0o755 },
     )
-    process.env.PATH = `${bin}:${process.env.PATH}`
     const service = serviceFile({ platform: 'darwin' })
     mkdirSync(
       dirname(service.path),
@@ -46,7 +45,7 @@ test(
       service.path,
       'existing service',
     )
-    let ready = true
+    let readyAfter = 120_000
     const http = createServer((
       _request,
       response,
@@ -56,7 +55,7 @@ test(
         'application/json',
       )
       response.end(JSON.stringify({
-        pid: ready && clock.elapsed >= 70_000 ? process.ppid : -1,
+        pid: clock.elapsed >= readyAfter ? process.ppid : -1,
         titans: ['default'],
       }))
     })
@@ -74,6 +73,11 @@ test(
       }),
     )
 
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+
     try {
       const result = await startDesktop({
         platform: 'darwin',
@@ -83,14 +87,16 @@ test(
       expect(result.url).toBe(`http://127.0.0.1:${port}/titan/default/`)
       expect(result.installed).toBe(false)
       expect(result.owned).toBe(false)
-      ready = false
+      readyAfter = Infinity
       clock.elapsed = 0
       await expect(startDesktop({
         platform: 'darwin',
         node: '/unused',
         cli: '/unused',
       })).rejects.toThrow('Othrys did not start')
+      expect(clock.elapsed).toBe(120_000)
     } finally {
+      vi.unstubAllEnvs()
       await new Promise<void>(resolve => http.close(() => resolve()))
     }
   },
