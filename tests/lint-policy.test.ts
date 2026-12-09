@@ -69,6 +69,7 @@ test(
       'import { Toast } from "@capacitor/toast"',
       'import { ActionSheet } from "@capacitor/action-sheet"',
       'import { dialog } from "electron"',
+      'import electron = require("electron")',
       'const loadDialog = () => import("@capacitor/dialog")',
       'export { dialog } from "electron"',
     ]

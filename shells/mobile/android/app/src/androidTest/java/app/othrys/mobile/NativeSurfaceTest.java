@@ -17,6 +17,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -40,8 +41,10 @@ public class NativeSurfaceTest {
         SharedPreferences preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
         String previousServer = preferences.getString("server", null);
         MainActivity activity = null;
-        try (ServerSocket server = new ServerSocket(0)) {
-            Thread responses = new Thread(() -> serve(server));
+        CountDownLatch observerInstalled = new CountDownLatch(1);
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        try (ServerSocket server = new ServerSocket(0, 0, loopback)) {
+            Thread responses = new Thread(() -> serve(server, observerInstalled));
             responses.start();
             String address = "http://127.0.0.1:" + server.getLocalPort() + "/";
             preferences.edit().putString("server", address).commit();
@@ -72,6 +75,7 @@ public class NativeSurfaceTest {
                     }
                 });
             });
+            observerInstalled.countDown();
             waitFor("window.othrysNativeSurface?.title === 'Update Othrys'");
             String oldToken = surfaceToken();
             MainActivity running = activity;
@@ -80,6 +84,8 @@ public class NativeSurfaceTest {
             navigate("download", oldToken);
             waitFor("window.othrysNativeSurface?.title === 'Update failed'");
             String failureToken = surfaceToken();
+            instrumentation.runOnMainSync(() -> running.showNativeError("No browser is available to open this link."));
+            assertEquals(failureToken, surfaceToken());
             navigate("dismiss", oldToken);
             assertEquals(failureToken, surfaceToken());
             navigate("download", failureToken);
@@ -88,6 +94,8 @@ public class NativeSurfaceTest {
             waitFor("window.othrysNativeSurface?.message === 'Could not paste the image.'");
             String errorToken = surfaceToken();
             navigate("dismiss", errorToken);
+            waitFor("window.othrysNativeSurface?.message === 'No browser is available to open this link.'");
+            navigate("dismiss", surfaceToken());
             waitFor("window.othrysNativeSurface === null");
             instrumentation.runOnMainSync(() -> running.showNativeError("Error before reload"));
             waitFor("window.othrysNativeSurface?.message === 'Error before reload'");
@@ -99,6 +107,7 @@ public class NativeSurfaceTest {
             loadPage(() -> running.getOnBackPressedDispatcher().onBackPressed());
             waitFor("location.origin === 'https://localhost'");
         } finally {
+            observerInstalled.countDown();
             if (activity != null) {
                 MainActivity running = activity;
                 instrumentation.runOnMainSync(running::finish);
@@ -145,8 +154,11 @@ public class NativeSurfaceTest {
         fail("Page did not reach: " + expression + "; surface: " + evaluate("window.othrysNativeSurface"));
     }
 
-    private void serve(ServerSocket server) {
+    private void serve(ServerSocket server, CountDownLatch observerInstalled) {
         try {
+            if (!observerInstalled.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("WebView observer was not installed");
+            }
             while (!server.isClosed()) {
                 try (Socket socket = server.accept()) {
                     socket.setSoTimeout((int) TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
@@ -167,6 +179,9 @@ public class NativeSurfaceTest {
                     socket.getOutputStream().write(bytes);
                 }
             }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(error);
         } catch (java.io.IOException error) {
             if (!server.isClosed()) throw new IllegalStateException(error);
         }

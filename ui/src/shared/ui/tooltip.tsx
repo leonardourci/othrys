@@ -325,6 +325,15 @@ export function Tooltip({
       }
     }
 
+    const focus = ({
+      currentTarget,
+      target,
+    }: FocusEvent<HTMLElement>) => {
+      if (currentTarget === target) {
+        show()
+      }
+    }
+
     const keydown = ({ key }: KeyboardEvent<HTMLElement>) => {
       if (key === 'Escape') {
         hide()
@@ -352,7 +361,7 @@ export function Tooltip({
           }),
           onFocus: followEvent({
             first: child.props.onFocus,
-            next: show,
+            next: focus,
           }),
           onBlur: followEvent({
             first: child.props.onBlur,

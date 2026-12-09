@@ -181,7 +181,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     void showNativeError(String message) {
-        if (surfaceAction != null) {
+        if (nativeSurface != null) {
             deferredErrors.add(message);
             return;
         }

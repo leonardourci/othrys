@@ -50,10 +50,9 @@ export default {
           })
         }
       },
-      'ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration'({
-        source,
-        loc,
-      }) {
+      'ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration, TSExternalModuleReference'(node) {
+        const { loc } = node
+        const source = node.type === 'TSExternalModuleReference' ? node.expression : node.source
         const specifier = source?.type === 'TemplateLiteral' && source.expressions.length === 0
           ? source.quasis[0].value.cooked : source?.value
 
