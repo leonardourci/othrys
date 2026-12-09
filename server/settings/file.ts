@@ -87,7 +87,7 @@ const invalid = ({ issue }: { issue: string }): never => {
   })
 }
 
-export function titanDefaults(): TitanSettings {
+export function defaultTitanSettings(): TitanSettings {
   return {
     helper: DEFAULT_SETTINGS.helper,
     helperTurnMinutes: DEFAULT_SETTINGS.helperTurnMinutes,
@@ -193,7 +193,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     ]) => [
       id,
       {
-        ...titanDefaults(),
+        ...defaultTitanSettings(),
         ...titan,
         helper: normalizeHelper({ helper: titan.helper ?? DEFAULT_SETTINGS.helper }),
       },

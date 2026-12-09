@@ -28,7 +28,7 @@ import { titanResize } from '#preferences/cli.ts'
 import { startTitan } from './start.ts'
 import { TITAN_CARD } from './identity.ts'
 import { checkSettings, readSettings, saveSettings, settingsReceipt } from '#settings/store.ts'
-import { readSettingsFile, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type TitanSettings } from '#settings/file.ts'
+import { readSettingsFile, defaultTitanSettings, TITAN_IDENTITY_FIELDS, updateSettingsFile, type TitanSettings } from '#settings/file.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { SETTING_FLAGS, sharedSettingFlags } from '#settings/cli.ts'
 import { titanActor } from '#core/request-context.ts'
@@ -53,7 +53,7 @@ function saveTitanIdentity({
     meta: change,
     update: ({ document }) => {
       const own: TitanSettings = {
-        ...titanDefaults(),
+        ...defaultTitanSettings(),
         ...document.titans[titanId],
         name: config.name,
       }

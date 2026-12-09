@@ -7,7 +7,7 @@ import { appendJournal } from '#store/journal.ts'
 import { replaceFile, writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { SETTING_KEYS, TITAN_SETTING_KEYS, type Settings } from '#settings/model.ts'
-import { readSettingsFile, settingsChangesPath, settingsPath, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
+import { readSettingsFile, settingsChangesPath, settingsPath, defaultTitanSettings, TITAN_IDENTITY_FIELDS, updateSettingsFile, type ProjectSettings, type SettingsDocument, type TitanSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { canonicalProjectPath, sameProjectPath } from '#projects/identity.ts'
 import { repoProjects } from '#projects/model.ts'
@@ -230,7 +230,7 @@ export async function moveSettingsFile({
     }
 
     const titan: TitanSettings = {
-      ...titanDefaults(),
+      ...defaultTitanSettings(),
       ...Object.fromEntries(TITAN_SETTING_KEYS.flatMap(key => stored[key] === undefined ? [] : [
         [
           key,
