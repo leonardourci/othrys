@@ -966,7 +966,10 @@ async function upgrade({
 
     try {
       if (savingLocalWork) {
-        throw new Error('Saving tracked changes did not complete. Check the checkout and git stash list.')
+        throw new Error(
+          'Saving tracked changes did not complete. Check the checkout and git stash list.',
+          { cause: error },
+        )
       }
 
       if (checkoutMayHaveChanged) {

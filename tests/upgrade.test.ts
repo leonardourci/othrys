@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { beforeAll, beforeEach, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -351,12 +351,7 @@ test.each([
   { changeTrackedFile: false },
 ])(
   'a partial pull restores the folder when updating a tracked file is $changeTrackedFile',
-  async (
-    {
-      changeTrackedFile,
-    },
-    { onTestFinished },
-  ) => {
+  async ({ changeTrackedFile }) => {
     const titan = await othrys.titan()
     const config = ({ args }: { args: string[] }) => git({
       cwd: folder.install,
