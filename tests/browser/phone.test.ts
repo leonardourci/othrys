@@ -301,19 +301,24 @@ test(
           width,
           height: PHONE.height,
         })
+        let seen = {}
         await until({
           what: `the action ending at its task, with the update count, on one line at ${width}px`,
           check: async () => {
-            const fits = await oneLine({ bar })
-            const actionCut = await bar.locator('.action-words').first()
-              .evaluate(words => words.scrollWidth > words.clientWidth)
-            const endsAtTask = !await bar.getByText(afterTask).isVisible()
             const task = await bar.locator('.task-reference-title').boundingBox()
-            const taskReadable = task !== null && task.width >= READABLE_TASK_WIDTH
-            const countShown = await bar.getByText(/^\+\d+$/).isVisible()
+            seen = {
+              fits: await oneLine({ bar }),
+              actionWhole: await bar.locator('.action-words').first()
+                .evaluate(words => words.scrollWidth <= words.clientWidth),
+              endsAtTask: !await bar.getByText(afterTask).isVisible(),
+              taskReadable: task !== null && task.width >= READABLE_TASK_WIDTH,
+              countShown: await bar.getByText(/^\+\d+$/).isVisible(),
+            }
 
-            return fits && !actionCut && endsAtTask && taskReadable && countShown
+            return Object.values(seen).every(Boolean)
           },
+        }).catch((error: Error) => {
+          throw new Error(`${error.message}: ${JSON.stringify(seen)}`)
         })
       }
 
