@@ -506,70 +506,7 @@ export async function finishSettingsMove({
   ].join('\n')
 }
 
-interface SettingRename {
-  renamed: string
-  fix: string
-  changes: Fields[]
-}
-
-function renameDevelopmentChannel({ global }: { global: Fields }): SettingRename[] {
-  if (global.upgradeChannel !== 'development') {
-    return []
-  }
-
-  global.upgradeChannel = 'canary'
-
-  return [
-    {
-      renamed: 'upgradeChannel development to canary',
-      fix: 'set upgradeChannel to canary',
-      changes: [
-        {
-          key: 'global.upgradeChannel',
-          before: 'development',
-          after: 'canary',
-        },
-      ],
-    },
-  ]
-}
-
-function renameNewTitanDefaults({ global }: { global: Fields }): SettingRename[] {
-  const onlyOldKey = Object.hasOwn(
-    global,
-    'newTitanDefaults',
-  ) && !Object.hasOwn(
-    global,
-    'titanDefaults',
-  )
-
-  if (!onlyOldKey) {
-    return []
-  }
-
-  const defaults = global.newTitanDefaults
-  delete global.newTitanDefaults
-  global.titanDefaults = defaults
-
-  return [
-    {
-      renamed: 'global.newTitanDefaults to global.titanDefaults',
-      fix: 'rename global.newTitanDefaults to global.titanDefaults',
-      changes: [
-        {
-          key: 'global.newTitanDefaults',
-          before: defaults,
-        },
-        {
-          key: 'global.titanDefaults',
-          after: defaults,
-        },
-      ],
-    },
-  ]
-}
-
-export function migrateRenamedSettings(): string | undefined {
+export function migrateDevelopmentUpgradeChannel(): string | undefined {
   const path = settingsPath()
 
   if (!existsSync(path)) {
@@ -592,23 +529,11 @@ export function migrateRenamedSettings(): string | undefined {
     return undefined
   }
 
-  const global = document?.global
-
-  if (!global) {
+  if (document?.global?.upgradeChannel !== 'development') {
     return undefined
   }
 
-  const renames = [
-    ...renameDevelopmentChannel({ global }),
-    ...renameNewTitanDefaults({ global }),
-  ]
-
-  if (!renames.length) {
-    return undefined
-  }
-
-  const renamed = renames.map(rename => rename.renamed).join(' and ')
-  const fixes = renames.map(rename => rename.fix).join(' and ')
+  document.global.upgradeChannel = 'canary'
 
   try {
     replaceFile({
@@ -621,24 +546,22 @@ export function migrateRenamedSettings(): string | undefined {
     })
   } catch (error) {
     throw new TitanError({
-      message: `Othrys could not rename ${renamed} in ${path}: ${(error as Error).message}`,
+      message: `Othrys could not rename upgradeChannel development to canary in ${path}: ${(error as Error).message}`,
       code: 'MIGRATION_FAILED',
-      help: [`settings.json is unchanged and Othrys did not start; ${fixes} in it, then start Othrys again`],
+      help: ['settings.json is unchanged and Othrys did not start; set upgradeChannel to canary in it, then start Othrys again'],
     })
   }
 
-  const at = new Date().toISOString()
+  appendJournal({
+    path: settingsChangesPath(),
+    entry: {
+      at: new Date().toISOString(),
+      actor: 'othrys',
+      key: 'global.upgradeChannel',
+      before: 'development',
+      after: 'canary',
+    },
+  })
 
-  for (const change of renames.flatMap(rename => rename.changes)) {
-    appendJournal({
-      path: settingsChangesPath(),
-      entry: {
-        at,
-        actor: 'othrys',
-        ...change,
-      },
-    })
-  }
-
-  return `Renamed ${renamed}`
+  return 'Renamed upgradeChannel development to canary'
 }

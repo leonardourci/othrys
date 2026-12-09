@@ -507,64 +507,38 @@ test(
 )
 
 test(
-  'a settings.json with the development upgrade channel or newTitanDefaults moves to canary and titanDefaults once at startup',
+  'a settings.json on the development upgrade channel moves to canary once at startup',
   async () => {
     const titan = await othrys.titan()
-    const titanDefaults = { accounts: { 'claude:moved': { effort: 'high' } } }
     await othrys.restart({
       whileStopped: () => {
         const document = savedSettings()
-        const global: Record<string, unknown> = {
-          ...document.global,
-          upgradeChannel: 'development',
-          newTitanDefaults: titanDefaults,
-        }
-        delete global.titanDefaults
         writeFileSync(
           settingsPath(),
           JSON.stringify({
             ...document,
-            global,
+            global: {
+              ...document.global,
+              upgradeChannel: 'development',
+            },
           }),
         )
       },
     })
 
-    expect(savedSettings().global).not.toHaveProperty('newTitanDefaults')
-    const shown = await titan.owner({
-      args: [
-        'settings',
-        'show',
-      ],
+    expect(savedSettings().global.upgradeChannel).toBe('canary')
+    expect((await settings({ titan })).upgradeChannel).toBe('canary')
+    expect(changeLines().at(-1)).toMatchObject({
+      actor: 'othrys',
+      key: 'global.upgradeChannel',
+      before: 'development',
+      after: 'canary',
     })
-    expect(shown.issue).toBeUndefined()
-    expect(shown.settings).toMatchObject({
-      upgradeChannel: 'canary',
-      titanDefaults,
-    })
-    expect(changeLines()).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        actor: 'othrys',
-        key: 'global.upgradeChannel',
-        before: 'development',
-        after: 'canary',
-      }),
-      expect.objectContaining({
-        actor: 'othrys',
-        key: 'global.titanDefaults',
-        after: titanDefaults,
-      }),
-    ]))
-    const renamedKeys = [
-      'global.upgradeChannel',
-      'global.newTitanDefaults',
-      'global.titanDefaults',
-    ]
-    const renameChanges = () => changeLines().filter(line => typeof line === 'object'
-      && line !== null && 'key' in line && renamedKeys.includes(String(line.key)))
-    const changes = renameChanges()
+    const channelChanges = () => changeLines().filter(line => typeof line === 'object'
+      && line !== null && 'key' in line && line.key === 'global.upgradeChannel')
+    const changes = channelChanges()
     await othrys.restart()
-    expect(renameChanges()).toEqual(changes)
+    expect(channelChanges()).toEqual(changes)
   },
 )
 
