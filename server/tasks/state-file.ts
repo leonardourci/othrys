@@ -33,7 +33,13 @@ function taskStateText({
   return `# ${card.title}\n\n${lines.map(line => `- ${line}`).join('\n')}\n`
 }
 
-function matchesTaskState({ path, text }: { path: string; text: string }): boolean {
+function matchesTaskState({
+  path,
+  text,
+}: {
+  path: string
+  text: string
+}): boolean {
   try {
     return readFileSync(path).equals(Buffer.from(text))
   } catch (error) {
@@ -87,7 +93,10 @@ export function writeTaskStates({
 
       const previous = written.get(card.id)
       const unchanged = current?.isFile()
-        && (previous === undefined ? matchesTaskState({ path, text }) : previous === text)
+        && (previous === undefined ? matchesTaskState({
+          path,
+          text,
+        }) : previous === text)
 
       if (unchanged) {
         written.set(

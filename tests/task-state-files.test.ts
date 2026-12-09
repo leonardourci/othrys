@@ -39,7 +39,10 @@ test(
     const inode = statSync(paths[0]).ino
     await app.restart({
       whileStopped: () => {
-        const [before, ...after] = contents[1].toString('utf8').split('�')
+        const [
+          before,
+          ...after
+        ] = contents[1].toString('utf8').split('�')
         writeFileSync(
           paths[1],
           Buffer.concat([
