@@ -44,3 +44,43 @@ test(
     }
   },
 )
+
+test(
+  'UI rejects native dialogs, selects and native UI imports',
+  async () => {
+    const eslint = new ESLint()
+    const sources = [
+      'window.alert("Hello")',
+      'confirm("Continue?")',
+      'window.prompt("Name")',
+      'const picker = <select><option>One</option></select>',
+      'const picker = <input type="date" />',
+      'const picker = <input type="color" />',
+      'const picker = <NativeInput type={"date"} />',
+      'import { Dialog } from "@capacitor/dialog"',
+      'import { Toast } from "@capacitor/toast"',
+      'import { ActionSheet } from "@capacitor/action-sheet"',
+      'import { dialog } from "electron"',
+    ]
+
+    for (const source of sources) {
+      const results = await eslint.lintText(
+        source,
+        { filePath: 'ui/src/shell/policy.tsx' },
+      )
+      expect(results[0]!.fatalErrorCount).toBe(0)
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'othrys/native-ui' || message.ruleId === 'no-alert')
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(1)
+    }
+
+    const allowed = await eslint.lintText(
+      'const picker = <Dialog title="Update"><Button>Update</Button></Dialog>',
+      { filePath: 'ui/src/shell/policy.tsx' },
+    )
+    expect(allowed.flatMap(result => result.messages).filter(message => message.ruleId === 'othrys/native-ui')).toHaveLength(0)
+  },
+)
