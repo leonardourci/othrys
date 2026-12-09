@@ -946,7 +946,10 @@ test(
       })
       const composer = composerOf({ page })
       await composer.fill('plain text')
-      expect(await page.getByRole('listbox', { includeHidden: true }).count()).toBe(0)
+      expect(await page.getByRole(
+        'listbox',
+        { includeHidden: true },
+      ).count()).toBe(0)
 
       if (pan) {
         // The iPhone trace puts fixed top:0 at client y=-320; headless WebKit has no software keyboard.
