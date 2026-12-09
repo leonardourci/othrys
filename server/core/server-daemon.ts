@@ -37,7 +37,7 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { finishSettingsMove, migrateDevelopmentUpgradeChannel, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, migrateRenamedSettings, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
@@ -127,7 +127,7 @@ export async function startServer({
     }
 
     resetSettingsReadCache()
-    const renamed = migrateDevelopmentUpgradeChannel()
+    const renamed = migrateRenamedSettings()
     const moved = await moveSettingsFile()
     epoch = nativeHome().epoch
     const finished = await finishSettingsMove()
