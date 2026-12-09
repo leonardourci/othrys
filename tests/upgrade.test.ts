@@ -211,7 +211,7 @@ test(
     const titan = await othrys.titan()
     write({
       path: join(
-        folder.author,
+        folder.authorCheckout,
         'tools',
         'skill.md',
       ),
@@ -246,6 +246,7 @@ test(
       'tools/worktrees/agent/work.txt': 'ignored work',
       'tools/settings.local.json': 'untracked settings',
       'notes.txt': 'untracked notes',
+      'new-folder': 'local file where the update needs a directory',
       'unrelated.txt': 'out of the way',
       'build.sh': building({ version: 'edited locally' }),
     }
@@ -262,21 +263,29 @@ test(
 
     renameSync(
       join(
-        folder.author,
+        folder.authorCheckout,
         'tools',
       ),
       join(
-        folder.author,
+        folder.authorCheckout,
         'agents',
       ),
     )
     symlinkSync(
       'agents',
       join(
-        folder.author,
+        folder.authorCheckout,
         'tools',
       ),
     )
+    write({
+      path: join(
+        folder.authorCheckout,
+        'new-folder',
+        'skill.md',
+      ),
+      text: 'an incoming tracked file\n',
+    })
     const next = folder.publish({
       files: { 'notes.txt': 'tracked notes\n' },
       message: 'a folder becomes a link',
@@ -294,6 +303,7 @@ test(
     })
     expect(blocked.error?.split('\n').slice(1)
       .sort()).toEqual([
+      'new-folder',
       'notes.txt',
       'tools/settings.local.json',
       'tools/worktrees/',
@@ -311,6 +321,7 @@ test(
     }
 
     for (const path of [
+      'new-folder',
       'notes.txt',
       'tools/worktrees',
       'tools/settings.local.json',
@@ -335,9 +346,14 @@ test(
   },
 )
 
-test(
-  'a pull that stops part-way puts the folder back as it was',
-  async ({ onTestFinished }) => {
+test.each([
+  { changeTrackedFile: true },
+  { changeTrackedFile: false },
+])(
+  'a partial pull restores the folder when updating a tracked file is $changeTrackedFile',
+  async ({
+    changeTrackedFile,
+  }, { onTestFinished }) => {
     const titan = await othrys.titan()
     const config = ({ args }: { args: string[] }) => git({
       cwd: folder.install,
@@ -346,16 +362,15 @@ test(
         ...args,
       ],
     })
-    // Git writes the files in order and dies on the last one, as a killed or out-of-space merge does.
     config({
       args: [
-        'filter.stops.smudge',
+        'filter.fail-checkout.smudge',
         'false',
       ],
     })
     config({
       args: [
-        'filter.stops.required',
+        'filter.fail-checkout.required',
         'true',
       ],
     })
@@ -363,17 +378,22 @@ test(
       config({
         args: [
           '--remove-section',
-          'filter.stops',
+          'filter.fail-checkout',
         ],
       })
     })
+    const incomingFiles: Record<string, string> = {
+      '.gitattributes': 'zz-stops.txt filter=fail-checkout\n',
+      'added.txt': 'new\n',
+      'zz-stops.txt': 'never written\n',
+    }
+
+    if (changeTrackedFile) {
+      incomingFiles['build.sh'] = building({ version: 'half' })
+    }
+
     folder.publish({
-      files: {
-        '.gitattributes': 'zz-stops.txt filter=stops\n',
-        'added.txt': 'new\n',
-        'build.sh': building({ version: 'half' }),
-        'zz-stops.txt': 'never written\n',
-      },
+      files: incomingFiles,
       message: 'a pull that stops',
     })
     const edit = building({ version: 'edited locally' })

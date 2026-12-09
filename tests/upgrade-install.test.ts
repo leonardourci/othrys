@@ -1,15 +1,15 @@
-// Upgrades real installs of Othrys with real git, pnpm and restarts, from the versions people run to the commit under test.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
+import { RELEASE_TAG } from '#cli/version.ts'
 import { git } from './setup/upgrade.ts'
 import { until } from './setup/until.ts'
 
-// The last main whose .claude was one link to .agents, which canary installs ran.
-const WHOLE_FOLDER_LINK = '7217258bb59486a29d929746a68a54c6ab2f1c6b'
+const CANARY_WITH_CLAUDE_DIRECTORY_SYMLINK = '7217258bb59486a29d929746a68a54c6ab2f1c6b'
 const INSTALL_MS = 10 * 60_000
+const CLAUDE_LOCAL_EXCLUDES = '**/.claude/settings.local.json\n**/.claude/worktrees/\n'
 
 const source = join(
   import.meta.dirname,
@@ -35,12 +35,18 @@ beforeAll(() => {
     bin,
     { recursive: true },
   )
+  const pnpm = process.env.OTHRYS_TEST_PNPM
+
+  if (!pnpm) {
+    throw new Error('The install tests need pnpm on the original PATH.')
+  }
+
   writeFileSync(
     join(
       bin,
       'pnpm',
     ),
-    `#!/bin/sh\nexec '${process.env.OTHRYS_TEST_PNPM}' "$@"\n`,
+    `#!/bin/sh\nexec '${pnpm.replaceAll("'", "'\\''")}' "$@"\n`,
     { mode: 0o755 },
   )
   process.env.PATH = `${bin}:${process.env.PATH}`
@@ -77,7 +83,6 @@ beforeAll(() => {
       'fetch',
       '-q',
       source,
-      // By id: in a linked worktree, fetching HEAD reads the main checkout's.
       `${head}:refs/heads/main`,
       'refs/tags/*:refs/tags/*',
     ],
@@ -99,8 +104,7 @@ const serverInfo = ({ home }: { home: string }): {
   )) : undefined
 }
 
-// The pid of the server that answers for the home, once one does.
-const answering = async ({ home }: { home: string }) => {
+const healthyServerPid = async ({ home }: { home: string }) => {
   const info = serverInfo({ home })
 
   if (!info) {
@@ -118,22 +122,28 @@ const answering = async ({ home }: { home: string }) => {
 
 afterAll(async () => {
   for (const home of servers) {
-    // A test that failed mid-restart leaves the next server still starting; wait for it, so none outlives the run.
-    const pid = await until({
-      what: 'the scratch server to answer before it is stopped',
-      check: () => answering({ home }),
-    })
-    process.kill(
-      pid,
-      'SIGTERM',
-    )
+    const pid = serverInfo({ home })?.pid
+
+    if (pid === undefined) {
+      continue
+    }
+
+    try {
+      process.kill(
+        pid,
+        'SIGTERM',
+      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+        throw error
+      }
+    }
     await until({
       what: 'the scratch server to stop',
-      check: async () => !await answering({ home }),
+      check: async () => !await healthyServerPid({ home }),
     })
   }
 
-  // Whole installs are too big to keep with the other test files.
   rmSync(
     root,
     {
@@ -143,8 +153,7 @@ afterAll(async () => {
   )
 })
 
-// An Othrys installed and serving at a commit, as a user's is, with its own home.
-async function install({
+async function startInstalledVersion({
   name,
   commit,
 }: {
@@ -210,13 +219,12 @@ async function install({
     ),
     JSON.stringify({ global: { upgradeChannel: 'canary' } }),
   )
-  // What Claude Code adds to a user's git excludes.
   writeFileSync(
     join(
       folder,
       '.git/info/exclude',
     ),
-    '**/.claude/settings.local.json\n**/.claude/worktrees/\n',
+    CLAUDE_LOCAL_EXCLUDES,
   )
 
   const cli = join(
@@ -244,7 +252,7 @@ async function install({
   servers.push(home)
   const pid = await until({
     what: 'the installed server to answer',
-    check: () => answering({ home }),
+    check: () => healthyServerPid({ home }),
   })
 
   return {
@@ -268,8 +276,7 @@ async function install({
   }
 }
 
-// The upgrade as the home's log last recorded it, once it reaches one of the states.
-const ended = ({
+const waitForUpgradeResult = ({
   home,
   states,
 }: {
@@ -326,8 +333,7 @@ const writeLocal = ({
   }
 }
 
-// A local file's text, from the folder or from the stash an upgrade saved it in.
-const kept = ({
+const readLocalFileOrLegacyStash = ({
   folder,
   file,
 }: {
@@ -365,15 +371,25 @@ const status = ({ folder }: { folder: string }) => git({
   ],
 })
 
-const latestRelease = () => git({
-  cwd: source,
-  args: [
-    'tag',
-    '--list',
-    'v*',
-    '--sort=-v:refname',
-  ],
-}).split('\n')[0]!
+const latestRelease = () => {
+  const release = git({
+    cwd: origin,
+    args: [
+      'tag',
+      '--list',
+      'v*',
+      '--merged',
+      'main',
+      '--sort=-v:refname',
+    ],
+  }).split('\n').find(tag => RELEASE_TAG.test(tag))
+
+  if (!release) {
+    throw new Error('The install tests need a release tag in the tested commit’s history.')
+  }
+
+  return release
+}
 
 test.each([
   {
@@ -390,8 +406,7 @@ test.each([
   {
     from: 'a canary with .claude linked to .agents',
     name: 'linked',
-    commit: () => WHOLE_FOLDER_LINK,
-    // Written through the link, so they live under .agents.
+    commit: () => CANARY_WITH_CLAUDE_DIRECTORY_SYMLINK,
     files: [
       '.agents/settings.local.json',
       '.agents/worktrees/agent/work.txt',
@@ -406,7 +421,7 @@ test.each([
     commit,
     files,
   }) => {
-    const installed = await install({
+    const installed = await startInstalledVersion({
       name,
       commit: commit(),
     })
@@ -416,7 +431,7 @@ test.each([
     })
 
     installed.upgrade()
-    const operation = await ended({
+    const operation = await waitForUpgradeResult({
       home: installed.home,
       states: [
         'done',
@@ -429,7 +444,7 @@ test.each([
     await until({
       what: 'the restarted server to answer',
       check: async () => {
-        const pid = await answering({ home: installed.home })
+        const pid = await healthyServerPid({ home: installed.home })
 
         return pid !== undefined && pid !== installed.pid
       },
@@ -451,7 +466,7 @@ test.each([
     })).toBe('')
 
     for (const file of files) {
-      expect(kept({
+      expect(readLocalFileOrLegacyStash({
         folder: installed.folder,
         file,
       })).toBe(`local ${file}`)
@@ -463,7 +478,7 @@ test.each([
 test(
   'an update that turns .claude into a link over local files changes nothing and names them',
   async () => {
-    const installed = await install({
+    const installed = await startInstalledVersion({
       name: 'blocked',
       commit: head,
     })
@@ -521,7 +536,6 @@ test(
       files,
     })
     const before = status({ folder: installed.folder })
-    // Only this install sees the commit; the others upgrade to the one under test.
     const blockedOrigin = join(
       root,
       'blocked-origin.git',
@@ -547,7 +561,7 @@ test(
     })
 
     installed.upgrade()
-    const operation = await ended({
+    const operation = await waitForUpgradeResult({
       home: installed.home,
       states: [
         'done',
@@ -589,7 +603,7 @@ test(
       )).toBe(`local ${file}`)
     }
 
-    expect(await answering({ home: installed.home })).toBe(installed.pid)
+    expect(await healthyServerPid({ home: installed.home })).toBe(installed.pid)
   },
   INSTALL_MS,
 )

@@ -67,8 +67,7 @@ if (configuredBrowserCache === '0') {
   )
 }
 
-// The real pnpm, for the upgrade test that installs a real copy of Othrys; nothing else has it on its PATH.
-const pnpm = process.env.PATH?.split(':').map(folder => join(
+const installedPnpm = process.env.PATH?.split(':').map(folder => resolve(
   folder,
   'pnpm',
 ))
@@ -105,7 +104,6 @@ Object.assign(
       'codex',
     ),
     OTHRYS_GH_AXI: 'false',
-    OTHRYS_TEST_PNPM: pnpm ?? 'false',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: join(
       root,
@@ -116,6 +114,10 @@ Object.assign(
     NODE_OPTIONS: `--max-old-space-size=${CHILD_HEAP_MB}`,
   },
 )
+
+if (installedPnpm) {
+  process.env.OTHRYS_TEST_PNPM = installedPnpm
+}
 
 for (const key of [
   'HOME',

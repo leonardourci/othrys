@@ -89,8 +89,7 @@ const git = ({
   signal,
 })
 
-// A command that rewrites the folder gets as long as a build: killing it part-way leaves the folder half-written.
-const rewrite = ({
+const rewriteCheckout = ({
   root,
   args,
 }: {
@@ -103,8 +102,7 @@ const rewrite = ({
   timeout: BUILD_MS,
 })
 
-// Whether commit holds ancestor; false too when git cannot say, such as for a commit never fetched.
-async function contains({
+async function isAncestor({
   root,
   commit,
   ancestor,
@@ -125,13 +123,16 @@ async function contains({
     })
 
     return true
-  } catch {
-    return false
+  } catch (error) {
+    if (error instanceof Error && (error.cause as { code?: unknown } | undefined)?.code === 1) {
+      return false
+    }
+
+    throw error
   }
 }
 
-// A file or link on disk where the update needs a folder.
-function fileInTheWay({
+function nonDirectoryParent({
   root,
   path,
 }: {
@@ -165,7 +166,6 @@ function fileInTheWay({
   return undefined
 }
 
-// Local files git does not track, ignored ones included, where moving to the commit writes. Git deletes ignored ones without asking.
 async function blockingPaths({
   root,
   to,
@@ -190,7 +190,7 @@ async function blockingPaths({
     return []
   }
 
-  const inTheWay = added.flatMap(path => fileInTheWay({
+  const parentFiles = added.flatMap(path => nonDirectoryParent({
     root,
     path,
   }) ?? [])
@@ -205,7 +205,7 @@ async function blockingPaths({
       '--',
       ...new Set([
         ...added,
-        ...inTheWay,
+        ...parentFiles,
       ].map(path => `:(literal)${path}`)),
     ],
   })
@@ -221,15 +221,14 @@ const named = ({ paths }: { paths: string[] }) => [
   ...paths.length > SHOWN_PATHS ? [`and ${paths.length - SHOWN_PATHS} more`] : [],
 ].join('\n')
 
-// Fails, before anything is changed, on an update that cannot apply cleanly.
-async function checkApplies({
+async function checkFastForwardAndLocalFiles({
   root,
   to,
 }: {
   root: string
   to: string
 }) {
-  const forward = await contains({
+  const forward = await isAncestor({
     root,
     commit: to,
     ancestor: 'HEAD',
@@ -258,8 +257,29 @@ const trackedChanges = ({ root }: { root: string }) => git({
   ],
 })
 
-// Stashes the changes to tracked files, if any, and names the stash.
-async function stashChanges({
+async function checkStagedDeletions({ root }: { root: string }) {
+  const stagedDeletions = (await git({
+    root,
+    args: [
+      'diff',
+      '--cached',
+      '--no-renames',
+      '--diff-filter=D',
+      '--name-only',
+      '-z',
+    ],
+  })).split('\0').filter(Boolean)
+  const replacements = stagedDeletions.filter(path => lstatSync(join(
+    root,
+    path,
+  ), { throwIfNoEntry: false }))
+
+  if (replacements.length) {
+    throw new Error(`Local files replace staged deletions. Move them out of the Othrys folder before saving tracked changes:\n${named({ paths: replacements })}`)
+  }
+}
+
+async function stashTrackedChanges({
   root,
   message,
 }: {
@@ -270,7 +290,7 @@ async function stashChanges({
     return undefined
   }
 
-  await rewrite({
+  await rewriteCheckout({
     root,
     args: [
       'stash',
@@ -464,8 +484,22 @@ export async function upgradeAvailable({
       return false
     }
 
-    // A remote commit this checkout already contains is not news; one it never fetched is.
-    return !await contains({
+    const knownRemote = await unknownOnFailure({
+      read: () => git({
+        root,
+        args: [
+          'cat-file',
+          '-e',
+          remote,
+        ],
+      }),
+    })
+
+    if (knownRemote === undefined) {
+      return true
+    }
+
+    return !await isAncestor({
       root,
       commit: 'HEAD',
       ancestor: remote,
@@ -697,21 +731,21 @@ async function upgrade({
       )
     }
 
-    // Going back puts the saved work back in the folder, so there is nothing left to restore by hand.
-    const stashed = result.rolledBack ? [] : savedStashes
+    const workToRestore = result.rolledBack ? [] : savedStashes
 
     return {
       ...result,
       reasons: [
         ...reasons,
-        ...stashed.map(saved => `Saved local work as ${saved}. ${restoreHint({ saved })}`),
+        ...workToRestore.map(saved => `Saved local work as ${saved}. ${restoreHint({ saved })}`),
       ],
     }
   }
 
   let to: string | undefined
   let checkoutMayHaveChanged = false
-  let merging = false
+  let savingLocalWork = false
+  let mergeTarget: string | undefined
 
   const step = async ({
     name,
@@ -775,27 +809,31 @@ async function upgrade({
             'FETCH_HEAD^{commit}',
           ],
         })
-        const pulledAlready = await contains({
+        const pulledAlready = await isAncestor({
           root,
           commit: 'HEAD',
           ancestor: to,
         })
 
         if (!pulledAlready) {
-          await checkApplies({
+          await checkFastForwardAndLocalFiles({
             root,
             to,
           })
         }
 
         signal?.throwIfAborted()
-        checkoutMayHaveChanged = true
-
         if (pulledAlready) {
+          checkoutMayHaveChanged = cut && head !== from
+
           return
         }
 
-        const saved = await stashChanges({
+        await checkStagedDeletions({ root })
+        signal?.throwIfAborted()
+        checkoutMayHaveChanged = true
+        savingLocalWork = true
+        const saved = await stashTrackedChanges({
           root,
           message: 'Othrys upgrade saved local work',
         })
@@ -811,8 +849,10 @@ async function upgrade({
           })
         }
 
-        merging = true
-        await rewrite({
+        savingLocalWork = false
+        signal?.throwIfAborted()
+        mergeTarget = to
+        await rewriteCheckout({
           root,
           args: [
             'merge',
@@ -921,11 +961,15 @@ async function upgrade({
     let rolledBack = !cut
 
     try {
+      if (savingLocalWork) {
+        throw new Error('Saving tracked changes did not complete. Check the checkout and git stash list.')
+      }
+
       if (checkoutMayHaveChanged) {
         await rollback({
           root,
           from,
-          to: merging ? to : undefined,
+          mergeTarget: mergeTarget ?? (cut ? head : undefined),
           stashes: savedStashes,
           reasons,
           // The cut upgrade may have installed already, whatever step failed in this one.
@@ -955,19 +999,17 @@ async function upgrade({
   }
 }
 
-// Undoes what ran: the commit and the saved work, then the install and build of the old commit when they had changed.
 async function rollback({
   root,
   from,
-  to,
+  mergeTarget,
   stashes,
   reasons,
   failed,
 }: {
   root: string
   from: string
-  // The commit a merge that ran was moving to.
-  to?: string
+  mergeTarget?: string
   stashes: string[]
   reasons: string[]
   failed: UpgradeStepName
@@ -981,60 +1023,95 @@ async function rollback({
   })
 
   if (head !== from) {
-    await rewrite({
+    if (head !== mergeTarget) {
+      throw new Error('HEAD changed outside the upgrade. The checkout was left alone.')
+    }
+
+    const rollbackBlockers = await blockingPaths({
+      root,
+      to: from,
+    })
+
+    if (rollbackBlockers.length) {
+      throw new Error(`Local files block restoration of the previous commit:\n${named({ paths: rollbackBlockers })}`)
+    }
+
+    await rewriteCheckout({
       root,
       args: [
         'reset',
-        // Keeps, or refuses over, any edit made in the folder while the upgrade ran.
         '--keep',
         from,
       ],
     })
-  } else if (to && await trackedChanges({ root })) {
-    // A merge that stopped part-way leaves HEAD where it was and the files half-written, new ones included.
-    const written = await blockingPaths({
+  } else if (mergeTarget) {
+    const untrackedMergeFiles = await blockingPaths({
       root,
-      to,
+      to: mergeTarget,
     })
 
-    if (written.length) {
-      await rewrite({
+    if (untrackedMergeFiles.length) {
+      for (const path of untrackedMergeFiles) {
+        const file = lstatSync(join(
+          root,
+          path,
+        ), { throwIfNoEntry: false })
+        const incoming = await unknownOnFailure({
+          read: () => git({
+            root,
+            args: [
+              'rev-parse',
+              '--verify',
+              `${mergeTarget}:${path}`,
+            ],
+          }),
+        })
+
+        if (!file?.isFile() || !incoming) {
+          throw new Error(`Could not safely restore the checkout around ${path}.`)
+        }
+
+        const actual = await git({
+          root,
+          args: [
+            'hash-object',
+            '--',
+            path,
+          ],
+        })
+
+        if (actual !== incoming) {
+          throw new Error(`Could not safely restore the checkout around ${path}. It differs from the incoming file.`)
+        }
+      }
+
+      await rewriteCheckout({
         root,
         args: [
           'add',
           '--force',
           '--',
-          ...written,
+          ...untrackedMergeFiles.map(path => `:(literal)${path}`),
         ],
       })
     }
 
-    const halfWritten = await stashChanges({
+    const halfWritten = await stashTrackedChanges({
       root,
       message: 'Othrys upgrade half-applied files',
     })
-    reasons.push(`Saved the half-applied files as ${halfWritten}.`)
-  }
+    if (halfWritten) {
+      reasons.push(`Saved the half-applied files as ${halfWritten}.`)
+    }
 
-  for (const saved of stashes) {
-    await rewrite({
+    const leftOver = await blockingPaths({
       root,
-      args: [
-        'stash',
-        'apply',
-        '--index',
-        saved,
-      ],
+      to: mergeTarget,
     })
-  }
 
-  const leftOver = to ? await blockingPaths({
-    root,
-    to,
-  }) : []
-
-  if (leftOver.length) {
-    throw new Error(`These files are still where the update writes:\n${named({ paths: leftOver })}`)
+    if (leftOver.length) {
+      throw new Error(`These files are still where the update writes:\n${named({ paths: leftOver })}`)
+    }
   }
 
   if (failed === 'install' || failed === 'build') {
@@ -1053,6 +1130,18 @@ async function rollback({
       args: [
         'run',
         'build',
+      ],
+    })
+  }
+
+  for (const saved of stashes) {
+    await rewriteCheckout({
+      root,
+      args: [
+        'stash',
+        'apply',
+        '--index',
+        saved,
       ],
     })
   }

@@ -13,6 +13,5 @@ shells/desktop/build/
 
 .claude/settings.local.json
 .claude/worktrees/
-# Installs that had .claude linked to .agents keep these here.
 .agents/settings.local.json
 .agents/worktrees/

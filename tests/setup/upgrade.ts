@@ -415,8 +415,7 @@ esac
   }
 
   return {
-    // Where a test shapes the next commit when writing files is not enough.
-    author,
+    authorCheckout: author,
     install,
     first,
     publish,
