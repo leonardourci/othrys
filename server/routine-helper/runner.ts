@@ -763,7 +763,9 @@ export function createRoutineHelper({
           })
         }
       })
-      const turnMilliseconds = bound ?? readSettings({ titanId }).settings.helperTurnMinutes * MILLISECONDS_PER_MINUTE
+      const turnMilliseconds = bound ?? (
+        readSettings({ titanId }).settings.helperTurnMinutes * MILLISECONDS_PER_MINUTE
+      )
       deadlineAt = Date.now() + turnMilliseconds
 
       if (deadline) {
