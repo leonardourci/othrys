@@ -321,6 +321,7 @@ function SettingResult({
         settings={shared}
         rule={rule}
         saveTitan={saveTitan}
+        effective={effective}
         dispatchError={dispatchError}
       />
     </SettingRow>
