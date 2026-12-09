@@ -946,7 +946,7 @@ test(
       })
       const composer = composerOf({ page })
       await composer.fill('plain text')
-      expect(await page.getByRole('listbox').count()).toBe(0)
+      expect(await page.getByRole('listbox', { includeHidden: true }).count()).toBe(0)
 
       if (pan) {
         // The iPhone trace puts fixed top:0 at client y=-320; headless WebKit has no software keyboard.
@@ -1012,6 +1012,7 @@ test(
           const panel = menu.getBoundingClientRect()
 
           return {
+            composerTop: composer.top,
             gap: panel.bottom - composer.top,
             visibleTop: panel.top >= 0,
             withinWidth: panel.left >= 0 && panel.right <= innerWidth,
@@ -1037,7 +1038,7 @@ test(
             state,
           } of [
               {
-                offsetTop: pan + viewport.height,
+                offsetTop: pan + placement.composerTop - 1,
                 state: 'hidden',
               },
               {
@@ -1063,6 +1064,7 @@ test(
               offsetTop,
             )
             await picker.waitFor({ state })
+            expect(await picker.count()).toBe(1)
           }
         }
 
