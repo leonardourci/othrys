@@ -128,7 +128,11 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
     overflow: row.scrollWidth - row.clientWidth,
   }))
 
-  return space.height <= ONE_LINE_HEIGHT && space.pastScreen <= SUBPIXEL && space.overflow <= SUBPIXEL
+  const oneLine = space.height <= ONE_LINE_HEIGHT
+  const onScreen = space.pastScreen <= SUBPIXEL
+  const nothingOverflows = space.overflow <= SUBPIXEL
+
+  return oneLine && onScreen && nothingOverflows
 }
 
 for (const engine of ENGINES) {
