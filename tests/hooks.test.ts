@@ -1537,6 +1537,7 @@ test(
           start,
         )
       },
+      restored: titan,
     })
     await reboundWrite
     const sessions = (await titan.owner({

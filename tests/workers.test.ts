@@ -4788,12 +4788,7 @@ test(
         activity: 'working',
       }),
     })
-    await othrys.restart()
-    // The server reports ready before it restores this Titan; its mount settles once recovery has resumed or interrupted the cut turn.
-    await othrys.titan({
-      id: titan.id,
-      create: false,
-    })
+    await othrys.restart({ restored: titan })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(4)
     expect((await titan.owner({
       args: [

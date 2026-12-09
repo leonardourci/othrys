@@ -62,7 +62,7 @@ test('a reply reaches the worker once', async () => {
 - `titan.chat({ text })` is the owner writing in Titan's chat; it resolves with Titan's session once Titan heard it. `titan.agent({ cwd })` waits for the worker Othrys started in a folder.
 - `titan.page()` opens the owner's page socket; `page.send({ name, args })` sends a command as the page does and resolves with its receipt or error.
 - Check persistence by restarting and reading through the CLI or page. Page assertions read `othrys.home()` or `openHomePage` through the real home socket.
-- `othrys.restart({ whileStopped })` stops the server and starts it again on the same home and port.
+- `othrys.restart({ whileStopped, restored })` stops the server and starts it again on the same home and port. The server reports ready before it restores a Titan other than the default, so pass that Titan as `restored` before reading what its restore settles, such as a cut worker's activity or transcripts read while stopped.
 
 Rules:
 
