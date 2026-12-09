@@ -21,8 +21,8 @@ test.each([
     minutes: 3,
   },
   {
-    configured: 15,
-    minutes: 15,
+    configured: 35_791,
+    minutes: 35_791,
   },
 ])(
   'a resumed helper turn uses the updated $minutes-minute limit (configured: $configured) and hands an expired batch back to Titan',
@@ -127,9 +127,7 @@ test.each([
           JSON.stringify({ helperTurnMinutes: configured }),
         ],
       })
-    }
-
-    if (configured === undefined) {
+    } else {
       editSettings({
         change: ({ document }) => {
           Reflect.deleteProperty(
@@ -152,7 +150,10 @@ test.each([
       seqs: [],
     })).toBe(true)
     await opened.promise
-    const batch = helper.inspect().batchId!
+    const batch = helper.inspect().batchId
+    if (!batch) {
+      throw new Error('Expected an active helper batch')
+    }
 
     await vi.advanceTimersByTimeAsync(minutes * 60_000 - 1)
     expect(loadTitan({ titanId: titan.id }).state.helper?.runs[batch]?.error).toBeUndefined()
