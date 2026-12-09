@@ -289,8 +289,12 @@ test(
         page,
         bar,
       } = await openWorkingBar({ titan })
+      const afterTask = '’s worker'
       await bar.locator('.task-reference-title').waitFor()
-      await bar.getByText(/^Reading \d+ updates?/).waitFor({ state: 'attached' })
+      await until({
+        what: 'screen readers to hear the queued updates in words',
+        check: async () => /Reading \d+ updates?/.test(await bar.ariaSnapshot()),
+      })
 
       for (const width of PHONE_WIDTHS) {
         await page.setViewportSize({
@@ -298,16 +302,17 @@ test(
           height: PHONE.height,
         })
         await until({
-          what: `the action, its task and the update count on one line at ${width}px`,
+          what: `the action ending at its task, with the update count, on one line at ${width}px`,
           check: async () => {
             const fits = await oneLine({ bar })
             const actionCut = await bar.locator('.action-words').first()
               .evaluate(words => words.scrollWidth > words.clientWidth)
+            const endsAtTask = !await bar.getByText(afterTask).isVisible()
             const task = await bar.locator('.task-reference-title').boundingBox()
             const taskReadable = task !== null && task.width >= READABLE_TASK_WIDTH
+            const countShown = await bar.getByText(/^\+\d+$/).isVisible()
 
-            return fits && !actionCut && taskReadable
-              && await bar.getByText(/^\+\d+$/).isVisible()
+            return fits && !actionCut && endsAtTask && taskReadable && countShown
           },
         })
       }
@@ -316,7 +321,7 @@ test(
         width: WIDE_SCREEN_WIDTH,
         height: PHONE.height,
       })
-      await bar.getByText('’s worker').waitFor()
+      await bar.getByText(afterTask).waitFor()
       await bar.getByText(/^\+\d+$/).waitFor({ state: 'hidden' })
     } finally {
       first.release()
