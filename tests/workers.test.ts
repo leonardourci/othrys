@@ -4788,8 +4788,12 @@ test(
       }),
     })
     await othrys.restart()
+    const restored = await othrys.titan({
+      id: titan.id,
+      create: false,
+    })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(4)
-    expect((await titan.owner({
+    expect((await restored.owner({
       args: [
         'task',
         'show',
