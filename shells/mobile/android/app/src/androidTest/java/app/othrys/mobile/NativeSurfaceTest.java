@@ -96,8 +96,6 @@ public class NativeSurfaceTest {
             waitFor("window.beforeReload === undefined && document.readyState === 'complete' && window.othrysNativeSurface === null");
             instrumentation.runOnMainSync(() -> running.showNativeError("Error before Back"));
             waitFor("window.othrysNativeSurface?.message === 'Error before Back'");
-            instrumentation.runOnMainSync(() -> running.getOnBackPressedDispatcher().onBackPressed());
-            waitFor("location.origin !== 'https://localhost' && window.othrysNativeSurface === null");
             loadPage(() -> running.getOnBackPressedDispatcher().onBackPressed());
             waitFor("location.origin === 'https://localhost'");
         } finally {

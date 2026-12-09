@@ -127,7 +127,7 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (nativeSurface != null) {
+                if (nativeSurface != null && nativeSurface.has("action")) {
                     actOnSurface(nativeSurface.optString("token"), "dismiss");
                     return;
                 }
