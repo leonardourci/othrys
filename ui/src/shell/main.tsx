@@ -1,3 +1,4 @@
+import { NativeSurface } from '#web-shell/native-surface.tsx'
 import { createRoot } from 'react-dom/client'
 import { useState, type FormEvent } from 'react'
 import { Button, NativeInput } from '#web-shared/ui/controls.tsx'
@@ -19,7 +20,7 @@ function Connection() {
   const [
     error,
     setError,
-  ] = useState('')
+  ] = useState(parameters.get('error') ?? '')
 
   function connect({ event }: { event: FormEvent }) {
     event.preventDefault()
@@ -85,4 +86,9 @@ if (!root) {
   throw new Error('The connection page is missing its root element.')
 }
 
-createRoot(root).render(<Connection />)
+createRoot(root).render(
+  <>
+    <Connection />
+    <NativeSurface />
+  </>,
+)

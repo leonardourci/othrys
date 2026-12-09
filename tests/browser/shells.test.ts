@@ -1,3 +1,4 @@
+import type {} from '../../ui/src/shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { preview, type PreviewServer } from 'vite'
 import { buildShellUi } from '../../scripts/shells/build-ui.ts'
@@ -125,5 +126,106 @@ test(
       { name: 'Try again' },
     ).click()
     expect(await navigation).toBe('othrys://retry')
+  },
+)
+
+test(
+  'Android update offer uses Othrys controls and returns its token to the host',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.goto(`http://127.0.0.1:${port}/`)
+    await page.evaluate(() => {
+      window.othrysNativeSurface = {
+        title: 'Update Othrys',
+        message: 'A new Android app is available (1.2.3). Your connection and login will be kept.',
+        token: 'test-update-token',
+        action: 'download',
+        label: 'Update',
+      }
+      window.dispatchEvent(new Event('othrys-native-surface'))
+    })
+    const dialog = page.getByRole(
+      'dialog',
+      { name: 'Update Othrys' },
+    )
+    await dialog.waitFor()
+    expect(await dialog.getByRole('status').innerText()).toContain('1.2.3')
+    const session = await page.context().newCDPSession(page)
+    await session.send('Page.enable')
+    const navigation = new Promise<string>(resolve => session.once(
+      'Page.frameRequestedNavigation',
+      ({ url }) => resolve(url),
+    ))
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Update',
+        exact: true,
+      },
+    ).click()
+    const requested = new URL(await navigation)
+    expect(requested.protocol).toBe('othrys:')
+    expect(requested.host).toBe('surface')
+    expect(requested.searchParams.get('token')).toBe('test-update-token')
+    expect(requested.searchParams.get('action')).toBe('download')
+    await dialog.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'host feedback survives UI mounting and can be dismissed without a host action',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.addInitScript(() => {
+      window.othrysNativeSurface = {
+        title: 'Othrys',
+        message: 'Could not paste the image.',
+      }
+    })
+    await page.goto(`http://127.0.0.1:${port}/`)
+    const dialog = page.getByRole(
+      'dialog',
+      {
+        name: 'Othrys',
+        exact: true,
+      },
+    )
+    await dialog.waitFor()
+    expect(await dialog.getByRole('status').innerText()).toBe('Could not paste the image.')
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).last()
+      .click()
+    await dialog.waitFor({ state: 'hidden' })
+    expect(await page.evaluate(() => window.othrysNativeSurface)).toBe(null)
+  },
+)
+
+test(
+  'desktop retry failures appear inside the recovery page',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1&error=Could%20not%20start%20the%20server`)
+    expect(await page.getByRole('alert').innerText()).toBe('Could not start the server')
+    expect(await page.getByRole(
+      'button',
+      { name: 'Try again' },
+    ).isVisible()).toBe(true)
   },
 )

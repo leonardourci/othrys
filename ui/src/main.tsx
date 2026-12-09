@@ -1,3 +1,4 @@
+import { NativeSurface } from '#web-shell/native-surface.tsx'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MOTION_MODE } from '#web-shared/motion.ts'
@@ -9,5 +10,6 @@ document.documentElement.dataset.motion = MOTION_MODE
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <NativeSurface />
   </StrictMode>,
 )
