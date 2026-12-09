@@ -178,9 +178,10 @@ async function blockingPaths({
       'core.ignoreCase',
     ],
   }) === 'true'
-  const comparePath = (path: string) => ignoresCase ? path.toLowerCase() : path
-  const incoming = new Set(added.map(comparePath))
-  const incomingParents = new Set(added.flatMap(path => parentPaths({ path: comparePath(path) })))
+  const comparePath = ({ path }: { path: string }) => ignoresCase ? path.toLowerCase() : path
+  const incomingPaths = added.map(path => comparePath({ path }))
+  const incoming = new Set(incomingPaths)
+  const incomingParents = new Set(incomingPaths.flatMap(path => parentPaths({ path })))
   const roots = new Set(added.map(path => path.split('/')[0]))
   const pathspec = ignoresCase ? ':(icase,literal)' : ':(literal)'
   const listed = await git({
@@ -195,10 +196,11 @@ async function blockingPaths({
   })
 
   return listed.split('\0').filter(entry => {
-    const path = comparePath(entry.endsWith('/') ? entry.slice(
+    const listedPath = entry.endsWith('/') ? entry.slice(
       0,
       -1,
-    ) : entry)
+    ) : entry
+    const path = comparePath({ path: listedPath })
 
     return incoming.has(path)
       || incomingParents.has(path)
