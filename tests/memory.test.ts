@@ -196,11 +196,22 @@ test(
   },
 )
 
-test(
-  'a worker\'s start prompt holds its project\'s memory and names the shared workers.md, even before that file exists',
-  async () => {
+test.each([
+  { fileState: 'missing', sharedRules: '' },
+  { fileState: 'present', sharedRules: 'Use a dedicated browser profile for worker tasks' },
+])(
+  'a worker gets project memory and a pointer to shared worker rules when the file is $fileState',
+  async ({ fileState, sharedRules }) => {
     const titan = await othrys.titan()
-    const project = titan.folder({ name: 'worker-app' })
+    const projectName = `worker-app-${fileState}`
+    const project = titan.folder({ name: projectName })
+    const projectMemory = `projects/${projectName}.md`
+    if (sharedRules) {
+      writeMemory({
+        file: 'workers.md',
+        text: sharedRules,
+      })
+    }
     await titan.owner({
       args: [
         'project',
@@ -209,7 +220,7 @@ test(
       ],
     })
     writeMemory({
-      file: 'projects/worker-app.md',
+      file: projectMemory,
       text: 'Run the linter before committing',
     })
     await titan.owner({
@@ -241,7 +252,10 @@ test(
       what: 'the worker prompt',
       check: () => worker.received.length > 0,
     })
-    expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: 'projects/worker-app.md' })}:\nRun the linter before committing`)
-    expect(worker.received[0]).toContain(`read ${memoryFile({ file: 'workers.md' })} if it exists.`)
+    expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
+    expect(worker.received[0]).toContain(`Before asking Titan for permission or starting a long or heavy job, read ${memoryFile({ file: 'workers.md' })} if it exists.`)
+    if (sharedRules) {
+      expect(worker.received[0]).not.toContain(sharedRules)
+    }
   },
 )
