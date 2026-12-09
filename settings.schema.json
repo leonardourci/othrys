@@ -332,6 +332,13 @@
               "accounts.<account> registered for its harness, when it names one"
             ]
           },
+          "helperTurnMinutes": {
+            "type": "integer",
+            "description": "Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.",
+            "minimum": 1,
+            "maximum": 35791,
+            "default": 10
+          },
           "reviewMinutes": {
             "type": "number",
             "description": "How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.",

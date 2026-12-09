@@ -28,6 +28,7 @@ export interface TitanSettings {
   command?: string
   commandOwnsFolder?: boolean
   helper: HelperSetting
+  helperTurnMinutes: number
   reviewMinutes: number
 }
 
@@ -89,6 +90,7 @@ const invalid = ({ issue }: { issue: string }): never => {
 export function titanDefaults(): TitanSettings {
   return {
     helper: DEFAULT_SETTINGS.helper,
+    helperTurnMinutes: DEFAULT_SETTINGS.helperTurnMinutes,
     reviewMinutes: DEFAULT_SETTINGS.reviewMinutes,
   }
 }

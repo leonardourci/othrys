@@ -37,6 +37,7 @@ export interface Settings extends SharedView {
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
   helper: HelperSetting
+  helperTurnMinutes: number
   // The Oracle opens with the filters it last had instead of only the current Titan's.
   oracleRememberFilters: boolean
   // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
@@ -54,13 +55,14 @@ export interface Settings extends SharedView {
   upgradeChannel: UpgradeChannel
 }
 
-export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'reviewMinutes'>> }
+export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
 
 export const SETTING_KEYS = [
   ...SHARED_VIEW_KEYS,
   'doneAfterHours',
   'reviewMinutes',
   'helper',
+  'helperTurnMinutes',
   'oracleRememberFilters',
   'titanOrder',
   'hiddenTitans',
@@ -80,6 +82,7 @@ export type SettingKey = (typeof SETTING_KEYS)[number]
 
 export const TITAN_SETTING_KEYS = [
   'helper',
+  'helperTurnMinutes',
   'reviewMinutes',
 ] as const satisfies SettingKey[]
 

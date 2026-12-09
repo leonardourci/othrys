@@ -263,7 +263,7 @@ export const GLOBAL_SCHEMA = {
     values: UPGRADE_CHANNELS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
-} satisfies Record<Exclude<keyof Settings, 'helper' | 'reviewMinutes'>, DescribedSetting>
+} satisfies Record<Exclude<keyof Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>, DescribedSetting>
 
 const HELPER_AGENT: SettingSchema = {
   type: 'object',
@@ -338,6 +338,12 @@ export const TITAN_SCHEMA = {
     ],
     requires: ['accounts.<account> registered for its harness, when it names one'],
   },
+  helperTurnMinutes: whole({
+    description: 'Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.',
+    minimum: 1,
+    maximum: MAX_REVIEW_MINUTES,
+    default: DEFAULT_SETTINGS.helperTurnMinutes,
+  }),
   reviewMinutes: {
     type: 'number',
     description: 'How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.',

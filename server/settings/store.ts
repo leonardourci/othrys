@@ -35,6 +35,7 @@ const merged = ({
   return structuredClone({
     ...document.global,
     helper: own.helper,
+    helperTurnMinutes: own.helperTurnMinutes,
     reviewMinutes: own.reviewMinutes,
   })
 }
@@ -238,6 +239,7 @@ export function pageSettings(): PageSettings {
       id,
       {
         helper: structuredClone(titan.helper),
+        helperTurnMinutes: titan.helperTurnMinutes,
         reviewMinutes: titan.reviewMinutes,
       },
     ])),

@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,
   helper: 'auto',
+  helperTurnMinutes: 10,
   oracleRememberFilters: false,
   titanOrder: [],
   hiddenTitans: [],
