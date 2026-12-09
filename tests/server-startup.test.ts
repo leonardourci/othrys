@@ -1,9 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, vi } from 'vitest'
+import { setTimeout } from 'node:timers/promises'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { infoPath } from '#core/server-state.ts'
 import { startServer } from '#core/server-daemon.ts'
-import { startOthrys } from './setup/othrys.ts'
+import { othrys, parsed, startOthrys } from './setup/othrys.ts'
+
+const EARLY_ANSWER_WINDOW_MS = 1000
 
 const mount = vi.hoisted(() => ({
   blocked: false,
@@ -122,5 +125,91 @@ test(
       process.env.OTHRYS_HOME!,
       'server.lock',
     ))).toBe(false)
+  },
+)
+
+test(
+  'a message sent right after a restart waits for its Titan to be restored',
+  async () => {
+    const app = await startOthrys()
+    onTestFinished(app.stop)
+    const titan = await app.titan({ id: 'another' })
+    await titan.startTask({ key: 'waiting' })
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    mount.entered = entered.resolve
+    mount.wait = release.promise
+    await app.restart({
+      whileStopped: () => {
+        mount.blocked = true
+      },
+    })
+    await entered.promise
+    const sending = othrys({
+      args: [
+        'send',
+        '--task',
+        'waiting',
+        '--text',
+        'Still there?',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: { ...process.env },
+    })
+
+    try {
+      const answeredBeforeRestore = await Promise.race([
+        sending.then(() => true),
+        setTimeout(
+          EARLY_ANSWER_WINDOW_MS,
+          false,
+        ),
+      ])
+      expect(answeredBeforeRestore).toBe(false)
+    } finally {
+      mount.blocked = false
+      release.resolve()
+    }
+
+    expect(parsed(await sending)).toMatchObject({ reply: { state: 'delivered' } })
+  },
+)
+
+test(
+  'a command gives up with a clear error when its Titan is never restored',
+  async () => {
+    const app = await startOthrys()
+    const titan = await app.titan({ id: 'another' })
+    await app.stop()
+    const release = Promise.withResolvers<void>()
+    mount.blocked = true
+    mount.wait = release.promise
+    const server = await startServer({
+      port: 0,
+      commandRestoreTimeoutMs: 50,
+    })
+
+    try {
+      const run = await othrys({
+        args: [
+          'titan',
+          'messages',
+          '--titan',
+          titan.id,
+          '--json',
+        ],
+        env: { ...process.env },
+      })
+      expect(JSON.parse(run.stderr)).toMatchObject({
+        code: 'NOT_RUNNING',
+        error: expect.stringContaining('still being restored'),
+      })
+    } finally {
+      mount.blocked = false
+      release.resolve()
+      await server.close()
+    }
   },
 )

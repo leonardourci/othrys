@@ -46,6 +46,8 @@ import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
+const COMMAND_RESTORE_TIMEOUT_MS = 60_000
+
 // Only the named and default Titans must load; any other Titan that fails is skipped and reported.
 const bearer = ({ req }: { req: IncomingMessage }) => {
   const token = Buffer.from(localToken())
@@ -99,6 +101,7 @@ export async function startServer({
   followDelay?: number
   queueDelay?: number
   recoveryPause?: number
+  commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   reminderScheduler?: ReminderScheduler
@@ -409,7 +412,10 @@ export async function startServer({
       return reply({
         res,
         status: 200,
-        body: await runForRequest({ body: await readBody({ req }) }),
+        body: await runForRequest({
+          body: await readBody({ req }),
+          waitForTitanRestore,
+        }),
       })
     }
 
@@ -1083,6 +1089,33 @@ export async function startServer({
         error,
         before,
       })
+    }
+  }
+
+  async function waitForTitanRestore({ titanId: id }: { titanId: string }): Promise<void> {
+    const restoring = mounts.get(id)
+
+    if (closed || !restoring || served.has(id)) {
+      return
+    }
+
+    const restoreFinished = Promise.allSettled([restoring])
+    const deadline = Promise.withResolvers<never>()
+    const timer = setTimeout(
+      () => deadline.reject(new TitanError({
+        message: `Titan ${id} is still being restored after a restart; nothing was done, so try again`,
+        code: 'NOT_RUNNING',
+      })),
+      options.commandRestoreTimeoutMs ?? COMMAND_RESTORE_TIMEOUT_MS,
+    ).unref()
+
+    try {
+      await Promise.race([
+        restoreFinished,
+        deadline.promise,
+      ])
+    } finally {
+      clearTimeout(timer)
     }
   }
 
