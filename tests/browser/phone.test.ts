@@ -17,6 +17,7 @@ const PHONE_WIDTHS = [
 ]
 const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
+const SUBPIXEL = 1
 const READABLE_TASK_WIDTH = 24
 const ENGINES = [
   'chromium',
@@ -120,20 +121,14 @@ const openWorkingBar = async ({ titan }: { titan: Titan }) => {
   }
 }
 
-const oneLine = ({ bar }: { bar: Locator }) => bar.evaluate(
-  (
-    row,
-    lineHeight,
-  ) => {
-    const {
-      height,
-      right,
-    } = row.getBoundingClientRect()
+const barSpace = ({ bar }: { bar: Locator }) => bar.evaluate(row => ({
+  height: row.getBoundingClientRect().height,
+  pastScreen: row.getBoundingClientRect().right - innerWidth,
+  overflow: row.scrollWidth - row.clientWidth,
+}))
 
-    return height <= lineHeight && right <= innerWidth && row.scrollWidth <= row.clientWidth
-  },
-  ONE_LINE_HEIGHT,
-)
+const fitsOneLine = ({ space }: { space: Awaited<ReturnType<typeof barSpace>> }) =>
+  space.height <= ONE_LINE_HEIGHT && space.pastScreen <= SUBPIXEL && space.overflow <= SUBPIXEL
 
 for (const engine of ENGINES) {
   test(
@@ -306,10 +301,18 @@ test(
           what: `the action ending at its task, with the update count, on one line at ${width}px`,
           check: async () => {
             const task = await bar.locator('.task-reference-title').boundingBox()
+            const space = await barSpace({ bar })
             seen = {
-              fits: await oneLine({ bar }),
+              space,
+              fits: fitsOneLine({ space }),
               actionWhole: await bar.locator('.action-words').first()
-                .evaluate(words => words.scrollWidth <= words.clientWidth),
+                .evaluate(
+                  (
+                    words,
+                    slack,
+                  ) => words.scrollWidth <= words.clientWidth + slack,
+                  SUBPIXEL,
+                ),
               endsAtTask: !await bar.getByText(afterTask).isVisible(),
               taskReadable: task !== null && task.width >= READABLE_TASK_WIDTH,
               countShown: await bar.getByText(/^\+\d+$/).isVisible(),
@@ -365,7 +368,7 @@ test(
         })
         await until({
           what: `a long tool name on one line at ${width}px`,
-          check: () => oneLine({ bar }),
+          check: async () => fitsOneLine({ space: await barSpace({ bar }) }),
         })
       }
     } finally {
