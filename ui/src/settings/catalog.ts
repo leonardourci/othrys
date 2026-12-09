@@ -18,7 +18,7 @@ export const SETTING_ICONS: Record<string, string> = {
   reviewMinutes: 'reminder',
   helper: 'helper',
   titanAgent: 'agent',
-  newTitanDefaults: 'model',
+  titanDefaults: 'model',
   accounts: 'you',
   logs: 'logs',
   logDays: 'log-days',
@@ -69,7 +69,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'agent',
-    label: 'New Titans',
+    label: 'Titan defaults',
     icon: 'model',
     note: 'What a new Titan starts with. Existing Titans and worker dispatch keep their choices.',
   },
@@ -296,7 +296,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     label: 'Starting account',
     description: 'The provider and named account a new Titan starts on.',
     related: [
-      'default',
+      'defaults',
       'login',
       'provider',
       'orchestrator',
@@ -308,12 +308,12 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
     ],
   },
   {
-    id: 'newTitanDefaults',
+    id: 'titanDefaults',
     section: 'agent',
     label: 'Model, effort and permissions',
-    description: GLOBAL_SCHEMA.newTitanDefaults.description,
+    description: GLOBAL_SCHEMA.titanDefaults.description,
     related: [
-      'default',
+      'defaults',
       'orchestrator',
       'opus',
       'sonnet',

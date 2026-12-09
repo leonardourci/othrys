@@ -87,7 +87,7 @@ const invalid = ({ issue }: { issue: string }): never => {
   })
 }
 
-export function titanDefaults(): TitanSettings {
+export function defaultTitanSettings(): TitanSettings {
   return {
     helper: DEFAULT_SETTINGS.helper,
     helperTurnMinutes: DEFAULT_SETTINGS.helperTurnMinutes,
@@ -161,11 +161,11 @@ function checkDefaultModes({ document }: { document: SettingsDocument }) {
   for (const [
     name,
     { mode },
-  ] of Object.entries(document.global.newTitanDefaults.accounts ?? {})) {
+  ] of Object.entries(document.global.titanDefaults.accounts ?? {})) {
     const provider = document.accounts?.[name]?.provider
 
     if (mode && provider && !permissionModes({ harness: provider }).includes(mode)) {
-      invalid({ issue: `global.newTitanDefaults.accounts.${name}.mode: ${provider} has no ${mode} mode` })
+      invalid({ issue: `global.titanDefaults.accounts.${name}.mode: ${provider} has no ${mode} mode` })
     }
   }
 }
@@ -193,7 +193,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     ]) => [
       id,
       {
-        ...titanDefaults(),
+        ...defaultTitanSettings(),
         ...titan,
         helper: normalizeHelper({ helper: titan.helper ?? DEFAULT_SETTINGS.helper }),
       },

@@ -121,7 +121,7 @@ export function AgentPickers({
   const fastShown = fields.includes('fast') && (!ready || offered?.fast || agent.fast)
   // A table cell keeps its place with a dash instead.
   const fastDash = fields.includes('fast') && !fastShown && marks !== undefined
-  const defaults = useSharedSettings()?.newTitanDefaults
+  const defaults = useSharedSettings()?.titanDefaults
 
   const defaultModel = ({
     harness,
@@ -149,7 +149,7 @@ export function AgentPickers({
 
     try {
       const account = next.account
-      const newTitanDefaults = account ? {
+      const titanDefaults = account ? {
         ...defaults,
         accounts: {
           ...defaults.accounts,
@@ -168,7 +168,7 @@ export function AgentPickers({
 
       await saveSharedSettings({
         command,
-        patch: { newTitanDefaults },
+        patch: { titanDefaults },
       })
     } catch (error) {
       setSaveError((error as Error).message)

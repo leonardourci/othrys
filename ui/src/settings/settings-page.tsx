@@ -26,7 +26,7 @@ import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
 import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
 import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
-import { NewTitanDefaultsFields } from './new-titan-defaults.tsx'
+import { TitanDefaultsFields } from './titan-defaults.tsx'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SETTING_ICONS, SETTINGS_SECTIONS, UPGRADE_CHANNEL_OPTIONS, searchSettings, type CatalogEntry } from './catalog.ts'
@@ -281,7 +281,7 @@ export function SettingControl({
   connected: boolean
   saveTitan({ patch }: { patch: Partial<AgentConfig> }): Promise<unknown>
 }): ReactNode {
-  const needsDispatch = entry.id === 'helper' || entry.id === 'titanAgent' || entry.id === 'newTitanDefaults'
+  const needsDispatch = entry.id === 'helper' || entry.id === 'titanAgent' || entry.id === 'titanDefaults'
 
   if (needsDispatch && (!rule || !effective)) {
     return <DispatchStatus error={dispatchError} />
@@ -446,11 +446,11 @@ export function SettingControl({
           />
         )
       )
-    case 'newTitanDefaults':
+    case 'titanDefaults':
       return (
         effective && (
-          <NewTitanDefaultsFields
-            defaults={settings.newTitanDefaults}
+          <TitanDefaultsFields
+            defaults={settings.titanDefaults}
             effective={effective}
             command={command}
             connected={connected}

@@ -17,7 +17,7 @@ const NON_VIEW_KEYS = [
   'doneAfterHours',
   'reviewMinutes',
   'helper',
-  'newTitanDefaults',
+  'titanDefaults',
   'logs',
   'logDays',
   'logMaxMB',

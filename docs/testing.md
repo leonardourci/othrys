@@ -62,7 +62,7 @@ test('a reply reaches the worker once', async () => {
 - `titan.chat({ text })` is the owner writing in Titan's chat; it resolves with Titan's session once Titan heard it. `titan.agent({ cwd })` waits for the worker Othrys started in a folder.
 - `titan.page()` opens the owner's page socket; `page.send({ name, args })` sends a command as the page does and resolves with its receipt or error.
 - Check persistence by restarting and reading through the CLI or page. Page assertions read `othrys.home()` or `openHomePage` through the real home socket.
-- `othrys.restart({ whileStopped })` stops the server and starts it again on the same home and port.
+- `othrys.restart({ whileStopped, restored })` stops the server and starts it again on the same home and port. The server reports ready before it restores a Titan other than the default, so pass that Titan as `restored` to wait for its restore before reading what the restore settles, such as a cut worker's activity or a transcript written while the server was stopped. A `worker.log` line written while stopped can still show after the restore, so wait for it with `until`.
 
 Rules:
 
@@ -103,7 +103,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
 - `inscribe.test.ts`: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, and that `/inscribe-compact` holds later messages and compacts only after its pass succeeds.
 - `memory-migration.test.ts`: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
-- `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's project memory file in its start prompt.
+- `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's start prompt carrying its project memory file and naming `workers.md` without its text, with or without that file.
 - `oracle.test.ts`: search, its project and date filters and what it never reads.
 - `paging.test.ts`: chat pages and a card's Activity pages.
 - `pickers.test.ts`: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
