@@ -1,4 +1,6 @@
 const MESSAGE = 'Use Othrys components instead of native UI.'
+const PICKER_TYPES = /^(date|datetime-local|month|week|time|color)$/i
+const NATIVE_MODULE = /^(?:electron|@capacitor\/(?:dialog|toast|action-sheet))(?:\/|$)/
 
 export default {
   meta: {
@@ -8,36 +10,52 @@ export default {
   },
   create(context) {
     return {
-      // eslint-disable-next-line othrys/object-params -- ESLint owns visitor signatures.
-      JSXOpeningElement(node) {
-        const type = node.attributes.find(attribute => attribute.type === 'JSXAttribute'
+      JSXOpeningElement({
+        name,
+        attributes,
+        loc,
+      }) {
+        const type = attributes.findLast(attribute => attribute.type === 'JSXAttribute'
           && attribute.name.name === 'type')
         const value = type?.value?.type === 'JSXExpressionContainer'
           ? type.value.expression : type?.value
-        const input = node.name.name === 'input' || node.name.name === 'NativeInput'
-        const nativePicker = input && value?.type === 'Literal'
-          && [
-            'date',
-            'datetime-local',
-            'month',
-            'week',
-            'time',
-            'color',
-          ].includes(value.value)
+        const input = name.name === 'input' || name.name === 'NativeInput'
+        const pickerType = value?.type === 'TemplateLiteral' && value.expressions.length === 0
+          ? value.quasis[0].value.cooked : value?.value
+        const nativePicker = input && typeof pickerType === 'string' && PICKER_TYPES.test(pickerType)
 
-        if (node.name.name === 'select' || nativePicker) {
+        const nativeElement = typeof name.name === 'string' && (/^[a-z]/.test(name.name)
+          || [
+            'NativeInput',
+            'Input',
+            'Textarea',
+          ].includes(name.name))
+        const nativeTitle = nativeElement
+          && attributes.some(attribute => attribute.type === 'JSXAttribute' && attribute.name.name === 'title')
+
+        const validation = attributes.findLast(attribute => attribute.type === 'JSXAttribute'
+          && attribute.name.name === 'noValidate')
+        const withoutValidation = validation && (validation.value === null
+          || (validation.value.type === 'JSXExpressionContainer' && validation.value.expression.value === true))
+        const nativeValidation = name.name === 'form' && !withoutValidation
+
+        if (name.name === 'select' || nativePicker || nativeTitle || nativeValidation) {
           context.report({
-            node,
+            loc,
             messageId: 'native',
           })
         }
       },
-      // eslint-disable-next-line othrys/object-params -- ESLint owns visitor signatures.
-      ImportDeclaration(node) {
-        if (/^@capacitor\/(dialog|toast|action-sheet)$/.test(node.source.value)
-          || node.source.value === 'electron') {
+      'ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration'({
+        source,
+        loc,
+      }) {
+        const specifier = source?.type === 'TemplateLiteral' && source.expressions.length === 0
+          ? source.quasis[0].value.cooked : source?.value
+
+        if (typeof specifier === 'string' && NATIVE_MODULE.test(specifier)) {
           context.report({
-            node,
+            loc,
             messageId: 'native',
           })
         }

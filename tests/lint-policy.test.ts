@@ -51,16 +51,24 @@ test(
     const eslint = new ESLint()
     const sources = [
       'window.alert("Hello")',
+      'const button = <button title="Hint">Open</button>',
+      'const time = <time title="Yesterday">Now</time>',
+      'const form = <form><input required /></form>',
+      'const form = <form noValidate={false}><input required /></form>',
       'confirm("Continue?")',
       'window.prompt("Name")',
       'const picker = <select><option>One</option></select>',
       'const picker = <input type="date" />',
+      'const picker = <input type="DATE" />',
+      'const picker = <input type={`time`} />',
       'const picker = <input type="color" />',
       'const picker = <NativeInput type={"date"} />',
       'import { Dialog } from "@capacitor/dialog"',
       'import { Toast } from "@capacitor/toast"',
       'import { ActionSheet } from "@capacitor/action-sheet"',
       'import { dialog } from "electron"',
+      'const loadDialog = () => import("@capacitor/dialog")',
+      'export { dialog } from "electron"',
     ]
 
     for (const source of sources) {
