@@ -71,7 +71,7 @@ const installedPnpm = process.env.PATH?.split(':').map(folder => resolve(
   folder,
   'pnpm',
 ))
-  .find(path => existsSync(path))
+  .find(existsSync)
 
 for (const key of Object.keys(process.env)) {
   if (!KEEP.test(key)) {

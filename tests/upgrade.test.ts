@@ -519,6 +519,102 @@ test(
 )
 
 test(
+  'an upgrade cut after its pull finishes on the commit it pulled, even when origin has moved on',
+  async () => {
+    const titan = await othrys.titan()
+    const from = folder.head()
+    const pulled = folder.publish({
+      files: { 'build.sh': building({ version: 'pulled' }) },
+      message: 'the commit the cut upgrade pulled',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+      ],
+    })
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from,
+        mergeTarget: pulled,
+        stashes: [],
+      }),
+    )
+    folder.publish({
+      files: { 'build.sh': building({ version: 'newer' }) },
+      message: 'published after the cut',
+    })
+
+    await upgrade({ titan })
+    const finished = await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(finished).toMatchObject({
+      from,
+      to: pulled,
+    })
+    expect(folder.head()).toBe(pulled)
+    expect(folder.built()).toBe('pulled')
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+  },
+)
+
+test(
+  'a checkout moved by hand after a cut upgrade is left alone, and the error names the record to delete',
+  async () => {
+    const titan = await othrys.titan()
+    const from = folder.head()
+    const mergeTarget = folder.publish({
+      files: { 'build.sh': building({ version: 'cut' }) },
+      message: 'the commit the cut upgrade pulled',
+    })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'by-hand' }) },
+      message: 'pulled by hand',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+      ],
+    })
+    const record = inInstall({ path: '.git/othrys-upgrade-from' })
+    writeFileSync(
+      record,
+      JSON.stringify({
+        from,
+        mergeTarget,
+        stashes: [],
+      }),
+    )
+    const before = checkout()
+
+    await upgrade({ titan })
+    const leftAlone = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(leftAlone.error).toContain(record)
+    expect(checkout()).toEqual(before)
+
+    rmSync(record)
+    await upgrade({ titan })
+    await settled({
+      titan,
+      state: 'current',
+    })
+  },
+)
+
+test(
   'a directory replacing a tracked file is preserved when saving local edits would overwrite it',
   async () => {
     const titan = await othrys.titan()

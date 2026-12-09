@@ -597,12 +597,8 @@ test(
       rolledBack: true,
     })
 
-    for (const path of [
-      '.claude/settings.local.json',
-      '.claude/worktrees/agent/work.txt',
-      '.claude/notes.md',
-    ]) {
-      expect(operation.error).toContain(path)
+    for (const file of files) {
+      expect(operation.error).toContain(file)
     }
 
     expect(status({ folder: installed.folder })).toBe(before)

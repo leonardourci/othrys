@@ -208,7 +208,7 @@ async function blockingPaths({
   })
 }
 
-function named({ paths }: { paths: string[] }) {
+function pathList({ paths }: { paths: string[] }) {
   const shown = paths.slice(
     0,
     SHOWN_PATHS,
@@ -245,7 +245,7 @@ async function checkFastForwardAndLocalFiles({
   })
 
   if (blocking.length) {
-    throw new Error(`Local files are where the update writes, so nothing was changed. Move them out of the Othrys folder and upgrade again:\n${named({ paths: blocking })}`)
+    throw new Error(`Local files are where the update writes, so nothing was changed. Move them out of the Othrys folder and upgrade again:\n${pathList({ paths: blocking })}`)
   }
 }
 
@@ -285,7 +285,7 @@ async function checkReplacedDeletions({ root }: { root: string }) {
   ))
 
   if (replacements.length) {
-    throw new Error(`Local files replace deleted tracked files. Move them out of the Othrys folder before saving tracked changes:\n${named({ paths: replacements })}`)
+    throw new Error(`Local files replace deleted tracked files. Move them out of the Othrys folder and upgrade again:\n${pathList({ paths: replacements })}`)
   }
 }
 
@@ -318,8 +318,6 @@ async function stashTrackedChanges({
     ],
   })
 }
-
-const restoreHint = ({ saved }: { saved: string }) => `Use git stash apply --index ${saved} in the Othrys folder to restore it.`
 
 // pnpm stops to ask before replacing node_modules unless it knows no one can answer.
 const pnpm = ({
@@ -545,14 +543,7 @@ async function upgradeFacts({ root }: { root: string }): Promise<string[]> {
     return ['The Othrys folder is not a git checkout.']
   }
 
-  const changed = (await git({
-    root,
-    args: [
-      'status',
-      '--porcelain',
-      '--untracked-files=no',
-    ],
-  })).split('\n').filter(Boolean)
+  const changed = (await trackedChanges({ root })).split('\n').filter(Boolean)
     .map(line => basename(line.slice(3).split(' -> ')
       .at(-1)!))
   const shown = changed.slice(
@@ -589,7 +580,6 @@ const startCommitFile = async ({ root }: { root: string }) => resolve(
   }),
 )
 
-// The commit a cut upgrade began on; undefined when none was cut.
 function upgradeStart({ startFile }: { startFile: string }): {
   from: string
   stashes: string[]
@@ -747,7 +737,7 @@ async function upgrade({
       ...result,
       reasons: [
         ...reasons,
-        ...workToRestore.map(saved => `Saved local work as ${saved}. ${restoreHint({ saved })}`),
+        ...workToRestore.map(saved => `Saved local work as ${saved}. Use git stash apply --index ${saved} in the Othrys folder to restore it.`),
       ],
     }
   }
@@ -792,13 +782,21 @@ async function upgrade({
     await step({
       name: 'pull',
       work: async () => {
+        const clearPreviousUpgrade = `Once the checkout is as you want it, delete ${startFile} and upgrade again.`
+
         if (cut && head === from && mergeTarget) {
           checkoutMayHaveChanged = true
           throw new Error('The previous upgrade stopped during the pull. Restoring the previous checkout.')
         }
 
         if (mergeTarget && head !== mergeTarget) {
-          throw new Error('HEAD changed since the previous upgrade. The checkout was left alone.')
+          throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
+        }
+
+        if (head === mergeTarget) {
+          to = head
+
+          return
         }
 
         const target = channel === 'stable' ? await remoteTarget({
@@ -831,7 +829,7 @@ async function upgrade({
 
         if (cut && head !== from && mergeTarget === undefined) {
           if (head !== to) {
-            throw new Error('The checkout differs from the target of the previous upgrade. The checkout was left alone.')
+            throw new Error(`The checkout differs from the target of the previous upgrade, so it was left alone. ${clearPreviousUpgrade}`)
           }
 
           mergeTarget = head
@@ -845,19 +843,14 @@ async function upgrade({
           ancestor: to,
         })
 
-        if (!pulledAlready) {
-          await checkFastForwardAndLocalFiles({
-            root,
-            to,
-          })
-        }
-
-        signal?.throwIfAborted()
-
         if (pulledAlready) {
           return
         }
 
+        await checkFastForwardAndLocalFiles({
+          root,
+          to,
+        })
         await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
         saveAttempt({ mergeTarget })
@@ -1031,6 +1024,105 @@ async function upgrade({
   }
 }
 
+async function checkMatchesIncoming({
+  root,
+  mergeTarget,
+  path,
+}: {
+  root: string
+  mergeTarget: string
+  path: string
+}) {
+  const file = lstatSync(
+    join(
+      root,
+      path,
+    ),
+    { throwIfNoEntry: false },
+  )
+  const incoming = await unknownOnFailure({
+    read: () => git({
+      root,
+      args: [
+        'rev-parse',
+        '--verify',
+        `${mergeTarget}:${path}`,
+      ],
+    }),
+  })
+
+  if (!file?.isFile() || !incoming) {
+    throw new Error(`Could not safely restore the checkout around ${path}.`)
+  }
+
+  const actual = await git({
+    root,
+    args: [
+      'hash-object',
+      '--',
+      path,
+    ],
+  })
+
+  if (actual !== incoming) {
+    throw new Error(`Could not safely restore the checkout around ${path}. It differs from the incoming file.`)
+  }
+}
+
+async function stashHalfAppliedMerge({
+  root,
+  mergeTarget,
+  reasons,
+}: {
+  root: string
+  mergeTarget: string
+  reasons: string[]
+}) {
+  await checkReplacedDeletions({ root })
+  const untrackedMergeFiles = await blockingPaths({
+    root,
+    to: mergeTarget,
+  })
+
+  for (const path of untrackedMergeFiles) {
+    await checkMatchesIncoming({
+      root,
+      mergeTarget,
+      path,
+    })
+  }
+
+  if (untrackedMergeFiles.length) {
+    await rewriteCheckout({
+      root,
+      args: [
+        'add',
+        '--force',
+        '--',
+        ...untrackedMergeFiles.map(path => `:(literal)${path}`),
+      ],
+    })
+  }
+
+  const halfWritten = await stashTrackedChanges({
+    root,
+    message: 'Othrys upgrade half-applied files',
+  })
+
+  if (halfWritten) {
+    reasons.push(`Saved the half-applied files as ${halfWritten}.`)
+  }
+
+  const leftOver = await blockingPaths({
+    root,
+    to: mergeTarget,
+  })
+
+  if (leftOver.length) {
+    throw new Error(`These files are still where the update writes:\n${pathList({ paths: leftOver })}`)
+  }
+}
+
 async function rollback({
   root,
   from,
@@ -1065,7 +1157,7 @@ async function rollback({
     })
 
     if (rollbackBlockers.length) {
-      throw new Error(`Local files block restoration of the previous commit:\n${named({ paths: rollbackBlockers })}`)
+      throw new Error(`Local files block restoration of the previous commit:\n${pathList({ paths: rollbackBlockers })}`)
     }
 
     await rewriteCheckout({
@@ -1077,78 +1169,11 @@ async function rollback({
       ],
     })
   } else if (mergeTarget) {
-    await checkReplacedDeletions({ root })
-    const untrackedMergeFiles = await blockingPaths({
+    await stashHalfAppliedMerge({
       root,
-      to: mergeTarget,
+      mergeTarget,
+      reasons,
     })
-
-    if (untrackedMergeFiles.length) {
-      for (const path of untrackedMergeFiles) {
-        const file = lstatSync(
-          join(
-            root,
-            path,
-          ),
-          { throwIfNoEntry: false },
-        )
-        const incoming = await unknownOnFailure({
-          read: () => git({
-            root,
-            args: [
-              'rev-parse',
-              '--verify',
-              `${mergeTarget}:${path}`,
-            ],
-          }),
-        })
-
-        if (!file?.isFile() || !incoming) {
-          throw new Error(`Could not safely restore the checkout around ${path}.`)
-        }
-
-        const actual = await git({
-          root,
-          args: [
-            'hash-object',
-            '--',
-            path,
-          ],
-        })
-
-        if (actual !== incoming) {
-          throw new Error(`Could not safely restore the checkout around ${path}. It differs from the incoming file.`)
-        }
-      }
-
-      await rewriteCheckout({
-        root,
-        args: [
-          'add',
-          '--force',
-          '--',
-          ...untrackedMergeFiles.map(path => `:(literal)${path}`),
-        ],
-      })
-    }
-
-    const halfWritten = await stashTrackedChanges({
-      root,
-      message: 'Othrys upgrade half-applied files',
-    })
-
-    if (halfWritten) {
-      reasons.push(`Saved the half-applied files as ${halfWritten}.`)
-    }
-
-    const leftOver = await blockingPaths({
-      root,
-      to: mergeTarget,
-    })
-
-    if (leftOver.length) {
-      throw new Error(`These files are still where the update writes:\n${named({ paths: leftOver })}`)
-    }
   }
 
   if (failed === 'install' || failed === 'build') {
