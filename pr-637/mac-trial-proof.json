@@ -1,0 +1,23 @@
+{
+  "commit": "9a326c04119ea7e22823cc1c6b7c365d6d20eb97",
+  "hostAdapter": "faked probe/start/settings; owned=false; no services or installation",
+  "capture": "Electron webContents.capturePage from the running packaged Mac trial window; authorized by Titan",
+  "captures": [
+    "mac-tooltip-light.png",
+    "mac-update-light.png",
+    "mac-confirmation-light.png",
+    "mac-notice-light.png",
+    "mac-tooltip-dark.png",
+    "mac-update-dark.png",
+    "mac-confirmation-dark.png",
+    "mac-notice-dark.png",
+    "mac-validation-light.png",
+    "mac-validation-dark.png",
+    "mac-startup-error-light.png",
+    "mac-startup-error-dark.png"
+  ],
+  "events": [
+    "All prompts rendered in Othrys; no browser native dialogs; fake host failure reached recovery page",
+    "Trial app and scratch server closed"
+  ]
+}
