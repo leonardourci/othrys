@@ -5,7 +5,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.graphics.Bitmap;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 import android.app.Instrumentation;
 import org.junit.Test;
@@ -21,10 +26,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
+@SdkSuppress(minSdkVersion = 26)
 public class NativeSurfaceTest {
     private static final long CALLBACK_TIMEOUT_SECONDS = 10;
+    private static final int MAX_HEADER_LINES = 64;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private WebView view;
+    private final AtomicReference<CountDownLatch> pageFinished = new AtomicReference<>();
 
     @Test public void updateActionsRejectStaleTokensAndDismissErrorsInTheHost() throws Exception {
         Context context = instrumentation.getTargetContext();
@@ -39,6 +47,25 @@ public class NativeSurfaceTest {
             activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = activity.getBridge().getWebView();
+            instrumentation.runOnMainSync(() -> {
+                WebViewClient navigation = view.getWebViewClient();
+                view.setWebViewClient(new WebViewClient() {
+                    @Override public void onPageStarted(WebView webView, String url, Bitmap icon) {
+                        navigation.onPageStarted(webView, url, icon);
+                    }
+                    @Override public void onPageFinished(WebView webView, String url) {
+                        navigation.onPageFinished(webView, url);
+                        CountDownLatch finished = pageFinished.getAndSet(null);
+                        if (finished != null) finished.countDown();
+                    }
+                    @Override public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
+                        return navigation.shouldInterceptRequest(webView, request);
+                    }
+                    @Override public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
+                        return navigation.shouldOverrideUrlLoading(webView, request);
+                    }
+                });
+            });
             waitFor("window.othrysNativeSurface?.title === 'Update Othrys'");
             String oldToken = surfaceToken();
             navigate("download", oldToken);
@@ -54,11 +81,16 @@ public class NativeSurfaceTest {
             String errorToken = surfaceToken();
             navigate("dismiss", errorToken);
             waitFor("window.othrysNativeSurface === null");
+            instrumentation.runOnMainSync(() -> running.showNativeError("Error before reload"));
+            waitFor("window.othrysNativeSurface?.message === 'Error before reload'");
             evaluate("window.beforeReload = true");
-            instrumentation.runOnMainSync(view::reload);
+            loadPage(view::reload);
             waitFor("window.beforeReload === undefined && document.readyState === 'complete' && window.othrysNativeSurface === null");
-            assertEquals("null", evaluate("window.othrysNativeSurface"));
+            instrumentation.runOnMainSync(() -> running.showNativeError("Error before Back"));
+            waitFor("window.othrysNativeSurface?.message === 'Error before Back'");
             instrumentation.runOnMainSync(() -> running.getOnBackPressedDispatcher().onBackPressed());
+            waitFor("location.origin !== 'https://localhost' && window.othrysNativeSurface === null");
+            loadPage(() -> running.getOnBackPressedDispatcher().onBackPressed());
             waitFor("location.origin === 'https://localhost'");
         } finally {
             if (activity != null) {
@@ -68,6 +100,13 @@ public class NativeSurfaceTest {
             if (previousServer == null) preferences.edit().remove("server").commit();
             else preferences.edit().putString("server", previousServer).commit();
         }
+    }
+
+    private void loadPage(Runnable navigation) throws Exception {
+        CountDownLatch finished = new CountDownLatch(1);
+        pageFinished.set(finished);
+        instrumentation.runOnMainSync(navigation);
+        assertTrue("Page navigation did not finish", finished.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     private String surfaceToken() throws Exception {
@@ -94,7 +133,6 @@ public class NativeSurfaceTest {
         long deadline = SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
         while (SystemClock.uptimeMillis() < deadline) {
             if ("true".equals(evaluate(expression))) return;
-            Thread.sleep(20);
         }
         fail("Page did not reach: " + expression + "; surface: " + evaluate("window.othrysNativeSurface"));
     }
@@ -106,7 +144,7 @@ public class NativeSurfaceTest {
                     socket.setSoTimeout((int) TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
                     BufferedReader request = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
                     String first = request.readLine();
-                    for (int header = 0; header < 64; header++) {
+                    for (int header = 0; header < MAX_HEADER_LINES; header++) {
                         String line = request.readLine();
                         if (line == null || line.isEmpty()) break;
                     }

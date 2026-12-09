@@ -17,13 +17,20 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.util.UUID;
 
 public class MainActivity extends BridgeActivity {
     private static final String LOCAL_ORIGIN = "https://localhost";
     private SharedPreferences preferences;
     private String server;
     private AppUpdate appUpdate;
-    private org.json.JSONObject nativeSurface;
+    private JSONObject nativeSurface;
+    private Runnable surfaceAction;
+    private Runnable surfaceDismiss;
+    private boolean checkOnPageFinished;
+    private String pageLoading;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,15 +43,14 @@ public class MainActivity extends BridgeActivity {
         webView.allowImagePaste(() -> {
             String current = webView.getUrl();
             return current != null && sameServer(Uri.parse(current));
-        });
+        }, this::showNativeError);
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
-            private String pageLoading;
-
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
-                webView.onMainFrameNavigation();
-                super.onPageStarted(view, url, icon);
                 pageLoading = url;
+                webView.onMainFrameNavigation();
+                appUpdate.clearCheck();
+                super.onPageStarted(view, url, icon);
             }
 
             @Override
@@ -53,6 +59,10 @@ public class MainActivity extends BridgeActivity {
                 if (url.equals(pageLoading)) {
                     pageLoading = null;
                     publishNativeSurface();
+                    if (checkOnPageFinished && sameServer(Uri.parse(url))) {
+                        checkOnPageFinished = false;
+                        appUpdate.check(server);
+                    }
                 }
             }
 
@@ -60,15 +70,12 @@ public class MainActivity extends BridgeActivity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri destination = request.getUrl();
                 String current = view.getUrl();
-                if (request.isForMainFrame() && current != null
+                if (request.isForMainFrame() && pageLoading == null && current != null
                         && (sameServer(Uri.parse(current)) || isLocal(Uri.parse(current)))
                         && "othrys".equals(destination.getScheme()) && "surface".equals(destination.getHost())) {
                     String token = destination.getQueryParameter("token");
                     String action = destination.getQueryParameter("action");
-                    if (nativeSurface != null && nativeSurface.optString("token").equals(token)) {
-                        appUpdate.act(token, action);
-                        if ("dismiss".equals(action)) showNativeSurface(null);
-                    }
+                    actOnSurface(token, action);
                     return true;
                 }
                 boolean localPage = current != null && isLocal(Uri.parse(current));
@@ -78,8 +85,7 @@ public class MainActivity extends BridgeActivity {
                     if (validServer(address)) {
                         server = address;
                         preferences.edit().putString("server", server).apply();
-                        view.loadUrl(server);
-                        appUpdate.check(server);
+                        connect(view);
                     }
                     return true;
                 }
@@ -120,8 +126,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void handleOnBackPressed() {
                 if (nativeSurface != null) {
-                    appUpdate.act(nativeSurface.optString("token"), "dismiss");
-                    showNativeSurface(null);
+                    actOnSurface(nativeSurface.optString("token"), "dismiss");
                     return;
                 }
                 String current = webView.getUrl();
@@ -136,9 +141,13 @@ public class MainActivity extends BridgeActivity {
             server = null;
             showConnection(false);
         } else {
-            webView.loadUrl(server);
-            appUpdate.check(server);
+            connect(webView);
         }
+    }
+
+    private void connect(WebView view) {
+        checkOnPageFinished = true;
+        view.loadUrl(server);
     }
 
     @Override
@@ -170,26 +179,49 @@ public class MainActivity extends BridgeActivity {
     }
 
     void showNativeError(String message) {
-        try {
-            showNativeSurface(new org.json.JSONObject().put("title", "Othrys").put("message", message));
-        } catch (org.json.JSONException error) {
-            throw new IllegalStateException(error);
-        }
+        showNativeSurface("Othrys", message, null, null, null, null);
     }
 
-    void showNativeSurface(org.json.JSONObject surface) {
-        if (surface != null && !surface.has("token")) {
-            try {
-                surface.put("token", java.util.UUID.randomUUID().toString());
-            } catch (org.json.JSONException error) {
-                throw new IllegalStateException(error);
-            }
+    String showNativeSurface(String title, String message, String label, String action,
+                           Runnable runAction, Runnable dismiss) {
+        if (surfaceDismiss != null) surfaceDismiss.run();
+        String token = UUID.randomUUID().toString();
+        try {
+            JSONObject surface = new JSONObject().put("title", title).put("message", message)
+                    .put("token", token);
+            if (action != null) surface.put("action", action).put("label", label);
+            nativeSurface = surface;
+        } catch (JSONException error) {
+            throw new IllegalStateException(error);
         }
-        nativeSurface = surface;
+        surfaceAction = runAction;
+        surfaceDismiss = dismiss;
+        publishNativeSurface();
+        return token;
+    }
+
+    private void actOnSurface(String token, String action) {
+        if (nativeSurface == null || !nativeSurface.optString("token").equals(token)) return;
+        boolean dismissing = "dismiss".equals(action);
+        if (!dismissing && (surfaceAction == null || !nativeSurface.optString("action").equals(action))) return;
+        Runnable callback = dismissing ? surfaceDismiss : surfaceAction;
+        clearNativeSurface();
+        if (callback != null) callback.run();
+    }
+
+    void clearNativeSurface() {
+        nativeSurface = null;
+        surfaceAction = null;
+        surfaceDismiss = null;
         publishNativeSurface();
     }
 
+    void clearNativeSurface(String token) {
+        if (nativeSurface != null && nativeSurface.optString("token").equals(token)) clearNativeSurface();
+    }
+
     private void publishNativeSurface() {
+        if (pageLoading != null || isFinishing() || isDestroyed()) return;
         WebView view = bridge.getWebView();
         String current = view.getUrl();
         if (current == null || !(sameServer(Uri.parse(current)) || isLocal(Uri.parse(current)))) return;
@@ -226,6 +258,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void showConnection(boolean offline) {
+        checkOnPageFinished = false;
         appUpdate.clearCheck();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         if (server != null) page.appendQueryParameter("server", server);

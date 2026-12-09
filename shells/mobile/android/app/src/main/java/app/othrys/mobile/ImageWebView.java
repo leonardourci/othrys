@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public final class ImageWebView extends CapacitorWebView {
     private static final String IMAGE_MIME_TYPE = "image/*";
@@ -39,6 +40,7 @@ public final class ImageWebView extends CapacitorWebView {
     private static final int IMAGE_PASTE_MENU_GROUP = 1;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private BooleanSupplier imagePasteAllowed = () -> false;
+    private Consumer<String> showPasteError;
     private volatile int pageGeneration;
     private float touchX;
     private float touchY;
@@ -78,7 +80,8 @@ public final class ImageWebView extends CapacitorWebView {
         return super.onTouchEvent(event);
     }
 
-    void allowImagePaste(BooleanSupplier allowed) {
+    void allowImagePaste(BooleanSupplier allowed, Consumer<String> showError) {
+        showPasteError = showError;
         imagePasteAllowed = allowed;
     }
 
@@ -262,7 +265,7 @@ public final class ImageWebView extends CapacitorWebView {
                     + "return !target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));})()";
             evaluateJavascript(script, accepted -> {
                 if ("false".equals(accepted) && canDeliverTo(page, generation)) {
-                    ((MainActivity) getContext()).showNativeError("Tap a message box to paste an image.");
+                    showPasteError.accept("Tap a message box to paste an image.");
                 }
             });
         });
@@ -277,7 +280,7 @@ public final class ImageWebView extends CapacitorWebView {
         Log.w(LOG_TAG, "Could not paste image", error);
         post(() -> {
             if (canDeliverTo(page, generation)) {
-                ((MainActivity) getContext()).showNativeError("Could not paste the image. " + error.getMessage());
+                showPasteError.accept("Could not paste the image. " + error.getMessage());
             }
         });
     }
