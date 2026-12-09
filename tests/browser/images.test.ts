@@ -149,9 +149,12 @@ for (const engine of [
           height: 900,
         },
       })
-      const chips = page.locator('[data-titan-workspace][data-active=true]').getByTitle(
-        'Show image',
-        { exact: true },
+      const chips = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'button',
+        {
+          name: /^View \d$/,
+          exact: true,
+        },
       )
       await chips.first().waitFor()
       expect(await chips.count()).toBe(3)
@@ -589,9 +592,12 @@ for (const engine of [
           exact: true,
         },
       ).click()
-      const opener = parent.getByTitle(
-        'Show image',
-        { exact: true },
+      const opener = parent.getByRole(
+        'button',
+        {
+          name: 'View 0',
+          exact: true,
+        },
       ).first()
       await opener.click()
       const image = page.getByRole(
