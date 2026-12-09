@@ -197,21 +197,32 @@ test(
 )
 
 test.each([
-  { fileState: 'missing', sharedRules: '' },
-  { fileState: 'present', sharedRules: 'Use a dedicated browser profile for worker tasks' },
+  {
+    fileState: 'missing',
+    sharedRules: '',
+  },
+  {
+    fileState: 'present',
+    sharedRules: 'Use a dedicated browser profile for worker tasks',
+  },
 ])(
   'a worker gets project memory and a pointer to shared worker rules when the file is $fileState',
-  async ({ fileState, sharedRules }) => {
+  async ({
+    fileState,
+    sharedRules,
+  }) => {
     const titan = await othrys.titan()
     const projectName = `worker-app-${fileState}`
     const project = titan.folder({ name: projectName })
     const projectMemory = `projects/${projectName}.md`
+
     if (sharedRules) {
       writeMemory({
         file: 'workers.md',
         text: sharedRules,
       })
     }
+
     await titan.owner({
       args: [
         'project',
@@ -254,6 +265,7 @@ test.each([
     })
     expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
     expect(worker.received[0]).toContain(`Before asking Titan for permission or starting a long or heavy job, read ${memoryFile({ file: 'workers.md' })} if it exists.`)
+
     if (sharedRules) {
       expect(worker.received[0]).not.toContain(sharedRules)
     }
