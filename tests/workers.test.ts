@@ -4789,18 +4789,20 @@ test(
       }),
     })
     await othrys.restart()
-    await until({
-      what: 'the cut worker to stay interrupted after the restart',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'migration',
-          '--full',
-        ],
-      })).task.activity === 'interrupted',
+    // The server reports ready before it restores this Titan; its mount settles once recovery has resumed or interrupted the cut turn.
+    await othrys.titan({
+      id: titan.id,
+      create: false,
     })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(4)
+    expect((await titan.owner({
+      args: [
+        'task',
+        'show',
+        'migration',
+        '--full',
+      ],
+    })).task.activity).toBe('interrupted')
 
     othrys.claude.plan({
       titan: titan.id,
