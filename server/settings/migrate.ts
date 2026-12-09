@@ -535,16 +535,15 @@ function renameDevelopmentChannel({ global }: { global: Fields }): SettingRename
 }
 
 function renameNewTitanDefaults({ global }: { global: Fields }): SettingRename[] {
-  const hasOldKey = Object.hasOwn(
+  const onlyOldKey = Object.hasOwn(
     global,
     'newTitanDefaults',
-  )
-  const hasNewKey = Object.hasOwn(
+  ) && !Object.hasOwn(
     global,
     'titanDefaults',
   )
 
-  if (!hasOldKey || hasNewKey) {
+  if (!onlyOldKey) {
     return []
   }
 
