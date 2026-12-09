@@ -2,6 +2,7 @@ import { COMMON, integer, meta, parse, required, type Options, type Output } fro
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { steeringClaim } from '#workers/steering.ts'
+import { assignmentGeneration, assignmentReference, parseAssignmentReference } from '#workers/assignment-reference.ts'
 import { armLavish } from './lavish.ts'
 import { requestEnv } from '#core/request-context.ts'
 import {
@@ -29,7 +30,13 @@ export const SOURCE_OPTIONS: Options = {
   'agent-reply-file': { type: 'string' },
 }
 
-export async function sourceCommand({ args }: { args: string[] }): Promise<Output> {
+export async function sourceCommand({
+  args,
+  publicLavish = false,
+}: {
+  args: string[]
+  publicLavish?: boolean
+}): Promise<Output> {
   const {
     values,
     positionals,
@@ -50,6 +57,27 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
   })
   const actor = meta({ values })
   const worker = requestEnv().OTHRYS_STEERING_WORKER
+
+  if (publicLavish && action === 'register') {
+    invalidSource({ message: 'The public task source command supports Lavish reviews, not generic registration' })
+  }
+
+  const claimGeneration = () => {
+    const encoded = required({
+      value: values.generation as string | undefined,
+      what: '--generation',
+    })
+
+    return publicLavish
+      ? assignmentGeneration({
+        titanId,
+        assignment: parseAssignmentReference({ encoded }),
+      })
+      : integer({
+        value: encoded,
+        flag: '--generation',
+      })!
+  }
 
   if (action === 'list' || action === 'read') {
     const state = loadTitan({ titanId }).state
@@ -77,12 +105,22 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
     })
     const results = values.all ? source.results : source.results.filter(result => !result.handled)
 
+    const claim = steeringClaim({ card })
+
     return {
       task: card.id,
       source: source.id,
       state: source.state,
       lavish: source.lavish ?? 'none: generic source',
-      claim: steeringClaim({ card }) ?? 'none: no worker',
+      claim: claim && publicLavish
+        ? {
+          session: claim.session,
+          generation: assignmentReference({
+            titanId,
+            generation: claim.generation,
+          }),
+        }
+        : claim ?? 'none: no worker',
       results: results.length ? results : 'none: no unread results',
     }
   }
@@ -93,7 +131,11 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
     'stop',
     'lavish',
   ].includes(action ?? '')) {
-    invalidSource({ message: 'Use task source register|lavish|list|read|handled|stop' })
+    invalidSource({
+      message: publicLavish
+        ? 'Use task source lavish|list|read|handled|stop'
+        : 'Use task source register|lavish|list|read|handled|stop',
+    })
   }
 
   const sourceId = required({
@@ -113,13 +155,7 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
               value: values.session as string | undefined,
               what: '--session',
             }),
-            generation: integer({
-              value: required({
-                value: values.generation as string | undefined,
-                what: '--generation',
-              }),
-              flag: '--generation',
-            })!,
+            generation: claimGeneration(),
           }
         }
 
@@ -165,13 +201,7 @@ export async function sourceCommand({ args }: { args: string[] }): Promise<Outpu
                 value: values.session as string | undefined,
                 what: '--session',
               }),
-              generation: integer({
-                value: required({
-                  value: values.generation as string | undefined,
-                  what: '--generation',
-                }),
-                flag: '--generation',
-              })!,
+              generation: claimGeneration(),
             },
             meta: actor,
             worker,

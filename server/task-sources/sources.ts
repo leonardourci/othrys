@@ -493,8 +493,8 @@ export function resultText({
 }): string {
   if (source.lavish) {
     const handling = !lavishCanRearm({ result })
-      ? 'Read its inbox message in task.log and use the supplied exact-ID acknowledgement command. Conclude this round and report the outcome in worker.log. Do not re-arm or reopen this session.'
-      : `Read inbox message ${result.message} in task.log and use the supplied exact-ID acknowledgement command. Apply every item once. Send genuine owner choices to Titan and retain their IDs for the report inventory. Report the outcome in worker.log. A read acknowledgement does not handle this source result or authorize another round; retain the source and result IDs for an explicit re-arm decision.`
+      ? 'Read its inbox message in task.log and use the supplied exact-ID acknowledgement command. Conclude this round with othrys task source handled and report the outcome in worker.log. Do not re-arm or reopen this session.'
+      : `Read inbox message ${result.message} in task.log and use the supplied exact-ID acknowledgement command. Apply every item once. Send genuine owner choices to Titan and retain their IDs for the report inventory. Report the outcome in worker.log. A read acknowledgement does not handle this source result or authorize another round; retain the source and result IDs for an explicit re-arm decision with othrys task source lavish.`
     const recovery = result.outcome === 'completed' ? ''
       : ' Listening stopped. Inspect the retained uncertainty and verify prior effects and reply acceptance before any explicit recovery; never blindly repeat a post or destructive poll.'
 

@@ -10,6 +10,7 @@ import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#core/task-cli.ts'
+import { sourceCommand } from '#task-sources/cli.ts'
 import { setup } from '#setup/cli.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
@@ -30,6 +31,12 @@ othrys task ask <task> --to owner --question <question> [--context <why>] [--cho
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
 othrys task project <task> --project <name|path>
+othrys task source lavish <task> <round> --page <absolute-html> --executable <absolute-lavish-axi>
+othrys task source lavish <task> <next-round> --page <absolute-html> --executable <absolute-lavish-axi> --after <round> --sequence <n> --session <session> --generation <native-reference> --agent-reply-file <absolute-file>
+othrys task source list <task>
+othrys task source read <task> <round> [--all]
+othrys task source handled <task> <round> <sequence> --session <session> --generation <native-reference>
+othrys task source stop <task> <round>
 othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
 othrys answer <task> <question> --from-message <id> [--choice <label>]
@@ -100,6 +107,7 @@ const ROUTES: Record<string, {
       'close-question',
       'merge',
       'project',
+      'source',
     ],
   },
   titan: {
@@ -384,7 +392,12 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
   return runAction({
     name: command,
     args: handlerArgs,
-    run: () => route.run({ args: handlerArgs }),
+    run: () => command === 'task' && handlerArgs[0] === 'source'
+      ? sourceCommand({
+        args: handlerArgs.slice(1),
+        publicLavish: true,
+      })
+      : route.run({ args: handlerArgs }),
   })
 }
 

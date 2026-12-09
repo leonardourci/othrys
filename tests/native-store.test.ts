@@ -1846,3 +1846,86 @@ test(
     expect(restored.cards.restored.attention).toEqual(state.cards.restored.attention)
   },
 )
+
+test(
+  'external source ownership restores the assignment reference rather than its old sequence',
+  () => {
+    const original = new NativePositions({
+      entries: [
+        [
+          'assignment',
+          5,
+        ],
+      ],
+    })
+    const restarted = new NativePositions({
+      entries: [
+        [
+          'assignment',
+          9,
+        ],
+      ],
+    })
+    const registration = {
+      data: {
+        source: {
+          owner: {
+            session: 'worker',
+            generation: 5,
+          },
+        },
+      },
+    }
+    const card = { externalSources: [registration.data.source] }
+
+    for (const [
+      kind,
+      value,
+      expected,
+    ] of [
+        [
+          'event',
+          registration,
+          {
+            data: {
+              source: {
+                owner: {
+                  session: 'worker',
+                  generation: 9,
+                },
+              },
+            },
+          },
+        ],
+        [
+          'state',
+          { card },
+          {
+            card: {
+              externalSources: [
+                {
+                  owner: {
+                    session: 'worker',
+                    generation: 9,
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      ] as const) {
+      const saved = nativeReferences({
+        value,
+        ids: original,
+        kind,
+      })
+      const restored = nativeReferences({
+        value: saved,
+        ids: restarted,
+        kind,
+        restore: true,
+      })
+      expect(restored).toEqual(expected)
+    }
+  },
+)

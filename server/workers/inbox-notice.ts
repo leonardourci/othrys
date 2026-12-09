@@ -1,6 +1,5 @@
 import { STEERING_NOTICE } from './steering-text.ts'
-import { TitanError } from '#store/errors.ts'
-import { nativeHome } from '#core/native-home.ts'
+import { assignmentReference } from './assignment-reference.ts'
 import type { SteeringClaim } from './model.ts'
 import { recordContext } from '#titan/file-context.ts'
 import type { ReplyState } from './model.ts'
@@ -62,15 +61,10 @@ export function steeringNotice({
   ids: string[]
   claim: SteeringClaim
 }): string {
-  const assignment = nativeHome().references({ titan: titanId })
-    .newestIdAt({ position: claim.generation })
-
-  if (assignment === undefined) {
-    throw new TitanError({
-      code: 'STALE_CLAIM',
-      message: 'The inbox assignment has no durable record reference',
-    })
-  }
+  const assignment = assignmentReference({
+    titanId,
+    generation: claim.generation,
+  })
 
   const quote = ({ value }: { value: string }) => `'${value.replace(
     /'/g,
@@ -83,7 +77,7 @@ export function steeringNotice({
     '--session',
     quote({ value: claim.session }),
     '--generation',
-    quote({ value: JSON.stringify({ native: assignment }) }),
+    quote({ value: JSON.stringify(assignment) }),
     '--titan',
     quote({ value: titanId }),
   ].join(' ')).join('\n')

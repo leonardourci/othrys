@@ -38,6 +38,35 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 
 `task ack` is an acknowledgement-only action for the assigned worker, after it reads the full instruction in its task record. Pass one exact instruction ID and copy the session and native generation reference from the notice or record. The same ID and assignment can be retried after a lost reply or server restart. A different task, worker launch or assignment is refused. It records read receipt only; it does not complete work, approve permissions or infer that a terminal injection succeeded. Hosted native input confirmations continue to record their own receipts. ID-only retries remain ID-only.
 
+## Managed Lavish reviews
+
+Opening an HTML review with `lavish-axi` does not register a listener. To let a worker end its turn while keeping an already-open review available for feedback, arm the review on its own task. Use a new round ID and absolute paths on the Othrys server, which must use the same Lavish state directory and port as the review. Do not run a second foreground or background poll for that page.
+
+```sh
+othrys task source lavish <task> <round> --page <absolute-html> --executable <absolute-lavish-axi>
+othrys task source list <task> --json
+othrys task source read <task> <round> --json
+```
+
+The registration receipt alone does not prove the listener has started. Confirm the source is running in `list` and the listener has started in Lavish before reporting that it is listening. Othrys runs one bounded poll outside the worker's turn (up to 24 hours), so the worker can report `waiting:` and finish its turn. A `done:` report or a task outcome stops its source. The same page cannot belong to another unfinished source on that Titan; Lavish also refuses concurrent listeners.
+
+When feedback or an end arrives, Othrys captures the response within its output limit and sends the worker an inbox notice. Read the task log or the source result, acknowledge the exact inbox ID with the notice's `task ack` command, and apply each round once. Reading or acknowledging is not handling. Use the current session and JSON native generation reference from `task source read --json` (or the exact assignment in the notice). Each result includes its sequence.
+
+For a nonterminal feedback round that should continue, write the agent reply to a local file and give the successor a new ID. This publishes the reply, marks the predecessor handled and starts the next poll after the server accepts the reply. Retrying the same registration with the same IDs and reply does not start a second round.
+
+```sh
+othrys task source lavish <task> <next-round> --page <absolute-html> --executable <absolute-lavish-axi> --after <round> --sequence <n> --session <session> --generation '<native-reference>' --agent-reply-file <absolute-file>
+```
+
+For a final round, including Send & End, an empty End or browser disconnect, handle the captured result and do not re-arm or reopen the page automatically. Send any remaining update in chat or an appropriate reply. `task source handled` retires the round; `task source stop` stops the listener; results already committed to the task log remain owed.
+
+```sh
+othrys task source handled <task> <round> <sequence> --session <session> --generation '<native-reference>'
+othrys task source stop <task> <round>
+```
+
+Results committed to the task log survive a server restart. If a poll stops, is interrupted, exceeds its output limit or fails before its result is committed, its feedback status may be uncertain; a reply can also have uncertain acceptance. Inspect the retained result and Lavish before deciding on recovery; do not automatically repeat a consuming poll or uncertain post. Lavish consumes feedback on poll, and Othrys cannot guarantee delivery of a response that never reached its capture. If managed listening is unavailable, keep a foreground `lavish-axi poll <html-file>` attached to the active worker turn (after confirming no other listener), or hand back the artifact as a static result without claiming that feedback is being monitored.
+
 ## Migrate from a Postgres installation
 
 Stop the previous foreground server with Ctrl+C. If you installed its login service, note its port and run `setup --remove` with the old installation's executable before rebuilding. Select the old installation's home for removal and add `--allow-custom-home` if it uses a custom home. Update and build the clone using the install steps in the README. Keep the old home and set `OTHRYS_HOME` to an empty folder before starting the new server. Existing data stays in the old installation. If you installed hooks, run `othrys setup hooks --allow-custom-home` with the new home selected. Use `othrys setup --allow-custom-home --port <previous-port>` to reinstall the login service at the same address.
