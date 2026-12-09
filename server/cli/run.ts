@@ -435,11 +435,13 @@ export async function runCli({
   stdout,
   stderr = stdout,
   remote = false,
+  ready,
 }: {
   argv: string[]
   stdout: Writable
   stderr?: Writable
   remote?: boolean
+  ready?(): Promise<void>
 }): Promise<void> {
   let json = argv.includes('--json')
 
@@ -477,6 +479,8 @@ export async function runCli({
         code: 'VALIDATION_ERROR',
       })
     }
+
+    await ready?.()
 
     let output = command === 'serve'
       ? await serve({

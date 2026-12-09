@@ -65,7 +65,13 @@ function request({ body }: { body: unknown }): RunRequest {
   }
 }
 
-export async function runForRequest({ body }: { body: unknown }): Promise<RunAnswer> {
+export async function runForRequest({
+  body,
+  restored,
+}: {
+  body: unknown
+  restored({ titanId }: { titanId: string }): Promise<void>
+}): Promise<RunAnswer> {
   const {
     argv,
     cwd,
@@ -79,6 +85,10 @@ export async function runForRequest({ body }: { body: unknown }): Promise<RunAns
     env.OTHRYS_TITAN = owner
   }
 
+  const titanId = namedTitan({
+    argv,
+    env,
+  })
   let stdout = ''
   const sink = new Writable({
     // eslint-disable-next-line othrys/object-params -- Node's Writable owns the write signature.
@@ -102,6 +112,7 @@ export async function runForRequest({ body }: { body: unknown }): Promise<RunAns
         argv,
         stdout: sink,
         remote: true,
+        ready: () => restored({ titanId }),
       })
       const exitCode = requestExitCode() ?? 0
 
@@ -110,10 +121,7 @@ export async function runForRequest({ body }: { body: unknown }): Promise<RunAns
         name: requestInvocation().name,
         // An unlabelled command line is the owner's terminal, as its events record it.
         actor: env.OTHRYS_ACTOR || 'cli',
-        titanId: namedTitan({
-          argv,
-          env,
-        }),
+        titanId,
         taskId: env.OTHRYS_TASK,
         exitCode,
         bytes: Buffer.byteLength(stdout),
