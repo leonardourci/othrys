@@ -54,7 +54,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 ## Pass
 
 1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after`, `through` and `memory` fields. `memory` is the startup memory every session loads: its estimated `tokens` (bytes / 3), the `budget`, `overBudget` and each file's tokens. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
-2. Read `owner.md`, the assigned polis file, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md` and `archive.md` under the home’s `memory/` directory. Start with an empty file for any path that does not exist.
+2. Read `owner.md`, the assigned polis file, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md` and `archive.md` under the home's `memory/` directory. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
    - Your own replies in that range: follow the transcript path and position in the Titan's turn records from the milestone on. Read `activity.log` and include any older turn records in `titan.log`. To read around one message, use `othrys titan message --id <id> --before <n> --after <n>`.

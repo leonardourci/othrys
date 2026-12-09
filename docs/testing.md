@@ -103,7 +103,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `hooks.test.ts`: outside sessions reporting through the installed hook, with the server up or down.
 - `inscribe.test.ts`: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, and that `/inscribe-compact` holds later messages and compacts only after its pass succeeds.
 - `memory-migration.test.ts`: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
-- `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's project memory file in its start prompt.
+- `memory.test.ts`: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's start prompt carrying its project memory file and naming `workers.md` without its text, with or without that file.
 - `oracle.test.ts`: search, its project and date filters and what it never reads.
 - `paging.test.ts`: chat pages and a card's Activity pages.
 - `pickers.test.ts`: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
