@@ -110,6 +110,7 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `projects.test.ts`: task copies, both landing rules, the pull request merge gate and fast-forward branch landing.
 - `handoffs.test.ts`: queued worker handoffs, checkout refusals and crash recovery in a separate scratch home.
 - `settings.test.ts`: the settings every Titan shares.
+- `routine-helper.test.ts`: the routine helper rereads its per-Titan turn limit for resumed turns, falls back to 10 minutes when unset, and hands expired batches back to Titan with fake timers.
 - `settings-file.test.ts`: `settings.json` as the truth for every setting: hand edits applied and recorded, an invalid edit kept out until fixed, each Titan's own helper and recheck interval, Titan names and projects, dispatch and accounts, the one-time move from older homes, `settings.schema.json` matching the code and refusing an edit at its key, export and restore with its dry run and version line, and `setup check` naming unlinked memory files, columns and GitHub repositories.
 - `memory-growth.test.ts`: the startup growth check without a server: silent first baselines, growth past each threshold reported once, the startup budget, files that come and go, and the daily gate.
 - `memory-files.test.ts`: the page's memory file list, reads and saves, refused paths outside the memory folder, and an agent's edit on disk reaching the page and the server's memory listeners.
