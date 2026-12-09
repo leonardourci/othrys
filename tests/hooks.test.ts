@@ -1538,20 +1538,29 @@ test(
         )
       },
     })
+    await until({
+      what: 'recovery to read both transcripts after the restart',
+      check: () => rotatedOnce && reboundWrite !== undefined,
+    })
     await reboundWrite
-    const sessions = (await titan.owner({
-      args: [
-        'task',
-        'sessions',
-        '--full',
-      ],
-    })).sessions
-    expect(rotatedOnce).toBe(true)
+    const sessions = await until({
+      what: 'the rotated session to finish',
+      check: async () => {
+        const { sessions } = await titan.owner({
+          args: [
+            'task',
+            'sessions',
+            '--full',
+          ],
+        })
+
+        return sessions.some((session: {
+          id: string
+          activity: string
+        }) => session.id === 'claude:rotated-recovery' && session.activity === 'finished') && sessions
+      },
+    })
     expect(reboundReads).toBe(1)
-    expect.soft(sessions).toContainEqual(expect.objectContaining({
-      id: 'claude:rotated-recovery',
-      activity: 'finished',
-    }))
     const bound = sessions.find((session: { id: string }) => session.id === 'claude:rebound-recovery')
     expect(bound.agent.transcriptPath).toBe(replacement)
     expect.soft(bound.activity).toBe('working')
