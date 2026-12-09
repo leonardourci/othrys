@@ -269,10 +269,13 @@ async function checkStagedDeletions({ root }: { root: string }) {
       '-z',
     ],
   })).split('\0').filter(Boolean)
-  const replacements = stagedDeletions.filter(path => lstatSync(join(
-    root,
-    path,
-  ), { throwIfNoEntry: false }))
+  const replacements = stagedDeletions.filter(path => lstatSync(
+    join(
+      root,
+      path,
+    ),
+    { throwIfNoEntry: false },
+  ))
 
   if (replacements.length) {
     throw new Error(`Local files replace staged deletions. Move them out of the Othrys folder before saving tracked changes:\n${named({ paths: replacements })}`)
@@ -823,6 +826,7 @@ async function upgrade({
         }
 
         signal?.throwIfAborted()
+
         if (pulledAlready) {
           checkoutMayHaveChanged = cut && head !== from
 
@@ -1052,10 +1056,13 @@ async function rollback({
 
     if (untrackedMergeFiles.length) {
       for (const path of untrackedMergeFiles) {
-        const file = lstatSync(join(
-          root,
-          path,
-        ), { throwIfNoEntry: false })
+        const file = lstatSync(
+          join(
+            root,
+            path,
+          ),
+          { throwIfNoEntry: false },
+        )
         const incoming = await unknownOnFailure({
           read: () => git({
             root,
@@ -1100,6 +1107,7 @@ async function rollback({
       root,
       message: 'Othrys upgrade half-applied files',
     })
+
     if (halfWritten) {
       reasons.push(`Saved the half-applied files as ${halfWritten}.`)
     }

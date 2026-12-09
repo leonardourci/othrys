@@ -46,7 +46,10 @@ beforeAll(() => {
       bin,
       'pnpm',
     ),
-    `#!/bin/sh\nexec '${pnpm.replaceAll("'", "'\\''")}' "$@"\n`,
+    `#!/bin/sh\nexec '${pnpm.replaceAll(
+      "'",
+      "'\\''",
+    )}' "$@"\n`,
     { mode: 0o755 },
   )
   process.env.PATH = `${bin}:${process.env.PATH}`
@@ -138,6 +141,7 @@ afterAll(async () => {
         throw error
       }
     }
+
     await until({
       what: 'the scratch server to stop',
       check: async () => !await healthyServerPid({ home }),
@@ -382,7 +386,8 @@ const latestRelease = () => {
       'main',
       '--sort=-v:refname',
     ],
-  }).split('\n').find(tag => RELEASE_TAG.test(tag))
+  }).split('\n')
+    .find(tag => RELEASE_TAG.test(tag))
 
   if (!release) {
     throw new Error('The install tests need a release tag in the tested commit’s history.')

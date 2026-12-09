@@ -351,9 +351,12 @@ test.each([
   { changeTrackedFile: false },
 ])(
   'a partial pull restores the folder when updating a tracked file is $changeTrackedFile',
-  async ({
-    changeTrackedFile,
-  }, { onTestFinished }) => {
+  async (
+    {
+      changeTrackedFile,
+    },
+    { onTestFinished },
+  ) => {
     const titan = await othrys.titan()
     const config = ({ args }: { args: string[] }) => git({
       cwd: folder.install,
