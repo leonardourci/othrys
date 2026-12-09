@@ -1036,20 +1036,36 @@ test(
         ).toBe(true)
 
         if (pan && prefix === '@') {
-          for (const { offsetTop, state } of [
-            { offsetTop: pan + viewport.height, state: 'hidden' },
-            { offsetTop: pan, state: 'visible' },
-          ] as const) {
-            await page.evaluate(offset => {
-              const viewport = window.visualViewport
+          for (const {
+            offsetTop,
+            state,
+          } of [
+              {
+                offsetTop: pan + viewport.height,
+                state: 'hidden',
+              },
+              {
+                offsetTop: pan,
+                state: 'visible',
+              },
+            ] as const) {
+            await page.evaluate(
+              offset => {
+                const viewport = window.visualViewport
 
-              if (!viewport) {
-                throw new Error('Keyboard pan requires a visual viewport')
-              }
+                if (!viewport) {
+                  throw new Error('Keyboard pan requires a visual viewport')
+                }
 
-              Object.defineProperty(viewport, 'offsetTop', { value: offset })
-              viewport.dispatchEvent(new Event('scroll'))
-            }, offsetTop)
+                Object.defineProperty(
+                  viewport,
+                  'offsetTop',
+                  { value: offset },
+                )
+                viewport.dispatchEvent(new Event('scroll'))
+              },
+              offsetTop,
+            )
             await picker.waitFor({ state })
           }
         }
