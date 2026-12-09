@@ -455,20 +455,35 @@ test(
     )
     git({
       cwd: folder.install,
-      args: ['add', 'build.sh'],
+      args: [
+        'add',
+        'build.sh',
+      ],
     })
-    const [, before] = checkout()
+    const [
+      , before,
+    ] = checkout()
     git({
       cwd: folder.install,
-      args: ['stash', 'push'],
+      args: [
+        'stash',
+        'push',
+      ],
     })
     const saved = git({
       cwd: folder.install,
-      args: ['rev-parse', 'refs/stash'],
+      args: [
+        'rev-parse',
+        'refs/stash',
+      ],
     })
     git({
       cwd: folder.install,
-      args: ['fetch', 'origin', 'main'],
+      args: [
+        'fetch',
+        'origin',
+        'main',
+      ],
     })
     const incoming = inInstall({ path: 'incoming.txt' })
     writeFileSync(
@@ -492,7 +507,9 @@ test(
     expect(failed.rolledBack).toBe(true)
     expect(folder.head()).toBe(from)
     expect(existsSync(incoming)).toBe(false)
-    const [, restored] = checkout()
+    const [
+      , restored,
+    ] = checkout()
     expect(restored).toBe(before)
     expect(readFileSync(
       inInstall({ path: 'build.sh' }),

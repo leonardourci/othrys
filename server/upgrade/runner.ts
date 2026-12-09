@@ -135,7 +135,10 @@ async function isAncestor({
 function parentPaths({ path }: { path: string }) {
   const parts = path.split('/')
 
-  return parts.slice(1).map((_, index) => parts.slice(
+  return parts.slice(1).map((
+    _,
+    index,
+  ) => parts.slice(
     0,
     index + 1,
   ).join('/'))
@@ -167,7 +170,13 @@ async function blockingPaths({
 
   const ignoresCase = await git({
     root,
-    args: ['config', '--type=bool', '--default=false', '--get', 'core.ignoreCase'],
+    args: [
+      'config',
+      '--type=bool',
+      '--default=false',
+      '--get',
+      'core.ignoreCase',
+    ],
   }) === 'true'
   const comparePath = (path: string) => ignoresCase ? path.toLowerCase() : path
   const incoming = new Set(added.map(comparePath))
@@ -186,7 +195,10 @@ async function blockingPaths({
   })
 
   return listed.split('\0').filter(entry => {
-    const path = comparePath(entry.endsWith('/') ? entry.slice(0, -1) : entry)
+    const path = comparePath(entry.endsWith('/') ? entry.slice(
+      0,
+      -1,
+    ) : entry)
 
     return incoming.has(path)
       || incomingParents.has(path)
@@ -246,7 +258,10 @@ const trackedChanges = ({ root }: { root: string }) => git({
 
 async function checkReplacedDeletions({ root }: { root: string }) {
   const deletions = await Promise.all([
-    ['diff', '--cached'],
+    [
+      'diff',
+      '--cached',
+    ],
     ['diff'],
   ].map(command => git({
     root,
