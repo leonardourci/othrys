@@ -1093,10 +1093,13 @@ export async function startServer({
   }
 
   async function waitForTitanRestore({ titanId: id }: { titanId: string }): Promise<void> {
-    if (closed || served.has(id) || !titanIds().includes(id)) {
+    const restoring = mounts.get(id)
+
+    if (closed || !restoring || served.has(id)) {
       return
     }
 
+    const restoreFinished = Promise.allSettled([restoring])
     const deadline = Promise.withResolvers<never>()
     const timer = setTimeout(
       () => deadline.reject(new TitanError({
@@ -1108,7 +1111,7 @@ export async function startServer({
 
     try {
       await Promise.race([
-        mountDiscoveredTitan({ id }),
+        restoreFinished,
         deadline.promise,
       ])
     } finally {

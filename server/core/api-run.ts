@@ -5,7 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { runCli } from '#cli/run.ts'
 import { cliArguments } from '#cli/arguments.ts'
 import { log } from './diagnostics.ts'
-import { DEFAULT_TITAN } from './home-migration.ts'
+import { commandTitan } from './cli-support.ts'
 import { IDENTITY, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
 
 type RunRequest = {
@@ -22,13 +22,10 @@ export type RunAnswer = {
 
 const strings = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(item => typeof item === 'string')
 
-function namedTitan({
-  argv,
-  env,
-}: Pick<RunRequest, 'argv' | 'env'>): string {
+function namedTitan({ argv }: Pick<RunRequest, 'argv'>): string {
   const flag = cliArguments({ argv }).tokens.findLast(token => token.kind === 'option' && token.name === 'titan')
 
-  return (flag?.kind === 'option' ? flag.value : env.OTHRYS_TITAN) || DEFAULT_TITAN
+  return commandTitan({ titan: flag?.kind === 'option' ? flag.value : undefined })
 }
 
 function request({ body }: { body: unknown }): RunRequest {
@@ -77,10 +74,6 @@ export async function runForRequest({
     env.OTHRYS_TITAN = owner
   }
 
-  const titanId = namedTitan({
-    argv,
-    env,
-  })
   let stdout = ''
   const sink = new Writable({
     // eslint-disable-next-line othrys/object-params -- Node's Writable owns the write signature.
@@ -100,6 +93,7 @@ export async function runForRequest({
     stdin,
     run: async () => {
       const started = performance.now()
+      const titanId = namedTitan({ argv })
       await runCli({
         argv,
         stdout: sink,
