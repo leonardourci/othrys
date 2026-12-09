@@ -116,7 +116,8 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `memory-files.test.ts`: the page's memory file list, reads and saves, refused paths outside the memory folder, and an agent's edit on disk reaching the page and the server's memory listeners.
 - `native-store.test.ts`: durable receipts, task folder moves, corrupt logs, permission recovery and read-only setup.
 - `tasks.test.ts`: the Titan's tasks, dependencies, holds, undo and `apply`.
-- `upgrade.test.ts`: `/upgrade` and `titan upgrade`, its channels, the version each upgrade names, its checkout notices, its rollback, its restart and the message to workers whose background jobs it stopped.
+- `upgrade.test.ts`: `/upgrade` and `titan upgrade`, its channels, the version each upgrade names, its checkout notices, the checks that stop an upgrade before it changes anything, its rollback, its restart and the message to workers whose background jobs it stopped.
+- `upgrade-install.test.ts`: installs the latest release and a canary with `.claude` linked to `.agents`, then runs their installed upgraders to check that they restart on the tested commit and preserve local files. It also installs the tested commit and checks that an update turning `.claude` into a link over local files changes nothing and names them. These tests need full git history with tags.
 - `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, and the staged build.
 - `worker-scope.test.ts`: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 - `workers.test.ts`: starting workers and choosing their account, replies and refused answers, permissions, resumed turns and context readings through compactions and restarts, on Claude and Codex.
