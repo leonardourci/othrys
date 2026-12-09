@@ -15,6 +15,7 @@ const PHONE_WIDTHS = [
   375,
   390,
 ]
+const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
 const READABLE_TASK_WIDTH = 24
 const ENGINES = [
@@ -233,7 +234,7 @@ for (const engine of ENGINES) {
 }
 
 test(
-  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view',
+  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view, and a wide screen shows the whole action without the count again',
   async () => {
     const titan = await titanShowingTools()
     const key = 'observability-dashboard-rework'
@@ -288,7 +289,7 @@ test(
         page,
         bar,
       } = await openWorkingBar({ titan })
-      await bar.getByText('’s worker').waitFor({ state: 'attached' })
+      await bar.locator('.task-reference-title').waitFor()
       await bar.getByText(/^Reading \d+ updates?/).waitFor({ state: 'attached' })
 
       for (const width of PHONE_WIDTHS) {
@@ -310,6 +311,13 @@ test(
           },
         })
       }
+
+      await page.setViewportSize({
+        width: WIDE_SCREEN_WIDTH,
+        height: PHONE.height,
+      })
+      await bar.getByText('’s worker').waitFor()
+      await bar.getByText(/^\+\d+$/).waitFor({ state: 'hidden' })
     } finally {
       first.release()
       reading.release()
