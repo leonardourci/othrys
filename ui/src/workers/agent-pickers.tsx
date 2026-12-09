@@ -10,7 +10,8 @@ import { PickerField, PickerShell, useModels, type CellMark } from './agent-pick
 import { modelOptions } from './model-options.ts'
 import { AccountModelPicker, type Selection } from './account-model-picker.tsx'
 import { AgentSettingsMenu, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
-import { titanDefault, resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
+import { resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
+import { saveSharedSettings, useSharedSettings } from '#web-settings/shared-settings.ts'
 
 const PICKERS_CLASS = 'titan-agent-pickers flex min-w-0 flex-1 flex-wrap items-center gap-0.5 in-[.settings-page]:gap-(--settings-column-gap) data-folded:relative in-[.settings-page]:[&_.fast-toggle]:w-(--agent-control-h) [&_.picker-field]:block [&_.picker-field]:min-w-0 [&_.picker-field]:text-meta [&_.picker-field>span]:hidden [&_.select]:min-w-0 [&_.select-menu]:absolute [&_.select-menu]:top-auto [&_.select-menu]:bottom-control-menu [&_.select>.button]:min-h-6.5 [&_.select>.button]:gap-0.75 [&_.select>.button]:border-0 [&_.select>.button]:bg-transparent [&_.select>.button]:px-1.25 [&_.select>.button]:py-0.5 [&_.select>.button]:text-meta [&_.select>.button]:text-muted [&_.select>.button>svg:not(:last-child)]:text-ink in-[.settings-page]:[&_:is(.select>.button,.account-model-picker>.button,.fast-toggle)]:min-h-(--agent-control-h) in-[.settings-page]:[&_:is(.select>.button,.account-model-picker>.button,.fast-toggle)]:text-ui [&_:is(.select>.button,.account-model-picker>.button,.fast-toggle):is(:hover,:focus-visible):not(:disabled)]:bg-hover [&[data-folded]>.agent-pickers-row]:pointer-events-none [&[data-folded]>.agent-pickers-row]:invisible [&[data-folded]>.agent-pickers-row]:absolute'
 
@@ -48,8 +49,7 @@ export function AgentPickers({
   disabled?: boolean
   label: string
   onChange({ next }: { next: AgentConfig }): void | Promise<unknown>
-  // What a model's pin does: save it as Titan's default, only select it because these pickers already edit that default, or show no pin.
-  defaultAction?: 'save' | 'edit' | 'none'
+  defaultAction?: 'save' | 'none'
   // The pickers shown beside the model; the routine helper has no permissions.
   fields?: readonly (typeof ALL_FIELDS)[number][]
   // Set when each picker is a cell of a table, such as Settings' heads dispatch rules.
@@ -68,7 +68,6 @@ export function AgentPickers({
   const {
     effective,
     error: dispatchError,
-    saveTitan,
   } = useTitanDispatch({ command })
   const [
     saveError,
@@ -93,12 +92,12 @@ export function AgentPickers({
     selected: agent.model ?? inherited?.model,
   })
   // A model the catalog does not list still runs with the harness's defaults.
-  const defaults = catalog.models?.find(option => option.value === picker.value)
+  const offered = catalog.models?.find(option => option.value === picker.value)
     ?? catalog.models?.find(option => option.isDefault || option.value === 'default') ?? catalog.models?.[0]
   const named = {
     model: agent.model && agent.model !== 'default' ? agent.model : picker.value,
-    effort: agent.effort ?? inherited?.effort ?? defaults?.defaultEffort,
-    mode: agent.mode ?? inherited?.mode ?? defaults?.defaultMode,
+    effort: agent.effort ?? inherited?.effort ?? offered?.defaultEffort,
+    mode: agent.mode ?? inherited?.mode ?? offered?.defaultMode,
   }
   const resolved: AgentConfig = {
     ...agent,
@@ -119,17 +118,17 @@ export function AgentPickers({
 
   const ready = !!catalog.models
   // Fast shows for a model with a Fast tier, and while it is on so it can be turned off.
-  const fastShown = fields.includes('fast') && (!ready || defaults?.fast || agent.fast)
+  const fastShown = fields.includes('fast') && (!ready || offered?.fast || agent.fast)
   // A table cell keeps its place with a dash instead.
   const fastDash = fields.includes('fast') && !fastShown && marks !== undefined
-  const rule = effective?.dispatch.rules.titan?.candidates[0] ?? effective?.dispatch.default[0]
-  const defaultAgent = rule && effective ? {
-    ...rule,
-    account: resolvedAccount({
-      effective,
-      agent: rule,
-    }),
-  } : undefined
+  const defaults = useSharedSettings()?.newTitanDefaults
+
+  const defaultModel = ({
+    harness,
+    account,
+  }: Pick<AgentConfig, 'harness' | 'account'>) => account
+    ? defaults?.accounts?.[account]?.model
+    : defaults?.[harness]?.model
 
   const change = async ({ next }: { next: AgentConfig }) => {
     setSaveError('')
@@ -142,18 +141,34 @@ export function AgentPickers({
   }
 
   const saveDefault = async ({ next }: { next: AgentConfig }) => {
-    if (defaultAction === 'edit') {
+    if (!defaults) {
       return
     }
 
     setSaveError('')
 
     try {
-      await saveTitan({
-        patch: titanDefault({
-          rule: defaultAgent,
-          next,
-        }),
+      const account = next.account
+      const newTitanDefaults = account ? {
+        ...defaults,
+        accounts: {
+          ...defaults.accounts,
+          [account]: {
+            ...defaults.accounts?.[account],
+            model: next.model,
+          },
+        },
+      } : {
+        ...defaults,
+        [next.harness]: {
+          ...defaults[next.harness],
+          model: next.model,
+        },
+      }
+
+      await saveSharedSettings({
+        command,
+        patch: { newTitanDefaults },
       })
     } catch (error) {
       setSaveError((error as Error).message)
@@ -173,8 +188,8 @@ export function AgentPickers({
     command,
     connected,
     change,
-    defaultAgent,
-    saveDefault: defaultAction === 'none' ? undefined : saveDefault,
+    defaultModel,
+    saveDefault: defaults && defaultAction !== 'none' ? saveDefault : undefined,
   }
   const choices: SettingChoice[] = ([
     'effort',

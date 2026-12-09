@@ -23,9 +23,11 @@ import { useSharedSettings } from './shared-settings.ts'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AccountSettings } from '#web-workers/account-settings.tsx'
 import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
-import { AgentPreview, TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
-import { DefaultAgent, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
+import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
+import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
+import { NewTitanDefaultsFields } from './new-titan-defaults.tsx'
+import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SETTING_ICONS, SETTINGS_SECTIONS, UPGRADE_CHANNEL_OPTIONS, searchSettings, type CatalogEntry } from './catalog.ts'
 
@@ -116,6 +118,7 @@ interface Saving {
 interface Titan {
   settings: Settings
   rule?: AgentConfig
+  effective?: EffectiveDispatch
   dispatchError?: string
   accountSetup?: AgentConfig['harness']
 }
@@ -182,8 +185,6 @@ export function SettingPreview({
       return <LogSizePreview days={settings.logDays} maxMB={settings.logMaxMB} />
     case 'helper':
       return rule && <HelperPreview helper={settings.helper} titan={rule} />
-    case 'titanAgent':
-      return rule && <AgentPreview agent={rule} />
     default:
       return undefined
   }
@@ -266,6 +267,7 @@ export function SettingControl({
   rule,
   connected,
   saveTitan,
+  effective,
   dispatchError,
   accountSetup,
 }: Saving & Titan & {
@@ -279,7 +281,9 @@ export function SettingControl({
   connected: boolean
   saveTitan({ patch }: { patch: Partial<AgentConfig> }): Promise<unknown>
 }): ReactNode {
-  if ((entry.id === 'helper' || entry.id === 'titanAgent') && !rule) {
+  const needsDispatch = entry.id === 'helper' || entry.id === 'titanAgent' || entry.id === 'newTitanDefaults'
+
+  if (needsDispatch && (!rule || !effective)) {
     return <DispatchStatus error={dispatchError} />
   }
 
@@ -432,13 +436,25 @@ export function SettingControl({
       )
     case 'titanAgent':
       return (
-        rule && (
-          <DefaultAgent
+        rule && effective && (
+          <StartingAccount
             rule={rule}
-            command={command}
+            effective={effective}
             connected={connected}
             saveTitan={({ patch }) => saveTitan({ patch })
               .catch((error: Error) => notify({ text: error.message }))}
+          />
+        )
+      )
+    case 'newTitanDefaults':
+      return (
+        effective && (
+          <NewTitanDefaultsFields
+            defaults={settings.newTitanDefaults}
+            effective={effective}
+            command={command}
+            connected={connected}
+            save={save}
           />
         )
       )
@@ -687,6 +703,7 @@ export function SettingsPage({
                   rule={rule}
                   connected={connected}
                   saveTitan={saveTitan}
+                  effective={effective}
                   dispatchError={dispatchError}
                   accountSetup={accountSetup}
                 />

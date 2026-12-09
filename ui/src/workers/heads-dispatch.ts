@@ -41,25 +41,6 @@ export const resolvedAccount = ({
   harness: agent.harness,
 }) : undefined)
 
-export const titanDefault = ({
-  rule,
-  next,
-}: {
-  rule?: AgentConfig
-  next: AgentConfig
-}): Partial<AgentConfig> => {
-  const sameAccount = rule?.harness === next.harness && rule?.account === next.account
-
-  return {
-    harness: next.harness,
-    account: next.account,
-    model: next.model,
-    effort: sameAccount ? rule?.effort : undefined,
-    mode: sameAccount ? rule?.mode : undefined,
-    fast: sameAccount ? rule?.fast : undefined,
-  }
-}
-
 type Readable = Pick<ReturnType<typeof dispatchSettings>, 'refresh'>
 
 function useRefreshed({

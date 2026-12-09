@@ -88,10 +88,6 @@ function TimelineLabel({
   return <span {...props} className={`preview-timeline-label absolute top-9.5 -translate-x-1/2 text-meta whitespace-nowrap text-muted first-of-type:translate-x-0 data-end:-translate-x-full ${className}`} />
 }
 
-function PreviewLane({ ...props }: ComponentProps<'div'>) {
-  return <div {...props} className="preview-lane flex flex-col gap-0.75 rounded-control border border-line bg-surface px-2.25 py-1.75 text-muted data-on:border-gold [&>b]:inline-flex [&>b]:items-center [&>b]:gap-1.25 [&>b]:font-semibold [&>b]:text-ink" />
-}
-
 function Preview({
   caption,
   children,
@@ -623,8 +619,6 @@ export function LogSizePreview({
 }
 
 const harnessName = ({ agent }: { agent: Partial<AgentConfig> }) => PROVIDERS[agent.harness ?? 'claude'].name
-const agentName = ({ agent }: { agent: Partial<AgentConfig> }) =>
-  `${harnessName({ agent })}${agent.model ? ` · ${agent.model}` : ''}`
 // The pills name only the model, since their icon already shows the harness.
 const modelName = ({ agent }: { agent: Partial<AgentConfig> }) =>
   agent.model ?? harnessName({ agent })
@@ -684,30 +678,6 @@ export function HelperPreview({
             {who}
           </div>
         ))}
-      </div>
-    </Preview>
-  )
-}
-
-export function AgentPreview({ agent }: { agent: Partial<AgentConfig> }) {
-  const details = [
-    agentName({ agent }),
-    agent.effort,
-    agent.mode,
-    agent.fast ? 'fast' : undefined,
-  ].filter(Boolean).join(' · ')
-
-  return (
-    <Preview>
-      <div className="preview-lanes grid gap-1.5 text-meta">
-        <PreviewLane data-on>
-          <b><Icon name="titan" size={ICON_SIZE.inline} />Titan, the orchestrator</b>
-          <span>{details}</span>
-        </PreviewLane>
-        <PreviewLane >
-          <b><Icon name="workers" size={ICON_SIZE.inline} />Workers</b>
-          <span>Picked per task by heads dispatch, not by this setting.</span>
-        </PreviewLane>
       </div>
     </Preview>
   )
