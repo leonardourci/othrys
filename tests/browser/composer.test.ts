@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -999,7 +999,12 @@ test(
           },
         )
         const picker = page.locator(':popover-open').filter({ has: list })
-        await picker.waitFor()
+        await list.getByRole('option').first()
+          .waitFor()
+        await nextFrames({
+          page,
+          count: 2,
+        })
         const placement = await picker.evaluate(menu => {
           const frame = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')?.closest('.composer')
 
@@ -1011,16 +1016,24 @@ test(
           const panel = menu.getBoundingClientRect()
 
           return {
-            atComposerTop: Math.abs(panel.bottom - composer.top) < 1,
+            gap: panel.bottom - composer.top,
             visibleTop: panel.top >= 0,
             withinWidth: panel.left >= 0 && panel.right <= innerWidth,
           }
         })
-        expect(placement).toEqual({
-          atComposerTop: true,
-          visibleTop: true,
-          withinWidth: true,
-        })
+        const scenario = `${engine}, touch=${touch}, pan=${pan}, ${label}`
+        expect(
+          Math.abs(placement.gap),
+          scenario,
+        ).toBeLessThan(1)
+        expect(
+          placement.visibleTop,
+          scenario,
+        ).toBe(true)
+        expect(
+          placement.withinWidth,
+          scenario,
+        ).toBe(true)
 
         if (touch) {
           expect(await picker.evaluate(menu => {
