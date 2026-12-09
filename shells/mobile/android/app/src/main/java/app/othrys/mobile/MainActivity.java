@@ -12,7 +12,6 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
-import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -24,6 +23,7 @@ public class MainActivity extends BridgeActivity {
     private SharedPreferences preferences;
     private String server;
     private AppUpdate appUpdate;
+    private org.json.JSONObject nativeSurface;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +52,7 @@ public class MainActivity extends BridgeActivity {
                 super.onPageFinished(view, url);
                 if (url.equals(pageLoading)) {
                     pageLoading = null;
+                    publishNativeSurface();
                 }
             }
 
@@ -59,6 +60,17 @@ public class MainActivity extends BridgeActivity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri destination = request.getUrl();
                 String current = view.getUrl();
+                if (request.isForMainFrame() && current != null
+                        && (sameServer(Uri.parse(current)) || isLocal(Uri.parse(current)))
+                        && "othrys".equals(destination.getScheme()) && "surface".equals(destination.getHost())) {
+                    String token = destination.getQueryParameter("token");
+                    String action = destination.getQueryParameter("action");
+                    if (nativeSurface != null && nativeSurface.optString("token").equals(token)) {
+                        appUpdate.act(token, action);
+                        if ("dismiss".equals(action)) showNativeSurface(null);
+                    }
+                    return true;
+                }
                 boolean localPage = current != null && isLocal(Uri.parse(current));
                 if (request.isForMainFrame() && localPage && "othrys".equals(destination.getScheme())
                         && "connect".equals(destination.getHost())) {
@@ -107,6 +119,11 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (nativeSurface != null) {
+                    appUpdate.act(nativeSurface.optString("token"), "dismiss");
+                    showNativeSurface(null);
+                    return;
+                }
                 String current = webView.getUrl();
                 if (current == null || !isLocal(Uri.parse(current))) {
                     showConnection(false);
@@ -148,8 +165,36 @@ public class MainActivity extends BridgeActivity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, address));
         } catch (ActivityNotFoundException error) {
-            Toast.makeText(this, "No browser is available to open this link.", Toast.LENGTH_SHORT).show();
+            showNativeError("No browser is available to open this link.");
         }
+    }
+
+    void showNativeError(String message) {
+        try {
+            showNativeSurface(new org.json.JSONObject().put("title", "Othrys").put("message", message));
+        } catch (org.json.JSONException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    void showNativeSurface(org.json.JSONObject surface) {
+        if (surface != null && !surface.has("token")) {
+            try {
+                surface.put("token", java.util.UUID.randomUUID().toString());
+            } catch (org.json.JSONException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+        nativeSurface = surface;
+        publishNativeSurface();
+    }
+
+    private void publishNativeSurface() {
+        WebView view = bridge.getWebView();
+        String current = view.getUrl();
+        if (current == null || !(sameServer(Uri.parse(current)) || isLocal(Uri.parse(current)))) return;
+        view.evaluateJavascript("window.othrysNativeSurface=" + (nativeSurface == null ? "null" : nativeSurface.toString())
+                + ";window.dispatchEvent(new Event('othrys-native-surface'));", null);
     }
 
     private boolean isWeb(Uri address) {

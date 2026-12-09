@@ -1,6 +1,5 @@
 package app.othrys.mobile;
 
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -8,7 +7,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
-import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import androidx.core.content.pm.PackageInfoCompat;
 import org.json.JSONObject;
@@ -31,7 +29,10 @@ final class AppUpdate {
     private int checkGeneration;
     private File pending;
     private boolean awaitingPermission;
-    private AlertDialog offer;
+    private URL endpoint;
+    private JSONObject update;
+    private String actionToken;
+    private String offeredAction;
 
     AppUpdate(MainActivity activity) {
         this.activity = activity;
@@ -67,13 +68,10 @@ final class AppUpdate {
                 }
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(generation)) return;
-                    offer = new AlertDialog.Builder(activity)
-                            .setTitle("Update Othrys")
-                            .setMessage("A new Android app is available (" + update.optString("versionName")
-                                    + "). Your connection and login will be kept. Android will ask you to confirm installation.")
-                            .setNegativeButton("Later", null)
-                            .setPositiveButton("Update", (dialog, which) -> download(generation, endpoint, update))
-                            .show();
+                    this.endpoint = endpoint;
+                    this.update = update;
+                    show("Update Othrys", "A new Android app is available (" + update.optString("versionName")
+                            + "). Your connection and login will be kept. Android will ask you to confirm installation.", "Update", "download");
                 });
             } catch (Exception error) {
                 Log.d("OthrysUpdate", "Update check unavailable", error);
@@ -101,7 +99,7 @@ final class AppUpdate {
 
     private void download(int generation, URL endpoint, JSONObject update) {
         if (!isCurrent(generation)) return;
-        Toast.makeText(activity, "Downloading Othrys…", Toast.LENGTH_SHORT).show();
+        show("Updating Othrys", "Downloading Othrys…", null, null);
         executor.execute(() -> {
             File downloaded = null;
             try {
@@ -147,7 +145,7 @@ final class AppUpdate {
                 Log.w("OthrysUpdate", "Update download failed", error);
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(generation)) return;
-                    Toast.makeText(activity, "Could not download the update. Reconnect to try again.", Toast.LENGTH_LONG).show();
+                    show("Update failed", "Could not download the update. Reconnect to try again.", null, null);
                 });
             }
         });
@@ -156,13 +154,7 @@ final class AppUpdate {
     private void install() {
         if (activity.isFinishing() || activity.isDestroyed() || pending == null) return;
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            offer = new AlertDialog.Builder(activity)
-                    .setTitle("Allow Othrys updates")
-                    .setMessage("Turn on Allow from this source, then return to Othrys to install the update.")
-                    .setNegativeButton("Cancel", (dialog, which) -> discardPending())
-                    .setOnCancelListener(dialog -> discardPending())
-                    .setPositiveButton("Open settings", (dialog, which) -> openInstallSettings())
-                    .show();
+            show("Allow Othrys updates", "Turn on Allow from this source, then return to Othrys to install the update.", "Open settings", "settings");
             return;
         }
         awaitingPermission = false;
@@ -172,6 +164,7 @@ final class AppUpdate {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(install);
             pending = null;
+            activity.showNativeSurface(null);
         } catch (ActivityNotFoundException | IllegalArgumentException | SecurityException error) {
             installationUnavailable(error);
         }
@@ -182,6 +175,7 @@ final class AppUpdate {
             activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.getPackageName())));
             awaitingPermission = true;
+            activity.showNativeSurface(null);
         } catch (ActivityNotFoundException | SecurityException error) {
             installationUnavailable(error);
         }
@@ -190,7 +184,7 @@ final class AppUpdate {
     private void installationUnavailable(RuntimeException error) {
         discardPending();
         Log.w("OthrysUpdate", "Could not open Android installation", error);
-        Toast.makeText(activity, "Could not open Android installation.", Toast.LENGTH_LONG).show();
+        show("Update failed", "Could not open Android installation.", null, null);
     }
 
     private void discardPending() {
@@ -205,6 +199,33 @@ final class AppUpdate {
         }
     }
 
+    private void show(String title, String message, String label, String action) {
+        offeredAction = action;
+        actionToken = java.util.UUID.randomUUID().toString();
+        try {
+            JSONObject surface = new JSONObject().put("title", title).put("message", message)
+                    .put("token", actionToken);
+            if (action != null) surface.put("action", action).put("label", label);
+            activity.showNativeSurface(surface);
+        } catch (org.json.JSONException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    void act(String token, String action) {
+        if (actionToken == null || !actionToken.equals(token)) return;
+        if (!"dismiss".equals(action) && !java.util.Objects.equals(offeredAction, action)) return;
+        actionToken = null;
+        if ("download".equals(action) && endpoint != null && update != null) {
+            download(checkGeneration, endpoint, update);
+        } else if ("settings".equals(action) && pending != null) {
+            openInstallSettings();
+        } else {
+            discardPending();
+            activity.showNativeSurface(null);
+        }
+    }
+
     void resume() {
         if (!awaitingPermission || Build.VERSION.SDK_INT < 26) return;
         if (activity.getPackageManager().canRequestPackageInstalls()) {
@@ -216,8 +237,10 @@ final class AppUpdate {
 
     void clearCheck() {
         checkGeneration++;
-        if (offer != null) offer.dismiss();
-        offer = null;
+        actionToken = null;
+        endpoint = null;
+        update = null;
+        activity.showNativeSurface(null);
         discardPending();
     }
 

@@ -20,7 +20,6 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputContentInfo;
-import android.widget.Toast;
 import com.getcapacitor.CapacitorWebView;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -263,7 +262,7 @@ public final class ImageWebView extends CapacitorWebView {
                     + "return !target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));})()";
             evaluateJavascript(script, accepted -> {
                 if ("false".equals(accepted) && canDeliverTo(page, generation)) {
-                    Toast.makeText(getContext(), "Tap a message box to paste an image.", Toast.LENGTH_SHORT).show();
+                    ((MainActivity) getContext()).showNativeError("Tap a message box to paste an image.");
                 }
             });
         });
@@ -278,7 +277,7 @@ public final class ImageWebView extends CapacitorWebView {
         Log.w(LOG_TAG, "Could not paste image", error);
         post(() -> {
             if (canDeliverTo(page, generation)) {
-                Toast.makeText(getContext(), "Could not paste the image. " + error.getMessage(), Toast.LENGTH_LONG).show();
+                ((MainActivity) getContext()).showNativeError("Could not paste the image. " + error.getMessage());
             }
         });
     }
