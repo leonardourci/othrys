@@ -80,8 +80,14 @@ test(
       )
       const remote = randomUUID()
       await sendChatMessage({
-        command: request => {
-          const sending = command(request)
+        command: ({
+          name,
+          ...request
+        }) => {
+          const sending = command({
+            name,
+            ...request,
+          })
           Object.assign(
             document,
             { visibilityState: 'hidden' },
