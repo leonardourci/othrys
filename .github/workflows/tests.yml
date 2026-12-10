@@ -91,19 +91,10 @@ jobs:
       - name: Unused code and dependencies
         run: pnpm run knip
 
-      - name: Diagnose WebKit working bar under CPU load
-        run: |
-          yes > /dev/null & load=$!
-          trap 'kill "$load"' EXIT
-          for attempt in {1..20}; do
-            echo "WebKit working bar repetition $attempt"
-            pnpm exec vitest run tests/browser/phone.test.ts -t 'the working bar stays on one line' || exit 1
-          done
-
       - name: Tests
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
-        run: pnpm exec vitest run tests/browser/phone.test.ts
+        run: pnpm exec vitest run
 
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
       - name: Keep the test files
