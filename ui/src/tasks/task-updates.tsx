@@ -9,23 +9,26 @@ import { useCardUpdates } from './use-card-updates.ts'
 function OlderUpdatesSentinel({ load }: { load(): void }) {
   const sentinel = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const node = sentinel.current
+  useEffect(
+    () => {
+      const node = sentinel.current
 
-    if (!node) {
-      return
-    }
-
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect()
-        load()
+      if (!node) {
+        return
       }
-    })
-    observer.observe(node)
 
-    return () => observer.disconnect()
-  }, [load])
+      const observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer.disconnect()
+          load()
+        }
+      })
+      observer.observe(node)
+
+      return () => observer.disconnect()
+    },
+    [load],
+  )
 
   return <div ref={sentinel} className="older-updates h-px" aria-hidden="true" />
 }
