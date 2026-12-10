@@ -455,7 +455,8 @@ function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
   const idsReplacedByReceipts = new Set(receipts.map(receipt => receipt.id))
-  const savedLimit = selection.limit === undefined ? undefined : selection.limit + idsReplacedByReceipts.size
+  const { limit } = selection
+  const savedLimit = limit === undefined ? undefined : limit + idsReplacedByReceipts.size
   const saved = readSaved({
     selection: {
       ...selection,

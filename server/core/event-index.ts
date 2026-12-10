@@ -162,8 +162,9 @@ export function selectSortedEvents<Item>({
 
   for (let end = to; end > from && found.length < limit;) {
     let firstAtSequence = end - 1
+    const sequence = seqAt({ at: firstAtSequence })
 
-    while (firstAtSequence > from && seqAt({ at: firstAtSequence - 1 }) === seqAt({ at: firstAtSequence })) {
+    while (firstAtSequence > from && seqAt({ at: firstAtSequence - 1 }) === sequence) {
       firstAtSequence -= 1
     }
 
@@ -339,9 +340,10 @@ export class EventIndex {
   }
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
+    const { limit } = selection
     const enough = {
       ...selection,
-      limit: selection.limit === undefined ? undefined : selection.limit + this.extraRowsWithSharedIds,
+      limit: limit === undefined ? undefined : limit + this.extraRowsWithSharedIds,
     }
     const found = this.smallestCandidateGroup({ selection }).flatMap(list => selectSortedEvents({
       list,
