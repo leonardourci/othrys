@@ -1,7 +1,7 @@
 import { Form } from '#web-shared/ui/form.tsx'
 import { NativeSurface } from './native-surface.tsx'
 import { createRoot } from 'react-dom/client'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Button, NativeInput } from '#web-shared/ui/controls.tsx'
 import '#web-index.css'
 
@@ -23,9 +23,7 @@ function Connection() {
     setError,
   ] = useState(parameters.get('error') ?? '')
 
-  function connect({ event }: { event: FormEvent }) {
-    event.preventDefault()
-
+  function connect() {
     if (local) {
       location.href = 'othrys://retry'
 

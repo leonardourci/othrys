@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type SubmitEvent } from 'react'
+import { useState, type ComponentProps } from 'react'
 
 type ValidatedField = HTMLInputElement | HTMLTextAreaElement
 
@@ -9,7 +9,7 @@ export function Form({
   error = '',
   ...props
 }: Omit<ComponentProps<'form'>, 'onSubmit'> & {
-  submit({ event }: { event: SubmitEvent<HTMLFormElement> }): void
+  submit(): void
   error?: string
 }) {
   const [
@@ -27,13 +27,13 @@ export function Form({
         onInput?.(event)
       }}
       onSubmit={event => {
+        event.preventDefault()
         const elements = [...event.currentTarget.elements]
         const field = elements.find((element): element is ValidatedField =>
           (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
           && element.willValidate && !element.validity.valid)
 
         if (field) {
-          event.preventDefault()
           const label = field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent?.trim() ?? 'This field'
           const invalid = field.validity.valueMissing ? `${label} is required.` : `Enter a valid ${label.toLowerCase()}.`
           setValidation(invalid)
@@ -43,7 +43,7 @@ export function Form({
         }
 
         setValidation('')
-        submit({ event })
+        submit()
       }}
     >
       {children}
