@@ -707,7 +707,6 @@ export function openFileStore<Titan, Task>({
         ])),
       }
     },
-    // Where each log of a Titan ends, without copying the ids it accepted.
     segments: ({ titan }: { titan: string }) => {
       const current = memory.get(titan)
 

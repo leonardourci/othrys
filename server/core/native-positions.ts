@@ -1,7 +1,6 @@
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
   readonly memoryOnly = new Set<string>()
-  // Moves whenever a known id changes its number or leaves, so an index built on the numbers starts over.
   revision = 0
 
   constructor({ entries = [] }: { entries?: Iterable<readonly [string, number]> } = {}) {

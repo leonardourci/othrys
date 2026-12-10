@@ -17,8 +17,6 @@ const PERCENT = 100
 // The loop's share of time keeps two decimals.
 const SHARE_DECIMALS = 100
 
-// One line every 30 seconds by default with the server's CPU, event-loop delay and use, heap, garbage-collection
-// pauses and event reads, and one with the memory of every agent the server runs.
 export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
   const controller = new AbortController()
   const delay = monitorEventLoopDelay({ resolution: LOOP_DELAY_RESOLUTION_MS })

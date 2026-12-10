@@ -17,7 +17,6 @@ export interface EventSelection {
   actor?: string
 }
 
-// One saved event, filtered by what its log entry already says; only an answer's entries are converted.
 export interface IndexedEvent {
   head: TitanEvent
   entry: LogEntry
@@ -30,20 +29,19 @@ type EventOf<Item> = ({ item }: { item: Item }) => TitanEvent
 const selectedCards = ({ selection }: { selection: EventSelection }): string[] | undefined =>
   selection.cardIds ?? (selection.cardId === undefined ? undefined : [selection.cardId])
 
-// The cards an event names in its fields; a Titan message also counts for a card its text mentions.
-function namedCards({ event }: { event: TitanEvent }): (string | null | undefined)[] {
+function namedCards({ event }: { event: TitanEvent }): string[] {
   if (event.type === 'task.session') {
     return [
       event.cardId,
-      event.data.before,
-      event.data.after,
+      event.data.before ?? '',
+      event.data.after ?? '',
     ]
   }
 
   if (event.type === 'titan.message') {
     return [
       event.cardId,
-      event.data.task,
+      event.data.task ?? '',
     ]
   }
 
@@ -94,8 +92,7 @@ export function matches({
   }))
 }
 
-// The first position of a list sorted by seq whose seq is at least the one asked for.
-function lowerBound<Item>({
+function firstIndexAtOrAfterSeq<Item>({
   list,
   seq,
   eventOf,
@@ -120,8 +117,7 @@ function lowerBound<Item>({
   return low
 }
 
-// Matches of a list sorted by seq: it starts at the selection's bounds and stops at its limit.
-export function walk<Item>({
+export function selectSortedEvents<Item>({
   list,
   selection,
   eventOf,
@@ -130,12 +126,12 @@ export function walk<Item>({
   selection: EventSelection
   eventOf: EventOf<Item>
 }): Item[] {
-  const from = lowerBound({
+  const from = firstIndexAtOrAfterSeq({
     list,
-    seq: (selection.after ?? 0) + 1,
+    seq: Math.floor(selection.after ?? 0) + 1,
     eventOf,
   })
-  const to = selection.before === undefined ? list.length : lowerBound({
+  const to = selection.before === undefined ? list.length : firstIndexAtOrAfterSeq({
     list,
     seq: selection.before,
     eventOf,
@@ -183,10 +179,8 @@ class SortedRows {
 }
 
 export class EventIndex {
-  // How many entries of each log are indexed.
-  readonly read = new Map<string, number>()
-  // Rows numbered before the Titan state knew their id: a commit still being written.
-  unsettled: IndexedEvent[] = []
+  readonly indexedEntryCounts = new Map<string, number>()
+  rowsMissingStateSequence: IndexedEvent[] = []
   revision = 0
   private readonly all = new SortedRows()
   private readonly byId = new Map<string, IndexedEvent>()
@@ -213,8 +207,7 @@ export class EventIndex {
     return list
   }
 
-  // The first copy of an id wins: a decision is saved in the log of every task it changed.
-  add({ row }: { row: IndexedEvent }): void {
+  addFirstCopy({ row }: { row: IndexedEvent }): void {
     const { head } = row
 
     if (this.byId.has(head.id)) {
@@ -229,7 +222,7 @@ export class EventIndex {
     const keys = new Set([
       `type:${head.type}`,
       `actor:${head.actor}`,
-      ...namedCards({ event: head }).flatMap(card => card ? [`card:${card}`] : []),
+      ...namedCards({ event: head }).map(card => `card:${card}`),
     ])
 
     for (const key of keys) {
@@ -265,8 +258,7 @@ export class EventIndex {
     return known.rows.sorted()
   }
 
-  // The smallest set of sorted lists that holds every match.
-  private candidates({ selection }: { selection: EventSelection }): IndexedEvent[][] {
+  private smallestCandidateGroup({ selection }: { selection: EventSelection }): IndexedEvent[][] {
     if (selection.ids) {
       return selection.ids.flatMap(id => {
         const row = this.byId.get(id)
@@ -279,12 +271,12 @@ export class EventIndex {
 
     if (selection.seqs) {
       return selection.seqs.map(seq => all.slice(
-        lowerBound({
+        firstIndexAtOrAfterSeq({
           list: all,
           seq,
           eventOf: headOf,
         }),
-        lowerBound({
+        firstIndexAtOrAfterSeq({
           list: all,
           seq: seq + 1,
           eventOf: headOf,
@@ -317,7 +309,7 @@ export class EventIndex {
   }
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
-    const found = this.candidates({ selection }).flatMap(list => walk({
+    const found = this.smallestCandidateGroup({ selection }).flatMap(list => selectSortedEvents({
       list,
       selection,
       eventOf: headOf,

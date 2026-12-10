@@ -50,7 +50,6 @@ interface LogFields {
   connectionWaitMs?: number
   commitMs?: number
   ms?: number
-  // CPU the process spent while the action ran; other threads' work counts too.
   cpuMs?: number
   bytes?: number
   sincePreviousMs?: number
@@ -90,7 +89,6 @@ interface LogFields {
   gcCount?: number
   gcMs?: number
   gcMaxMs?: number
-  // Every event read of the interval, the quick ones no line is written for included.
   reads?: number
   readMs?: number
   readCpuMs?: number

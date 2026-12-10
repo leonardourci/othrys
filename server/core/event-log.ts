@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
-import { EventIndex, matches, walk, type EventSelection, type IndexedEvent } from './event-index.ts'
+import { EventIndex, matches, selectSortedEvents, type EventSelection, type IndexedEvent } from './event-index.ts'
 import { nativeHome } from './native-home.ts'
 import { nativeEvent, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
@@ -29,8 +29,7 @@ interface EventLogScope {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, IndexedHome>()
 
-// Entries already read stay in memory; a call reads only what the log gained.
-function loggedEntries({
+function cachedLogEntries({
   logs,
   path,
   through,
@@ -73,8 +72,7 @@ function loggedEntries({
   return cached.entries
 }
 
-// Every log that holds a Titan's events, a moved task's first, so its departure is the copy kept.
-function eventLogs({
+function eventLogsWithDeparturesFirst({
   home,
   logs,
   titanId,
@@ -117,7 +115,7 @@ function eventLogs({
           foreign: true,
           scope: task,
           path,
-          entries: loggedEntries({
+          entries: cachedLogEntries({
             logs,
             path,
             through: segment.position,
@@ -144,7 +142,7 @@ function eventLogs({
     foreign: false,
     scope: titanId,
     path: titanLog,
-    entries: loggedEntries({
+    entries: cachedLogEntries({
       logs,
       path: titanLog,
       through: view.position,
@@ -175,7 +173,7 @@ function eventLogs({
       foreign: false,
       scope: task,
       path,
-      entries: loggedEntries({
+      entries: cachedLogEntries({
         logs,
         path,
         through: segment.position,
@@ -250,8 +248,7 @@ function indexedEvent({
   }
 }
 
-// The Titan's index, caught up with its logs. It starts over when a log left the Titan or a number changed.
-function caughtUp({
+function refreshEventIndex({
   titanId,
   cardId,
 }: {
@@ -267,7 +264,7 @@ function caughtUp({
     home,
     cache,
   )
-  const scopes = eventLogs({
+  const scopes = eventLogsWithDeparturesFirst({
     home,
     logs: cache.logs,
     titanId,
@@ -280,11 +277,11 @@ function caughtUp({
     log.entries.length,
   ]))
   let index = cache.indexes.get(titanId)
-  const renumbered = index?.unsettled.some(({ head }) => Object.hasOwn(
+  const renumbered = index?.rowsMissingStateSequence.some(({ head }) => Object.hasOwn(
     eventIds,
     head.id,
   ) && eventIds[head.id] !== head.seq)
-  const shrunk = [...index?.read ?? []].some(([
+  const shrunk = [...index?.indexedEntryCounts ?? []].some(([
     path,
     count,
   ]) => (lengths.get(path) ?? -1) < count)
@@ -297,13 +294,13 @@ function caughtUp({
     )
   }
 
-  index.unsettled = index.unsettled.filter(({ head }) => !Object.hasOwn(
+  index.rowsMissingStateSequence = index.rowsMissingStateSequence.filter(({ head }) => !Object.hasOwn(
     eventIds,
     head.id,
   ))
 
   for (const log of scopes) {
-    for (let at = index.read.get(log.path) ?? 0; at < log.entries.length; at += 1) {
+    for (let at = index.indexedEntryCounts.get(log.path) ?? 0; at < log.entries.length; at += 1) {
       const row = indexedEvent({
         home,
         titanId,
@@ -313,18 +310,18 @@ function caughtUp({
       })
 
       if (row) {
-        index.add({ row })
+        index.addFirstCopy({ row })
 
         if (!Object.hasOwn(
           eventIds,
           row.head.id,
         )) {
-          index.unsettled.push(row)
+          index.rowsMissingStateSequence.push(row)
         }
       }
     }
 
-    index.read.set(
+    index.indexedEntryCounts.set(
       log.path,
       log.entries.length,
     )
@@ -336,7 +333,7 @@ function caughtUp({
 }
 
 function readSaved({ selection }: { selection: EventSelection }): TitanEvent[] {
-  const rows = caughtUp(selection).select({ selection })
+  const rows = refreshEventIndex(selection).select({ selection })
   const ids = nativeHome().references({ titan: selection.titanId })
 
   return rows.map(({
@@ -395,26 +392,34 @@ function measuredRead({
 }): TitanEvent[] {
   const cpu = process.cpuUsage()
   const started = performance.now()
-  const events = read()
-  const ms = performance.now() - started
-  const used = process.cpuUsage(cpu)
-  const cpuMs = (used.user + used.system) / US_PER_MS
-  totals.reads += 1
-  totals.readMs += ms
-  totals.readCpuMs += cpuMs
-  log({
-    operation: 'events.read',
-    name,
-    titanId: selection.titanId,
-    taskId: selection.cardId,
-    count: events.length,
-    pages: name === 'scan' ? 1 : undefined,
-    ms,
-    cpuMs: oneDecimal({ value: cpuMs }),
-    detailed: ms < SLOW_READ_MS,
-  })
+  let events: TitanEvent[] | undefined
 
-  return events
+  try {
+    events = read()
+
+    return events
+  } finally {
+    const ms = performance.now() - started
+    const used = process.cpuUsage(cpu)
+    const cpuMs = (used.user + used.system) / US_PER_MS
+    totals.reads += 1
+    totals.readMs += ms
+    totals.readCpuMs += cpuMs
+
+    if (events) {
+      log({
+        operation: 'events.read',
+        name,
+        titanId: selection.titanId,
+        taskId: selection.cardId,
+        count: events.length,
+        pages: name === 'scan' ? 1 : undefined,
+        ms,
+        cpuMs: oneDecimal({ value: cpuMs }),
+        detailed: ms < SLOW_READ_MS,
+      })
+    }
+  }
 }
 
 export function readEvents({ ...selection }: EventSelection): TitanEvent[] {
@@ -435,7 +440,7 @@ function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[
   const inMemory = [
     live?.pending ?? [],
     live?.changes ?? [],
-  ].flatMap(list => walk({
+  ].flatMap(list => selectSortedEvents({
     list,
     selection,
     eventOf: ({ item }) => item,
