@@ -108,7 +108,9 @@ export function windowMessages({
       continue
     }
 
-    for (const position of index.positionsByDeliveredWords.get(normalizedMessageText(entry)) ?? []) {
+    const matchingPositions = index.positionsByDeliveredWords.get(normalizedMessageText(entry)) ?? []
+
+    for (const position of matchingPositions) {
       if (position >= start) {
         break
       }
