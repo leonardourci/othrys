@@ -10,10 +10,16 @@ export const SLOWEST_MAX = 100
 const OPERATIONS_SHOWN = 30
 const MEMORY_POINTS = 24
 const SLOW_SEND_MS = 5000
-const SEND_MEASURES = {
-  'page.send-ack': 'grey bubble',
-  'page.send-turn': 'waiting badge',
-}
+const SEND_MEASURES = new Map([
+  [
+    'page.send-ack',
+    'grey bubble',
+  ],
+  [
+    'page.send-turn',
+    'waiting badge',
+  ],
+])
 // Every line starts with its version and time, so lines outside the window are skipped without parsing them.
 const LINE_START = '{"v":1,"at":"'
 const ISO_LENGTH = '2026-01-01T00:00:00.000Z'.length
@@ -43,6 +49,7 @@ interface Line {
 }
 
 type Timed = Line & { ms: number }
+type TimedSend = Timed & { measure: string; messageId: string }
 
 interface Group {
   count: number
@@ -121,14 +128,11 @@ function sendReport({
   sends,
   limit,
 }: {
-  sends: Timed[]
+  sends: TimedSend[]
   limit: number
 }) {
-  const measures = Object.entries(SEND_MEASURES).flatMap(([
-    operation,
-    measure,
-  ]) => {
-    const durations = sends.filter(line => line.operation === operation).map(line => line.ms)
+  const measures = [...SEND_MEASURES.values()].flatMap(measure => {
+    const durations = sends.filter(line => line.measure === measure).map(line => line.ms)
 
     if (!durations.length) {
       return []
@@ -158,7 +162,7 @@ function sendReport({
     )
     .map(line => ({
       at: line.at,
-      measure: SEND_MEASURES[line.operation as keyof typeof SEND_MEASURES],
+      measure: line.measure,
       ms: line.ms,
       messageId: line.messageId,
       connection: line.connection,
@@ -224,7 +228,7 @@ export async function performanceReport({
   const samples: Line[] = []
   // The slowest actions so far, slowest first.
   let slowest: Timed[] = []
-  const sends: Timed[] = []
+  const sends: TimedSend[] = []
   let lines = 0
 
   for (const file of files) {
@@ -305,13 +309,14 @@ export async function performanceReport({
       if (ms !== undefined) {
         group.durations.push(ms)
 
-        if (Object.hasOwn(
-          SEND_MEASURES,
-          line.operation,
-        )) {
+        const measure = SEND_MEASURES.get(line.operation)
+
+        if (measure && line.messageId) {
           sends.push({
             ...line,
             ms,
+            measure,
+            messageId: line.messageId,
           })
         }
 

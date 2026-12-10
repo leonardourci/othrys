@@ -802,6 +802,11 @@ test(
           operation: 'page.send-turn',
           ms: 7000,
         }),
+        {
+          operation: 'page.send-ack',
+          titanId: titan.id,
+          ms: 15000,
+        },
       ],
     })
     await flushLogs()
