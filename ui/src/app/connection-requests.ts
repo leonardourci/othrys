@@ -11,6 +11,7 @@ import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Scope, Request, TitanListResource } from './connection-model.ts'
 import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
+import type { SendTimings } from './send-timings.ts'
 
 const backgroundRequest = ({ request }: { request: { name: string } }) => request.name === 'draft' || request.name === 'thread'
 
@@ -24,6 +25,7 @@ export function createConnectionRequests({
   persistSaves,
   send,
   updateTitans,
+  sendTimings,
 }: {
   connection: { readonly socket: WebSocket | null }
   scopes: Map<string, Scope>
@@ -34,6 +36,7 @@ export function createConnectionRequests({
   persistSaves({ scope }: { scope: Scope }): void
   updateTitans({ rows }: { rows: TitanSummary[] }): void
   send({ message }: { message: unknown }): void
+  sendTimings: SendTimings
 }) {
   const queueResend = ({
     request,
@@ -344,17 +347,31 @@ export function createConnectionRequests({
       })
 
       if (target) {
+        const card = state.cards[target]
+        const message = name === 'reply' ? args[2] : argument({
+          args,
+          flag: '--event-id',
+        })
+        const activity = card?.sessionActivity ?? card?.activity
+        const wasWorking = activity === 'working'
+
+        // A send restored after a reload has lost its click time.
+        if (message && !savedId) {
+          const idleBadge = card?.agent && activity === 'finished' ? 'waiting' : 'starting'
+          sendTimings.start({
+            id,
+            titanId: scope.id,
+            card: target,
+            messageId: message,
+            badge: wasWorking ? undefined : idleBadge,
+          })
+        }
+
         const existing = scope.turns.snapshot().intents.find(intent => intent.id === id)
 
         if (existing?.stage === 'refused' || existing?.stage === 'unknown') {
           scope.turns.retry({ id })
         } else if (!existing) {
-          const card = state.cards[target]
-          const message = name === 'reply' ? args[2] : argument({
-            args,
-            flag: '--event-id',
-          })
-          const wasWorking = (card?.sessionActivity ?? card?.activity) === 'working'
           scope.turns.enqueue({
             id,
             targets: [target],
@@ -468,6 +485,7 @@ export function createConnectionRequests({
         id: request.id,
         error,
       })
+      sendTimings.refused({ id: request.id })
 
       if (request.creation) {
         titans.refuse({
@@ -486,6 +504,9 @@ export function createConnectionRequests({
     } else {
       const reply = message.reply && typeof message.reply === 'object' ? message.reply : undefined
       const replyFailed = reply && 'state' in reply && reply.state === 'failed'
+
+      // Any receipt means the server recorded the message.
+      sendTimings.answered({ id: request.id })
 
       if (message.state === 'failed' || replyFailed) {
         const replyDetail = replyFailed && 'detail' in reply ? reply.detail : undefined

@@ -19,6 +19,7 @@ import { createPendingTurns, pendingTurns } from '#web-workers/pending-turns.ts'
 import type { Creation,Request,Scope } from './connection-model.ts'
 import { reconnectDelay,retainedReadings,withChanges } from './connection-protocol.ts'
 import { createConnectionRequests } from './connection-requests.ts'
+import { createSendTimings } from './send-timings.ts'
 import { dropSnapshots, save } from './connection-storage.ts'
 import { createTitanCreation } from './titan-creation.ts'
 import { applyPageChanges, pageChanges, type HomePage } from '#core/socket-state.ts'
@@ -106,6 +107,8 @@ export function createTitanConnection() {
     },
   })
 
+  const sendTimings = createSendTimings()
+
   // Arrows reach functions declared below; accessors share the live socket, selection and listing.
   const {
     command,
@@ -126,6 +129,7 @@ export function createTitanConnection() {
     persistSaves: ({ scope }) => persistSaves({ scope }),
     send: ({ message }) => send({ message }),
     updateTitans: ({ rows }) => updateTitans({ rows }),
+    sendTimings,
   })
   const {
     updateTitans,
@@ -784,6 +788,14 @@ export function createTitanConnection() {
     })
     scope.resource.confirm({ state })
     scope.turns.confirm({ state: state.cards })
+    sendTimings.turns({
+      titanId: scope.id,
+      intents: scope.turns.snapshot().intents,
+      pending: pendingTurns({
+        resource: scope.turns,
+        titanStatus: state.titanStatus,
+      }),
+    })
   }
 
   const receive = ({ message }: { message: ServerMessage }) => {
@@ -914,6 +926,10 @@ export function createTitanConnection() {
     }
 
     message = normalized
+    sendTimings.shown({
+      titanId: scope.id,
+      read: scope.threads.read,
+    })
 
     if (message.type === 'thread') {
       publish(); flush()
@@ -1446,6 +1462,10 @@ export function createTitanConnection() {
         'visibilitychange',
         wake,
       )
+      document.addEventListener(
+        'visibilitychange',
+        sendTimings.visibilityChanged,
+      )
 
       return () => {
         // First, so what the page queued goes out while its socket is still open.
@@ -1477,6 +1497,10 @@ export function createTitanConnection() {
         document.removeEventListener(
           'visibilitychange',
           wake,
+        )
+        document.removeEventListener(
+          'visibilitychange',
+          sendTimings.visibilityChanged,
         )
       }
     },
