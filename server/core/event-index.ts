@@ -138,9 +138,10 @@ export function selectSortedEvents<Item>({
   })
   const limit = selection.limit ?? Infinity
   const found: Item[] = []
+  const seqAt = ({ at }: { at: number }) => eventOf({ item: list[at]! }).seq
 
-  for (let offset = 0; offset < to - from && found.length < limit; offset += 1) {
-    const item = list[selection.descending ? to - 1 - offset : from + offset]!
+  const take = ({ at }: { at: number }) => {
+    const item = list[at]!
 
     if (matches({
       event: eventOf({ item }),
@@ -150,7 +151,33 @@ export function selectSortedEvents<Item>({
     }
   }
 
-  return found
+  if (!selection.descending) {
+    for (let at = from; at < to && found.length < limit; at += 1) {
+      take({ at })
+    }
+
+    return found
+  }
+
+  // Events that share a seq keep the order of their logs, newest first or not.
+  for (let end = to; end > from && found.length < limit;) {
+    let start = end - 1
+
+    while (start > from && seqAt({ at: start - 1 }) === seqAt({ at: start })) {
+      start -= 1
+    }
+
+    for (let at = start; at < end; at += 1) {
+      take({ at })
+    }
+
+    end = start
+  }
+
+  return found.slice(
+    0,
+    limit,
+  )
 }
 
 const headOf = ({ item }: { item: IndexedEvent }) => item.head
@@ -180,7 +207,7 @@ class SortedRows {
 
 export class EventIndex {
   readonly indexedEntryCounts = new Map<string, number>()
-  rowsMissingStateSequence: IndexedEvent[] = []
+  rowsNumberedAhead: IndexedEvent[] = []
   revision = 0
   private readonly all = new SortedRows()
   private readonly byId = new Map<string, IndexedEvent>()

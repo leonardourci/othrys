@@ -3,7 +3,7 @@ import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
 import { EventIndex, matches, selectSortedEvents, type EventSelection, type IndexedEvent } from './event-index.ts'
 import { nativeHome } from './native-home.ts'
-import { nativeEvent, type NativeFact } from './native-state.ts'
+import { nativeEvent, nativeId, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
 import type { TitanEvent } from './model.ts'
 import { heldTitan } from './store.ts'
@@ -277,7 +277,7 @@ function refreshEventIndex({
     log.entries.length,
   ]))
   let index = cache.indexes.get(titanId)
-  const renumbered = index?.rowsMissingStateSequence.some(({ head }) => Object.hasOwn(
+  const renumbered = index?.rowsNumberedAhead.some(({ head }) => Object.hasOwn(
     eventIds,
     head.id,
   ) && eventIds[head.id] !== head.seq)
@@ -294,30 +294,36 @@ function refreshEventIndex({
     )
   }
 
-  const { rowsMissingStateSequence } = index
-  index.rowsMissingStateSequence = rowsMissingStateSequence.filter(({ head }) => !Object.hasOwn(
+  const { rowsNumberedAhead } = index
+  index.rowsNumberedAhead = rowsNumberedAhead.filter(({ head }) => !Object.hasOwn(
     eventIds,
     head.id,
   ))
 
   for (const log of scopes) {
     for (let at = index.indexedEntryCounts.get(log.path) ?? 0; at < log.entries.length; at += 1) {
+      const entry = log.entries[at]!
+      const numbered = Object.hasOwn(
+        eventIds,
+        entry.id,
+      ) || references.has(nativeId({
+        scope: log.scope,
+        id: entry.id,
+      }))
       const row = indexedEvent({
         home,
         titanId,
         eventIds,
         log,
-        entry: log.entries[at]!,
+        entry,
       })
 
       if (row) {
         index.addFirstCopy({ row })
 
-        if (!Object.hasOwn(
-          eventIds,
-          row.head.id,
-        )) {
-          index.rowsMissingStateSequence.push(row)
+        // A commit still being written: the Titan state may give this id another number.
+        if (!numbered) {
+          index.rowsNumberedAhead.push(row)
         }
       }
     }
@@ -434,7 +440,16 @@ function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[
   const live = heldTitan({ titanId: selection.titanId })
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
-  const events = new Map(readSaved({ selection }).map(event => [
+  // A milestone receipt replaces the saved event of its id before anything is filtered, so the saved page asks for
+  // as many more events as receipts can replace.
+  const replaced = new Set(receipts.map(receipt => receipt.id))
+  const saved = readSaved({
+    selection: {
+      ...selection,
+      limit: selection.limit === undefined ? undefined : selection.limit + replaced.size,
+    },
+  })
+  const events = new Map(saved.filter(event => !replaced.has(event.id)).map(event => [
     event.id,
     event,
   ]))
