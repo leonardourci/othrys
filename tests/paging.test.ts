@@ -44,8 +44,8 @@ interface UpdatesReceipt {
 }
 
 const EXCHANGES = 30
-// More saved messages than a Titan chat page is first built from.
-const QUEUED = 80
+const QUEUED_MESSAGES = 80
+const LONG_QUEUED_MESSAGE_SUFFIX = ' word'.repeat(1600)
 const BURST = 130
 const TURN_NOTES = 120
 const NOTE_DETAIL = ' Detail of the step.'.repeat(400)
@@ -1345,13 +1345,13 @@ test(
       hold: true,
     })
     await titan.chat({ text: 'queued message 1' })
-    // Long newest messages fill a page from the newest ones alone; the short older ones need more than that for a page.
+    const firstLongMessage = QUEUED_MESSAGES / 2
     const texts = Array.from(
-      { length: QUEUED },
+      { length: QUEUED_MESSAGES },
       (
         _,
         index,
-      ) => `queued message ${index + 1}${index >= QUEUED / 2 ? ' word'.repeat(1600) : ''}`,
+      ) => `queued message ${index + 1}${index >= firstLongMessage ? LONG_QUEUED_MESSAGE_SUFFIX : ''}`,
     )
 
     for (const text of texts.slice(1)) {
@@ -1379,17 +1379,17 @@ test(
       const newestTexts = newest.conversation.entries.map(entry => entry.text)
       expect(newestTexts.at(-1)).toBe(texts.at(-1))
       expect(newestTexts).toEqual(texts.slice(-newestTexts.length))
-      expect(newestTexts.length).toBeLessThan(QUEUED)
+      expect(newestTexts.length).toBeLessThan(QUEUED_MESSAGES)
       let loaded = newest
 
-      for (let pages = 0; loaded.older && pages < QUEUED; pages += 1) {
+      for (let pages = 0; loaded.older && pages < QUEUED_MESSAGES; pages += 1) {
         loaded = await read({ older: [loaded.older] })
       }
 
       expect(loaded.older).toBeUndefined()
       expect(loaded.conversation.entries.map(entry => entry.text)).toEqual(texts)
-      // Waiting for the busy Titan, each keeps the receipt of a message not yet taken.
-      expect(new Set(loaded.conversation.entries.slice(1).map(entry => entry.receipt))).toEqual(new Set(['queued']))
+      const waitingMessages = loaded.conversation.entries.slice(1)
+      expect(new Set(waitingMessages.map(entry => entry.receipt))).toEqual(new Set(['queued']))
     } finally {
       page.close()
       turn.release()
