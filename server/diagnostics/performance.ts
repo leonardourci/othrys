@@ -9,6 +9,17 @@ export const SLOWEST_LIMIT = 10
 export const SLOWEST_MAX = 100
 const OPERATIONS_SHOWN = 30
 const MEMORY_POINTS = 24
+const SLOW_SEND_MS = 5000
+const SEND_MEASURES = new Map([
+  [
+    'page.send-ack',
+    'grey bubble',
+  ],
+  [
+    'page.send-turn',
+    'waiting badge',
+  ],
+])
 // Every line starts with its version and time, so lines outside the window are skipped without parsing them.
 const LINE_START = '{"v":1,"at":"'
 const ISO_LENGTH = '2026-01-01T00:00:00.000Z'.length
@@ -31,9 +42,17 @@ interface Line {
   heapUsed?: number
   cpuPercent?: number
   loopDelayP99Ms?: number
+  messageId?: string
+  connection?: string
+  visibility?: string
+  status?: string
 }
 
 type Timed = Line & { ms: number }
+type TimedSend = Timed & {
+  measure: string
+  messageId: string
+}
 
 interface Group {
   count: number
@@ -87,6 +106,10 @@ function readLine({ text }: { text: string }): Line | undefined {
     heapUsed: number({ value: record.heapUsed }),
     cpuPercent: number({ value: record.cpuPercent }),
     loopDelayP99Ms: number({ value: record.loopDelayP99Ms }),
+    messageId: string({ value: record.messageId }),
+    connection: string({ value: record.connection }),
+    visibility: string({ value: record.visibility }),
+    status: string({ value: record.status }),
   }
 }
 
@@ -97,13 +120,63 @@ const megabytes = ({ bytes }: { bytes?: number }) => bytes === undefined
   ? undefined
   : oneDecimal({ value: bytes / MB })
 
-function median({ values }: { values: number[] }) {
-  const sorted = values.toSorted((
-    a,
-    b,
-  ) => a - b)
+const ascending = ({ values }: { values: number[] }) => values.toSorted((
+  a,
+  b,
+) => a - b)
 
-  return sorted[Math.floor(sorted.length / 2)]
+const upperMedian = ({ sorted }: { sorted: number[] }) => sorted[Math.floor(sorted.length / 2)]
+
+function sendReport({
+  sends,
+  limit,
+}: {
+  sends: TimedSend[]
+  limit: number
+}) {
+  const measures = [...SEND_MEASURES.values()].flatMap(measure => {
+    const durations = sends.filter(line => line.measure === measure).map(line => line.ms)
+
+    if (!durations.length) {
+      return []
+    }
+
+    const sorted = ascending({ values: durations })
+    const ninetiethNearestRank = Math.ceil(sorted.length * 9 / 10)
+
+    return [
+      {
+        measure,
+        count: durations.length,
+        p50Ms: upperMedian({ sorted }),
+        p90Ms: sorted[ninetiethNearestRank - 1],
+        maxMs: sorted.at(-1),
+      },
+    ]
+  })
+  const slow = sends.filter(line => line.ms > SLOW_SEND_MS)
+    .toSorted((
+      a,
+      b,
+    ) => b.ms - a.ms)
+    .slice(
+      0,
+      limit,
+    )
+    .map(line => ({
+      at: line.at,
+      measure: line.measure,
+      ms: line.ms,
+      messageId: line.messageId,
+      connection: line.connection,
+      visibility: line.visibility,
+      badge: line.status,
+    }))
+
+  return {
+    sends: measures,
+    slowSends: slow,
+  }
 }
 
 // At most MEMORY_POINTS samples, keeping the highest memory of each stretch so a spike stays visible.
@@ -158,6 +231,7 @@ export async function performanceReport({
   const samples: Line[] = []
   // The slowest actions so far, slowest first.
   let slowest: Timed[] = []
+  const sends: TimedSend[] = []
   let lines = 0
 
   for (const file of files) {
@@ -237,6 +311,18 @@ export async function performanceReport({
 
       if (ms !== undefined) {
         group.durations.push(ms)
+
+        const measure = SEND_MEASURES.get(line.operation)
+
+        if (measure && line.messageId) {
+          sends.push({
+            ...line,
+            ms,
+            measure,
+            messageId: line.messageId,
+          })
+        }
+
         const room = slowest.length < limit
 
         // Without room the list holds `limit` entries, so its last one exists.
@@ -271,7 +357,7 @@ export async function performanceReport({
   ]) => ({
     operation: key,
     count: group.count,
-    typicalMs: group.durations.length ? median({ values: group.durations }) : undefined,
+    typicalMs: upperMedian({ sorted: ascending({ values: group.durations }) }),
     worstMs: group.durations.length ? group.durations.reduce((
       worst,
       ms,
@@ -306,6 +392,10 @@ export async function performanceReport({
     ),
     operationsTruncated: operations.length > OPERATIONS_SHOWN,
     memory: memoryPoints({ samples }),
+    ...sendReport({
+      sends,
+      limit,
+    }),
     slowest: slowest.map(line => ({
       at: line.at,
       operation: label({ line }),
