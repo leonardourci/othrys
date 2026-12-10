@@ -127,7 +127,9 @@ export function windowMessages({
   const matched = [...olderMatches].sort((
     [first],
     [second],
-  ) => first - second).map(([, message]) => message)
+  ) => first - second).map(([
+    , message,
+  ]) => message)
 
   return [
     ...matched,

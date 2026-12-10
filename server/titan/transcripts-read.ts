@@ -1195,6 +1195,7 @@ function readThreadPage(
     candidate.item.id,
     candidate,
   ]))
+
   const readPage = ({ start }: { start: number }) => {
     const messages = savedMessages ? windowMessages({
       index: savedMessages,
