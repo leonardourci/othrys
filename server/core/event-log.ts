@@ -22,9 +22,17 @@ interface IndexedHome {
 
 interface EventLogScope {
   foreign: boolean
+  precedence: number
   scope: string
   path: string
   entries: LogEntry[]
+}
+
+const PRECEDENCE = {
+  titan: 0,
+  task: 1,
+  turns: 2,
+  movedAway: 3,
 }
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, IndexedHome>()
@@ -72,7 +80,7 @@ function cachedLogEntries({
   return cached.entries
 }
 
-function eventLogsWithDeparturesFirst({
+function titanEventLogs({
   home,
   logs,
   titanId,
@@ -113,6 +121,7 @@ function eventLogsWithDeparturesFirst({
       scopes.push(
         {
           foreign: true,
+          precedence: PRECEDENCE.movedAway,
           scope: task,
           path,
           entries: cachedLogEntries({
@@ -123,6 +132,7 @@ function eventLogsWithDeparturesFirst({
         },
         {
           foreign: true,
+          precedence: PRECEDENCE.movedAway,
           scope: task,
           path: activity.path,
           entries: activity.entries,
@@ -140,6 +150,7 @@ function eventLogsWithDeparturesFirst({
   )
   scopes.push({
     foreign: false,
+    precedence: PRECEDENCE.titan,
     scope: titanId,
     path: titanLog,
     entries: cachedLogEntries({
@@ -171,6 +182,7 @@ function eventLogsWithDeparturesFirst({
     )
     scopes.push({
       foreign: false,
+      precedence: PRECEDENCE.task,
       scope: task,
       path,
       entries: cachedLogEntries({
@@ -187,6 +199,7 @@ function eventLogsWithDeparturesFirst({
   } of home.turnLogs({ titan: titanId })) {
     scopes.push({
       foreign: false,
+      precedence: PRECEDENCE.turns,
       scope,
       path: activity.path,
       entries: activity.entries,
@@ -202,6 +215,7 @@ function indexedEvent({
   eventIds,
   log: {
     foreign,
+    precedence,
     scope,
   },
   entry,
@@ -245,6 +259,7 @@ function indexedEvent({
     entry,
     scope,
     departure,
+    precedence,
   }
 }
 
@@ -264,7 +279,7 @@ function refreshEventIndex({
     home,
     cache,
   )
-  const scopes = eventLogsWithDeparturesFirst({
+  const scopes = titanEventLogs({
     home,
     logs: cache.logs,
     titanId,

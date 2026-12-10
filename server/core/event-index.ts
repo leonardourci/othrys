@@ -22,6 +22,8 @@ export interface IndexedEvent {
   entry: LogEntry
   scope: string
   departure: boolean
+  // Which copy wins when an answer holds two events of one id: titan.log, task.log, turn records, a task moved away.
+  precedence: number
 }
 
 type EventOf<Item> = ({ item }: { item: Item }) => TitanEvent
@@ -210,7 +212,9 @@ export class EventIndex {
   rowsNumberedAhead: IndexedEvent[] = []
   revision = 0
   private readonly all = new SortedRows()
-  private readonly byId = new Map<string, IndexedEvent>()
+  private readonly byId = new Map<string, IndexedEvent[]>()
+  // Events that share an id with another: a moved task brings ids its new Titan may have used.
+  private sharedIds = 0
   private readonly lists = new Map<string, SortedRows>()
   private readonly messages: IndexedEvent[] = []
   private readonly mentioned = new Map<string, {
@@ -236,14 +240,21 @@ export class EventIndex {
 
   addFirstCopy({ row }: { row: IndexedEvent }): void {
     const { head } = row
+    const sameId = this.byId.get(head.id) ?? []
 
-    if (this.byId.has(head.id)) {
+    // A decision is saved in the log of every task it changed.
+    const copy = sameId.some(({ head: other }) =>
+      other.type === head.type && other.cardId === head.cardId)
+
+    if (copy) {
       return
     }
 
+    this.sharedIds += sameId.length ? 1 : 0
+    sameId.push(row)
     this.byId.set(
       head.id,
-      row,
+      sameId,
     )
     this.all.add({ row })
     const keys = new Set([
@@ -287,11 +298,7 @@ export class EventIndex {
 
   private smallestCandidateGroup({ selection }: { selection: EventSelection }): IndexedEvent[][] {
     if (selection.ids) {
-      return selection.ids.flatMap(id => {
-        const row = this.byId.get(id)
-
-        return row ? [[row]] : []
-      })
+      return selection.ids.flatMap(id => (this.byId.get(id) ?? []).map(row => [row]))
     }
 
     const all = this.all.sorted()
@@ -336,13 +343,29 @@ export class EventIndex {
   }
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
+    const enough = {
+      ...selection,
+      limit: selection.limit === undefined ? undefined : selection.limit + this.sharedIds,
+    }
     const found = this.smallestCandidateGroup({ selection }).flatMap(list => selectSortedEvents({
       list,
-      selection,
+      selection: enough,
       eventOf: headOf,
     }))
+    const winners = new Map<string, IndexedEvent>()
 
-    return [...new Set(found)]
+    for (const row of found) {
+      const winner = winners.get(row.head.id)
+
+      if (!winner || row.precedence > winner.precedence) {
+        winners.set(
+          row.head.id,
+          row,
+        )
+      }
+    }
+
+    return [...winners.values()]
       .sort((
         a,
         b,
