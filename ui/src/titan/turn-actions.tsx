@@ -121,6 +121,10 @@ export function TurnFooter({
     at: turn.start,
     seconds: true,
   })
+  const stopped = clock({
+    at: turn.end,
+    seconds: true,
+  })
 
   return (
     <MessageFooter variant="agent">
@@ -141,13 +145,7 @@ export function TurnFooter({
           </Tooltip>
         )
         : (
-          <Tooltip
-            asChild
-            content={`Started ${started} · stopped ${clock({
-              at: turn.end,
-              seconds: true,
-            })}`}
-          >
+          <Tooltip asChild content={`Started ${started} · stopped ${stopped}`}>
             <span>Worked for {took}</span>
           </Tooltip>
         )}
