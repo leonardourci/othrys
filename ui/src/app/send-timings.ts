@@ -139,6 +139,30 @@ export function createSendTimings() {
         })
       }
     },
+    // A closed task chat can no longer say when the message appeared; the badge stays on the card.
+    chatsOpen({
+      titanId,
+      cards,
+    }: {
+      titanId: string
+      cards: string[]
+    }) {
+      for (const [
+        id,
+        send,
+      ] of sends) {
+        const task = send.titanId === titanId && send.card !== TITAN_CARD
+        const closed = task && !cards.includes(send.card)
+
+        if (closed) {
+          send.grey = false
+          forgetDone({
+            id,
+            send,
+          })
+        }
+      }
+    },
     shown({
       titanId,
       read,

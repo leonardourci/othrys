@@ -213,11 +213,14 @@ export function createTitanConnection() {
       }) => {
         if (name === 'page') {
           scope.page = args
-          scope.threads.retain({
-            cards: args.filter((
-              _,
-              index,
-            ) => args[index - 1] === '--card'),
+          const cards = args.filter((
+            _,
+            index,
+          ) => args[index - 1] === '--card')
+          scope.threads.retain({ cards })
+          sendTimings.chatsOpen({
+            titanId: scope.id,
+            cards,
           })
           // Losing this send is safe: every subscribe sends scope.page again.
           command({
