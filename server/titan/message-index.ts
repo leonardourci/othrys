@@ -42,11 +42,16 @@ export function messageIndex({ state }: { state: TitanState }): MessageIndex {
     )
 
     for (const copy of deliveredWords({ message })) {
-      const found = positionsByDeliveredWords.get(copy) ?? []
-      found.push(position)
+      const found = positionsByDeliveredWords.get(copy)
+
+      if (found) {
+        found.push(position)
+        continue
+      }
+
       positionsByDeliveredWords.set(
         copy,
-        found,
+        [position],
       )
     }
   })
