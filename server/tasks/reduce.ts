@@ -45,6 +45,21 @@ export function applyTask({
     return true
   }
 
+  if (event.type === 'task.wait-rechecked') {
+    const workerLog = state.cards[event.cardId]?.workerLog
+    const latest = workerLog?.latest
+
+    if (workerLog && latest?.code === 'waiting'
+      && latest.gen === event.data.gen && latest.off === event.data.off) {
+      workerLog.rechecked = {
+        at: event.at,
+        count: event.data.count,
+      }
+    }
+
+    return true
+  }
+
   if (event.type === 'task.worker-line') {
     const card = state.cards[event.cardId]
 

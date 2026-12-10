@@ -161,6 +161,10 @@ export interface DoneCheck {
 }
 
 interface WorkerLog {
+  rechecked?: {
+    at: string
+    count: number
+  }
   latest: WorkerLine
   status?: WorkerLine
 }
