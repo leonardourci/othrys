@@ -972,7 +972,6 @@ test(
       '2001',
     ])
 
-    // An Updates page reads back past the events it does not show until it is full, and the next page follows on.
     const updates = async ({ before }: { before: string[] }) => await titan.owner({
       args: [
         'task',
@@ -988,19 +987,19 @@ test(
       older: number
     }
 
-    const newest = await updates({ before: [] })
-    const next = await updates({
+    const newestBriefPage = await updates({ before: [] })
+    const olderBriefPage = await updates({
       before: [
         '--before',
-        String(newest.older),
+        String(newestBriefPage.older),
       ],
     })
     const briefs = [
-      ...newest.events,
-      ...next.events,
+      ...newestBriefPage.events,
+      ...olderBriefPage.events,
     ].map(event => event.data.after)
 
-    expect(newest.events).toHaveLength(50)
+    expect(newestBriefPage.events).toHaveLength(50)
     expect(briefs).toEqual(Array.from(
       { length: 100 },
       (
