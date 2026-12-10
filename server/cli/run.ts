@@ -29,6 +29,7 @@ othrys task ack <task> <instruction> --session <session> --generation <reference
 othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
+othrys task permission <task> <request> allow|deny [--reason <why>] [--answer <json>]
 othrys task project <task> --project <name|path>
 othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
@@ -99,6 +100,7 @@ const ROUTES: Record<string, {
       'ask',
       'close-question',
       'merge',
+      'permission',
       'project',
     ],
   },
