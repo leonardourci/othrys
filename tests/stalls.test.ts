@@ -140,7 +140,7 @@ test(
     await titan.startTask({ key: 'release' })
     const task = await titan.task({ key: 'polling' })
     const release = await titan.task({ key: 'release' })
-    const ended = ({ id }: { id: string }) => `(othrys-task:${id}) wait ended:`
+    const ended = ({ id }: { id: string }) => `(othrys-task:${id}) wait recheck:`
     await workerLine({
       titan,
       key: 'polling',
@@ -159,7 +159,7 @@ test(
     await until({
       what: 'Titan to recheck the declared wait',
       check: () => main.received.some(message => message.includes(
-        `(othrys-task:${task.id}) wait ended: the worker said "waiting: CI on the export pull request until 5" and has written nothing since`,
+        `(othrys-task:${task.id}) wait recheck: the worker said "waiting: CI on the export pull request until 5" and has written nothing since`,
       )),
     })
 
@@ -221,6 +221,199 @@ test(
         `(othrys-task:${task.id}) stopped: the worker stopped after "note: CI passed, checking the preview"`,
       )),
     })
+  },
+)
+
+test(
+  'a restart keeps fresh waits quiet and wakes a deadline that passed while stopped',
+  async () => {
+    const { titan } = await watchedTitan()
+    const keys = [
+      'future',
+      'open-ended',
+      'expired',
+    ]
+    const tasks: { id: string }[] = []
+
+    for (const key of keys) {
+      await titan.startTask({ key })
+      tasks.push(await titan.task({ key }))
+      let line = `waiting: ${key}`
+
+      if (key === 'future') {
+        line += ` until ${new Date(Date.now() + FOUR_HOURS).toISOString()}`
+      } else if (key === 'expired') {
+        line += ' until 5'
+      }
+
+      await workerLine({
+        titan,
+        key,
+        line,
+      })
+    }
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        stallClockOffsetMs = 6 * MINUTE
+      },
+    })
+    const heard = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .flatMap(text => text.split('\n'))
+      .filter(line => line.includes('has written nothing since'))
+    await until({
+      what: 'the deadline that passed while stopped to be rechecked',
+      check: () => heard().some(line => line.includes(`(othrys-task:${tasks[2]!.id})`)),
+    })
+    await observeStallPolls()
+    expect(heard().some(line => line.includes(`(othrys-task:${tasks[0]!.id})`))).toBe(false)
+    expect(heard().some(line => line.includes(`(othrys-task:${tasks[1]!.id})`))).toBe(false)
+  },
+)
+
+test.each([
+  { helper: 'off' },
+  { helper: 'auto' },
+])(
+  'a restart preserves wait rechecks with the helper $helper',
+  async ({ helper }) => {
+    const { titan } = await watchedTitan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        helper,
+      ],
+    })
+    const tasks: { id: string }[] = []
+
+    for (const key of [
+      'future',
+      'open-ended',
+      'expired',
+    ]) {
+      await titan.startTask({ key })
+      const task = await titan.task({ key })
+      tasks.push(task)
+      let until = ''
+
+      if (key === 'future') {
+        until = ` until ${new Date(Date.now() + 7 * FOUR_HOURS).toISOString()}`
+      } else if (key === 'expired') {
+        until = ' until 5'
+      }
+
+      await workerLine({
+        titan,
+        key,
+        line: `waiting: ${key}${until}`,
+      })
+    }
+
+    for (const cycle of [
+      1,
+      2,
+      3,
+      4,
+    ]) {
+      othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Granted tasks:'),
+        reply: JSON.stringify({
+          outcomes: tasks.map(task => ({
+            task: task.id,
+            status: 'still_waiting',
+            summary: `The wait is unchanged at recheck ${cycle}.`,
+          })),
+        }),
+      })
+    }
+
+    const heard = ({ id }: { id: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(text => text.split('\n').some(line => line.includes(`(othrys-task:${id})`)
+        && line.includes('has written nothing since')))
+
+    stallClockOffsetMs = FOUR_HOURS + MINUTE
+    await until({
+      what: 'all three waits to be rechecked',
+      check: () => tasks.every(task => heard(task).length === 1),
+    })
+    await until({
+      what: 'the recheck turns to finish',
+      check: () => othrys.claude.sessions
+        .filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .every(session => session.answered === session.received.length),
+    })
+    stallClockOffsetMs += FOUR_HOURS
+    await until({
+      what: 'all three waits to be rechecked a second time',
+      check: () => tasks.every(task => heard(task).length === 2),
+    })
+    await until({
+      what: 'the second recheck to be saved and its turns to finish',
+      check: () => {
+        const state = loadTitan({ titanId: titan.id }).state
+
+        return tasks.every(task => state.cards[task.id]?.workerLog?.rechecked?.count === 2)
+          && state.cards.$titan?.activity !== 'working'
+          && Object.keys(state.helper?.runs ?? {}).length === 0
+      },
+    })
+
+    await othrys.restart({ restored: titan })
+    stallClockOffsetMs += MINUTE
+    await observeStallPolls()
+
+    for (const task of tasks) {
+      expect(heard(task)).toHaveLength(2)
+    }
+
+    stallClockOffsetMs += FOUR_HOURS
+    await until({
+      what: 'all three waits to be rechecked on their preserved cadence',
+      check: () => tasks.every(task => heard(task).length === 3),
+    })
+
+    for (const task of tasks) {
+      expect(heard(task)[2]).toContain('(alarm 3)')
+    }
+
+    stallClockOffsetMs = 0
+
+    for (const key of [
+      'future',
+      'open-ended',
+      'expired',
+    ]) {
+      await workerLine({
+        titan,
+        key,
+        line: 'waiting: a new build until 5',
+      })
+    }
+
+    await othrys.restart({ restored: titan })
+    await observeStallPolls()
+
+    for (const task of tasks) {
+      expect(heard(task)).toHaveLength(3)
+    }
+
+    stallClockOffsetMs = 6 * MINUTE
+    await until({
+      what: 'the new waits to be rechecked independently of the old waits',
+      check: () => tasks.every(task => heard(task).length === 4),
+    })
+
+    for (const task of tasks) {
+      expect(heard(task)[3]).not.toContain('(alarm ')
+    }
   },
 )
 

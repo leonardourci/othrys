@@ -13,6 +13,7 @@ import { REPLY_RULES, sealed, decisionsText, wakeCursor } from './wakes.ts'
 import { background } from '#core/background.ts'
 import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
 import { ownerGates } from '#tasks/owner-gates.ts'
 import { reasonLine } from './wake-reasons.ts'
 import { seenAt } from '#workers/presence.ts'
@@ -350,11 +351,24 @@ export function createStallChecks({
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
+      const id = `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`
+      const rechecked = card.workerLog?.rechecked
+
+      if (rechecked && !stalled.has(id)) {
+        stalled.set(
+          id,
+          {
+            at: Date.parse(rechecked.at),
+            count: rechecked.count,
+          },
+        )
+      }
+
       return now >= declaredWaitDeadline({ line: latest }) ? [
         {
-          id: `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`,
+          id,
           card: card.id,
-          kind: 'wait ended',
+          kind: 'wait recheck',
           detail: `the worker said "waiting: ${latest.text}" and has written nothing since`,
           fixedRepeatMs: WAIT_RECHECK_MS,
         },
@@ -639,7 +653,7 @@ export function createStallChecks({
       return `${stall.detail} (alarm ${count + 1}${deep})`
     }
 
-    const delivered = ({ items }: { items: StallItem[] }) => {
+    const delivered = async ({ items }: { items: StallItem[] }) => {
       const at = clock()
 
       for (const item of items) {
@@ -651,6 +665,32 @@ export function createStallChecks({
             at,
           },
         )
+
+        if (item.kind === 'wait recheck') {
+          const line = state.cards[item.card]?.workerLog?.latest
+
+          if (line) {
+            await withWriter({
+              titanId,
+              fn: ({ writer }) => writer.append({
+                event: {
+                  v: 1,
+                  seq: writer.state.seq + 1,
+                  id: `${item.id}:rechecked:${count + 1}`,
+                  at: new Date(at).toISOString(),
+                  cardId: item.card,
+                  actor: 'othrys',
+                  type: 'task.wait-rechecked',
+                  data: {
+                    gen: line.gen,
+                    off: line.off,
+                    count: count + 1,
+                  },
+                },
+              }),
+            })
+          }
+        }
       }
     }
 
@@ -717,7 +757,7 @@ export function createStallChecks({
     })
 
     if (accepted) {
-      delivered({ items: offered })
+      await delivered({ items: offered })
     }
 
     const rest = fired.filter(item => {
@@ -725,7 +765,7 @@ export function createStallChecks({
         return true
       }
 
-      const workerRecheck = item.kind === 'stopped' || item.kind === 'wait ended'
+      const workerRecheck = item.kind === 'stopped' || item.kind === 'wait recheck'
         || item.kind === 'uncovered'
 
       return workerRecheck && (!helperAvailable || (offered.includes(item) && !accepted))
@@ -748,7 +788,7 @@ export function createStallChecks({
       text: stallText({ items: rest }),
       tasks: rest.map(item => item.card),
     })
-    delivered({ items: rest })
+    await delivered({ items: rest })
   }
 
   // Each stall or wait fired so far: how many times, and when last.
