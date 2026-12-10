@@ -866,3 +866,80 @@ test(
     })
   },
 )
+
+test(
+  'debug performance reports how long opened Titan chats took to show their latest reply',
+  async () => {
+    const titan = await othrys.titan()
+    const open = ({
+      status,
+      ms,
+    }: {
+      status: string
+      ms: number
+    }) => ({
+      operation: 'page.chat-open',
+      titanId: titan.id,
+      status,
+      ms,
+      messages: 40,
+      connection: 'local',
+      visibility: 'visible',
+    })
+    logPageLines({
+      value: [
+        open({
+          status: 'switch',
+          ms: 300,
+        }),
+        open({
+          status: 'switch',
+          ms: 8000,
+        }),
+        open({
+          status: 'load',
+          ms: 2000,
+        }),
+      ],
+    })
+    await flushLogs()
+    const result = await othrysCommand({
+      args: [
+        'debug',
+        'performance',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: process.env,
+    })
+    const report = JSON.parse(result.stdout)
+
+    expect(report.chatOpens).toEqual([
+      {
+        measure: 'page load',
+        count: 1,
+        p50Ms: 2000,
+        p90Ms: 2000,
+        maxMs: 2000,
+      },
+      {
+        measure: 'switch to Titan',
+        count: 2,
+        p50Ms: 8000,
+        p90Ms: 8000,
+        maxMs: 8000,
+      },
+    ])
+    expect(report.slowChatOpens).toEqual([
+      expect.objectContaining({
+        measure: 'switch to Titan',
+        ms: 8000,
+        titanId: titan.id,
+        messages: 40,
+        connection: 'local',
+        visibility: 'visible',
+      }),
+    ])
+  },
+)
