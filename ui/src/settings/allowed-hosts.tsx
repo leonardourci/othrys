@@ -59,6 +59,7 @@ export function AllowedHosts({
   return (
     <SettingField>
       <form
+        noValidate
         className="flex gap-2"
         onSubmit={event => {
           event.preventDefault()

@@ -496,7 +496,15 @@ for (const engine of [
 
         await actions.waitFor({ state: 'detached' })
 
-        await press({ target: workspace.getByTitle('Show comments') })
+        await press({
+          target: workspace.getByRole(
+            'button',
+            {
+              name: 'Comments · 1',
+              exact: true,
+            },
+          ),
+        })
         const dialog = page.getByRole(
           'dialog',
           { name: 'Comments · 1' },

@@ -1,3 +1,4 @@
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import type { AgentUsage } from '#workers/provider.ts'
@@ -159,7 +160,11 @@ export function Usage({
             )}
             <UsageRow variant="source" className="shared-source"><Icon name={sourceIcon} size={ICON_SIZE.inline} />{source}</UsageRow>
           </UsageStack>
-        ) : <span className="context-empty py-1 text-xs leading-question opacity-70" title={usage?.unavailable}>Usage unavailable</span>}
+        ) : (
+          <Tooltip asChild content={usage?.unavailable}>
+            <span className="context-empty py-1 text-xs leading-question opacity-70">Usage unavailable</span>
+          </Tooltip>
+        )}
       </UsageSection>
       <UsageSection divided className="shared-plan">
         <UsageRow variant="header" className="shared-header">

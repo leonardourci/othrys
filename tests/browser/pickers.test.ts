@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -167,7 +167,7 @@ test(
 )
 
 test(
-  'the model step shows its list at once when reopened, and Reload changes only the rows that changed',
+  'the model step shows its list at once when reopened, Reload changes only the rows that changed, and the trigger hint is an Othrys tooltip that a click hides',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -272,6 +272,33 @@ test(
       othrys.claude.models.failure = undefined
       othrys.claude.models.list = recorded
     }
+
+    const trigger = workspace.getByRole(
+      'button',
+      { name: /^Model: / },
+    )
+    await trigger.click()
+    await models.waitFor({ state: 'hidden' })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    const hint = page.getByRole('tooltip')
+    expect(await hint.count()).toBe(0)
+    expect(await trigger.getAttribute('title')).toBe(null)
+    await page.mouse.move(
+      0,
+      0,
+    )
+    await trigger.hover()
+    await hint.waitFor()
+    expect(await hint.innerText()).toMatch(/^Model: /)
+    expect(await trigger.getAttribute('aria-describedby')).toBe(await hint.getAttribute('id'))
+    await trigger.click()
+    await page.getByRole(
+      'listbox',
+      { name: 'Providers' },
+    ).waitFor()
   },
 )
 

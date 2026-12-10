@@ -365,14 +365,15 @@ const MessageRow = memo(function MessageRow({
             </InlineButton>
           )}
           {sentAt && (
-            <time
-              dateTime={sentAt}
-              title={`Sent ${new Date(sentAt).toLocaleDateString()}, ${clock({
+            <Tooltip
+              asChild
+              content={`Sent ${new Date(sentAt).toLocaleDateString()}, ${clock({
                 at: sentAt,
                 seconds: true,
               })}`}
-            >{clock({ at: sentAt })}
-            </time>
+            >
+              <time dateTime={sentAt}>{clock({ at: sentAt })}</time>
+            </Tooltip>
           )}
           <CopyButton
             label="Copy message"

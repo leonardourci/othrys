@@ -164,6 +164,14 @@ const nodeWatchAssignment = ({
   ].includes(binding?.type) && binding.parent.source.value === 'node:fs'
 }
 
+const clonedElementHandler = ({ property }) => {
+  const props = property.parent
+  const call = props.parent
+
+  return /^on[A-Z]/.test(property.key.name) && call.type === 'CallExpression'
+    && callName({ node: call.callee }) === 'cloneElement' && call.arguments[1] === props
+}
+
 const boundary = ({
   node,
   filename,
@@ -242,6 +250,10 @@ const boundary = ({
   }
 
   if (parent.type === 'Property') {
+    if (parent.value === node && clonedElementHandler({ property: parent })) {
+      return true
+    }
+
     if (filename.endsWith('/ui/vite.config.ts') && parent.key.name === 'configure') {
       return true // Vite's proxy configuration hook.
     }

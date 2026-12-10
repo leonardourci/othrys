@@ -117,6 +117,7 @@ export function TitanNameEditor({
 
   return (
     <form
+      noValidate
       className="titan-name-editor flex items-start gap-1.5 min-w-0"
       onSubmit={e => {
         e.preventDefault(); commit({ blocking: true })

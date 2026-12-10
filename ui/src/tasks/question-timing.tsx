@@ -100,6 +100,7 @@ export function QuestionTiming({
   if (editing) {
     return (
       <form
+        noValidate
         className={DATE_EDITOR}
         aria-label="Question date"
         onSubmit={async event => {

@@ -1,5 +1,7 @@
+import { Form } from '#web-shared/ui/form.tsx'
+import { NativeSurface } from './native-surface.tsx'
 import { createRoot } from 'react-dom/client'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Button, NativeInput } from '#web-shared/ui/controls.tsx'
 import '#web-index.css'
 
@@ -19,11 +21,9 @@ function Connection() {
   const [
     error,
     setError,
-  ] = useState('')
+  ] = useState(parameters.get('error') ?? '')
 
-  function connect({ event }: { event: FormEvent }) {
-    event.preventDefault()
-
+  function connect() {
     if (local) {
       location.href = 'othrys://retry'
 
@@ -40,7 +40,11 @@ function Connection() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-6 text-ink">
-      <form className="flex w-full max-w-sm flex-col gap-4" onSubmit={event => connect({ event })}>
+      <Form
+        className="flex w-full max-w-sm flex-col gap-4"
+        submit={connect}
+        error={error}
+      >
         <img className="size-16" src="./icon-192.png" alt="" />
         <h1 className="text-2xl">{local ? 'Othrys is offline' : 'Connect to your Othrys'}</h1>
         <p className="text-ui text-muted">
@@ -72,9 +76,8 @@ function Connection() {
             />
           </label>
         )}
-        {error && <p role="alert" className="text-ui">{error}</p>}
         <Button type="submit" variant="primary">{local ? 'Try again' : 'Connect'}</Button>
-      </form>
+      </Form>
     </main>
   )
 }
@@ -85,4 +88,9 @@ if (!root) {
   throw new Error('The connection page is missing its root element.')
 }
 
-createRoot(root).render(<Connection />)
+createRoot(root).render(
+  <>
+    <Connection />
+    <NativeSurface />
+  </>,
+)

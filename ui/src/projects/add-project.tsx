@@ -145,9 +145,7 @@ export function AddProject({
       <PendingStatus intents={intents} />
       {mode && (
         <ProjectForm
-          submit={({ event: e }) => {
-            e.preventDefault()
-
+          submit={() => {
             if (mode === 'clone' && listing?.cloneInto) {
               void run({
                 args: [

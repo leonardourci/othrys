@@ -57,11 +57,10 @@ function connectLocal() {
   if (!connectingLocal) {
     connectingLocal = startLocal().then(connect)
       .catch(async error => {
-        await showConnection({ offline: true })
-        dialog.showErrorBox(
-          'Othrys could not start',
-          (error as Error).message,
-        )
+        await showConnection({
+          offline: true,
+          error: (error as Error).message,
+        })
       })
       .finally(() => {
         connectingLocal = undefined
@@ -128,7 +127,13 @@ function serverAddress({ value }: { value: string }) {
   return address.href
 }
 
-async function showConnection({ offline = false }: { offline?: boolean } = {}) {
+async function showConnection({
+  offline = false,
+  error,
+}: {
+  offline?: boolean
+  error?: string
+} = {}) {
   const parameters = new URLSearchParams()
 
   if (process.platform === 'darwin' || process.platform === 'linux') {
@@ -149,6 +154,13 @@ async function showConnection({ offline = false }: { offline?: boolean } = {}) {
     parameters.set(
       'offline',
       '1',
+    )
+  }
+
+  if (error) {
+    parameters.set(
+      'error',
+      error,
     )
   }
 
@@ -217,14 +229,14 @@ async function createWindow() {
     return
   }
 
+  let startupFailure: string | undefined
+
   if (process.platform === 'darwin' || process.platform === 'linux') {
     try {
       await startLocal()
     } catch (error) {
-      dialog.showErrorBox(
-        'Othrys could not start',
-        (error as Error).message,
-      )
+      console.error(error)
+      startupFailure = (error as Error).message
     }
   }
 
@@ -362,6 +374,16 @@ async function createWindow() {
       window = undefined
     },
   )
+
+  if (startupFailure !== undefined) {
+    await showConnection({
+      offline: true,
+      error: startupFailure,
+    })
+
+    return
+  }
+
   await connect()
 }
 
@@ -490,7 +512,19 @@ void app.whenReady().then(async () => {
         '--verbose=4',
         dirname(dirname(dirname(process.execPath))),
       ],
-    )
+    ).catch(error => {
+      console.error(
+        'Could not read the Othrys app signature',
+        error,
+      )
+
+      return undefined
+    })
+
+    if (!signature) {
+      return
+    }
+
     const signed = /TeamIdentifier=[A-Z0-9]{10}\b/.test(signature.stderr)
     const updates = desktopUpdates({
       updater: autoUpdater,
@@ -524,6 +558,16 @@ void app.whenReady().then(async () => {
 })
   .catch(error => {
     console.error(error)
+
+    if (window) {
+      void showConnection({
+        offline: true,
+        error: (error as Error).message,
+      }).catch(console.error)
+
+      return
+    }
+
     dialog.showErrorBox(
       'Othrys could not start',
       (error as Error).message,

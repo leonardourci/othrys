@@ -123,6 +123,7 @@ export function TaskEditor({
 
   return (
     <form
+      noValidate
       className="task-editor flex flex-col gap-1.5 [&>.row]:flex-wrap"
       aria-label="Edit title and description"
       onSubmit={event => {

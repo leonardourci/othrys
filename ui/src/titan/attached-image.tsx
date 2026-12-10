@@ -1,3 +1,4 @@
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { memo, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ATTACHMENT_NAME, imageLine, imageType } from '#titan/images.ts'
@@ -217,7 +218,7 @@ export function ImageChip({
   const chip = useRef<HTMLSpanElement>(null)
 
   const openViewer = () => {
-    const opener = chip.current?.querySelector<HTMLElement>(`[title="${SHOW_IMAGE}"]`)
+    const opener = chip.current?.querySelector<HTMLElement>('button')
     setViewer({ opener: opener ?? undefined })
   }
 
@@ -257,7 +258,11 @@ export function MessageImage({
   const label = alt || 'Image'
 
   if (!attachmentSource({ path: src })) {
-    return <span className="message-image-fallback inline text-xs text-muted" title={title}>Image unavailable: {label}</span>
+    return (
+      <Tooltip asChild content={title}>
+        <span className="message-image-fallback inline text-xs text-muted">Image unavailable: {label}</span>
+      </Tooltip>
+    )
   }
 
   return <ImageChip path={src} label={label} />

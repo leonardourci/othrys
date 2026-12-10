@@ -1,10 +1,30 @@
+import type {} from '#web-shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import type { Page } from 'playwright-core'
 import { preview, type PreviewServer } from 'vite'
 import { buildShellUi } from '../../scripts/shells/build-ui.ts'
 import { openTitan } from './page.ts'
 
 let server: PreviewServer
 let port: number
+
+async function hostRequest({
+  page,
+  act,
+}: {
+  page: Page
+  act(): Promise<void>
+}) {
+  const session = await page.context().newCDPSession(page)
+  await session.send('Page.enable')
+  const navigation = new Promise<string>(resolve => session.once(
+    'Page.frameRequestedNavigation',
+    ({ url }) => resolve(url),
+  ))
+  await act()
+
+  return new URL(await navigation)
+}
 
 beforeAll(async () => {
   await buildShellUi()
@@ -24,7 +44,7 @@ afterAll(async () => {
 })
 
 test(
-  'first launch asks for an empty server address and submits the selected address to the host',
+  'first launch asks for an empty server address, explains invalid ones inline and submits the selected address to the host',
   async () => {
     const page = await openTitan({
       port,
@@ -36,7 +56,20 @@ test(
       'textbox',
       { name: 'Server address' },
     )
+    const connect = page.getByRole(
+      'button',
+      {
+        name: 'Connect',
+        exact: true,
+      },
+    )
     expect(await address.inputValue()).toBe('')
+    await connect.click()
+    expect(await page.getByRole('alert').innerText()).toBe('Server address is required.')
+    await address.fill('not a URL')
+    expect(await page.getByRole('alert').count()).toBe(0)
+    await connect.click()
+    expect(await page.getByRole('alert').innerText()).toBe('Enter a valid server address.')
     expect(await address.getAttribute('placeholder')).toBe('https://<computer>.<tailnet>.ts.net')
     const guidance = page.getByText(/tailscale serve status on that computer shows it/)
     expect(await guidance.isVisible()).toBe(false)
@@ -46,20 +79,10 @@ test(
     ).click()
     expect(await guidance.isVisible()).toBe(true)
     await address.fill('https://example.com/titan/example/')
-    const session = await page.context().newCDPSession(page)
-    await session.send('Page.enable')
-    const navigation = new Promise<string>(resolve => session.once(
-      'Page.frameRequestedNavigation',
-      ({ url }) => resolve(url),
-    ))
-    await page.getByRole(
-      'button',
-      {
-        name: 'Connect',
-        exact: true,
-      },
-    ).click()
-    const requested = new URL(await navigation)
+    const requested = await hostRequest({
+      page,
+      act: () => connect.click(),
+    })
     expect(requested.protocol).toBe('othrys:')
     expect(requested.host).toBe('connect')
     expect(requested.searchParams.get('server')).toBe('https://example.com/titan/example/')
@@ -98,14 +121,15 @@ test(
 )
 
 test(
-  'Desktop recovery offers a local retry without asking for a server address',
+  'Desktop recovery shows the start failure and offers a local retry without asking for a server address',
   async () => {
     const page = await openTitan({
       port,
       titanId: 'unused',
       engine: 'chromium',
     })
-    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1`)
+    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1&error=Could%20not%20start%20the%20server`)
+    expect(await page.getByRole('alert').innerText()).toBe('Could not start the server')
     expect(await page.getByRole(
       'textbox',
       { name: 'Server address' },
@@ -114,16 +138,114 @@ test(
       'heading',
       { name: 'Othrys is offline' },
     ).isVisible()).toBe(true)
-    const session = await page.context().newCDPSession(page)
-    await session.send('Page.enable')
-    const navigation = new Promise<string>(resolve => session.once(
-      'Page.frameRequestedNavigation',
-      ({ url }) => resolve(url),
-    ))
-    await page.getByRole(
+    const requested = await hostRequest({
+      page,
+      act: () => page.getByRole(
+        'button',
+        { name: 'Try again' },
+      ).click(),
+    })
+    expect(requested.href).toBe('othrys://retry')
+  },
+)
+
+test(
+  'Android update offer uses Othrys controls and returns its token to the host',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.goto(`http://127.0.0.1:${port}/`)
+    await page.evaluate(() => {
+      window.othrysNativeSurface = {
+        title: 'Update Othrys',
+        message: 'A new Android app is available (1.2.3). Your connection and login will be kept.',
+        token: 'test-update-token',
+        action: 'download',
+        label: 'Update',
+        dismissLabel: 'Later',
+      }
+      window.dispatchEvent(new Event('othrys-native-surface'))
+    })
+    const dialog = page.getByRole(
+      'dialog',
+      { name: 'Update Othrys' },
+    )
+    await dialog.waitFor()
+    expect(await dialog.getByRole('status').innerText()).toContain('1.2.3')
+    expect(await dialog.getByRole(
       'button',
-      { name: 'Try again' },
-    ).click()
-    expect(await navigation).toBe('othrys://retry')
+      {
+        name: 'Later',
+        exact: true,
+      },
+    ).isVisible()).toBe(true)
+    const requested = await hostRequest({
+      page,
+      act: () => dialog.getByRole(
+        'button',
+        {
+          name: 'Update',
+          exact: true,
+        },
+      ).click(),
+    })
+    expect(requested.protocol).toBe('othrys:')
+    expect(requested.host).toBe('surface')
+    expect(requested.searchParams.get('token')).toBe('test-update-token')
+    expect(requested.searchParams.get('action')).toBe('download')
+    await dialog.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'host feedback survives UI mounting and its notice dismisses through the host',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    await page.addInitScript(() => {
+      window.othrysNativeSurface = {
+        title: 'Othrys',
+        message: 'Could not paste the image.',
+        token: 'test-notice-token',
+      }
+    })
+    await page.goto(`http://127.0.0.1:${port}/`)
+    const notice = page.getByRole(
+      'status',
+      {
+        name: 'Othrys',
+        exact: true,
+      },
+    )
+    await notice.waitFor()
+    expect(await notice.innerText()).toBe('Could not paste the image.')
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    const address = page.getByRole(
+      'textbox',
+      { name: 'Server address' },
+    )
+    await address.click()
+    await page.keyboard.type('https://example.com/')
+    expect(await address.inputValue()).toBe('https://example.com/')
+    const requested = await hostRequest({
+      page,
+      act: () => notice.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click(),
+    })
+    expect(requested.searchParams.get('token')).toBe('test-notice-token')
+    expect(requested.searchParams.get('action')).toBe('dismiss')
+    await notice.waitFor({ state: 'hidden' })
+    expect(await page.evaluate(() => window.othrysNativeSurface)).toBe(null)
   },
 )
