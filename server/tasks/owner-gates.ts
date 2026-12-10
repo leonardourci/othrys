@@ -92,7 +92,7 @@ export function questionBlockers({ card }: { card: Card }): Blocker[] {
   ])
   const permissions = [...permissionIds].map(id => ({
     reason: `waiting for permission request ${id}`,
-    clear: `Run \`othrys task permission ${card.id} ${id} allow|deny --reason "<why>"\``,
+    clear: `Run \`othrys task permission ${card.id} ${id} <decision> --reason "<why>"\` with \`allow\` or \`deny\` as the decision`,
   }))
   const asks = openAsks({ card }).map(ask => askBlocker({
     card,

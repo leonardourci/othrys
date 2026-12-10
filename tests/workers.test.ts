@@ -1565,7 +1565,12 @@ test(
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'watch the workers' })
     const { worker } = await titan.startTask({ key: 'unblock' })
-    const decision = worker.useTool!({
+
+    if (!worker.useTool) {
+      throw new Error('The test worker cannot make a tool request')
+    }
+
+    const decision = worker.useTool({
       tool: 'Bash',
       input: { command: 'rm -rf `pwd`/build' },
     })

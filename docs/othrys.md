@@ -35,7 +35,7 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 
 `task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
 
-`task permission <task> <request> allow|deny` answers a hosted agent's pending permission request, as its buttons in the UI do. The request ID is in the task's `task.log`. A denial's `--reason` reaches the agent, and no agent can allow its own request. A bypass permission mode does not stop every prompt: Claude Code still asks when it cannot rule out a dangerous `rm`.
+`task permission <task> <request> allow|deny` answers a hosted agent's pending permission request. Find the request ID in the task's `task.log`. Use `--reason` to explain a denial to the agent and `--answer <json>` to submit answers when allowing a request that includes questions. Agents cannot allow their own requests. Claude Code can prompt for a potentially dangerous `rm` even in bypass mode.
 
 `answer` records an answer to a saved question and routes it to Titan or the task's worker according to who asked. Titan can identify an owner's answer using `--from-message <id>`.
 
