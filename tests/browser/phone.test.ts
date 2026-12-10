@@ -341,28 +341,32 @@ test(
       await bar.getByText(updateCount).waitFor({ state: 'hidden' })
     } catch (error) {
       if (failureBar) {
-        const geometry = await failureBar.evaluate(row => {
-          const boxes = []
+        const geometry = await failureBar.evaluate(
+          row => {
+            const boxes = []
 
-          for (let element: Element | null = row; element; element = element.parentElement) {
-            boxes.push({
-              tag: element.tagName,
-              class: element.className,
-              box: element.getBoundingClientRect().toJSON(),
-              clientWidth: element.clientWidth,
-              scrollWidth: element.scrollWidth,
-              scrollLeft: element.scrollLeft,
-            })
-          }
+            for (let element: Element | null = row; element; element = element.parentElement) {
+              boxes.push({
+                tag: element.tagName,
+                class: element.className,
+                box: element.getBoundingClientRect().toJSON(),
+                clientWidth: element.clientWidth,
+                scrollWidth: element.scrollWidth,
+                scrollLeft: element.scrollLeft,
+              })
+            }
 
-          return {
-            viewport: {
-              width: innerWidth,
-              height: innerHeight,
-            },
-            boxes,
-          }
-        }, undefined, { timeout: GEOMETRY_CAPTURE_TIMEOUT_MS })
+            return {
+              viewport: {
+                width: innerWidth,
+                height: innerHeight,
+              },
+              boxes,
+            }
+          },
+          undefined,
+          { timeout: GEOMETRY_CAPTURE_TIMEOUT_MS },
+        )
           .catch(captureError => ({ captureError: String(captureError) }))
         console.error(
           'Working bar geometry:',
