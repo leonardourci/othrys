@@ -265,7 +265,8 @@ export function createDiagnosticRecovery({
     }
 
     const current = inputs()
-    const candidate = candidatesFrom({ current }).find(item => item.taskId === task && item.messageId === message)
+    const candidate = candidatesFrom({ current })
+      .find(item => item.taskId === task && item.messageId === message)
 
     if (!candidate?.eligible || !candidate.sessionId) {
       if (recoveryNeedsNotice({ attempt: candidate?.attempts.at(-1) })) {
