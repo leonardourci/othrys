@@ -73,14 +73,20 @@ const latestOwnerMessage = ({ card }: { card: Card }) =>
 export function taskStateLines({
   state,
   card,
+  queued = state,
+  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
+  // A caller that writes many cards works these two out once.
+  queued?: TitanState
+  sessionsWithWorkingChild?: ReadonlySet<string>
 }): string[] {
   const status = cardStatus({
     card,
     cards: state.cards,
     sessions: state.sessions,
+    sessionsWithWorkingChild,
   }).text
   const latest = currentState({
     card,
@@ -116,13 +122,13 @@ export function taskStateLines({
     })} · ${status} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
     ...(card.queue ? [
       `queue: next for ${card.queue.session}, position ${queuePosition({
-        state,
+        state: queued,
         card,
       })?.position}`,
     ] : []),
     ...(card.sessionIds?.[0] ? [
       `next tasks: ${workerQueue({
-        state,
+        state: queued,
         session: card.sessionIds[0],
       }).map(c => c.id)
         .join(', ') || 'none'}`,

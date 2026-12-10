@@ -6,20 +6,17 @@ import { taskFiles } from '#store/file-home.ts'
 import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { Card } from './model.ts'
+import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
 function taskStateText({
-  state,
   card,
-}: {
-  state: TitanState
-  card: Card
-}): string {
+  ...context
+}: Parameters<typeof taskStateLines>[0]): string {
   const lines = taskStateLines({
-    state,
     card,
+    ...context,
   })
 
   for (const item of card.branches ?? []) {
@@ -64,7 +61,17 @@ export function writeTaskStates({
   state: TitanState
   written: Map<string, string>
 }): void {
-  for (const card of Object.values(state.cards)) {
+  const cards = Object.values(state.cards)
+  const queued = {
+    ...state,
+    cards: Object.fromEntries(cards.filter(card => card.queue).map(card => [
+      card.id,
+      card,
+    ])),
+  }
+  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
+
+  for (const card of cards) {
     if (card.id === TITAN_CARD) {
       continue
     }
@@ -84,6 +91,8 @@ export function writeTaskStates({
       const text = taskStateText({
         state,
         card,
+        queued,
+        sessionsWithWorkingChild,
       })
 
       const current = lstatSync(
