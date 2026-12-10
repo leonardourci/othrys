@@ -1146,3 +1146,67 @@ test(
     expect(retired?.summary).toBe('titan.memory (why: saved by an older version)')
   },
 )
+
+test(
+  'a task history read again shows what happened since: a Titan message naming it, then its move away',
+  async () => {
+    const source = await othrys.titan()
+    const destination = await othrys.titan()
+    const created = await source.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Follow the history',
+      ],
+    })
+    const task = created.card.id as string
+
+    const types = async ({ titan }: { titan: Titan }) => {
+      const history = await titan.owner({
+        args: [
+          'history',
+          '--card',
+          task,
+        ],
+      })
+
+      return (history.events as { type: string }[]).map(event => event.type)
+    }
+
+    expect(await types({ titan: source })).not.toContain('titan.message')
+
+    await source.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        `How is [@it](othrys-task:${encodeURIComponent(task)}) going?`,
+      ],
+    })
+    await until({
+      what: 'the message to join the task history',
+      check: async () => (await types({ titan: source })).includes('titan.message'),
+    })
+
+    await source.owner({
+      args: [
+        'task',
+        'move',
+        task,
+        '--to-titan',
+        destination.id,
+      ],
+    })
+    expect(await types({ titan: source })).toEqual(expect.arrayContaining([
+      'task.created',
+      'titan.message',
+      'task.moved-out',
+    ]))
+    expect(await types({ titan: destination })).toEqual(expect.arrayContaining([
+      'task.created',
+      'task.moved-in',
+    ]))
+  },
+)
