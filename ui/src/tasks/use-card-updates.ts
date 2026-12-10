@@ -53,7 +53,10 @@ export function useCardUpdates({
   const [
     olderFailure,
     setOlderFailure,
-  ] = useState<{ task: string, message: string }>()
+  ] = useState<{
+    task: string
+    message: string
+  }>()
   const olderError = olderFailure?.task === task ? olderFailure.message : undefined
 
   const read = async ({ before }: { before?: number }) => {
