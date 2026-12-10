@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.util.Log;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
@@ -208,8 +209,8 @@ public class NativeSurfaceTest {
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(error);
-        } catch (java.io.IOException ignored) {
-            // A reload abandons connections; the test's waits catch a response that mattered.
+        } catch (java.io.IOException droppedConnection) {
+            Log.d("OthrysTest", "A client dropped a scratch server connection", droppedConnection);
         }
     }
 

@@ -157,11 +157,7 @@ function MilestoneText({
     return <span>{text}</span>
   }
 
-  return (
-    <Tooltip content={commit}>
-      <span tabIndex={0}>{text}</span>
-    </Tooltip>
-  )
+  return <Tooltip content={commit}><span tabIndex={0}>{text}</span></Tooltip>
 }
 
 interface RowComment {
