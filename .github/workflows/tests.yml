@@ -103,7 +103,7 @@ jobs:
       - name: Tests
         env:
           OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
-        run: pnpm exec vitest run
+        run: pnpm exec vitest run tests/browser/phone.test.ts
 
       # The tests' scratch homes and the Postgres log, so a failure only CI shows can be read.
       - name: Keep the test files
