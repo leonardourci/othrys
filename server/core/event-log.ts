@@ -294,7 +294,8 @@ function refreshEventIndex({
     )
   }
 
-  index.rowsMissingStateSequence = index.rowsMissingStateSequence.filter(({ head }) => !Object.hasOwn(
+  const { rowsMissingStateSequence } = index
+  index.rowsMissingStateSequence = rowsMissingStateSequence.filter(({ head }) => !Object.hasOwn(
     eventIds,
     head.id,
   ))
