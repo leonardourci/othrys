@@ -16,8 +16,6 @@ export function cloneValue<T>({ value }: { value: T }): T {
   return value
 }
 
-type Earlier = Record<string, unknown> | undefined
-
 function arrayCopy({
   previous,
   value,
@@ -50,15 +48,19 @@ function objectCopy({
   previous: unknown
   value: object
 }): unknown {
-  const earlier = (previous !== null && typeof previous === 'object' && !Array.isArray(previous)
-    ? previous : undefined) as Earlier
+  const earlier = previous !== null && typeof previous === 'object' && !Array.isArray(previous)
+    ? previous as Record<string, unknown> : undefined
   const copy: Record<string, unknown> = {}
   let same = earlier !== undefined
   let count = 0
 
   for (const key of Object.keys(value)) {
+    const hasEarlierKey = earlier !== undefined && Object.hasOwn(
+      earlier,
+      key,
+    )
     const part = jsonCopyReusing({
-      previous: earlier?.[key],
+      previous: hasEarlierKey ? earlier[key] : undefined,
       value: (value as Record<string, unknown>)[key],
     })
 
@@ -66,7 +68,6 @@ function objectCopy({
       continue
     }
 
-    // Assigning __proto__ would set the prototype, where JSON.parse keeps an ordinary key.
     if (key === '__proto__') {
       Object.defineProperty(
         copy,
@@ -83,17 +84,15 @@ function objectCopy({
     }
 
     count += 1
-    same &&= Object.is(
+    same = same && hasEarlierKey && Object.is(
       earlier?.[key],
       part,
     )
   }
 
-  return same && Object.keys(earlier!).length === count ? earlier : copy
+  return same && earlier !== undefined && Object.keys(earlier).length === count ? earlier : copy
 }
 
-// What JSON.parse(JSON.stringify(value)) would give, keeping every part of an earlier copy that still says the same, so
-// a diff of the two passes it by identity.
 export function jsonCopyReusing({
   previous,
   value,
@@ -102,10 +101,14 @@ export function jsonCopyReusing({
   value: unknown
 }): unknown {
   if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null
+    if (!Number.isFinite(value)) {
+      return null
+    }
+
+    return value === 0 ? 0 : value
   }
 
-  if (typeof value === 'function') {
+  if (typeof value === 'function' || typeof value === 'symbol') {
     return undefined
   }
 

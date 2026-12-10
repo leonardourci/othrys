@@ -46,6 +46,11 @@ export function useCardUpdates({
   const list = held.task === task ? held.list : undefined
   const latest = useRef(held)
   const readingOlder = useRef(false)
+  const [
+    loadingOlder,
+    setLoadingOlder,
+  ] = useState(false)
+  const failedOlderTask = useRef<string | undefined>(undefined)
 
   const read = async ({ before }: { before?: number }) => {
     const args = [
@@ -93,12 +98,14 @@ export function useCardUpdates({
   const loadOlder = async () => {
     const before = latest.current.task === task ? latest.current.list?.older : undefined
 
-    if (before === undefined || readingOlder.current) {
+    if (!connected || before === undefined || readingOlder.current) {
       return
     }
 
     readingOlder.current = true
-    setLoading(true)
+    failedOlderTask.current = undefined
+    setError(undefined)
+    setLoadingOlder(true)
 
     try {
       const older = await read({ before })
@@ -114,10 +121,13 @@ export function useCardUpdates({
         })
       }
     } catch (failure) {
-      setError((failure as Error).message)
+      if (latest.current.task === task) {
+        failedOlderTask.current = task
+        setError((failure as Error).message)
+      }
     } finally {
       readingOlder.current = false
-      setLoading(false)
+      setLoadingOlder(false)
     }
   }
 
@@ -170,6 +180,7 @@ export function useCardUpdates({
       }
 
       setError(undefined)
+      failedOlderTask.current = undefined
       setLoading(true)
       const timer = setTimeout(
         loadHistory,
@@ -191,10 +202,14 @@ export function useCardUpdates({
 
   return {
     list,
-    loading,
+    loading: loading || loadingOlder,
     error,
     loadOlder,
     retry: () => {
+      if (failedOlderTask.current === task) {
+        return loadOlder()
+      }
+
       setError(undefined)
       setLoading(true)
       setAttempt(count => count + 1)

@@ -51,7 +51,7 @@ export function createServerCommands({
   closed,
   send: sendToTab,
   kick,
-  draftSaved,
+  publishDraft,
   agents,
   catalogCommand,
   fileIndex,
@@ -70,7 +70,7 @@ export function createServerCommands({
   closed(): boolean
   send: ReturnType<typeof createServerClients>['send']
   kick(): void
-  draftSaved(): void
+  publishDraft(): void
   agents: ReturnType<typeof createHost>
   fileIndex: ReturnType<typeof createFileIndex>
   catalogCommand({
@@ -298,8 +298,7 @@ export function createServerCommands({
               chat: args[0],
               bytes: Buffer.byteLength(JSON.stringify(draft)),
             }
-            // A draft changes only what the page shows, so it publishes without a scheduler tick.
-            draftSaved()
+            publishDraft()
           }
 
           send({

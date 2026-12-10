@@ -963,6 +963,10 @@ test(
       },
     ).click()
     await until({
+      what: 'the older page after retry without scrolling back to it',
+      check: async () => await updates.count() >= 100,
+    })
+    await until({
       what: 'every older update, one page per scroll to the end',
       check: async () => {
         await scrollToOldest()

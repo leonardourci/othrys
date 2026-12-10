@@ -83,16 +83,15 @@ export function readUpdateEvents({
     return cardId === undefined ? tasks.length > 0 : tasks.includes(cardId)
   }
 
-  // Not every event is an Updates row, so the read goes back one batch at a time until the page is full.
   const batch = Math.max(
     limit,
     READ_BATCH,
   )
   const found: TitanEvent[] = []
   let cursor = before
-  let more = true
+  let moreEvents = true
 
-  while (more && found.length < limit) {
+  while (moreEvents && found.length < limit) {
     const read = readEvents({
       titanId,
       cardId,
@@ -102,7 +101,7 @@ export function readUpdateEvents({
       limit: batch,
     })
     found.push(...read.filter(event => shown({ event })))
-    more = read.length === batch
+    moreEvents = read.length === batch
     cursor = read.at(-1)?.seq
   }
 

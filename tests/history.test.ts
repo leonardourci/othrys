@@ -33,8 +33,7 @@ const BASE = Date.parse('2099-01-01T00:00:00.000Z')
 
 interface Fixture {
   titan: Titan
-  // The task the bulk events belong to.
-  busy: string
+  bulkTask: string
   // The log position before the first bulk event.
   last: number
   through: number
@@ -50,8 +49,6 @@ const replyAfter = ({ k }: { k: number }) => 1 + Math.floor(k * (EVENTS - 1) / R
 
 const inGap = ({ k }: { k: number }) => k >= GAP.from && k < GAP.to
 
-// Events a second apart from 2099-01-01, a task brief every BRIEF_EVERY of them, which Updates shows; the automatic
-// visibility changes between them it does not.
 async function insertEvents({
   titanId,
   card,
@@ -232,7 +229,7 @@ async function longTitan(): Promise<Fixture> {
 
   fixture = {
     titan,
-    busy,
+    bulkTask: busy,
     get last() {
       return loadTitan({ titanId: titan.id }).state.eventIds.bulk1! - 1
     },
@@ -1221,13 +1218,13 @@ test(
   async () => {
     const {
       titan,
-      busy,
+      bulkTask,
     } = await longTitan()
     const updates = async ({ before }: { before: string[] }) => await titan.owner({
       args: [
         'task',
         'updates',
-        busy,
+        bulkTask,
         ...before,
       ],
     }) as unknown as {

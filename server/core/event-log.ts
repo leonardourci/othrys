@@ -353,9 +353,7 @@ function refreshEventIndex({
   return index
 }
 
-// Events as their log entries hold them, numbers of other events inside them left unrestored: enough for a reader of
-// an event's own fields, at no cost of converting each one.
-const savedFacts = ({ selection }: { selection: EventSelection }): TitanEvent[] =>
+const savedEventsWithNativeReferences = ({ selection }: { selection: EventSelection }): TitanEvent[] =>
   refreshEventIndex(selection).select({ selection })
     .map(row => row.head)
 
@@ -525,7 +523,7 @@ const readChangeFacts = ({ titanId }: { titanId: string }): TitanEvent[] => meas
   selection: { titanId },
   read: () => savedAndLive({
     selection: { titanId },
-    savedRead: savedFacts,
+    savedRead: savedEventsWithNativeReferences,
   }),
 })
 
@@ -533,7 +531,7 @@ export function scanEventFacts({ ...selection }: Omit<EventSelection, 'limit'>):
   return measuredRead({
     name: 'scan',
     selection,
-    read: () => savedFacts({ selection }),
+    read: () => savedEventsWithNativeReferences({ selection }),
   })
 }
 

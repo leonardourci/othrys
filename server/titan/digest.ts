@@ -78,7 +78,6 @@ export function taskStateLines({
 }: {
   state: TitanState
   card: Card
-  // A caller that writes many cards works these two out once.
   queued?: TitanState
   sessionsWithWorkingChild?: ReadonlySet<string>
 }): string[] {
