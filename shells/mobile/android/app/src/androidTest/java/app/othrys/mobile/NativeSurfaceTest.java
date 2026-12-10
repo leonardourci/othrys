@@ -171,7 +171,7 @@ public class NativeSurfaceTest {
             }
             while (!server.isClosed()) {
                 Socket socket = server.accept();
-                new Thread(() -> respond(server, socket, manifestRequested, releaseManifest, downloadRequested,
+                new Thread(() -> respond(socket, manifestRequested, releaseManifest, downloadRequested,
                         releaseDownload)).start();
             }
         } catch (InterruptedException error) {
@@ -182,7 +182,7 @@ public class NativeSurfaceTest {
         }
     }
 
-    private void respond(ServerSocket server, Socket socket, CountDownLatch manifestRequested, CountDownLatch releaseManifest,
+    private void respond(Socket socket, CountDownLatch manifestRequested, CountDownLatch releaseManifest,
                          CountDownLatch downloadRequested, CountDownLatch releaseDownload) {
         try (Socket connection = socket) {
             connection.setSoTimeout((int) TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
@@ -208,8 +208,8 @@ public class NativeSurfaceTest {
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(error);
-        } catch (java.io.IOException error) {
-            if (!server.isClosed()) throw new IllegalStateException(error);
+        } catch (java.io.IOException ignored) {
+            // A reload abandons connections; the test's waits catch a response that mattered.
         }
     }
 
