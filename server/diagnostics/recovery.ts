@@ -88,20 +88,30 @@ export function createDiagnosticRecovery({
     at?: number
   }) =>
     attempt ? Date.parse(attempt.at) + pause - at : 0
-  const originalFor = ({
-    task,
-    message,
+
+  // One scan for every subject: a scan rebuilds the saved events, so one per subject stalls the server.
+  const originalsFor = ({
+    subjects,
   }: {
-    task: string
-    message: string
-  }) => scanEvents({
-    titanId,
-    cardId: task,
-    types: ['card.replied'],
-  }).find(event => replyKeys({ event }).includes(recoveryKey({
-    task,
-    message,
-  })))
+    subjects: {
+      task: string
+      message: string
+    }[]
+  }): TitanEvent[] => {
+    if (!subjects.length) {
+      return []
+    }
+
+    const missing = new Set(subjects.map(recoveryKey))
+    const events = scanEvents({
+      titanId,
+      cardIds: subjects.map(subject => subject.task),
+      types: ['card.replied'],
+    })
+
+    // delete answers true only for a subject's first reply event.
+    return [...events].filter(event => replyKeys({ event }).some(key => missing.delete(key)))
+  }
 
   const inputs = () => {
     const current = state()
@@ -113,13 +123,10 @@ export function createDiagnosticRecovery({
       message: reply.id,
     }))
 
-    const originals = subjects.map(originalFor)
-      .filter((event): event is TitanEvent => event !== undefined)
-
     return {
       state: current,
       subjects,
-      originals,
+      originals: originalsFor({ subjects }),
     }
   }
 
@@ -274,9 +281,13 @@ export function createDiagnosticRecovery({
       return
     }
 
-    const original = originalFor({
-      task,
-      message,
+    const [original] = originalsFor({
+      subjects: [
+        {
+          task,
+          message,
+        },
+      ],
     })
 
     if (original?.type !== 'card.replied' || !original.data.text) {
