@@ -677,6 +677,7 @@ export function createStallChecks({
           continue
         }
 
+        // A crash before this write can repeat one recheck; delivery remains at least once.
         await withWriter({
           titanId,
           fn: ({ writer }) => writer.append({
