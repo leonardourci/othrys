@@ -4,8 +4,6 @@ import type { PendingIntent } from '#web-shared/pending-intents.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { log } from './log.ts'
 
-const MAX_UNFINISHED_SENDS = 50
-
 interface Send {
   titanId: string
   card: string
@@ -86,7 +84,6 @@ export function createSendTimings() {
       messageId: string
       badge?: Send['badge']
     }) {
-      sends.delete(id)
       sends.set(
         id,
         {
@@ -99,14 +96,6 @@ export function createSendTimings() {
           hidden: hidden(),
         },
       )
-
-      if (sends.size > MAX_UNFINISHED_SENDS) {
-        const oldest = sends.keys().next()
-
-        if (!oldest.done) {
-          sends.delete(oldest.value)
-        }
-      }
     },
     visibilityChanged() {
       if (hidden()) {
