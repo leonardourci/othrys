@@ -108,7 +108,8 @@ export function windowMessages({
       continue
     }
 
-    const matchingPositions = index.positionsByDeliveredWords.get(normalizedMessageText(entry)) ?? []
+    const words = normalizedMessageText(entry)
+    const matchingPositions = index.positionsByDeliveredWords.get(words) ?? []
 
     for (const position of matchingPositions) {
       if (position >= start) {

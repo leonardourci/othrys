@@ -25,6 +25,7 @@ interface Entry {
   at?: string
   role: string
   text: string
+  receipt?: string
 }
 
 interface ThreadReceipt {
@@ -43,6 +44,8 @@ interface UpdatesReceipt {
 }
 
 const EXCHANGES = 30
+// More saved messages than a Titan chat page is first built from.
+const QUEUED = 80
 const BURST = 130
 const TURN_NOTES = 120
 const NOTE_DETAIL = ' Detail of the step.'.repeat(400)
@@ -1328,5 +1331,68 @@ test(
       'Same words',
       'Same words',
     ])
+  },
+)
+
+test(
+  'a Titan chat with more saved messages than a page is first built from still pages through every one of them, once and in order',
+  async () => {
+    const titan = await othrys.titan()
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'queued message 1',
+      reply: 'Reading.',
+      hold: true,
+    })
+    await titan.chat({ text: 'queued message 1' })
+    // Long newest messages fill a page from the newest ones alone; the short older ones need more than that for a page.
+    const texts = Array.from(
+      { length: QUEUED },
+      (
+        _,
+        index,
+      ) => `queued message ${index + 1}${index >= QUEUED / 2 ? ' word'.repeat(1600) : ''}`,
+    )
+
+    for (const text of texts.slice(1)) {
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--text',
+          text,
+        ],
+      })
+    }
+
+    const page = await titan.page()
+    const read = async ({ older }: { older: string[] }) => (await page.send({
+      name: 'thread',
+      args: [
+        TITAN_CARD,
+        ...older,
+      ],
+    }) as unknown as ThreadReceipt).thread
+
+    try {
+      const newest = await read({ older: [] })
+      const newestTexts = newest.conversation.entries.map(entry => entry.text)
+      expect(newestTexts.at(-1)).toBe(texts.at(-1))
+      expect(newestTexts).toEqual(texts.slice(-newestTexts.length))
+      expect(newestTexts.length).toBeLessThan(QUEUED)
+      let loaded = newest
+
+      for (let pages = 0; loaded.older && pages < QUEUED; pages += 1) {
+        loaded = await read({ older: [loaded.older] })
+      }
+
+      expect(loaded.older).toBeUndefined()
+      expect(loaded.conversation.entries.map(entry => entry.text)).toEqual(texts)
+      // Waiting for the busy Titan, each keeps the receipt of a message not yet taken.
+      expect(new Set(loaded.conversation.entries.slice(1).map(entry => entry.receipt))).toEqual(new Set(['queued']))
+    } finally {
+      page.close()
+      turn.release()
+    }
   },
 )
