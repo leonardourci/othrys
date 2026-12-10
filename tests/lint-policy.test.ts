@@ -48,8 +48,7 @@ test(
         source,
         { filePath: 'tests/signature-policy.ts' },
       )
-      expect(results).toHaveLength(1)
-      expect(results[0]!.fatalErrorCount).toBe(0)
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
         .filter(message => message.ruleId === 'othrys/object-params')
       expect(rejected).toHaveLength(errors)
@@ -61,7 +60,7 @@ test(
   'UI rejects native hints, form validation, selects, pickers and native UI imports',
   async () => {
     const eslint = new ESLint()
-    const sources = [
+    const rejectedSources = [
       'const button = <button title="Hint">Open</button>',
       'const form = <form><input required /></form>',
       'const form = <form noValidate={false}><input required /></form>',
@@ -81,25 +80,32 @@ test(
       'const loadDialog = () => import("@capacitor/dialog")',
       'export { dialog } from "electron"',
     ]
+    const cases = [
+      ...rejectedSources.map(source => ({
+        source,
+        errors: 1,
+      })),
+      {
+        source: 'const form = <form {...props} noValidate><Dialog title="Update"><Button>Update</Button></Dialog></form>',
+        errors: 0,
+      },
+    ]
 
-    for (const source of sources) {
+    for (const {
+      source,
+      errors,
+    } of cases) {
       const results = await eslint.lintText(
         source,
         { filePath: 'ui/src/shell/policy.tsx' },
       )
-      expect(results[0]!.fatalErrorCount).toBe(0)
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
         .filter(message => message.ruleId === 'othrys/native-ui')
       expect(
         rejected,
         source,
-      ).toHaveLength(1)
+      ).toHaveLength(errors)
     }
-
-    const allowed = await eslint.lintText(
-      'const form = <form {...props} noValidate><Dialog title="Update"><Button>Update</Button></Dialog></form>',
-      { filePath: 'ui/src/shell/policy.tsx' },
-    )
-    expect(allowed.flatMap(result => result.messages).filter(message => message.ruleId === 'othrys/native-ui')).toHaveLength(0)
   },
 )

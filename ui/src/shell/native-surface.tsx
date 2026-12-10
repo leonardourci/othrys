@@ -28,8 +28,12 @@ export function NativeSurface() {
     [],
   )
 
-  function act({ action }: { action: string }) {
-    if (!surface || window.othrysNativeSurface !== surface) {
+  if (!surface) {
+    return null
+  }
+
+  const act = ({ action }: { action: string }) => {
+    if (window.othrysNativeSurface !== surface) {
       return
     }
 
@@ -45,10 +49,6 @@ export function NativeSurface() {
       action,
     )
     location.href = request.href
-  }
-
-  if (!surface) {
-    return null
   }
 
   const { action } = surface

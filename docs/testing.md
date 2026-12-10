@@ -91,7 +91,7 @@ On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk2
 
 ## Android host feedback
 
-`NativeSurfaceTest` runs with the same command on Android 8 or later against a scratch server that offers an update. It checks that the update offer, download progress and download failure reach the page as Othrys dialogs and notices, that a reload clears them while the download continues, that host errors wait behind the dialog or notice showing and then appear in order, that the host ignores stale tokens and actions a surface does not offer, and that Back from a notice returns to the connection page.
+`NativeSurfaceTest` runs with the same command on Android 8 or later against a scratch server that offers an update. It checks that the host publishes the update offer, download progress and download failure to the page, that a reload clears them while the download continues, that host errors wait behind the dialog or notice showing and then appear in order, that the host ignores stale tokens and actions a surface does not offer, and that Back from a notice returns to the connection page.
 
 ## Android launcher icon
 

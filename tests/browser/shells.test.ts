@@ -230,7 +230,8 @@ test(
       'textbox',
       { name: 'Server address' },
     )
-    await address.fill('https://example.com/')
+    await address.click()
+    await page.keyboard.type('https://example.com/')
     expect(await address.inputValue()).toBe('https://example.com/')
     const requested = await hostRequest({
       page,
