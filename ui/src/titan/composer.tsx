@@ -81,10 +81,6 @@ export function Composer({
     setSending,
   ] = useState(false)
   const [
-    checking,
-    setChecking,
-  ] = useState(false)
-  const [
     tall,
     setTall,
   ] = useState(false)
@@ -242,7 +238,7 @@ export function Composer({
       draft,
       comments: sendable,
     }
-    setSending(true); setChecking(false)
+    setSending(true)
 
     if (taken) {
       write({
@@ -263,7 +259,6 @@ export function Composer({
           text,
           attempt.current.id,
         ],
-        onChecking: () => setChecking(true),
       })
     } catch {
       // The chat keeps a message that was not sent, marked with a retry; the error is shown there.
@@ -275,7 +270,6 @@ export function Composer({
         attempt: null,
       })
       setSending(false)
-      setChecking(false)
     }
   }
 
@@ -313,182 +307,179 @@ export function Composer({
   const showShortcutHint = showFocusShortcut && !touch
 
   return (
-    <>
-      {checking && <p className="save-checking muted small" role="status">Checking whether your message was saved. Retrying automatically.</p>}
-      <ComposerFrame
-        ref={form}
-        className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-composer-tall! ${touchPadding}`}
-        data-limit-height={limitHeight || undefined}
-        data-tall={expanded || undefined}
-        aria-busy={sending}
-        // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
-        onSubmit={e => {
-          e.preventDefault(); void send()
-        }}
-        // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
-        onDragOver={event => {
-          if (event.dataTransfer.types.includes('Files')) {
-            event.preventDefault()
-          }
-        }}
-        // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
-        onDrop={event => {
-          if (event.dataTransfer.files.length) {
-            event.preventDefault(); field.current?.attach({ files: [...event.dataTransfer.files] })
-          }
-        }}
-      >
-        {commented > 0 && (
-          <CommentsPill
-            count={commented}
-            open={() => setListing(drafts.read().comments
-              .filter(comment => sendableComment({ comment })).map(c => c.id))}
-            remove={() => setComments({ items: [] })}
-          />
-        )}
-        {listing && (
-          <CommentsDialog
-            drafts={drafts}
-            shown={listing}
-            show={showComment}
-            close={closeListing}
-          />
-        )}
-        {touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
-        <ComposerField
-          ref={field}
-          standalone={false}
-          limitHeight={limitHeight}
-          id={`reply-${card}`}
-          value={drafts.read().text}
-          change={setDraft}
-          label={fieldLabel ?? `Reply to ${title}`}
-          placeholder={placeholder ?? (title === 'Titan' ? 'Message Titan…' : 'Reply, or / for commands…')}
-          onKeyDown={draftKey}
-          projectRequests
-          projectRequest={projectRequest}
-          projectRequested={projectRequested}
-          corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
+    <ComposerFrame
+      ref={form}
+      className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-composer-tall! ${touchPadding}`}
+      data-limit-height={limitHeight || undefined}
+      data-tall={expanded || undefined}
+      aria-busy={sending}
+      // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
+      onSubmit={e => {
+        e.preventDefault(); void send()
+      }}
+      // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
+      onDragOver={event => {
+        if (event.dataTransfer.types.includes('Files')) {
+          event.preventDefault()
+        }
+      }}
+      // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
+      onDrop={event => {
+        if (event.dataTransfer.files.length) {
+          event.preventDefault(); field.current?.attach({ files: [...event.dataTransfer.files] })
+        }
+      }}
+    >
+      {commented > 0 && (
+        <CommentsPill
+          count={commented}
+          open={() => setListing(drafts.read().comments
+            .filter(comment => sendableComment({ comment })).map(c => c.id))}
+          remove={() => setComments({ items: [] })}
         />
-        <ComposerBar>
-          <Popover label="Add to message" className="composer-add [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap" trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}>
-            {({ close }) => (
-              <>
-                <Button
-                  onClick={() => {
-                    close(); files.current?.click()
-                  }}
-                >
-                  <Icon name="paperclip" size={ICON_SIZE.control} />Insert files or images
-                </Button>
-                <Button
-                  onClick={() => {
-                    close(); field.current?.mention()
-                  }}
-                >
-                  <Icon name="mention" size={ICON_SIZE.control} />Mention
-                </Button>
-              </>
-            )}
-          </Popover>
-          <NativeInput
-            ref={files}
-            type="file"
-            multiple
-            hidden
-            aria-label="Insert files or images"
-            onChange={({ target }) => {
-              const chosen = [...(target.files ?? [])]
-              const images = chosen.filter(file => file.type.startsWith('image/'))
-              const selected = chosen.filter(file => !images.includes(file))
-              target.value = ''
-
-              if (images.length) {
-                field.current?.attach({ files: images })
-              }
-
-              if (!selected.length) {
-                return
-              }
-
-              void (async () => {
-                try {
-                  const contents = await Promise.all(selected.map(async file => {
-                    if (file.size > MAX_MESSAGE_BYTES) {
-                      throw new Error(`${file.name} exceeds the 64 KiB message limit.`)
-                    }
-
-                    const bytes = await file.arrayBuffer()
-                    const text = new TextDecoder(
-                      'utf-8',
-                      { fatal: true },
-                    ).decode(bytes)
-
-                    if (text.includes('\0')) {
-                      throw new Error(`${file.name} is not a UTF-8 text file.`)
-                    }
-
-                    return fileBlock({
-                      name: file.name,
-                      text,
-                    })
-                  }))
-                  const before = drafts.read().text
-                  const next = insertBlock({ block: contents.join('\n\n') })
-                  const text = commentReply({
-                    draft: next,
-                    comments: drafts.read().comments,
-                    titanId,
-                    card,
-                  })
-                  const id = crypto.randomUUID()
-                  const name = 'reply'
-                  const args = [
-                    card,
-                    text,
-                    id,
-                  ]
-
-                  if (commandBytes({
-                    name,
-                    args,
-                  }) > MAX_MESSAGE_BYTES) {
-                    write({
-                      text: before,
-                      caret: draftView({ text: before }).display.length,
-                    })
-                    throw new Error('Files and draft exceed the 64 KiB message limit. Draft kept.')
-                  }
-                } catch (error) {
-                  notify({ text: error instanceof Error ? error.message : 'Could not read the selected files.' })
-                }
-              })()
-            }}
-          />
-          {settings}
-          {meter}
-          {stop && (
-            <ComposerAction
-              kind="stop"
-              aria-label={compacting ? 'Cancel compaction' : stopLabel}
-              title={compacting ? 'Cancel compaction' : stopTitle}
-              onClick={() => void stop()}
-            >
-              <Icon name="stop" size={ICON_SIZE.badge} />
-            </ComposerAction>
+      )}
+      {listing && (
+        <CommentsDialog
+          drafts={drafts}
+          shown={listing}
+          show={showComment}
+          close={closeListing}
+        />
+      )}
+      {touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
+      <ComposerField
+        ref={field}
+        standalone={false}
+        limitHeight={limitHeight}
+        id={`reply-${card}`}
+        value={drafts.read().text}
+        change={setDraft}
+        label={fieldLabel ?? `Reply to ${title}`}
+        placeholder={placeholder ?? (title === 'Titan' ? 'Message Titan…' : 'Reply, or / for commands…')}
+        onKeyDown={draftKey}
+        projectRequests
+        projectRequest={projectRequest}
+        projectRequested={projectRequested}
+        corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
+      />
+      <ComposerBar>
+        <Popover label="Add to message" className="composer-add [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap" trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}>
+          {({ close }) => (
+            <>
+              <Button
+                onClick={() => {
+                  close(); files.current?.click()
+                }}
+              >
+                <Icon name="paperclip" size={ICON_SIZE.control} />Insert files or images
+              </Button>
+              <Button
+                onClick={() => {
+                  close(); field.current?.mention()
+                }}
+              >
+                <Icon name="mention" size={ICON_SIZE.control} />Mention
+              </Button>
+            </>
           )}
+        </Popover>
+        <NativeInput
+          ref={files}
+          type="file"
+          multiple
+          hidden
+          aria-label="Insert files or images"
+          onChange={({ target }) => {
+            const chosen = [...(target.files ?? [])]
+            const images = chosen.filter(file => file.type.startsWith('image/'))
+            const selected = chosen.filter(file => !images.includes(file))
+            target.value = ''
+
+            if (images.length) {
+              field.current?.attach({ files: images })
+            }
+
+            if (!selected.length) {
+              return
+            }
+
+            void (async () => {
+              try {
+                const contents = await Promise.all(selected.map(async file => {
+                  if (file.size > MAX_MESSAGE_BYTES) {
+                    throw new Error(`${file.name} exceeds the 64 KiB message limit.`)
+                  }
+
+                  const bytes = await file.arrayBuffer()
+                  const text = new TextDecoder(
+                    'utf-8',
+                    { fatal: true },
+                  ).decode(bytes)
+
+                  if (text.includes('\0')) {
+                    throw new Error(`${file.name} is not a UTF-8 text file.`)
+                  }
+
+                  return fileBlock({
+                    name: file.name,
+                    text,
+                  })
+                }))
+                const before = drafts.read().text
+                const next = insertBlock({ block: contents.join('\n\n') })
+                const text = commentReply({
+                  draft: next,
+                  comments: drafts.read().comments,
+                  titanId,
+                  card,
+                })
+                const id = crypto.randomUUID()
+                const name = 'reply'
+                const args = [
+                  card,
+                  text,
+                  id,
+                ]
+
+                if (commandBytes({
+                  name,
+                  args,
+                }) > MAX_MESSAGE_BYTES) {
+                  write({
+                    text: before,
+                    caret: draftView({ text: before }).display.length,
+                  })
+                  throw new Error('Files and draft exceed the 64 KiB message limit. Draft kept.')
+                }
+              } catch (error) {
+                notify({ text: error instanceof Error ? error.message : 'Could not read the selected files.' })
+              }
+            })()
+          }}
+        />
+        {settings}
+        {meter}
+        {stop && (
           <ComposerAction
-            kind="send"
-            type="submit"
-            variant="primary"
-            aria-label={sendLabel}
-            title={sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`}
-            disabled={unavailable || sending || disabled}
+            kind="stop"
+            aria-label={compacting ? 'Cancel compaction' : stopLabel}
+            title={compacting ? 'Cancel compaction' : stopTitle}
+            onClick={() => void stop()}
           >
-            <Icon name="send" size={ICON_SIZE.toolbar} />
+            <Icon name="stop" size={ICON_SIZE.badge} />
           </ComposerAction>
-        </ComposerBar>
-      </ComposerFrame>
-    </>
+        )}
+        <ComposerAction
+          kind="send"
+          type="submit"
+          variant="primary"
+          aria-label={sendLabel}
+          title={sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`}
+          disabled={unavailable || sending || disabled}
+        >
+          <Icon name="send" size={ICON_SIZE.toolbar} />
+        </ComposerAction>
+      </ComposerBar>
+    </ComposerFrame>
   )
 }
