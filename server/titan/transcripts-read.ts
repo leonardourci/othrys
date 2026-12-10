@@ -1190,8 +1190,8 @@ function readThreadPage(
     0,
     messageEnd - MESSAGE_WINDOW,
   )
-  const transcript = candidates.map(candidate => candidate.item)
-  const originals = new Map(candidates.map(candidate => [
+  const transcript = savedMessages ? candidates.map(candidate => candidate.item) : []
+  const originals = new Map((savedMessages ? candidates : []).map(candidate => [
     candidate.item.id,
     candidate,
   ]))
