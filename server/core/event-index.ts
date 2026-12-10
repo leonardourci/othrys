@@ -338,6 +338,7 @@ export class EventIndex {
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
     const resolvedCopies = new Map<string, IndexedEvent>()
+
     const accepts = ({ item }: { item: IndexedEvent }): boolean => {
       const { id } = item.head
       const copies = this.byId.get(id)!
@@ -368,6 +369,7 @@ export class EventIndex {
 
       return winner === item
     }
+
     const found = this.smallestCandidateGroup({ selection }).flatMap(list => selectSortedEvents({
       list,
       selection,
