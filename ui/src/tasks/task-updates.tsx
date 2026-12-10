@@ -6,6 +6,24 @@ import { groupUpdates, taskTimeline, updateLayout } from './task-updates.ts'
 import { UpdateRow } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
 
+// Sits past the oldest loaded row, so scrolling to it reads the next older page.
+function OlderUpdates({ load }: { load(): void }) {
+  // eslint-disable-next-line othrys/object-params -- React calls a ref with the node.
+  const watch = (node: HTMLDivElement) => {
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect()
+        load()
+      }
+    })
+    observer.observe(node)
+
+    return () => observer.disconnect()
+  }
+
+  return <div ref={watch} className="older-updates h-px" aria-hidden="true" />
+}
+
 export function TaskUpdates({
   card,
   command,
@@ -20,6 +38,7 @@ export function TaskUpdates({
     loading,
     error,
     retry,
+    loadOlder,
   } = useCardUpdates({
     task: card.id,
     command,
@@ -49,6 +68,7 @@ export function TaskUpdates({
     index,
   })))
   const id = useId()
+  const hasOlder = list?.older !== undefined && !loading && !error
   const [
     layout,
     setLayout,
@@ -95,6 +115,7 @@ export function TaskUpdates({
         </Button>
       </div>
       {error && <p role="alert">{error} <Button onClick={retry}>Try again</Button></p>}
+      {hasOlder && oldestFirst && <OlderUpdates load={loadOlder} />}
       {shown.length > 0 && (
         <ul role="list">
           {rows.map(item => (
@@ -110,6 +131,7 @@ export function TaskUpdates({
           ))}
         </ul>
       )}
+      {hasOlder && !oldestFirst && <OlderUpdates load={loadOlder} />}
       {loading && <p className="muted" role="status">Loading updates…</p>}
       {!shown.length && !loading && !error && <p className="empty">No updates yet.</p>}
     </div>
