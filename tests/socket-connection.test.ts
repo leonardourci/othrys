@@ -1,12 +1,8 @@
 import { beforeAll, expect, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
-import { randomUUID } from 'node:crypto'
-import { sendChatMessage } from '#web-titan/chat-send.ts'
-import type { ServerMessage } from '#core/server-transport.ts'
-import { titanIdentity, localToken } from '#core/server-state.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { createTitanConnection } from '#web-app/connection-store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { connectPage } from './setup/connection-page.ts'
 
 const pageLog = vi.hoisted(() => vi.fn())
 
@@ -25,123 +21,6 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
-
-type PageSocket = {
-  socket: WebSocket
-  url: URL
-  frames: ServerMessage[]
-}
-
-function connectPage({ primary }: { primary: string }) {
-  const sockets: PageSocket[] = []
-  let failHandshake = false
-
-  class ClientSocket extends WebSocket {
-    constructor({ href }: URL) {
-      super(href)
-
-      if (failHandshake) {
-        this.terminate()
-      }
-
-      const frames: ServerMessage[] = []
-      this.on(
-        'message',
-        text => frames.push(JSON.parse(String(text))),
-      )
-      sockets.push({
-        socket: this,
-        url: new URL(href),
-        frames,
-      })
-    }
-  }
-
-  const events = new EventTarget()
-  const metadata = new Map(Object.entries({
-    'meta[name=othrys-installation]': titanIdentity({ titanId: '' }),
-    'meta[name=othrys-titan]': primary,
-    'meta[name=othrys-token]': localToken(),
-  }).map(([
-    selector,
-    content,
-  ]) => [
-    selector,
-    {
-      content,
-      setAttribute: () => {},
-    },
-  ]))
-  const document = Object.assign(
-    new EventTarget(),
-    {
-      visibilityState: 'visible',
-      querySelector: metadata.get.bind(metadata),
-    },
-  )
-  vi.stubGlobal(
-    'document',
-    document,
-  )
-  vi.stubGlobal(
-    'window',
-    events,
-  )
-  vi.stubGlobal(
-    'addEventListener',
-    events.addEventListener.bind(events),
-  )
-  vi.stubGlobal(
-    'removeEventListener',
-    events.removeEventListener.bind(events),
-  )
-  vi.stubGlobal(
-    'dispatchEvent',
-    events.dispatchEvent.bind(events),
-  )
-  vi.stubGlobal(
-    'location',
-    new URL(`http://127.0.0.1:${othrys.port()}/titan/${primary}/`),
-  )
-  vi.stubGlobal(
-    'WebSocket',
-    ClientSocket,
-  )
-  const storage = new Map<string, string>()
-  vi.stubGlobal(
-    'localStorage',
-    {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (
-        key: string,
-        value: string,
-      ) => storage.set(
-        key,
-        value,
-      ),
-      removeItem: (key: string) => storage.delete(key),
-    },
-  )
-  const client = createTitanConnection()
-  const stop = client.start()
-
-  return {
-    client,
-    sockets,
-    failNewConnections: () => {
-      failHandshake = true
-    },
-    close: () => {
-      stop()
-
-      for (const { socket } of sockets) {
-        socket.terminate()
-      }
-
-      vi.unstubAllGlobals()
-    },
-  }
-}
 
 test(
   'a client resumes an unchanged home with only ready and retains every Titan state',
@@ -164,7 +43,10 @@ test(
       client,
       sockets,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const connected = () => [
       primary.id,
       background.id,
@@ -227,7 +109,10 @@ test(
     const {
       client,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const shown = ({ id }: { id: string }) => client.shownWorkspaces()
       .find(workspace => workspace.navigation.titanId === id)
     const onChange = vi.fn()
@@ -304,7 +189,10 @@ test(
     const {
       client,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const command = client.commandFor({ id: primary.id })
     const pages = () => client.shownWorkspaces()
       .find(workspace => workspace.navigation.titanId === primary.id)?.taskThreads
@@ -392,7 +280,10 @@ test(
       sockets,
       failNewConnections,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const offline: boolean[] = []
     const unsubscribe = client.subscribe(() => offline.push(client.snapshot().offline))
 
@@ -429,7 +320,10 @@ test(
       client,
       sockets,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const recoveries: unknown[] = []
     const unsubscribe = client.subscribe(() => recoveries.push(client.snapshot().recovery))
 
@@ -496,141 +390,6 @@ test(
       expect(recoveries.filter(recovery => recovery !== null)).toEqual([])
     } finally {
       unsubscribe()
-      close()
-    }
-  },
-)
-
-const sendLines = ({ messageId }: { messageId: string }) => pageLog.mock.calls
-  .map(([line]) => line)
-  .filter(line => line.messageId === messageId)
-
-test(
-  'the page logs how long each send stayed grey and waited for its turn',
-  async () => {
-    const primary = await othrys.titan()
-    const {
-      client,
-      close,
-    } = connectPage({ primary: primary.id })
-    const command = client.commandFor({ id: primary.id })
-
-    try {
-      await until({
-        what: 'the Titan to connect',
-        check: () => !!client.snapshot().connected,
-      })
-      const local = randomUUID()
-      await sendChatMessage({
-        command,
-        card: TITAN_CARD,
-        text: 'private owner words',
-        id: local,
-      })
-      await until({
-        what: 'both timings of the send',
-        check: () => sendLines({ messageId: local }).length === 2,
-      })
-      const logged = sendLines({ messageId: local })
-
-      expect(logged.map(line => line.operation).toSorted()).toEqual([
-        'page.send-ack',
-        'page.send-turn',
-      ])
-
-      for (const line of logged) {
-        expect(line).toMatchObject({
-          titanId: primary.id,
-          ms: expect.any(Number),
-          connection: 'local',
-          visibility: 'visible',
-        })
-      }
-
-      expect(JSON.stringify(logged)).not.toContain('private owner words')
-
-      vi.stubGlobal(
-        'location',
-        new URL(`https://owner.example.ts.net/titan/${primary.id}/`),
-      )
-      Object.assign(
-        document,
-        { visibilityState: 'hidden' },
-      )
-      const remote = randomUUID()
-      await sendChatMessage({
-        command,
-        card: TITAN_CARD,
-        text: 'sent from far away',
-        id: remote,
-      })
-
-      expect(sendLines({ messageId: remote })).toContainEqual(expect.objectContaining({
-        operation: 'page.send-ack',
-        connection: 'remote',
-        visibility: 'hidden',
-      }))
-    } finally {
-      close()
-    }
-  },
-)
-
-test(
-  'a task send stays grey until the task chat shows it',
-  async () => {
-    const primary = await othrys.titan()
-    await primary.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'timed',
-        '--title',
-        'Timed send',
-      ],
-    })
-    const task = await primary.task({ key: 'timed' })
-    const {
-      client,
-      close,
-    } = connectPage({ primary: primary.id })
-    const command = client.commandFor({ id: primary.id })
-
-    try {
-      await until({
-        what: 'the Titan to connect',
-        check: () => !!client.snapshot().connected,
-      })
-      await command({
-        name: 'page',
-        args: [
-          '--card',
-          task.id,
-        ],
-      })
-      await command({
-        name: 'thread',
-        args: [task.id],
-      })
-      const id = randomUUID()
-      await sendChatMessage({
-        command,
-        card: task.id,
-        text: 'start on this',
-        id,
-      })
-      await until({
-        what: 'the grey time once the chat has the message',
-        check: () => sendLines({ messageId: id }).some(line => line.operation === 'page.send-ack'),
-      })
-
-      expect(sendLines({ messageId: id })).toContainEqual(expect.objectContaining({
-        operation: 'page.send-ack',
-        taskId: task.id,
-      }))
-    } finally {
       close()
     }
   },
