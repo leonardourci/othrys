@@ -19,6 +19,7 @@ const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
 const SUBPIXEL = 1
 const READABLE_TASK_WIDTH = 24
+const GEOMETRY_CAPTURE_TIMEOUT_MS = 1_000
 const ENGINES = [
   'chromium',
   'webkit',
@@ -361,7 +362,8 @@ test(
             },
             boxes,
           }
-        }).catch(captureError => ({ captureError: String(captureError) }))
+        }, undefined, { timeout: GEOMETRY_CAPTURE_TIMEOUT_MS })
+          .catch(captureError => ({ captureError: String(captureError) }))
         console.error(
           'Working bar geometry:',
           JSON.stringify(
