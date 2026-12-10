@@ -121,6 +121,8 @@ const openWorkingBar = async ({ titan }: { titan: Titan }) => {
   }
 }
 
+const seenSpaces = new Set<string>()
+
 const fitsOneLine = async ({ bar }: { bar: Locator }) => {
   const space = await bar.evaluate(row => ({
     height: row.getBoundingClientRect().height,
@@ -131,6 +133,32 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
   const oneLine = space.height <= ONE_LINE_HEIGHT
   const onScreen = space.pastScreen <= SUBPIXEL
   const nothingOverflows = space.overflow <= SUBPIXEL
+
+  if (!(oneLine && onScreen && nothingOverflows)) {
+    const key = JSON.stringify(space)
+
+    if (!seenSpaces.has(key)) {
+      seenSpaces.add(key)
+      console.log(
+        'BAR',
+        space,
+        await bar.evaluate(row => ({
+          html: row.outerHTML,
+          viewport: innerWidth,
+          elements: [
+            row,
+            ...row.querySelectorAll('*'),
+          ].map(element => ({
+            tag: element.tagName,
+            class: element.className,
+            rect: element.getBoundingClientRect().toJSON(),
+            client: element.clientWidth,
+            scroll: element.scrollWidth,
+          })),
+        })),
+      )
+    }
+  }
 
   return oneLine && onScreen && nothingOverflows
 }
