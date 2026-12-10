@@ -60,7 +60,6 @@ interface LogFields {
   cost?: number
   // The page's tab, so lines from two tabs stay apart.
   tab?: string
-  // A send the page timed: its message, whether the page reached a local or remote server, and whether it was ever hidden while waiting.
   messageId?: string
   connection?: string
   visibility?: string

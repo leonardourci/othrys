@@ -9,7 +9,6 @@ export const SLOWEST_LIMIT = 10
 export const SLOWEST_MAX = 100
 const OPERATIONS_SHOWN = 30
 const MEMORY_POINTS = 24
-// A send whose bubble or badge lasted longer than this is listed with its message.
 const SLOW_SEND_MS = 5000
 const SEND_MEASURES = {
   'page.send-ack': 'grey bubble',
@@ -116,18 +115,7 @@ const ascending = ({ values }: { values: number[] }) => values.toSorted((
   b,
 ) => a - b)
 
-function median({ values }: { values: number[] }) {
-  const sorted = ascending({ values })
-
-  return sorted[Math.floor(sorted.length / 2)]
-}
-
-// Nearest rank: the smallest value that at least 90% of the values do not exceed.
-function ninetieth({ values }: { values: number[] }) {
-  const sorted = ascending({ values })
-
-  return sorted[Math.ceil(sorted.length * 9 / 10) - 1]
-}
+const upperMedian = ({ sorted }: { sorted: number[] }) => sorted[Math.floor(sorted.length / 2)]
 
 function sendReport({
   sends,
@@ -142,15 +130,22 @@ function sendReport({
   ]) => {
     const durations = sends.filter(line => line.operation === operation).map(line => line.ms)
 
-    return durations.length ? [
+    if (!durations.length) {
+      return []
+    }
+
+    const sorted = ascending({ values: durations })
+    const ninetiethNearestRank = Math.ceil(sorted.length * 9 / 10)
+
+    return [
       {
         measure,
         count: durations.length,
-        p50Ms: median({ values: durations }),
-        p90Ms: ninetieth({ values: durations }),
-        maxMs: Math.max(...durations),
+        p50Ms: upperMedian({ sorted }),
+        p90Ms: sorted[ninetiethNearestRank - 1],
+        maxMs: sorted.at(-1),
       },
-    ] : []
+    ]
   })
   const slow = sends.filter(line => line.ms > SLOW_SEND_MS)
     .toSorted((
@@ -354,7 +349,7 @@ export async function performanceReport({
   ]) => ({
     operation: key,
     count: group.count,
-    typicalMs: group.durations.length ? median({ values: group.durations }) : undefined,
+    typicalMs: upperMedian({ sorted: ascending({ values: group.durations }) }),
     worstMs: group.durations.length ? group.durations.reduce((
       worst,
       ms,

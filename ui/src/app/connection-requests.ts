@@ -355,8 +355,9 @@ export function createConnectionRequests({
         const activity = card?.sessionActivity ?? card?.activity
         const wasWorking = activity === 'working'
 
-        // A send restored after a reload has lost its click time.
-        if (message && !savedId) {
+        const isNewSend = savedId === undefined
+
+        if (message && isNewSend) {
           const idleBadge = card?.agent && activity === 'finished' ? 'waiting' : 'starting'
           sendTimings.start({
             id,
@@ -505,10 +506,10 @@ export function createConnectionRequests({
       const reply = message.reply && typeof message.reply === 'object' ? message.reply : undefined
       const replyFailed = reply && 'state' in reply && reply.state === 'failed'
 
-      // Any receipt means the server recorded the message.
-      sendTimings.answered({ id: request.id })
+      sendTimings.received({ id: request.id })
 
       if (message.state === 'failed' || replyFailed) {
+        sendTimings.turnFailed({ id: request.id })
         const replyDetail = replyFailed && 'detail' in reply ? reply.detail : undefined
         const reason = typeof replyDetail === 'string' ? replyDetail : message.detail
         const detail = typeof reason === 'string' ? reason : 'Turn could not start'

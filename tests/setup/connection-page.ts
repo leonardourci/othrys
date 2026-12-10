@@ -4,7 +4,6 @@ import type { ServerMessage } from '#core/server-transport.ts'
 import { titanIdentity, localToken } from '#core/server-state.ts'
 import { createTitanConnection } from '#web-app/connection-store.ts'
 
-// The real page connection store in a stand-in browser; the test file mocks the page's log.
 type PageSocket = {
   socket: WebSocket
   url: URL

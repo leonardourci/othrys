@@ -4,10 +4,7 @@ import type { PendingIntent } from '#web-shared/pending-intents.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { log } from './log.ts'
 
-// How long the owner saw each send's grey bubble and its starting or waiting badge, logged once each when it clears.
-
-// Sends whose bubble or badge never cleared are dropped, oldest first, past this many.
-const TRACKED_MAX = 50
+const MAX_UNFINISHED_SENDS = 50
 
 interface Send {
   titanId: string
@@ -57,7 +54,7 @@ export function createSendTimings() {
     }
   }
 
-  const cleared = ({
+  const bubbleCleared = ({
     id,
     send,
   }: {
@@ -103,8 +100,12 @@ export function createSendTimings() {
         },
       )
 
-      if (sends.size > TRACKED_MAX) {
-        sends.delete(sends.keys().next().value!)
+      if (sends.size > MAX_UNFINISHED_SENDS) {
+        const oldest = sends.keys().next()
+
+        if (!oldest.done) {
+          sends.delete(oldest.value)
+        }
       }
     },
     visibilityChanged() {
@@ -114,12 +115,11 @@ export function createSendTimings() {
         })
       }
     },
-    // Titan's bubble clears on the server's answer; a task's stays grey until its chat shows the message.
-    answered({ id }: { id: string }) {
+    received({ id }: { id: string }) {
       const send = sends.get(id)
 
       if (send?.grey && send.card === TITAN_CARD) {
-        cleared({
+        bubbleCleared({
           id,
           send,
         })
@@ -127,6 +127,17 @@ export function createSendTimings() {
     },
     refused({ id }: { id: string }) {
       sends.delete(id)
+    },
+    turnFailed({ id }: { id: string }) {
+      const send = sends.get(id)
+
+      if (send) {
+        send.badge = undefined
+        forgetDone({
+          id,
+          send,
+        })
+      }
     },
     shown({
       titanId,
@@ -153,7 +164,7 @@ export function createSendTimings() {
         ].includes(send.messageId))
 
         if (arrived) {
-          cleared({
+          bubbleCleared({
             id,
             send,
           })
@@ -177,7 +188,6 @@ export function createSendTimings() {
           continue
         }
 
-        // A badge replaced by an error never saw its turn start.
         const failed = pending[send.card]?.error !== undefined
         const started = intents.some(intent => intent.id === id && intent.stage === 'confirmed')
 
