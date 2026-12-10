@@ -1,4 +1,4 @@
-import type {} from '../../ui/src/shell/native-surface-state.ts'
+import type {} from '#web-shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { preview, type PreviewServer } from 'vite'

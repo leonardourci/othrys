@@ -89,6 +89,21 @@ export function Tooltip({
     }
   }
 
+  const hideOnBlur = ({
+    currentTarget,
+    relatedTarget,
+  }: FocusEvent<HTMLElement>) => {
+    if (!currentTarget.contains(relatedTarget)) {
+      hide()
+    }
+  }
+
+  const hideOnEscape = ({ key }: KeyboardEvent<HTMLElement>) => {
+    if (key === 'Escape') {
+      hide()
+    }
+  }
+
   const show = ({ currentTarget }: { currentTarget: HTMLElement }) => {
     if (disabled || !hasContent || currentTarget.closest('[data-dragging]')) {
       return
@@ -299,10 +314,7 @@ export function Tooltip({
           },
           onBlur: (event: FocusEvent<HTMLElement>) => {
             child.props.onBlur?.(event)
-
-            if (!event.currentTarget.contains(event.relatedTarget)) {
-              hide()
-            }
+            hideOnBlur(event)
           },
           onPointerDown: (event: PointerEvent<HTMLElement>) => {
             child.props.onPointerDown?.(event)
@@ -310,10 +322,7 @@ export function Tooltip({
           },
           onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
             child.props.onKeyDown?.(event)
-
-            if (event.key === 'Escape') {
-              hide()
-            }
+            hideOnEscape(event)
           },
         },
       )}{tooltip}
@@ -329,11 +338,7 @@ export function Tooltip({
       onPointerEnter={show}
       onPointerLeave={leave}
       onFocus={show}
-      onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          hide()
-        }
-      }}
+      onBlur={hideOnBlur}
       onPointerDown={event => {
         if (event.target instanceof Node && panel.current?.contains(event.target)) {
           return
@@ -341,11 +346,7 @@ export function Tooltip({
 
         hide()
       }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          hide()
-        }
-      }}
+      onKeyDown={hideOnEscape}
     >
       {children}
       {tooltip}
