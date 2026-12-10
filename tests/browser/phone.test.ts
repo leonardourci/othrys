@@ -123,11 +123,19 @@ const openWorkingBar = async ({ titan }: { titan: Titan }) => {
 
 const seenSpaces = new Set<string>()
 
-const fitsOneLine = async ({ bar }: { bar: Locator }) => {
+const fitsOneLine = async ({
+  bar,
+  width,
+}: {
+  bar: Locator
+  width: number
+}) => {
   const space = await bar.evaluate(row => ({
     height: row.getBoundingClientRect().height,
     pastScreen: row.getBoundingClientRect().right - innerWidth,
     overflow: row.scrollWidth - row.clientWidth,
+    viewport: innerWidth,
+    workspace: row.closest('[data-titan-workspace]')!.getBoundingClientRect().width,
   }))
 
   const oneLine = space.height <= ONE_LINE_HEIGHT
@@ -158,6 +166,16 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
         })),
       )
     }
+  }
+
+  if (oneLine && onScreen && nothingOverflows && space.workspace !== width) {
+    console.log(
+      'ACCEPTED STALE LAYOUT',
+      {
+        expected: width,
+        ...space,
+      },
+    )
   }
 
   return oneLine && onScreen && nothingOverflows
@@ -332,7 +350,10 @@ test(
         })
         await until({
           what: `the working bar on one line at ${width}px`,
-          check: () => fitsOneLine({ bar }),
+          check: () => fitsOneLine({
+            bar,
+            width,
+          }),
         })
         await until({
           what: `the action's verb uncut at ${width}px`,
@@ -400,7 +421,10 @@ test(
         })
         await until({
           what: `a long tool name on one line at ${width}px`,
-          check: () => fitsOneLine({ bar }),
+          check: () => fitsOneLine({
+            bar,
+            width,
+          }),
         })
       }
     } finally {
