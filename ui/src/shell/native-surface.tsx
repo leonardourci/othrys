@@ -35,19 +35,16 @@ export function NativeSurface() {
 
     window.othrysNativeSurface = null
     setSurface(null)
-
-    if (surface.token) {
-      const request = new URL('othrys://surface')
-      request.searchParams.set(
-        'token',
-        surface.token,
-      )
-      request.searchParams.set(
-        'action',
-        action,
-      )
-      location.href = request.href
-    }
+    const request = new URL('othrys://surface')
+    request.searchParams.set(
+      'token',
+      surface.token,
+    )
+    request.searchParams.set(
+      'action',
+      action,
+    )
+    location.href = request.href
   }
 
   if (!surface) {
@@ -70,14 +67,12 @@ export function NativeSurface() {
     )
   }
 
-  const dismissLabel = action === 'settings' ? 'Cancel' : 'Later'
-
   return (
     <Dialog title={surface.title} close={() => act({ action: 'dismiss' })}>
       <div className="flex flex-col gap-4 p-4 text-ui">
         <p role="status">{surface.message}</p>
         <div className="flex justify-end gap-2">
-          <Button onClick={() => act({ action: 'dismiss' })}>{dismissLabel}</Button>
+          <Button onClick={() => act({ action: 'dismiss' })}>{surface.dismissLabel}</Button>
           <Button variant="primary" onClick={() => act({ action })}>{surface.label}</Button>
         </div>
       </div>

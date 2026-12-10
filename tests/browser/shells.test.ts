@@ -145,6 +145,7 @@ test(
         token: 'test-update-token',
         action: 'download',
         label: 'Update',
+        dismissLabel: 'Later',
       }
       window.dispatchEvent(new Event('othrys-native-surface'))
     })
@@ -154,6 +155,13 @@ test(
     )
     await dialog.waitFor()
     expect(await dialog.getByRole('status').innerText()).toContain('1.2.3')
+    expect(await dialog.getByRole(
+      'button',
+      {
+        name: 'Later',
+        exact: true,
+      },
+    ).isVisible()).toBe(true)
     const session = await page.context().newCDPSession(page)
     await session.send('Page.enable')
     const navigation = new Promise<string>(resolve => session.once(
@@ -177,7 +185,7 @@ test(
 )
 
 test(
-  'host feedback survives UI mounting and can be dismissed without a host action',
+  'host feedback survives UI mounting and its notice dismisses through the host',
   async () => {
     const page = await openTitan({
       port,
@@ -188,6 +196,7 @@ test(
       window.othrysNativeSurface = {
         title: 'Othrys',
         message: 'Could not paste the image.',
+        token: 'test-notice-token',
       }
     })
     await page.goto(`http://127.0.0.1:${port}/`)
@@ -207,6 +216,12 @@ test(
     )
     await address.fill('https://example.com/')
     expect(await address.inputValue()).toBe('https://example.com/')
+    const session = await page.context().newCDPSession(page)
+    await session.send('Page.enable')
+    const navigation = new Promise<string>(resolve => session.once(
+      'Page.frameRequestedNavigation',
+      ({ url }) => resolve(url),
+    ))
     await notice.getByRole(
       'button',
       {
@@ -214,6 +229,9 @@ test(
         exact: true,
       },
     ).click()
+    const requested = new URL(await navigation)
+    expect(requested.searchParams.get('token')).toBe('test-notice-token')
+    expect(requested.searchParams.get('action')).toBe('dismiss')
     await notice.waitFor({ state: 'hidden' })
     expect(await page.evaluate(() => window.othrysNativeSurface)).toBe(null)
   },

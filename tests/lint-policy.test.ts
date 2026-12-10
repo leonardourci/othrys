@@ -2,7 +2,7 @@ import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
 test(
-  'only the Node watcher assignment keeps its positional signature',
+  'only the Node watcher assignment and cloned React handlers keep positional signatures',
   async () => {
     const eslint = new ESLint()
     const cases = [
@@ -26,6 +26,18 @@ test(
         source: "import fs from 'node:fs'; fs.readFile = (...args) => original(...args)",
         errors: 1,
       },
+      {
+        source: 'cloneElement(child, { onFocus: event => child.props.onFocus?.(event) })',
+        errors: 0,
+      },
+      {
+        source: 'cloneElement(child, { format: (value, unit) => value + unit })',
+        errors: 1,
+      },
+      {
+        source: 'const props = { onFocus: event => event.target }',
+        errors: 1,
+      },
     ]
 
     for (const {
@@ -34,7 +46,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'tests/watcher-policy.ts' },
+        { filePath: 'tests/signature-policy.ts' },
       )
       expect(results).toHaveLength(1)
       expect(results[0]!.fatalErrorCount).toBe(0)

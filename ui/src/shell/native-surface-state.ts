@@ -1,9 +1,10 @@
 type NativeSurfaceState = {
   title: string
   message: string
-  token?: string
+  token: string
   action?: string
   label?: string
+  dismissLabel?: string
 }
 
 declare global {

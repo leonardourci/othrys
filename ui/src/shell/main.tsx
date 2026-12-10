@@ -1,5 +1,5 @@
 import { Form } from '#web-shared/ui/form.tsx'
-import { NativeSurface } from '#web-shell/native-surface.tsx'
+import { NativeSurface } from './native-surface.tsx'
 import { createRoot } from 'react-dom/client'
 import { useState, type FormEvent } from 'react'
 import { Button, NativeInput } from '#web-shared/ui/controls.tsx'

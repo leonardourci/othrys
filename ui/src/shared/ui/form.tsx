@@ -5,7 +5,7 @@ export function Form({
   submit,
   onInput,
   ...props
-}: Omit<ComponentProps<'form'>, 'onSubmit'> & { submit?({ event }: { event: SubmitEvent<HTMLFormElement> }): void }) {
+}: Omit<ComponentProps<'form'>, 'onSubmit'> & { submit({ event }: { event: SubmitEvent<HTMLFormElement> }): void }) {
   const [
     error,
     setError,
@@ -35,7 +35,7 @@ export function Form({
         }
 
         setError('')
-        submit?.({ event })
+        submit({ event })
       }}
     >
       {children}

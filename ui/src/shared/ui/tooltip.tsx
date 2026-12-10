@@ -1,24 +1,10 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
-import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefCallback, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type EventHandler, type SyntheticEvent } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
 export const HOVER_CLAIM = 'othrys-tooltip'
 export const LINK_TOOLTIP_DELAY = 1500
 const GAP = 8
 const CLOSE_DELAY_MS = 180
-
-function followEvent<Event extends SyntheticEvent>({
-  first,
-  next,
-}: {
-  first?: EventHandler<Event>
-  next: EventHandler<Event>
-}): EventHandler<Event> {
-  // eslint-disable-next-line othrys/object-params
-  return event => {
-    first?.(event)
-    next(event)
-  }
-}
 
 export function TooltipPanel({ children }: { children: ReactNode }) {
   return <span className="tooltip-panel flex min-w-60 flex-col gap-2.5 px-0.5 py-1 has-[>.shared-usage]:gap-0 has-[>.shared-usage]:p-0 [&_.usage-session-details]:px-3.25 [&_.usage-session-details]:pt-0 [&_.usage-session-details]:pb-3.25">{children}</span>
@@ -66,43 +52,7 @@ export function Tooltip({
   const hasContent = content != null && content !== '' && typeof content !== 'boolean'
   const visible = requested && !disabled && hasContent
 
-  const child = isValidElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }>(children)
-    ? children : undefined
-  const childRef = child?.props.ref
-
-  const attach = useCallback<RefCallback<HTMLElement>>(
-    // eslint-disable-next-line othrys/object-params
-    element => {
-      anchor.current = element
-
-      if (typeof childRef === 'function') {
-        const cleanup = childRef(element)
-
-        return () => {
-          anchor.current = null
-
-          if (cleanup) {
-            cleanup()
-          } else {
-            childRef(null)
-          }
-        }
-      }
-
-      if (childRef) {
-        childRef.current = element
-      }
-
-      return () => {
-        anchor.current = null
-
-        if (childRef) {
-          childRef.current = null
-        }
-      }
-    },
-    [childRef],
-  )
+  const child = isValidElement<HTMLAttributes<HTMLElement>>(children) ? children : undefined
 
   const hide = () => {
     clearTimeout(timer.current)
@@ -139,10 +89,12 @@ export function Tooltip({
     }
   }
 
-  const show = () => {
-    if (disabled || !hasContent || anchor.current?.closest('[data-dragging]')) {
+  const show = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+    if (disabled || !hasContent || currentTarget.closest('[data-dragging]')) {
       return
     }
+
+    anchor.current = currentTarget
 
     if (!dismissal.current) {
       const controller = new AbortController()
@@ -187,7 +139,7 @@ export function Tooltip({
       {
         detail: {
           id,
-          anchor: anchor.current,
+          anchor: currentTarget,
         },
       },
     ))
@@ -316,30 +268,6 @@ export function Tooltip({
       throw new TypeError('Tooltip asChild requires one element.')
     }
 
-    const blur = ({
-      currentTarget,
-      relatedTarget,
-    }: FocusEvent<HTMLElement>) => {
-      if (!currentTarget.contains(relatedTarget)) {
-        hide()
-      }
-    }
-
-    const focus = ({
-      currentTarget,
-      target,
-    }: FocusEvent<HTMLElement>) => {
-      if (currentTarget === target) {
-        show()
-      }
-    }
-
-    const keydown = ({ key }: KeyboardEvent<HTMLElement>) => {
-      if (key === 'Escape') {
-        hide()
-      }
-    }
-
     const description = [
       child.props['aria-describedby'],
       visible ? id : undefined,
@@ -349,32 +277,40 @@ export function Tooltip({
       <>{cloneElement(
         child,
         {
-          ref: attach,
           'aria-describedby': description || undefined,
-          onPointerEnter: followEvent({
-            first: child.props.onPointerEnter,
-            next: show,
-          }),
-          onPointerLeave: followEvent({
-            first: child.props.onPointerLeave,
-            next: leave,
-          }),
-          onFocus: followEvent({
-            first: child.props.onFocus,
-            next: focus,
-          }),
-          onBlur: followEvent({
-            first: child.props.onBlur,
-            next: blur,
-          }),
-          onPointerDown: followEvent({
-            first: child.props.onPointerDown,
-            next: hide,
-          }),
-          onKeyDown: followEvent({
-            first: child.props.onKeyDown,
-            next: keydown,
-          }),
+          onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+            child.props.onPointerEnter?.(event)
+            show(event)
+          },
+          onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+            child.props.onPointerLeave?.(event)
+            leave()
+          },
+          onFocus: (event: FocusEvent<HTMLElement>) => {
+            child.props.onFocus?.(event)
+
+            if (event.currentTarget === event.target) {
+              show(event)
+            }
+          },
+          onBlur: (event: FocusEvent<HTMLElement>) => {
+            child.props.onBlur?.(event)
+
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              hide()
+            }
+          },
+          onPointerDown: (event: PointerEvent<HTMLElement>) => {
+            child.props.onPointerDown?.(event)
+            hide()
+          },
+          onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+            child.props.onKeyDown?.(event)
+
+            if (event.key === 'Escape') {
+              hide()
+            }
+          },
         },
       )}{tooltip}
       </>
@@ -383,7 +319,6 @@ export function Tooltip({
 
   return (
     <span
-      ref={anchor}
       className={`tooltip-anchor max-w-full min-w-0 [:where(&)]:inline-flex ${anchorClassName}`}
       data-tooltip-active={visible || undefined}
       aria-describedby={visible ? id : undefined}

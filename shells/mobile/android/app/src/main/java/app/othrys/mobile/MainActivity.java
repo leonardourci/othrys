@@ -186,11 +186,11 @@ public class MainActivity extends BridgeActivity {
             deferredErrors.add(message);
             return;
         }
-        showNativeSurface("Othrys", message, null, null, null, null);
+        showNativeSurface("Othrys", message, null, null, null, null, null);
         displayedError = message;
     }
 
-    String showNativeSurface(String title, String message, String label, String action,
+    String showNativeSurface(String title, String message, String label, String dismissLabel, String action,
                            Runnable runAction, Runnable dismiss) {
         if (displayedError != null) {
             deferredErrors.addFirst(displayedError);
@@ -201,7 +201,7 @@ public class MainActivity extends BridgeActivity {
         try {
             JSONObject surface = new JSONObject().put("title", title).put("message", message)
                     .put("token", token);
-            if (action != null) surface.put("action", action).put("label", label);
+            if (action != null) surface.put("action", action).put("label", label).put("dismissLabel", dismissLabel);
             nativeSurface = surface;
         } catch (JSONException error) {
             throw new IllegalStateException(error);

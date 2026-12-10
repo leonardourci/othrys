@@ -65,7 +65,7 @@ final class AppUpdate {
                     if (!isCurrent(generation)) return;
                     activity.showNativeSurface("Update Othrys", "A new Android app is available (" + update.optString("versionName")
                             + "). Your connection and login will be kept. Android will ask you to confirm installation.",
-                            "Update", "download", () -> download(generation, endpoint, update), null);
+                            "Update", "Later", "download", () -> download(generation, endpoint, update), null);
                 });
             } catch (Exception error) {
                 Log.d("OthrysUpdate", "Update check unavailable", error);
@@ -93,7 +93,7 @@ final class AppUpdate {
 
     private void download(int generation, URL endpoint, JSONObject update) {
         if (!isCurrent(generation)) return;
-        String progressToken = activity.showNativeSurface("Updating Othrys", "Downloading Othrys…", null, null, null, null);
+        String progressToken = activity.showNativeSurface("Updating Othrys", "Downloading Othrys…", null, null, null, null, null);
         executor.execute(() -> {
             File downloaded = null;
             try {
@@ -142,7 +142,7 @@ final class AppUpdate {
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(generation)) return;
                     activity.showNativeSurface("Update failed", "Could not download the update. Reconnect to try again.",
-                            null, null, null, null);
+                            null, null, null, null, null);
                 });
             }
         });
@@ -152,7 +152,7 @@ final class AppUpdate {
         if (activity.isFinishing() || activity.isDestroyed() || pending == null) return;
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             activity.showNativeSurface("Allow Othrys updates", "Turn on Allow from this source, then return to Othrys to install the update.",
-                    "Open settings", "settings", this::openInstallSettings, this::discardPending);
+                    "Open settings", "Cancel", "settings", this::openInstallSettings, this::discardPending);
             return;
         }
         awaitingPermission = false;
@@ -180,7 +180,7 @@ final class AppUpdate {
     private void installationUnavailable(RuntimeException error) {
         discardPending();
         Log.w("OthrysUpdate", "Could not open Android installation", error);
-        activity.showNativeSurface("Update failed", "Could not open Android installation.", null, null, null, null);
+        activity.showNativeSurface("Update failed", "Could not open Android installation.", null, null, null, null, null);
     }
 
     private void discardPending() {
