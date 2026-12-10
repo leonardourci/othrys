@@ -6,6 +6,8 @@ import { capItem } from '#store/size-cap.ts'
 import { findCard } from './push-rules.ts'
 import { UPDATES_MAX_PAGE, UPDATES_PAGE, updateTasks, type UpdatesPage } from './updates.ts'
 
+const READ_BATCH = 200
+
 export function taskUpdates({
   titanId,
   ref,
@@ -75,19 +77,37 @@ export function readUpdateEvents({
   before?: number
   limit: number
 }): TitanEvent[] {
-  return readEvents({
-    titanId,
-    before,
-    types,
-    descending: true,
-  })
-    .filter(event => {
-      const tasks = updateTasks({ event })
+  const shown = ({ event }: { event: TitanEvent }) => {
+    const tasks = updateTasks({ event })
 
-      return cardId === undefined ? tasks.length > 0 : tasks.includes(cardId)
+    return cardId === undefined ? tasks.length > 0 : tasks.includes(cardId)
+  }
+
+  // Not every event is an Updates row, so the read goes back one batch at a time until the page is full.
+  const batch = Math.max(
+    limit,
+    READ_BATCH,
+  )
+  const found: TitanEvent[] = []
+  let cursor = before
+  let more = true
+
+  while (more && found.length < limit) {
+    const read = readEvents({
+      titanId,
+      cardId,
+      types,
+      before: cursor,
+      descending: true,
+      limit: batch,
     })
-    .slice(
-      0,
-      limit,
-    )
+    found.push(...read.filter(event => shown({ event })))
+    more = read.length === batch
+    cursor = read.at(-1)?.seq
+  }
+
+  return found.slice(
+    0,
+    limit,
+  )
 }

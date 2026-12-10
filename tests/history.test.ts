@@ -33,6 +33,8 @@ const BASE = Date.parse('2099-01-01T00:00:00.000Z')
 
 interface Fixture {
   titan: Titan
+  // The task the bulk events belong to.
+  busy: string
   // The log position before the first bulk event.
   last: number
   through: number
@@ -48,7 +50,8 @@ const replyAfter = ({ k }: { k: number }) => 1 + Math.floor(k * (EVENTS - 1) / R
 
 const inGap = ({ k }: { k: number }) => k >= GAP.from && k < GAP.to
 
-// Events a second apart from 2099-01-01, a task brief every BRIEF_EVERY of them.
+// Events a second apart from 2099-01-01, a task brief every BRIEF_EVERY of them, which Updates shows; the automatic
+// visibility changes between them it does not.
 async function insertEvents({
   titanId,
   card,
@@ -83,6 +86,7 @@ async function insertEvents({
         } : {
           before: false,
           after: false,
+          automatic: true,
         },
       } as NativeFact['event']
       facts.push({
@@ -228,6 +232,7 @@ async function longTitan(): Promise<Fixture> {
 
   fixture = {
     titan,
+    busy,
     get last() {
       return loadTitan({ titanId: titan.id }).state.eventIds.bulk1! - 1
     },
@@ -1208,5 +1213,50 @@ test(
       'task.created',
       'task.moved-in',
     ]))
+  },
+)
+
+test(
+  'an Updates page reads back past the events it does not show until it is full, and the next page follows on',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await longTitan()
+    const updates = async ({ before }: { before: string[] }) => await titan.owner({
+      args: [
+        'task',
+        'updates',
+        busy,
+        ...before,
+      ],
+    }) as unknown as {
+      events: {
+        type: string
+        data: { after?: string }
+      }[]
+      older: number
+    }
+
+    const newest = await updates({ before: [] })
+    const next = await updates({
+      before: [
+        '--before',
+        String(newest.older),
+      ],
+    })
+    const briefs = [
+      ...newest.events,
+      ...next.events,
+    ].map(event => event.data.after)
+
+    expect(newest.events).toHaveLength(50)
+    expect(briefs).toEqual(Array.from(
+      { length: 100 },
+      (
+        _,
+        index,
+      ) => `bulk ${EVENTS - index * BRIEF_EVERY}`,
+    ))
   },
 )
