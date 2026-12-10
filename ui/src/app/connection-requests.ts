@@ -35,6 +35,38 @@ export function createConnectionRequests({
   updateTitans({ rows }: { rows: TitanSummary[] }): void
   send({ message }: { message: unknown }): void
 }) {
+  // An unanswered command that is safe to resend keeps its preview and goes out again; the socket stays as it is.
+  const holdForRetry = ({
+    request,
+    error,
+  }: {
+    request: Request
+    error: CommandFailure
+  }) => {
+    if (request.saveId || request.optimistic) {
+      request.checking = true
+      request.unconfirmed()
+    }
+
+    if (request.sent) {
+      if (request.optimistic) {
+        request.scope.resource.unknown({
+          id: request.id,
+          error,
+        })
+      }
+
+      if (request.creation) {
+        titans.unknown({
+          id: request.creation,
+          error,
+        })
+      }
+    }
+
+    request.sent = false
+  }
+
   const flush = () => {
     if (connection.socket?.readyState !== WebSocket.OPEN) {
       return
@@ -88,37 +120,22 @@ export function createConnectionRequests({
             outcome: 'unknown',
           })
 
-          if (request.saveId || (request.checking && request.retry)) {
-            request.checking = true
-            request.unconfirmed()
-            request.sent = false
+          if (request.retry) {
+            holdForRetry({
+              request,
+              error,
+            })
             publish()
             flush()
 
             return
           }
 
-          if (request.optimistic || request.creation) {
-            request.scope.resource.unknown({
-              id: request.id,
-              error,
-            })
+          requests.delete(request.id)
+          request.reject({ error })
 
-            if (request.creation) {
-              titans.unknown({
-                id: request.creation,
-                error,
-              })
-            }
-
-            connection.socket?.close()
-          } else {
-            requests.delete(request.id)
-            request.reject({ error })
-
-            if (!backgroundRequest({ request })) {
-              request.scope.error = error.message
-            }
+          if (!backgroundRequest({ request })) {
+            request.scope.error = error.message
           }
 
           publish()
@@ -511,34 +528,14 @@ export function createConnectionRequests({
       clearTimeout(request.timer)
 
       if (request.retry) {
-        if (request.saveId || request.optimistic) {
-          request.checking = true
-          request.unconfirmed()
-        }
-
-        if (request.sent) {
-          const error = new CommandFailure({
+        holdForRetry({
+          request,
+          error: new CommandFailure({
             message: 'Connection lost before confirmation.',
             code: 'DISCONNECTED',
             outcome: 'unknown',
-          })
-
-          if (request.optimistic) {
-            request.scope.resource.unknown({
-              id: request.id,
-              error,
-            })
-          }
-
-          if (request.creation) {
-            titans.unknown({
-              id: request.creation,
-              error,
-            })
-          }
-        }
-
-        request.sent = false
+          }),
+        })
       } else {
         requests.delete(request.id)
         request.reject({

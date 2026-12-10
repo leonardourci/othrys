@@ -81,10 +81,6 @@ export function Composer({
     setSending,
   ] = useState(false)
   const [
-    checking,
-    setChecking,
-  ] = useState(false)
-  const [
     tall,
     setTall,
   ] = useState(false)
@@ -242,7 +238,7 @@ export function Composer({
       draft,
       comments: sendable,
     }
-    setSending(true); setChecking(false)
+    setSending(true)
 
     if (taken) {
       write({
@@ -263,7 +259,6 @@ export function Composer({
           text,
           attempt.current.id,
         ],
-        onChecking: () => setChecking(true),
       })
     } catch {
       // The chat keeps a message that was not sent, marked with a retry; the error is shown there.
@@ -275,7 +270,6 @@ export function Composer({
         attempt: null,
       })
       setSending(false)
-      setChecking(false)
     }
   }
 
@@ -314,7 +308,6 @@ export function Composer({
 
   return (
     <>
-      {checking && <p className="save-checking muted small" role="status">Checking whether your message was saved. Retrying automatically.</p>}
       <ComposerFrame
         ref={form}
         className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-composer-tall! ${touchPadding}`}

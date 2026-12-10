@@ -376,6 +376,8 @@ export function createTitanConnection() {
     return next.state
   }
 
+  const unreachable = () => offline && failures > 0
+
   const visible = ({ scope = selection() }: { scope?: Scope } = {}) => {
     const resource = scope.resource.snapshot()
 
@@ -413,10 +415,12 @@ export function createTitanConnection() {
       connected: scope.ready && socket?.readyState === WebSocket.OPEN
         && homeReady
         && resource.confirmed.seq >= (scope.expectedSeq ?? 0),
-      offline: offline && failures > 0,
+      offline: unreachable(),
       loaded: scope.hasSnapshot || scope.failed,
       loading: scope.ready || scope.failed ? '' : scope.id,
-      checking: [...requests.values()].some(request => request.scope === scope && request.checking),
+      // While the server answers, an unconfirmed save retries without a banner.
+      checking: unreachable()
+        && [...requests.values()].some(request => request.scope === scope && request.checking),
       creating: !!scope.creation && scope.id.startsWith('pending-'),
       error: scope.creation && scope.failed ? '' : scope.error,
       titanThread: scope.thread,
