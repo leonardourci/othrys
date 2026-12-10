@@ -78,13 +78,23 @@ test(
         'location',
         new URL(`https://owner.example.ts.net/titan/${primary.id}/`),
       )
-      Object.assign(
-        document,
-        { visibilityState: 'hidden' },
-      )
       const remote = randomUUID()
       await sendChatMessage({
-        command,
+        command: request => {
+          const sending = command(request)
+          Object.assign(
+            document,
+            { visibilityState: 'hidden' },
+          )
+          document.dispatchEvent(new Event('visibilitychange'))
+          Object.assign(
+            document,
+            { visibilityState: 'visible' },
+          )
+          document.dispatchEvent(new Event('visibilitychange'))
+
+          return sending
+        },
         card: TITAN_CARD,
         text: 'sent from far away',
         id: remote,

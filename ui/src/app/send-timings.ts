@@ -139,8 +139,7 @@ export function createSendTimings() {
         })
       }
     },
-    // A closed task chat can no longer say when the message appeared; the badge stays on the card.
-    chatsOpen({
+    discardClosedChatBubbleTimings({
       titanId,
       cards,
     }: {

@@ -218,7 +218,7 @@ export function createTitanConnection() {
             index,
           ) => args[index - 1] === '--card')
           scope.threads.retain({ cards })
-          sendTimings.chatsOpen({
+          sendTimings.discardClosedChatBubbleTimings({
             titanId: scope.id,
             cards,
           })
