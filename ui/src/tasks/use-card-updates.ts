@@ -87,13 +87,7 @@ export function useCardUpdates({
     return page
   }
 
-  const publish = ({
-    task,
-    list,
-  }: {
-    task: string
-    list: UpdatesList
-  }) => {
+  const publish = ({ list }: { list: UpdatesList }) => {
     const history = {
       task,
       list,
@@ -119,7 +113,6 @@ export function useCardUpdates({
 
       if (held.task === task && held.list?.older === before) {
         publish({
-          task,
           list: withOlder({
             list: held.list,
             read: older,
@@ -172,7 +165,6 @@ export function useCardUpdates({
           }
 
           publish({
-            task,
             list: withNewest({
               list: latest.current.task === task ? latest.current.list : undefined,
               read: page,
