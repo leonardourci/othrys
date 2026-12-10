@@ -525,6 +525,7 @@ export async function mountOwnedTitan({
       closed: () => closed,
       send,
       kick,
+      draftSaved: titansChanged,
       agents,
       catalogCommand,
       fileIndex,
