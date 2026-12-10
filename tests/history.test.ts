@@ -1221,13 +1221,24 @@ test(
         'titan',
         'send',
         '--text',
-        `How is [@it](othrys-task:${encodeURIComponent(task)}) going?`,
+        // A chip may percent-encode any character of the id it names.
+        `How is [@it](othrys-task:${task.replace(
+          't',
+          '%74',
+        )}) going?`,
       ],
     })
     await until({
       what: 'the message to join the task history',
       check: async () => (await types({ titan: source })).includes('titan.message'),
     })
+    expect((await source.owner({
+      args: [
+        'task',
+        'updates',
+        task,
+      ],
+    })).events).toContainEqual(expect.objectContaining({ type: 'titan.message' }))
 
     await source.owner({
       args: [

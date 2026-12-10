@@ -1,5 +1,6 @@
 import type { TitanEvent } from './model.ts'
 import type { LogEntry } from '#store/log.ts'
+import { taskMentions } from '#titan/mentions.ts'
 
 export interface EventSelection {
   titanId: string
@@ -43,6 +44,7 @@ function namedCards({ event }: { event: TitanEvent }): string[] {
     return [
       event.cardId,
       event.data.task ?? '',
+      ...taskMentions({ text: event.data.text }).map(mention => mention.id),
     ]
   }
 
