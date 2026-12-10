@@ -148,8 +148,7 @@ export function TurnFooter({
               seconds: true,
             })}`}
           >
-            <span>Worked for {took}
-            </span>
+            <span>Worked for {took}</span>
           </Tooltip>
         )}
     </MessageFooter>

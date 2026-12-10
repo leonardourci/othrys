@@ -52,8 +52,6 @@ export function Tooltip({
   const hasContent = content != null && content !== '' && typeof content !== 'boolean'
   const visible = requested && !disabled && hasContent
 
-  const child = isValidElement<HTMLAttributes<HTMLElement>>(children) ? children : undefined
-
   const hide = () => {
     clearTimeout(timer.current)
     clearTimeout(closeTimer.current)
@@ -263,10 +261,11 @@ export function Tooltip({
   ))
 
   if (asChild) {
-    if (!child) {
+    if (!isValidElement<HTMLAttributes<HTMLElement>>(children)) {
       throw new TypeError('Tooltip asChild requires one element.')
     }
 
+    const child = children
     const description = [
       child.props['aria-describedby'],
       visible ? id : undefined,
@@ -287,8 +286,10 @@ export function Tooltip({
           },
           onFocus: (event: FocusEvent<HTMLElement>) => {
             child.props.onFocus?.(event)
+            const focusedByKeyboard = event.currentTarget === event.target
+              && event.currentTarget.matches(':focus-visible')
 
-            if (event.currentTarget === event.target) {
+            if (focusedByKeyboard) {
               show(event)
             }
           },

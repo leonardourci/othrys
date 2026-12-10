@@ -36,7 +36,7 @@ public class NativeSurfaceTest {
     private final AtomicReference<CountDownLatch> pageFinished = new AtomicReference<>();
     private final AtomicReference<CountDownLatch> surfaceActionHandled = new AtomicReference<>();
 
-    @Test public void updateActionsRejectStaleTokensAndDismissErrorsInTheHost() throws Exception {
+    @Test public void updateDownloadSurvivesReloadAndHostRejectsStaleSurfaceTokens() throws Exception {
         Context context = instrumentation.getTargetContext();
         SharedPreferences preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
         String previousServer = preferences.getString("server", null);
@@ -44,9 +44,12 @@ public class NativeSurfaceTest {
         CountDownLatch observerInstalled = new CountDownLatch(1);
         CountDownLatch manifestRequested = new CountDownLatch(1);
         CountDownLatch releaseManifest = new CountDownLatch(1);
+        CountDownLatch downloadRequested = new CountDownLatch(1);
+        CountDownLatch releaseDownload = new CountDownLatch(1);
         InetAddress loopback = InetAddress.getByName("127.0.0.1");
         try (ServerSocket server = new ServerSocket(0, 0, loopback)) {
-            Thread responses = new Thread(() -> serve(server, observerInstalled, manifestRequested, releaseManifest));
+            Thread responses = new Thread(() -> serve(server, observerInstalled, manifestRequested, releaseManifest,
+                    downloadRequested, releaseDownload));
             responses.start();
             String address = "http://127.0.0.1:" + server.getLocalPort() + "/";
             preferences.edit().putString("server", address).commit();
@@ -80,12 +83,18 @@ public class NativeSurfaceTest {
             observerInstalled.countDown();
             assertTrue("Update manifest was not requested", manifestRequested.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             MainActivity running = activity;
-            instrumentation.runOnMainSync(() -> running.showNativeError("Could not paste the image."));
-            waitFor("window.othrysNativeSurface?.message === 'Could not paste the image.'");
             releaseManifest.countDown();
             waitFor("window.othrysNativeSurface?.title === 'Update Othrys'");
             String oldToken = surfaceToken();
             navigate("download", oldToken);
+            assertTrue("Update download was not requested", downloadRequested.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            waitFor("window.othrysNativeSurface?.title === 'Updating Othrys'");
+            evaluate("window.beforeReload = true");
+            loadPage(view::reload);
+            waitFor("window.beforeReload === undefined && document.readyState === 'complete' && window.othrysNativeSurface === null");
+            instrumentation.runOnMainSync(() -> running.showNativeError("Could not paste the image."));
+            waitFor("window.othrysNativeSurface?.message === 'Could not paste the image.'");
+            releaseDownload.countDown();
             waitFor("window.othrysNativeSurface?.title === 'Update failed'");
             String failureToken = surfaceToken();
             instrumentation.runOnMainSync(() -> running.showNativeError("No browser is available to open this link."));
@@ -96,16 +105,10 @@ public class NativeSurfaceTest {
             assertEquals(failureToken, surfaceToken());
             navigate("dismiss", failureToken);
             waitFor("window.othrysNativeSurface?.message === 'Could not paste the image.'");
-            String errorToken = surfaceToken();
-            navigate("dismiss", errorToken);
+            navigate("dismiss", surfaceToken());
             waitFor("window.othrysNativeSurface?.message === 'No browser is available to open this link.'");
             navigate("dismiss", surfaceToken());
             waitFor("window.othrysNativeSurface === null");
-            instrumentation.runOnMainSync(() -> running.showNativeError("Error before reload"));
-            waitFor("window.othrysNativeSurface?.message === 'Error before reload'");
-            evaluate("window.beforeReload = true");
-            loadPage(view::reload);
-            waitFor("window.beforeReload === undefined && document.readyState === 'complete' && window.othrysNativeSurface === null");
             instrumentation.runOnMainSync(() -> running.showNativeError("Error before Back"));
             waitFor("window.othrysNativeSurface?.message === 'Error before Back'");
             loadPage(() -> running.getOnBackPressedDispatcher().onBackPressed());
@@ -113,6 +116,7 @@ public class NativeSurfaceTest {
         } finally {
             observerInstalled.countDown();
             releaseManifest.countDown();
+            releaseDownload.countDown();
             if (activity != null) {
                 MainActivity running = activity;
                 instrumentation.runOnMainSync(running::finish);
@@ -160,37 +164,15 @@ public class NativeSurfaceTest {
     }
 
     private void serve(ServerSocket server, CountDownLatch observerInstalled, CountDownLatch manifestRequested,
-                       CountDownLatch releaseManifest) {
+                       CountDownLatch releaseManifest, CountDownLatch downloadRequested, CountDownLatch releaseDownload) {
         try {
             if (!observerInstalled.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("WebView observer was not installed");
             }
             while (!server.isClosed()) {
-                try (Socket socket = server.accept()) {
-                    socket.setSoTimeout((int) TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
-                    BufferedReader request = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-                    String first = request.readLine();
-                    for (int header = 0; header < MAX_HEADER_LINES; header++) {
-                        String line = request.readLine();
-                        if (line == null || line.isEmpty()) break;
-                    }
-                    String checksum = "0000000000000000000000000000000000000000000000000000000000000000";
-                    boolean manifest = first != null && first.startsWith("GET /android-update HTTP/");
-                    if (manifest) {
-                        manifestRequested.countDown();
-                        if (!releaseManifest.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                            throw new IllegalStateException("Update manifest was not released");
-                        }
-                    }
-                    String body = manifest
-                            ? "{\"versionCode\":2000000000,\"versionName\":\"trial\",\"sha256\":\"" + checksum
-                              + "\",\"apk\":\"2000000000-" + checksum + ".apk\"}"
-                            : "<html><title>Scratch Othrys</title></html>";
-                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                    socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + bytes.length
-                            + "\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-                    socket.getOutputStream().write(bytes);
-                }
+                Socket socket = server.accept();
+                new Thread(() -> respond(server, socket, manifestRequested, releaseManifest, downloadRequested,
+                        releaseDownload)).start();
             }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -198,5 +180,41 @@ public class NativeSurfaceTest {
         } catch (java.io.IOException error) {
             if (!server.isClosed()) throw new IllegalStateException(error);
         }
+    }
+
+    private void respond(ServerSocket server, Socket socket, CountDownLatch manifestRequested, CountDownLatch releaseManifest,
+                         CountDownLatch downloadRequested, CountDownLatch releaseDownload) {
+        try (Socket connection = socket) {
+            connection.setSoTimeout((int) TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS));
+            BufferedReader request = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+            String first = request.readLine();
+            for (int header = 0; header < MAX_HEADER_LINES; header++) {
+                String line = request.readLine();
+                if (line == null || line.isEmpty()) break;
+            }
+            String checksum = "0000000000000000000000000000000000000000000000000000000000000000";
+            boolean manifest = first != null && first.startsWith("GET /android-update HTTP/");
+            boolean download = first != null && first.startsWith("GET /android-update/");
+            if (manifest) holdResponse(manifestRequested, releaseManifest, "Update manifest was not released");
+            if (download) holdResponse(downloadRequested, releaseDownload, "Update download was not released");
+            String body = manifest
+                    ? "{\"versionCode\":2000000000,\"versionName\":\"trial\",\"sha256\":\"" + checksum
+                      + "\",\"apk\":\"2000000000-" + checksum + ".apk\"}"
+                    : "<html><title>Scratch Othrys</title></html>";
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            connection.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + bytes.length
+                    + "\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            connection.getOutputStream().write(bytes);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(error);
+        } catch (java.io.IOException error) {
+            if (!server.isClosed()) throw new IllegalStateException(error);
+        }
+    }
+
+    private void holdResponse(CountDownLatch requested, CountDownLatch release, String failure) throws InterruptedException {
+        requested.countDown();
+        if (!release.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) throw new IllegalStateException(failure);
     }
 }

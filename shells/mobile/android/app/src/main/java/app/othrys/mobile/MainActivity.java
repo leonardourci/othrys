@@ -32,7 +32,7 @@ public class MainActivity extends BridgeActivity {
     private Runnable surfaceDismiss;
     private String displayedError;
     private final ArrayDeque<String> deferredErrors = new ArrayDeque<>();
-    private boolean checkOnPageFinished;
+    private boolean checkUpdateOnPageFinished;
     private String pageLoading;
 
     @Override
@@ -62,8 +62,8 @@ public class MainActivity extends BridgeActivity {
                 if (url.equals(pageLoading)) {
                     pageLoading = null;
                     publishNativeSurface();
-                    if (checkOnPageFinished && sameServer(Uri.parse(url))) {
-                        checkOnPageFinished = false;
+                    if (checkUpdateOnPageFinished && sameServer(Uri.parse(url))) {
+                        checkUpdateOnPageFinished = false;
                         appUpdate.check(server);
                     }
                 }
@@ -146,7 +146,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void connect(WebView view) {
-        checkOnPageFinished = true;
+        checkUpdateOnPageFinished = true;
         view.loadUrl(server);
     }
 
@@ -284,7 +284,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void showConnection(boolean offline) {
-        checkOnPageFinished = false;
+        checkUpdateOnPageFinished = false;
+        appUpdate.clearCheck();
         clearPageState();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         if (server != null) page.appendQueryParameter("server", server);
@@ -293,8 +294,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void clearPageState() {
+        Runnable dismiss = surfaceDismiss;
         deferredErrors.clear();
         clearNativeSurface();
-        appUpdate.clearCheck();
+        if (dismiss != null) dismiss.run();
     }
 }

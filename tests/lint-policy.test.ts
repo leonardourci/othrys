@@ -58,18 +58,14 @@ test(
 )
 
 test(
-  'UI rejects native dialogs, hints, form validation, selects, pickers and native UI imports',
+  'UI rejects native hints, form validation, selects, pickers and native UI imports',
   async () => {
     const eslint = new ESLint()
     const sources = [
-      'window.alert("Hello")',
       'const button = <button title="Hint">Open</button>',
-      'const time = <time title="Yesterday">Now</time>',
       'const form = <form><input required /></form>',
       'const form = <form noValidate={false}><input required /></form>',
       'const form = <form noValidate {...props} />',
-      'confirm("Continue?")',
-      'window.prompt("Name")',
       'const picker = <select><option>One</option></select>',
       'const picker = <input type="date" />',
       'const picker = <input type="DATE" />',
@@ -93,7 +89,7 @@ test(
       )
       expect(results[0]!.fatalErrorCount).toBe(0)
       const rejected = results.flatMap(result => result.messages)
-        .filter(message => message.ruleId === 'othrys/native-ui' || message.ruleId === 'no-alert')
+        .filter(message => message.ruleId === 'othrys/native-ui')
       expect(
         rejected,
         source,

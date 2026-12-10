@@ -376,10 +376,7 @@ const MessageRow = memo(function MessageRow({
                 seconds: true,
               })}`}
             >
-              <time
-                dateTime={sentAt}
-              >{clock({ at: sentAt })}
-              </time>
+              <time dateTime={sentAt}>{clock({ at: sentAt })}</time>
             </Tooltip>
           )}
           <CopyButton
