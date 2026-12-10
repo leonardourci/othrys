@@ -36,8 +36,7 @@ const holding = ({ messages }: { messages: TitanMessage[] }): TitanState => ({
   titanMessages: messages,
 })
 
-// What a restart would build: the same messages as new objects, with nothing worked out for them yet.
-const rebuilt = ({ messages }: { messages: TitanMessage[] }) =>
+const rebuiltFromClonedMessages = ({ messages }: { messages: TitanMessage[] }) =>
   messageIndex({ state: holding({ messages: structuredClone(messages) }) })
 
 test(
@@ -148,7 +147,7 @@ test(
       expect(
         messageIndex({ state: holding({ messages }) }),
         name,
-      ).toEqual(rebuilt({ messages }))
+      ).toEqual(rebuiltFromClonedMessages({ messages }))
     }
   },
 )
@@ -156,7 +155,6 @@ test(
 test(
   'a page built from the newest messages gives the lines of older sends the same receipts as one built from all of them',
   () => {
-  // Sixty sends of the same words, one with an id the transcript records, then more than a window of other messages.
     const messages = [
       ...Array.from(
         { length: 60 },
@@ -194,7 +192,6 @@ test(
       at: at({ minute }),
       inputUuid,
     })
-    // Both reach the transcript long after they were sent.
     const transcript = [
       line({
         id: 'late-by-id',
@@ -217,13 +214,13 @@ test(
     const paged = rows({
       saved: windowMessages({
         index,
-        start: index.sorted.length - MESSAGE_WINDOW,
-        end: index.sorted.length,
+        start: index.oldestFirst.length - MESSAGE_WINDOW,
+        end: index.oldestFirst.length,
         transcript,
       }),
     })
 
-    expect(paged).toEqual(rows({ saved: index.sorted }))
+    expect(paged).toEqual(rows({ saved: index.oldestFirst }))
     expect(paged.map(row => [
       row.reference,
       row.receipt,
