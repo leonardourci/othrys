@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
+import { EventIndex, matches, walk, type EventSelection, type IndexedEvent } from './event-index.ts'
 import { nativeHome } from './native-home.ts'
 import { nativeEvent, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
@@ -9,72 +10,84 @@ import { heldTitan } from './store.ts'
 import { readLog, type LogEntry, type LogPosition } from '#store/log.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 
-export interface EventSelection {
-  titanId: string
-  cardId?: string
-  cardIds?: string[]
-  types?: string[]
-  after?: number
-  before?: number
-  ids?: string[]
-  seqs?: number[]
-  limit?: number
-  descending?: boolean
-  atOrAfter?: string
-  atOrBefore?: string
-  actor?: string
-}
+export type { EventSelection } from './event-index.ts'
 
 interface CachedLog {
   position: LogPosition
   entries: LogEntry[]
 }
 
-const homes = new WeakMap<ReturnType<typeof nativeHome>, Map<string, CachedLog>>()
+interface IndexedHome {
+  logs: Map<string, CachedLog>
+  indexes: Map<string, EventIndex>
+}
 
-const matchesSequenceAndType = ({
-  seq,
-  type,
-  selection,
+interface EventLogScope {
+  foreign: boolean
+  scope: string
+  path: string
+  entries: LogEntry[]
+}
+
+const homes = new WeakMap<ReturnType<typeof nativeHome>, IndexedHome>()
+
+// Entries already read stay in memory; a call reads only what the log gained.
+function loggedEntries({
+  logs,
+  path,
+  through,
 }: {
-  seq: number
-  type: string
-  selection: EventSelection
-}) => {
-  if (seq <= (selection.after ?? 0)
-    || (selection.before !== undefined && seq >= selection.before)) {
-    return false
+  logs: Map<string, CachedLog>
+  path: string
+  through: LogPosition
+}): LogEntry[] {
+  let cached = logs.get(path)
+
+  if (!cached || cached.position.bytes > through.bytes) {
+    cached = {
+      position: {
+        n: 0,
+        bytes: 0,
+      },
+      entries: [],
+    }
+    logs.set(
+      path,
+      cached,
+    )
   }
 
-  return selection.types === undefined || selection.types.includes(type)
+  if (cached.position.bytes < through.bytes) {
+    const appended: LogEntry[] = []
+    cached.position = readLog({
+      path,
+      after: cached.position,
+      through,
+      readOnly: true,
+      accept: ({ entry }) => appended.push(entry),
+    })
+
+    for (const entry of appended) {
+      cached.entries.push(entry)
+    }
+  }
+
+  return cached.entries
 }
 
-function matchesActorAndTime({
-  at,
-  actor,
-  selection,
+// Every log that holds a Titan's events, a moved task's first, so its departure is the copy kept.
+function eventLogs({
+  home,
+  logs,
+  titanId,
+  cardId,
 }: {
-  at: string
-  actor: string
-  selection: EventSelection
-}): boolean {
-  return (selection.actor === undefined || actor === selection.actor)
-    && (selection.atOrAfter === undefined || at >= selection.atOrAfter)
-    && (selection.atOrBefore === undefined || at <= selection.atOrBefore)
-}
-
-function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[] {
-  const {
-    titanId,
-    cardId,
-  } = selection
-  const home = nativeHome()
-  const logs = homes.get(home) ?? new Map<string, CachedLog>()
-  homes.set(
-    home,
-    logs,
-  )
-  const view = home.files.positions({ titan: titanId })
+  home: ReturnType<typeof nativeHome>
+  logs: Map<string, CachedLog>
+  titanId: string
+  cardId?: string
+}): EventLogScope[] {
+  const view = home.files.segments({ titan: titanId })
 
   if (!view) {
     return []
@@ -84,74 +97,8 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
     throw view.issue
   }
 
-  const scopes = [
-    {
-      foreign: false,
-      scope: titanId,
-      path: join(
-        titanFiles({
-          home: home.path,
-          titan: titanId,
-        }),
-        'titan.log',
-      ),
-      ...view,
-    },
-  ]
-
-  for (const [
-    task,
-    scope,
-  ] of view.tasks) {
-    if (scope.issue) {
-      if (cardId === task) {
-        throw scope.issue
-      }
-
-      continue
-    }
-
-    scopes.push({
-      foreign: false,
-      scope: task,
-      path: join(
-        taskFiles({
-          home: home.path,
-          titan: titanId,
-          task,
-        }),
-        'task.log',
-      ),
-      ...scope,
-      tasks: new Map(),
-    })
-  }
-
-  const activityEntries = new Map<string, LogEntry[]>()
-
-  for (const {
-    scope,
-    activity,
-  } of home.turnLogs({ titan: titanId })) {
-    activityEntries.set(
-      activity.path,
-      activity.entries,
-    )
-    scopes.push({
-      foreign: false,
-      scope,
-      path: activity.path,
-      position: activity.position,
-      accepted: new Map(),
-      issue: undefined,
-      tasks: new Map(),
-    })
-  }
-
-  const { state } = home.read({ titan: titanId })
-  const moved = state.movedOut ?? {}
-  const eventIds = state.eventIds
-  const references = home.references({ titan: titanId })
+  const scopes: EventLogScope[] = []
+  const moved = home.read({ titan: titanId }).state.movedOut ?? {}
 
   for (const task of Object.keys(moved)) {
     if (view.tasks.has(task)) {
@@ -159,202 +106,262 @@ function savedEvents({ selection }: { selection: EventSelection }): TitanEvent[]
     }
 
     const located = home.files.locateTask({ task })
-    const scope = located && home.files.positions({ titan: located.titan })?.tasks.get(task)
+    const segment = located && home.files.segments({ titan: located.titan })?.tasks.get(task)
 
-    if (located && scope && !scope.issue) {
-      scopes.push({
-        foreign: true,
-        scope: task,
-        path: join(
-          located.dir,
-          'task.log',
-        ),
-        ...scope,
-        tasks: new Map(),
-      })
+    if (located && segment && !segment.issue) {
+      const path = join(
+        located.dir,
+        'task.log',
+      )
       const activity = home.activityLog({ dir: located.dir })
-      activityEntries.set(
-        activity.path,
-        activity.entries,
-      )
-      scopes.push({
-        foreign: true,
-        scope: task,
-        path: activity.path,
-        position: activity.position,
-        accepted: new Map(),
-        issue: undefined,
-        tasks: new Map(),
-      })
-    }
-  }
-
-  return scopes.flatMap(scope => {
-    const turns = activityEntries.get(scope.path)
-    let cached = logs.get(scope.path)
-
-    if (!cached || cached.position.bytes > scope.position.bytes) {
-      cached = {
-        position: {
-          n: 0,
-          bytes: 0,
+      scopes.push(
+        {
+          foreign: true,
+          scope: task,
+          path,
+          entries: loggedEntries({
+            logs,
+            path,
+            through: segment.position,
+          }),
         },
-        entries: [],
-      }
-      logs.set(
-        scope.path,
-        cached,
+        {
+          foreign: true,
+          scope: task,
+          path: activity.path,
+          entries: activity.entries,
+        },
       )
     }
+  }
 
-    if (!turns && cached.position.bytes < scope.position.bytes) {
-      const appended: LogEntry[] = []
-      const position = readLog({
-        path: scope.path,
-        after: cached.position,
-        through: scope.position,
-        readOnly: true,
-        accept: ({ entry }) => appended.push(entry),
+  const titanLog = join(
+    titanFiles({
+      home: home.path,
+      titan: titanId,
+    }),
+    'titan.log',
+  )
+  scopes.push({
+    foreign: false,
+    scope: titanId,
+    path: titanLog,
+    entries: loggedEntries({
+      logs,
+      path: titanLog,
+      through: view.position,
+    }),
+  })
+
+  for (const [
+    task,
+    segment,
+  ] of view.tasks) {
+    if (segment.issue) {
+      if (cardId === task) {
+        throw segment.issue
+      }
+
+      continue
+    }
+
+    const path = join(
+      taskFiles({
+        home: home.path,
+        titan: titanId,
+        task,
+      }),
+      'task.log',
+    )
+    scopes.push({
+      foreign: false,
+      scope: task,
+      path,
+      entries: loggedEntries({
+        logs,
+        path,
+        through: segment.position,
+      }),
+    })
+  }
+
+  for (const {
+    scope,
+    activity,
+  } of home.turnLogs({ titan: titanId })) {
+    scopes.push({
+      foreign: false,
+      scope,
+      path: activity.path,
+      entries: activity.entries,
+    })
+  }
+
+  return scopes
+}
+
+function indexedEvent({
+  home,
+  titanId,
+  eventIds,
+  log: {
+    foreign,
+    scope,
+  },
+  entry,
+}: {
+  home: ReturnType<typeof nativeHome>
+  titanId: string
+  eventIds: Record<string, number>
+  log: EventLogScope
+  entry: LogEntry
+}): IndexedEvent | undefined {
+  const departure = foreign && entry.t === 'moved' && entry.from === titanId
+  const decision = (entry as NativeFact).event
+
+  if (!decision || (foreign && !departure && decision.titanId !== titanId)) {
+    return undefined
+  }
+
+  const seq = home.position({
+    titan: titanId,
+    id: entry.id,
+    scope,
+    seq: Object.hasOwn(
+      eventIds,
+      entry.id,
+    ) ? eventIds[entry.id] : undefined,
+  })
+  const head = {
+    ...decision,
+    id: entry.id,
+    at: entry.at,
+    seq,
+  } as TitanEvent
+
+  return {
+    head: departure ? {
+      ...head,
+      titanId,
+      type: 'task.moved-out',
+      data: { to: entry.to },
+    } as TitanEvent : head,
+    entry,
+    scope,
+    departure,
+  }
+}
+
+// The Titan's index, caught up with its logs. It starts over when a log left the Titan or a number changed.
+function caughtUp({
+  titanId,
+  cardId,
+}: {
+  titanId: string
+  cardId?: string
+}): EventIndex {
+  const home = nativeHome()
+  const cache = homes.get(home) ?? {
+    logs: new Map<string, CachedLog>(),
+    indexes: new Map<string, EventIndex>(),
+  }
+  homes.set(
+    home,
+    cache,
+  )
+  const scopes = eventLogs({
+    home,
+    logs: cache.logs,
+    titanId,
+    cardId,
+  })
+  const { eventIds } = home.read({ titan: titanId }).state
+  const references = home.references({ titan: titanId })
+  const lengths = new Map(scopes.map(log => [
+    log.path,
+    log.entries.length,
+  ]))
+  let index = cache.indexes.get(titanId)
+  const renumbered = index?.unsettled.some(({ head }) => Object.hasOwn(
+    eventIds,
+    head.id,
+  ) && eventIds[head.id] !== head.seq)
+  const shrunk = [...index?.read ?? []].some(([
+    path,
+    count,
+  ]) => (lengths.get(path) ?? -1) < count)
+
+  if (!index || renumbered || shrunk || index.revision !== references.revision) {
+    index = new EventIndex()
+    cache.indexes.set(
+      titanId,
+      index,
+    )
+  }
+
+  index.unsettled = index.unsettled.filter(({ head }) => !Object.hasOwn(
+    eventIds,
+    head.id,
+  ))
+
+  for (const log of scopes) {
+    for (let at = index.read.get(log.path) ?? 0; at < log.entries.length; at += 1) {
+      const row = indexedEvent({
+        home,
+        titanId,
+        eventIds,
+        log,
+        entry: log.entries[at]!,
       })
-      cached.position = position
 
-      for (const entry of appended) {
-        cached.entries.push(entry)
+      if (row) {
+        index.add({ row })
+
+        if (!Object.hasOwn(
+          eventIds,
+          row.head.id,
+        )) {
+          index.unsettled.push(row)
+        }
       }
     }
 
-    return (turns ?? cached.entries).flatMap(entry => {
-      const departure = scope.foreign && entry.t === 'moved' && entry.from === titanId
-      const decision = (entry as NativeFact).event
-
-      if (!decision || (scope.foreign && !departure && decision.titanId !== titanId)) {
-        return []
-      }
-
-      if (!matchesActorAndTime({
-        at: entry.at,
-        actor: decision.actor,
-        selection,
-      })) {
-        return []
-      }
-
-      const seq = home.position({
-        titan: titanId,
-        id: entry.id,
-        scope: scope.scope,
-        seq: Object.hasOwn(
-          eventIds,
-          entry.id,
-        ) ? eventIds[entry.id] : undefined,
-      })
-
-      if (!matchesSequenceAndType({
-        seq,
-        type: departure ? 'task.moved-out' : decision.type,
-        selection,
-      })) {
-        return []
-      }
-
-      const event = nativeEvent({
-        entry,
-        ids: references,
-        scope: scope.scope,
-      })
-
-      if (!event) {
-        return []
-      }
-
-      if (departure) {
-        return [
-          {
-            ...event,
-            titanId: titanId,
-            type: 'task.moved-out',
-            data: { to: entry.to },
-          } as TitanEvent,
-        ]
-      }
-
-      return [event]
-    })
-  })
-}
-
-function matches({
-  event,
-  selection,
-}: {
-  event: TitanEvent
-  selection: EventSelection
-}): boolean {
-  if (!matchesActorAndTime({
-    at: event.at,
-    actor: event.actor,
-    selection,
-  }) || !matchesSequenceAndType({
-    seq: event.seq,
-    type: event.type,
-    selection,
-  })) {
-    return false
-  }
-
-  if (selection.ids && !selection.ids.includes(event.id)) {
-    return false
-  }
-
-  if (selection.seqs && !selection.seqs.includes(event.seq)) {
-    return false
-  }
-
-  const cards = selection.cardIds
-    ?? (selection.cardId === undefined ? undefined : [selection.cardId])
-
-  if (!cards || cards.includes(event.cardId)) {
-    return true
-  }
-
-  if (event.type === 'task.session') {
-    return cards.includes(event.data.before ?? '') || cards.includes(event.data.after ?? '')
-  }
-
-  return event.type === 'titan.message' && (cards.includes(event.data.task ?? '') || cards.some(card =>
-    event.data.text.includes(card) || event.data.text.includes(encodeURIComponent(card))))
-}
-
-function selected({
-  events,
-  selection,
-}: {
-  events: Iterable<TitanEvent>
-  selection: EventSelection
-}): TitanEvent[] {
-  return [...events].filter(event => matches({
-    event,
-    selection,
-  }))
-    .sort((
-      a,
-      b,
-    ) => selection.descending ? b.seq - a.seq : a.seq - b.seq)
-    .slice(
-      0,
-      selection.limit,
+    index.read.set(
+      log.path,
+      log.entries.length,
     )
+  }
+
+  index.revision = references.revision
+
+  return index
 }
 
 function readSaved({ selection }: { selection: EventSelection }): TitanEvent[] {
-  const saved = new Map(savedEvents({ selection }).map(event => [
-    event.id,
-    event,
-  ]))
+  const rows = caughtUp(selection).select({ selection })
+  const ids = nativeHome().references({ titan: selection.titanId })
 
-  return selected({
-    events: saved.values(),
-    selection,
+  return rows.map(({
+    head,
+    entry,
+    scope,
+    departure,
+  }) => {
+    const event = {
+      ...nativeEvent({
+        entry,
+        ids,
+        scope,
+      })!,
+      seq: head.seq,
+    }
+
+    return departure ? {
+      ...event,
+      titanId: selection.titanId,
+      type: 'task.moved-out',
+      data: { to: entry.to },
+    } as TitanEvent : event
   })
 }
 
@@ -423,15 +430,25 @@ function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[
   const live = heldTitan({ titanId: selection.titanId })
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
-  const events = new Map(savedEvents({ selection }).map(event => [
+  const events = new Map(readSaved({ selection }).map(event => [
     event.id,
     event,
   ]))
+  const inMemory = [
+    live?.pending ?? [],
+    live?.changes ?? [],
+  ].flatMap(list => walk({
+    list,
+    selection,
+    eventOf: ({ item }) => item,
+  }))
 
   for (const event of [
-    ...live?.pending ?? [],
-    ...live?.changes ?? [],
-    ...receipts,
+    ...inMemory,
+    ...receipts.filter(event => matches({
+      event,
+      selection,
+    })),
   ]) {
     events.set(
       event.id,
@@ -439,10 +456,15 @@ function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[
     )
   }
 
-  return selected({
-    events: events.values(),
-    selection,
-  })
+  return [...events.values()]
+    .sort((
+      a,
+      b,
+    ) => selection.descending ? b.seq - a.seq : a.seq - b.seq)
+    .slice(
+      0,
+      selection.limit,
+    )
 }
 
 export function readChanges({ ...selection }: EventSelection): TitanEvent[] {

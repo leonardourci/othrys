@@ -707,6 +707,19 @@ export function openFileStore<Titan, Task>({
         ])),
       }
     },
+    // Where each log of a Titan ends, without copying the ids it accepted.
+    segments: ({ titan }: { titan: string }) => {
+      const current = memory.get(titan)
+
+      return current ? {
+        position: current.titan.position,
+        issue: current.titan.issue,
+        tasks: current.tasks as ReadonlyMap<string, {
+          readonly position: LogPosition
+          readonly issue?: TitanError
+        }>,
+      } : undefined
+    },
     titans: () => [...memory.keys()],
     locateTask: ({ task }: { task: string }) => {
       const found = findTask({
