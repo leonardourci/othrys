@@ -2,7 +2,7 @@ import { logPageLines } from '#diagnostics/page-lines.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
-import { readChanges, scanEvents } from '#core/event-log.ts'
+import { readChanges, readEvents, scanEvents, takeReadTotals } from '#core/event-log.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { watchAgent } from '#workers/agent-memory.ts'
@@ -279,6 +279,12 @@ test(
         cpuMs: expect.any(Number),
       }),
     ])
+    takeReadTotals()
+    readEvents({
+      titanId: titan.id,
+      limit: 1,
+    })
+    expect(takeReadTotals().reads).toBe(1)
     const command = recorded.filter(line => line.operation === 'command.cli'
       && line.name === 'titan' && line.titanId === titan.id).at(-1)
     expect(command.requestId).toEqual(expect.any(String))
