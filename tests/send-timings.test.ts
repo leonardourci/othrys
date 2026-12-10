@@ -102,21 +102,29 @@ test(
 )
 
 test(
-  'a task send stays grey until the task chat shows it',
+  'a task send stays grey until its chat shows it, and a chat closed first logs no grey time',
   async () => {
     const primary = await othrys.titan()
-    await primary.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'timed',
-        '--title',
-        'Timed send',
-      ],
-    })
-    const task = await primary.task({ key: 'timed' })
+
+    for (const key of [
+      'shown',
+      'closed',
+    ]) {
+      await primary.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+    }
+
+    const shown = await primary.task({ key: 'shown' })
+    const closed = await primary.task({ key: 'closed' })
     const {
       client,
       close,
@@ -125,39 +133,73 @@ test(
       primary: primary.id,
     })
     const command = client.commandFor({ id: primary.id })
+    const openChats = ({ cards }: { cards: string[] }) => command({
+      name: 'page',
+      args: cards.flatMap(card => [
+        '--card',
+        card,
+      ]),
+    })
+
+    const loadChat = async ({ card }: { card: string }) => {
+      await command({
+        name: 'thread',
+        args: [card],
+      })
+      await until({
+        what: 'the task chat to load',
+        check: () => !!client.snapshot().taskThreads[card],
+      })
+    }
+
+    const greyTimes = ({ messageId }: { messageId: string }) => sendLines({ messageId })
+      .filter(line => line.operation === 'page.send-ack')
 
     try {
       await until({
         what: 'the Titan to connect',
         check: () => !!client.snapshot().connected,
       })
-      await command({
-        name: 'page',
-        args: [
-          '--card',
-          task.id,
+      await openChats({
+        cards: [
+          shown.id,
+          closed.id,
         ],
       })
-      await command({
-        name: 'thread',
-        args: [task.id],
-      })
-      const id = randomUUID()
+      const kept = randomUUID()
+      const dropped = randomUUID()
       await sendChatMessage({
         command,
-        card: task.id,
+        card: shown.id,
         text: 'start on this',
-        id,
+        id: kept,
       })
-      await until({
-        what: 'the grey time once the chat has the message',
-        check: () => sendLines({ messageId: id }).some(line => line.operation === 'page.send-ack'),
+      await sendChatMessage({
+        command,
+        card: closed.id,
+        text: 'and on this',
+        id: dropped,
       })
 
-      expect(sendLines({ messageId: id })).toContainEqual(expect.objectContaining({
-        operation: 'page.send-ack',
-        taskId: task.id,
-      }))
+      expect(greyTimes({ messageId: kept })).toEqual([])
+
+      await openChats({ cards: [shown.id] })
+      await openChats({
+        cards: [
+          shown.id,
+          closed.id,
+        ],
+      })
+      await loadChat({ card: closed.id })
+      await loadChat({ card: shown.id })
+      await until({
+        what: 'the grey time once the chat has the message',
+        check: () => greyTimes({ messageId: kept }).length > 0,
+      })
+
+      expect(greyTimes({ messageId: kept }))
+        .toEqual([expect.objectContaining({ taskId: shown.id })])
+      expect(greyTimes({ messageId: dropped })).toEqual([])
     } finally {
       close()
     }
