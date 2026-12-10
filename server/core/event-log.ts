@@ -353,6 +353,12 @@ function refreshEventIndex({
   return index
 }
 
+// Events as their log entries hold them, numbers of other events inside them left unrestored: enough for a reader of
+// an event's own fields, at no cost of converting each one.
+const savedFacts = ({ selection }: { selection: EventSelection }): TitanEvent[] =>
+  refreshEventIndex(selection).select({ selection })
+    .map(row => row.head)
+
 function readSaved({ selection }: { selection: EventSelection }): TitanEvent[] {
   const rows = refreshEventIndex(selection).select({ selection })
   const ids = nativeHome().references({ titan: selection.titanId })
@@ -450,14 +456,20 @@ export function readEvents({ ...selection }: EventSelection): TitanEvent[] {
   })
 }
 
-function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[] {
+function savedAndLive({
+  selection,
+  savedRead = readSaved,
+}: {
+  selection: EventSelection
+  savedRead?: ({ selection }: { selection: EventSelection }) => TitanEvent[]
+}): TitanEvent[] {
   const live = heldTitan({ titanId: selection.titanId })
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
   const idsReplacedByReceipts = new Set(receipts.map(receipt => receipt.id))
   const { limit } = selection
   const savedLimit = limit === undefined ? undefined : limit + idsReplacedByReceipts.size
-  const saved = readSaved({
+  const saved = savedRead({
     selection: {
       ...selection,
       limit: savedLimit,
@@ -508,6 +520,23 @@ export function readChanges({ ...selection }: EventSelection): TitanEvent[] {
   })
 }
 
+const readChangeFacts = ({ titanId }: { titanId: string }): TitanEvent[] => measuredRead({
+  name: 'changes',
+  selection: { titanId },
+  read: () => savedAndLive({
+    selection: { titanId },
+    savedRead: savedFacts,
+  }),
+})
+
+export function scanEventFacts({ ...selection }: Omit<EventSelection, 'limit'>): TitanEvent[] {
+  return measuredRead({
+    name: 'scan',
+    selection,
+    read: () => savedFacts({ selection }),
+  })
+}
+
 export function* scanEvents({ ...selection }: Omit<EventSelection, 'limit'>): Generator<TitanEvent> {
   yield* measuredRead({
     name: 'scan',
@@ -531,7 +560,7 @@ const isTurnRecord = ({ event }: { event: TitanEvent }) => event.type === 'sessi
 
 function clocks({ titanId }: { titanId: string }): EventClock[] {
   const live = heldTitan({ titanId })
-  const events = readChanges({ titanId }).map(event => ({
+  const events = readChangeFacts({ titanId }).map(event => ({
     seq: event.seq,
     at: event.at,
     time: Date.parse(event.at),
