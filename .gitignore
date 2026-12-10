@@ -10,3 +10,8 @@ shells/desktop/build/
 
 *.keystore
 *.jks
+
+.claude/settings.local.json
+.claude/worktrees/
+.agents/settings.local.json
+.agents/worktrees/

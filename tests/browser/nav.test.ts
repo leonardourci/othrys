@@ -290,7 +290,7 @@ test(
   'hiding the nav is kept for each layout, and takes the whole bar until the top edge or the shortcut brings it back',
   async () => {
     const { titan } = await titanWithProjects({
-      name: 'Selene',
+      name: 'Calliope',
       projects: ['notes'],
     })
     const page = await openTitan({
@@ -393,7 +393,7 @@ test(
       ],
     })
     await titanWithProjects({
-      name: 'Demeter',
+      name: 'Thalia',
       projects: ['harvest'],
     })
     const page = await openTitan({
@@ -419,13 +419,13 @@ test(
     await chip.waitFor()
     const otherChip = bar.getByRole(
       'button',
-      { name: 'Demeter' },
+      { name: 'Thalia' },
     )
     await otherChip.focus()
     await page.keyboard.press('ArrowDown')
     const harvest = page.getByRole(
       'menu',
-      { name: 'Demeter projects' },
+      { name: 'Thalia projects' },
     ).getByRole(
       'menuitem',
       { name: /^harvest\b/ },
@@ -539,7 +539,7 @@ test(
   'a wide touch screen keeps a chip that brings a hidden nav back',
   async () => {
     const { titan } = await titanWithProjects({
-      name: 'Nyx',
+      name: 'Clio',
       projects: [],
     })
     const page = await openTitan({
@@ -572,7 +572,7 @@ test(
       titan,
       folders,
     } = await titanWithProjects({
-      name: 'Artemis',
+      name: 'Erato',
       projects: [
         'alpha',
         'beta',
@@ -706,7 +706,7 @@ test(
       titan,
       folders,
     } = await titanWithProjects({
-      name: 'Eos',
+      name: 'Urania',
       projects: ['dawn'],
     })
     const page = await openTitan({

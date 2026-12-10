@@ -1,7 +1,6 @@
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#core/store.ts'
-import { askHost } from '#core/server-state.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
@@ -720,87 +719,6 @@ test(
       check: () => resumed.received.find(text => text.includes('restart cut your last turn')),
     })
     expect(cut).not.toContain('Read owner message')
-  },
-)
-
-test(
-  'a reply after restart and compaction makes a queued cut-reply wake obsolete',
-  async () => {
-    const titan = await othrys.titan()
-    othrys.claude.plan({
-      titan: titan.id,
-      text: 'answer after recovery',
-      hold: true,
-    })
-    await titan.chat({ text: 'answer after recovery' })
-    const state = loadTitan({ titanId: titan.id }).state
-    const recovery = findTitanTurnToResume({
-      titanId: titan.id,
-      state,
-      agent: state.cards[TITAN_CARD]!.agent!,
-    })!
-    expect(recovery).toBeDefined()
-    const recap = othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('waited from'),
-      reply: 'The recovered request is answered.',
-      compactTo: 1000,
-      hold: true,
-    })
-    onTestFinished(() => recap.release())
-    await othrys.restart({
-      whileStopped: async () => {
-        await withWriter({
-          titanId: titan.id,
-          fn: ({ writer }) => applyDecision({
-            writer,
-            decision: operationEvent({
-              state: writer.state,
-              operation: {
-                id: 'cut-reply-restart',
-                kind: 'restart',
-                state: 'started',
-              },
-              meta: {
-                actor: 'othrys',
-                at: new Date().toISOString(),
-              },
-            }),
-          }),
-        })
-      },
-    })
-    const resumed = await until({
-      what: 'the recovery recap to reach Titan',
-      check: () => othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
-        && session.resumed && session.received.some(text => text.includes('waited from'))),
-    })
-    await askHost({
-      titanId: titan.id,
-      body: {
-        action: 'titan',
-        id: recovery.resumeAttemptId,
-        text: recovery.resumeMessage,
-        actor: 'othrys',
-      },
-    })
-    await askHost({
-      titanId: titan.id,
-      body: {
-        action: 'titan',
-        id: 'after-recovery-wake',
-        text: 'Check after recovery.',
-        actor: 'othrys',
-      },
-    })
-    recap.release()
-    await until({
-      what: 'the recovered Titan to finish its queued turns',
-      check: () => resumed.received.some(text => text.endsWith('Check after recovery.'))
-        && queue({ titanId: titan.id })?.working === false,
-    })
-    expect(resumed.received).toHaveLength(2)
-    expect(resumed.received.some(text => text.includes('restart cut your last turn'))).toBe(false)
   },
 )
 

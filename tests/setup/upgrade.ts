@@ -369,7 +369,7 @@ esac
       args: [
         'clean',
         '-q',
-        '-fd',
+        '-fdx',
       ],
     })
 
@@ -415,6 +415,7 @@ esac
   }
 
   return {
+    authorCheckout: author,
     install,
     first,
     publish,

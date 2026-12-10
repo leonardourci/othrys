@@ -13,7 +13,7 @@ import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
-import { SETTINGS_SCHEMA } from './schema.ts'
+import { permissionModes, SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
 import { firstSchemaIssue } from './schema-check.ts'
 import { normalizeHelper } from './patch.ts'
@@ -28,6 +28,7 @@ export interface TitanSettings {
   command?: string
   commandOwnsFolder?: boolean
   helper: HelperSetting
+  helperTurnMinutes: number
   reviewMinutes: number
 }
 
@@ -86,9 +87,10 @@ const invalid = ({ issue }: { issue: string }): never => {
   })
 }
 
-export function titanDefaults(): TitanSettings {
+export function defaultTitanSettings(): TitanSettings {
   return {
     helper: DEFAULT_SETTINGS.helper,
+    helperTurnMinutes: DEFAULT_SETTINGS.helperTurnMinutes,
     reviewMinutes: DEFAULT_SETTINGS.reviewMinutes,
   }
 }
@@ -155,6 +157,19 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
   }
 }
 
+function checkDefaultModes({ document }: { document: SettingsDocument }) {
+  for (const [
+    name,
+    { mode },
+  ] of Object.entries(document.global.titanDefaults.accounts ?? {})) {
+    const provider = document.accounts?.[name]?.provider
+
+    if (mode && provider && !permissionModes({ harness: provider }).includes(mode)) {
+      invalid({ issue: `global.titanDefaults.accounts.${name}.mode: ${provider} has no ${mode} mode` })
+    }
+  }
+}
+
 function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument {
   const issue = firstSchemaIssue({
     schema: SETTINGS_SCHEMA,
@@ -178,7 +193,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
     ]) => [
       id,
       {
-        ...titanDefaults(),
+        ...defaultTitanSettings(),
         ...titan,
         helper: normalizeHelper({ helper: titan.helper ?? DEFAULT_SETTINGS.helper }),
       },
@@ -211,6 +226,7 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
   }
 
   checkProjectConflictsAndDispatch({ document })
+  checkDefaultModes({ document })
 
   return document
 }

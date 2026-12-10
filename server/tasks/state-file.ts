@@ -1,4 +1,4 @@
-import { lstatSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
@@ -31,6 +31,26 @@ function taskStateText({
   }
 
   return `# ${card.title}\n\n${lines.map(line => `- ${line}`).join('\n')}\n`
+}
+
+function matchesTaskState({
+  path,
+  text,
+}: {
+  path: string
+  text: string
+}): boolean {
+  try {
+    return readFileSync(path).equals(Buffer.from(text))
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'task.state-file.read',
+      error,
+    })
+
+    return false
+  }
 }
 
 export function writeTaskStates({
@@ -71,7 +91,19 @@ export function writeTaskStates({
         { throwIfNoEntry: false },
       )
 
-      if (written.get(card.id) === text && current?.isFile()) {
+      const previous = written.get(card.id)
+      const unchanged = current?.isFile()
+        && (previous === undefined ? matchesTaskState({
+          path,
+          text,
+        }) : previous === text)
+
+      if (unchanged) {
+        written.set(
+          card.id,
+          text,
+        )
+
         continue
       }
 

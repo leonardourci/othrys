@@ -3,8 +3,9 @@ import { taskTitan } from './task-runtime.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { runCli } from '#cli/run.ts'
+import { cliArguments } from '#cli/arguments.ts'
 import { log } from './diagnostics.ts'
-import { DEFAULT_TITAN } from './home-migration.ts'
+import { commandTitan } from './cli-support.ts'
 import { IDENTITY, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
 
 type RunRequest = {
@@ -21,22 +22,10 @@ export type RunAnswer = {
 
 const strings = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(item => typeof item === 'string')
 
-// The Titan a command line runs on, for its log line: the one it names, or the default one; the command parses its own flags.
-const TITAN_FLAG = /^--titan(?:=|$)/
+function namedTitan({ argv }: Pick<RunRequest, 'argv'>): string {
+  const flag = cliArguments({ argv }).tokens.findLast(token => token.kind === 'option' && token.name === 'titan')
 
-function namedTitan({
-  argv,
-  env,
-}: Pick<RunRequest, 'argv' | 'env'>): string {
-  const inline = argv.find(arg => TITAN_FLAG.test(arg) && arg.includes('='))
-
-  if (inline) {
-    return inline.slice(inline.indexOf('=') + 1) || DEFAULT_TITAN
-  }
-
-  const flag = argv.findIndex(arg => TITAN_FLAG.test(arg))
-
-  return (flag < 0 ? env.OTHRYS_TITAN : argv[flag + 1]) || DEFAULT_TITAN
+  return commandTitan({ titan: flag?.kind === 'option' ? flag.value : undefined })
 }
 
 function request({ body }: { body: unknown }): RunRequest {
@@ -65,7 +54,13 @@ function request({ body }: { body: unknown }): RunRequest {
   }
 }
 
-export async function runForRequest({ body }: { body: unknown }): Promise<RunAnswer> {
+export async function runForRequest({
+  body,
+  waitForTitanRestore,
+}: {
+  body: unknown
+  waitForTitanRestore({ titanId }: { titanId: string }): Promise<void>
+}): Promise<RunAnswer> {
   const {
     argv,
     cwd,
@@ -98,10 +93,12 @@ export async function runForRequest({ body }: { body: unknown }): Promise<RunAns
     stdin,
     run: async () => {
       const started = performance.now()
+      const titanId = namedTitan({ argv })
       await runCli({
         argv,
         stdout: sink,
         remote: true,
+        beforeCommand: () => waitForTitanRestore({ titanId }),
       })
       const exitCode = requestExitCode() ?? 0
 
@@ -110,10 +107,7 @@ export async function runForRequest({ body }: { body: unknown }): Promise<RunAns
         name: requestInvocation().name,
         // An unlabelled command line is the owner's terminal, as its events record it.
         actor: env.OTHRYS_ACTOR || 'cli',
-        titanId: namedTitan({
-          argv,
-          env,
-        }),
+        titanId,
         taskId: env.OTHRYS_TASK,
         exitCode,
         bytes: Buffer.byteLength(stdout),

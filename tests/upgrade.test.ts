@@ -3,9 +3,9 @@ import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/mod
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
 import { loadTitan } from '#core/store.ts'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { beforeAll, beforeEach, expect, test } from 'vitest'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -160,6 +160,559 @@ test(
       what: 'Titan to finish its turn',
       check: () => session.answered === 1,
     })
+  },
+)
+
+const inInstall = ({ path }: { path: string }) => join(
+  folder.install,
+  path,
+)
+
+const write = ({
+  path,
+  text,
+}: {
+  path: string
+  text: string
+}) => {
+  mkdirSync(
+    dirname(path),
+    { recursive: true },
+  )
+  writeFileSync(
+    path,
+    text,
+  )
+}
+
+const checkout = () => [
+  folder.head(),
+  git({
+    cwd: folder.install,
+    args: [
+      'status',
+      '--porcelain',
+      '--untracked-files=all',
+      '--ignored',
+    ],
+  }),
+  git({
+    cwd: folder.install,
+    args: [
+      'stash',
+      'list',
+    ],
+  }),
+]
+
+test(
+  'an update that would write over untracked or ignored files fails before changing anything and names them',
+  async () => {
+    const titan = await othrys.titan()
+    write({
+      path: join(
+        folder.authorCheckout,
+        'tools',
+        'skill.md',
+      ),
+      text: 'a tracked file in a folder\n',
+    })
+    folder.publish({
+      files: {},
+      message: 'a tracked folder',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+      ],
+    })
+
+    const exclude = inInstall({ path: '.git/info/exclude' })
+    const excluded = readFileSync(
+      exclude,
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      exclude,
+      excluded,
+    ))
+    writeFileSync(
+      exclude,
+      'tools/worktrees/\n',
+    )
+    const local = {
+      'tools/worktrees/agent/work.txt': 'ignored work',
+      'tools/settings.local.json': 'untracked settings',
+      'notes.txt': 'untracked notes',
+      'new-folder': 'local file where the update needs a directory',
+      'new-tree/settings.json': 'local file inside an untracked directory',
+      'unrelated.txt': 'out of the way',
+      'build.sh': building({ version: 'edited locally' }),
+    }
+
+    for (const [
+      path,
+      text,
+    ] of Object.entries(local)) {
+      write({
+        path: inInstall({ path }),
+        text,
+      })
+    }
+
+    renameSync(
+      join(
+        folder.authorCheckout,
+        'tools',
+      ),
+      join(
+        folder.authorCheckout,
+        'agents',
+      ),
+    )
+    symlinkSync(
+      'agents',
+      join(
+        folder.authorCheckout,
+        'tools',
+      ),
+    )
+    write({
+      path: join(
+        folder.authorCheckout,
+        'new-folder',
+        'skill.md',
+      ),
+      text: 'an incoming tracked file\n',
+    })
+    write({
+      path: join(
+        folder.authorCheckout,
+        'new-tree',
+        'settings.json',
+      ),
+      text: 'an incoming tracked file\n',
+    })
+    const next = folder.publish({
+      files: { 'notes.txt': 'tracked notes\n' },
+      message: 'a folder becomes a link',
+    })
+    const before = checkout()
+
+    await upgrade({ titan })
+    const blocked = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(blocked).toMatchObject({
+      failed: 'pull',
+      rolledBack: true,
+    })
+    expect(blocked.error?.split('\n').slice(1)
+      .sort()).toEqual([
+      'new-folder',
+      'new-tree/settings.json',
+      'notes.txt',
+      'tools/settings.local.json',
+      'tools/worktrees/agent/work.txt',
+    ])
+    expect(checkout()).toEqual(before)
+
+    for (const [
+      path,
+      text,
+    ] of Object.entries(local)) {
+      expect(readFileSync(
+        inInstall({ path }),
+        'utf8',
+      )).toBe(text)
+    }
+
+    for (const path of [
+      'new-folder',
+      'new-tree/settings.json',
+      'notes.txt',
+      'tools/worktrees',
+      'tools/settings.local.json',
+    ]) {
+      rmSync(
+        inInstall({ path }),
+        { recursive: true },
+      )
+    }
+
+    await upgrade({ titan })
+    await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(folder.head()).toBe(next)
+    expect(readFileSync(
+      inInstall({ path: 'unrelated.txt' }),
+      'utf8',
+    )).toBe('out of the way')
+    await othrys.restart()
+  },
+)
+
+test.each([
+  { changeTrackedFile: true },
+  { changeTrackedFile: false },
+])(
+  'a pull that stops part-way restores the folder (incoming change to a tracked file: $changeTrackedFile)',
+  async ({ changeTrackedFile }) => {
+    const titan = await othrys.titan()
+    const config = ({ args }: { args: string[] }) => git({
+      cwd: folder.install,
+      args: [
+        'config',
+        ...args,
+      ],
+    })
+    config({
+      args: [
+        'filter.fail-checkout.smudge',
+        'false',
+      ],
+    })
+    config({
+      args: [
+        'filter.fail-checkout.required',
+        'true',
+      ],
+    })
+    onTestFinished(() => {
+      config({
+        args: [
+          '--remove-section',
+          'filter.fail-checkout',
+        ],
+      })
+    })
+    const incomingFiles: Record<string, string> = {
+      '.gitattributes': 'zz-stops.txt filter=fail-checkout\n',
+      'added.txt': 'new\n',
+      'zz-stops.txt': 'never written\n',
+    }
+
+    if (changeTrackedFile) {
+      incomingFiles['build.sh'] = building({ version: 'half' })
+    }
+
+    folder.publish({
+      files: incomingFiles,
+      message: 'a pull that stops',
+    })
+    const edit = building({ version: 'edited locally' })
+    writeFileSync(
+      inInstall({ path: 'build.sh' }),
+      edit,
+    )
+    const [
+      head,
+      status,
+    ] = checkout()
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed).toMatchObject({
+      failed: 'pull',
+      rolledBack: true,
+    })
+    expect(checkout().slice(
+      0,
+      2,
+    )).toEqual([
+      head,
+      status,
+    ])
+    expect(readFileSync(
+      inInstall({ path: 'build.sh' }),
+      'utf8',
+    )).toBe(edit)
+    expect(failed.reasons?.join(' ')).not.toContain('Saved local work')
+  },
+)
+
+test(
+  'an interrupted pull with unchanged HEAD restores the old checkout and its staged edits',
+  async () => {
+    const titan = await othrys.titan()
+    const from = folder.head()
+    const mergeTarget = folder.publish({
+      files: { 'incoming.txt': 'incoming\n' },
+      message: 'add an incoming file',
+    })
+    const edit = building({ version: 'staged locally' })
+    writeFileSync(
+      inInstall({ path: 'build.sh' }),
+      edit,
+    )
+    git({
+      cwd: folder.install,
+      args: [
+        'add',
+        'build.sh',
+      ],
+    })
+    const [
+      , before,
+    ] = checkout()
+    git({
+      cwd: folder.install,
+      args: [
+        'stash',
+        'push',
+      ],
+    })
+    const saved = git({
+      cwd: folder.install,
+      args: [
+        'rev-parse',
+        'refs/stash',
+      ],
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'fetch',
+        'origin',
+        'main',
+      ],
+    })
+    const incoming = inInstall({ path: 'incoming.txt' })
+    writeFileSync(
+      incoming,
+      'incoming\n',
+    )
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from,
+        mergeTarget,
+        stashes: [saved],
+      }),
+    )
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed.rolledBack).toBe(true)
+    expect(folder.head()).toBe(from)
+    expect(existsSync(incoming)).toBe(false)
+    const [
+      , restored,
+    ] = checkout()
+    expect(restored).toBe(before)
+    expect(readFileSync(
+      inInstall({ path: 'build.sh' }),
+      'utf8',
+    )).toBe(edit)
+  },
+)
+
+test(
+  'an upgrade cut after its pull finishes on the commit it pulled, even when origin has moved on',
+  async () => {
+    const titan = await othrys.titan()
+    const from = folder.head()
+    const pulled = folder.publish({
+      files: { 'build.sh': building({ version: 'pulled' }) },
+      message: 'the commit the cut upgrade pulled',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+      ],
+    })
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from,
+        mergeTarget: pulled,
+        stashes: [],
+      }),
+    )
+    folder.publish({
+      files: { 'build.sh': building({ version: 'newer' }) },
+      message: 'published after the cut',
+    })
+
+    await upgrade({ titan })
+    const finished = await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(finished).toMatchObject({
+      from,
+      to: pulled,
+    })
+    expect(folder.head()).toBe(pulled)
+    expect(folder.built()).toBe('pulled')
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+  },
+)
+
+test(
+  'a checkout moved by hand after a cut upgrade is left alone, and the error names the record to delete',
+  async () => {
+    const titan = await othrys.titan()
+    const from = folder.head()
+    const mergeTarget = folder.publish({
+      files: { 'build.sh': building({ version: 'cut' }) },
+      message: 'the commit the cut upgrade pulled',
+    })
+    folder.publish({
+      files: { 'build.sh': building({ version: 'by-hand' }) },
+      message: 'pulled by hand',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'pull',
+        '-q',
+      ],
+    })
+    const record = inInstall({ path: '.git/othrys-upgrade-from' })
+    writeFileSync(
+      record,
+      JSON.stringify({
+        from,
+        mergeTarget,
+        stashes: [],
+      }),
+    )
+    const before = checkout()
+
+    await upgrade({ titan })
+    const leftAlone = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(leftAlone.error).toContain(record)
+    expect(checkout()).toEqual(before)
+
+    rmSync(record)
+    await upgrade({ titan })
+    await settled({
+      titan,
+      state: 'current',
+    })
+  },
+)
+
+test(
+  'a directory replacing a tracked file is preserved when saving local edits would overwrite it',
+  async () => {
+    const titan = await othrys.titan()
+    folder.publish({
+      files: { 'upgrade.txt': 'incoming\n' },
+      message: 'an unrelated update',
+    })
+    const replaced = inInstall({ path: 'build.sh' })
+    rmSync(replaced)
+    const localFile = join(
+      replaced,
+      'local.txt',
+    )
+    write({
+      path: localFile,
+      text: 'local work',
+    })
+    const before = checkout()
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed.error).toContain('build.sh')
+    expect(checkout()).toEqual(before)
+    expect(readFileSync(
+      localFile,
+      'utf8',
+    )).toBe('local work')
+  },
+)
+
+test(
+  'a failed upgrade stays on the new commit rather than go back over an ignored file the previous commit tracks',
+  async () => {
+    const titan = await othrys.titan()
+    rmSync(join(
+      folder.authorCheckout,
+      'build.sh',
+    ))
+    const next = folder.publish({
+      files: {
+        '.gitignore': 'built.txt\ndist/\nbuild.sh\n',
+        'install.sh': 'echo "exit 1" > build.sh\n',
+      },
+      message: 'build.sh becomes a generated file',
+    })
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed).toMatchObject({
+      failed: 'build',
+      rolledBack: false,
+    })
+    expect(failed.error).toContain('build.sh')
+    expect(folder.head()).toBe(next)
+    expect(readFileSync(
+      inInstall({ path: 'build.sh' }),
+      'utf8',
+    )).toBe('exit 1\n')
+  },
+)
+
+test(
+  'a folder that cannot fast-forward is left alone',
+  async () => {
+    const titan = await othrys.titan()
+    folder.publish({
+      files: { 'build.sh': building({ version: 'theirs' }) },
+      message: 'theirs',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'ours',
+      ],
+    })
+    writeFileSync(
+      inInstall({ path: 'build.sh' }),
+      'echo local edit\n',
+    )
+    const before = checkout()
+
+    await upgrade({ titan })
+    const failed = await settled({
+      titan,
+      state: 'failed',
+    })
+    expect(failed.error).toContain('cannot fast-forward')
+    expect(checkout()).toEqual(before)
   },
 )
 

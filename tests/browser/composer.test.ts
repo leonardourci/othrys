@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -870,5 +870,226 @@ test(
     await touchComposer.waitFor()
     await touchComposer.blur()
     await touchPage.getByText(/^(⌘L|Ctrl\+L) to focus$/).waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'mention and skill pickers open upward from the composer across browsers and keyboard layouts',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (let index = 0; index < 8; index++) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          `picker-${index}`,
+          '--title',
+          `Picker task ${index}`,
+        ],
+      })
+    }
+
+    const keyboardPan = 320
+
+    for (const {
+      engine,
+      touch,
+      viewport,
+      pan,
+    } of [
+        {
+          engine: 'webkit',
+          touch: true,
+          viewport: {
+            width: 402,
+            height: 362,
+          },
+          pan: keyboardPan,
+        },
+        {
+          engine: 'chromium',
+          touch: true,
+          viewport: {
+            width: 390,
+            height: 400,
+          },
+          pan: 0,
+        },
+        {
+          engine: 'webkit',
+          touch: false,
+          viewport: {
+            width: 1440,
+            height: 900,
+          },
+          pan: 0,
+        },
+        {
+          engine: 'chromium',
+          touch: false,
+          viewport: {
+            width: 1440,
+            height: 900,
+          },
+          pan: 0,
+        },
+      ] as const) {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+        viewport,
+        touch,
+      })
+      const composer = composerOf({ page })
+      await composer.fill('plain text')
+      expect(await page.getByRole(
+        'listbox',
+        { includeHidden: true },
+      ).count()).toBe(0)
+
+      if (pan) {
+        // The iPhone trace puts fixed top:0 at client y=-320; headless WebKit has no software keyboard.
+        await page.addStyleTag({ content: `.mention-menu { translate: 0 -${pan}px; }` })
+        await page.evaluate(
+          offset => {
+            const viewport = window.visualViewport
+
+            if (!viewport) {
+              throw new Error('Keyboard pan requires a visual viewport')
+            }
+
+            Object.defineProperty(
+              viewport,
+              'offsetTop',
+              {
+                configurable: true,
+                value: offset,
+              },
+            )
+          },
+          pan,
+        )
+      }
+
+      for (const {
+        prefix,
+        label,
+      } of [
+          {
+            prefix: '/',
+            label: 'Skills and commands',
+          },
+          {
+            prefix: '@',
+            label: 'Mention',
+          },
+        ]) {
+        await composer.fill(prefix)
+        const list = page.getByRole(
+          'listbox',
+          {
+            name: label,
+            exact: true,
+            includeHidden: true,
+          },
+        )
+        const picker = page.locator(':popover-open').filter({ has: list })
+        await list.getByRole('option').first()
+          .waitFor()
+        await nextFrames({
+          page,
+          count: 2,
+        })
+        const placement = await picker.evaluate(menu => {
+          const frame = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')?.closest('.composer')
+
+          if (!frame) {
+            throw new Error('Titan composer frame is missing')
+          }
+
+          const composer = frame.getBoundingClientRect()
+          const panel = menu.getBoundingClientRect()
+
+          return {
+            composerTop: composer.top,
+            gap: panel.bottom - composer.top,
+            visibleTop: panel.top >= 0,
+            withinWidth: panel.left >= 0 && panel.right <= innerWidth,
+          }
+        })
+        const scenario = `${engine}, touch=${touch}, pan=${pan}, ${label}`
+        expect(
+          Math.abs(placement.gap),
+          scenario,
+        ).toBeLessThan(1)
+        expect(
+          placement.visibleTop,
+          scenario,
+        ).toBe(true)
+        expect(
+          placement.withinWidth,
+          scenario,
+        ).toBe(true)
+
+        if (pan && prefix === '@') {
+          for (const {
+            offsetTop,
+            state,
+          } of [
+              {
+                offsetTop: pan + placement.composerTop - 1,
+                state: 'hidden',
+              },
+              {
+                offsetTop: pan,
+                state: 'visible',
+              },
+            ] as const) {
+            await page.evaluate(
+              offset => {
+                const viewport = window.visualViewport
+
+                if (!viewport) {
+                  throw new Error('Keyboard pan requires a visual viewport')
+                }
+
+                Object.defineProperty(
+                  viewport,
+                  'offsetTop',
+                  { value: offset },
+                )
+                viewport.dispatchEvent(new Event('scroll'))
+              },
+              offsetTop,
+            )
+            await picker.waitFor({ state })
+            expect(await picker.count()).toBe(1)
+          }
+        }
+
+        if (touch) {
+          expect(await picker.evaluate(menu => {
+            const start = menu.scrollTop
+            menu.scrollTop = menu.scrollHeight
+            const scrolled = menu.scrollTop > start
+            menu.scrollTop = start
+
+            return scrolled
+          })).toBe(true)
+          await list.getByRole('option').first()
+            .tap()
+        } else {
+          await list.getByRole('option').first()
+            .click()
+        }
+
+        await list.waitFor({ state: 'detached' })
+        expect(await composer.locator('[contenteditable=false]').count()).toBe(1)
+      }
+    }
   },
 )

@@ -1,3 +1,5 @@
+import { readSettings } from '#settings/store.ts'
+import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
 import { recordContext, recordFiles } from '#titan/file-context.ts'
 import { READ_FORMS, readGrant, readCommand } from './read-grant.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
@@ -36,7 +38,6 @@ type Completion = {
   tasks: string[]
 }
 
-const TURN_MS = 120_000
 const WRITE_ATTEMPTS = 5
 const WRITE_RETRY_MS = 250
 const DIALOG_MESSAGES = 20
@@ -291,7 +292,7 @@ export function createRoutineHelper({
   changed,
   handback,
   outcomesReady,
-  bound = TURN_MS,
+  bound,
   agentFor,
   deadline,
   spawned,
@@ -762,14 +763,17 @@ export function createRoutineHelper({
           })
         }
       })
-      deadlineAt = Date.now() + bound
+      const turnMilliseconds = bound ?? (
+        readSettings({ titanId }).settings.helperTurnMinutes * MILLISECONDS_PER_MINUTE
+      )
+      deadlineAt = Date.now() + turnMilliseconds
 
       if (deadline) {
         cancelDeadline = deadline({ expire })
       } else {
         const timer = setTimeout(
           expire,
-          bound,
+          turnMilliseconds,
         )
         cancelDeadline = () => clearTimeout(timer)
       }

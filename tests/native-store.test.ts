@@ -142,6 +142,15 @@ test.each([
     }
 
     await othrys.restart()
+    const titanHealthUrl = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/health`
+    await until({
+      what: `Titan ${titan.id} to become healthy after restart`,
+      check: async () => {
+        const response = await fetch(titanHealthUrl)
+
+        return response.ok
+      },
+    })
     const recovered = readNativeTitan({ titanId: titan.id }).state
     const restoredThrough = recovered.eventIds[boundary]
     expect(recovered.titanOperation).toBeUndefined()
