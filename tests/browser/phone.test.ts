@@ -121,62 +121,16 @@ const openWorkingBar = async ({ titan }: { titan: Titan }) => {
   }
 }
 
-const seenSpaces = new Set<string>()
-
-const fitsOneLine = async ({
-  bar,
-  width,
-}: {
-  bar: Locator
-  width: number
-}) => {
+const fitsOneLine = async ({ bar }: { bar: Locator }) => {
   const space = await bar.evaluate(row => ({
     height: row.getBoundingClientRect().height,
     pastScreen: row.getBoundingClientRect().right - innerWidth,
     overflow: row.scrollWidth - row.clientWidth,
-    viewport: innerWidth,
-    workspace: row.closest('[data-titan-workspace]')!.getBoundingClientRect().width,
   }))
 
   const oneLine = space.height <= ONE_LINE_HEIGHT
   const onScreen = space.pastScreen <= SUBPIXEL
   const nothingOverflows = space.overflow <= SUBPIXEL
-
-  if (!(oneLine && onScreen && nothingOverflows)) {
-    const key = JSON.stringify(space)
-
-    if (!seenSpaces.has(key)) {
-      seenSpaces.add(key)
-      console.log(
-        'BAR',
-        space,
-        await bar.evaluate(row => ({
-          html: row.outerHTML,
-          viewport: innerWidth,
-          elements: [
-            row,
-            ...row.querySelectorAll('*'),
-          ].map(element => ({
-            tag: element.tagName,
-            class: element.className,
-            rect: element.getBoundingClientRect().toJSON(),
-            client: element.clientWidth,
-            scroll: element.scrollWidth,
-          })),
-        })),
-      )
-    }
-  }
-
-  if (oneLine && onScreen && nothingOverflows && space.workspace !== width) {
-    console.log(
-      'ACCEPTED STALE LAYOUT',
-      {
-        expected: width,
-        ...space,
-      },
-    )
-  }
 
   return oneLine && onScreen && nothingOverflows
 }
@@ -305,6 +259,8 @@ test(
       hold: true,
     })
 
+    let failureBar: Locator | undefined
+
     try {
       const session = await titan.chat({ text: 'Hold the first turn' })
       await workerLine({
@@ -335,6 +291,7 @@ test(
         page,
         bar,
       } = await openWorkingBar({ titan })
+      failureBar = bar
       const afterTask = '’s worker'
       const updateCount = /^\+\d+$/
       await bar.locator('.task-reference-title').waitFor()
@@ -350,10 +307,7 @@ test(
         })
         await until({
           what: `the working bar on one line at ${width}px`,
-          check: () => fitsOneLine({
-            bar,
-            width,
-          }),
+          check: () => fitsOneLine({ bar }),
         })
         await until({
           what: `the action's verb uncut at ${width}px`,
@@ -384,6 +338,41 @@ test(
       })
       await bar.getByText(afterTask).waitFor()
       await bar.getByText(updateCount).waitFor({ state: 'hidden' })
+    } catch (error) {
+      if (failureBar) {
+        const geometry = await failureBar.evaluate(row => {
+          const boxes = []
+
+          for (let element: Element | null = row; element; element = element.parentElement) {
+            boxes.push({
+              tag: element.tagName,
+              class: element.className,
+              box: element.getBoundingClientRect().toJSON(),
+              clientWidth: element.clientWidth,
+              scrollWidth: element.scrollWidth,
+              scrollLeft: element.scrollLeft,
+            })
+          }
+
+          return {
+            viewport: {
+              width: innerWidth,
+              height: innerHeight,
+            },
+            boxes,
+          }
+        }).catch(captureError => ({ captureError: String(captureError) }))
+        console.error(
+          'Working bar geometry:',
+          JSON.stringify(
+            geometry,
+            null,
+            2,
+          ),
+        )
+      }
+
+      throw error
     } finally {
       first.release()
       reading.release()
@@ -421,10 +410,7 @@ test(
         })
         await until({
           what: `a long tool name on one line at ${width}px`,
-          check: () => fitsOneLine({
-            bar,
-            width,
-          }),
+          check: () => fitsOneLine({ bar }),
         })
       }
     } finally {
