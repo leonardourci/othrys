@@ -1,11 +1,30 @@
 import type {} from '../../ui/src/shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import type { Page } from 'playwright-core'
 import { preview, type PreviewServer } from 'vite'
 import { buildShellUi } from '../../scripts/shells/build-ui.ts'
 import { openTitan } from './page.ts'
 
 let server: PreviewServer
 let port: number
+
+async function hostRequest({
+  page,
+  act,
+}: {
+  page: Page
+  act(): Promise<void>
+}) {
+  const session = await page.context().newCDPSession(page)
+  await session.send('Page.enable')
+  const navigation = new Promise<string>(resolve => session.once(
+    'Page.frameRequestedNavigation',
+    ({ url }) => resolve(url),
+  ))
+  await act()
+
+  return new URL(await navigation)
+}
 
 beforeAll(async () => {
   await buildShellUi()
@@ -60,14 +79,10 @@ test(
     ).click()
     expect(await guidance.isVisible()).toBe(true)
     await address.fill('https://example.com/titan/example/')
-    const session = await page.context().newCDPSession(page)
-    await session.send('Page.enable')
-    const navigation = new Promise<string>(resolve => session.once(
-      'Page.frameRequestedNavigation',
-      ({ url }) => resolve(url),
-    ))
-    await connect.click()
-    const requested = new URL(await navigation)
+    const requested = await hostRequest({
+      page,
+      act: () => connect.click(),
+    })
     expect(requested.protocol).toBe('othrys:')
     expect(requested.host).toBe('connect')
     expect(requested.searchParams.get('server')).toBe('https://example.com/titan/example/')
@@ -123,17 +138,14 @@ test(
       'heading',
       { name: 'Othrys is offline' },
     ).isVisible()).toBe(true)
-    const session = await page.context().newCDPSession(page)
-    await session.send('Page.enable')
-    const navigation = new Promise<string>(resolve => session.once(
-      'Page.frameRequestedNavigation',
-      ({ url }) => resolve(url),
-    ))
-    await page.getByRole(
-      'button',
-      { name: 'Try again' },
-    ).click()
-    expect(await navigation).toBe('othrys://retry')
+    const requested = await hostRequest({
+      page,
+      act: () => page.getByRole(
+        'button',
+        { name: 'Try again' },
+      ).click(),
+    })
+    expect(requested.href).toBe('othrys://retry')
   },
 )
 
@@ -170,20 +182,16 @@ test(
         exact: true,
       },
     ).isVisible()).toBe(true)
-    const session = await page.context().newCDPSession(page)
-    await session.send('Page.enable')
-    const navigation = new Promise<string>(resolve => session.once(
-      'Page.frameRequestedNavigation',
-      ({ url }) => resolve(url),
-    ))
-    await dialog.getByRole(
-      'button',
-      {
-        name: 'Update',
-        exact: true,
-      },
-    ).click()
-    const requested = new URL(await navigation)
+    const requested = await hostRequest({
+      page,
+      act: () => dialog.getByRole(
+        'button',
+        {
+          name: 'Update',
+          exact: true,
+        },
+      ).click(),
+    })
     expect(requested.protocol).toBe('othrys:')
     expect(requested.host).toBe('surface')
     expect(requested.searchParams.get('token')).toBe('test-update-token')
@@ -224,20 +232,16 @@ test(
     )
     await address.fill('https://example.com/')
     expect(await address.inputValue()).toBe('https://example.com/')
-    const session = await page.context().newCDPSession(page)
-    await session.send('Page.enable')
-    const navigation = new Promise<string>(resolve => session.once(
-      'Page.frameRequestedNavigation',
-      ({ url }) => resolve(url),
-    ))
-    await notice.getByRole(
-      'button',
-      {
-        name: 'Close',
-        exact: true,
-      },
-    ).click()
-    const requested = new URL(await navigation)
+    const requested = await hostRequest({
+      page,
+      act: () => notice.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click(),
+    })
     expect(requested.searchParams.get('token')).toBe('test-notice-token')
     expect(requested.searchParams.get('action')).toBe('dismiss')
     await notice.waitFor({ state: 'hidden' })

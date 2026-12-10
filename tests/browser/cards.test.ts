@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
@@ -2220,5 +2220,50 @@ test(
       ],
     })
     await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
+  },
+)
+
+test(
+  'a hint on a button inside an open card stays while the pointer moves across the button',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      match: ({ text }) => text.includes('Brief for hinted'),
+      reply: 'A reply to copy',
+    })
+    await titan.startTask({ key: 'hinted' })
+    const task = (await titan.task({ key: 'hinted' })).id as string
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    const copy = taskCard.getByRole(
+      'button',
+      {
+        name: 'Copy reply',
+        exact: true,
+      },
+    ).first()
+    await copy.hover()
+    const hint = page.getByRole('tooltip')
+    await hint.waitFor()
+    const box = await copy.boundingBox()
+
+    if (!box) {
+      throw new Error('The copy button is not visible')
+    }
+
+    await page.mouse.move(
+      box.x + 2,
+      box.y + box.height / 2,
+    )
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await hint.count()).toBe(1)
+    expect(await hint.innerText()).toBe('Copy reply')
   },
 )

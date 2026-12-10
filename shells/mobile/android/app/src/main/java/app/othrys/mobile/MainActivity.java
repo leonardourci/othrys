@@ -286,7 +286,6 @@ public class MainActivity extends BridgeActivity {
     private void showConnection(boolean offline) {
         checkUpdateOnPageFinished = false;
         appUpdate.clearCheck();
-        clearPageState();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         if (server != null) page.appendQueryParameter("server", server);
         if (offline) page.appendQueryParameter("offline", "1");

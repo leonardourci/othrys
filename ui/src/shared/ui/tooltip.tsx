@@ -2,9 +2,12 @@ import { applyRuntimeStyle } from './runtime-style.ts'
 import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
 export const HOVER_CLAIM = 'othrys-tooltip'
+export const TOOLTIP_ANCHOR = '.tooltip-anchor, [data-tooltip-anchor]'
 export const LINK_TOOLTIP_DELAY = 1500
 const GAP = 8
 const CLOSE_DELAY_MS = 180
+
+type AnchorProps = HTMLAttributes<HTMLElement> & { 'data-tooltip-anchor'?: true }
 
 export function TooltipPanel({ children }: { children: ReactNode }) {
   return <span className="tooltip-panel flex min-w-60 flex-col gap-2.5 px-0.5 py-1 has-[>.shared-usage]:gap-0 has-[>.shared-usage]:p-0 [&_.usage-session-details]:px-3.25 [&_.usage-session-details]:pt-0 [&_.usage-session-details]:pb-3.25">{children}</span>
@@ -261,7 +264,7 @@ export function Tooltip({
   ))
 
   if (asChild) {
-    if (!isValidElement<HTMLAttributes<HTMLElement>>(children)) {
+    if (!isValidElement<AnchorProps>(children)) {
       throw new TypeError('Tooltip asChild requires one element.')
     }
 
@@ -276,6 +279,7 @@ export function Tooltip({
         child,
         {
           'aria-describedby': description || undefined,
+          'data-tooltip-anchor': hasContent || undefined,
           onPointerEnter: (event: PointerEvent<HTMLElement>) => {
             child.props.onPointerEnter?.(event)
             show(event)
