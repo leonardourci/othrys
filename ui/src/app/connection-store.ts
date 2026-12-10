@@ -20,6 +20,7 @@ import type { Creation,Request,Scope } from './connection-model.ts'
 import { reconnectDelay,retainedReadings,withChanges } from './connection-protocol.ts'
 import { createConnectionRequests } from './connection-requests.ts'
 import { createSendTimings } from './send-timings.ts'
+import { createChatOpenTimings } from './chat-open-timings.ts'
 import { dropSnapshots, save } from './connection-storage.ts'
 import { createTitanCreation } from './titan-creation.ts'
 import { applyPageChanges, pageChanges, type HomePage } from '#core/socket-state.ts'
@@ -108,6 +109,7 @@ export function createTitanConnection() {
   })
 
   const sendTimings = createSendTimings()
+  const chatOpens = createChatOpenTimings({ thread: ({ titanId }) => scopes.get(titanId)?.thread })
 
   // Arrows reach functions declared below; accessors share the live socket, selection and listing.
   const {
@@ -1307,6 +1309,7 @@ export function createTitanConnection() {
     url: string
     replace?: boolean
   }) => {
+    const started = performance.now()
     const next = new URL(
       url,
       location.href,
@@ -1347,7 +1350,23 @@ export function createTitanConnection() {
     }
 
     publish(); subscribe({ scope })
+    openedChat({
+      kind: 'switch',
+      started,
+    })
   }
+
+  const openedChat = ({
+    kind,
+    started,
+  }: {
+    kind: 'load' | 'switch'
+    started: number
+  }) => chatOpens.navigated({
+    titanId: routePage() === 'titan' ? selected : undefined,
+    kind,
+    started,
+  })
 
   const pop = () => {
     void navigate({
@@ -1469,6 +1488,15 @@ export function createTitanConnection() {
         'visibilitychange',
         sendTimings.visibilityChanged,
       )
+      document.addEventListener(
+        'visibilitychange',
+        chatOpens.visibilityChanged,
+      )
+      const navigationStart = 0
+      openedChat({
+        kind: 'load',
+        started: navigationStart,
+      })
 
       return () => {
         // First, so what the page queued goes out while its socket is still open.
@@ -1505,6 +1533,11 @@ export function createTitanConnection() {
           'visibilitychange',
           sendTimings.visibilityChanged,
         )
+        document.removeEventListener(
+          'visibilitychange',
+          chatOpens.visibilityChanged,
+        )
+        chatOpens.stop()
       }
     },
   }

@@ -18,6 +18,7 @@ othrys send --task <task> --text "Also check mobile" --titan work
 othrys answer <task> <question> --text "Use the existing design" --titan work
 othrys task close-question <task> <question> --reason "Settled in the pull request" --titan work
 othrys task merge <task> --url <pull-request> --titan work
+othrys task permission <task> <request> allow --reason "Only removes build output" --titan work
 ```
 
 `task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--mode`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, columns, dispatch and view settings in the UI or by editing `settings.json` in the home; Titan edits it with the `othrys-change-settings` skill. See [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
@@ -33,6 +34,8 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 `export --out <file>` creates a new JSON file containing `settings.json`, every memory file and the installed Othrys version. The command requires an unused output path. `restore <file>` previews the settings keys that differ and lists the memory files it would overwrite, add or leave alone. Pass `--apply` to replace the settings and write new or changed memory files. Restore validates the exported settings before applying them. If the export came from another Othrys version, restore names both versions and directs you to your Titan. Only the owner and Titan can run these commands.
 
 `task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
+
+`task permission <task> <request> allow|deny` answers a hosted agent's pending permission request. Find the request ID in the task's `task.log`. Use `--reason` to explain a denial to the agent and `--answer <json>` to submit answers when allowing a request that includes questions. Agents cannot allow their own requests. Claude Code can prompt for a potentially dangerous `rm` even in bypass mode.
 
 `answer` records an answer to a saved question and routes it to Titan or the task's worker according to who asked. Titan can identify an owner's answer using `--from-message <id>`.
 

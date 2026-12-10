@@ -3,6 +3,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { PendingIntent } from '#web-shared/pending-intents.ts'
 import type { PendingTurn } from '#web-workers/pending-turns.ts'
 import { log } from './log.ts'
+import { connectionKind, pageHidden } from './page-timing.ts'
 
 interface Send {
   titanId: string
@@ -14,12 +15,8 @@ interface Send {
   badge?: 'waiting' | 'starting'
 }
 
-const localHost = ({ host }: { host: string }) => host === '127.0.0.1' || host === '[::1]'
-  || host === 'localhost' || host.endsWith('.localhost')
-
 export function createSendTimings() {
   const sends = new Map<string, Send>()
-  const hidden = () => document.visibilityState === 'hidden'
 
   const report = ({
     send,
@@ -35,8 +32,8 @@ export function createSendTimings() {
     taskId: send.card === TITAN_CARD ? undefined : send.card,
     messageId: send.messageId,
     ms: performance.now() - send.started,
-    connection: localHost({ host: location.hostname }) ? 'local' : 'remote',
-    visibility: send.hidden || hidden() ? 'hidden' : 'visible',
+    connection: connectionKind(),
+    visibility: send.hidden || pageHidden() ? 'hidden' : 'visible',
     status,
   })
 
@@ -93,12 +90,12 @@ export function createSendTimings() {
           badge,
           grey: true,
           started: performance.now(),
-          hidden: hidden(),
+          hidden: pageHidden(),
         },
       )
     },
     visibilityChanged() {
-      if (hidden()) {
+      if (pageHidden()) {
         sends.forEach(send => {
           send.hidden = true
         })

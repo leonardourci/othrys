@@ -33,7 +33,7 @@ import { codexProcesses } from '#workers/codex-processes.ts'
 import { confirms, findOption, harnessControls } from '#workers/controls.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
-import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
+import { agentCli, CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 
 const REPLY_ID = '0b9e6a52-3c1d-4c8f-9a51-2f7f1d3c6e10'
 
@@ -1556,6 +1556,58 @@ test(
     })
     expect(worker.received.filter(message => message.includes(text))).toHaveLength(1)
     expect(worker.closed).toBe(false)
+  },
+)
+
+test(
+  'Titan allows a worker\'s permission request with the installed othrys command',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'watch the workers' })
+    const { worker } = await titan.startTask({ key: 'unblock' })
+
+    if (!worker.useTool) {
+      throw new Error('The test worker cannot make a tool request')
+    }
+
+    const decision = worker.useTool({
+      tool: 'Bash',
+      input: { command: 'rm -rf `pwd`/build' },
+    })
+    const [request] = await until({
+      what: 'the request on the card',
+      check: async () => (await titan.owner({
+        args: [
+          'task',
+          'show',
+          'unblock',
+          '--full',
+        ],
+      })).task.permissions,
+    })
+
+    const answered = await agentCli({
+      session,
+      titan,
+      args: [
+        'task',
+        'permission',
+        'unblock',
+        request.id,
+        'allow',
+        '--reason',
+        'It only removes the build folder',
+      ],
+    })
+
+    expect(answered).toMatchObject({
+      status: 0,
+      output: {
+        request: request.id,
+        status: 'allow',
+      },
+    })
+    expect(await decision).toMatchObject({ behavior: 'allow' })
   },
 )
 
