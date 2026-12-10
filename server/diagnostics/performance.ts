@@ -111,23 +111,22 @@ const megabytes = ({ bytes }: { bytes?: number }) => bytes === undefined
   ? undefined
   : oneDecimal({ value: bytes / MB })
 
-function percentile({
-  values,
-  share,
-}: {
-  values: number[]
-  share: number
-}) {
-  const sorted = values.toSorted((
-    a,
-    b,
-  ) => a - b)
-  const index = Math.floor(sorted.length * share)
+const ascending = ({ values }: { values: number[] }) => values.toSorted((
+  a,
+  b,
+) => a - b)
 
-  return sorted[Math.min(
-    index,
-    sorted.length - 1,
-  )]
+function median({ values }: { values: number[] }) {
+  const sorted = ascending({ values })
+
+  return sorted[Math.floor(sorted.length / 2)]
+}
+
+// Nearest rank: the smallest value that at least 90% of the values do not exceed.
+function ninetieth({ values }: { values: number[] }) {
+  const sorted = ascending({ values })
+
+  return sorted[Math.ceil(sorted.length * 9 / 10) - 1]
 }
 
 function sendReport({
@@ -147,18 +146,9 @@ function sendReport({
       {
         measure,
         count: durations.length,
-        p50Ms: percentile({
-          values: durations,
-          share: 0.5,
-        }),
-        p90Ms: percentile({
-          values: durations,
-          share: 0.9,
-        }),
-        maxMs: percentile({
-          values: durations,
-          share: 1,
-        }),
+        p50Ms: median({ values: durations }),
+        p90Ms: ninetieth({ values: durations }),
+        maxMs: Math.max(...durations),
       },
     ] : []
   })
@@ -364,10 +354,7 @@ export async function performanceReport({
   ]) => ({
     operation: key,
     count: group.count,
-    typicalMs: group.durations.length ? percentile({
-      values: group.durations,
-      share: 0.5,
-    }) : undefined,
+    typicalMs: group.durations.length ? median({ values: group.durations }) : undefined,
     worstMs: group.durations.length ? group.durations.reduce((
       worst,
       ms,

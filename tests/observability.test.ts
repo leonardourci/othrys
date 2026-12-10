@@ -822,7 +822,7 @@ test(
         measure: 'grey bubble',
         count: 10,
         p50Ms: 600,
-        p90Ms: 12000,
+        p90Ms: 9000,
         maxMs: 12000,
       },
       {
