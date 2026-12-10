@@ -50,6 +50,8 @@ interface LogFields {
   connectionWaitMs?: number
   commitMs?: number
   ms?: number
+  // CPU the process spent while the action ran; other threads' work counts too.
+  cpuMs?: number
   bytes?: number
   sincePreviousMs?: number
   // Bytes still waiting in the socket after a send.
@@ -88,6 +90,10 @@ interface LogFields {
   gcCount?: number
   gcMs?: number
   gcMaxMs?: number
+  // Every event read of the interval, the quick ones no line is written for included.
+  reads?: number
+  readMs?: number
+  readCpuMs?: number
   agents?: AgentMemory[]
 }
 
@@ -105,6 +111,7 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   presentationMs: true,
   connectionWaitMs: true,
   commitMs: true,
+  cpuMs: true,
   titanId: true,
   taskId: true,
   sessionId: true,
@@ -149,6 +156,9 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   gcCount: true,
   gcMs: true,
   gcMaxMs: true,
+  reads: true,
+  readMs: true,
+  readCpuMs: true,
   agents: true,
 }
 

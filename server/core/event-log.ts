@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { log } from './diagnostics.ts'
+import { oneDecimal } from './log-line.ts'
 import { nativeHome } from './native-home.ts'
 import { nativeEvent, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
@@ -357,25 +358,68 @@ function readSaved({ selection }: { selection: EventSelection }): TitanEvent[] {
   })
 }
 
-export function readEvents({ ...selection }: EventSelection): TitanEvent[] {
+const US_PER_MS = 1000
+const SLOW_READ_MS = 100
+const totals = {
+  reads: 0,
+  readMs: 0,
+  readCpuMs: 0,
+}
+
+export function takeReadTotals() {
+  const taken = {
+    reads: totals.reads,
+    readMs: oneDecimal({ value: totals.readMs }),
+    readCpuMs: oneDecimal({ value: totals.readCpuMs }),
+  }
+  totals.reads = 0
+  totals.readMs = 0
+  totals.readCpuMs = 0
+
+  return taken
+}
+
+function measuredRead({
+  name,
+  selection,
+  read,
+}: {
+  name?: string
+  selection: EventSelection
+  read: () => TitanEvent[]
+}): TitanEvent[] {
+  const cpu = process.cpuUsage()
   const started = performance.now()
-  const events = readSaved({ selection })
+  const events = read()
   const ms = performance.now() - started
+  const used = process.cpuUsage(cpu)
+  const cpuMs = (used.user + used.system) / US_PER_MS
+  totals.reads += 1
+  totals.readMs += ms
+  totals.readCpuMs += cpuMs
   log({
     operation: 'events.read',
+    name,
     titanId: selection.titanId,
     taskId: selection.cardId,
     count: events.length,
+    pages: name === 'scan' ? 1 : undefined,
     ms,
-    detailed: ms < 100,
+    cpuMs: oneDecimal({ value: cpuMs }),
+    detailed: ms < SLOW_READ_MS,
   })
 
   return events
 }
 
-export function readChanges({
-  ...selection
-}: EventSelection & { measured?: boolean }): TitanEvent[] {
+export function readEvents({ ...selection }: EventSelection): TitanEvent[] {
+  return measuredRead({
+    selection,
+    read: () => readSaved({ selection }),
+  })
+}
+
+function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[] {
   const live = heldTitan({ titanId: selection.titanId })
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
@@ -401,19 +445,19 @@ export function readChanges({
   })
 }
 
+export function readChanges({ ...selection }: EventSelection): TitanEvent[] {
+  return measuredRead({
+    name: 'changes',
+    selection,
+    read: () => savedAndLive({ selection }),
+  })
+}
+
 export function* scanEvents({ ...selection }: Omit<EventSelection, 'limit'>): Generator<TitanEvent> {
-  const started = performance.now()
-  const events = readSaved({ selection })
-  yield* events
-  const ms = performance.now() - started
-  log({
-    operation: 'events.read',
+  yield* measuredRead({
     name: 'scan',
-    titanId: selection.titanId,
-    count: events.length,
-    pages: 1,
-    ms,
-    detailed: ms < 100,
+    selection,
+    read: () => readSaved({ selection }),
   })
 }
 
