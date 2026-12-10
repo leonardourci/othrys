@@ -122,10 +122,12 @@ export function selectSortedEvents<Item>({
   list,
   selection,
   eventOf,
+  accepts,
 }: {
   list: readonly Item[]
   selection: EventSelection
   eventOf: EventOf<Item>
+  accepts?: ({ item }: { item: Item }) => boolean
 }): Item[] {
   const from = firstIndexAtOrAfterSeq({
     list,
@@ -147,7 +149,7 @@ export function selectSortedEvents<Item>({
     if (matches({
       event: eventOf({ item }),
       selection,
-    })) {
+    }) && (accepts?.({ item }) ?? true)) {
       found.push(item)
     }
   }
@@ -209,7 +211,6 @@ export class EventIndex {
   revision = 0
   private readonly all = new SortedRows()
   private readonly byId = new Map<string, IndexedEvent[]>()
-  private extraRowsWithSharedIds = 0
   private readonly lists = new Map<string, SortedRows>()
   private readonly messages: IndexedEvent[] = []
   private readonly mentioned = new Map<string, {
@@ -242,10 +243,6 @@ export class EventIndex {
 
     if (decisionAlreadyIndexed) {
       return
-    }
-
-    if (sameId.length > 0) {
-      this.extraRowsWithSharedIds += 1
     }
 
     sameId.push(row)
@@ -340,30 +337,46 @@ export class EventIndex {
   }
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
-    const { limit } = selection
-    const enough = {
-      ...selection,
-      limit: limit === undefined ? undefined : limit + this.extraRowsWithSharedIds,
+    const resolvedCopies = new Map<string, IndexedEvent>()
+    const accepts = ({ item }: { item: IndexedEvent }): boolean => {
+      const { id } = item.head
+      const copies = this.byId.get(id)!
+
+      if (copies.length === 1) {
+        return true
+      }
+
+      let winner = resolvedCopies.get(id)
+
+      if (!winner) {
+        winner = item
+
+        for (const copy of copies) {
+          if (copy.precedence > winner.precedence && matches({
+            event: copy.head,
+            selection,
+          })) {
+            winner = copy
+          }
+        }
+
+        resolvedCopies.set(
+          id,
+          winner,
+        )
+      }
+
+      return winner === item
     }
     const found = this.smallestCandidateGroup({ selection }).flatMap(list => selectSortedEvents({
       list,
-      selection: enough,
+      selection,
       eventOf: headOf,
+      accepts,
     }))
-    const winners = new Map<string, IndexedEvent>()
+    const winners = new Set(found)
 
-    for (const row of found) {
-      const winner = winners.get(row.head.id)
-
-      if (!winner || row.precedence > winner.precedence) {
-        winners.set(
-          row.head.id,
-          row,
-        )
-      }
-    }
-
-    return [...winners.values()]
+    return [...winners]
       .sort((
         a,
         b,
