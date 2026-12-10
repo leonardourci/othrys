@@ -707,16 +707,20 @@ export function openFileStore<Titan, Task>({
         ])),
       }
     },
-    segments: ({ titan }: { titan: string }) => {
+    segments: ({ titan }: { titan: string }): {
+      position: Readonly<LogPosition>
+      issue?: TitanError
+      tasks: ReadonlyMap<string, {
+        readonly position: Readonly<LogPosition>
+        readonly issue?: TitanError
+      }>
+    } | undefined => {
       const current = memory.get(titan)
 
       return current ? {
         position: current.titan.position,
         issue: current.titan.issue,
-        tasks: current.tasks as ReadonlyMap<string, {
-          readonly position: LogPosition
-          readonly issue?: TitanError
-        }>,
+        tasks: current.tasks,
       } : undefined
     },
     titans: () => [...memory.keys()],

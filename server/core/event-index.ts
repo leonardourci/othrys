@@ -22,7 +22,6 @@ export interface IndexedEvent {
   entry: LogEntry
   scope: string
   departure: boolean
-  // Which copy wins when an answer holds two events of one id: titan.log, task.log, turn records, a task moved away.
   precedence: number
 }
 
@@ -161,25 +160,21 @@ export function selectSortedEvents<Item>({
     return found
   }
 
-  // Events that share a seq keep the order of their logs, newest first or not.
   for (let end = to; end > from && found.length < limit;) {
-    let start = end - 1
+    let firstAtSequence = end - 1
 
-    while (start > from && seqAt({ at: start - 1 }) === seqAt({ at: start })) {
-      start -= 1
+    while (firstAtSequence > from && seqAt({ at: firstAtSequence - 1 }) === seqAt({ at: firstAtSequence })) {
+      firstAtSequence -= 1
     }
 
-    for (let at = start; at < end; at += 1) {
+    for (let at = firstAtSequence; at < end && found.length < limit; at += 1) {
       take({ at })
     }
 
-    end = start
+    end = firstAtSequence
   }
 
-  return found.slice(
-    0,
-    limit,
-  )
+  return found
 }
 
 const headOf = ({ item }: { item: IndexedEvent }) => item.head
@@ -213,8 +208,7 @@ export class EventIndex {
   revision = 0
   private readonly all = new SortedRows()
   private readonly byId = new Map<string, IndexedEvent[]>()
-  // Events that share an id with another: a moved task brings ids its new Titan may have used.
-  private sharedIds = 0
+  private extraRowsWithSharedIds = 0
   private readonly lists = new Map<string, SortedRows>()
   private readonly messages: IndexedEvent[] = []
   private readonly mentioned = new Map<string, {
@@ -242,15 +236,17 @@ export class EventIndex {
     const { head } = row
     const sameId = this.byId.get(head.id) ?? []
 
-    // A decision is saved in the log of every task it changed.
-    const copy = sameId.some(({ head: other }) =>
+    const decisionAlreadyIndexed = sameId.some(({ head: other }) =>
       other.type === head.type && other.cardId === head.cardId)
 
-    if (copy) {
+    if (decisionAlreadyIndexed) {
       return
     }
 
-    this.sharedIds += sameId.length ? 1 : 0
+    if (sameId.length > 0) {
+      this.extraRowsWithSharedIds += 1
+    }
+
     sameId.push(row)
     this.byId.set(
       head.id,
@@ -345,7 +341,7 @@ export class EventIndex {
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
     const enough = {
       ...selection,
-      limit: selection.limit === undefined ? undefined : selection.limit + this.sharedIds,
+      limit: selection.limit === undefined ? undefined : selection.limit + this.extraRowsWithSharedIds,
     }
     const found = this.smallestCandidateGroup({ selection }).flatMap(list => selectSortedEvents({
       list,

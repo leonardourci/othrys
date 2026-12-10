@@ -318,7 +318,7 @@ function refreshEventIndex({
   for (const log of scopes) {
     for (let at = index.indexedEntryCounts.get(log.path) ?? 0; at < log.entries.length; at += 1) {
       const entry = log.entries[at]!
-      const numbered = Object.hasOwn(
+      const alreadyNumbered = Object.hasOwn(
         eventIds,
         entry.id,
       ) || references.has(nativeId({
@@ -336,8 +336,7 @@ function refreshEventIndex({
       if (row) {
         index.addFirstCopy({ row })
 
-        // A commit still being written: the Titan state may give this id another number.
-        if (!numbered) {
+        if (!alreadyNumbered) {
           index.rowsNumberedAhead.push(row)
         }
       }
@@ -455,16 +454,15 @@ function savedAndLive({ selection }: { selection: EventSelection }): TitanEvent[
   const live = heldTitan({ titanId: selection.titanId })
   const receipts = live?.state.historyMilestones
     ?.flatMap(milestone => milestone.receipts ?? []) ?? []
-  // A milestone receipt replaces the saved event of its id before anything is filtered, so the saved page asks for
-  // as many more events as receipts can replace.
-  const replaced = new Set(receipts.map(receipt => receipt.id))
+  const idsReplacedByReceipts = new Set(receipts.map(receipt => receipt.id))
+  const savedLimit = selection.limit === undefined ? undefined : selection.limit + idsReplacedByReceipts.size
   const saved = readSaved({
     selection: {
       ...selection,
-      limit: selection.limit === undefined ? undefined : selection.limit + replaced.size,
+      limit: savedLimit,
     },
   })
-  const events = new Map(saved.filter(event => !replaced.has(event.id)).map(event => [
+  const events = new Map(saved.filter(event => !idsReplacedByReceipts.has(event.id)).map(event => [
     event.id,
     event,
   ]))
