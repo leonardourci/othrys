@@ -1221,7 +1221,6 @@ test(
         'titan',
         'send',
         '--text',
-        // A chip may percent-encode any character of the id it names.
         `How is [@it](othrys-task:${task.replace(
           't',
           '%74',
