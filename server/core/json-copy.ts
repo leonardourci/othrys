@@ -32,7 +32,7 @@ function arrayCopy({
       previous: earlier?.[at],
       value: value[at],
     }) ?? null
-    same &&= Object.is(
+    same = same && Object.is(
       earlier?.[at],
       copy[at],
     )

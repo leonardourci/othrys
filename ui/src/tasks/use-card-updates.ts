@@ -117,7 +117,7 @@ export function useCardUpdates({
       const older = await read({ before })
       const held = latest.current
 
-      if (held.task === task && held.list) {
+      if (held.task === task && held.list?.older === before) {
         publish({
           task,
           list: withOlder({
@@ -127,7 +127,9 @@ export function useCardUpdates({
         })
       }
     } catch (failure) {
-      if (latest.current.task === task) {
+      const held = latest.current
+
+      if (held.task === task && held.list?.older === before) {
         setOlderFailure({
           task,
           message: (failure as Error).message,

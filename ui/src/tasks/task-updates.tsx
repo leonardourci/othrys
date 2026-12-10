@@ -30,7 +30,7 @@ function OlderUpdatesSentinel({ load }: { load(): void }) {
     [load],
   )
 
-  return <div ref={sentinel} className="older-updates h-px" aria-hidden="true" />
+  return <div ref={sentinel} className="h-px" aria-hidden="true" />
 }
 
 export function TaskUpdates({
