@@ -10,8 +10,6 @@ import { heldTitan } from './store.ts'
 import { readLog, type LogEntry, type LogPosition } from '#store/log.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 
-export type { EventSelection } from './event-index.ts'
-
 interface CachedLog {
   position: LogPosition
   entries: LogEntry[]
