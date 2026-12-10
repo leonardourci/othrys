@@ -25,7 +25,7 @@ afterAll(async () => {
 })
 
 test(
-  'first launch asks for an empty server address and submits the selected address to the host',
+  'first launch asks for an empty server address, explains invalid ones inline and submits the selected address to the host',
   async () => {
     const page = await openTitan({
       port,
@@ -37,7 +37,20 @@ test(
       'textbox',
       { name: 'Server address' },
     )
+    const connect = page.getByRole(
+      'button',
+      {
+        name: 'Connect',
+        exact: true,
+      },
+    )
     expect(await address.inputValue()).toBe('')
+    await connect.click()
+    expect(await page.getByRole('alert').innerText()).toBe('Server address is required.')
+    await address.fill('not a URL')
+    expect(await page.getByRole('alert').count()).toBe(0)
+    await connect.click()
+    expect(await page.getByRole('alert').innerText()).toBe('Enter a valid server address.')
     expect(await address.getAttribute('placeholder')).toBe('https://<computer>.<tailnet>.ts.net')
     const guidance = page.getByText(/tailscale serve status on that computer shows it/)
     expect(await guidance.isVisible()).toBe(false)
@@ -53,13 +66,7 @@ test(
       'Page.frameRequestedNavigation',
       ({ url }) => resolve(url),
     ))
-    await page.getByRole(
-      'button',
-      {
-        name: 'Connect',
-        exact: true,
-      },
-    ).click()
+    await connect.click()
     const requested = new URL(await navigation)
     expect(requested.protocol).toBe('othrys:')
     expect(requested.host).toBe('connect')
@@ -99,14 +106,15 @@ test(
 )
 
 test(
-  'Desktop recovery offers a local retry without asking for a server address',
+  'Desktop recovery shows the start failure and offers a local retry without asking for a server address',
   async () => {
     const page = await openTitan({
       port,
       titanId: 'unused',
       engine: 'chromium',
     })
-    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1`)
+    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1&error=Could%20not%20start%20the%20server`)
+    expect(await page.getByRole('alert').innerText()).toBe('Could not start the server')
     expect(await page.getByRole(
       'textbox',
       { name: 'Server address' },
@@ -234,51 +242,5 @@ test(
     expect(requested.searchParams.get('action')).toBe('dismiss')
     await notice.waitFor({ state: 'hidden' })
     expect(await page.evaluate(() => window.othrysNativeSurface)).toBe(null)
-  },
-)
-
-test(
-  'desktop retry failures appear inside the recovery page',
-  async () => {
-    const page = await openTitan({
-      port,
-      titanId: 'unused',
-      engine: 'chromium',
-    })
-    await page.goto(`http://127.0.0.1:${port}/?local=1&offline=1&error=Could%20not%20start%20the%20server`)
-    expect(await page.getByRole('alert').innerText()).toBe('Could not start the server')
-    expect(await page.getByRole(
-      'button',
-      { name: 'Try again' },
-    ).isVisible()).toBe(true)
-  },
-)
-
-test(
-  'connection validation uses inline Othrys feedback',
-  async () => {
-    const page = await openTitan({
-      port,
-      titanId: 'unused',
-      engine: 'chromium',
-    })
-    await page.goto(`http://127.0.0.1:${port}/`)
-    const connect = page.getByRole(
-      'button',
-      {
-        name: 'Connect',
-        exact: true,
-      },
-    )
-    const address = page.getByRole(
-      'textbox',
-      { name: 'Server address' },
-    )
-    await connect.click()
-    expect(await page.getByRole('alert').innerText()).toBe('Server address is required.')
-    await address.fill('not a URL')
-    expect(await page.getByRole('alert').count()).toBe(0)
-    await connect.click()
-    expect(await page.getByRole('alert').innerText()).toBe('Enter a valid server address.')
   },
 )

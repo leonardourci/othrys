@@ -73,12 +73,9 @@ public class MainActivity extends BridgeActivity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri destination = request.getUrl();
                 String current = view.getUrl();
-                if (request.isForMainFrame() && pageLoading == null && current != null
-                        && (sameServer(Uri.parse(current)) || isLocal(Uri.parse(current)))
-                        && "othrys".equals(destination.getScheme()) && "surface".equals(destination.getHost())) {
-                    String token = destination.getQueryParameter("token");
-                    String action = destination.getQueryParameter("action");
-                    actOnSurface(token, action);
+                boolean surfaceRequest = "othrys".equals(destination.getScheme()) && "surface".equals(destination.getHost());
+                if (request.isForMainFrame() && pageLoading == null && surfaceRequest && showsNativeSurface(current)) {
+                    actOnSurface(destination.getQueryParameter("token"), destination.getQueryParameter("action"));
                     return true;
                 }
                 boolean localPage = current != null && isLocal(Uri.parse(current));
@@ -232,7 +229,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    void clearNativeSurface() {
+    private void clearNativeSurface() {
         nativeSurface = null;
         displayedError = null;
         surfaceAction = null;
@@ -247,10 +244,15 @@ public class MainActivity extends BridgeActivity {
     private void publishNativeSurface() {
         if (pageLoading != null || isFinishing() || isDestroyed()) return;
         WebView view = bridge.getWebView();
-        String current = view.getUrl();
-        if (current == null || !(sameServer(Uri.parse(current)) || isLocal(Uri.parse(current)))) return;
+        if (!showsNativeSurface(view.getUrl())) return;
         view.evaluateJavascript("window.othrysNativeSurface=" + (nativeSurface == null ? "null" : nativeSurface.toString())
                 + ";window.dispatchEvent(new Event('othrys-native-surface'));", null);
+    }
+
+    private boolean showsNativeSurface(String url) {
+        if (url == null) return false;
+        Uri page = Uri.parse(url);
+        return sameServer(page) || isLocal(page);
     }
 
     private boolean isWeb(Uri address) {
@@ -292,6 +294,7 @@ public class MainActivity extends BridgeActivity {
 
     private void clearPageState() {
         deferredErrors.clear();
+        clearNativeSurface();
         appUpdate.clearCheck();
     }
 }

@@ -58,7 +58,7 @@ test(
 )
 
 test(
-  'UI rejects native dialogs, selects and native UI imports',
+  'UI rejects native dialogs, hints, form validation, selects, pickers and native UI imports',
   async () => {
     const eslint = new ESLint()
     const sources = [

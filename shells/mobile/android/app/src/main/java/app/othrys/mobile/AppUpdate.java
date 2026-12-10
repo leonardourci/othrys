@@ -205,7 +205,6 @@ final class AppUpdate {
 
     void clearCheck() {
         checkGeneration++;
-        activity.clearNativeSurface();
         discardPending();
     }
 
