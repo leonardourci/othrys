@@ -64,6 +64,14 @@ export type TitanChange = EventBase & (
     data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'>
   }
   | {
+    type: 'task.wait-rechecked'
+    data: {
+      gen: number
+      off: number
+      count: number
+    }
+  }
+  | {
     type: 'task.tools-applied'
     data: { revision: string }
   }
@@ -441,6 +449,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.visibility',
   'task.worker-line',
   'task.worker-log',
+  'task.wait-rechecked',
   'task.branch',
   'task.tools',
   'task.tools-applied',
