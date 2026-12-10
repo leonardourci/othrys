@@ -89,6 +89,10 @@ Rules:
 
 On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `ImagePasteTest` checks that the keyboard’s `commitContent` API delivers PNG bytes in a file-only paste event and rejects oversized content. It checks that changing the port disables keyboard image input and that the saved server has no native Capacitor bridge. On Android 8 and later, it checks that keyboard input from a previous document is discarded after reloading the same URL. On Android 9 and later, it also checks that the floating menu attaches clipboard images and removes the added Paste item when the clipboard switches to text. The image provider is packaged only in the test APK. To check the long-press gesture, copy an image to Android’s system clipboard, long-press an empty message box and choose Paste.
 
+## Android host feedback
+
+`NativeSurfaceTest` runs with the same command on Android 8 or later against a scratch server that offers an update. It checks that the update offer, download progress and download failure reach the page as Othrys dialogs and notices, that a reload clears them while the download continues, that host errors wait behind the dialog or notice showing and then appear in order, that the host ignores stale tokens and actions a surface does not offer, and that Back from a notice returns to the connection page.
+
 ## Android launcher icon
 
 Set up [the Android build environment](shells.md#android) and start an isolated emulator running Android 13 or later. From the repository root, run `pnpm shell:android` followed by `shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed launcher icon for an opaque black background, a visible gold mark within the 66dp safe circle and a matching monochrome silhouette.

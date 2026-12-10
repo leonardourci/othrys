@@ -2232,7 +2232,7 @@ test(
       reply: 'Done',
     })
     await titan.startTask({ key: 'hinted' })
-    const task = (await titan.task({ key: 'hinted' })).id as string
+    const task = (await titan.task({ key: 'hinted' })).id
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
