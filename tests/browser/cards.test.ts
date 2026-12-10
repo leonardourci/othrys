@@ -834,7 +834,7 @@ test(
 )
 
 test(
-  'Activity loads every update before scrolling and retains its rows while scrolling and receiving changes',
+  'Activity opens on the newest updates, loads older ones when scrolled to them, and keeps its rows through changes',
   async () => {
     const titan = await othrys.titan()
     const { card } = await titan.owner({
@@ -939,6 +939,17 @@ test(
       fail()
     }
 
+    const panel = page.locator(`[data-task="${card.id}"] [role="tabpanel"]:visible`)
+    const scrollToOldest = () => panel.evaluate(element => element.scrollTo({
+      top: element.scrollHeight,
+      behavior: 'instant',
+    }))
+    await until({
+      what: 'the newest page',
+      check: async () => await updates.count() === 50 && await region.getAttribute('aria-busy') === 'false',
+    })
+    expect(failOlder).toBeUndefined()
+    await scrollToOldest()
     await failPendingRead()
     await region.getByRole('alert').waitFor()
     expect(await region.getAttribute('aria-busy')).toBe('false')
@@ -952,8 +963,16 @@ test(
       },
     ).click()
     await until({
-      what: 'every update loaded without scrolling',
-      check: async () => await updates.count() === 131,
+      what: 'the older page after retry without scrolling back to it',
+      check: async () => await updates.count() >= 100,
+    })
+    await until({
+      what: 'every older update, one page per scroll to the end',
+      check: async () => {
+        await scrollToOldest()
+
+        return await updates.count() === 131
+      },
     })
     expect(await page.evaluate(
       nodes => nodes.every(node => node.isConnected),

@@ -1,10 +1,37 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Card } from '#tasks/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-app/connection.ts'
 import { groupUpdates, taskTimeline, updateLayout } from './task-updates.ts'
 import { UpdateRow } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
+
+function OlderUpdatesSentinel({ load }: { load(): void }) {
+  const sentinel = useRef<HTMLDivElement>(null)
+
+  useEffect(
+    () => {
+      const node = sentinel.current
+
+      if (!node) {
+        return
+      }
+
+      const observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer.disconnect()
+          load()
+        }
+      })
+      observer.observe(node)
+
+      return () => observer.disconnect()
+    },
+    [load],
+  )
+
+  return <div ref={sentinel} className="h-px" aria-hidden="true" />
+}
 
 export function TaskUpdates({
   card,
@@ -20,6 +47,7 @@ export function TaskUpdates({
     loading,
     error,
     retry,
+    loadOlder,
   } = useCardUpdates({
     task: card.id,
     command,
@@ -49,6 +77,7 @@ export function TaskUpdates({
     index,
   })))
   const id = useId()
+  const hasOlder = list?.older !== undefined && !loading && !error
   const [
     layout,
     setLayout,
@@ -95,6 +124,7 @@ export function TaskUpdates({
         </Button>
       </div>
       {error && <p role="alert">{error} <Button onClick={retry}>Try again</Button></p>}
+      {hasOlder && oldestFirst && <OlderUpdatesSentinel load={loadOlder} />}
       {shown.length > 0 && (
         <ul role="list">
           {rows.map(item => (
@@ -110,6 +140,7 @@ export function TaskUpdates({
           ))}
         </ul>
       )}
+      {hasOlder && !oldestFirst && <OlderUpdatesSentinel load={loadOlder} />}
       {loading && <p className="muted" role="status">Loading updates…</p>}
       {!shown.length && !loading && !error && <p className="empty">No updates yet.</p>}
     </div>

@@ -41,7 +41,7 @@ import { decideQueue, queueRequestGap } from '#workers/queue-decisions.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
 import { SPEND_EVENTS, taskSpend } from '#workers/task-spend.ts'
-import { readEvents, scanEvents } from './event-log.ts'
+import { readEvents, scanEventFacts } from './event-log.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { askRows, askCommand } from '#tasks/asks.ts'
 import { readThread } from '#titan/transcripts-read.ts'
@@ -731,7 +731,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
     const spend = taskSpend({
       state,
-      events: scanEvents({
+      events: scanEventFacts({
         titanId,
         types: SPEND_EVENTS,
       }),

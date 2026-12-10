@@ -10,6 +10,7 @@ export type CardUpdates = {
   loading: boolean
   error: string | undefined
   retry(): void
+  loadOlder(): void
 }
 
 export function useCardUpdates({
@@ -44,6 +45,19 @@ export function useCardUpdates({
   ] = useState(0)
   const list = held.task === task ? held.list : undefined
   const latest = useRef(held)
+  const readingOlder = useRef(false)
+  const [
+    loadingOlder,
+    setLoadingOlder,
+  ] = useState(false)
+  const [
+    olderFailure,
+    setOlderFailure,
+  ] = useState<{
+    task: string
+    message: string
+  }>()
+  const olderError = olderFailure?.task === task ? olderFailure.message : undefined
 
   const read = async ({ before }: { before?: number }) => {
     const args = [
@@ -73,6 +87,53 @@ export function useCardUpdates({
     return page
   }
 
+  const publish = ({ list }: { list: UpdatesList }) => {
+    const history = {
+      task,
+      list,
+    }
+    latest.current = history
+    setHeld(history)
+  }
+
+  const loadOlder = async () => {
+    const before = latest.current.task === task ? latest.current.list?.older : undefined
+
+    if (!connected || before === undefined || readingOlder.current) {
+      return
+    }
+
+    readingOlder.current = true
+    setOlderFailure(undefined)
+    setLoadingOlder(true)
+
+    try {
+      const older = await read({ before })
+      const held = latest.current
+
+      if (held.task === task && held.list?.older === before) {
+        publish({
+          list: withOlder({
+            list: held.list,
+            read: older,
+          }),
+        })
+      }
+    } catch (failure) {
+      const held = latest.current
+
+      if (held.task === task && held.list?.older === before) {
+        setOlderFailure({
+          task,
+          message: (failure as Error).message,
+        })
+      }
+    } finally {
+      readingOlder.current = false
+      setLoadingOlder(false)
+    }
+  }
+
   useEffect(
     () => {
       if (!connected) {
@@ -81,15 +142,6 @@ export function useCardUpdates({
 
       let cancelled = false
       const previous = latest.current.task === task ? latest.current.list : undefined
-
-      const publish = ({ list }: { list: UpdatesList }) => {
-        const history = {
-          task,
-          list,
-        }
-        latest.current = history
-        setHeld(history)
-      }
 
       const loadHistory = async () => {
         try {
@@ -112,25 +164,12 @@ export function useCardUpdates({
             return
           }
 
-          let history = withNewest({
-            list: previous,
-            read: page,
+          publish({
+            list: withNewest({
+              list: latest.current.task === task ? latest.current.list : undefined,
+              read: page,
+            }),
           })
-          publish({ list: history })
-
-          while (history.older !== undefined) {
-            const older = await read({ before: history.older })
-
-            if (cancelled) {
-              return
-            }
-
-            history = withOlder({
-              list: history,
-              read: older,
-            })
-            publish({ list: history })
-          }
         } catch (failure) {
           if (!cancelled) {
             setError((failure as Error).message)
@@ -164,9 +203,14 @@ export function useCardUpdates({
 
   return {
     list,
-    loading,
-    error,
+    loading: loading || loadingOlder,
+    error: error ?? olderError,
+    loadOlder,
     retry: () => {
+      if (error === undefined && olderError !== undefined) {
+        return loadOlder()
+      }
+
       setError(undefined)
       setLoading(true)
       setAttempt(count => count + 1)

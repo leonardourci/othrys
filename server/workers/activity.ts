@@ -2,7 +2,7 @@ import type { AgentSession } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { rootSessionId } from './session-attachments.ts'
 
-function findSessionsWithWorkingChild({
+export function findSessionsWithWorkingChild({
   sessions,
 }: {
   sessions: Record<string, AgentSession>

@@ -33,6 +33,7 @@ const BASE = Date.parse('2099-01-01T00:00:00.000Z')
 
 interface Fixture {
   titan: Titan
+  bulkTask: string
   // The log position before the first bulk event.
   last: number
   through: number
@@ -48,7 +49,6 @@ const replyAfter = ({ k }: { k: number }) => 1 + Math.floor(k * (EVENTS - 1) / R
 
 const inGap = ({ k }: { k: number }) => k >= GAP.from && k < GAP.to
 
-// Events a second apart from 2099-01-01, a task brief every BRIEF_EVERY of them.
 async function insertEvents({
   titanId,
   card,
@@ -83,6 +83,7 @@ async function insertEvents({
         } : {
           before: false,
           after: false,
+          automatic: true,
         },
       } as NativeFact['event']
       facts.push({
@@ -228,6 +229,7 @@ async function longTitan(): Promise<Fixture> {
 
   fixture = {
     titan,
+    bulkTask: busy,
     get last() {
       return loadTitan({ titanId: titan.id }).state.eventIds.bulk1! - 1
     },
@@ -793,6 +795,7 @@ test(
   async () => {
     const {
       titan,
+      bulkTask,
       replySeq,
     } = await longTitan()
     const one = await titan.owner({
@@ -968,6 +971,42 @@ test(
       '2000',
       '2001',
     ])
+
+    const updates = async ({ before }: { before: string[] }) => await titan.owner({
+      args: [
+        'task',
+        'updates',
+        bulkTask,
+        ...before,
+      ],
+    }) as unknown as {
+      events: {
+        type: string
+        data: { after?: string }
+      }[]
+      older: number
+    }
+
+    const newestBriefPage = await updates({ before: [] })
+    const olderBriefPage = await updates({
+      before: [
+        '--before',
+        String(newestBriefPage.older),
+      ],
+    })
+    const briefs = [
+      ...newestBriefPage.events,
+      ...olderBriefPage.events,
+    ].map(event => event.data.after)
+
+    expect(newestBriefPage.events).toHaveLength(50)
+    expect(briefs).toEqual(Array.from(
+      { length: 100 },
+      (
+        _,
+        index,
+      ) => `bulk ${EVENTS - index * BRIEF_EVERY}`,
+    ))
   },
   120_000,
 )
@@ -1182,13 +1221,23 @@ test(
         'titan',
         'send',
         '--text',
-        `How is [@it](othrys-task:${encodeURIComponent(task)}) going?`,
+        `How is [@it](othrys-task:${task.replace(
+          't',
+          '%74',
+        )}) going?`,
       ],
     })
     await until({
       what: 'the message to join the task history',
       check: async () => (await types({ titan: source })).includes('titan.message'),
     })
+    expect((await source.owner({
+      args: [
+        'task',
+        'updates',
+        task,
+      ],
+    })).events).toContainEqual(expect.objectContaining({ type: 'titan.message' }))
 
     await source.owner({
       args: [

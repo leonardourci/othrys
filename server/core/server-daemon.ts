@@ -1,4 +1,5 @@
 import { serveAndroidUpdate } from '#upgrade/android.ts'
+import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
@@ -199,19 +200,22 @@ export async function startServer({
   let upgradeStatus: UpgradeStatus | null = null
 
   const publishHome = () => {
-    const next: HomePage = JSON.parse(JSON.stringify({
-      titans: listTitans(),
-      settings: homeSettings(),
-      upgrade: upgradeStatus,
-      memory: memory.files(),
-      scopes: Object.fromEntries([...served].map(([
-        id,
-        mount,
-      ]) => [
-        id,
-        mount.view(),
-      ])),
-    }))
+    const next = jsonCopyReusing({
+      previous: home,
+      value: {
+        titans: listTitans(),
+        settings: homeSettings(),
+        upgrade: upgradeStatus,
+        memory: memory.files(),
+        scopes: Object.fromEntries([...served].map(([
+          id,
+          mount,
+        ]) => [
+          id,
+          mount.view(),
+        ])),
+      },
+    }) as HomePage
     const changes = pageChanges({
       before: home,
       after: next,
