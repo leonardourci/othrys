@@ -353,7 +353,11 @@ function refreshEventIndex({
   return index
 }
 
-const savedEventsWithNativeReferences = ({ selection }: { selection: EventSelection }): TitanEvent[] =>
+const savedEventsWithNativeReferences = ({
+  selection,
+}: {
+  selection: EventSelection
+}): TitanEvent[] =>
   refreshEventIndex(selection).select({ selection })
     .map(row => row.head)
 
