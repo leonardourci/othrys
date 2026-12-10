@@ -1,16 +1,21 @@
 import { beforeAll, expect, test } from 'vitest'
-import type { Page, WebSocketRoute } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
-let othrys: Othrys
 const HEARTBEAT_MS = 10_000
+const COMMAND_TIMEOUT_MS = 60_000
+const LESS_THAN_A_MINUTE_MS = 45_000
+
+let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
 })
 
 const offlineLabels = ({ page }: { page: Page }) => page.locator('.offline:visible')
+
+const savingNotices = ({ page }: { page: Page }) => page.getByText(/Checking whether/)
 
 const activeWorkspace = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]')
 
@@ -22,6 +27,8 @@ const replyBox = ({ page }: { page: Page }) => activeWorkspace({ page }).getByRo
   },
 )
 
+const unfinishedHandshake = new Promise<void>(() => {})
+
 test(
   'saves the server is slow to confirm are resent on the same socket without a banner or offline',
   async () => {
@@ -29,7 +36,10 @@ test(
     let sockets = 0
     let pongs = 0
     let holding = true
-    const held = new Map<string, (() => void)[]>()
+    const held = new Map<string, {
+      attempts: number
+      release(): void
+    }>()
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -48,10 +58,10 @@ test(
               if (save && holding) {
                 held.set(
                   sent.name,
-                  [
-                    ...held.get(sent.name) ?? [],
-                    () => server.send(message),
-                  ],
+                  {
+                    attempts: (held.get(sent.name)?.attempts ?? 0) + 1,
+                    release: () => server.send(message),
+                  },
                 )
 
                 return
@@ -99,8 +109,7 @@ test(
       check: () => held.size === 2,
     })
 
-    // Past the 60 seconds a command waits, one heartbeat at a time so each gets its answer.
-    for (let beat = 0; beat < 7; beat++) {
+    for (let waited = 0; waited <= COMMAND_TIMEOUT_MS; waited += HEARTBEAT_MS) {
       const answered = pongs
       await page.clock.runFor(HEARTBEAT_MS)
       await until({
@@ -111,32 +120,32 @@ test(
 
     await until({
       what: 'both saves to be sent again',
-      check: () => [...held.values()].every(attempts => attempts.length > 1),
+      check: () => [...held.values()].every(heldSave => heldSave.attempts > 1),
     })
     expect(sockets).toBe(1)
     expect(await offlineLabels({ page }).count()).toBe(0)
-    expect(await page.getByText(/Checking whether/).count()).toBe(0)
+    expect(await savingNotices({ page }).count()).toBe(0)
 
     holding = false
 
-    for (const attempts of held.values()) {
-      attempts.at(-1)!()
+    for (const heldSave of held.values()) {
+      heldSave.release()
     }
 
     await until({
       what: 'the held task to be saved',
-      check: () => Object.values(othrys.home().scopes[titan.id]!.state.cards ?? {})
+      check: () => Object.values(othrys.home().scopes[titan.id]?.state.cards ?? {})
         .some(card => card.title === 'Saved slowly'),
     })
   },
 )
 
 test(
-  'a server silent for less than a minute is not offline, and a stopped one is',
+  'a server silent for less than a minute is not offline, and a stopped one shows offline and the saving notice until it returns',
   async () => {
     const titan = await othrys.titan()
     let silent = false
-    const routes: WebSocketRoute[] = []
+    let sockets = 0
     const slow = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -145,11 +154,10 @@ test(
         await page.routeWebSocket(
           /\/ws(\?|$)/,
           async socket => {
-            routes.push(socket)
+            sockets++
 
-            // A handler that has not returned leaves the page's socket connecting, as a busy server does.
             if (silent) {
-              await new Promise(() => {})
+              await unfinishedHandshake
             }
 
             const server = socket.connectToServer()
@@ -164,11 +172,10 @@ test(
     })
     await replyBox({ page: slow }).waitFor()
     silent = true
-    // The heartbeat gives up on the quiet socket at 30 seconds; the next one is still connecting at 45.
-    await slow.clock.runFor(45_000)
+    await slow.clock.runFor(LESS_THAN_A_MINUTE_MS)
     await until({
       what: 'the page to try a new socket',
-      check: () => routes.length === 2,
+      check: () => sockets === 2,
     })
     expect(await offlineLabels({ page: slow }).count()).toBe(0)
     await slow.close()
@@ -179,12 +186,19 @@ test(
     })
     await replyBox({ page }).waitFor()
     await othrys.restart({
-      whileStopped: () => offlineLabels({ page }).first()
-        .waitFor(),
+      whileStopped: async () => {
+        await offlineLabels({ page }).first()
+          .waitFor()
+        await replyBox({ page }).fill('Sent while the server is stopped')
+        await replyBox({ page }).press('Enter')
+        await savingNotices({ page }).first()
+          .waitFor()
+      },
     })
     await until({
-      what: 'the page to find the restarted server',
-      check: async () => await offlineLabels({ page }).count() === 0,
+      what: 'the page to find the restarted server and drop the saving notice',
+      check: async () => await offlineLabels({ page }).count() === 0
+        && await savingNotices({ page }).count() === 0,
     })
   },
 )

@@ -418,7 +418,6 @@ export function createTitanConnection() {
       offline: unreachable(),
       loaded: scope.hasSnapshot || scope.failed,
       loading: scope.ready || scope.failed ? '' : scope.id,
-      // While the server answers, an unconfirmed save retries without a banner.
       checking: unreachable()
         && [...requests.values()].some(request => request.scope === scope && request.checking),
       creating: !!scope.creation && scope.id.startsWith('pending-'),

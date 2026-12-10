@@ -35,8 +35,7 @@ export function createConnectionRequests({
   updateTitans({ rows }: { rows: TitanSummary[] }): void
   send({ message }: { message: unknown }): void
 }) {
-  // An unanswered command that is safe to resend keeps its preview and goes out again; the socket stays as it is.
-  const holdForRetry = ({
+  const queueResend = ({
     request,
     error,
   }: {
@@ -121,7 +120,7 @@ export function createConnectionRequests({
           })
 
           if (request.retry) {
-            holdForRetry({
+            queueResend({
               request,
               error,
             })
@@ -528,7 +527,7 @@ export function createConnectionRequests({
       clearTimeout(request.timer)
 
       if (request.retry) {
-        holdForRetry({
+        queueResend({
           request,
           error: new CommandFailure({
             message: 'Connection lost before confirmation.',
