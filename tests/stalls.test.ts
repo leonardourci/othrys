@@ -233,11 +233,15 @@ test(
       'open-ended',
       'expired',
     ]
-    const tasks: { id: string }[] = []
+    const tasks = new Map<string, string>()
 
     for (const key of keys) {
       await titan.startTask({ key })
-      tasks.push(await titan.task({ key }))
+      const task = await titan.task({ key })
+      tasks.set(
+        key,
+        task.id,
+      )
       let line = `waiting: ${key}`
 
       if (key === 'future') {
@@ -263,14 +267,14 @@ test(
       .filter(session => session.env.OTHRYS_TITAN === titan.id)
       .flatMap(session => session.received)
       .flatMap(text => text.split('\n'))
-      .filter(line => line.includes('has written nothing since'))
+      .filter(line => line.includes('wait recheck:'))
     await until({
       what: 'the deadline that passed while stopped to be rechecked',
-      check: () => heard().some(line => line.includes(`(othrys-task:${tasks[2]!.id})`)),
+      check: () => heard().some(line => line.includes(`(othrys-task:${tasks.get('expired')})`)),
     })
     await observeStallPolls()
-    expect(heard().some(line => line.includes(`(othrys-task:${tasks[0]!.id})`))).toBe(false)
-    expect(heard().some(line => line.includes(`(othrys-task:${tasks[1]!.id})`))).toBe(false)
+    expect(heard().some(line => line.includes(`(othrys-task:${tasks.get('future')})`))).toBe(false)
+    expect(heard().some(line => line.includes(`(othrys-task:${tasks.get('open-ended')})`))).toBe(false)
   },
 )
 
@@ -336,8 +340,8 @@ test.each([
     const heard = ({ id }: { id: string }) => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id)
       .flatMap(session => session.received)
-      .filter(text => text.split('\n').some(line => line.includes(`(othrys-task:${id})`)
-        && line.includes('has written nothing since')))
+      .flatMap(text => text.split('\n'))
+      .filter(line => line.includes(`(othrys-task:${id}) wait recheck:`))
 
     stallClockOffsetMs = FOUR_HOURS + MINUTE
     await until({

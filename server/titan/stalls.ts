@@ -144,6 +144,7 @@ export type StallItem = WakeReason & {
   id: string
   card: string
   fixedRepeatMs?: number
+  waitLine?: Pick<WorkerLine, 'gen' | 'off'>
   seq?: number
   mainOnly?: boolean
 }
@@ -371,6 +372,10 @@ export function createStallChecks({
           kind: 'wait recheck',
           detail: `the worker said "waiting: ${latest.text}" and has written nothing since`,
           fixedRepeatMs: WAIT_RECHECK_MS,
+          waitLine: {
+            gen: latest.gen,
+            off: latest.off,
+          },
         },
       ] : []
     }
@@ -666,31 +671,31 @@ export function createStallChecks({
           },
         )
 
-        if (item.kind === 'wait recheck') {
-          const line = state.cards[item.card]?.workerLog?.latest
+        const line = item.waitLine
 
-          if (line) {
-            await withWriter({
-              titanId,
-              fn: ({ writer }) => writer.append({
-                event: {
-                  v: 1,
-                  seq: writer.state.seq + 1,
-                  id: `${item.id}:rechecked:${count + 1}`,
-                  at: new Date(at).toISOString(),
-                  cardId: item.card,
-                  actor: 'othrys',
-                  type: 'task.wait-rechecked',
-                  data: {
-                    gen: line.gen,
-                    off: line.off,
-                    count: count + 1,
-                  },
-                },
-              }),
-            })
-          }
+        if (!line) {
+          continue
         }
+
+        await withWriter({
+          titanId,
+          fn: ({ writer }) => writer.append({
+            event: {
+              v: 1,
+              seq: writer.state.seq + 1,
+              id: `${item.id}:rechecked:${count + 1}`,
+              at: new Date(at).toISOString(),
+              cardId: item.card,
+              actor: 'othrys',
+              type: 'task.wait-rechecked',
+              data: {
+                gen: line.gen,
+                off: line.off,
+                count: count + 1,
+              },
+            },
+          }),
+        })
       }
     }
 
