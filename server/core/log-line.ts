@@ -60,6 +60,10 @@ interface LogFields {
   cost?: number
   // The page's tab, so lines from two tabs stay apart.
   tab?: string
+  // A send the page timed: its message, whether the page reached a local or remote server, and whether it was ever hidden while waiting.
+  messageId?: string
+  connection?: string
+  visibility?: string
   // The longest script in a slow page frame, as the browser names it.
   script?: string
   blockingMs?: number
@@ -126,6 +130,9 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   count: true,
   cost: true,
   tab: true,
+  messageId: true,
+  connection: true,
+  visibility: true,
   script: true,
   blockingMs: true,
   frames: true,
@@ -184,6 +191,9 @@ export const PAGE_TEXT_FIELDS = [
   'status',
   'tab',
   'script',
+  'messageId',
+  'connection',
+  'visibility',
 ] as const
 export const PAGE_NUMBER_FIELDS = [
   'durationMs',

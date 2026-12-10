@@ -9,6 +9,12 @@ export const SLOWEST_LIMIT = 10
 export const SLOWEST_MAX = 100
 const OPERATIONS_SHOWN = 30
 const MEMORY_POINTS = 24
+// A send whose bubble or badge lasted longer than this is listed with its message.
+const SLOW_SEND_MS = 5000
+const SEND_MEASURES = {
+  'page.send-ack': 'grey bubble',
+  'page.send-turn': 'waiting badge',
+}
 // Every line starts with its version and time, so lines outside the window are skipped without parsing them.
 const LINE_START = '{"v":1,"at":"'
 const ISO_LENGTH = '2026-01-01T00:00:00.000Z'.length
@@ -31,6 +37,10 @@ interface Line {
   heapUsed?: number
   cpuPercent?: number
   loopDelayP99Ms?: number
+  messageId?: string
+  connection?: string
+  visibility?: string
+  status?: string
 }
 
 type Timed = Line & { ms: number }
@@ -87,6 +97,10 @@ function readLine({ text }: { text: string }): Line | undefined {
     heapUsed: number({ value: record.heapUsed }),
     cpuPercent: number({ value: record.cpuPercent }),
     loopDelayP99Ms: number({ value: record.loopDelayP99Ms }),
+    messageId: string({ value: record.messageId }),
+    connection: string({ value: record.connection }),
+    visibility: string({ value: record.visibility }),
+    status: string({ value: record.status }),
   }
 }
 
@@ -97,13 +111,80 @@ const megabytes = ({ bytes }: { bytes?: number }) => bytes === undefined
   ? undefined
   : oneDecimal({ value: bytes / MB })
 
-function median({ values }: { values: number[] }) {
+function percentile({
+  values,
+  share,
+}: {
+  values: number[]
+  share: number
+}) {
   const sorted = values.toSorted((
     a,
     b,
   ) => a - b)
+  const index = Math.floor(sorted.length * share)
 
-  return sorted[Math.floor(sorted.length / 2)]
+  return sorted[Math.min(
+    index,
+    sorted.length - 1,
+  )]
+}
+
+function sendReport({
+  sends,
+  limit,
+}: {
+  sends: Timed[]
+  limit: number
+}) {
+  const measures = Object.entries(SEND_MEASURES).flatMap(([
+    operation,
+    measure,
+  ]) => {
+    const durations = sends.filter(line => line.operation === operation).map(line => line.ms)
+
+    return durations.length ? [
+      {
+        measure,
+        count: durations.length,
+        p50Ms: percentile({
+          values: durations,
+          share: 0.5,
+        }),
+        p90Ms: percentile({
+          values: durations,
+          share: 0.9,
+        }),
+        maxMs: percentile({
+          values: durations,
+          share: 1,
+        }),
+      },
+    ] : []
+  })
+  const slow = sends.filter(line => line.ms > SLOW_SEND_MS)
+    .toSorted((
+      a,
+      b,
+    ) => b.ms - a.ms)
+    .slice(
+      0,
+      limit,
+    )
+    .map(line => ({
+      at: line.at,
+      measure: SEND_MEASURES[line.operation as keyof typeof SEND_MEASURES],
+      ms: line.ms,
+      messageId: line.messageId,
+      connection: line.connection,
+      visibility: line.visibility,
+      badge: line.status,
+    }))
+
+  return {
+    sends: measures,
+    slowSends: slow,
+  }
 }
 
 // At most MEMORY_POINTS samples, keeping the highest memory of each stretch so a spike stays visible.
@@ -158,6 +239,7 @@ export async function performanceReport({
   const samples: Line[] = []
   // The slowest actions so far, slowest first.
   let slowest: Timed[] = []
+  const sends: Timed[] = []
   let lines = 0
 
   for (const file of files) {
@@ -237,6 +319,17 @@ export async function performanceReport({
 
       if (ms !== undefined) {
         group.durations.push(ms)
+
+        if (Object.hasOwn(
+          SEND_MEASURES,
+          line.operation,
+        )) {
+          sends.push({
+            ...line,
+            ms,
+          })
+        }
+
         const room = slowest.length < limit
 
         // Without room the list holds `limit` entries, so its last one exists.
@@ -271,7 +364,10 @@ export async function performanceReport({
   ]) => ({
     operation: key,
     count: group.count,
-    typicalMs: group.durations.length ? median({ values: group.durations }) : undefined,
+    typicalMs: group.durations.length ? percentile({
+      values: group.durations,
+      share: 0.5,
+    }) : undefined,
     worstMs: group.durations.length ? group.durations.reduce((
       worst,
       ms,
@@ -306,6 +402,10 @@ export async function performanceReport({
     ),
     operationsTruncated: operations.length > OPERATIONS_SHOWN,
     memory: memoryPoints({ samples }),
+    ...sendReport({
+      sends,
+      limit,
+    }),
     slowest: slowest.map(line => ({
       at: line.at,
       operation: label({ line }),

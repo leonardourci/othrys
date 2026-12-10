@@ -761,3 +761,88 @@ test(
     })
   },
 )
+
+test(
+  'debug performance reports how long grey bubbles and waiting badges lasted, and which messages were slow',
+  async () => {
+    const titan = await othrys.titan()
+    const send = ({
+      operation,
+      ms,
+    }: {
+      operation: string
+      ms: number
+    }) => ({
+      operation,
+      titanId: titan.id,
+      messageId: `message-${ms}`,
+      ms,
+      connection: 'remote',
+      visibility: 'visible',
+      status: operation === 'page.send-turn' ? 'waiting' : undefined,
+    })
+    logPageLines({
+      value: [
+        ...[
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          9000,
+          12000,
+        ].map(ms => send({
+          operation: 'page.send-ack',
+          ms,
+        })),
+        send({
+          operation: 'page.send-turn',
+          ms: 7000,
+        }),
+      ],
+    })
+    await flushLogs()
+    const result = await othrysCommand({
+      args: [
+        'debug',
+        'performance',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: process.env,
+    })
+    const report = JSON.parse(result.stdout)
+
+    expect(report.sends).toEqual([
+      {
+        measure: 'grey bubble',
+        count: 10,
+        p50Ms: 600,
+        p90Ms: 12000,
+        maxMs: 12000,
+      },
+      {
+        measure: 'waiting badge',
+        count: 1,
+        p50Ms: 7000,
+        p90Ms: 7000,
+        maxMs: 7000,
+      },
+    ])
+    expect(report.slowSends.map((row: { messageId: string }) => row.messageId)).toEqual([
+      'message-12000',
+      'message-9000',
+      'message-7000',
+    ])
+    expect(report.slowSends.at(-1)).toMatchObject({
+      measure: 'waiting badge',
+      connection: 'remote',
+      visibility: 'visible',
+      badge: 'waiting',
+    })
+  },
+)
