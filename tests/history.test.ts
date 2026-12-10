@@ -795,6 +795,7 @@ test(
   async () => {
     const {
       titan,
+      bulkTask,
       replySeq,
     } = await longTitan()
     const one = await titan.owner({
@@ -970,6 +971,43 @@ test(
       '2000',
       '2001',
     ])
+
+    // An Updates page reads back past the events it does not show until it is full, and the next page follows on.
+    const updates = async ({ before }: { before: string[] }) => await titan.owner({
+      args: [
+        'task',
+        'updates',
+        bulkTask,
+        ...before,
+      ],
+    }) as unknown as {
+      events: {
+        type: string
+        data: { after?: string }
+      }[]
+      older: number
+    }
+
+    const newest = await updates({ before: [] })
+    const next = await updates({
+      before: [
+        '--before',
+        String(newest.older),
+      ],
+    })
+    const briefs = [
+      ...newest.events,
+      ...next.events,
+    ].map(event => event.data.after)
+
+    expect(newest.events).toHaveLength(50)
+    expect(briefs).toEqual(Array.from(
+      { length: 100 },
+      (
+        _,
+        index,
+      ) => `bulk ${EVENTS - index * BRIEF_EVERY}`,
+    ))
   },
   120_000,
 )
@@ -1210,50 +1248,5 @@ test(
       'task.created',
       'task.moved-in',
     ]))
-  },
-)
-
-test(
-  'an Updates page reads back past the events it does not show until it is full, and the next page follows on',
-  async () => {
-    const {
-      titan,
-      bulkTask,
-    } = await longTitan()
-    const updates = async ({ before }: { before: string[] }) => await titan.owner({
-      args: [
-        'task',
-        'updates',
-        bulkTask,
-        ...before,
-      ],
-    }) as unknown as {
-      events: {
-        type: string
-        data: { after?: string }
-      }[]
-      older: number
-    }
-
-    const newest = await updates({ before: [] })
-    const next = await updates({
-      before: [
-        '--before',
-        String(newest.older),
-      ],
-    })
-    const briefs = [
-      ...newest.events,
-      ...next.events,
-    ].map(event => event.data.after)
-
-    expect(newest.events).toHaveLength(50)
-    expect(briefs).toEqual(Array.from(
-      { length: 100 },
-      (
-        _,
-        index,
-      ) => `bulk ${EVENTS - index * BRIEF_EVERY}`,
-    ))
   },
 )
