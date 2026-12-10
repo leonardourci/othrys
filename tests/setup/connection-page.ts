@@ -100,7 +100,6 @@ export function connectPage({
     },
   )
   /* eslint-enable othrys/object-params */
-  // No screen is drawn here, so no frame ever comes.
   vi.stubGlobal(
     'requestAnimationFrame',
     () => 0,

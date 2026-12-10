@@ -1492,10 +1492,10 @@ export function createTitanConnection() {
         'visibilitychange',
         chatOpens.visibilityChanged,
       )
-      // A page load counts from the start of its navigation, where the page's clock begins.
+      const navigationStart = 0
       openedChat({
         kind: 'load',
-        started: 0,
+        started: navigationStart,
       })
 
       return () => {

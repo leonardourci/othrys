@@ -136,8 +136,7 @@ const ascending = ({ values }: { values: number[] }) => values.toSorted((
 
 const upperMedian = ({ sorted }: { sorted: number[] }) => sorted[Math.floor(sorted.length / 2)]
 
-// Percentiles for each measure, and the waits long enough to look at one by one.
-function waits({
+function summarizePageWaits({
   lines,
   measures,
   limit,
@@ -397,12 +396,12 @@ export async function performanceReport({
       b,
     ) => b.totalMs - a.totalMs || b.count - a.count)
 
-  const sendWaits = waits({
+  const sendWaits = summarizePageWaits({
     lines: sends,
     measures: SEND_MEASURES,
     limit,
   })
-  const openWaits = waits({
+  const openWaits = summarizePageWaits({
     lines: chatOpens,
     measures: CHAT_OPEN_MEASURES,
     limit,

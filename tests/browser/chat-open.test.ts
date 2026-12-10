@@ -39,16 +39,14 @@ async function titanWithReply({ reply }: { reply: string }) {
 test(
   'the page logs how long an opened Titan chat took to show its latest reply, on load and on switching',
   async () => {
-    // Long enough to scroll up from, so a chat can be left reading its history.
-    const first = await titanWithReply({
-      reply: Array.from(
-        { length: 80 },
-        (
-          _,
-          line,
-        ) => `Paragraph ${line}`,
-      ).join('\n\n'),
-    })
+    const scrollableReply = Array.from(
+      { length: 80 },
+      (
+        _,
+        line,
+      ) => `Paragraph ${line}`,
+    ).join('\n\n')
+    const first = await titanWithReply({ reply: scrollableReply })
     const second = await titanWithReply({ reply: 'Second reply' })
     const page = await openTitan({
       port: othrys.port(),

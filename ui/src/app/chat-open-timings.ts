@@ -42,7 +42,6 @@ const onScreen = ({ row }: { row: Element }) => {
   return height > 0 && width > 0
 }
 
-// How long an opened Titan chat took to paint its latest reply inside the viewport.
 export function createChatOpenTimings({
   thread,
 }: {
@@ -52,14 +51,23 @@ export function createChatOpenTimings({
   let shownChat: string | undefined
 
   const watch = ({ open }: { open: Open }) => requestAnimationFrame(() => {
-    if (current !== open || performance.now() - open.started > GIVE_UP_MS) {
+    if (current !== open) {
+      return
+    }
+
+    const elapsed = performance.now() - open.started
+
+    if (elapsed > GIVE_UP_MS) {
+      current = undefined
+
       return
     }
 
     const chat = document.querySelector(`[data-titan-workspace="${CSS.escape(open.titanId)}"] .titan-chat .chat-messages`)
 
-    // A chat left reading history shows its latest reply only when the owner scrolls there.
-    if (chat?.hasAttribute('data-away')) {
+    const readingHistory = chat?.hasAttribute('data-away')
+
+    if (readingHistory) {
       current = undefined
 
       return
@@ -76,8 +84,7 @@ export function createChatOpenTimings({
       return
     }
 
-    // The next frame starts after the one holding the reply was painted.
-    requestAnimationFrame(() => {
+    const recordAfterReplyFrame = () => {
       if (current !== open) {
         return
       }
@@ -92,11 +99,12 @@ export function createChatOpenTimings({
         connection: connectionKind(),
         visibility: open.hidden || pageHidden() ? 'hidden' : 'visible',
       })
-    })
+    }
+
+    requestAnimationFrame(recordAfterReplyFrame)
   })
 
   return {
-    // `titanId` is absent when the page shows something other than a Titan's chat.
     navigated({
       titanId,
       kind,
