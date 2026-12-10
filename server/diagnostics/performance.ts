@@ -9,7 +9,7 @@ export const SLOWEST_LIMIT = 10
 export const SLOWEST_MAX = 100
 const OPERATIONS_SHOWN = 30
 const MEMORY_POINTS = 24
-const SLOW_SEND_MS = 5000
+const SLOW_PAGE_WAIT_MS = 5000
 const SEND_MEASURES = new Map([
   [
     'page.send-ack',
@@ -18,6 +18,16 @@ const SEND_MEASURES = new Map([
   [
     'page.send-turn',
     'waiting badge',
+  ],
+])
+const CHAT_OPEN_MEASURES = new Map([
+  [
+    'load',
+    'page load',
+  ],
+  [
+    'switch',
+    'switch to Titan',
   ],
 ])
 // Every line starts with its version and time, so lines outside the window are skipped without parsing them.
@@ -46,13 +56,11 @@ interface Line {
   connection?: string
   visibility?: string
   status?: string
+  messages?: number
 }
 
 type Timed = Line & { ms: number }
-type TimedSend = Timed & {
-  measure: string
-  messageId: string
-}
+type Measured = Timed & { measure: string }
 
 interface Group {
   count: number
@@ -110,6 +118,7 @@ function readLine({ text }: { text: string }): Line | undefined {
     connection: string({ value: record.connection }),
     visibility: string({ value: record.visibility }),
     status: string({ value: record.status }),
+    messages: number({ value: record.messages }),
   }
 }
 
@@ -127,15 +136,18 @@ const ascending = ({ values }: { values: number[] }) => values.toSorted((
 
 const upperMedian = ({ sorted }: { sorted: number[] }) => sorted[Math.floor(sorted.length / 2)]
 
-function sendReport({
-  sends,
+// Percentiles for each measure, and the waits long enough to look at one by one.
+function waits({
+  lines,
+  measures,
   limit,
 }: {
-  sends: TimedSend[]
+  lines: Measured[]
+  measures: Map<string, string>
   limit: number
 }) {
-  const measures = [...SEND_MEASURES.values()].flatMap(measure => {
-    const durations = sends.filter(line => line.measure === measure).map(line => line.ms)
+  const rows = [...measures.values()].flatMap(measure => {
+    const durations = lines.filter(line => line.measure === measure).map(line => line.ms)
 
     if (!durations.length) {
       return []
@@ -154,7 +166,7 @@ function sendReport({
       },
     ]
   })
-  const slow = sends.filter(line => line.ms > SLOW_SEND_MS)
+  const slow = lines.filter(line => line.ms > SLOW_PAGE_WAIT_MS)
     .toSorted((
       a,
       b,
@@ -163,19 +175,10 @@ function sendReport({
       0,
       limit,
     )
-    .map(line => ({
-      at: line.at,
-      measure: line.measure,
-      ms: line.ms,
-      messageId: line.messageId,
-      connection: line.connection,
-      visibility: line.visibility,
-      badge: line.status,
-    }))
 
   return {
-    sends: measures,
-    slowSends: slow,
+    rows,
+    slow,
   }
 }
 
@@ -231,7 +234,8 @@ export async function performanceReport({
   const samples: Line[] = []
   // The slowest actions so far, slowest first.
   let slowest: Timed[] = []
-  const sends: TimedSend[] = []
+  const sends: Measured[] = []
+  const chatOpens: Measured[] = []
   let lines = 0
 
   for (const file of files) {
@@ -319,7 +323,18 @@ export async function performanceReport({
             ...line,
             ms,
             measure,
-            messageId: line.messageId,
+          })
+        }
+
+        const opened = line.operation === 'page.chat-open' && line.status
+          ? CHAT_OPEN_MEASURES.get(line.status)
+          : undefined
+
+        if (opened) {
+          chatOpens.push({
+            ...line,
+            ms,
+            measure: opened,
           })
         }
 
@@ -382,6 +397,17 @@ export async function performanceReport({
       b,
     ) => b.totalMs - a.totalMs || b.count - a.count)
 
+  const sendWaits = waits({
+    lines: sends,
+    measures: SEND_MEASURES,
+    limit,
+  })
+  const openWaits = waits({
+    lines: chatOpens,
+    measures: CHAT_OPEN_MEASURES,
+    limit,
+  })
+
   return {
     since: from,
     until: to,
@@ -392,10 +418,26 @@ export async function performanceReport({
     ),
     operationsTruncated: operations.length > OPERATIONS_SHOWN,
     memory: memoryPoints({ samples }),
-    ...sendReport({
-      sends,
-      limit,
-    }),
+    sends: sendWaits.rows,
+    slowSends: sendWaits.slow.map(line => ({
+      at: line.at,
+      measure: line.measure,
+      ms: line.ms,
+      messageId: line.messageId,
+      connection: line.connection,
+      visibility: line.visibility,
+      badge: line.status,
+    })),
+    chatOpens: openWaits.rows,
+    slowChatOpens: openWaits.slow.map(line => ({
+      at: line.at,
+      measure: line.measure,
+      ms: line.ms,
+      titanId: line.titanId,
+      messages: line.messages,
+      connection: line.connection,
+      visibility: line.visibility,
+    })),
     slowest: slowest.map(line => ({
       at: line.at,
       operation: label({ line }),
