@@ -26,7 +26,7 @@ import { answeredRequestId } from '#workers/steering.ts'
 
 export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
-  | 'approved merge is green' | 'quiet' | 'stopped' | 'wait ended' | 'not confirmed' | 'reminder due' | 'queue released'
+  | 'approved merge is green' | 'quiet' | 'stopped' | 'wait recheck' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
   | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'unanswered'
 
