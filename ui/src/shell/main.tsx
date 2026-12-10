@@ -45,6 +45,7 @@ function Connection() {
       <Form
         className="flex w-full max-w-sm flex-col gap-4"
         submit={connect}
+        error={error}
       >
         <img className="size-16" src="./icon-192.png" alt="" />
         <h1 className="text-2xl">{local ? 'Othrys is offline' : 'Connect to your Othrys'}</h1>
@@ -77,7 +78,6 @@ function Connection() {
             />
           </label>
         )}
-        {error && <p role="alert" className="text-ui">{error}</p>}
         <Button type="submit" variant="primary">{local ? 'Try again' : 'Connect'}</Button>
       </Form>
     </main>

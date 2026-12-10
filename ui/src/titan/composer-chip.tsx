@@ -1,6 +1,7 @@
 import { readSkillReference } from '#titan/transcripts-skill-reference.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { ImageThumb } from './attached-image.tsx'
 import { AttachmentCard } from './attachment-card.tsx'
 import { cardChip, CHIP_SPACE, chipText, isPendingImage, type PlacedChip } from './draft.ts'
@@ -81,17 +82,19 @@ export function ComposerChip({
       />
     )
   } else {
+    const projectPath = chip.kind === 'project' ? chip.value : undefined
     token = (
-      <ReferenceBadge
-        onMouseDown={event => event.preventDefault()}
-        icons={look?.icons ?? []}
-        className={look?.tone ?? ''}
-        data-kind={chip.kind}
-        title={chip.kind === 'project' ? chip.value : undefined}
-        onClick={open}
-      >
-        {chipText({ chip })}
-      </ReferenceBadge>
+      <Tooltip asChild content={projectPath}>
+        <ReferenceBadge
+          onMouseDown={event => event.preventDefault()}
+          icons={look?.icons ?? []}
+          className={look?.tone ?? ''}
+          data-kind={chip.kind}
+          onClick={open}
+        >
+          {chipText({ chip })}
+        </ReferenceBadge>
+      </Tooltip>
     )
   }
 

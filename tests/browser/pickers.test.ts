@@ -167,7 +167,7 @@ test(
 )
 
 test(
-  'the model step shows its list at once when reopened, and Reload changes only the rows that changed',
+  'the model step shows its list at once when reopened, Reload changes only the rows that changed, and the trigger hint is an Othrys tooltip',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({

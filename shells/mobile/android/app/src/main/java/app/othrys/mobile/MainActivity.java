@@ -186,8 +186,12 @@ public class MainActivity extends BridgeActivity {
             deferredErrors.add(message);
             return;
         }
-        showNativeSurface("Othrys", message, null, null, null, null, null);
+        showNativeNotice("Othrys", message);
         displayedError = message;
+    }
+
+    String showNativeNotice(String title, String message) {
+        return showNativeSurface(title, message, null, null, null, null, null);
     }
 
     String showNativeSurface(String title, String message, String label, String dismissLabel, String action,

@@ -2,6 +2,9 @@ const MESSAGE = 'Use Othrys components instead of native UI.'
 const PICKER_TYPES = /^(date|datetime-local|month|week|time|color)$/i
 const NATIVE_MODULE = /^(?:electron|@capacitor\/(?:dialog|toast|action-sheet))(?:\/|$)/
 
+const staticString = ({ node }) => node?.type === 'TemplateLiteral' && node.expressions.length === 0
+  ? node.quasis[0].value.cooked : node?.value
+
 export default {
   meta: {
     type: 'problem',
@@ -24,8 +27,7 @@ export default {
           'Input',
           'NativeInput',
         ].includes(name.name)
-        const pickerType = value?.type === 'TemplateLiteral' && value.expressions.length === 0
-          ? value.quasis[0].value.cooked : value?.value
+        const pickerType = staticString({ node: value })
         const nativePicker = input && typeof pickerType === 'string' && PICKER_TYPES.test(pickerType)
 
         const nativeElement = typeof name.name === 'string' && (/^[a-z]/.test(name.name)
@@ -55,9 +57,7 @@ export default {
         expression,
         loc,
       }) {
-        const moduleSource = source ?? expression
-        const specifier = moduleSource?.type === 'TemplateLiteral' && moduleSource.expressions.length === 0
-          ? moduleSource.quasis[0].value.cooked : moduleSource?.value
+        const specifier = staticString({ node: source ?? expression })
 
         if (typeof specifier === 'string' && NATIVE_MODULE.test(specifier)) {
           context.report({

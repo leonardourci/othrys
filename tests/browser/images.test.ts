@@ -151,10 +151,7 @@ for (const engine of [
       })
       const chips = page.locator('[data-titan-workspace][data-active=true]').getByRole(
         'button',
-        {
-          name: /^View \d$/,
-          exact: true,
-        },
+        { name: /^View \d$/ },
       )
       await chips.first().waitFor()
       expect(await chips.count()).toBe(3)

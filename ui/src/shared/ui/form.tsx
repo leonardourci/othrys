@@ -1,45 +1,53 @@
 import { useState, type ComponentProps, type SubmitEvent } from 'react'
 
+type ValidatedField = HTMLInputElement | HTMLTextAreaElement
+
 export function Form({
   children,
   submit,
   onInput,
+  error = '',
   ...props
-}: Omit<ComponentProps<'form'>, 'onSubmit'> & { submit({ event }: { event: SubmitEvent<HTMLFormElement> }): void }) {
+}: Omit<ComponentProps<'form'>, 'onSubmit'> & {
+  submit({ event }: { event: SubmitEvent<HTMLFormElement> }): void
+  error?: string
+}) {
   const [
-    error,
-    setError,
+    validation,
+    setValidation,
   ] = useState('')
+  const message = validation || error
 
   return (
     <form
       {...props}
       noValidate
       onInput={event => {
-        setError('')
+        setValidation('')
         onInput?.(event)
       }}
       onSubmit={event => {
-        const field = [...event.currentTarget.elements].find(element =>
+        const elements = [...event.currentTarget.elements]
+        const field = elements.find((element): element is ValidatedField =>
           (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
           && element.willValidate && !element.validity.valid)
 
-        if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+        if (field) {
           event.preventDefault()
           const label = field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent?.trim() ?? 'This field'
-          const message = field.validity.valueMissing ? `${label} is required.` : `Enter a valid ${label.toLowerCase()}.`
-          setError(message)
+          const invalid = field.validity.valueMissing ? `${label} is required.` : `Enter a valid ${label.toLowerCase()}.`
+          setValidation(invalid)
           field.focus()
 
           return
         }
 
-        setError('')
+        setValidation('')
         submit({ event })
       }}
     >
       {children}
-      {error && <p role="alert" className="text-ui text-red">{error}</p>}
+      {message && <p role="alert" className="text-ui text-red">{message}</p>}
     </form>
   )
 }

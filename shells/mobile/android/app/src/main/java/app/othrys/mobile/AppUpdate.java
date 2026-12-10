@@ -93,7 +93,7 @@ final class AppUpdate {
 
     private void download(int generation, URL endpoint, JSONObject update) {
         if (!isCurrent(generation)) return;
-        String progressToken = activity.showNativeSurface("Updating Othrys", "Downloading Othrys…", null, null, null, null, null);
+        String progressToken = activity.showNativeNotice("Updating Othrys", "Downloading Othrys…");
         executor.execute(() -> {
             File downloaded = null;
             try {
@@ -141,8 +141,7 @@ final class AppUpdate {
                 Log.w("OthrysUpdate", "Update download failed", error);
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(generation)) return;
-                    activity.showNativeSurface("Update failed", "Could not download the update. Reconnect to try again.",
-                            null, null, null, null, null);
+                    activity.showNativeNotice("Update failed", "Could not download the update. Reconnect to try again.");
                 });
             }
         });
@@ -180,7 +179,7 @@ final class AppUpdate {
     private void installationUnavailable(RuntimeException error) {
         discardPending();
         Log.w("OthrysUpdate", "Could not open Android installation", error);
-        activity.showNativeSurface("Update failed", "Could not open Android installation.", null, null, null, null, null);
+        activity.showNativeNotice("Update failed", "Could not open Android installation.");
     }
 
     private void discardPending() {

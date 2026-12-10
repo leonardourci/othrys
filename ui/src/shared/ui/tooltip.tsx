@@ -62,7 +62,6 @@ export function Tooltip({
     setVisible(false)
   }
 
-  // Disabling drops a tooltip already showing or waiting on its delay, so it needs a new hover or focus to return.
   useEffect(
     () => {
       if (disabled || !hasContent) {
