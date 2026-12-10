@@ -162,8 +162,14 @@
     "follow-conventions": ".agents/skills/follow-conventions/SKILL.md"
   },
   "testLayout": {
-    "specs": ["tests/*.test.ts", "tests/browser/*.test.ts"],
-    "helpers": ["tests/setup/**", "tests/browser/!(*.test).ts"]
+    "specs": [
+      "tests/*.test.ts",
+      "tests/browser/*.test.ts"
+    ],
+    "helpers": [
+      "tests/setup/**",
+      "tests/browser/!(*.test).ts"
+    ]
   },
   "checkFixAttempts": 1,
   "agentTimeoutMinutes": 45
