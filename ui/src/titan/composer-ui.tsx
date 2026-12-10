@@ -20,7 +20,7 @@ export function ComposerAction({
   className = '',
   ...props
 }: ComponentProps<typeof Button> & { kind: 'send' | 'stop' }) {
-  const action = kind === 'send' ? 'composer-send ml-auto' : 'composer-stop border border-line text-ink [&+.composer-send]:ml-0'
+  const action = kind === 'send' ? 'composer-send ml-auto' : 'composer-stop border border-line text-ink [&~.composer-send]:ml-0'
 
   return <Button {...props} className={`size-(--spacing-composer-control) min-h-(--spacing-composer-control) justify-center rounded-full p-0 ${action} ${className}`} />
 }
