@@ -19,6 +19,7 @@ const WIDE_SCREEN_WIDTH = 1440
 const ONE_LINE_HEIGHT = 24
 const SUBPIXEL = 1
 const READABLE_TASK_WIDTH = 24
+const GEOMETRY_CAPTURE_TIMEOUT_MS = 1_000
 const ENGINES = [
   'chromium',
   'webkit',
@@ -259,6 +260,8 @@ test(
       hold: true,
     })
 
+    let failureBar: Locator | undefined
+
     try {
       const session = await titan.chat({ text: 'Hold the first turn' })
       await workerLine({
@@ -289,6 +292,7 @@ test(
         page,
         bar,
       } = await openWorkingBar({ titan })
+      failureBar = bar
       const afterTask = '’s worker'
       const updateCount = /^\+\d+$/
       await bar.locator('.task-reference-title').waitFor()
@@ -335,6 +339,46 @@ test(
       })
       await bar.getByText(afterTask).waitFor()
       await bar.getByText(updateCount).waitFor({ state: 'hidden' })
+    } catch (error) {
+      if (failureBar) {
+        const geometry = await failureBar.evaluate(
+          row => {
+            const boxes = []
+
+            for (let element: Element | null = row; element; element = element.parentElement) {
+              boxes.push({
+                tag: element.tagName,
+                class: element.className,
+                box: element.getBoundingClientRect().toJSON(),
+                clientWidth: element.clientWidth,
+                scrollWidth: element.scrollWidth,
+                scrollLeft: element.scrollLeft,
+              })
+            }
+
+            return {
+              viewport: {
+                width: innerWidth,
+                height: innerHeight,
+              },
+              boxes,
+            }
+          },
+          undefined,
+          { timeout: GEOMETRY_CAPTURE_TIMEOUT_MS },
+        )
+          .catch(captureError => ({ captureError: String(captureError) }))
+        console.error(
+          'Working bar geometry:',
+          JSON.stringify(
+            geometry,
+            null,
+            2,
+          ),
+        )
+      }
+
+      throw error
     } finally {
       first.release()
       reading.release()
