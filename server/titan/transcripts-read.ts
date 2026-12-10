@@ -25,8 +25,8 @@ import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
 import { threadEntryOrder } from './thread-order.ts'
 import { ownMessage, titanMessages } from './chat-messages.ts'
+import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
-import { titanConfig } from './config.ts'
 import type { TitanMessage } from './model.ts'
 
 export interface ThreadEntry {
@@ -1183,51 +1183,63 @@ function readThreadPage(
   }
 
   const messageCursor = match?.[4] === undefined ? undefined : decodeURIComponent(match[4])
-  const allMessages = card.id === TITAN_CARD
-    ? (state.titanMessages ?? []).filter(message =>
-      message.titan === titanConfig({ state }).titan.id)
-      .toSorted((
-        a,
-        b,
-      ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
-    : []
-  const messageEnd = messageCursor === undefined ? allMessages.length
-    : Math.max(
-      0,
-      allMessages.findIndex(message => message.id === messageCursor),
-    )
-  const messages = allMessages.slice(
+  const index = card.id === TITAN_CARD ? messageIndex({ state }) : undefined
+  const messageEnd = messageCursor === undefined ? index?.sorted.length ?? 0
+    : index?.positions.get(messageCursor) ?? 0
+  // What was read from the transcript and the saved events; a second pass over all saved messages joins it again.
+  const read = candidates
+  let windowStart = Math.max(
     0,
-    messageEnd,
+    messageEnd - MESSAGE_WINDOW,
   )
-  const originals = new Map(candidates.map(candidate => [
-    candidate.item.id,
-    candidate,
-  ]))
+  let messages: TitanMessage[] = []
+  let pageStart = 0
+  let settled = false
 
-  if (card.id === TITAN_CARD) {
-    const messageIds = new Set(messages.map(message => message.id))
-    candidates = titanMessages({
-      messages,
-      transcript: candidates.map(candidate => candidate.item),
-      provider: card.agent?.provider,
-      boundaries: true,
-    }).map(item => ({
-      ...originals.get(item.id),
-      item,
-      message: item.reference && messageIds.has(item.reference) ? item.reference : undefined,
+  while (!settled) {
+    candidates = [...read]
+
+    if (index) {
+      messages = windowMessages({
+        index,
+        start: windowStart,
+        end: messageEnd,
+        transcript: read.map(candidate => candidate.item),
+      })
+      const originals = new Map(read.map(candidate => [
+        candidate.item.id,
+        candidate,
+      ]))
+      const messageIds = new Set(messages.map(message => message.id))
+      candidates = titanMessages({
+        messages,
+        transcript: read.map(candidate => candidate.item),
+        provider: card.agent?.provider,
+        boundaries: true,
+      }).map(item => ({
+        ...originals.get(item.id),
+        item,
+        message: item.reference && messageIds.has(item.reference) ? item.reference : undefined,
+      }))
+    }
+
+    candidates.sort((
+      a,
+      b,
+    ) => threadEntryOrder({
+      first: a.item,
+      second: b.item,
     }))
+    const cut = pageCut({ items: candidates.map(candidate => candidate.item) })
+    pageStart = cut.ready || earlierNative ? cut.start ?? 0 : 0
+    const firstAt = candidates[pageStart]?.item.at
+    // The page is final once it is full, has something older than itself and starts after the window's oldest message:
+    // nothing outside the window can then belong on it. Otherwise the second pass takes every message.
+    settled = windowStart === 0 || (cut.ready && pageStart > 0 && firstAt !== undefined
+      && firstAt > index!.sorted[windowStart]!.at)
+    windowStart = 0
   }
 
-  candidates.sort((
-    a,
-    b,
-  ) => threadEntryOrder({
-    first: a.item,
-    second: b.item,
-  }))
-  const cut = pageCut({ items: candidates.map(candidate => candidate.item) })
-  const pageStart = cut.ready || earlierNative ? cut.start ?? 0 : 0
   const page = candidates.slice(pageStart)
   const firstMessage = page.find(candidate => candidate.message)?.message
   const shownMessages = new Set(page.flatMap(candidate =>
