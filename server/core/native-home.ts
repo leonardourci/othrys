@@ -605,7 +605,7 @@ export class NativeHome {
     scope: string
     activity: ActivityLog
   }[] {
-    const view = this.files.positions({ titan })
+    const view = this.files.segments({ titan })
 
     return [
       {

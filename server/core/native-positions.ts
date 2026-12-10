@@ -1,6 +1,7 @@
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
   readonly memoryOnly = new Set<string>()
+  revision = 0
 
   constructor({ entries = [] }: { entries?: Iterable<readonly [string, number]> } = {}) {
     super()
@@ -45,6 +46,7 @@ export class NativePositions extends Map<string, number> {
         id,
       )
     } else if (previous !== position) {
+      this.revision += 1
       this.#rescanNewest({ position: previous })
       this.#rescanNewest({ position })
     }
@@ -60,6 +62,7 @@ export class NativePositions extends Map<string, number> {
       return false
     }
 
+    this.revision += 1
     super.delete(id)
     this.memoryOnly.delete(id)
 
@@ -71,6 +74,7 @@ export class NativePositions extends Map<string, number> {
   }
 
   clear(): void {
+    this.revision += 1
     super.clear()
     this.#newest.clear()
     this.memoryOnly.clear()
