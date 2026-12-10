@@ -49,7 +49,10 @@ interface Line {
 }
 
 type Timed = Line & { ms: number }
-type TimedSend = Timed & { measure: string; messageId: string }
+type TimedSend = Timed & {
+  measure: string
+  messageId: string
+}
 
 interface Group {
   count: number
