@@ -2229,7 +2229,7 @@ test(
     const titan = await othrys.titan()
     othrys.claude.plan({
       match: ({ text }) => text.includes('Brief for hinted'),
-      reply: 'A reply to copy',
+      reply: 'Done',
     })
     await titan.startTask({ key: 'hinted' })
     const task = (await titan.task({ key: 'hinted' })).id as string
@@ -2239,20 +2239,21 @@ test(
     })
     const taskCard = page.locator(`[data-task="${task}"]`)
     await taskCard.locator('.card-open').click()
-    const copy = taskCard.getByRole(
+    await taskCard.getByRole(
+      'tab',
+      { name: 'Activity' },
+    ).click()
+    const agent = taskCard.getByRole(
       'button',
-      {
-        name: 'Copy reply',
-        exact: true,
-      },
-    ).first()
-    await copy.hover()
+      { name: /^Worker agent: / },
+    )
+    await agent.hover()
     const hint = page.getByRole('tooltip')
     await hint.waitFor()
-    const box = await copy.boundingBox()
+    const box = await agent.boundingBox()
 
     if (!box) {
-      throw new Error('The copy button is not visible')
+      throw new Error('The agent button is not visible')
     }
 
     await page.mouse.move(
@@ -2264,6 +2265,6 @@ test(
       count: 2,
     })
     expect(await hint.count()).toBe(1)
-    expect(await hint.innerText()).toBe('Copy reply')
+    expect(await hint.innerText()).toMatch(/^Worker agent: /)
   },
 )
