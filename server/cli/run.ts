@@ -45,6 +45,8 @@ othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
+  upgradeChannel selects stable or canary; stable can return an ahead checkout
+  when its commits are published and the release supports the home format.
 othrys serve [--port <n>]
 othrys export --out <file>
 othrys restore <file> [--apply]
