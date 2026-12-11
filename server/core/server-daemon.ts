@@ -1,4 +1,5 @@
 import { activatePendingBuild } from '#upgrade/pending.ts'
+import { ensureHomeFormat } from '#store/home-format.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
@@ -114,10 +115,13 @@ export async function startServer({
   restart?(): void | Promise<void>
 }): Promise<RunningServer> {
   const starting = performance.now()
+  ensureHomeFormat()
   const releaseClaim = claimServer()
   let epoch: string
 
   try {
+    ensureHomeFormat({ initialize: true })
+
     try {
       refreshRenamedSkills()
     } catch (error) {
