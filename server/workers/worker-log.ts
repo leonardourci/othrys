@@ -16,7 +16,7 @@ import { log } from '#core/diagnostics.ts'
 import { background } from '#core/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
 import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
-import { agentActivity } from './activity.ts'
+import { agentActivity, findSessionsWithWorkingChild } from './activity.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 
 const BATCH_BYTES = 64 * 1024
@@ -479,13 +479,16 @@ const QUIET_POLL_MS = 5_000
 export function workerLogPollMs({
   card,
   sessions,
+  sessionsWithWorkingChild,
 }: {
   card: Card
   sessions: TitanState['sessions']
+  sessionsWithWorkingChild?: ReadonlySet<string>
 }): number {
   const activity = agentActivity({
     card,
     sessions,
+    sessionsWithWorkingChild,
   })
   const taskIsOpen = !completedOutcome({ outcome: card.outcome })
   const openTaskBetweenTurns = taskIsOpen && activity === 'finished'
@@ -519,10 +522,15 @@ export function followWorkerLogs({
       }
     }
 
+    // Worked out once: this runs for every task on every change.
+    const sessions = state.sessions ?? {}
+    const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions })
+
     for (const card of Object.values(state.cards)) {
       const interval = workerLogPollMs({
         card,
         sessions: state.sessions,
+        sessionsWithWorkingChild,
       })
       const followed = watches.get(card.id)
 
