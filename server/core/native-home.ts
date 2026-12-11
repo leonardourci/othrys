@@ -12,6 +12,7 @@ import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { writeTaskStates } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
+import { writeNumbersOnce } from './numbers-file.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
@@ -300,8 +301,8 @@ export class NativeHome {
   readonly held = new Set<string>()
   private readonly activity = new Map<string, ActivityLog>()
   readonly writtenTaskStates = new Map<string, string>()
-  private readonly timelines = new Map<string, NativePositions>()
   readonly writtenCardFiles = new Map<string, string>()
+  private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
   readonly receipts = new Map<string, Map<string, {
     digest: string
@@ -434,6 +435,7 @@ export class NativeHome {
     }
 
     for (const titan of this.files.titans()) {
+      this.saveNumbers({ titan })
       rmSync(
         join(
           titanFiles({
@@ -463,6 +465,16 @@ export class NativeHome {
       },
       SNAPSHOT_MS,
     ).unref()
+  }
+
+  private saveNumbers({ titan }: { titan: string }): void {
+    writeNumbersOnce({
+      dir: titanFiles({
+        home: this.path,
+        titan,
+      }),
+      positions: this.references({ titan }),
+    })
   }
 
   references({ titan }: { titan: string }): NativePositions {
