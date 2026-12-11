@@ -95,10 +95,12 @@ function follow({
   path,
   interval,
   recursive,
+  statOnly,
 }: {
   path: string
   interval: number
   recursive: boolean
+  statOnly: boolean
 }): SharedWatch & {
   poll(): void
   notify(): void
@@ -213,7 +215,7 @@ function follow({
     run: pollChanged,
   })
 
-  if (native.size < NATIVE_LIMIT) {
+  if (!statOnly && native.size < NATIVE_LIMIT) {
     try {
       file = watch(
         path,
@@ -281,12 +283,15 @@ export function watchPath({
   interval = 500,
   poll = false,
   recursive = false,
+  statOnly = false,
 }: {
   path: string
   changed: Changed
   interval?: number
   poll?: boolean
   recursive?: boolean
+  // Follows by polling alone and takes none of the native watchers.
+  statOnly?: boolean
 }): PathWatch & { reconcile(): void } {
   path = resolve(path)
   const key = recursive ? `${path}${sep}**` : path
@@ -297,6 +302,7 @@ export function watchPath({
       path,
       interval,
       recursive,
+      statOnly,
     })
     shared.set(
       key,
