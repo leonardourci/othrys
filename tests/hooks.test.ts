@@ -33,6 +33,9 @@ const CONTEXT = join(
 )
 // A hook that has not ended by itself after this long is stuck; the test then stops it and fails. It is no speed target.
 const HOOK_STUCK_MS = 30_000
+const HARNESS_HOOK_LIMIT_MS = 3000
+const SOCKET_PREFIX_BYTES = 8192
+const LARGE_PROMPT_BYTES = 1024 * 1024
 
 let othrys: Othrys
 
@@ -45,10 +48,12 @@ const hook = ({
   event,
   payload,
   command,
+  timeoutMs = HOOK_STUCK_MS,
   env = process.env,
 }: {
   event: string
   command?: string
+  timeoutMs?: number
   payload: Record<string, unknown> & { cwd: string }
   env?: NodeJS.ProcessEnv
 }) => new Promise<{
@@ -76,14 +81,18 @@ const hook = ({
     {
       cwd: payload.cwd,
       env,
+      detached: true,
     },
   )
   const stuck = setTimeout(
     () => {
       ended = false
-      child.kill('SIGKILL')
+      process.kill(
+        -child.pid!,
+        'SIGKILL',
+      )
     },
-    HOOK_STUCK_MS,
+    timeoutMs,
   )
   let stdout = ''
   child.stdout.on(
@@ -1016,61 +1025,83 @@ test(
 )
 
 test(
-  'a hook whose server accepts the report and never answers still ends by itself, exits 0 and prints nothing',
+  'a large hook report survives a server that stops reading after the first 8 KiB',
   async () => {
-    const home = join(
-      process.env.TMPDIR!,
-      'silent-home',
-    )
     const dir = join(
-      home,
+      process.env.OTHRYS_HOME!,
       'titans',
       'default',
     )
-    mkdirSync(
-      dir,
-      { recursive: true },
-    )
-    const connections: Socket[] = []
-    const silent = createServer(connection => connections.push(connection))
-    await new Promise<void>(resolve => silent.listen(
-      join(
-        dir,
-        'server.sock',
-      ),
-      resolve,
-    ))
+    const prompt = `Keep this complete ${'x'.repeat(LARGE_PROMPT_BYTES)}`
+    await othrys.restart({
+      whileStopped: async () => {
+        const connections: Socket[] = []
+        const silent = createServer(connection => {
+          connections.push(connection)
+          let received = 0
+          connection.on(
+            'data',
+            chunk => {
+              received += chunk.length
 
-    try {
-      const run = await hook({
-        event: 'SessionStart',
-        payload: {
-          session_id: 'silent-1',
-          cwd: join(
-            process.env.TMPDIR!,
-            'silent',
+              if (received >= SOCKET_PREFIX_BYTES) {
+                connection.pause()
+              }
+            },
+          )
+        })
+        await new Promise<void>(resolve => silent.listen(
+          join(
+            dir,
+            'server.sock',
           ),
-          source: 'startup',
-        },
-        env: {
-          ...process.env,
-          OTHRYS_HOME: home,
-        },
-      })
+          resolve,
+        ))
 
-      expect(run).toMatchObject({
-        status: 0,
-        stdout: '',
-        ended: true,
-      })
-      expect(connections).toHaveLength(1)
-    } finally {
-      for (const connection of connections) {
-        connection.destroy()
-      }
+        try {
+          expect(await hook({
+            event: 'UserPromptSubmit',
+            timeoutMs: HARNESS_HOOK_LIMIT_MS,
+            payload: {
+              session_id: 'interrupted-large-report',
+              cwd: join(
+                process.env.TMPDIR!,
+                'large-report',
+              ),
+              prompt,
+            },
+          })).toMatchObject({
+            status: 0,
+            stdout: '',
+            ended: true,
+          })
+          const spool = join(
+            dir,
+            'spool',
+          )
+          const envelopes = readdirSync(spool)
+            .filter(name => name.endsWith('.json') && !name.startsWith('.'))
+            .map(name => JSON.parse(readFileSync(
+              join(
+                spool,
+                name,
+              ),
+              'utf8',
+            )))
+          expect(envelopes.find(entry => entry.payload?.session_id === 'interrupted-large-report')?.payload.prompt).toBe(prompt)
+        } finally {
+          for (const connection of connections) {
+            connection.destroy()
+          }
 
-      silent.close()
-    }
+          await new Promise<void>(resolve => silent.close(() => resolve()))
+        }
+      },
+    })
+    expect((await until({
+      what: 'the complete large report to land after restart',
+      check: () => sessionFacts({ session: 'interrupted-large-report' }),
+    })).title).toMatch(/^Keep this complete x+…$/)
   },
 )
 

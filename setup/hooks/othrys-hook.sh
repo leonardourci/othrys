@@ -93,15 +93,7 @@ if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -f "$context" ]; then
   fi
 fi
 
-# The Titan's server handles each line as soon as its newline arrives and
-# replies nothing, so nothing here relies on nc half-closing; -w 1 bounds the wait
-# for an nc that keeps the connection open. Without a running server there is no
-# socket file, so the common path never starts nc.
-if [ -S "$titan_dir/server.sock" ] && nc -U -w 1 "$titan_dir/server.sock" <"$tmp"; then
-  rm -f "$tmp"
-else
-  mv "$tmp" "$spool/$name" || rm -f "$tmp"
-fi
+mv "$tmp" "$spool/$name" || exit 0
 
 if [ -n "$summary_context" ]; then
   set --

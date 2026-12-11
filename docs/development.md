@@ -158,6 +158,8 @@ Each read of an open pull request also reads its mergeability from GitHub. Revie
 
 Branch discovery requires the task's active copy to be a Git worktree root. It searches the task's Othrys branch and the copy's checked-out branch in the copy's GitHub repository, and keeps only pull requests whose head is in that repository, never a fork's branch of the same name. Other links come from the worker's `link:` lines, the owner, and the pull request URL a hooked `gh pr create` prints. Discovery runs on worker launch, task-copy changes, worker-log entries, relevant ref changes and explicit refreshes. Its periodic checks use a separate one-minute cadence, backing off to fifteen minutes for idle tasks.
 
+Installed hooks stream each event into a hidden temporary file and atomically rename the completed file into the Titan’s spool. Hooks never send event bodies over the socket or wait for the server. Only the server removes a published event, after its write commits; a slow or stopped server leaves it queued.
+
 The scheduler drains the spool at startup, in the tick a hook socket line starts and after the spool folder's watcher fires; unrelated ticks do not list it. A failed drain retains the dirty flag and retries after one second. `debug cpu-profile --out <file>` samples the server's main thread without an inspector listener. Profile with an isolated daemon and private fixture data during development.
 
 ## Settings schema
