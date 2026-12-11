@@ -283,6 +283,7 @@ export function drainSpool({ writer }: {
   let ingested = 0
   let rejected = 0
   const harvest = new Set<string>()
+
   try {
     const abandoned = removeAbandonedSpoolFiles({ dir: writer.dir })
 
