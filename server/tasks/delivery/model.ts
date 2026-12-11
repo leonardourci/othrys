@@ -29,6 +29,8 @@ export interface Link {
   src?: 'branch' | 'worker' | 'owner'
   kind: LinkKind
   url: string
+  aliases?: string[]
+  canonicalUrlObservedAt?: string
   number?: number
   title?: string
   state?: LinkState
@@ -59,6 +61,44 @@ export interface Link {
     mergedAt?: string
     confirmedAt: string
   }
+}
+
+export function canonicalPullRequestUrl({
+  cards,
+  url,
+}: {
+  cards: Card[]
+  url: string
+}): string {
+  const links = cards.flatMap(card => card.links)
+    .filter(link => link.kind === 'github_pr' && link.aliases?.length)
+    .toSorted((
+      a,
+      b,
+    ) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')
+      || a.url.localeCompare(b.url))
+  const knownUrls = new Set([url])
+
+  const sharesUrl = ({ link }: { link: Link }) => knownUrls.has(link.url)
+    || link.aliases?.some(alias => knownUrls.has(alias))
+
+  for (let remaining = links.length; remaining > 0; remaining--) {
+    const size = knownUrls.size
+
+    for (const link of links.filter(link => sharesUrl({ link }))) {
+      knownUrls.add(link.url)
+
+      for (const alias of link.aliases ?? []) {
+        knownUrls.add(alias)
+      }
+    }
+
+    if (knownUrls.size === size) {
+      break
+    }
+  }
+
+  return links.find(link => sharesUrl({ link }))?.url ?? url
 }
 
 export function readyForReview({ link }: { link: Link }): boolean {

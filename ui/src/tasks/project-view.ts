@@ -1,7 +1,7 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { CurrentAction } from '#titan/calls.ts'
-import { rankOf, knownCards } from '#tasks/select.ts'
+import { rankOf, knownCards, isManagedTask } from '#tasks/select.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { projectTitle } from '#web-projects/view.ts'
@@ -13,6 +13,7 @@ export interface ProjectColumnData {
   title: string
   repositories: string[]
   cards: Card[]
+  manuallyHidden: Card[]
   asks?: number
   running?: number
 }
@@ -246,6 +247,7 @@ export function projectColumns({
         title: 'Ideas',
         repositories: [],
         cards: [],
+        manuallyHidden: [],
       },
     ],
   ])
@@ -263,6 +265,7 @@ export function projectColumns({
       title: group.name,
       repositories: [],
       cards: [],
+      manuallyHidden: [],
     }
     column.repositories.push(project.name)
     columns.set(
@@ -271,11 +274,7 @@ export function projectColumns({
     )
   }
 
-  for (const card of cards) {
-    if (card.parentId && cards.some(parent => parent.id === card.parentId)) {
-      continue
-    }
-
+  const columnOf = ({ card }: { card: Card }) => {
     const id = taskProjectGroup({
       state,
       card,
@@ -285,12 +284,28 @@ export function projectColumns({
       title: projectTitle({ project: id }),
       repositories: [id],
       cards: [],
+      manuallyHidden: [],
     }
-    column.cards.push(card)
     columns.set(
       id,
       column,
     )
+
+    return column
+  }
+
+  for (const card of cards) {
+    if (card.parentId && cards.some(parent => parent.id === card.parentId)) {
+      continue
+    }
+
+    columnOf({ card }).cards.push(card)
+  }
+
+  for (const card of Object.values(knownCards({ state }))) {
+    if (card.hidden && !card.expired && !isManagedTask({ card })) {
+      columnOf({ card }).manuallyHidden.push(card)
+    }
   }
 
   for (const column of columns.values()) {

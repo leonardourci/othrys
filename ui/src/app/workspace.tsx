@@ -43,6 +43,7 @@ import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
+import { HiddenTasks } from '#web-tasks/hidden-tasks.tsx'
 import { projectColumns, statusPriority, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
@@ -1450,6 +1451,12 @@ export function TitanView({
                                         )}
                                       />
                                     </SortGroup>
+                                    <HiddenTasks
+                                      cards={c.manuallyHidden}
+                                      connected={connected}
+                                      command={command}
+                                      notify={notify}
+                                    />
                                   </>
                                 )}
                               </ProjectColumn>

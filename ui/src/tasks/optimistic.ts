@@ -1,4 +1,5 @@
 import { taskRank } from '#tasks/order.ts'
+import { knownCards } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
@@ -44,7 +45,10 @@ export function optimisticState({
     action,
     ref,
   ] = args
-  const card = state.cards[ref ?? ''] ?? state.cards[state.keys[ref ?? ''] ?? '']
+  const unhide = name === 'task' && action === 'unhide'
+  const cards = unhide ? knownCards({ state }) : state.cards
+  const taskRef = ref ?? ''
+  const card = cards[taskRef] ?? cards[state.keys[taskRef] ?? '']
   const update = ({ patch }: { patch: Partial<NonNullable<typeof card>> }) => card
     ? {
       ...state,
