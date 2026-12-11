@@ -605,8 +605,19 @@ export class NativeHome {
     return this.activity.get(activityPath({ dir })) ?? this.activityLog({ dir })
   }
 
-  forgetMovedTaskTurnLogs({ from, to, task }: { from: string, to: string, task: string }): void {
-    for (const titan of [from, to]) {
+  forgetMovedTaskTurnLogs({
+    from,
+    to,
+    task,
+  }: {
+    from: string
+    to: string
+    task: string
+  }): void {
+    for (const titan of [
+      from,
+      to,
+    ]) {
       const dir = taskFiles({
         home: this.path,
         titan,
