@@ -32,8 +32,10 @@ import { logFiles } from '#diagnostics/log-files.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
 
 let othrys: Othrys
+let stopServer: Othrys['stop'] | undefined
 let github: string
-const scratch = process.env.TMPDIR!
+const scratch = process.env.TMPDIR
+if (!scratch) throw new Error('Project tests require a scratch TMPDIR')
 const environment = { ...process.env }
 
 beforeEach(async () => {
@@ -80,12 +82,20 @@ beforeEach(async () => {
     'gh-axi.mjs',
   )
   othrys = await startOthrys({ queueDelay: 100 })
+  stopServer = () => othrys.stop()
 })
 
 afterEach(async () => {
-  await othrys?.stop()
-  await closeNativeHomes()
-  process.env = { ...environment }
+  try {
+    await stopServer?.()
+  } finally {
+    stopServer = undefined
+    try {
+      await closeNativeHomes()
+    } finally {
+      process.env = { ...environment }
+    }
+  }
 })
 
 const pullRequest = ({
@@ -229,7 +239,12 @@ test(
     })
 
     try {
-      await gate.entered
+      await Promise.race([
+        gate.entered,
+        pending.then(() => {
+          throw new Error('The first reservation finished without pausing in Git')
+        }),
+      ])
       expect((await source.ownerRefused({
         args: [
           'task',

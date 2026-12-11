@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo, type Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { WAIT_MS } from './until.ts'
 
@@ -21,6 +21,52 @@ export async function pauseGit({
     ],
     { encoding: 'utf8' },
   ).trim()
+  const script = join(
+    bin,
+    'gate.cjs',
+  )
+  writeFileSync(
+    script,
+    `
+const { once } = require('node:events')
+const { connect } = require('node:net')
+
+async function waitForRelease() {
+  const socket = connect(Number(process.env.OTHRYS_TEST_GIT_PORT), '127.0.0.1')
+  socket.setTimeout(${WAIT_MS}, () => socket.destroy(new Error('checkout gate was never released')))
+  socket.resume()
+  await once(socket, 'end')
+}
+
+waitForRelease().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})
+`,
+  )
+  writeFileSync(
+    join(
+      bin,
+      'git',
+    ),
+    `#!/bin/sh
+if [ "$1" = '-C' ] && [ "$2" = "$OTHRYS_TEST_GATED_COPY" ] && [ "$3" = 'status' ] && [ ! -d "$OTHRYS_TEST_GIT_CLAIM" ]; then
+  for arg in "$@"; do
+    if [ "$arg" = '--untracked-files=normal' ]; then
+      if mkdir "$OTHRYS_TEST_GIT_CLAIM" 2>/dev/null; then
+        node "$OTHRYS_TEST_GIT_GATE" || exit "$?"
+      elif [ ! -d "$OTHRYS_TEST_GIT_CLAIM" ]; then
+        printf 'Cannot claim Git gate: %s\n' "$OTHRYS_TEST_GIT_CLAIM" >&2
+        exit 1
+      fi
+      break
+    fi
+  done
+fi
+exec "$OTHRYS_TEST_GIT" "$@"
+`,
+    { mode: 0o755 },
+  )
   const server = createServer()
   server.listen(
     0,
@@ -30,55 +76,30 @@ export async function pauseGit({
     server,
     'listening',
   )
-  const { port } = server.address() as AddressInfo
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new Error('Git gate did not bind a TCP port')
+  }
+
+  let releaseRequested = false
   let connection: Socket | undefined
+  const release = () => {
+    if (releaseRequested) return
+    releaseRequested = true
+    connection?.end()
+  }
+  server.once(
+    'connection',
+    (socket: Socket) => {
+      connection = socket
+      if (releaseRequested) socket.end()
+    },
+  )
   const entered = once(
     server,
     'connection',
     { signal: AbortSignal.timeout(WAIT_MS) },
-  ).then(([socket]) => {
-    connection = socket as Socket
-  })
-  const script = join(
-    bin,
-    'gate.cjs',
-  )
-  writeFileSync(
-    script,
-    `
-const { spawnSync } = require('node:child_process')
-const { once } = require('node:events')
-const { writeFileSync } = require('node:fs')
-const { connect } = require('node:net')
-;(async () => {
-  writeFileSync(process.env.OTHRYS_TEST_GIT_ENTERED, '')
-  const socket = connect(${port}, '127.0.0.1')
-  socket.setTimeout(${WAIT_MS}, () => socket.destroy(new Error('checkout gate was never released')))
-  socket.resume()
-  await once(socket, 'end')
-  const result = spawnSync(process.env.OTHRYS_TEST_GIT, process.argv.slice(2))
-  process.stdout.write(result.stdout ?? '')
-  process.stderr.write(result.stderr ?? '')
-  process.exitCode = result.status ?? 1
-})().catch(error => { console.error(error); process.exitCode = 1 })
-`,
-  )
-  writeFileSync(
-    join(
-      bin,
-      'git',
-    ),
-    `#!/bin/sh
-if [ "$1" = '-C' ] && [ "$2" = "$OTHRYS_TEST_GATED_COPY" ] && [ "$3" = 'status' ] && [ ! -e "$OTHRYS_TEST_GIT_ENTERED" ]; then
-  for arg in "$@"; do
-    if [ "$arg" = '--untracked-files=normal' ]; then
-      exec node "$OTHRYS_TEST_GIT_GATE" "$@"
-    fi
-  done
-fi
-exec "$OTHRYS_TEST_GIT" "$@"
-`,
-    { mode: 0o755 },
   )
   Object.assign(
     process.env,
@@ -87,25 +108,29 @@ exec "$OTHRYS_TEST_GIT" "$@"
       OTHRYS_TEST_GIT: executable,
       OTHRYS_TEST_GATED_COPY: cwd,
       OTHRYS_TEST_GIT_GATE: script,
-      OTHRYS_TEST_GIT_ENTERED: join(
+      OTHRYS_TEST_GIT_PORT: String(address.port),
+      OTHRYS_TEST_GIT_CLAIM: join(
         bin,
-        'entered',
+        'claim',
       ),
     },
   )
 
   return {
     entered,
-    release: () => connection?.end(),
+    release,
     close: async () => {
-      connection?.end()
+      release()
       const closed = once(
         server,
         'close',
       )
       server.close()
-      await closed
-      process.env = environment
+      try {
+        await closed
+      } finally {
+        process.env = environment
+      }
     },
   }
 }

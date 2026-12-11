@@ -30,13 +30,13 @@ Set `OTHRYS_KEEP_TEST_FILES=<folder>` to copy each run's scratch homes there bef
 
 Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, native files, a `PATH` whose `claude`, `codex`, `gh`, `gh-axi`, `paseo`, `firstmate`, `herdr`, `tmux`, `quota-axi`, `launchctl`, `systemctl` and `brew` fail loudly, none of the calling shell's identity or settings, and a 1 GB heap for every Node process it starts. Integration files run on half the cores, longest first, leaving CPU and memory for their child processes. Browser checks run afterward on a quarter of the cores. The tests in each file run in a random order: the run prints its seed, and `--sequence.seed=<seed>` repeats that order. Most files share their server between tests, so each test sets up what it needs and must pass alone and in any order.
 
-`projects.test.ts` starts a fresh server and home per test because copy claims and the copy pool span the whole home. This keeps earlier cases' workers, pull request polling and startup copy sweeps out of later cases. The tests still use real Git repositories and worktrees; the reservation race pauses one Git check through `tests/setup/git-gate.ts` and resumes it through a socket event.
+`projects.test.ts` starts a fresh server and home per test so later cases start with an empty copy pool and no earlier workers or pull request followers. The reservation race uses real repositories and worktrees. Its Git shim pauses the first matching status check until the test closes the socket, and sends other commands straight to Git.
 
 ## Writing a test
 
 Every change to behaviour adds or updates the tests for it; documentation-only and behaviour-preserving changes need none. A bug fix starts with a test that reproduces the bug. Before the PR is ready, revert the behaviour change in a throwaway copy, run each new test of that behaviour and see it fail; the PR's Validation names the test and what failed.
 
-Add to the area's file, or start a new `tests/<area>.test.ts` for a new area. A file starts its server once:
+Add to the area's file, or start a new `tests/<area>.test.ts` for a new area. A shared server starts in `beforeAll`:
 
 ```ts
 import { beforeAll, expect, test } from 'vitest'
@@ -74,7 +74,7 @@ Rules:
 - Use the IDs a command returned. Expected values are written out, not computed.
 - Edge cases of tricky logic go in the same area file, calling the function directly only when the server cannot reach the case cheaply.
 - No duplicate, cosmetic or snapshot tests, and none that break on a rename that keeps behaviour. A new case that fits an existing test becomes assertions in it, and a flow that differs only in its input runs once with an assertion per input.
-- A file starts one server. A test starts a server of its own only when starting or stopping that server is what it proves.
+- Share one server per file unless a test needs to control the server's lifecycle or isolate state shared across the home.
 - A browser check in `browser/` earns its place only for what needs a real page, such as rendering or scrolling, and guards one behaviour. It waits on real state: the page's rows, its socket frames or a number of painted frames, never a timer.
 - A wait on one of the server's intervals shortens that interval through the server's option (`followDelay`, `queueDelay`), never by raising the wait's bound.
 - Nothing outside the test's scratch folders: never a real home, agent, terminal or GitHub.
