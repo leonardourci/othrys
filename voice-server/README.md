@@ -1,0 +1,57 @@
+# Othrys voice server
+
+A separate local speech-to-text program using the same `transcribe-cpp` engine as Handy. Othrys starts it when voice input is used; a custom transcription server can replace it through Settings → Voice. The HTTP supervisor stays running while an isolated engine process loads and unloads the model.
+
+Cohere Transcribe 2 Q8 is the only bundled catalog entry. Its 2,352,361,856-byte GGUF downloads from Hugging Face on demand, after confirmation in the UI. Weights stay in the standard shared Hugging Face cache, honoring `HF_HUB_CACHE` and `HF_HOME`; the default is `~/.cache/huggingface/hub`. An existing Handy download is reused. Neither builds nor app bundles contain model weights.
+
+Audio is decoded and resampled to 16 kHz mono in memory. There are no audio files, transcript logs or transcription history. Browser WebM/Opus and MP4/AAC are supported. The native worker's standard output and error are suppressed; only its private framed result pipe carries text back to the HTTP server. A canceled native request discards its worker so responses cannot cross between recordings.
+
+## Build and run
+
+Building requires a stable Rust toolchain, CMake and a C++ compiler. End users of prebuilt releases do not need those tools. Apple builds enable Metal; other builds currently use the CPU backend.
+
+```sh
+pnpm voice:build
+voice-server/target/release/othrys-voice-server --port 8080
+```
+
+The program binds to loopback and prints its listener URL as one JSON line. Othrys uses an ephemeral loopback port and proxies audio through its existing authenticated address; a phone needs no additional voice-server port. To run the program elsewhere, put its loopback listener behind the server's own authenticated reverse proxy and configure that base URL in Settings → Voice.
+
+Run `pnpm voice:test` for native tests. After building the native program, `pnpm build` copies it into the Othrys distribution; release app builds require it. Use an isolated `HF_HUB_CACHE` for experiments that change or delete models. Model deletion removes the shared copy, including the copy Handy uses; the UI asks for confirmation.
+
+## Transcription API
+
+`POST /v1/audio/transcriptions` accepts multipart `file`, optional `model` (`cohere-transcribe-2.0`), and optional ISO language code. Omitting `language` uses the model's language detection. It returns `{ "text": "..." }`. Requests are limited to 64 MiB and decoded recordings to ten minutes. Othrys's `/api/voice/transcribe` also accepts its browser UI's `audio` field and normalizes it to `file` upstream.
+
+A custom server only needs the standard transcription endpoint; lifecycle and download extensions are optional. Set `global.voice` in `settings.json` or use Settings → Voice:
+
+```json
+{
+  "serverUrl": "",
+  "model": "cohere-transcribe-2.0",
+  "language": "auto",
+  "idleUnload": "min5"
+}
+```
+
+An empty `serverUrl` selects the managed server. Custom addresses are base URLs, for example `http://127.0.0.1:8080`, without the transcription path. A custom server receives the configured model and language; its model management and idle policy stay under its operator's control unless it implements these extensions.
+
+## Lifecycle and download extensions
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. |
+| `POST /voice/warm` | `{}` starts loading in the background and returns a recording lease with status. Renew with `{ "lease": "..." }` while recording. |
+| `POST /voice/warm` | `{ "lease": "...", "release": true }` ends recording; add `discard: true` for cancellation. |
+| `POST /voice/download` | Starts or resumes the pinned model download, verifies its size/SHA256 and loads it; status reaches `ready` on success. |
+| `DELETE /voice/model` | Cancels a download and deletes the selected cached model. Active recording/transcription refuses deletion. |
+
+Othrys exposes these at `/api/voice/status`, `/api/voice/warm`, `/api/voice/download` and `/api/voice/model`, requiring its installation bearer token. Native extension routes are for the local trusted proxy. A warm response includes `lease`, a normalized `phase` (`missing`, `loading` or `ready`) and nested `status`. Status phases also include `unloaded`, `verifying`, `downloading` and `error`.
+
+Recording leases expire after 60 seconds without renewal; the UI renews every 20 seconds. The idle watcher runs every ten seconds and protects active recordings and transcriptions. Idle options match Handy: never, immediately after transcription/cancellation, 15 seconds, 2/5/10/15 minutes or one hour. Five minutes is the default. Disappearing clients cannot pin a model forever.
+
+Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, resumable `.incomplete` files and atomic publication. An interrupted or corrupt file cannot be selected as a completed model. Deletion is scoped to the selected model's snapshot links and blob; other cached models remain intact.
+
+## Licenses
+
+This program is Apache-2.0. The [engine and Rust bindings](https://github.com/handy-computer/transcribe.cpp) are MIT. Symphonia is MPL-2.0, and libopus is BSD-3-Clause; their sources and license notices are in the pinned Cargo dependencies. The [Cohere base model](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and [GGUF conversion](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) declare Apache-2.0. Model weights are downloaded separately, with their license shown before download.
