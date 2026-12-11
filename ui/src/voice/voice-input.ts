@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TranscriptionError, transcribe } from './transcribe.ts'
+import { download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
+import type { VoiceModel } from './voice-api.ts'
 
 export type VoicePhase =
   | 'idle' | 'opening' | 'recording' | 'stopping' | 'transcribing' | 'starting'
-  | 'denied' | 'no-microphone' | 'unavailable' | 'model-missing' | 'failed'
+  | 'downloading' | 'denied' | 'no-microphone' | 'unavailable' | 'model-missing' | 'failed'
 
 export const VOICE_ERRORS = [
   'denied',
@@ -25,15 +26,15 @@ export const isVoiceBusy = ({ phase }: { phase: VoicePhase }) =>
   (VOICE_BUSY as readonly string[]).includes(phase)
 
 // Retrying makes sense only when the recording is kept; a blocked or missing microphone needs the owner to act.
-export const canRetry = ({ phase }: { phase: VoicePhase }) => phase === 'unavailable' || phase === 'model-missing' || phase === 'failed'
+export const canRetry = ({ phase }: { phase: VoicePhase }) => phase === 'unavailable' || phase === 'failed'
 
 const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
   error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError')
     ? 'denied'
     : 'no-microphone'
 
-const transcriptionFailure = ({ error }: { error: unknown }): VoicePhase =>
-  error instanceof TranscriptionError ? error.failure : 'failed'
+const LEASE_RENEWAL_MS = 20_000
+const DOWNLOAD_POLL_MS = 1000
 
 type Recording = {
   recorder: MediaRecorder
@@ -62,6 +63,22 @@ export function useVoiceInput<Saved>({
   const phaseRef = useRef<VoicePhase>('idle')
   const attempt = useRef(0)
   const recording = useRef<Recording | null>(null)
+  const lease = useRef<{
+    id: string
+    renewer?: ReturnType<typeof setInterval>
+  } | null>(null)
+  const warming = useRef(false)
+  const [
+    offer,
+    setOffer,
+  ] = useState<VoiceModel | null>(null)
+  const [
+    progress,
+    setProgress,
+  ] = useState<{
+    downloaded: number
+    total: number
+  } | null>(null)
   const kept = useRef<{
     audio: Blob
     saved: Saved
@@ -79,6 +96,19 @@ export function useVoiceInput<Saved>({
     ({ to }: { to: VoicePhase }) => {
       phaseRef.current = to
       setPhase(to)
+    },
+    [],
+  )
+
+  const letGo = useCallback(
+    () => {
+      const held = lease.current
+      lease.current = null
+
+      if (held) {
+        clearInterval(held.renewer)
+        void releaseLease({ lease: held.id }).catch(() => undefined)
+      }
     },
     [],
   )
@@ -105,17 +135,10 @@ export function useVoiceInput<Saved>({
         audio,
         saved,
       }
-      move({ to: 'transcribing' })
+      move({ to: warming.current ? 'starting' : 'transcribing' })
 
       try {
-        const text = await transcribe({
-          audio,
-          starting: () => {
-            if (id === attempt.current) {
-              move({ to: 'starting' })
-            }
-          },
-        })
+        const text = await transcribe({ audio })
 
         if (id !== attempt.current) {
           return
@@ -131,8 +154,21 @@ export function useVoiceInput<Saved>({
           })
         }
       } catch (error) {
+        if (id !== attempt.current) {
+          return
+        }
+
+        const reason = failure({ error })
+
+        if (reason === 'model-missing') {
+          setOffer(await voiceStatus().then(
+            ({ model }) => model,
+            () => null,
+          ))
+        }
+
         if (id === attempt.current) {
-          move({ to: transcriptionFailure({ error }) })
+          move({ to: reason })
         }
       }
     },
@@ -153,9 +189,44 @@ export function useVoiceInput<Saved>({
       let stream: MediaStream
 
       try {
+        const warmed = await warm()
+
+        if (id !== attempt.current) {
+          void releaseLease({ lease: warmed.lease }).catch(() => undefined)
+
+          return
+        }
+
+        warming.current = warmed.phase === 'loading'
+
+        if (warmed.phase === 'missing') {
+          void releaseLease({ lease: warmed.lease }).catch(() => undefined)
+          setOffer(warmed.status.model)
+          move({ to: 'model-missing' })
+
+          return
+        }
+
+        lease.current = {
+          id: warmed.lease,
+          renewer: setInterval(
+            () => void renew({ lease: warmed.lease }).catch(() => undefined),
+            LEASE_RENEWAL_MS,
+          ),
+        }
+      } catch (error) {
+        if (id === attempt.current) {
+          move({ to: failure({ error }) })
+        }
+
+        return
+      }
+
+      try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       } catch (error) {
         if (id === attempt.current) {
+          letGo()
           move({ to: microphoneFailure({ error }) })
         }
 
@@ -206,6 +277,7 @@ export function useVoiceInput<Saved>({
       const active = recording.current
 
       if (phaseRef.current === 'recording' && active) {
+        letGo()
         move({ to: 'stopping' })
         active.recorder.stop()
       }
@@ -217,6 +289,9 @@ export function useVoiceInput<Saved>({
     () => {
       attempt.current += 1
       kept.current = null
+      letGo()
+      setOffer(null)
+      setProgress(null)
       const active = recording.current
 
       if (active?.recorder.state === 'recording') {
@@ -227,8 +302,70 @@ export function useVoiceInput<Saved>({
       move({ to: 'idle' })
     },
     [
+      letGo,
       move,
       release,
+    ],
+  )
+
+  // The owner agreed to the download: fetch the model, show its progress, then go on with the kept clip if there is one.
+  const downloadModel = useCallback(
+    async () => {
+      attempt.current += 1
+      const id = attempt.current
+      move({ to: 'downloading' })
+
+      try {
+        await download()
+
+        for (;;) {
+          const status = await voiceStatus()
+
+          if (id !== attempt.current) {
+            return
+          }
+
+          if (status.phase === 'error') {
+            throw new Error(status.error)
+          }
+
+          if (status.model.installed && status.phase === 'ready') {
+            break
+          }
+
+          setProgress({
+            downloaded: status.downloadedBytes,
+            total: status.totalBytes,
+          })
+          await new Promise(resolve => setTimeout(
+            resolve,
+            DOWNLOAD_POLL_MS,
+          ))
+        }
+      } catch (error) {
+        if (id === attempt.current) {
+          move({ to: failure({ error }) })
+        }
+
+        return
+      }
+
+      setOffer(null)
+      setProgress(null)
+      const clip = kept.current
+
+      if (clip) {
+        void transcribeClip({
+          ...clip,
+          id,
+        })
+      } else {
+        move({ to: 'idle' })
+      }
+    },
+    [
+      move,
+      transcribeClip,
     ],
   )
 
@@ -273,6 +410,9 @@ export function useVoiceInput<Saved>({
     toggle,
     discard,
     retry,
+    offer,
+    progress,
+    download: downloadModel,
   }
 }
 

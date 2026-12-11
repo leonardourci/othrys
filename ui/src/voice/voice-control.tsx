@@ -6,6 +6,7 @@ import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
 
 const WORKING: Partial<Record<VoicePhase, string>> = {
   opening: 'Waiting for microphone…',
+  downloading: 'Downloading speech model…',
   stopping: 'Stopping…',
   transcribing: 'Transcribing…',
   starting: 'Starting audio service…',
@@ -15,7 +16,6 @@ const FAILURES: Partial<Record<VoicePhase, string>> = {
   denied: 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.',
   'no-microphone': 'No microphone is available here.',
   unavailable: 'Audio service unavailable.',
-  'model-missing': 'The speech model isn’t downloaded yet.',
   failed: 'Couldn’t transcribe this recording.',
 }
 
@@ -28,6 +28,27 @@ const BARS = [
   5,
   6,
 ]
+
+const megabytes = ({ bytes }: { bytes: number }) => `${(bytes / 1_000_000).toFixed(1)} MB`
+
+function ModelOffer({ voice }: { voice: Voice }) {
+  const { offer } = voice
+
+  return (
+    <div
+      className="voice-failure absolute right-0 bottom-full z-6 mb-2 flex w-max max-w-64 flex-col gap-1.5 rounded-lg border border-line bg-surface p-2.5 text-meta text-ink shadow-actions"
+      role="alert"
+    >
+      <span>
+        Voice input needs a speech model{offer ? `: ${offer.name}, ${megabytes({ bytes: offer.bytes })}${offer.license ? `, ${offer.license} license` : ''}` : ''}. It downloads once and runs on this machine.
+      </span>
+      <span className="flex gap-1.5">
+        <Button className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
+        <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Not now</Button>
+      </span>
+    </div>
+  )
+}
 
 const clock = ({ seconds }: { seconds: number }) =>
   `${String(Math.floor(seconds / 60)).padStart(
@@ -107,7 +128,10 @@ export function VoiceControl({
   className?: string
 }) {
   const { phase } = voice
-  const working = WORKING[phase]
+  const downloaded = voice.progress && voice.progress.total > 0
+    ? ` ${Math.round(100 * voice.progress.downloaded / voice.progress.total)}%`
+    : ''
+  const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
   const failure = FAILURES[phase]
 
   if (phase === 'recording') {
@@ -141,6 +165,7 @@ export function VoiceControl({
 
   return (
     <span className={`voice-control relative flex ${className}`} data-voice={phase}>
+      {phase === 'model-missing' && <ModelOffer voice={voice} />}
       {failure && <FailureNote voice={voice} message={failure} />}
       <Button
         className={`size-(--spacing-composer-control) min-h-(--spacing-composer-control) justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
