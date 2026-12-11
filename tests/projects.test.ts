@@ -3,10 +3,10 @@ import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { readEvents } from '#core/event-log.ts'
-import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { pauseGit } from './setup/git-gate.ts'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 const PAGE_COMMAND = join(
@@ -29,14 +29,40 @@ import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
+import { closeNativeHomes } from '#core/native-home.ts'
 
 let othrys: Othrys
-const github = join(
-  process.env.TMPDIR!,
-  'github',
-)
+let github: string
+const scratch = process.env.TMPDIR!
+const environment = { ...process.env }
 
-beforeAll(async () => {
+beforeEach(async () => {
+  const root = mkdtempSync(join(
+    scratch,
+    'projects-',
+  ))
+
+  for (const [
+    key,
+    folder,
+  ] of Object.entries({
+      TMPDIR: 'tmp',
+      OTHRYS_HOME: 'othrys',
+      CLAUDE_CONFIG_DIR: 'claude',
+      CODEX_HOME: 'codex',
+    })) {
+    const path = join(
+      root,
+      folder,
+    )
+    mkdirSync(path)
+    process.env[key] = path
+  }
+
+  github = join(
+    root,
+    'github',
+  )
   mkdirSync(
     join(
       github,
@@ -54,6 +80,12 @@ beforeAll(async () => {
     'gh-axi.mjs',
   )
   othrys = await startOthrys({ queueDelay: 100 })
+})
+
+afterEach(async () => {
+  await othrys?.stop()
+  await closeNativeHomes()
+  process.env = { ...environment }
 })
 
 const pullRequest = ({
@@ -184,51 +216,10 @@ test(
       ],
     })).card.id as string
     const bin = source.folder({ name: 'paused-git' })
-    const entered = join(
+    const gate = await pauseGit({
+      cwd: first,
       bin,
-      'entered',
-    )
-    const release = join(
-      bin,
-      'release',
-    )
-    const previousPath = process.env.PATH
-    const gitExecutable = spawnSync(
-      'sh',
-      [
-        '-c',
-        'command -v git',
-      ],
-      { encoding: 'utf8' },
-    )
-    expect(gitExecutable.status).toBe(0)
-    writeFileSync(
-      join(
-        bin,
-        'git',
-      ),
-      `#!/usr/bin/env node
-const { spawnSync } = require('node:child_process')
-const { existsSync, mkdirSync } = require('node:fs')
-const args = process.argv.slice(2)
-;(async () => {
-  if (args[0] === '-C' && args[1] === ${JSON.stringify(first)} && args[2] === 'status' && args.includes('--untracked-files=normal') && !existsSync(${JSON.stringify(entered)})) {
-    mkdirSync(${JSON.stringify(entered)})
-    const end = Date.now() + 20000
-    while (!existsSync(${JSON.stringify(release)})) {
-      if (Date.now() > end) throw new Error('checkout gate was never released')
-      await new Promise(resolve => setTimeout(resolve, 20))
-    }
-  }
-  const result = spawnSync(${JSON.stringify(gitExecutable.stdout.trim())}, args)
-  process.stdout.write(result.stdout ?? '')
-  process.stderr.write(result.stderr ?? '')
-  process.exitCode = result.status ?? 1
-})().catch(error => { console.error(error); process.exitCode = 1 })
-`,
-      { mode: 0o755 },
-    )
-    process.env.PATH = `${bin}:${previousPath}`
+    })
     const pending = source.owner({
       args: [
         'task',
@@ -238,10 +229,7 @@ const args = process.argv.slice(2)
     })
 
     try {
-      await until({
-        what: 'the first reservation pauses inside Git before its checkout changes',
-        check: () => existsSync(entered),
-      })
+      await gate.entered
       expect((await source.ownerRefused({
         args: [
           'task',
@@ -267,10 +255,7 @@ const args = process.argv.slice(2)
         ),
         'Keep the other worker’s saved work',
       )
-      writeFileSync(
-        release,
-        '',
-      )
+      gate.release()
       expect((await pending).agent.folder).toBe(first)
       expect(readFileSync(
         join(
@@ -392,12 +377,9 @@ const args = process.argv.slice(2)
         ],
       })).agent.folder).toBe(recordedPath)
     } finally {
-      writeFileSync(
-        release,
-        '',
-      )
+      gate.release()
       await Promise.allSettled([pending])
-      process.env.PATH = previousPath
+      await gate.close()
     }
   },
 )
