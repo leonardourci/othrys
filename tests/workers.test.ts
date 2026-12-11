@@ -5595,3 +5595,68 @@ test(
     expect(worker.closed).toBe(false)
   },
 )
+
+test(
+  'othrys task hide stops the running worker, and othrys task unhide returns the card without starting work, even after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'shelved' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Shelved work',
+        '--key',
+        'shelved',
+        '--folder',
+        folder,
+      ],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      reply: 'Shelved work finished.',
+      partial: 'Shelved',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'shelved',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+
+    const cli = async ({ action }: { action: string }) => {
+      const run = await runOthrys({
+        args: [
+          'task',
+          action,
+          'shelved',
+          '--titan',
+          titan.id,
+        ],
+        env: { ...process.env },
+      })
+      expect(run.stderr).toBe('')
+      expect(run.status).toBe(0)
+    }
+
+    await cli({ action: 'hide' })
+    const { id } = await titan.task({ key: 'shelved' })
+    const hidden = () => loadTitan({ titanId: titan.id }).state.cards[id]?.hidden
+    expect(hidden()).toBe(true)
+    await until({
+      what: 'the hidden task\'s worker to close',
+      check: () => worker.closed,
+    })
+
+    await cli({ action: 'unhide' })
+    expect(hidden()).toBe(false)
+    await othrys.restart({ restored: titan })
+    expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toEqual([worker])
+  },
+)

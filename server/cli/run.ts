@@ -28,6 +28,8 @@ othrys task create --title <title> --brief <instructions> [--project <name|path>
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
+othrys task hide <task> [--reason <why>]
+othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
 othrys task permission <task> <request> allow|deny [--reason <why>] [--answer <json>]
 othrys task project <task> --project <name|path>
@@ -62,6 +64,8 @@ Read titan.log, tasks/<task>/task.log, worker.log and snapshot.json directly.
 Add --json when a script reads an action receipt or the Titan.
 Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
 Only Titan and the owner set a task's outcome.
+Hiding a task takes its card off the board and stops its worker. Unhiding returns
+the card and starts nothing; send the task a message to continue its work.
 `
 
 const CREATE_OPTIONS: Options = {
@@ -99,6 +103,8 @@ const ROUTES: Record<string, {
     actions: [
       'ask',
       'close-question',
+      'hide',
+      'unhide',
       'merge',
       'permission',
       'project',

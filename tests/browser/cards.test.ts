@@ -7,7 +7,7 @@ import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
-import { columnOf } from '../setup/settings-file.ts'
+import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
 import { writeFileSync } from 'node:fs'
 
@@ -2285,5 +2285,84 @@ test(
     })
     expect(await hint.count()).toBe(1)
     expect(await hint.innerText()).toMatch(/^Worker agent: /)
+  },
+)
+
+test(
+  'a column lists the card hidden by hand under Hidden, not a Done card that left on its own, and Unhide puts it back',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'shelved',
+        '--title',
+        'Shelved card',
+      ],
+    })
+    const task = await titan.task({ key: 'shelved' })
+    await titan.owner({
+      args: [
+        'task',
+        'hide',
+        'shelved',
+      ],
+    })
+    const previous = savedSettings().global.doneAfterHours
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = previous
+      },
+    }))
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'finished',
+        '--title',
+        'Finished card',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    const { id: finished } = await titan.task({ key: 'finished' })
+    await until({
+      what: 'retention to take the Done card off the board',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[finished]?.expired,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = page.locator(`[data-titan="${titan.id}"] [data-task="${task.id}"]`)
+    await page.getByText('Hidden (1)').click()
+    await expect(card.count()).resolves.toBe(0)
+
+    await page.getByRole(
+      'button',
+      { name: 'Unhide Shelved card' },
+    ).click()
+
+    await card.waitFor()
+    await page.getByText('Hidden (1)').waitFor({ state: 'hidden' })
+    await until({
+      what: 'the unhidden card to be saved',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.hidden === false,
+    })
   },
 )
