@@ -287,25 +287,3 @@ if (args[0] === 'api') {
   comment_count: ${pr.comments ?? 0}
   review_count: ${pr.reviews?.length ?? 0}`)
 }
-
-// The one repository folder the test wrote pull requests into, for a call that names only a number.
-function readdirRepos() {
-  const repos = []
-
-  for (const owner of readdirSync(
-    root,
-    { withFileTypes: true },
-  ).filter(entry => entry.isDirectory())) {
-    for (const repo of readdirSync(
-      join(
-        root,
-        owner.name,
-      ),
-      { withFileTypes: true },
-    ).filter(entry => entry.isDirectory())) {
-      repos.push(`${owner.name}/${repo.name}`)
-    }
-  }
-
-  return repos
-}
