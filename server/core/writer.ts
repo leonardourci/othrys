@@ -1,4 +1,5 @@
 import { collectingNotices, commandNotices, inform } from './command-notices.ts'
+import { recycleSavedEventIds, takeWritableEventIds } from './event-id-spares.ts'
 import { applyObservation, type SourceObservation } from '#tasks/observations.ts'
 import type { Output } from './cli-support.ts'
 import { transactionReceipt } from './transactions.ts'
@@ -717,6 +718,14 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
       }
 
       for (const stage of stages) {
+        recycleSavedEventIds({
+          previousSavedIds: stage.initial.eventIds,
+          savedIds: stage.writer.state.eventIds,
+          appendedIds: stage.pending.map(event => event.id),
+        })
+      }
+
+      for (const stage of stages) {
         for (const run of stage.committed) {
           try {
             run()
@@ -986,7 +995,7 @@ export function eventWriter({
       const before = state
 
       if (!ownedIds) {
-        ownedIds = { ...state.eventIds }
+        ownedIds = takeWritableEventIds({ savedIds: state.eventIds })
       }
 
       const previousId = Object.getOwnPropertyDescriptor(
