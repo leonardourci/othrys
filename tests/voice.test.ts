@@ -1,0 +1,367 @@
+import { chmodSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DEFAULT_VOICE } from '#voice/model.ts'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { createServer, request } from 'node:http'
+import { localToken } from '#core/server-state.ts'
+import { editSettings } from './setup/settings-file.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+
+function killFixture({ pid }: { pid: number }) {
+  try {
+    process.kill(pid)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      throw error
+    }
+  }
+}
+
+let server: Othrys
+beforeAll(async () => {
+  server = await startOthrys()
+})
+
+test(
+  'voice requests require the installation token before starting or contacting an engine',
+  async () => {
+    for (const method of [
+      'GET',
+      'POST',
+      'DELETE',
+    ]) {
+      const response = await fetch(
+        `http://127.0.0.1:${server.port()}/api/voice/status`,
+        { method },
+      )
+      expect(response.status).toBe(401)
+    }
+  },
+)
+
+test(
+  'a custom transcription server receives the selected model and language and returns its real text through Othrys',
+  async () => {
+    const engine = createServer(async (
+      req,
+      res,
+    ) => {
+      if (req.url !== '/v1/audio/transcriptions') {
+        res.writeHead(404).end('{}')
+
+        return
+      }
+
+      const chunks: Buffer[] = []
+
+      for await (const chunk of req) {
+        chunks.push(Buffer.from(chunk))
+      }
+
+      const form = await new Request(
+        'http://localhost',
+        {
+          method: 'POST',
+          headers: { 'content-type': req.headers['content-type']! },
+          body: new Uint8Array(Buffer.concat(chunks)),
+        },
+      ).formData()
+      const file = form.get('file') as Blob
+      const correct = await file.text() === 'fixture-audio' && form.get('model') === 'my-engine' && form.get('language') === 'pt'
+      res.writeHead(
+        correct ? 200 : 400,
+        { 'content-type': 'application/json' },
+      ).end(JSON.stringify({ text: correct ? 'Voz reconhecida no servidor.' : 'wrong input' }))
+    })
+    await new Promise<void>(resolve => engine.listen(
+      0,
+      '127.0.0.1',
+      resolve,
+    ))
+    onTestFinished(() => new Promise<void>(resolve => engine.close(() => resolve())))
+    const address = engine.address() as { port: number }
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = {
+          serverUrl: `http://127.0.0.1:${address.port}`,
+          model: 'my-engine',
+          language: 'pt',
+          idleUnload: 'min5',
+        }
+      },
+    })
+    await until({
+      what: 'custom voice settings to reach the page',
+      check: () => server.home().settings.settings.voice.model === 'my-engine',
+    })
+    const form = new FormData()
+    form.set(
+      'file',
+      new Blob(
+        ['fixture-audio'],
+        { type: 'audio/webm' },
+      ),
+      'recording.webm',
+    )
+    const response = await fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/transcribe`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${localToken()}` },
+        body: form,
+      },
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ text: 'Voz reconhecida no servidor.' })
+    const optional = await fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/status`,
+      { headers: { authorization: `Bearer ${localToken()}` } },
+    )
+    expect(await optional.json()).toMatchObject({
+      phase: 'unloaded',
+      capabilities: {
+        warm: false,
+        download: false,
+      },
+      model: { installed: true },
+    })
+  },
+)
+
+test(
+  'malformed recording and lease requests are rejected without contacting the engine',
+  async () => {
+    const malformed = await fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/transcribe`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${localToken()}`,
+          'content-type': 'multipart/form-data; boundary=missing',
+        },
+        body: 'not a multipart recording',
+      },
+    )
+    expect(malformed.status).toBe(400)
+    const lease = await fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/warm`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${localToken()}`,
+          'content-type': 'application/json',
+        },
+        body: '{',
+      },
+    )
+    expect(lease.status).toBe(400)
+  },
+)
+
+test(
+  'Othrys starts the managed voice program on demand and closes it with the server',
+  async () => {
+    const fixture = join(
+      import.meta.dirname,
+      'setup/fixtures/voice-server.mjs',
+    )
+    const record = join(
+      process.env.TMPDIR!,
+      'voice-sidecar.pid',
+    )
+    chmodSync(
+      fixture,
+      0o755,
+    )
+    process.env.OTHRYS_VOICE_SERVER = fixture
+    process.env.VOICE_FIXTURE_PID = record
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = DEFAULT_VOICE
+      },
+    })
+    await until({
+      what: 'managed voice settings',
+      check: () => server.home().settings.settings.voice.serverUrl === '',
+    })
+    let pid: number | undefined
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${server.port()}/api/voice/status`,
+        { headers: { authorization: `Bearer ${localToken()}` } },
+      )
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({
+        phase: 'missing',
+        model: { name: 'Fixture voice server' },
+      })
+      pid = Number(readFileSync(
+        record,
+        'utf8',
+      ))
+      await server.stop()
+      await until({
+        what: 'the managed voice program to exit',
+        check: () => {
+          try {
+            process.kill(
+              pid!,
+              0,
+            )
+
+            return false
+          } catch {
+            return true
+          }
+        },
+      })
+      pid = undefined
+    } finally {
+      if (pid) {
+        killFixture({ pid })
+      }
+
+      delete process.env.OTHRYS_VOICE_SERVER
+      delete process.env.VOICE_FIXTURE_PID
+      await server.start()
+    }
+  },
+)
+
+test(
+  'an in-flight recording uses one server/model snapshot when settings change during upload',
+  async () => {
+    const start = async ({ name }: { name: string }) => {
+      const engine = createServer(async (
+        req,
+        res,
+      ) => {
+        const chunks: Buffer[] = []
+
+        for await (const chunk of req) {
+          chunks.push(Buffer.from(chunk))
+        }
+
+        const form = await new Request(
+          'http://localhost',
+          {
+            method: 'POST',
+            headers: { 'content-type': req.headers['content-type']! },
+            body: new Uint8Array(Buffer.concat(chunks)),
+          },
+        ).formData()
+        const correct = form.get('model') === name
+        res.writeHead(
+          correct ? 200 : 400,
+          { 'content-type': 'application/json' },
+        ).end(JSON.stringify({ text: name }))
+      })
+      await new Promise<void>(resolve => engine.listen(
+        0,
+        '127.0.0.1',
+        resolve,
+      ))
+      onTestFinished(() => new Promise<void>(resolve => engine.close(() => resolve())))
+
+      return `http://127.0.0.1:${(engine.address() as { port: number }).port}`
+    }
+
+    const first = await start({ name: 'first' })
+    const second = await start({ name: 'second' })
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = {
+          ...DEFAULT_VOICE,
+          serverUrl: first,
+          model: 'first',
+        }
+      },
+    })
+    await until({
+      what: 'first voice server selected',
+      check: () => server.home().settings.settings.voice.serverUrl === first,
+    })
+    const body = Buffer.from('--recording\r\nContent-Disposition: form-data; name="audio"; filename="clip.webm"\r\nContent-Type: audio/webm\r\n\r\nfixture-audio\r\n--recording--\r\n')
+    const uploading = request(
+      `http://127.0.0.1:${server.port()}/api/voice/transcribe`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${localToken()}`,
+          expect: '100-continue',
+          'content-type': 'multipart/form-data; boundary=recording',
+          'content-length': body.byteLength,
+        },
+      },
+    )
+    onTestFinished(() => {
+      uploading.destroy()
+    })
+    const accepted = new Promise<void>((
+      resolve,
+      reject,
+    ) => {
+      uploading.once(
+        'continue',
+        resolve,
+      )
+      uploading.once(
+        'error',
+        reject,
+      )
+    })
+    const response = new Promise<{
+      status: number
+      body: string
+    }>((
+      resolve,
+      reject,
+    ) => {
+      uploading.once(
+        'response',
+        res => {
+          const chunks: Buffer[] = []
+          res.on(
+            'data',
+            (chunk: Buffer) => chunks.push(chunk),
+          )
+          res.on(
+            'end',
+            () => resolve({
+              status: res.statusCode!,
+              body: Buffer.concat(chunks).toString(),
+            }),
+          )
+          res.on(
+            'error',
+            reject,
+          )
+        },
+      )
+      uploading.once(
+        'error',
+        reject,
+      )
+    })
+    uploading.flushHeaders()
+    await accepted
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = {
+          ...DEFAULT_VOICE,
+          serverUrl: second,
+          model: 'second',
+        }
+      },
+    })
+    await until({
+      what: 'second voice server selected during the upload',
+      check: () => server.home().settings.settings.voice.serverUrl === second,
+    })
+    uploading.end(body)
+    const result = await response
+    expect(result.status).toBe(200)
+    expect(JSON.parse(result.body)).toEqual({ text: 'first' })
+  },
+)

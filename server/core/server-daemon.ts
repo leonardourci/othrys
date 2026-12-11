@@ -1,3 +1,5 @@
+import { createVoiceService } from '#voice/service.ts'
+import { voiceRoute } from '#voice/routes.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
@@ -257,6 +259,7 @@ export async function startServer({
   }
 
   // Clients that send no Origin are local programs, not pages; writes still need the token.
+  const voice = createVoiceService()
   const hosts = new Set<string>()
   const origins = new Set<string>()
   let allowedHosts = readSettings().settings.allowedHosts
@@ -338,6 +341,26 @@ export async function startServer({
         res,
         path: rest,
         search,
+      })
+    }
+
+    if (path.startsWith('/api/voice/')) {
+      if (!bearer({ req })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return voiceRoute({
+        req,
+        res,
+        path,
+        service: voice,
       })
     }
 
@@ -1258,6 +1281,7 @@ export async function startServer({
   const close = async () => {
     const stopping = performance.now()
     closed = true
+    voice.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     watcher.close()
