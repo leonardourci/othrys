@@ -1,3 +1,5 @@
+import { sqlite } from '#store/sqlite.ts'
+import { ensureHomeFormat } from '#store/home-format.ts'
 import { processStart } from '#store/process-identity.ts'
 
 export { processStart } from '#store/process-identity.ts'
@@ -6,7 +8,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanDir } from './home-migration.ts'
-import { othrysHome, withRegistryLock, writeDurably } from '#store/storage.ts'
+import { othrysHome, privateDir, writeDurably } from '#store/storage.ts'
 
 // A fixed default keeps every Titan at one address, so an open tab finds a restarted server again.
 export const DEFAULT_PORT = 4747
@@ -294,6 +296,7 @@ export function startupRevision(): string | undefined {
 
 // One server per Othrys home; a second start while the first is alive is refused.
 export function claimServer({ prepare }: { prepare?(): void } = {}): () => void {
+  ensureHomeFormat()
   const path = join(
     othrysHome(),
     'server.lock',
@@ -311,7 +314,8 @@ export function claimServer({ prepare }: { prepare?(): void } = {}): () => void 
     pid: process.pid,
     processStart: started,
   })
-  withRegistryLock({
+  withStartupLock({
+    claim: path,
     fn: () => {
       let previous: {
         pid?: unknown
@@ -338,12 +342,21 @@ export function claimServer({ prepare }: { prepare?(): void } = {}): () => void 
         })
       }
 
-      prepare?.()
       writeFileSync(
         path,
         owner,
         { mode: 0o600 },
       )
+
+      try {
+        prepare?.()
+      } catch (error) {
+        rmSync(
+          path,
+          { force: true },
+        )
+        throw error
+      }
     },
   })
 
@@ -385,4 +398,58 @@ export function claimServer({ prepare }: { prepare?(): void } = {}): () => void 
   }
 
   return releaseClaim
+}
+
+function withStartupLock({
+  claim,
+  fn,
+}: {
+  claim: string
+  fn(): void
+}) {
+  privateDir({ dir: othrysHome() })
+  const db = new (sqlite().DatabaseSync)(join(
+    othrysHome(),
+    'server-startup.sqlite',
+  ))
+
+  try {
+    db.exec('PRAGMA busy_timeout=5000')
+
+    try {
+      db.exec('BEGIN IMMEDIATE')
+    } catch (error) {
+      if ((error as { errcode?: number }).errcode !== 5) {
+        throw error
+      }
+
+      let owner = 'another Othrys startup process'
+
+      try {
+        const saved = JSON.parse(readFileSync(
+          claim,
+          'utf8',
+        )) as { pid?: unknown }
+
+        if (typeof saved.pid === 'number' && Number.isInteger(saved.pid) && saved.pid > 0) {
+          owner = `Othrys process ${saved.pid}`
+        }
+      } catch (readError) {
+        if (!(readError instanceof SyntaxError) && (readError as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw readError
+        }
+      }
+
+      throw new TitanError({
+        code: 'SERVER_STARTING',
+        message: `${owner} is holding the server startup lock. Wait for it to finish, then try again.`,
+        cause: error,
+      })
+    }
+
+    fn()
+    db.exec('COMMIT')
+  } finally {
+    db.close()
+  }
 }

@@ -1,8 +1,11 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { infoPath } from '#core/server-state.ts'
+import { claimServer, infoPath } from '#core/server-state.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { othrys, parsed, startOthrys } from './setup/othrys.ts'
 
@@ -211,5 +214,65 @@ test(
       release.resolve()
       await server.close()
     }
+  },
+)
+
+test(
+  'the startup lock names a blocking process and recovers when it crashes',
+  async () => {
+    const module = pathToFileURL(join(
+      import.meta.dirname,
+      '../dist/core/server-state.js',
+    )).href
+    const holder = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { claimServer } from ${JSON.stringify(module)}
+import { readSync } from 'node:fs'
+const release = claimServer({ prepare: () => {
+  process.stdout.write('locked\\n')
+  readSync(0, Buffer.alloc(1), 0, 1, null)
+}})
+release()
+`,
+      ],
+      {
+        env: { ...process.env },
+        stdio: [
+          'pipe',
+          'pipe',
+          'pipe',
+        ],
+      },
+    )
+    onTestFinished(() => {
+      holder.kill('SIGKILL')
+    })
+    await Promise.race([
+      once(
+        holder.stdout!,
+        'data',
+      ),
+      once(
+        holder,
+        'exit',
+      ).then(() => {
+        throw new Error('Startup lock holder exited before acquiring the lock')
+      }),
+    ])
+    expect(() => claimServer()).toThrowError(expect.objectContaining({
+      code: 'SERVER_STARTING',
+      message: expect.stringContaining(`Othrys process ${holder.pid}`),
+    }))
+    const stopped = once(
+      holder,
+      'exit',
+    )
+    holder.kill('SIGKILL')
+    await stopped
+    const release = claimServer()
+    release()
   },
 )
