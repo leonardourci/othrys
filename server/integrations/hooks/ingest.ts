@@ -14,7 +14,7 @@ import type { AgentRef } from '#workers/model.ts'
 import { terminalFacts } from '#workers/reply-route.ts'
 import { cardSessionId, sessionId } from '#workers/session-attachments.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
-import { spoolFiles } from '#store/storage.ts'
+import { removeAbandonedSpoolFiles, spoolFiles } from '#store/storage.ts'
 import { canonical } from '#store/paths.ts'
 import { harvestTranscripts } from './harvest.ts'
 import type { FoundSettings } from '#workers/provider.ts'
@@ -283,6 +283,15 @@ export function drainSpool({ writer }: {
   let ingested = 0
   let rejected = 0
   const harvest = new Set<string>()
+  const abandoned = removeAbandonedSpoolFiles({ dir: writer.dir })
+
+  if (abandoned) {
+    log({
+      operation: 'spool.abandoned',
+      titanId: basename(writer.dir),
+      count: abandoned,
+    })
+  }
 
   for (const file of spoolFiles({ dir: writer.dir })) {
     try {

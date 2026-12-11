@@ -235,6 +235,42 @@ export const withRegistryLock = <T>({ fn }: {
   timeout?: number
 }): T => fn()
 
+// A hook finishes in seconds, so a temporary file this old belongs to one that was killed and will never be read.
+const ABANDONED_AFTER_MS = 60_000
+
+export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
+  const spool = spoolDir({ dir })
+
+  if (!existsSync(spool)) {
+    return 0
+  }
+
+  const cutoff = Date.now() - ABANDONED_AFTER_MS
+  const abandoned = readdirSync(spool)
+    .filter(name => name.startsWith('.tmp-'))
+    .map(name => join(
+      spool,
+      name,
+    ))
+    .filter(file => {
+      const written = statSync(
+        file,
+        { throwIfNoEntry: false },
+      )
+
+      return written !== undefined && written.mtimeMs < cutoff
+    })
+
+  for (const file of abandoned) {
+    rmSync(
+      file,
+      { force: true },
+    )
+  }
+
+  return abandoned.length
+}
+
 export function spoolFiles({ dir }: { dir: string }): string[] {
   const spool = spoolDir({ dir })
 
