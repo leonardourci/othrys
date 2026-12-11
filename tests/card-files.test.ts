@@ -181,12 +181,43 @@ test(
     }))
     expect(state().card.asks).toHaveLength(1)
 
-    expect(state().histories.asks.count).toBe(1)
+    expect(state().histories['card.asks'].count).toBe(1)
     expect(read({
       dir,
-      name: 'asks.jsonl',
+      name: 'card.asks.jsonl',
     }).trim()
       .split('\n')).toHaveLength(1)
     expect(readCardState({ dir }).card.asks[0].id).toBe(ask.ask)
+  },
+)
+
+test(
+  'the Titan has a small state file and keeps its message history in an append-only file',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Titan files',
+      ],
+    })
+    const dir = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+    )
+    const state = JSON.parse(read({
+      dir,
+      name: 'state.json',
+    }))
+    expect(state.fields.titanMessages ?? []).toEqual([])
+    expect(JSON.parse(read({
+      dir,
+      name: 'runtime.json',
+    })).positions.titan.n).toBeGreaterThan(0)
+    expect(Buffer.byteLength(JSON.stringify(state))).toBeLessThan(64 * 1024)
   },
 )
