@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { readCardState } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative } from '#core/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
@@ -66,7 +67,7 @@ test(
       name: 'state.json',
     })
 
-    expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(saved)))
+    expect(readCardState({ dir })).toEqual(JSON.parse(JSON.stringify(saved)))
     expect(runtime.stateHash).toBe(createHash('sha1').update(text.trimEnd())
       .digest('hex'))
     expect(runtime.positions.task.n).toBeGreaterThan(1)
@@ -104,7 +105,7 @@ test(
       },
     }).get(titan.id)!.tasks.get(id)!.value
 
-    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(JSON.parse(text))
+    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(readCardState({ dir }))
   },
 )
 
@@ -145,5 +146,47 @@ test(
 
     expect(statSync(path).ino).toBe(inode)
     expect(readFileSync(path)).toEqual(first)
+  },
+)
+
+test(
+  'what grows with a card stays out of state.json: an ask is kept in an append-only file and read back whole',
+  async () => {
+    const titan = await app.titan()
+    const asked = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Grows',
+      ],
+    })
+    const id = asked.card.id as string
+    const ask = await titan.owner({
+      args: [
+        'task',
+        'ask',
+        id,
+        '--to',
+        'owner',
+        '--question',
+        'Which one?',
+      ],
+    })
+    const dir = nativeHome().files.locateTask({ task: id })!.dir
+    const state = () => JSON.parse(read({
+      dir,
+      name: 'state.json',
+    }))
+    expect(state().card.asks).toHaveLength(1)
+
+    expect(state().histories.asks.count).toBe(1)
+    expect(read({
+      dir,
+      name: 'asks.jsonl',
+    }).trim()
+      .split('\n')).toHaveLength(1)
+    expect(readCardState({ dir }).card.asks[0].id).toBe(ask.ask)
   },
 )
