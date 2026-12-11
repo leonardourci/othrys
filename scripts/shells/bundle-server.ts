@@ -42,7 +42,7 @@ export async function bundleServer({
   }
 
   const root = JSON.parse(await readFile(
-    'package.json',
+    join(prepared ?? '.', 'package.json'),
     'utf8',
   ))
   await mkdir(
@@ -80,7 +80,7 @@ export async function bundleServer({
   }
 
   await cp(
-    'skills',
+    join(prepared ?? '.', 'skills'),
     join(
       output,
       'skills',
@@ -88,7 +88,7 @@ export async function bundleServer({
     { recursive: true },
   )
   await cp(
-    'setup',
+    join(prepared ?? '.', 'setup'),
     join(
       output,
       'setup',
@@ -96,7 +96,7 @@ export async function bundleServer({
     { recursive: true },
   )
   await cp(
-    'package.json',
+    join(prepared ?? '.', 'package.json'),
     join(
       output,
       'package.json',
@@ -200,7 +200,7 @@ export async function bundleServer({
   for (const name of Object.keys(root.dependencies)) {
     await dependency({
       name,
-      parent: 'node_modules',
+      parent: join(prepared ?? '.', 'node_modules'),
     })
   }
 }

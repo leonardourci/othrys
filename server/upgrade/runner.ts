@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { pendingBuild, prepareActivation } from './pending.ts'
 import { installPrebuilt } from './artifacts.ts'
@@ -341,30 +341,21 @@ const pnpm = ({
   signal,
 })
 
-async function buildLocally({
+async function prepareSource({
   root,
+  source,
   commit,
   signal,
 }: {
   root: string
+  source: string
   commit: string
   signal?: AbortSignal
 }) {
-  const directory = mkdtempSync(join(
-    root,
-    '.othrys-build-',
-  ))
+  const archive = join(pendingBuild({ root }), 'source.tar')
+  mkdirSync(source)
 
   try {
-    const archive = join(
-      directory,
-      'source.tar',
-    )
-    const source = join(
-      directory,
-      'source',
-    )
-    mkdirSync(source)
     await git({
       root,
       args: [
@@ -384,55 +375,8 @@ async function buildLocally({
       ],
       signal,
     })
-    const gitDirectory = await git({
-      root,
-      args: [
-        'rev-parse',
-        '--absolute-git-dir',
-      ],
-    })
-    await pnpm({
-      root: source,
-      args: [
-        'install',
-        '--frozen-lockfile',
-      ],
-      env: {
-        GIT_DIR: gitDirectory,
-        GIT_WORK_TREE: source,
-      },
-      signal,
-    })
-    await pnpm({
-      root: source,
-      args: [
-        'run',
-        'build',
-      ],
-      env: {
-        GIT_DIR: gitDirectory,
-        GIT_WORK_TREE: source,
-      },
-      signal,
-    })
-    renameSync(
-      join(
-        source,
-        'dist',
-      ),
-      join(
-        pendingBuild({ root }),
-        'dist',
-      ),
-    )
   } finally {
-    rmSync(
-      directory,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
+    rmSync(archive, { force: true })
   }
 }
 
@@ -683,6 +627,7 @@ function upgradeStart({ startFile }: { startFile: string }): {
   from: string
   stashes: string[]
   mergeTarget?: string
+  targetRef?: string
 } | undefined {
   if (!existsSync(startFile)) {
     return undefined
@@ -810,6 +755,7 @@ async function upgrade({
   const from = cut ? began : head
   let to: string | undefined
   let mergeTarget = previousAttempt?.mergeTarget
+  let targetRef = previousAttempt?.targetRef
   let checkoutMayHaveChanged = head === mergeTarget
   let savingLocalWork = false
 
@@ -820,6 +766,7 @@ async function upgrade({
         from,
         stashes: savedStashes,
         mergeTarget,
+        targetRef,
       }),
     })
   }
@@ -907,6 +854,7 @@ async function upgrade({
           throw new Error(NO_RELEASE)
         }
 
+        targetRef = target.ref
         await git({
           root,
           args: [
@@ -1015,42 +963,53 @@ async function upgrade({
       },
     )
     mkdirSync(destination)
+    const source = join(destination, 'source')
+    const gitDirectory = await git({
+      root,
+      args: ['rev-parse', '--absolute-git-dir'],
+      signal,
+    })
+    const buildEnvironment = {
+      GIT_DIR: gitDirectory,
+      GIT_WORK_TREE: source,
+    }
 
     await step({
       name: 'install',
-      work: () => pnpm({
-        root,
-        args: [
-          'install',
-          '--frozen-lockfile',
-        ],
-        signal,
-      }),
+      work: async () => {
+        await prepareSource({ root, source, commit: pulled, signal })
+        await pnpm({
+          root: source,
+          args: [
+            'install',
+            '--frozen-lockfile',
+          ],
+          env: buildEnvironment,
+          signal,
+        })
+      },
     })
     await step({
       name: 'build',
       work: async () => {
-        const tag = channel === 'stable' ? (await git({
-          root,
-          args: [
-            'tag',
-            '--points-at',
-            pulled,
-          ],
-        })).split('\n').find(tag => RELEASE_VERSION_TAG.test(tag)) : undefined
-        const artifact = await installPrebuilt({
-          root,
+        const tag = targetRef && RELEASE_TAG.test(targetRef) ? targetRef.slice('refs/tags/'.length) : undefined
+        const artifact = channel === 'stable' && !targetRef ? {
+          installed: false,
+          reason: 'The interrupted upgrade did not record its release ref. Building locally.',
+        } : await installPrebuilt({
+          root: source,
           commit: pulled,
-          channel,
+          channel: tag ? 'stable' : 'canary',
           tag,
           signal,
         })
         reasons.push(artifact.reason)
 
         if (!artifact.installed) {
-          await buildLocally({
-            root,
-            commit: pulled,
+          await pnpm({
+            root: source,
+            args: ['run', 'build'],
+            env: buildEnvironment,
             signal,
           })
         }
@@ -1060,13 +1019,14 @@ async function upgrade({
     if (refreshDesktop && process.platform === 'darwin') {
       try {
         await pnpm({
-          root,
+          root: source,
           args: [
             'run',
             'shell:refresh',
           ],
           signal,
-          buildDirectory: destination,
+          buildDirectory: source,
+          env: buildEnvironment,
         })
       } catch (error) {
         signal?.throwIfAborted()
@@ -1092,6 +1052,7 @@ async function upgrade({
 
     signal?.throwIfAborted()
 
+    renameSync(join(source, 'dist'), join(destination, 'dist'))
     prepareActivation({
       root,
       commit: pulled,
@@ -1132,7 +1093,6 @@ async function upgrade({
           mergeTarget,
           stashes: savedStashes,
           reasons,
-          failed: cut ? 'build' : failed,
         })
         rolledBack = true
       }
@@ -1271,14 +1231,12 @@ async function rollback({
   mergeTarget,
   stashes,
   reasons,
-  failed,
 }: {
   root: string
   from: string
   mergeTarget?: string
   stashes: string[]
   reasons: string[]
-  failed: UpgradeStepName
 }) {
   const head = await git({
     root,
@@ -1315,16 +1273,6 @@ async function rollback({
       root,
       mergeTarget,
       reasons,
-    })
-  }
-
-  if (failed === 'install' || failed === 'build') {
-    await pnpm({
-      root,
-      args: [
-        'install',
-        '--frozen-lockfile',
-      ],
     })
   }
 

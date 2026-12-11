@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
-import { processStart } from '#store/process-identity.ts'
 
 const POINTER = 'active-build.json'
 const BUILD_DIRECTORY = /^dist\.build\.[a-f0-9-]+$/
@@ -156,6 +154,19 @@ export function activatePendingBuild({ root }: { root: string }): boolean {
     )
   }
 
+  const source = join(pending, 'source')
+  const installedSource = join(destination, 'source')
+
+  if (existsSync(source)) {
+    renameSync(source, installedSource)
+  }
+
+  const modules = join(destination, 'node_modules')
+
+  if (existsSync(join(installedSource, 'node_modules')) && !lstatSync(modules, { throwIfNoEntry: false })) {
+    symlinkSync('source/node_modules', modules, 'dir')
+  }
+
   const version = JSON.parse(readFileSync(
     join(
       destination,
@@ -193,36 +204,7 @@ export function activatePendingBuild({ root }: { root: string }): boolean {
   return true
 }
 
-export function activateAfterStopped({ root }: { root: string }) {
-  const home = process.env.OTHRYS_HOME ?? join(
-    homedir(),
-    '.othrys',
-  )
-
-  try {
-    const claim = JSON.parse(readFileSync(
-      join(
-        home,
-        'server.lock',
-      ),
-      'utf8',
-    )) as {
-      pid: number
-      processStart: string
-    }
-
-    const validPid = Number.isInteger(claim.pid) && claim.pid > 0
-    const sameProcess = validPid && processStart({ pid: claim.pid }) === claim.processStart
-
-    if (sameProcess) {
-      return
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !(error instanceof SyntaxError)) {
-      throw error
-    }
-  }
-
+export function recoverPendingBuild({ root }: { root: string }) {
   activatePendingBuild({ root })
   const activation = readActivation({
     path: join(

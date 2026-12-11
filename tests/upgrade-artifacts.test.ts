@@ -4,7 +4,8 @@ import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } f
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { building, upgradeFolder } from './setup/upgrade.ts'
+import { runUpgrade } from '#upgrade/runner.ts'
+import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
 const root = join(
   process.env.TMPDIR!,
@@ -445,6 +446,60 @@ test(
       calls,
       'utf8',
     )).toBe('')
+  },
+)
+
+test(
+  'stable keeps the selected origin release through an interrupted preparation',
+  async () => {
+    folder.release({ tag: 'v0.3.0', commit })
+    folder.release({ tag: 'v0.3.1', commit, annotated: true })
+    git({ cwd: folder.install, args: ['fetch', '--no-tags', 'origin', 'main'] })
+    git({ cwd: folder.install, args: ['tag', 'v0.1.0', commit] })
+    const attempt = join(folder.install, '.git/othrys-upgrade-from')
+    const downloaded: string[] = []
+    const originalFetch = globalThis.fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const fetchAssets: typeof fetch = async (input, init) => {
+      const url = String(input)
+
+      if (!url.startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+        return originalFetch(input, init)
+      }
+
+      downloaded.push(url)
+
+      return new Response(readFileSync(join(
+        assets,
+        url.split('/').at(-1)!.replace('-v0.3.1', ''),
+      )))
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchAssets)
+    let interruptedRecord = ''
+    const first = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+      progress: ({ steps }) => {
+        if (steps.at(-1)?.step === 'install' && steps.at(-1)?.state === 'running') {
+          interruptedRecord = readFileSync(attempt, 'utf8')
+        }
+      },
+    })
+    expect(first.state).toBe('upgraded')
+
+    folder.release({ tag: 'v0.3.2', commit })
+    writeFileSync(attempt, interruptedRecord)
+    const recovered = await runUpgrade({ root: folder.install, channel: 'stable' })
+    expect(recovered.state).toBe('upgraded')
+    const release = 'https://github.com/leonardourci/othrys/releases/download/v0.3.1/'
+    expect(downloaded).toEqual([
+      `${release}othrys-server-v0.3.1.json`,
+      `${release}othrys-server-v0.3.1.tar.gz`,
+      `${release}othrys-server-v0.3.1.json`,
+      `${release}othrys-server-v0.3.1.tar.gz`,
+    ])
   },
 )
 

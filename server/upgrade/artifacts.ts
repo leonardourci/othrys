@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto'
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runFile } from '#core/run-process.ts'
 import { ghAxi, ghAxiErrorCode, githubApi } from '#integrations/github/pull-request.ts'
 import { readBuildVersion } from '#cli/version.ts'
 import { installBuild } from './staged-build.ts'
-import { pendingBuild } from './pending.ts'
 import type { UpgradeChannel } from './model.ts'
 
 export const buildArtifactFiles = ({ tag }: { tag?: string } = {}) => {
@@ -278,32 +277,19 @@ async function verifyAndInstall({
     staged,
     'ui/index.html',
   ))
-  await copyFile(
-    join(
-      root,
-      'package.json',
-    ),
-    join(
-      directory,
-      'package.json',
-    ),
-  )
+  installBuild({ root, staged })
   await command({
     command: process.execPath,
     args: [
       join(
-        staged,
-        'cli/othrys.js',
+        root,
+        'dist/cli/othrys.js',
       ),
       '--version',
     ],
     signal,
   })
   signal?.throwIfAborted()
-  installBuild({
-    root: pendingBuild({ root }),
-    staged,
-  })
 }
 
 export async function installPrebuilt({

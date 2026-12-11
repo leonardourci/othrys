@@ -2,7 +2,7 @@
 import { cliArguments } from './arguments.ts'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { activeBuildDirectory, activateAfterStopped } from '#upgrade/pending.ts'
+import { activeBuildDirectory, recoverPendingBuild } from '#upgrade/pending.ts'
 
 const argv = process.argv.slice(2)
 let argumentsToRun: ReturnType<typeof cliArguments>
@@ -24,16 +24,23 @@ const root = join(
   '..',
 )
 
-if (command === 'serve' && !argumentsToRun.help) {
-  activateAfterStopped({ root })
+const isLauncher = import.meta.dirname === join(root, 'dist/cli')
+let active: string | undefined
+
+if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
+  const { claimServer } = await import('#core/server-state.ts')
+  const releaseUnusedClaim = claimServer({
+    prepare: () => {
+      recoverPendingBuild({ root })
+      active = activeBuildDirectory({ root })
+    },
+  })
+  process.once('exit', releaseUnusedClaim)
+} else if (isLauncher) {
+  active = activeBuildDirectory({ root })
 }
 
-const active = activeBuildDirectory({ root })
-
-if (active && active !== join(
-  import.meta.dirname,
-  '..',
-)) {
+if (active) {
   await import(pathToFileURL(join(
     active,
     'cli/othrys.js',

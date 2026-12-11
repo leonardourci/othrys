@@ -1,7 +1,7 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -32,6 +32,10 @@ test.each([
   {
     prebuilt: true,
     recovery: 'stale-identity',
+  },
+  {
+    prebuilt: true,
+    recovery: 'simultaneous-start',
   },
 ])(
   'server and served UI switch together at restart (prebuilt: $prebuilt, recovery: $recovery)',
@@ -83,16 +87,13 @@ test.each([
         'package.json',
       ),
     )
-    symlinkSync(
-      join(
-        repository,
-        'node_modules',
-      ),
-      join(
-        folder.install,
-        'node_modules',
-      ),
-    )
+    const installedModules = join(folder.install, 'node_modules')
+    const testModules = join(repository, 'node_modules')
+    mkdirSync(installedModules)
+
+    for (const name of readdirSync(testModules)) {
+      symlinkSync(join(testModules, name), join(installedModules, name))
+    }
     writeFileSync(
       join(
         folder.install,
@@ -107,8 +108,27 @@ test.each([
       ),
       '<h1>New runtime</h1>',
     )
+    for (const [output, version] of [[folder.install, 'old'], [payload, 'new']]) {
+      const entry = join(output, 'dist/cli/othrys.js')
+      const launcher = readFileSync(entry, 'utf8')
+      writeFileSync(entry, launcher.replace(
+        'const { installedVersion } =',
+        "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\nconst { installedVersion } =",
+      ))
+
+      if (version === 'old') {
+        const dependency = join(installedModules, 'upgrade-runtime-value')
+        mkdirSync(dependency, { recursive: true })
+        writeFileSync(join(dependency, 'index.js'), "module.exports = 'old dependency'\n")
+      }
+    }
     const commit = folder.publish({
-      files: { 'build.sh': `rm -rf dist\ncp -R '${payload}/dist' dist\n` },
+      files: {
+        'build.sh': `rm -rf dist\ncp -R '${payload}/dist' dist\n`,
+        'install.sh': `mkdir -p node_modules/upgrade-runtime-value
+echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value/index.js
+`,
+      },
       message: 'new runtime',
     })
     writeFileSync(
@@ -197,6 +217,14 @@ test.each([
       folder.install,
       'dist/cli/othrys.js',
     )
+    const dependencyVersion = () => execFileSync(
+      process.execPath,
+      [cli, '--version'],
+      {
+        env: { ...env, OTHRYS_TEST_DEPENDENCY: '1' },
+        encoding: 'utf8',
+      },
+    ).trim()
 
     const info = () => {
       const path = join(
@@ -271,6 +299,7 @@ test.each([
     })
     const page = () => fetch(`http://127.0.0.1:${info()?.port ?? initial.port}/`).then(response => response.text())
     expect(await page()).toContain('Old runtime')
+    expect(dependencyVersion()).toContain('old dependency')
     const result = await runUpgrade({
       root: folder.install,
       channel: 'canary',
@@ -281,6 +310,7 @@ test.each([
     })
     expect(info()?.pid).toBe(initial.pid)
     expect(await page()).toContain('Old runtime')
+    expect(dependencyVersion()).toContain('old dependency')
 
     if (recovery === 'clean') {
       await execute(
@@ -337,7 +367,7 @@ test.each([
         )
       }
 
-      children.push(spawn(
+      const start = () => spawn(
         process.execPath,
         [
           cli,
@@ -347,9 +377,18 @@ test.each([
         ],
         {
           env,
-          stdio: 'ignore',
+          stdio: ['ignore', 'ignore', 'pipe'],
         },
-      ))
+      )
+      const starters = recovery === 'simultaneous-start' ? [start(), start()] : [start()]
+      children.push(...starters)
+      const rejected = recovery === 'simultaneous-start' ? Promise.race(starters.map(async starter => {
+        let error = ''
+        starter.stderr?.on('data', chunk => { error += String(chunk) })
+        const [code] = await once(starter, 'close')
+
+        return { code, error }
+      })) : undefined
       await until({
         what: 'the recovered server to answer',
         check: async () => {
@@ -366,10 +405,18 @@ test.each([
           }
         },
       })
+
+      if (rejected) {
+        const loser = await rejected
+        expect(loser.code).toBe(1)
+        expect(loser.error).toContain('already running')
+        expect(starters.map(starter => starter.pid)).toContain(info()?.pid)
+      }
     }
 
     expect(info()?.pid).not.toBe(initial.pid)
     expect(await page()).toContain('New runtime')
+    expect(dependencyVersion()).toContain('target dependency')
     expect(execFileSync(
       process.execPath,
       [
