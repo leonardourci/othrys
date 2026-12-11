@@ -79,11 +79,19 @@ export const renewLease = ({ lease }: { lease: string }) => call({
   body: { lease },
 })
 
-export const releaseLease = ({ lease }: { lease: string }) => call({
+// `discard` tells the server nobody will transcribe, so it can unload the model at once.
+export const releaseLease = ({
+  lease,
+  discard,
+}: {
+  lease: string
+  discard: boolean
+}) => call({
   path: 'warm',
   body: {
     lease,
     release: true,
+    ...discard ? { discard } : {},
   },
 })
 

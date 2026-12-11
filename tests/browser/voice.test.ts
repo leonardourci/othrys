@@ -404,3 +404,48 @@ test(
     await mic.waitFor()
   },
 )
+
+test(
+  'Escape while recording releases the lease as a discard so the service unloads at once',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    const warms: unknown[] = []
+    await page.route(
+      '**/api/voice/warm',
+      async route => {
+        warms.push(route.request().postDataJSON())
+        await route.fulfill({
+          json: {
+            lease: 'lease-3',
+            phase: 'ready',
+            status: status({ phase: 'ready' }),
+          },
+        })
+      },
+    )
+    await composer.click()
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await composer.press('Escape')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).waitFor()
+    await expect.poll(() => warms).toEqual([
+      {},
+      {
+        lease: 'lease-3',
+        release: true,
+        discard: true,
+      },
+    ])
+  },
+)

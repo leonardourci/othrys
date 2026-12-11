@@ -36,8 +36,16 @@ export const warm = (): Promise<Warm> => mocked()
 export const renew = ({ lease }: { lease: string }) =>
   mocked() ? Promise.resolve() : renewLease({ lease })
 
-export const release = ({ lease }: { lease: string }) =>
-  mocked() ? Promise.resolve() : releaseLease({ lease })
+export const release = ({
+  lease,
+  discard,
+}: {
+  lease: string
+  discard: boolean
+}) => mocked() ? Promise.resolve() : releaseLease({
+  lease,
+  discard,
+})
 
 export const voiceStatus = (): Promise<VoiceStatus> =>
   mocked() ? Promise.resolve(MOCK_STATUS) : readStatus()

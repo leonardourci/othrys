@@ -103,13 +103,16 @@ export function useVoiceInput<Saved>({
   )
 
   const letGo = useCallback(
-    () => {
+    ({ discard }: { discard: boolean }) => {
       const held = lease.current
       lease.current = null
 
       if (held) {
         clearInterval(held.renewer)
-        void releaseLease({ lease: held.id }).catch(() => undefined)
+        void releaseLease({
+          lease: held.id,
+          discard,
+        }).catch(() => undefined)
       }
     },
     [],
@@ -194,7 +197,10 @@ export function useVoiceInput<Saved>({
         const warmed = await warm()
 
         if (id !== attempt.current) {
-          void releaseLease({ lease: warmed.lease }).catch(() => undefined)
+          void releaseLease({
+            lease: warmed.lease,
+            discard: true,
+          }).catch(() => undefined)
 
           return
         }
@@ -202,7 +208,10 @@ export function useVoiceInput<Saved>({
         warming.current = warmed.phase === 'loading'
 
         if (warmed.phase === 'missing') {
-          void releaseLease({ lease: warmed.lease }).catch(() => undefined)
+          void releaseLease({
+            lease: warmed.lease,
+            discard: true,
+          }).catch(() => undefined)
           setOffer(warmed.status.model)
           move({ to: 'model-missing' })
 
@@ -228,7 +237,7 @@ export function useVoiceInput<Saved>({
         stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       } catch (error) {
         if (id === attempt.current) {
-          letGo()
+          letGo({ discard: true })
           move({ to: microphoneFailure({ error }) })
         }
 
@@ -279,7 +288,7 @@ export function useVoiceInput<Saved>({
       const active = recording.current
 
       if (phaseRef.current === 'recording' && active) {
-        letGo()
+        letGo({ discard: false })
         move({ to: 'stopping' })
         active.recorder.stop()
       }
@@ -291,7 +300,7 @@ export function useVoiceInput<Saved>({
     () => {
       attempt.current += 1
       kept.current = null
-      letGo()
+      letGo({ discard: true })
       setOffer(null)
       setProgress(null)
       const active = recording.current
