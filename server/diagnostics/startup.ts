@@ -284,7 +284,7 @@ export function startStartup() {
       status,
       error,
     }: {
-      status: 'ready' | 'failed'
+      status: 'ready' | 'failed' | 'cancelled'
       error?: unknown
     }) {
       if (finished) {
@@ -305,7 +305,7 @@ export function startStartup() {
       } satisfies LogLine
       phases.length = 0
 
-      if (status === 'ready') {
+      if (status !== 'failed') {
         emit({ line: summary })
 
         return
