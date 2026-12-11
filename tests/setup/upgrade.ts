@@ -1,3 +1,4 @@
+import { activatePendingBuild } from '#upgrade/pending.ts'
 // A throwaway Othrys folder whose fake pnpm runs the commit's own install.sh and build.sh, so a commit decides what fails.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -432,6 +433,16 @@ esac
     publish,
     release,
     reset,
+    activate: ({ commit }: { commit: string }) => {
+      writeFileSync(
+        join(
+          install,
+          '.othrys-upgrade/dist/version.json',
+        ),
+        JSON.stringify({ commit }),
+      )
+      activatePendingBuild({ root: install })
+    },
     head: () => git({
       cwd: install,
       args: [

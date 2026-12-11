@@ -1,4 +1,3 @@
-import { activatePendingBuild } from '#upgrade/pending.ts'
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
 import { othrysHome } from '#store/paths.ts'
 import { requestRestart } from '#upgrade/restart.ts'
@@ -1650,6 +1649,7 @@ test.each([
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     const concurrent = folder.publish({
       files: { 'build.sh': building({ version: 'concurrent' }) },
       message: 'concurrent',
@@ -1765,11 +1765,7 @@ test(
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
-    writeFileSync(
-      inInstall({ path: '.othrys-upgrade/dist/version.json' }),
-      JSON.stringify({ commit: canary }),
-    )
-    activatePendingBuild({ root: folder.install })
+    folder.activate({ commit: canary })
     expect(folder.built()).toBe('canary')
     writeFileSync(
       inInstall({ path: 'notes.txt' }),
@@ -1806,6 +1802,7 @@ test(
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     git({
       cwd: folder.install,
       args: [
@@ -1909,6 +1906,7 @@ test.each([
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     const result = await runUpgrade({
       root: folder.install,
       channel: 'stable',
@@ -1946,6 +1944,7 @@ test.each([
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     git({
       cwd: folder.install,
       args: [
