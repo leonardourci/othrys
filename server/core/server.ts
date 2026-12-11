@@ -1,3 +1,4 @@
+import { startupPhase } from '#diagnostics/startup.ts'
 import { draftsDir, readDrafts } from '#titan/drafts/files.ts'
 import { discoverableTasks } from '#tasks/delivery/discover.ts'
 import { followWorkerLogs } from '#workers/worker-log.ts'
@@ -104,9 +105,18 @@ export async function mountOwnedTitan({
     let notifyChange = (): void => {}
 
     const dir = titanDir({ titanId })
+    const held = startupPhase({
+      name: 'titan.hold',
+      titanId,
+    })
     const releaseHold = await holdTitan({
       titanId,
       changed: () => notifyChange(),
+    })
+    held()
+    const setup = startupPhase({
+      name: 'titan.setup',
+      titanId,
     })
     failedRelease = releaseHold
     privateDir({ dir: spoolDir({ dir }) })
@@ -654,6 +664,7 @@ export async function mountOwnedTitan({
       }
     }
 
+    setup()
     let ingest: Awaited<ReturnType<typeof listenIngest>> | undefined
     const watchers: PathWatch[] = []
 
@@ -734,6 +745,11 @@ export async function mountOwnedTitan({
       }
     }
 
+    const watched = startupPhase({
+      name: 'titan.watch',
+      titanId,
+    })
+
     try {
       ingest = await listenIngest({
         titanId,
@@ -790,7 +806,14 @@ export async function mountOwnedTitan({
     } catch (error) {
       await stop()
       throw error
+    } finally {
+      watched()
     }
+
+    const recoveryFinished = startupPhase({
+      name: 'titan.recover',
+      titanId,
+    })
 
     try {
       await agents.recover()
@@ -802,6 +825,7 @@ export async function mountOwnedTitan({
         error,
       })
     } finally {
+      recoveryFinished()
       recovered = true
     }
 
