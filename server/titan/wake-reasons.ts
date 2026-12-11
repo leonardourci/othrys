@@ -175,7 +175,13 @@ function linkReasons({
   }
 
   if (after.state === 'merged') {
-    return before?.state === 'merged' ? [] : [
+    const mergedAt = after.mergeProof?.mergedAt
+    const linkedAt = after.linkedAt
+    const mergedAfterLink = Boolean(mergedAt && linkedAt
+      && Date.parse(mergedAt) > Date.parse(linkedAt))
+    const mergedWhileFollowed = before?.state === 'open' || mergedAfterLink
+
+    return before?.state === 'merged' || !mergedWhileFollowed ? [] : [
       {
         kind: 'merged',
         card: card.id,

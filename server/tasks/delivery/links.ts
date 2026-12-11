@@ -113,6 +113,7 @@ export function decideLink(
   const after = link ? {
     ...current,
     ...link,
+    linkedAt: current?.linkedAt ?? meta.at,
   } : null
 
   if (after && isStaleLink({
