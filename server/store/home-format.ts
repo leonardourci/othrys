@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { TitanError } from './errors.ts'
+import { othrysHome } from './paths.ts'
+import { privateDir, replaceFile } from './storage.ts'
+
+const { version: HOME_FORMAT_VERSION } = JSON.parse(readFileSync(
+  new URL(
+    './home-format.json',
+    import.meta.url,
+  ),
+  'utf8',
+)) as { version: number }
+const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
+
+export function ensureHomeFormat({ initialize = false }: { initialize?: boolean } = {}): void {
+  const path = join(
+    othrysHome(),
+    'home-format.json',
+  )
+  let saved: unknown
+
+  try {
+    saved = JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    if (initialize) {
+      privateDir({ dir: othrysHome() })
+      replaceFile({
+        path,
+        text: `${JSON.stringify({ version: HOME_FORMAT_VERSION })}\n`,
+      })
+    }
+
+    return
+  }
+
+  const version = typeof saved === 'object' && saved !== null && 'version' in saved ? saved.version : undefined
+
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+    throw new TitanError({
+      code: 'HOME_FORMAT_INVALID',
+      message: 'The home-format.json data format version must be a positive whole number.',
+    })
+  }
+
+  if (version > HOME_FORMAT_VERSION) {
+    throw new TitanError({
+      code: 'HOME_FORMAT_NEWER',
+      message: NEWER_FORMAT,
+    })
+  }
+}
