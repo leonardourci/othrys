@@ -12,6 +12,7 @@ const { version: HOME_FORMAT_VERSION } = JSON.parse(readFileSync(
   'utf8',
 )) as { version: number }
 const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
+const UNVERSIONED_HOME_FORMAT = 1
 
 export function ensureHomeFormat({ initialize = false }: { initialize?: boolean } = {}): void {
   const path = join(
@@ -34,7 +35,7 @@ export function ensureHomeFormat({ initialize = false }: { initialize?: boolean 
       privateDir({ dir: othrysHome() })
       replaceFile({
         path,
-        text: `${JSON.stringify({ version: HOME_FORMAT_VERSION })}\n`,
+        text: `${JSON.stringify({ version: UNVERSIONED_HOME_FORMAT })}\n`,
       })
     }
 

@@ -990,7 +990,13 @@ test(
     }
     Object.assign(
       document.dispatch!,
-      { futureDispatch: future },
+      {
+        futureDispatch: future,
+        workers: {
+          ...document.dispatch?.workers,
+          futureHarness: future,
+        },
+      },
     )
     Object.assign(
       document.accounts!['claude:test'],
@@ -1028,7 +1034,10 @@ test(
       },
       titans: { [titan.id]: { futureTitan: future } },
       projects: { future: { futureProject: future } },
-      dispatch: { futureDispatch: future },
+      dispatch: {
+        futureDispatch: future,
+        workers: { futureHarness: future },
+      },
       accounts: { 'claude:test': { futureAccount: future } },
     })
     await othrys.restart()
