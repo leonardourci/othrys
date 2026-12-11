@@ -855,16 +855,24 @@ test(
       count: 3,
     })
     const deliberateScroll = await chat.evaluate(chat => {
-      const axis = chat.closest<HTMLElement>('.workspace-axis')!
-      axis.scrollLeft += 50
-      const requested = axis.scrollLeft
+      const axis = chat.closest<HTMLElement>('.workspace-axis')
+
+      if (!axis) {
+        throw new Error('The active chat must be inside the workspace scroll container')
+      }
+
+      const before = axis.scrollLeft
+      const scrollDistance = 50
+      axis.scrollLeft = before + scrollDistance
+      const applied = axis.scrollLeft - before
       dispatchEvent(new Event('release-resizes'))
 
       return {
-        requested,
-        actual: axis.scrollLeft,
+        applied,
+        preserved: axis.scrollLeft - before,
       }
     })
-    expect(deliberateScroll.actual).toBe(deliberateScroll.requested)
+    expect(deliberateScroll.applied).toBeGreaterThan(0)
+    expect(deliberateScroll.preserved).toBe(deliberateScroll.applied)
   },
 )
