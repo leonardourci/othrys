@@ -17,6 +17,8 @@ import { background } from '#core/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
 import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
 import { agentActivity } from './activity.ts'
+import type { Card } from '#tasks/model.ts'
+import { completedOutcome } from '#tasks/delivery/model.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -475,6 +477,25 @@ export function foldWorkerLog({
 const WORKING_POLL_MS = 500
 const QUIET_POLL_MS = 5_000
 
+// A done or cancelled task keeps its agent attached, so its outcome is what stops the fast poll. An open task stays fast
+// after a turn ends: the stall check runs right then and must already have the turn's report.
+export function workerLogPollMs({
+  card,
+  sessions,
+}: {
+  card: Card
+  sessions: TitanState['sessions']
+}): number {
+  const activity = agentActivity({
+    card,
+    sessions,
+  })
+  const reporting = activity === 'working'
+    || (activity === 'finished' && !completedOutcome({ outcome: card.outcome }))
+
+  return reporting ? WORKING_POLL_MS : QUIET_POLL_MS
+}
+
 export function followWorkerLogs({
   titanId,
   changed,
@@ -501,11 +522,10 @@ export function followWorkerLogs({
     }
 
     for (const card of Object.values(state.cards)) {
-      const working = card.agent && agentActivity({
+      const interval = workerLogPollMs({
         card,
         sessions: state.sessions,
-      }) !== 'stopped'
-      const interval = working ? WORKING_POLL_MS : QUIET_POLL_MS
+      })
       const followed = watches.get(card.id)
 
       if (followed?.interval === interval) {
