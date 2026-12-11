@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import { afterEach, expect, test } from 'vitest'
 import { git } from './setup/upgrade.ts'
-import { stagedBuild } from '../scripts/build/staged.ts'
+import { stagedBuild } from '#upgrade/staged-build.ts'
 import { ESLint } from 'eslint'
 
 const temporaryFolders: string[] = []

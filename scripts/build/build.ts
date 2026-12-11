@@ -3,7 +3,7 @@ import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
-import { stagedBuild } from './staged.ts'
+import { stagedBuild } from '#upgrade/staged-build.ts'
 
 const EXECUTABLE_MODE = 0o755
 
