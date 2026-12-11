@@ -162,7 +162,6 @@ export function createCatalogIndex({
       path,
       record,
     )
-    // A stat watcher follows each of the many catalog paths, which would otherwise use up the native watchers.
     record.stat = pollPath({
       path,
       interval: STAT_INTERVAL_MS,

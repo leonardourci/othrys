@@ -472,7 +472,6 @@ export function foldWorkerLog({
   }
 }
 
-// A worker's report is read this soon; the log of a task nothing works on is checked far less often.
 const WORKING_POLL_MS = 500
 const QUIET_POLL_MS = 5_000
 
@@ -513,7 +512,10 @@ export function followWorkerLogs({
         continue
       }
 
-      followed?.close()
+      if (followed) {
+        followed.close()
+        watches.delete(card.id)
+      }
 
       let reading = false
       let again = false
@@ -586,8 +588,7 @@ export function followWorkerLogs({
             'worker.log',
           ),
           changed: read,
-          poll: true,
-          statOnly: true,
+          pollingOnly: true,
           interval,
         })
         watches.set(

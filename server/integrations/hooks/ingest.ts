@@ -283,13 +283,22 @@ export function drainSpool({ writer }: {
   let ingested = 0
   let rejected = 0
   const harvest = new Set<string>()
-  const abandoned = removeAbandonedSpoolFiles({ dir: writer.dir })
+  try {
+    const abandoned = removeAbandonedSpoolFiles({ dir: writer.dir })
 
-  if (abandoned) {
+    if (abandoned) {
+      log({
+        operation: 'spool.abandoned',
+        titanId: basename(writer.dir),
+        count: abandoned,
+      })
+    }
+  } catch (error) {
     log({
+      level: 'warn',
       operation: 'spool.abandoned',
       titanId: basename(writer.dir),
-      count: abandoned,
+      error,
     })
   }
 

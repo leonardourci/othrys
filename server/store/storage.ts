@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, fchmodSync, fdatasyncSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fchmodSync, fdatasyncSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { othrysHome } from './paths.ts'
 
@@ -235,8 +235,7 @@ export const withRegistryLock = <T>({ fn }: {
   timeout?: number
 }): T => fn()
 
-// A hook finishes in seconds, so a temporary file this old belongs to one that was killed and will never be read.
-const ABANDONED_AFTER_MS = 60_000
+const ABANDONED_SPOOL_FILE_AGE_MS = 60_000
 
 export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
   const spool = spoolDir({ dir })
@@ -245,7 +244,7 @@ export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
     return 0
   }
 
-  const cutoff = Date.now() - ABANDONED_AFTER_MS
+  const cutoff = Date.now() - ABANDONED_SPOOL_FILE_AGE_MS
   const abandoned = readdirSync(spool)
     .filter(name => name.startsWith('.tmp-'))
     .map(name => join(
@@ -253,12 +252,12 @@ export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
       name,
     ))
     .filter(file => {
-      const written = statSync(
+      const written = lstatSync(
         file,
         { throwIfNoEntry: false },
       )
 
-      return written !== undefined && written.mtimeMs < cutoff
+      return written?.isFile() && written.mtimeMs < cutoff
     })
 
   for (const file of abandoned) {

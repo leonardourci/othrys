@@ -1796,7 +1796,7 @@ test(
 )
 
 test(
-  'a temporary spool file left by a killed hook is removed, while one a hook may still be writing is kept',
+  'spool cleanup removes old temporary files and leaves fresh files and directories',
   async () => {
     const spool = join(
       process.env.OTHRYS_HOME!,
@@ -1811,6 +1811,10 @@ test(
     const writing = join(
       spool,
       '.tmp-writing.json',
+    )
+    const directory = join(
+      spool,
+      '.tmp-directory',
     )
     await othrys.restart({
       whileStopped: () => {
@@ -1827,6 +1831,12 @@ test(
           '{"v":1',
         )
         const longAgo = new Date(Date.now() - 3_600_000)
+        mkdirSync(directory)
+        utimesSync(
+          directory,
+          longAgo,
+          longAgo,
+        )
         utimesSync(
           abandoned,
           longAgo,
@@ -1839,6 +1849,11 @@ test(
       check: () => !existsSync(abandoned),
     })
     expect(existsSync(writing)).toBe(true)
+    expect(lstatSync(directory).isDirectory()).toBe(true)
     rmSync(writing)
+    rmSync(
+      directory,
+      { recursive: true },
+    )
   },
 )
