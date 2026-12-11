@@ -129,7 +129,10 @@ if (args[0] === 'api') {
       })
     }
   } else if (args.includes('graphql') && queued) {
-    const [repo] = [...readdirRepos()]
+    if (!repo) {
+      notFound({ number: queued[1] })
+    }
+
     const file = join(
       root,
       repo,
