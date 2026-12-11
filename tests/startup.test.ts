@@ -117,7 +117,10 @@ test(
     })
     expect(summary.slowest).toHaveLength(10)
 
-    for (const [index, phase] of summary.slowest.entries()) {
+    for (const [
+      index,
+      phase,
+    ] of summary.slowest.entries()) {
       if (index > 0) {
         expect(phase.ms).toBeLessThanOrEqual(summary.slowest[index - 1].ms)
       }
