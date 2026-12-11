@@ -88,7 +88,7 @@ function bootIdentity(): {
     return {}
   }
 
-  const bootId = execFileSync(
+  const bootTime = execFileSync(
     '/usr/sbin/sysctl',
     [
       '-n',
@@ -99,6 +99,12 @@ function bootIdentity(): {
       timeout: BOOT_PROBE_TIMEOUT_MS,
     },
   ).trim()
+  const bootId = /\bsec\s*=\s*(\d+)/.exec(bootTime)?.[1]
+
+  if (!bootId) {
+    throw new Error('kern.boottime did not include boot seconds')
+  }
+
   const path = join(
     othrysHome(),
     'startup-boot.json',
