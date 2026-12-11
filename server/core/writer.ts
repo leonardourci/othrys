@@ -549,6 +549,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             },
           })
           home.writtenTaskStates.delete(event.cardId)
+          home.forgetTurnLogs({ task: event.cardId })
           const remaining = stage.facts.get(event.cardId)
 
           if (remaining?.length) {
