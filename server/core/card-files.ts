@@ -245,7 +245,10 @@ function separateHistory({
       count: entries.length,
       file,
     }
-    parent[last] = list ? (value as Record<string, unknown>[]).filter(item => keepInState?.({ item })) : {}
+    const retained = list
+      ? (value as Record<string, unknown>[]).filter(item => keepInState?.({ item }))
+      : {}
+    parent[last] = retained
   }
 
   return {
