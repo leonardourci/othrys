@@ -32,13 +32,21 @@ let active: string | undefined
 
 if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
   const { claimServer } = await import('#core/server-state.ts')
-  const releasePreparationClaim = claimServer({
-    prepare: () => {
-      recoverPendingBuild({ root })
-      active = activeBuildDirectory({ root })
-    },
-  })
-  releasePreparationClaim()
+  try {
+    const releasePreparationClaim = claimServer({
+      prepare: () => {
+        recoverPendingBuild({ root })
+        active = activeBuildDirectory({ root })
+      },
+    })
+    releasePreparationClaim()
+  } catch (error) {
+    if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ALREADY_RUNNING') {
+      throw error
+    }
+
+    active = activeBuildDirectory({ root })
+  }
 } else if (isLauncher) {
   active = activeBuildDirectory({ root })
 }
