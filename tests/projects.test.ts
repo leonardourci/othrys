@@ -789,7 +789,11 @@ test.each([
       landing: 'pr',
       remote: 'https://github.com/o/shop.git',
     })
-    const number = { pending: '182', Hold: '181', closed: '183' }[choice]
+    const number = {
+      pending: '182',
+      Hold: '181',
+      closed: '183',
+    }[choice]
     const oldUrl = `https://github.com/o/shop/pull/${number}`
     const url = `https://github.com/new-owner/renamed/pull/${number}`
     const file = join(
@@ -931,6 +935,7 @@ test.each([
       state: loadTitan({ titanId: titan.id }).state,
       card: task,
     }).reviews
+
     if (choice === 'pending') {
       expect(task.links[0]?.conflicts).toBe(true)
     }
@@ -1022,6 +1027,7 @@ test.each([
     if (choice === 'pending') {
       expect(queuedApproval).toBeDefined()
     }
+
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
 
     if (!redirected) {
@@ -1060,12 +1066,14 @@ test.each([
     await followPullRequests({ titanId: titan.id })
     const movedBack = await read()
     expect(movedBack.links.map((link: Link) => link.url)).toEqual([oldUrl])
+
     if (queuedApproval) {
       expect(mergeFactSettled({
         state: loadTitan({ titanId: titan.id }).state,
         reason: queuedApproval,
       })).toBe(false)
     }
+
     expect(taskQuestions({
       state: loadTitan({ titanId: titan.id }).state,
       card: movedBack,
