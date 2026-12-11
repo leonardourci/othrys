@@ -182,7 +182,9 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
   }
 
   const input = structuredClone(value) as Partial<SettingsDocument> & { $schema?: string }
+  delete input.$schema
   const document: SettingsDocument = {
+    ...input,
     global: {
       ...globalDefaults(),
       ...input.global,
