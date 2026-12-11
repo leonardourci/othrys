@@ -1,4 +1,5 @@
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
+import { ensureHomeFormat } from '#store/home-format.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
@@ -114,6 +115,7 @@ export async function startServer({
   restart?(): void | Promise<void>
 }): Promise<RunningServer> {
   const starting = performance.now()
+  ensureHomeFormat()
   const releaseClaim = claimServer()
   const startup = startStartup()
   const settingsLoaded = startup.phase({ name: 'settings.load' })
@@ -121,6 +123,8 @@ export async function startServer({
   let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
+    ensureHomeFormat({ initialize: true })
+
     try {
       refreshRenamedSkills()
     } catch (error) {
