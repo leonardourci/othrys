@@ -1,3 +1,4 @@
+/* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
@@ -22,9 +23,23 @@ beforeAll(async () => {
 // Chrome has no microphone here: hand the page a tone, or the refusal a blocked microphone gives.
 const stubMicrophone = ({
   denied = false,
-}: { denied?: boolean } = {}) => async ({ page }: { page: Page }) => {
+  mock = true,
+}: {
+  denied?: boolean
+  mock?: boolean
+} = {}) => async ({ page }: { page: Page }) => {
   await page.addInitScript(
-    ({ blocked }) => {
+    ({
+      blocked,
+      mocked,
+    }) => {
+      if (mocked) {
+        localStorage.setItem(
+          'othrys-voice',
+          'mock',
+        )
+      }
+
       navigator.mediaDevices.getUserMedia = async () => {
         if (blocked) {
           throw new DOMException(
@@ -42,17 +57,22 @@ const stubMicrophone = ({
         return destination.stream
       }
     },
-    { blocked: denied },
+    {
+      blocked: denied,
+      mocked: mock,
+    },
   )
 }
 
 async function openChat({
   denied,
+  mock,
   viewport = WIDE,
   touch = false,
   reply,
 }: {
   denied?: boolean
+  mock?: boolean
   viewport?: typeof WIDE
   touch?: boolean
   reply?: string
@@ -73,7 +93,10 @@ async function openChat({
     titanId: titan.id,
     viewport,
     touch,
-    beforeLoad: stubMicrophone({ denied }),
+    beforeLoad: stubMicrophone({
+      denied,
+      mock,
+    }),
   })
   const workspace = page.locator('[data-titan-workspace][data-active=true]')
 
@@ -256,3 +279,128 @@ for (const layout of [
     },
   )
 }
+
+const MODEL = {
+  id: 'q8',
+  name: 'Whisper Small Q8',
+  filename: 'small-q8.bin',
+  bytes: 264_000_000,
+  installed: true,
+}
+
+const status = ({
+  phase,
+  installed = true,
+}: {
+  phase: string
+  installed?: boolean
+}) => ({
+  phase,
+  model: {
+    ...MODEL,
+    installed,
+  },
+  models: [MODEL],
+  downloadedBytes: 0,
+  totalBytes: MODEL.bytes,
+})
+
+test(
+  'with the audio service, a mic press takes a lease, stop releases it and the transcript comes from the server',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    const warms: unknown[] = []
+    await page.route(
+      '**/api/voice/warm',
+      async route => {
+        warms.push(route.request().postDataJSON())
+        await route.fulfill({
+          json: {
+            lease: 'lease-1',
+            phase: 'ready',
+            status: status({ phase: 'ready' }),
+          },
+        })
+      },
+    )
+    await page.route(
+      '**/api/voice/transcribe',
+      route => route.fulfill({ json: { text: 'hello from the service' } }),
+    )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe('hello from the service')
+    expect(warms).toEqual([
+      {},
+      {
+        lease: 'lease-1',
+        release: true,
+      },
+    ])
+  },
+)
+
+test(
+  'a missing model is offered with its size, and consent downloads it until it is ready',
+  async () => {
+    const {
+      page,
+      workspace,
+    } = await openChat({ mock: false })
+    let polls = 0
+    await page.route(
+      '**/api/voice/warm',
+      route => route.fulfill({
+        json: {
+          lease: 'lease-2',
+          phase: 'missing',
+          status: status({
+            phase: 'missing',
+            installed: false,
+          }),
+        },
+      }),
+    )
+    await page.route(
+      '**/api/voice/download',
+      route => route.fulfill({ json: {} }),
+    )
+    await page.route(
+      '**/api/voice/status',
+      route => route.fulfill({
+        json: status({
+          phase: ++polls > 1 ? 'ready' : 'downloading',
+          installed: polls > 1,
+        }),
+      }),
+    )
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    await mic.click()
+    const offer = workspace.getByRole('alert').filter({ hasText: 'Whisper Small Q8' })
+    await offer.waitFor()
+    expect(await offer.textContent()).toContain('264.0 MB')
+    await offer.getByRole(
+      'button',
+      { name: 'Download' },
+    ).click()
+    await offer.waitFor({ state: 'detached' })
+    await mic.waitFor()
+  },
+)
