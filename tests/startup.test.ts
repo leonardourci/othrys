@@ -84,8 +84,12 @@ test(
         const summary = logged.findLast(line => line.operation === 'startup.summary'
           && line.correlationId !== previous)
 
-        return summary !== undefined && logged.some(line => line.correlationId === summary.correlationId
-          && line.operation === 'startup.phase' && line.name === 'session.resume' && line.taskId === '$titan')
+        const titanResumed = logged.some(line => line.correlationId === summary?.correlationId
+          && line.operation === 'startup.phase'
+          && line.name === 'session.resume'
+          && line.taskId === '$titan')
+
+        return summary !== undefined && titanResumed
       },
     })
     const url = `http://127.0.0.1:${othrys.port()}/titan/default/`
