@@ -1,3 +1,4 @@
+import { activatePendingBuild } from '#upgrade/pending.ts'
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
 import { othrysHome } from '#store/paths.ts'
 import { requestRestart } from '#upgrade/restart.ts'
@@ -1764,6 +1765,12 @@ test(
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    writeFileSync(
+      inInstall({ path: '.othrys-upgrade/dist/version.json' }),
+      JSON.stringify({ commit: canary }),
+    )
+    activatePendingBuild({ root: folder.install })
+    expect(folder.built()).toBe('canary')
     writeFileSync(
       inInstall({ path: 'notes.txt' }),
       'local edit',
