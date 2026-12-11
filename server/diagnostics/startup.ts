@@ -21,7 +21,11 @@ interface Phase {
   sessionId?: string
 }
 type Recorder = ({ phase }: { phase: Phase }) => void
-type FinishPhase = ({ bytes, count, status }?: Pick<Phase, 'bytes' | 'count' | 'status'>) => void
+type FinishPhase = ({
+  bytes,
+  count,
+  status }
+?: Pick<Phase, 'bytes' | 'count' | 'status'>) => void
 const ignorePhase: FinishPhase = () => {}
 const context = new AsyncLocalStorage<{
   record: Recorder

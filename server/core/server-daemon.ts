@@ -141,11 +141,13 @@ export async function startServer({
     })
     startup.publish()
     const homeLoaded = startup.phase({ name: 'home.load' })
+
     try {
       epoch = await startup.during({ run: async () => nativeHome().epoch })
     } finally {
       homeLoaded()
     }
+
     const finished = await finishSettingsMove()
 
     for (const name of [
