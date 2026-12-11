@@ -686,7 +686,7 @@ test(
     const next = folder.publish({
       files: {
         '.gitignore': 'built.txt\ndist/\nbuild.sh\n',
-        'install.sh': 'echo "exit 1" > build.sh\n',
+        'install.sh': `echo "exit 1" > build.sh\necho "exit 1" > '${inInstall({ path: 'build.sh' })}'\n`,
       },
       message: 'build.sh becomes a generated file',
     })
