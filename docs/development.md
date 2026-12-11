@@ -85,6 +85,12 @@ pnpm dev
 
 `pnpm dev` is developer mode: its own `~/.othrys-dev` home, server port 4319 and `dev` Titan, with server watching and Vite refresh.
 
+### Voice server
+
+The transcription program lives in `voice-server/`; its engine and model manager run separately from Othrys. `pnpm voice:build` requires Rust, CMake and a C++ compiler and builds the optimized program. `pnpm build` includes an existing native release binary in `dist/voice-server/`; source-only builds still work without voice. Published Mac and Linux app builds first build the program for their runner's platform and require that it is bundled. Model weights are never included: the server reuses or downloads the Q8 GGUF in the standard Hugging Face cache. [Voice server](../voice-server/README.md) documents the API, storage and lifecycle.
+
+`pnpm voice:test` runs the Rust API, decoder, lifecycle and local HTTP download tests without downloading model weights. The approval-gated `Voice server` CI job runs Rust formatting, Clippy and those tests when native source/build inputs change; Markdown-only changes skip it. The regular TypeScript job tests the authenticated proxy, compatible custom servers, managed process shutdown and binary packaging.
+
 ### Owner-facing trials
 
 For a trial you hand to the owner, use an isolated data home and run under portless when it is installed (`command -v portless`):
