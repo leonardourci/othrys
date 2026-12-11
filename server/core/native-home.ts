@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from './command-meta.ts'
 import { existsSync, linkSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { openFileStore } from '#store/file-store.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 import { canonical, othrysHome, taskRuntimeDir } from '#store/paths.ts'
@@ -601,17 +601,18 @@ export class NativeHome {
     return activity
   }
 
-  // This server is the only writer of turn logs and appends to the copies it holds, so a log already read is not
-  // looked at on disk again; moving a task forgets its copies.
-  private heldActivityLog({ dir }: { dir: string }): ActivityLog {
+  private activityLogForRead({ dir }: { dir: string }): ActivityLog {
     return this.activity.get(activityPath({ dir })) ?? this.activityLog({ dir })
   }
 
-  forgetTurnLogs({ task }: { task: string }): void {
-    for (const path of this.activity.keys()) {
-      if (basename(dirname(path)) === task) {
-        this.activity.delete(path)
-      }
+  forgetMovedTaskTurnLogs({ from, to, task }: { from: string, to: string, task: string }): void {
+    for (const titan of [from, to]) {
+      const dir = taskFiles({
+        home: this.path,
+        titan,
+        task,
+      })
+      this.activity.delete(activityPath({ dir }))
     }
   }
 
@@ -624,7 +625,7 @@ export class NativeHome {
     return [
       {
         scope: titan,
-        activity: this.heldActivityLog({
+        activity: this.activityLogForRead({
           dir: titanFiles({
             home: this.path,
             titan,
@@ -635,7 +636,7 @@ export class NativeHome {
         , task,
       ]) => !task.issue).map(([task]) => ({
         scope: task,
-        activity: this.heldActivityLog({
+        activity: this.activityLogForRead({
           dir: taskFiles({
             home: this.path,
             titan,
