@@ -146,6 +146,7 @@ function fieldsOf({
         key,
       ],
       problem: `unknown field; ${what} takes ${allowed.join(', ')}`,
+      readable: true,
     })
   }
 
