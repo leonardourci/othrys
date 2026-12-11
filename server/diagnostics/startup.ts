@@ -230,6 +230,14 @@ export function startStartup() {
     }
   }
 
+  const publish = () => {
+    published = true
+
+    for (const entry of pending.splice(0)) {
+      logAt(entry)
+    }
+  }
+
   return {
     async during<Value>({ run }: { run(): Promise<Value> }): Promise<Value> {
       const scope = {
@@ -258,13 +266,7 @@ export function startStartup() {
         record,
       })
     },
-    publish() {
-      published = true
-
-      for (const entry of pending.splice(0)) {
-        logAt(entry)
-      }
-    },
+    publish,
     milestone({ name }: { name: string }) {
       if (milestones.has(name)) {
         return
@@ -312,11 +314,7 @@ export function startStartup() {
       }
 
       if (!published) {
-        for (const entry of pending.splice(0)) {
-          logAt(entry)
-        }
-
-        published = true
+        publish()
       }
 
       emit({

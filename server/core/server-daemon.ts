@@ -134,9 +134,10 @@ export async function startServer({
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()
+    const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
-      settings: readSettings().settings,
+      settings,
       processLineMs: options.processLineMs,
     })
     startup.publish()
