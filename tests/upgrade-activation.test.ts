@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, onTestFinished, test } from 'vitest'
+import { activeBuildDirectory, activatePendingBuild } from '#upgrade/pending.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { until } from './setup/until.ts'
 import { git, upgradeFolder } from './setup/upgrade.ts'
@@ -709,6 +710,21 @@ writeFileSync('dist/version.json', JSON.stringify({ label: 'v0.0.1-canary.1', co
     expect(execFileSync(
       process.execPath,
       [cli],
+      { encoding: 'utf8' },
+    ).trim()).toBe('runtime dependency works')
+    activatePendingBuild({ root: folder.install })
+    const activated = activeBuildDirectory({ root: folder.install })
+
+    if (!activated) {
+      throw new Error('The fallback build did not activate.')
+    }
+
+    expect(execFileSync(
+      process.execPath,
+      [join(
+        activated,
+        'cli/othrys.js',
+      )],
       { encoding: 'utf8' },
     ).trim()).toBe('runtime dependency works')
   },
