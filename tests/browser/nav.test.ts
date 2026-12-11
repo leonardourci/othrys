@@ -810,9 +810,10 @@ test(
       },
     })
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const chatIsAligned = async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1
     await until({
       what: 'the active phone chat to align before resizing',
-      check: async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1,
+      check: chatIsAligned,
     })
     await page.evaluate(() => dispatchEvent(new Event('hold-resizes')))
     await page.setViewportSize({
@@ -834,7 +835,7 @@ test(
     await page.evaluate(() => dispatchEvent(new Event('release-resizes')))
     await until({
       what: 'the active phone chat to remain aligned after batched resizes',
-      check: async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1,
+      check: chatIsAligned,
     })
   },
 )
