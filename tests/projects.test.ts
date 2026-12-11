@@ -21,7 +21,11 @@ import { createProject } from './setup/projects.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
+import { chatDecisions } from '#web-titan/chat-questions.ts'
+import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
+import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
+import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -770,6 +774,334 @@ test(
     await titan.chat({ text: 'Anything new after the restart?' })
     expect(refreshWakes()).toBe(before)
     expect(refreshed()).toEqual(first)
+  },
+)
+
+test.each([
+  { choice: 'pending' },
+  { choice: 'Hold' },
+  { choice: 'closed' },
+] as const)(
+  'a transferred pull request keeps one canonical link and its $choice merge decision after restart',
+  async ({ choice }) => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    const number = {
+      pending: '182',
+      Hold: '181',
+      closed: '183',
+    }[choice]
+    const oldUrl = `https://github.com/o/shop/pull/${number}`
+    const url = `https://github.com/new-owner/renamed/pull/${number}`
+    const file = join(
+      github,
+      'o',
+      'shop',
+      `${number}.json`,
+    )
+    const published = {
+      state: 'open',
+      title: 'Transferred cart',
+      checks: '1 passed, 0 failed, 1 total',
+    }
+    writeFileSync(
+      file,
+      JSON.stringify(published),
+    )
+    mkdirSync(
+      join(
+        github,
+        'new-owner',
+        'renamed',
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        github,
+        'new-owner',
+        'renamed',
+        `${number}.json`,
+      ),
+      JSON.stringify(published),
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Transferred cart',
+        '--key',
+        'transfer',
+        '--project',
+        'shop',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'transfer',
+        '--url',
+        oldUrl,
+      ],
+    })
+    const read = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'transfer',
+        '--full',
+      ],
+    })).task
+    const ask = await until({
+      what: 'the original merge question',
+      check: async () => (await read()).asks?.find((ask: { kind: string }) => ask.kind === 'merge'),
+    })
+
+    if (choice !== 'pending') {
+      await titan.owner({
+        args: [
+          'task',
+          'answer',
+          'transfer',
+          ask.id,
+          '--choice',
+          choice === 'Hold' ? 'Hold' : 'Merge',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'link',
+          'transfer',
+          '--url',
+          url,
+        ],
+      })
+      await until({
+        what: 'the duplicate question that predates redirect discovery',
+        check: async () => (await read()).asks?.length === 2,
+      })
+
+      if (choice === 'closed') {
+        const task = await read()
+        const duplicate = task.asks.find((question: { url?: string }) => question.url === url)
+        await titan.owner({
+          args: [
+            'task',
+            'close-question',
+            'transfer',
+            duplicate.id,
+          ],
+        })
+      }
+    }
+
+    if (choice === 'pending') {
+      writeFileSync(
+        join(
+          github,
+          'new-owner',
+          'renamed',
+          `${number}.json`,
+        ),
+        JSON.stringify({
+          ...published,
+          conflicts: true,
+        }),
+      )
+    }
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...published,
+        url,
+      }),
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        'transfer',
+      ],
+    })
+    await followPullRequests({ titanId: titan.id })
+    const task = await read()
+    expect(task.links.map((link: Link) => link.url)).toEqual([url])
+    const state = loadTitan({ titanId: titan.id }).state
+    const reviews = taskQuestions({
+      state,
+      card: task,
+    }).reviews
+
+    if (choice === 'pending') {
+      expect(task.links[0]?.conflicts).toBe(true)
+    }
+
+    if (choice === 'closed') {
+      expect(reviews.some(review => review.ask.id === ask.id)).toBe(false)
+      expect(mergeApproval({
+        state,
+        card: task,
+        url,
+      })).toBeUndefined()
+
+      return
+    }
+
+    expect(reviews).toHaveLength(1)
+    expect(reviews[0]?.ask.id).toBe(ask.id)
+    expect(reviews[0]?.ask.choice).toBe(choice === 'Hold' ? 'Hold' : undefined)
+    expect(task.asks).toHaveLength(choice === 'Hold' ? 2 : 1)
+    await othrys.restart()
+    await titan.owner({
+      args: [
+        'link',
+        'transfer',
+        '--url',
+        oldUrl,
+      ],
+    })
+    await followPullRequests({ titanId: titan.id })
+    const restored = await read()
+    expect(restored.links.map((link: Link) => link.url)).toEqual([url])
+    const restoredReviews = taskQuestions({
+      state: loadTitan({ titanId: titan.id }).state,
+      card: restored,
+    }).reviews
+    expect(restoredReviews).toHaveLength(1)
+    expect(restoredReviews[0]?.ask.id).toBe(ask.id)
+    expect(restoredReviews[0]?.ask.choice).toBe(choice === 'Hold' ? 'Hold' : undefined)
+    expect(restored.asks).toHaveLength(choice === 'Hold' ? 2 : 1)
+
+    if (choice === 'pending') {
+      const related = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          'Related review',
+          '--project',
+          'shop',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'link',
+          related.card.id,
+          '--url',
+          url,
+        ],
+      })
+      const decisions = chatDecisions({
+        state: loadTitan({ titanId: titan.id }).state,
+        selectedTask: related.card.id,
+      })
+      expect(decisions.map(decision => decision.ask.id)).toEqual([ask.id])
+      const session = await titan.chat({ text: 'Watch the transferred pull request approval.' })
+      await until({
+        what: 'Titan to finish the setup turn',
+        check: () => session.answered >= 1,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'answer',
+          'transfer',
+          ask.id,
+          '--choice',
+          'Merge',
+        ],
+      })
+      await until({
+        what: 'approval of the redirected PR to wake Titan',
+        check: () => session.received.some(text => text.includes('approved merge is green') && text.includes(url)),
+      })
+    }
+
+    const beforeReverse = loadTitan({ titanId: titan.id }).state
+    const events = await readEvents({ titanId: titan.id })
+    const queuedApproval = events.flatMap(event => eventReasons({
+      state: beforeReverse,
+      event,
+    })).find(reason => reason.kind === 'approved merge is green' && reason.pullRequestUrl === url)
+
+    if (choice === 'pending') {
+      expect(queuedApproval).toBeDefined()
+    }
+
+    if (queuedApproval) {
+      expect(mergeFactSettled({
+        state: beforeReverse,
+        reason: queuedApproval,
+      })).toBe(false)
+    }
+
+    const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
+
+    if (!redirected) {
+      throw new Error('The URL replacement was not recorded')
+    }
+
+    expect((await titan.ownerRefused({
+      args: [
+        'undo',
+        redirected.id,
+      ],
+    })).code).toBe('NOT_UNDOABLE')
+    writeFileSync(
+      file,
+      JSON.stringify(published),
+    )
+    writeFileSync(
+      join(
+        github,
+        'new-owner',
+        'renamed',
+        `${number}.json`,
+      ),
+      JSON.stringify({
+        ...published,
+        url: oldUrl,
+      }),
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        'transfer',
+      ],
+    })
+    await followPullRequests({ titanId: titan.id })
+    const movedBack = await read()
+    expect(movedBack.links.map((link: Link) => link.url)).toEqual([oldUrl])
+
+    if (queuedApproval) {
+      expect(mergeFactSettled({
+        state: loadTitan({ titanId: titan.id }).state,
+        reason: queuedApproval,
+      })).toBe(false)
+    }
+
+    expect(taskQuestions({
+      state: loadTitan({ titanId: titan.id }).state,
+      card: movedBack,
+    }).reviews).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'link',
+        'transfer',
+        '--url',
+        url,
+      ],
+    })
+    expect((await read()).links.map((link: Link) => link.url)).toEqual([oldUrl])
   },
 )
 
