@@ -739,3 +739,102 @@ test(
     await expect(page.locator('.card-menu:popover-open').count()).resolves.toBe(0)
   },
 )
+
+test(
+  'WebKit keeps the active phone chat aligned when resize observations span a shrink and growth',
+  async () => {
+    for (let index = 0; index < 6; index++) {
+      await titanWithProjects({
+        name: `Before resize ${index}`,
+        projects: [],
+      })
+    }
+
+    const { titan } = await titanWithProjects({
+      name: 'Resize target',
+      projects: ['resize-project'],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'webkit',
+      viewport: PHONE,
+      touch: true,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          let held = false
+          const pending = new Map<ResizeObserver, () => void>()
+          const NativeResizeObserver = ResizeObserver
+          window.ResizeObserver = class extends NativeResizeObserver {
+            // eslint-disable-next-line othrys/object-params -- ResizeObserver owns the constructor signature.
+            constructor(callback: ResizeObserverCallback) {
+              // eslint-disable-next-line othrys/object-params -- ResizeObserver supplies entries and observer.
+              super((
+                entries,
+                observer,
+              ) => {
+                if (held) {
+                  pending.set(
+                    observer,
+                    () => callback(
+                      entries,
+                      observer,
+                    ),
+                  )
+                } else {
+                  callback(
+                    entries,
+                    observer,
+                  )
+                }
+              })
+            }
+          }
+          addEventListener(
+            'hold-resizes',
+            () => {
+              held = true
+            },
+          )
+          addEventListener(
+            'release-resizes',
+            () => {
+              held = false
+              const callbacks = [...pending.values()]
+              pending.clear()
+              callbacks.forEach(callback => callback())
+            },
+          )
+        })
+      },
+    })
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    await until({
+      what: 'the active phone chat to align before resizing',
+      check: async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1,
+    })
+    await page.evaluate(() => dispatchEvent(new Event('hold-resizes')))
+    await page.setViewportSize({
+      width: 320,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    await page.setViewportSize({
+      width: 375,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    await page.evaluate(() => dispatchEvent(new Event('release-resizes')))
+    await until({
+      what: 'the active phone chat to remain aligned after batched resizes',
+      check: async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1,
+    })
+  },
+)
