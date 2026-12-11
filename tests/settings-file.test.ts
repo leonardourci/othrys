@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
-import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -947,5 +947,142 @@ test(
         },
       })
     }
+  },
+)
+
+test(
+  'settings from a newer version survive reads and edits to known settings',
+  async () => {
+    const titan = await othrys.titan()
+    const future = {
+      enabled: true,
+      nested: { value: 17 },
+    }
+    const original = savedSettings()
+    const theme = original.global.theme === 'light' ? 'dark' : 'light'
+    onTestFinished(async () => {
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify(original),
+      )
+      await titan.owner({
+        args: [
+          'settings',
+          'show',
+        ],
+      })
+    })
+    const document = {
+      ...structuredClone(original),
+      futureSection: future,
+    }
+    Object.assign(
+      document.global,
+      { futureGlobal: future },
+    )
+    Object.assign(
+      document.titans[titan.id],
+      { futureTitan: future },
+    )
+    document.projects.future = {
+      titans: [],
+      ...{ futureProject: future },
+    }
+    Object.assign(
+      document.dispatch!,
+      {
+        futureDispatch: future,
+        workers: {
+          ...document.dispatch?.workers,
+          futureHarness: future,
+        },
+      },
+    )
+    Object.assign(
+      document.accounts!['claude:test'],
+      { futureAccount: future },
+    )
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify(document),
+    )
+
+    const shown = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(shown.issue).toBeUndefined()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ theme }),
+      ],
+    })
+    const saved = JSON.parse(readFileSync(
+      settingsPath(),
+      'utf8',
+    ))
+    expect(saved).toMatchObject({
+      futureSection: future,
+      global: {
+        futureGlobal: future,
+        theme,
+      },
+      titans: { [titan.id]: { futureTitan: future } },
+      projects: { future: { futureProject: future } },
+      dispatch: {
+        futureDispatch: future,
+        workers: { futureHarness: future },
+      },
+      accounts: { 'claude:test': { futureAccount: future } },
+    })
+    await othrys.restart()
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toBeUndefined()
+    expect(JSON.parse(readFileSync(
+      settingsPath(),
+      'utf8',
+    )).futureSection).toEqual(future)
+  },
+)
+
+test(
+  'a settings replacement that changes only an unknown root field survives restart',
+  async () => {
+    const original = savedSettings()
+    const futureSection = { enabled: true }
+    onTestFinished(() => {
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify(original),
+      )
+    })
+
+    const replacement = settingsReplacement({
+      value: {
+        ...original,
+        futureSection,
+      },
+    })
+    expect(replacement.changed).toEqual(['futureSection'])
+    const saved = updateSettingsFile({
+      meta: {
+        actor: 'owner',
+        at: new Date().toISOString(),
+      },
+      update: () => replacement.document,
+    })
+    expect(saved.changed).toEqual(['futureSection'])
+
+    await othrys.restart()
+    expect(savedSettings()).toMatchObject({ futureSection })
   },
 )
