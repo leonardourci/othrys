@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, fchmodSync, fdatasyncSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fchmodSync, fdatasyncSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { othrysHome } from './paths.ts'
 
@@ -234,6 +234,41 @@ export const withRegistryLock = <T>({ fn }: {
   fn(): T
   timeout?: number
 }): T => fn()
+
+const ABANDONED_SPOOL_FILE_AGE_MS = 60_000
+
+export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
+  const spool = spoolDir({ dir })
+
+  if (!existsSync(spool)) {
+    return 0
+  }
+
+  const cutoff = Date.now() - ABANDONED_SPOOL_FILE_AGE_MS
+  const abandoned = readdirSync(spool)
+    .filter(name => name.startsWith('.tmp-'))
+    .map(name => join(
+      spool,
+      name,
+    ))
+    .filter(file => {
+      const written = lstatSync(
+        file,
+        { throwIfNoEntry: false },
+      )
+
+      return written?.isFile() && written.mtimeMs < cutoff
+    })
+
+  for (const file of abandoned) {
+    rmSync(
+      file,
+      { force: true },
+    )
+  }
+
+  return abandoned.length
+}
 
 export function spoolFiles({ dir }: { dir: string }): string[] {
   const spool = spoolDir({ dir })

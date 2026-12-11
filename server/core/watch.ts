@@ -1,5 +1,5 @@
 import { watch, watchFile, unwatchFile, statSync, readdirSync, type FSWatcher } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 
@@ -95,10 +95,12 @@ function follow({
   path,
   interval,
   recursive,
+  pollingOnly,
 }: {
   path: string
   interval: number
   recursive: boolean
+  pollingOnly: boolean
 }): SharedWatch & {
   poll(): void
   notify(): void
@@ -213,7 +215,7 @@ function follow({
     run: pollChanged,
   })
 
-  if (native.size < NATIVE_LIMIT) {
+  if (!pollingOnly && native.size < NATIVE_LIMIT) {
     try {
       file = watch(
         path,
@@ -281,15 +283,21 @@ export function watchPath({
   interval = 500,
   poll = false,
   recursive = false,
+  pollingOnly = false,
 }: {
   path: string
   changed: Changed
   interval?: number
   poll?: boolean
   recursive?: boolean
+  pollingOnly?: boolean
 }): PathWatch & { reconcile(): void } {
   path = resolve(path)
-  const key = recursive ? `${path}${sep}**` : path
+  const key = JSON.stringify([
+    path,
+    recursive,
+    pollingOnly ? interval : null,
+  ])
   let record = shared.get(key)
 
   if (!record) {
@@ -297,6 +305,7 @@ export function watchPath({
       path,
       interval,
       recursive,
+      pollingOnly,
     })
     shared.set(
       key,

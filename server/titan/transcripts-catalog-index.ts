@@ -1,4 +1,4 @@
-import { pollPath, watchPath, type PathWatch } from '#core/watch.ts'
+import { pollPath, type PathWatch } from '#core/watch.ts'
 import { background } from '#core/background.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { TitanProject } from '#projects/model.ts'
@@ -31,9 +31,7 @@ export function createCatalogIndex({
 }) {
   const entries = new Map<string, Entry>()
   const watches = new Map<string, {
-    file?: PathWatch
     users: Set<Entry>
-    poll(): void
     stat?: PathWatch
   }>()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -128,7 +126,6 @@ export function createCatalogIndex({
     record?.users.delete(entry)
 
     if (record && record.users.size === 0) {
-      record.file?.close()
       record.stat?.close()
       watches.delete(path)
     }
@@ -158,31 +155,9 @@ export function createCatalogIndex({
     }
 
     const record: {
-      file?: PathWatch
       users: Set<Entry>
-      poll(): void
       stat?: PathWatch
-    } = {
-      users: new Set([entry]),
-      poll: () => {
-        if (closed || record.users.size === 0) {
-          return
-        }
-
-        record.file?.close()
-        record.file = undefined
-
-        try {
-          record.file = watchPath({
-            path,
-            changed: () => record.poll(),
-            interval: STAT_INTERVAL_MS,
-          })
-        } catch { /* A missing file is followed by the stat watcher until it appears. */ }
-
-        changed({ affected: record.users })
-      },
-    }
+    } = { users: new Set([entry]) }
     watches.set(
       path,
       record,
@@ -190,16 +165,12 @@ export function createCatalogIndex({
     record.stat = pollPath({
       path,
       interval: STAT_INTERVAL_MS,
-      changed: () => record.poll(),
+      changed: () => {
+        if (!closed && record.users.size > 0) {
+          changed({ affected: record.users })
+        }
+      },
     })
-
-    try {
-      record.file = watchPath({
-        path,
-        changed: () => record.poll(),
-        interval: STAT_INTERVAL_MS,
-      })
-    } catch { /* Stat watching also detects newly created skill folders. */ }
   }
 
   return {
@@ -282,7 +253,6 @@ export function createCatalogIndex({
       }
 
       for (const record of watches.values()) {
-        record.file?.close()
         record.stat?.close()
       }
 

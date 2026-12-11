@@ -16,6 +16,7 @@ import { log } from '#core/diagnostics.ts'
 import { background } from '#core/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
 import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
+import { agentActivity } from './activity.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -471,6 +472,9 @@ export function foldWorkerLog({
   }
 }
 
+const WORKING_POLL_MS = 500
+const QUIET_POLL_MS = 5_000
+
 export function followWorkerLogs({
   titanId,
   changed,
@@ -478,7 +482,7 @@ export function followWorkerLogs({
   titanId: string
   changed(): void
 }) {
-  const watches = new Map<string, ReturnType<typeof watchPath>>()
+  const watches = new Map<string, ReturnType<typeof watchPath> & { interval: number }>()
   let closed = false
 
   const reconcile = ({ state }: { state: TitanState }) => {
@@ -497,8 +501,20 @@ export function followWorkerLogs({
     }
 
     for (const card of Object.values(state.cards)) {
-      if (watches.has(card.id)) {
+      const working = card.agent && agentActivity({
+        card,
+        sessions: state.sessions,
+      }) !== 'stopped'
+      const interval = working ? WORKING_POLL_MS : QUIET_POLL_MS
+      const followed = watches.get(card.id)
+
+      if (followed?.interval === interval) {
         continue
+      }
+
+      if (followed) {
+        followed.close()
+        watches.delete(card.id)
       }
 
       let reading = false
@@ -572,11 +588,15 @@ export function followWorkerLogs({
             'worker.log',
           ),
           changed: read,
-          poll: true,
+          pollingOnly: true,
+          interval,
         })
         watches.set(
           card.id,
-          watcher,
+          {
+            ...watcher,
+            interval,
+          },
         )
         watcher.reconcile()
       } catch (error) {

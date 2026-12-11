@@ -11,7 +11,7 @@ import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { spawn } from 'node:child_process'
 import { createServer, type Socket } from 'node:net'
-import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -1792,5 +1792,68 @@ test(
       )
       await othrys.restart()
     }
+  },
+)
+
+test(
+  'spool cleanup removes old temporary files and leaves fresh files and directories',
+  async () => {
+    const spool = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      'default',
+      'spool',
+    )
+    const abandoned = join(
+      spool,
+      '.tmp-abandoned.json',
+    )
+    const writing = join(
+      spool,
+      '.tmp-writing.json',
+    )
+    const directory = join(
+      spool,
+      '.tmp-directory',
+    )
+    await othrys.restart({
+      whileStopped: () => {
+        mkdirSync(
+          spool,
+          { recursive: true },
+        )
+        writeFileSync(
+          abandoned,
+          '{"v":1',
+        )
+        writeFileSync(
+          writing,
+          '{"v":1',
+        )
+        const longAgo = new Date(Date.now() - 3_600_000)
+        mkdirSync(directory)
+        utimesSync(
+          directory,
+          longAgo,
+          longAgo,
+        )
+        utimesSync(
+          abandoned,
+          longAgo,
+          longAgo,
+        )
+      },
+    })
+    await until({
+      what: 'the abandoned file to be removed',
+      check: () => !existsSync(abandoned),
+    })
+    expect(existsSync(writing)).toBe(true)
+    expect(lstatSync(directory).isDirectory()).toBe(true)
+    rmSync(writing)
+    rmSync(
+      directory,
+      { recursive: true },
+    )
   },
 )
