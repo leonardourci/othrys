@@ -93,7 +93,6 @@ if [ "$event" = SessionStart ] && [ -z "$task" ] && [ -f "$context" ]; then
   fi
 fi
 
-# Publish before returning; only the server removes an event after its write commits.
 mv "$tmp" "$spool/$name" || exit 0
 
 if [ -n "$summary_context" ]; then
