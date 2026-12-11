@@ -522,14 +522,13 @@ export function followWorkerLogs({
       }
     }
 
-    // Worked out once: this runs for every task on every change.
     const sessions = state.sessions ?? {}
     const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions })
 
     for (const card of Object.values(state.cards)) {
       const interval = workerLogPollMs({
         card,
-        sessions: state.sessions,
+        sessions,
         sessionsWithWorkingChild,
       })
       const followed = watches.get(card.id)
