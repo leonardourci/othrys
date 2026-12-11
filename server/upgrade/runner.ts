@@ -1134,17 +1134,11 @@ async function upgrade({
       },
     })
 
-    const pulled = await git({
+    const pulled = mergeTarget ?? from
+    await verifyCheckoutCommit({
       root,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
+      expected: pulled,
     })
-
-    if (pulled !== (mergeTarget ?? from)) {
-      throw new Error('HEAD changed outside the upgrade. The checkout was left alone.')
-    }
 
     if (pulled === from) {
       if (savedStashes.length) {
