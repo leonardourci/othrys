@@ -6,6 +6,8 @@ import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
+import { socketPath } from '#core/server-state.ts'
+import * as ingest from '#integrations/hooks/ingest.ts'
 import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -1050,6 +1052,71 @@ test(
         what: `the ${session} report to land`,
         check: () => sessionFacts({ session }),
       })).title).toBe(`Prompt of ${session}`)
+    }
+  },
+)
+
+test(
+  'a hook event that arrives while the spool is being read still lands without another hook',
+  async () => {
+    const cwd = join(
+      process.env.TMPDIR!,
+      'during-drain',
+    )
+    const real = ingest.ingestSpool
+    let release!: () => void
+    const held = new Promise<void>(resolve => {
+      release = resolve
+    })
+    let started!: () => void
+    const reading = new Promise<void>(resolve => {
+      started = resolve
+    })
+    const spy = vi.spyOn(
+      ingest,
+      'ingestSpool',
+    ).mockImplementationOnce(async ({ titanId }) => {
+      const read = await real({ titanId })
+      started()
+      await held
+
+      return read
+    })
+    onTestFinished(async () => {
+      spy.mockRestore()
+      await othrys.restart({})
+    })
+    rmSync(
+      socketPath({ titanId: 'default' }),
+      { force: true },
+    )
+    await hook({
+      event: 'UserPromptSubmit',
+      payload: {
+        session_id: 'drain-1',
+        cwd,
+        prompt: 'First',
+      },
+    })
+    await reading
+    await hook({
+      event: 'UserPromptSubmit',
+      payload: {
+        session_id: 'drain-2',
+        cwd,
+        prompt: 'Second',
+      },
+    })
+    release()
+
+    for (const session of [
+      'drain-1',
+      'drain-2',
+    ]) {
+      await until({
+        what: `the ${session} report to land`,
+        check: () => sessionFacts({ session }),
+      })
     }
   },
 )
