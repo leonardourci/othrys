@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -408,6 +408,99 @@ test(
       calls,
       'utf8',
     )).toBe('')
+  },
+)
+
+test.each([
+  { stable: false },
+  { stable: true },
+])(
+  'CI packages a full-commit checksum manifest (stable: $stable)',
+  ({ stable }) => {
+    const author = folder.authorCheckout
+    cpSync(
+      join(
+        contents,
+        'dist',
+      ),
+      join(
+        author,
+        'dist',
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        author,
+        'package.json',
+      ),
+      JSON.stringify({ version: '0.3.1' }),
+    )
+    execFileSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '../scripts/build/package-artifact.ts',
+        ),
+        ...stable ? ['--stable'] : [],
+      ],
+      { cwd: author },
+    )
+    const name = stable ? 'othrys-server-v0.3.1' : 'othrys-server'
+    const manifest = JSON.parse(readFileSync(
+      join(
+        author,
+        'server-build',
+        `${name}.json`,
+      ),
+      'utf8',
+    ))
+    const bytes = readFileSync(join(
+      author,
+      'server-build',
+      `${name}.tar.gz`,
+    ))
+    expect(manifest).toEqual({
+      commit,
+      sha256: createHash('sha256').update(bytes)
+        .digest('hex'),
+    })
+    const unpacked = join(
+      root,
+      `unpacked-${stable}`,
+    )
+    mkdirSync(unpacked)
+    execFileSync(
+      'tar',
+      [
+        '-xzf',
+        join(
+          author,
+          'server-build',
+          `${name}.tar.gz`,
+        ),
+        '-C',
+        unpacked,
+      ],
+    )
+    expect(readFileSync(
+      join(
+        unpacked,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('Prebuilt UI')
+    const version = JSON.parse(readFileSync(
+      join(
+        unpacked,
+        'dist/version.json',
+      ),
+      'utf8',
+    ))
+    expect(version.commit).toBe(commit)
+    expect(version.label).toBe(stable ? 'v0.3.1' : 'v0.3.1-canary.1')
   },
 )
 

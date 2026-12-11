@@ -1,0 +1,82 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { buildArtifactFiles } from '#upgrade/artifacts.ts'
+import { writeBuildVersion } from '#cli/version.ts'
+
+const root = process.cwd()
+const commit = execFileSync(
+  'git',
+  [
+    'rev-parse',
+    'HEAD',
+  ],
+  { encoding: 'utf8' },
+).trim()
+
+let tag: string | undefined
+
+if (process.argv.includes('--stable')) {
+  const { version } = JSON.parse(readFileSync(
+    join(
+      root,
+      'package.json',
+    ),
+    'utf8',
+  )) as { version: string }
+  tag = `v${version}`
+  writeBuildVersion({
+    out: join(
+      root,
+      'dist',
+    ),
+    version: {
+      label: tag,
+      commit,
+    },
+  })
+}
+
+const directory = join(
+  root,
+  'server-build',
+)
+mkdirSync(
+  directory,
+  { recursive: true },
+)
+const files = buildArtifactFiles({ tag })
+const archive = join(
+  directory,
+  files.archive,
+)
+execFileSync(
+  'tar',
+  [
+    '-czf',
+    archive,
+    '-C',
+    root,
+    'dist',
+  ],
+  { stdio: 'inherit' },
+)
+writeFileSync(
+  join(
+    directory,
+    files.manifest,
+  ),
+  JSON.stringify({
+    commit,
+    sha256: createHash('sha256').update(readFileSync(archive))
+      .digest('hex'),
+  }),
+)
+
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `commit=${commit}\n`,
+  )
+}

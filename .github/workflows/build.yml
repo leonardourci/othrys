@@ -1,0 +1,53 @@
+name: Server build
+
+on:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      stable:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build server and UI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the release main commit
+        if: inputs.stable
+        run: git checkout --detach HEAD^2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Package server and checksum
+        id: package
+        env:
+          STABLE: ${{ inputs.stable }}
+        run: |
+          if [ "$STABLE" = "true" ]; then
+            node --conditions=source scripts/build/package-artifact.ts --stable
+          else
+            node --conditions=source scripts/build/package-artifact.ts
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: othrys-build-${{ steps.package.outputs.commit }}
+          path: server-build/*
+          retention-days: 90
+          if-no-files-found: error
