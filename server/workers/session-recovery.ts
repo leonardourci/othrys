@@ -1,3 +1,4 @@
+import { startupPhase } from '#diagnostics/startup.ts'
 import { loadTitan } from '#core/store.ts'
 import { log } from '#core/diagnostics.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
@@ -30,6 +31,12 @@ export async function restoreSessionActivity({ titanId }: { titanId: string }): 
       continue
     }
 
+    const finished = startupPhase({
+      name: 'session.reattach',
+      titanId,
+      sessionId: session.id,
+    })
+    let bytes = 0
     let cursor = {
       source: path,
       identity: '',
@@ -61,6 +68,7 @@ export async function restoreSessionActivity({ titanId }: { titanId: string }): 
           readInstructions.clear()
         }
 
+        bytes += tail.end - (tail.reset ? 0 : cursor.pos)
         const committed = await withWriter({
           titanId,
           fn: ({ writer }) => {
@@ -217,6 +225,8 @@ export async function restoreSessionActivity({ titanId }: { titanId: string }): 
         sessionId: session.id,
         error,
       })
+    } finally {
+      finished({ bytes })
     }
   }
 }
