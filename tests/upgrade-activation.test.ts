@@ -37,6 +37,10 @@ test.each([
     prebuilt: true,
     recovery: 'simultaneous-start',
   },
+  {
+    prebuilt: true,
+    recovery: 'legacy-claim',
+  },
 ])(
   'server and served UI switch together at restart (prebuilt: $prebuilt, recovery: $recovery)',
   async ({
@@ -173,6 +177,19 @@ test.each([
       }
     }
 
+    if (recovery === 'legacy-claim') {
+      const entry = join(payload, 'dist/cli/othrys.js')
+      const legacyClaim = `
+if (process.argv.includes('serve')) {
+  const fs = await import('node:fs')
+  const path = process.env.OTHRYS_HOME + '/server.lock'
+  if (fs.existsSync(path) && JSON.parse(fs.readFileSync(path, 'utf8')).pid === process.pid) {
+    throw new Error('The older runtime cannot inherit a launcher server claim')
+  }
+}
+`
+      writeFileSync(entry, legacyClaim + readFileSync(entry, 'utf8'))
+    }
     const commit = folder.publish({
       files: {
         'build.sh': `rm -rf dist\ncp -R '${payload}/dist' dist\n`,
