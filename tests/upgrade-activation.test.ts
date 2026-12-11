@@ -721,10 +721,12 @@ writeFileSync('dist/version.json', JSON.stringify({ label: 'v0.0.1-canary.1', co
 
     expect(execFileSync(
       process.execPath,
-      [join(
-        activated,
-        'cli/othrys.js',
-      )],
+      [
+        join(
+          activated,
+          'cli/othrys.js',
+        ),
+      ],
       { encoding: 'utf8' },
     ).trim()).toBe('runtime dependency works')
   },
