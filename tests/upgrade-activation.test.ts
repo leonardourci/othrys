@@ -188,7 +188,7 @@ if (process.argv.includes('serve')) {
   }
 }
 `
-      writeFileSync(entry, legacyClaim + readFileSync(entry, 'utf8'))
+      writeFileSync(entry, readFileSync(entry, 'utf8').replace('\n', `\n${legacyClaim}`))
     }
     const commit = folder.publish({
       files: {
@@ -484,6 +484,10 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       await until({
         what: 'the recovered server to answer',
         check: async () => {
+          if (recovery === 'legacy-claim') {
+            expect(starters[0].exitCode).toBeNull()
+          }
+
           const current = info()
 
           if (!current || current.pid === initial.pid) {
