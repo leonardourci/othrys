@@ -8,7 +8,7 @@ import { withWriter, type Writer } from '#core/writer.ts'
 import { privateDir } from '#store/storage.ts'
 import { watchPath } from '#core/watch.ts'
 import type { TitanState } from '#core/model.ts'
-import type { WorkerCode, WorkerLine } from '#tasks/model.ts'
+import type { Card, WorkerCode, WorkerLine } from '#tasks/model.ts'
 import { parseLink, decideLink } from '#tasks/delivery/links.ts'
 import { applyDecision } from '#core/decision.ts'
 import { TitanError } from '#store/errors.ts'
@@ -17,6 +17,7 @@ import { background } from '#core/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
 import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
 import { agentActivity } from './activity.ts'
+import { completedOutcome } from '#tasks/delivery/model.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -475,6 +476,24 @@ export function foldWorkerLog({
 const WORKING_POLL_MS = 500
 const QUIET_POLL_MS = 5_000
 
+export function workerLogPollMs({
+  card,
+  sessions,
+}: {
+  card: Card
+  sessions: TitanState['sessions']
+}): number {
+  const activity = agentActivity({
+    card,
+    sessions,
+  })
+  const taskIsOpen = !completedOutcome({ outcome: card.outcome })
+  const openTaskBetweenTurns = taskIsOpen && activity === 'finished'
+  const pollFast = activity === 'working' || openTaskBetweenTurns
+
+  return pollFast ? WORKING_POLL_MS : QUIET_POLL_MS
+}
+
 export function followWorkerLogs({
   titanId,
   changed,
@@ -501,11 +520,10 @@ export function followWorkerLogs({
     }
 
     for (const card of Object.values(state.cards)) {
-      const working = card.agent && agentActivity({
+      const interval = workerLogPollMs({
         card,
         sessions: state.sessions,
-      }) !== 'stopped'
-      const interval = working ? WORKING_POLL_MS : QUIET_POLL_MS
+      })
       const followed = watches.get(card.id)
 
       if (followed?.interval === interval) {

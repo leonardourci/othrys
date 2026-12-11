@@ -1,8 +1,10 @@
 import { quietNativeWatch } from './setup/watch.ts'
 import { watchPath } from '#core/watch.ts'
+import { workerLogPollMs } from '#workers/worker-log.ts'
+import type { Card } from '#tasks/model.ts'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'vitest'
+import { expect, test } from 'vitest'
 import { until } from './setup/othrys.ts'
 
 test(
@@ -55,5 +57,45 @@ test(
     } finally {
       watcher.close()
     }
+  },
+)
+
+test(
+  'a done or cancelled task is no longer polled fast, while a task whose turn just ended still is',
+  () => {
+    const card = {
+      agent: {
+        provider: 'claude-code',
+        sessionId: 'turn',
+      },
+      sessionIds: [],
+    } as unknown as Card
+    const polled = ({
+      activity,
+      outcome,
+    }: {
+      activity?: Card['activity']
+      outcome?: 'done' | 'cancelled'
+    }) => workerLogPollMs({
+      card: {
+        ...card,
+        activity,
+        ...(outcome ? { outcome: { state: outcome } as Card['outcome'] } : {}),
+      },
+      sessions: {},
+    })
+
+    expect(polled({ activity: 'working' })).toBe(500)
+    expect(polled({ activity: 'finished' })).toBe(500)
+    expect(polled({
+      activity: 'finished',
+      outcome: 'done',
+    })).toBe(5_000)
+    expect(polled({
+      activity: 'finished',
+      outcome: 'cancelled',
+    })).toBe(5_000)
+    expect(polled({ activity: 'ended' })).toBe(5_000)
+    expect(polled({})).toBe(5_000)
   },
 )
