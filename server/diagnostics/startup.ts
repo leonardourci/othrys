@@ -319,11 +319,13 @@ export function startStartup() {
         published = true
       }
 
-      emit({ line: {
-        ...summary,
-        level: 'error',
-        error,
-      } })
+      emit({
+        line: {
+          ...summary,
+          level: 'error',
+          error,
+        },
+      })
     },
   }
 }
