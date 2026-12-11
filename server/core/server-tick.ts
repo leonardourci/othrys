@@ -27,7 +27,6 @@ import type { createServerWorkers } from './server-workers.ts'
 const REPLY_POLL_MS = 30_000
 const DISCOVERY_POLL_MS = 60_000
 const SPOOL_RETRY_MS = 1000
-// Every commit costs much the same however little it holds, so hook events that arrive close together share one.
 const SPOOL_BATCH_MS = 500
 
 type ServerWorkers = ReturnType<typeof createServerWorkers>
@@ -83,7 +82,7 @@ export function createServerTick({
   let scheduled = false
   let spoolDirty = true
   let spoolRetryAt = 0
-  let spoolDrainedAt = 0
+  let lastSpoolDrainStartedAt = 0
   let spoolTimer: ReturnType<typeof setTimeout> | undefined
   let lastSuccessAt: string | undefined
   let lastSuccessSeq: number | undefined
@@ -106,9 +105,8 @@ export function createServerTick({
 
       try {
         if (spoolDirty && Date.now() >= spoolRetryAt) {
-          // Cleared before the read, so an event that lands while it runs still gets the next one.
           spoolDirty = false
-          spoolDrainedAt = Date.now()
+          lastSpoolDrainStartedAt = Date.now()
 
           try {
             await ingestSpool({ titanId })
@@ -415,7 +413,7 @@ export function createServerTick({
   return {
     spooled() {
       spoolDirty = true
-      spoolRetryAt = spoolDrainedAt + SPOOL_BATCH_MS
+      spoolRetryAt = lastSpoolDrainStartedAt + SPOOL_BATCH_MS
       const wait = spoolRetryAt - Date.now()
 
       if (wait <= 0) {
@@ -424,7 +422,11 @@ export function createServerTick({
         return
       }
 
-      spoolTimer ??= setTimeout(
+      if (spoolTimer !== undefined) {
+        return
+      }
+
+      spoolTimer = setTimeout(
         () => {
           spoolTimer = undefined
           kick()
