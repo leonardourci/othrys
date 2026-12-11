@@ -6,6 +6,7 @@ import type { NativeHome } from './native-home.ts'
 
 export const CARD_STATE_FILE = 'state.json'
 export const CARD_RUNTIME_FILE = 'runtime.json'
+const VERSION = 1
 
 // Lists that grow with a card's history live in append-only files; state.json keeps the open items and a pointer.
 const HISTORIES: Record<string, ({ item }: { item: Record<string, unknown> }) => boolean> = {
@@ -185,6 +186,7 @@ export function writeCardFiles({
     })
     const activity = home.activityLog({ dir: located.dir }).position
     const runtime = JSON.stringify({
+      version: VERSION,
       positions: {
         task: {
           n: position.n,
