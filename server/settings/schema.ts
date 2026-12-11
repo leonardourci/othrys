@@ -28,7 +28,7 @@ export interface SettingSchema {
   items?: SettingSchema
   uniqueItems?: boolean
   properties?: Record<string, SettingSchema>
-  additionalProperties?: SettingSchema | false
+  additionalProperties?: SettingSchema | boolean
   propertyNames?: SettingSchema
   required?: string[]
   oneOf?: SettingSchema[]
@@ -151,7 +151,7 @@ const agentDefaults = ({
 }): SettingSchema => ({
   type: 'object',
   description,
-  additionalProperties: false,
+  additionalProperties: true,
   properties: {
     model: text({
       description: 'The model; leave it out for the next default in line',
@@ -224,7 +224,7 @@ export const GLOBAL_SCHEMA = {
   titanDefaults: {
     type: 'object',
     description: 'Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.',
-    additionalProperties: false,
+    additionalProperties: true,
     default: DEFAULT_SETTINGS.titanDefaults,
     properties: {
       claude: agentDefaults({
@@ -326,7 +326,7 @@ export const GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.desktopStopOnQuit,
   }),
   upgradeChannel: choice({
-    description: 'Stable moves /upgrade to the newest release tag. Canary follows main, whose builds are labelled as the next patch’s canaries, such as v0.1.1-canary.14.',
+    description: 'Stable moves /upgrade to the newest release tag, including returning from a newer canary when the target supports this home format and all checkout commits are published on main. Canary follows main. Both channels use the same home.',
     values: UPGRADE_CHANNELS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
@@ -335,7 +335,7 @@ export const GLOBAL_SCHEMA = {
 const HELPER_AGENT: SettingSchema = {
   type: 'object',
   description: 'A chosen helper agent',
-  additionalProperties: false,
+  additionalProperties: true,
   required: [
     'harness',
     'model',
@@ -472,7 +472,7 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   startCommand: {
     type: 'object',
     description: 'A named command that starts this column’s workers.',
-    additionalProperties: false,
+    additionalProperties: true,
     required: [
       'name',
       'command',
@@ -504,7 +504,7 @@ const object = ({
 }): SettingSchema => ({
   type: 'object',
   description,
-  additionalProperties: false,
+  additionalProperties: true,
   properties,
 })
 
@@ -512,8 +512,8 @@ export const SETTINGS_SCHEMA: SettingSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'Othrys settings.json',
   type: 'object',
-  description: 'Every Othrys setting. Othrys applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.',
-  additionalProperties: false,
+  description: 'Every Othrys setting. Unknown fields are preserved for compatibility with newer versions. Othrys validates known fields, applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.',
+  additionalProperties: true,
   properties: {
     $schema: {
       type: 'string',
@@ -550,7 +550,7 @@ export const SETTINGS_SCHEMA: SettingSchema = {
       additionalProperties: {
         type: 'object',
         description: 'One login',
-        additionalProperties: false,
+        additionalProperties: true,
         required: [
           'provider',
           'folder',

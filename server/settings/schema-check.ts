@@ -187,7 +187,7 @@ export function firstSchemaIssue({
         return `${itemPath}: is not a setting`
       }
 
-      if (!itemSchema) {
+      if (!itemSchema || itemSchema === true) {
         continue
       }
 

@@ -1201,6 +1201,59 @@ test(
     })).code).toBe('REVISION_CONFLICT')
     expect((await task()).attention).toContainEqual(expect.objectContaining({ key: 'volatile' }))
     expect(paths.map(path => readFileSync(path))).toEqual(before)
+
+    const rename = ({
+      title,
+      id,
+    }: {
+      title: string
+      id: string
+    }) => titan.owner({
+      args: [
+        'task',
+        'rename',
+        'volatile',
+        '--title',
+        title,
+        '--event-id',
+        id,
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'task',
+        'rename',
+        'volatile',
+        '--title',
+        'Refused',
+        '--if-revision',
+        '0',
+        '--event-id',
+        'first-rename',
+      ],
+    })
+    await rename({
+      title: 'First',
+      id: 'first-rename',
+    })
+    expect((await task()).title).toBe('First')
+    await rename({
+      title: 'Second',
+      id: 'second-rename',
+    })
+    await rename({
+      title: 'Third',
+      id: 'third-rename',
+    })
+    await rename({
+      title: 'First',
+      id: 'first-rename',
+    })
+    await rename({
+      title: 'Second',
+      id: 'second-rename',
+    })
+    expect((await task()).title).toBe('Third')
   },
 )
 

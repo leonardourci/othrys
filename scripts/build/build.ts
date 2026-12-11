@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
@@ -78,6 +78,16 @@ try {
           out,
         ],
       })
+      copyFileSync(
+        join(
+          root,
+          'server/store/home-format.json',
+        ),
+        join(
+          out,
+          'store/home-format.json',
+        ),
+      )
       chmodSync(
         join(
           out,
