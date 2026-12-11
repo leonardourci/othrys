@@ -1,11 +1,12 @@
 import { startDesktop } from '#setup/desktop.ts'
+import { othrysHome } from '#store/paths.ts'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { startOthrys } from './setup/othrys.ts'
 
 const formatPath = () => join(
-  process.env.OTHRYS_HOME!,
+  othrysHome(),
   'home-format.json',
 )
 const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
@@ -41,6 +42,12 @@ test(
       version: 2,
       future: { preserved: true },
     })
+    const home = othrysHome()
+    const settings = join(
+      home,
+      'settings.json',
+    )
+    const settingsBefore = '{"global":{"upgradeChannel":"development"}}'
     let before: string[] = []
     await expect(othrys.restart({
       whileStopped: () => {
@@ -49,13 +56,10 @@ test(
           marker,
         )
         writeFileSync(
-          join(
-            process.env.OTHRYS_HOME!,
-            'settings.json',
-          ),
-          '{"global":{"upgradeChannel":"development"}}',
+          settings,
+          settingsBefore,
         )
-        before = readdirSync(process.env.OTHRYS_HOME!).sort()
+        before = readdirSync(home).sort()
       },
     })).rejects.toMatchObject({
       message: NEWER_FORMAT,
@@ -68,17 +72,14 @@ test(
       message: NEWER_FORMAT,
       code: 'HOME_FORMAT_NEWER',
     })
-    expect(readdirSync(process.env.OTHRYS_HOME!).sort()).toEqual(before)
+    expect(readdirSync(home).sort()).toEqual(before)
     expect(readFileSync(
       formatPath(),
       'utf8',
     )).toBe(marker)
     expect(readFileSync(
-      join(
-        process.env.OTHRYS_HOME!,
-        'settings.json',
-      ),
+      settings,
       'utf8',
-    )).toContain('development')
+    )).toBe(settingsBefore)
   },
 )
