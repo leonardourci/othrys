@@ -122,6 +122,8 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 - `native-store.test.ts`: durable receipts, task folder moves, corrupt logs, permission recovery and read-only setup.
 - `tasks.test.ts`: the Titan's tasks, dependencies, holds, undo and `apply`.
 - `upgrade.test.ts`: `/upgrade` and `titan upgrade`, its channels, the version each upgrade names, its checkout notices, the checks that stop an upgrade before it changes anything, its rollback, its restart and the message to workers whose background jobs it stopped.
+- `upgrade-activation.test.ts`: a separate installed server serves the old UI after an upgrade is prepared, then switches server version and served UI together on restart, for both downloaded and locally built versions.
+- `upgrade-artifacts.test.ts`: verified CLI/UI archives, missing/login/expiry fallback, untrusted workflows, checksum and commit rejection, public stable assets, CI packaging and activation after the idle wait.
 - `upgrade-install.test.ts`: installs the latest release and a canary with `.claude` linked to `.agents`, then runs their installed upgraders to check that they restart on the tested commit and preserve local files. It also installs the tested commit and checks that an update turning `.claude` into a link over local files changes nothing and names them. These tests need full git history with tags.
 - `verification.test.ts`: which local commands, CI checks and review instructions a change's paths select, and the staged build.
 - `worker-scope.test.ts`: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
