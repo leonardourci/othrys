@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { titanFiles } from '#store/file-home.ts'
+import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
 import type { NativeHome } from './native-home.ts'
 
@@ -8,17 +10,79 @@ export const CARD_STATE_FILE = 'state.json'
 export const CARD_RUNTIME_FILE = 'runtime.json'
 const VERSION = 1
 
-// Lists that grow with a card's history live in append-only files; state.json keeps the open items and a pointer.
-const HISTORIES: Record<string, ({ item }: { item: Record<string, unknown> }) => boolean> = {
-  steering: ({ item }) => !item.ack,
-  replies: ({ item }) => item.state === 'queued' || item.state === 'delivery_unknown',
-  asks: ({ item }) => !item.answered,
+type Open = ({ item }: { item: Record<string, unknown> }) => boolean
+
+interface Rule {
+  path: string[]
+  // Items that stay in state.json because they are still current; the rest only live in the history file.
+  open?: Open
 }
 
-const knownLines = new Map<string, Map<number, string>>()
+// Everything that grows with history lives in an append-only file; state.json keeps the open items and a pointer.
+const CARD_RULES: Rule[] = [
+  {
+    path: [
+      'card',
+      'steering',
+    ],
+    open: ({ item }) => !item.ack,
+  },
+  {
+    path: [
+      'card',
+      'replies',
+    ],
+    open: ({ item }) => item.state === 'queued' || item.state === 'delivery_unknown',
+  },
+  {
+    path: [
+      'card',
+      'asks',
+    ],
+    open: ({ item }) => !item.answered,
+  },
+]
 
-function loadLines({ path }: { path: string }): Map<number, string> {
-  const lines = new Map<number, string>()
+const TITAN_RULES: Rule[] = [
+  [
+    'fields',
+    'titanMessages',
+  ],
+  [
+    'fields',
+    'historyMilestones',
+  ],
+  [
+    'fields',
+    'upgrades',
+  ],
+  [
+    'fields',
+    'helper',
+    'outcomes',
+  ],
+  [
+    'fields',
+    'helper',
+    'handled',
+  ],
+  [
+    'fields',
+    'processedUpdates',
+  ],
+  ['inscriptions'],
+  ['receipts'],
+].map(path => ({ path }))
+
+interface Pointer {
+  count: number
+  file: string
+}
+
+const knownLines = new Map<string, Map<string, string>>()
+
+function loadLines({ path }: { path: string }): Map<string, string> {
+  const lines = new Map<string, string>()
 
   if (existsSync(path)) {
     for (const line of readFileSync(
@@ -27,11 +91,11 @@ function loadLines({ path }: { path: string }): Map<number, string> {
     ).split('\n')) {
       if (line) {
         const [
-          index,
+          key,
           item,
-        ] = JSON.parse(line) as [number, unknown]
+        ] = JSON.parse(line) as [string | number, unknown]
         lines.set(
-          index,
+          String(key),
           JSON.stringify(item),
         )
       }
@@ -44,32 +108,40 @@ function loadLines({ path }: { path: string }): Map<number, string> {
 // Appends each item that is new or changed since its last line; a file is never rewritten.
 function appendHistory({
   path,
-  items,
-  known,
+  entries,
 }: {
   path: string
-  items: unknown[]
-  known: Map<number, string>
-}): number {
+  entries: [string | number, unknown][]
+}): void {
+  let known = knownLines.get(path)
+
+  if (!known) {
+    known = loadLines({ path })
+    knownLines.set(
+      path,
+      known,
+    )
+  }
+
   let text = ''
 
-  items.forEach((
+  for (const [
+    key,
     item,
-    index,
-  ) => {
+  ] of entries) {
     const json = JSON.stringify(item)
 
-    if (known.get(index) !== json) {
+    if (known.get(String(key)) !== json) {
       known.set(
-        index,
+        String(key),
         json,
       )
       text += `${JSON.stringify([
-        index,
+        key,
         item,
       ])}\n`
     }
-  })
+  }
 
   if (text) {
     appendFileSync(
@@ -78,8 +150,88 @@ function appendHistory({
       { mode: 0o600 },
     )
   }
+}
 
-  return Buffer.byteLength(text)
+const parentOf = ({
+  root,
+  path,
+}: {
+  root: Record<string, unknown>
+  path: string[]
+}) => path.slice(
+  0,
+  -1,
+).reduce<Record<string, unknown> | undefined>(
+  (
+    node,
+    key,
+  ) => node?.[key] as Record<string, unknown> | undefined,
+  root,
+)
+
+// Moves each rule's list or map into its history file and leaves the open items and a pointer in the returned state.
+function slimState({
+  state,
+  rules,
+  dir,
+}: {
+  state: Record<string, unknown>
+  rules: Rule[]
+  dir: string
+}): Record<string, unknown> {
+  const slim = structuredClone(state)
+  const histories: Record<string, Pointer> = {}
+
+  for (const {
+    path,
+    open,
+  } of rules) {
+    const parent = parentOf({
+      root: slim,
+      path,
+    })
+    const last = path.at(-1)!
+    const value = parent?.[last]
+
+    if (!parent || !value) {
+      continue
+    }
+
+    const name = path.join('.')
+    const file = `${name}.jsonl`
+    const list = Array.isArray(value)
+    const entries: [string | number, unknown][] = list
+      ? value.map((
+        item,
+        index,
+      ) => [
+        index,
+        item,
+      ])
+      : Object.entries(value)
+
+    if (!entries.length) {
+      continue
+    }
+
+    appendHistory({
+      path: join(
+        dir,
+        file,
+      ),
+      entries,
+    })
+    histories[name] = {
+      count: entries.length,
+      file,
+    }
+    parent[last] = list ? (value as Record<string, unknown>[]).filter(item => open?.({ item })) : {}
+  }
+
+  return {
+    ...slim,
+    histories,
+  }
 }
 
 // Derived from the logs and never synced: the logs stay the truth and a bad copy is rebuilt from them.
@@ -110,8 +262,71 @@ function writeUnsynced({
   }
 }
 
-// `state.json` is the card's saved state: the fold of its logs, never the in-memory state with unsaved observations.
+// `state.json` is the saved state: the fold of the logs, never the in-memory state with unsaved observations.
 // `runtime.json` records the log positions that state reflects and the hash of the state file it pairs with.
+function persist({
+  dir,
+  state,
+  rules,
+  positions,
+  key,
+  written,
+}: {
+  dir: string
+  state: unknown
+  rules: Rule[]
+  positions: Record<string, LogPosition>
+  key: string
+  written: Map<string, string>
+}): void {
+  const text = JSON.stringify(slimState({
+    state: state as Record<string, unknown>,
+    rules,
+    dir,
+  }))
+  const runtime = JSON.stringify({
+    version: VERSION,
+    positions: Object.fromEntries(Object.entries(positions).map(([
+      name,
+      {
+        n,
+        bytes,
+      },
+    ]) => [
+      name,
+      {
+        n,
+        bytes,
+      },
+    ])),
+    stateHash: createHash('sha1').update(text)
+      .digest('hex'),
+  })
+
+  if (written.get(key) === runtime) {
+    return
+  }
+
+  writeUnsynced({
+    path: join(
+      dir,
+      CARD_RUNTIME_FILE,
+    ),
+    text: `${runtime}\n`,
+  })
+  writeUnsynced({
+    path: join(
+      dir,
+      CARD_STATE_FILE,
+    ),
+    text: `${text}\n`,
+  })
+  written.set(
+    key,
+    runtime,
+  )
+}
+
 export function writeCardFiles({
   home,
   task,
@@ -138,91 +353,17 @@ export function writeCardFiles({
       return
     }
 
-    const card: Record<string, unknown> = { ...saved.state.card }
-    const histories: Record<string, {
-      count: number
-      file: string
-    }> = {}
-
-    for (const [
-      field,
-      open,
-    ] of Object.entries(HISTORIES)) {
-      const items = (card[field] ?? []) as unknown[]
-      const file = `${field}.jsonl`
-      const path = join(
-        located.dir,
-        file,
-      )
-      let known = knownLines.get(path)
-
-      if (!known) {
-        known = loadLines({ path })
-        knownLines.set(
-          path,
-          known,
-        )
-      }
-
-      appendHistory({
-        path,
-        items,
-        known,
-      })
-
-      if (items.length) {
-        histories[field] = {
-          count: items.length,
-          file,
-        }
-        card[field] = (items as Record<string, unknown>[]).filter(item => open({ item }))
-      }
-    }
-
-    const state = JSON.stringify({
-      ...saved.state,
-      card,
-      histories,
-    })
-    const activity = home.activityLog({ dir: located.dir }).position
-    const runtime = JSON.stringify({
-      version: VERSION,
+    persist({
+      dir: located.dir,
+      state: saved.state,
+      rules: CARD_RULES,
       positions: {
-        task: {
-          n: position.n,
-          bytes: position.bytes,
-        },
-        activity: {
-          n: activity.n,
-          bytes: activity.bytes,
-        },
+        task: position,
+        activity: home.activityLog({ dir: located.dir }).position,
       },
-      stateHash: createHash('sha1').update(state)
-        .digest('hex'),
+      key: task,
+      written,
     })
-
-    if (written.get(task) === runtime) {
-      return
-    }
-
-    writeUnsynced({
-      path: join(
-        located.dir,
-        CARD_RUNTIME_FILE,
-      ),
-      text: `${runtime}\n`,
-    })
-    writeUnsynced({
-      path: join(
-        located.dir,
-        CARD_STATE_FILE,
-      ),
-      text: `${state}\n`,
-    })
-    written.set(
-      task,
-      runtime,
-    )
   } catch (error) {
     written.delete(task)
     log({
@@ -235,7 +376,51 @@ export function writeCardFiles({
   }
 }
 
-// The full saved state: state.json with each history's latest items read back from its append-only file.
+export function writeTitanFiles({
+  home,
+  titan,
+  written,
+}: {
+  home: NativeHome
+  titan: string
+  written: Map<string, string>
+}): void {
+  const dir = titanFiles({
+    home: home.path,
+    titan,
+  })
+
+  try {
+    const saved = home.files.value({ titan })
+    const position = home.files.positions({ titan })?.position
+
+    if (!saved?.state || saved.issue || !position) {
+      return
+    }
+
+    persist({
+      dir,
+      state: saved.state,
+      rules: TITAN_RULES,
+      positions: {
+        titan: position,
+        activity: home.activityLog({ dir }).position,
+      },
+      key: titan,
+      written,
+    })
+  } catch (error) {
+    written.delete(titan)
+    log({
+      level: 'error',
+      operation: 'titan.files',
+      titanId: titan,
+      error,
+    })
+  }
+}
+
+// The full saved state: state.json with each history read back from its append-only file.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the state is read back as plain JSON.
 export function readCardState({ dir }: { dir: string }): Record<string, any> {
   const state = JSON.parse(readFileSync(
@@ -247,31 +432,54 @@ export function readCardState({ dir }: { dir: string }): Record<string, any> {
   ))
 
   for (const [
-    field,
+    name,
     {
       count,
       file,
     },
-  ] of Object.entries<{
-      count: number
-      file: string
-    }>(state.histories)) {
+  ] of Object.entries<Pointer>(state.histories)) {
     const lines = loadLines({
       path: join(
         dir,
         file,
       ),
     })
-    state.card[field] = Array.from(
-      { length: count },
-      (
-        _,
-        index,
-      ) => JSON.parse(lines.get(index)!),
-    )
+    const path = name.split('.')
+    const parent = parentOf({
+      root: state,
+      path,
+    })!
+    const last = path.at(-1)!
+    parent[last] = Array.isArray(parent[last])
+      ? Array.from(
+        { length: count },
+        (
+          _,
+          index,
+        ) => JSON.parse(lines.get(String(index))!),
+      )
+      : Object.fromEntries([...lines].map(([
+        key,
+        json,
+      ]) => [
+        key,
+        JSON.parse(json),
+      ]))
   }
 
   delete state.histories
 
   return state
+}
+
+const DERIVED_FILES = new Set([
+  CARD_STATE_FILE,
+  CARD_RUNTIME_FILE,
+  'numbers.log',
+])
+
+// The server writes these itself; a change to one must not wake the pump that wrote it.
+export function isDerivedFile({ filename }: { filename?: string }): boolean {
+  return filename !== undefined
+    && (DERIVED_FILES.has(filename) || filename.endsWith('.jsonl') || filename.endsWith('.next'))
 }
