@@ -1,4 +1,4 @@
-import { spawn, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,25 +9,35 @@ const scan = vi.hoisted(() => ({ pids: [] as number[] }))
 
 vi.mock(
   'node:child_process',
-  async importOriginal => {
-    const real = await importOriginal<typeof import('node:child_process')>()
+  async () => {
+    const real = await vi.importActual<typeof import('node:child_process')>('node:child_process')
 
     return {
       ...real,
-      execFileSync: ((
-        command: string,
-        args: readonly string[],
-        options: ExecFileSyncOptionsWithStringEncoding,
-      ) => real.execFileSync(
-        command,
-        args[0] === '-axww' ? [
+      execFileSync: (...invocation: unknown[]) => {
+        const [
+          command,
+          args,
+          options,
+        ] = invocation
+
+        if (!Array.isArray(args) || args[0] !== '-axww') {
+          return Reflect.apply(real.execFileSync, undefined, invocation)
+        }
+
+        const processArgs = [
           '-ww',
           '-p',
           scan.pids.join(','),
           ...args.slice(1),
-        ] : args,
-        options,
-      )) as typeof real.execFileSync,
+        ]
+
+        return Reflect.apply(real.execFileSync, undefined, [
+          command,
+          processArgs,
+          options,
+        ])
+      },
     }
   },
 )

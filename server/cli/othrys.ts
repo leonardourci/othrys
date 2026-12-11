@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { cliArguments } from './arguments.ts'
-import { writeCliError } from './format-error.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -87,10 +86,20 @@ async function launch() {
   try {
     active = await selectBuild()
   } catch (error) {
-    process.exitCode = writeCliError({
-      error,
-      json: argumentsToRun.json,
+    const { runCli } = await import('./run.ts')
+    const errorArgs = ['serve']
+
+    if (argumentsToRun.json) {
+      errorArgs.push('--json')
+    }
+
+    await runCli({
+      argv: errorArgs,
+      stdout: process.stdout,
       stderr: process.stderr,
+      beforeCommand: async () => {
+        throw error
+      },
     })
 
     return

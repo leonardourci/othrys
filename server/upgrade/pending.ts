@@ -344,7 +344,9 @@ export function reclaimInactiveBuilds({ root }: { root: string }) {
       root,
       { withFileTypes: true },
     ).filter(entry => entry.isDirectory() && BUILD_DIRECTORY.test(entry.name)
-      && entry.name !== active.directory && entry.name !== active.previous && entry.name !== next?.directory)
+      && entry.name !== active.directory
+      && entry.name !== active.previous
+      && entry.name !== next?.directory)
 
     if (!inactive.length) {
       return
