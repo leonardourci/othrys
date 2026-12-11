@@ -837,5 +837,34 @@ test(
       what: 'the active phone chat to remain aligned after batched resizes',
       check: chatIsAligned,
     })
+    await page.evaluate(() => dispatchEvent(new Event('hold-resizes')))
+    await page.setViewportSize({
+      width: 390,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    await page.setViewportSize({
+      width: 375,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    const deliberateScroll = await chat.evaluate(chat => {
+      const axis = chat.closest<HTMLElement>('.workspace-axis')!
+      axis.scrollLeft += 50
+      const requested = axis.scrollLeft
+      dispatchEvent(new Event('release-resizes'))
+
+      return {
+        requested,
+        actual: axis.scrollLeft,
+      }
+    })
+    expect(deliberateScroll.actual).toBe(deliberateScroll.requested)
   },
 )
