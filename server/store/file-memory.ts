@@ -1,3 +1,4 @@
+import { startupFile, startupPhase } from '#diagnostics/startup.ts'
 import { hash } from 'node:crypto'
 import { join } from 'node:path'
 import { TitanError } from './errors.ts'
@@ -290,6 +291,11 @@ function replayFile<Value>({
   id: string
   path: string
 }): FileSegment<Value> {
+  const finished = startupFile({
+    name: 'log.replay',
+    path,
+  })
+
   if (log.issue) {
     return {
       ...emptyFileSegment<Value>(),
@@ -352,6 +358,11 @@ function replayFile<Value>({
         cause,
       }),
     }
+  } finally {
+    finished({
+      bytes: log.position.bytes,
+      count: log.entries.length,
+    })
   }
 }
 
@@ -411,7 +422,9 @@ export function loadFileMemory<Titan, Task>({
   const files = readHomeFiles({
     home,
     checkSnapshot: ({ snapshot }) => {
+      const validated = startupPhase({ name: 'snapshot.validate' })
       const cache = cachedMemory<Titan, Task>({ snapshot })
+      validated()
 
       if (!cache) {
         return false

@@ -1,3 +1,4 @@
+import { startupFile } from '#diagnostics/startup.ts'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { validLogPosition, type LogPosition } from './log.ts'
@@ -19,6 +20,11 @@ export function readSnapshot({ dir }: { dir: string }): FileSnapshot | undefined
     dir,
     'snapshot.json',
   )
+  const finished = startupFile({
+    name: 'snapshot.read',
+    path,
+  })
+  let bytes = 0
   let fd: number
 
   try {
@@ -50,6 +56,7 @@ export function readSnapshot({ dir }: { dir: string }): FileSnapshot | undefined
       return undefined
     }
 
+    bytes = fstatSync(fd).size
     snapshot = JSON.parse(readFileSync(
       fd,
       'utf8',
@@ -62,6 +69,7 @@ export function readSnapshot({ dir }: { dir: string }): FileSnapshot | undefined
     throw error
   } finally {
     closeSync(fd)
+    finished({ bytes })
   }
 
   if (!snapshot || snapshot.v !== 1 || typeof snapshot.at !== 'string'

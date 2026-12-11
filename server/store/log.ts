@@ -1,3 +1,4 @@
+import { startupFile } from '#diagnostics/startup.ts'
 import { closeSync, constants, fdatasyncSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, openSync, readSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -164,6 +165,11 @@ export function readLog({
     entry: LogEntry
   }): void
 }): LogPosition {
+  const finished = startupFile({
+    name: 'log.read',
+    path,
+  })
+  let readBytes = 0
   const invalidEnd = through && (!validLogPosition({ position: through })
     || after.bytes > through.bytes || after.n > through.n)
 
@@ -285,6 +291,7 @@ export function readLog({
         })
       }
 
+      readBytes += bytes
       readAt += bytes
       const contents = chunk.subarray(
         0,
@@ -400,6 +407,7 @@ export function readLog({
     }
   } finally {
     closeSync(fd)
+    finished({ bytes: readBytes })
   }
 }
 
