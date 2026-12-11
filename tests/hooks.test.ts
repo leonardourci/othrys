@@ -1064,25 +1064,20 @@ test(
       'during-drain',
     )
     const real = ingest.ingestSpool
-    let release!: () => void
-    const held = new Promise<void>(resolve => {
-      release = resolve
-    })
-    let started!: () => void
-    const reading = new Promise<void>(resolve => {
-      started = resolve
-    })
+    const held = Promise.withResolvers<void>()
+    let batchRead = false
     const spy = vi.spyOn(
       ingest,
       'ingestSpool',
     ).mockImplementationOnce(async ({ titanId }) => {
       const read = await real({ titanId })
-      started()
-      await held
+      batchRead = true
+      await held.promise
 
       return read
     })
     onTestFinished(async () => {
+      held.resolve()
       spy.mockRestore()
       await othrys.restart({})
     })
@@ -1098,7 +1093,10 @@ test(
         prompt: 'First',
       },
     })
-    await reading
+    await until({
+      what: 'the first spool batch to be read',
+      check: () => batchRead,
+    })
     await hook({
       event: 'UserPromptSubmit',
       payload: {
@@ -1107,7 +1105,7 @@ test(
         prompt: 'Second',
       },
     })
-    release()
+    held.resolve()
 
     for (const session of [
       'drain-1',

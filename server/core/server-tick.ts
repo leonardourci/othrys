@@ -81,8 +81,7 @@ export function createServerTick({
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
   let spoolDirty = true
-  let spoolRetryAt = 0
-  let lastSpoolDrainStartedAt = 0
+  let spoolDrainDueAt = 0
   let spoolDrainRunning = false
   let spoolTimer: ReturnType<typeof setTimeout> | undefined
   let lastSuccessAt: string | undefined
@@ -105,18 +104,18 @@ export function createServerTick({
       let repliesPending = false
 
       try {
-        if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolRetryAt) {
+        if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolDrainDueAt) {
           clearTimeout(spoolTimer)
           spoolTimer = undefined
           spoolDirty = false
           spoolDrainRunning = true
-          lastSpoolDrainStartedAt = Date.now()
+          spoolDrainDueAt = Date.now() + SPOOL_BATCH_MS
 
           try {
             await ingestSpool({ titanId })
           } catch (error) {
             spoolDirty = true
-            spoolRetryAt = Date.now() + SPOOL_RETRY_MS
+            spoolDrainDueAt = Date.now() + SPOOL_RETRY_MS
             throw error
           } finally {
             spoolDrainRunning = false
@@ -381,7 +380,7 @@ export function createServerTick({
           .filter((at): at is number => at !== undefined)
 
         if (spoolDirty && !spoolDrainRunning) {
-          deadlines.push(spoolRetryAt)
+          deadlines.push(spoolDrainDueAt)
         }
 
         if (!discoveryRun && discoveringTasks()) {
@@ -419,13 +418,12 @@ export function createServerTick({
   return {
     spooled() {
       spoolDirty = true
-      spoolRetryAt = lastSpoolDrainStartedAt + SPOOL_BATCH_MS
 
       if (spoolDrainRunning) {
         return
       }
 
-      const wait = spoolRetryAt - Date.now()
+      const wait = spoolDrainDueAt - Date.now()
 
       if (wait <= 0) {
         kick()
