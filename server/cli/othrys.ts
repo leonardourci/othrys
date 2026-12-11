@@ -32,6 +32,7 @@ let active: string | undefined
 
 if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
   const { claimServer } = await import('#core/server-state.ts')
+
   try {
     const releasePreparationClaim = claimServer({
       prepare: () => {
