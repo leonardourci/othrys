@@ -103,10 +103,15 @@ export function canonicalMergeQuestion({
       .find(link => link.url === url && link.canonicalUrlObservedAt)?.canonicalUrlObservedAt
     const unansweredAlias = answered && answered.ask.url !== latest.ask.url
       && !latest.ask.reaskedAt && observedAt && latest.decisionAt <= Date.parse(observedAt)
-    const laterClosure = mostRecent?.ask.closed && mostRecent.activeAt >= latest.activeAt
-
     if (unansweredAlias) {
-      return laterClosure ? mostRecent : answered
+      const laterClosure = questions.filter(question => question.ask.closed
+        && question.activeAt >= answered.decisionAt)
+        .sort((
+          a,
+          b,
+        ) => b.activeAt - a.activeAt || a.ask.id.localeCompare(b.ask.id))[0]
+
+      return laterClosure ?? answered
     }
 
     return latest

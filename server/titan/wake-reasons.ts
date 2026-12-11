@@ -834,7 +834,12 @@ function pullRequestForFact({
     return undefined
   }
 
-  return state.cards[reason.card]?.links.find(link => link.url === reason.pullRequestUrl)
+  const url = canonicalPullRequestUrl({
+    cards: Object.values(state.cards),
+    url: reason.pullRequestUrl,
+  })
+
+  return state.cards[reason.card]?.links.find(link => link.url === url)
 }
 
 export function mergeFactSettled({

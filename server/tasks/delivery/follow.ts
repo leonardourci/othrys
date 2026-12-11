@@ -293,13 +293,14 @@ export async function followPullRequests({
       }
 
       if (status?.state === 'open') {
-        mergeability = await pullRequestMergeability({ url: link.url })
+        const url = status.url ?? link.url
+        mergeability = await pullRequestMergeability({ url })
         const reviewsDue = link.reviewedReviewCount !== status.reviewCount
           || Boolean(link.changesRequested?.length)
 
         if (reviewsDue) {
           reviewedChangeRequests = await pullRequestChangeRequests({
-            url: link.url,
+            url,
             author: mergeability.author,
           })
         }
@@ -387,7 +388,7 @@ export async function followPullRequests({
     let outcome: MergeOutcome | undefined
 
     if (status.state === 'merged' || link.mergeAttempt) {
-      outcome = await readOutcome({ url: link.url })
+      outcome = await readOutcome({ url: status.url ?? link.url })
     }
 
     if (!readStillCurrent()) {

@@ -25,6 +25,7 @@ import { chatDecisions } from '#web-titan/chat-questions.ts'
 import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
+import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -932,8 +933,9 @@ test.each([
     await followPullRequests({ titanId: titan.id })
     const task = await read()
     expect(task.links.map((link: Link) => link.url)).toEqual([url])
+    const state = loadTitan({ titanId: titan.id }).state
     const reviews = taskQuestions({
-      state: loadTitan({ titanId: titan.id }).state,
+      state,
       card: task,
     }).reviews
 
@@ -943,6 +945,11 @@ test.each([
 
     if (choice === 'closed') {
       expect(reviews.some(review => review.ask.id === ask.id)).toBe(false)
+      expect(mergeApproval({
+        state,
+        card: task,
+        url,
+      })).toBeUndefined()
 
       return
     }
@@ -1027,6 +1034,13 @@ test.each([
 
     if (choice === 'pending') {
       expect(queuedApproval).toBeDefined()
+    }
+
+    if (queuedApproval) {
+      expect(mergeFactSettled({
+        state: beforeReverse,
+        reason: queuedApproval,
+      })).toBe(false)
     }
 
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
