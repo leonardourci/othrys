@@ -151,7 +151,10 @@ function appendChangedHistory({
       { mode: 0o600 },
     )
 
-    for (const [key, json] of changed) {
+    for (const [
+      key,
+      json,
+    ] of changed) {
       known.set(
         key,
         json,
@@ -506,7 +509,10 @@ const DERIVED_FILES = new Set([
   CARD_RUNTIME_FILE,
   NUMBERS_FILE,
   `${NUMBERS_FILE}.next`,
-  ...[...CARD_HISTORIES, ...TITAN_HISTORIES].map(({ path }) => `${path.join('.')}.jsonl`),
+  ...[
+    ...CARD_HISTORIES,
+    ...TITAN_HISTORIES,
+  ].map(({ path }) => `${path.join('.')}.jsonl`),
 ])
 
 export function isSavedStateOutput({ filename }: { filename?: string }): boolean {
@@ -514,7 +520,10 @@ export function isSavedStateOutput({ filename }: { filename?: string }): boolean
     return false
   }
 
-  const isStagedState = filename.endsWith('.next') && [CARD_STATE_FILE, CARD_RUNTIME_FILE]
+  const isStagedState = filename.endsWith('.next') && [
+    CARD_STATE_FILE,
+    CARD_RUNTIME_FILE,
+  ]
     .some(file => filename.startsWith(`${file}.`))
 
   return DERIVED_FILES.has(filename) || isStagedState
