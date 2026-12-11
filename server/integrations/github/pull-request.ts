@@ -291,6 +291,7 @@ interface PullRequestChecks {
 }
 
 export interface PullRequestStatus {
+  url?: string
   title?: string
   state: LinkState
   draft: boolean
@@ -321,7 +322,6 @@ export function pullRequestRef({ url }: { url: string }): {
   } : undefined
 }
 
-// One gh-axi read gives a followed pull request's state, checks and comment count.
 export async function pullRequestStatus(
   { url }: { url: string },
 ): Promise<PullRequestStatus | undefined> {
@@ -361,8 +361,15 @@ export async function pullRequestStatus(
   }
 
   const reviewCount = fieldCount({ key: 'review_count' })
+  const details = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) as { html_url?: unknown } | null
+  const canonicalUrl = details?.html_url
+
+  if (typeof canonicalUrl !== 'string' || !pullRequestRef({ url: canonicalUrl })) {
+    throw new Error('GitHub pull request has no canonical URL')
+  }
 
   return {
+    url: canonicalUrl,
     title: field({
       out: stdout,
       key: 'title',

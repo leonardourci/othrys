@@ -10,7 +10,7 @@ Release only when the owner says “release”. Read [Releases](../../../docs/de
 ## Prepare
 
 1. Fetch origin branches and tags. Identify the last release tag and its release branch. Use `gh-axi` to review every PR merged into `main` since that tag. Read the diff when the user impact is unclear.
-2. Choose a `0.MINOR.PATCH` version. Use a minor release for features and a patch release for fixes only. Bump `package.json` only for releases. Canary builds use `vX.Y.Z-canary.N`, where `X.Y.Z` is the next patch after the last release tag and `N` counts merges to `main`, including docs merges, as described in the release docs.
+2. Choose a `0.MINOR.PATCH` version. Use a minor release for features and a patch release for fixes only. The next canary must work with the last stable’s home and preserve unknown settings and stored fields. Additive fields are compatible. For a format break, use a minor bump before 1.0 and bump the supported version in `server/store/home-format.json`. Back up the home data and its `home-format.json` before migrating. Update the home’s format marker only after migration succeeds. Never publish an incompatible canary on the previous stable’s patch line. Bump `package.json` only for releases. Canary builds use `vX.Y.Z-canary.N`, where `X.Y.Z` is the next patch after the last release tag and `N` counts merges to `main`, including docs merges, as described in the release docs.
 3. Open a version bump PR into `main` that changes `package.json`. Let it pass the repository's checks and merge before opening the release PR. Confirm the intended version is on `origin/main` and `v<version>` does not already exist.
 4. Create `release/<version>` from the previous release branch and push it. For the first release only, start from `main` before the bump merges, so there is a commit to merge. Release branches carry only merges from `main`; never cherry-pick onto them.
 
@@ -25,7 +25,7 @@ Use the release PR body as the notes. GitHub releases are the changelog; do not 
 - End each bullet with its PR numbers in parentheses, such as `(#581, #584)`. For a group of related speed-ups only, use sub-bullets and put the PR numbers on each sub-bullet.
 - Check the notes against the full PR list and omit internal-only changes such as renames, docs, refactors and tests.
 - Include the Downloads and first-launch block below, replacing `X.Y.Z` with the release version.
-- Add an `Upgrade notes` section only when the owner must do something to upgrade. Say exactly what to run and whether to stop the server first.
+- Add an `Upgrade notes` section when the owner must do something to upgrade or the home format changes. Say exactly what to run and whether to stop the server first. For a format break, say that the next stable can open the upgraded home. To return to the previous stable, ask Titan to restore both data and the format marker from the backup taken before the upgrade.
 
 For example:
 
