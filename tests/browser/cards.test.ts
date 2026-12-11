@@ -2360,6 +2360,9 @@ test(
 
     await card.waitFor()
     await page.getByText('Hidden (1)').waitFor({ state: 'hidden' })
-    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.hidden).toBe(false)
+    await until({
+      what: 'the unhidden card to be saved',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.hidden === false,
+    })
   },
 )

@@ -45,9 +45,10 @@ export function optimisticState({
     action,
     ref,
   ] = args
-  const known = knownCards({ state })
-  // A hidden task is on the page only as a reference, and Unhide must still preview it.
-  const card = known[ref ?? ''] ?? known[state.keys[ref ?? ''] ?? '']
+  const unhide = name === 'task' && action === 'unhide'
+  const cards = unhide ? knownCards({ state }) : state.cards
+  const taskRef = ref ?? ''
+  const card = cards[taskRef] ?? cards[state.keys[taskRef] ?? '']
   const update = ({ patch }: { patch: Partial<NonNullable<typeof card>> }) => card
     ? {
       ...state,

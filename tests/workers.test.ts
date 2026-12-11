@@ -5656,7 +5656,7 @@ test(
 
     await cli({ action: 'unhide' })
     expect(hidden()).toBe(false)
-    await othrys.restart()
+    await othrys.restart({ restored: titan })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toEqual([worker])
   },
 )

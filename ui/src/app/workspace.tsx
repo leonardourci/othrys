@@ -1452,7 +1452,7 @@ export function TitanView({
                                       />
                                     </SortGroup>
                                     <HiddenTasks
-                                      cards={c.hidden}
+                                      cards={c.manuallyHidden}
                                       connected={connected}
                                       command={command}
                                       notify={notify}

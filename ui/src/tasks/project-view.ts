@@ -13,8 +13,7 @@ export interface ProjectColumnData {
   title: string
   repositories: string[]
   cards: Card[]
-  // Cards taken off the board by hand; Done cards that retention hid stay in History.
-  hidden: Card[]
+  manuallyHidden: Card[]
   asks?: number
   running?: number
 }
@@ -248,7 +247,7 @@ export function projectColumns({
         title: 'Ideas',
         repositories: [],
         cards: [],
-        hidden: [],
+        manuallyHidden: [],
       },
     ],
   ])
@@ -266,7 +265,7 @@ export function projectColumns({
       title: group.name,
       repositories: [],
       cards: [],
-      hidden: [],
+      manuallyHidden: [],
     }
     column.repositories.push(project.name)
     columns.set(
@@ -285,7 +284,7 @@ export function projectColumns({
       title: projectTitle({ project: id }),
       repositories: [id],
       cards: [],
-      hidden: [],
+      manuallyHidden: [],
     }
     columns.set(
       id,
@@ -305,7 +304,7 @@ export function projectColumns({
 
   for (const card of Object.values(knownCards({ state }))) {
     if (card.hidden && !card.expired && !isManagedTask({ card })) {
-      columnOf({ card }).hidden.push(card)
+      columnOf({ card }).manuallyHidden.push(card)
     }
   }
 
