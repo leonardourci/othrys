@@ -1,4 +1,5 @@
 import { taskRank } from '#tasks/order.ts'
+import { knownCards } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
@@ -44,7 +45,9 @@ export function optimisticState({
     action,
     ref,
   ] = args
-  const card = state.cards[ref ?? ''] ?? state.cards[state.keys[ref ?? ''] ?? '']
+  const known = knownCards({ state })
+  // A hidden task is on the page only as a reference, and Unhide must still preview it.
+  const card = known[ref ?? ''] ?? known[state.keys[ref ?? ''] ?? '']
   const update = ({ patch }: { patch: Partial<NonNullable<typeof card>> }) => card
     ? {
       ...state,
