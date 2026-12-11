@@ -37,7 +37,7 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 
 `task project` attaches an existing task to a project. `task close-question` closes a saved question that no longer needs an answer. `task merge` merges a task's linked pull request with a merge commit.
 
-`task hide` takes a card off the board and stops its running worker. `task unhide` returns the card and starts nothing: send the task a message, or have Titan send it work, to continue. On the board, each column lists the cards hidden from it under Hidden, with an Unhide button. Done cards that left the board on their own stay in History and the Oracle instead; `task unhide` brings those back too.
+`task hide` takes a card off the board and stops its running worker. `task unhide` returns the card and starts nothing: send the task a message, or have Titan send it work, to continue. Hidden cards have no list or restore control on the board; Titan can bring them back with `task unhide`. Done cards that left the board on their own stay in History and the Oracle; `task unhide` brings those back too.
 
 `task permission <task> <request> allow|deny` answers a hosted agent's pending permission request. Find the request ID in the task's `task.log`. Use `--reason` to explain a denial to the agent and `--answer <json>` to submit answers when allowing a request that includes questions. Agents cannot allow their own requests. Claude Code can prompt for a potentially dangerous `rm` even in bypass mode.
 
