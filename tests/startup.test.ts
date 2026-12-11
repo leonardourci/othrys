@@ -129,6 +129,13 @@ test(
     })
     expect(summary.slowest).toHaveLength(10)
 
+    const summaryIndex = startup.findIndex(line => line.operation === 'startup.summary')
+    const completedMounts = startup.slice(
+      0,
+      summaryIndex,
+    ).filter(line => line.operation === 'startup.phase' && line.name === 'titan.open')
+    expect(completedMounts).toContainEqual(expect.objectContaining({ titanId: titan.id }))
+
     for (const [
       index,
       phase,

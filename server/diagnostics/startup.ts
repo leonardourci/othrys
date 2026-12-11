@@ -15,7 +15,6 @@ interface Phase {
   ms: number
   bytes?: number
   count?: number
-  status?: string
   titanId?: string
   taskId?: string
   sessionId?: string
@@ -24,9 +23,8 @@ type Recorder = ({ phase }: { phase: Phase }) => void
 type FinishPhase = ({
   bytes,
   count,
-  status,
 }
-?: Pick<Phase, 'bytes' | 'count' | 'status'>) => void
+?: Pick<Phase, 'bytes' | 'count'>) => void
 const ignorePhase: FinishPhase = () => {}
 const context = new AsyncLocalStorage<{
   record: Recorder
@@ -43,15 +41,13 @@ function measuredPhase({
   return ({
     bytes,
     count,
-    status,
-  }: Pick<Phase, 'bytes' | 'count' | 'status'> = {}) => {
+  }: Pick<Phase, 'bytes' | 'count'> = {}) => {
     record({
       phase: {
         ...scope,
         name,
         bytes,
         count,
-        status,
         ms: performance.now() - started,
       },
     })
