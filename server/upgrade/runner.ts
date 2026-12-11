@@ -624,16 +624,28 @@ async function switchBack({
   const responses = createInterface({ input: transaction.stdout })
   const replies = responses[Symbol.asyncIterator]()
   let failure = ''
-  transaction.stderr.setEncoding('utf8').on('data', chunk => {
-    failure += chunk
-  })
-  transaction.stdin.on('error', error => {
-    failure ||= error.message
-  })
-  transaction.on('error', error => {
-    failure ||= error.message
-  })
-  const closed = new Promise<number | null>(done => transaction.once('close', done))
+  transaction.stderr.setEncoding('utf8').on(
+    'data',
+    chunk => {
+      failure += chunk
+    },
+  )
+  transaction.stdin.on(
+    'error',
+    error => {
+      failure ||= error.message
+    },
+  )
+  transaction.on(
+    'error',
+    error => {
+      failure ||= error.message
+    },
+  )
+  const closed = new Promise<number | null>(done => transaction.once(
+    'close',
+    done,
+  ))
 
   try {
     transaction.stdin.write(`start\nupdate HEAD ${to} ${from}\nprepare\n`)
@@ -664,6 +676,7 @@ async function switchBack({
     if (!transaction.stdin.writableEnded) {
       transaction.stdin.end()
     }
+
     responses.close()
     await closed
   }
@@ -1076,6 +1089,7 @@ async function upgrade({
         signal?.throwIfAborted()
         mergeTarget = to
         saveAttempt()
+
         if (backward) {
           await switchBack({
             root,

@@ -1777,11 +1777,20 @@ test(
 )
 
 test.each([
-  { declaration: undefined, error: 'does not declare a supported home format' },
-  { declaration: '{"version":0}', error: 'must be a positive whole number' },
+  {
+    declaration: undefined,
+    error: 'does not declare a supported home format',
+  },
+  {
+    declaration: '{"version":0}',
+    error: 'must be a positive whole number',
+  },
 ])(
   'a backward switch refuses a release when its home format declaration is $declaration',
-  async ({ declaration, error }) => {
+  async ({
+    declaration,
+    error,
+  }) => {
     const path = 'server/store/home-format.json'
 
     if (declaration === undefined) {
