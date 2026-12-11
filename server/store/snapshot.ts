@@ -56,11 +56,9 @@ export function readSnapshot({ dir }: { dir: string }): FileSnapshot | undefined
       return undefined
     }
 
-    bytes = fstatSync(fd).size
-    snapshot = JSON.parse(readFileSync(
-      fd,
-      'utf8',
-    ))
+    const contents = readFileSync(fd)
+    bytes = contents.length
+    snapshot = JSON.parse(contents.toString('utf8'))
   } catch (error) {
     if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'EACCES') {
       return undefined

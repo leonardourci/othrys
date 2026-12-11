@@ -21,6 +21,8 @@ interface Phase {
   sessionId?: string
 }
 type Recorder = ({ phase }: { phase: Phase }) => void
+type FinishPhase = (measurement?: Pick<Phase, 'bytes' | 'count' | 'status'>) => void
+const ignorePhase: FinishPhase = () => {}
 const context = new AsyncLocalStorage<{
   record: Recorder
   active: boolean
@@ -30,7 +32,7 @@ function measuredPhase({
   record,
   name,
   ...scope
-}: Omit<Phase, 'ms'> & { record?: Recorder }) {
+}: Omit<Phase, 'ms'> & { record: Recorder }): FinishPhase {
   const started = performance.now()
 
   return ({
@@ -38,7 +40,7 @@ function measuredPhase({
     count,
     status,
   }: Pick<Phase, 'bytes' | 'count' | 'status'> = {}) => {
-    record?.({
+    record({
       phase: {
         ...scope,
         name,
@@ -57,10 +59,14 @@ export function startupPhase({
 }: Omit<Phase, 'ms'>) {
   const current = context.getStore()
 
+  if (!current?.active) {
+    return ignorePhase
+  }
+
   return measuredPhase({
     name,
     ...scope,
-    record: current?.active ? current.record : undefined,
+    record: current.record,
   })
 }
 
@@ -71,8 +77,15 @@ export function startupFile({
   name: string
   path: string
 }) {
-  return startupPhase({
+  const current = context.getStore()
+
+  if (!current?.active) {
+    return ignorePhase
+  }
+
+  return measuredPhase({
     name,
+    record: current.record,
     file: relative(
       othrysHome(),
       path,
@@ -142,6 +155,7 @@ export function startStartup() {
   const phases: Phase[] = []
   const milestones = new Set<string>()
   let published = false
+  let finished = false
 
   const emit = ({ line }: { line: LogLine }) => {
     const at = new Date().toISOString()
@@ -160,7 +174,18 @@ export function startStartup() {
   }
 
   const record = ({ phase }: { phase: Phase }) => {
-    phases.push(phase)
+    if (!finished) {
+      phases.push(phase)
+      phases.sort((
+        first,
+        second,
+      ) => second.ms - first.ms)
+
+      if (phases.length > SLOWEST_PHASES) {
+        phases.pop()
+      }
+    }
+
     emit({
       line: {
         operation: 'startup.phase',
@@ -242,23 +267,21 @@ export function startStartup() {
       })
     },
     finish({ status }: { status: 'ready' | 'failed' }) {
+      if (finished) {
+        return
+      }
+
+      finished = true
       const summary = {
         operation: 'startup.summary',
         correlationId,
         status,
         ...boot,
         ms: performance.now(),
-        slowest: [...phases].sort((
-          a,
-          b,
-        ) => b.ms - a.ms).slice(
-          0,
-          SLOWEST_PHASES,
-        )
-          .map(phase => ({
-            ...phase,
-            ms: oneDecimal({ value: phase.ms }),
-          })),
+        slowest: phases.map(phase => ({
+          ...phase,
+          ms: oneDecimal({ value: phase.ms }),
+        })),
       } satisfies LogLine
       phases.length = 0
 

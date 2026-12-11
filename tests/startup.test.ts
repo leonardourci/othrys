@@ -88,6 +88,8 @@ test(
     await fetch(`http://127.0.0.1:${othrys.port()}/titan/default/`)
     const page = await titan.page()
     await page.close()
+    const secondPage = await titan.page()
+    await secondPage.close()
     await flushLogs()
     const summary = lines().findLast(line => line.operation === 'startup.summary')
     const startup = lines().filter(line => line.correlationId === summary?.correlationId)
@@ -113,6 +115,13 @@ test(
       ms: expect.any(Number),
       slowest: expect.any(Array),
     })
+    expect(summary.slowest).toHaveLength(10)
+
+    for (const [index, phase] of summary.slowest.entries()) {
+      if (index > 0) {
+        expect(phase.ms).toBeLessThanOrEqual(summary.slowest[index - 1].ms)
+      }
+    }
 
     for (const name of [
       'process.bootstrap',
