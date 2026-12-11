@@ -22,7 +22,11 @@ vi.mock(
         ] = invocation
 
         if (!Array.isArray(args) || args[0] !== '-axww') {
-          return Reflect.apply(real.execFileSync, undefined, invocation)
+          return Reflect.apply(
+            real.execFileSync,
+            undefined,
+            invocation,
+          )
         }
 
         const processArgs = [
@@ -32,11 +36,15 @@ vi.mock(
           ...args.slice(1),
         ]
 
-        return Reflect.apply(real.execFileSync, undefined, [
-          command,
-          processArgs,
-          options,
-        ])
+        return Reflect.apply(
+          real.execFileSync,
+          undefined,
+          [
+            command,
+            processArgs,
+            options,
+          ],
+        )
       },
     }
   },
