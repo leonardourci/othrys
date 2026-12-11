@@ -375,9 +375,10 @@ export function App() {
         group.dataset.axisOffset = String(left)
         group.dataset.axisRange = String(range)
         const actualScroll = surface.scrollLeft
-        const layoutChanged = previous !== undefined
-          && (left !== previous.left || available !== previous.available)
-        const scroll = layoutChanged ? previous.scroll : actualScroll
+        const lastPosition = previous
+        const layoutChanged = lastPosition !== undefined
+          && (left !== lastPosition.left || available !== lastPosition.available)
+        const scroll = layoutChanged ? lastPosition.scroll : actualScroll
         const restore = clamped && available >= left
         const shift = previous === undefined || restore
           ? left - scroll : left - previous.left
