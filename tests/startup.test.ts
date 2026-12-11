@@ -77,15 +77,22 @@ test(
       },
     })
     await until({
-      what: 'all startup Titans to be measured',
+      what: 'startup summary and Titan resume to be logged',
       check: async () => {
         await flushLogs()
+        const logged = lines()
+        const summary = logged.findLast(line => line.operation === 'startup.summary'
+          && line.correlationId !== previous)
 
-        return lines().some(line => line.operation === 'startup.summary' && line.correlationId !== previous)
+        return summary !== undefined && logged.some(line => line.correlationId === summary.correlationId
+          && line.operation === 'startup.phase' && line.name === 'session.resume' && line.taskId === '$titan')
       },
     })
-    await fetch(`http://127.0.0.1:${othrys.port()}/titan/default/`)
-    await fetch(`http://127.0.0.1:${othrys.port()}/titan/default/`)
+    const url = `http://127.0.0.1:${othrys.port()}/titan/default/`
+    const firstResponse = await fetch(url)
+    const secondResponse = await fetch(url)
+    expect(firstResponse.status).toBe(200)
+    expect(secondResponse.status).toBe(200)
     const page = await titan.page()
     await page.close()
     const secondPage = await titan.page()
@@ -159,6 +166,11 @@ test(
     }
 
     if (process.platform === 'darwin') {
+      expect(startup).toContainEqual(expect.objectContaining({
+        operation: 'startup.phase',
+        name: 'boot.identity',
+        ms: expect.any(Number),
+      }))
       expect(summary).toMatchObject({
         bootId: expect.stringMatching(/^\d+$/),
         firstAfterBoot: false,

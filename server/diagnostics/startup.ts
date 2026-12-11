@@ -21,11 +21,7 @@ interface Phase {
   sessionId?: string
 }
 type Recorder = ({ phase }: { phase: Phase }) => void
-type FinishPhase = ({
-  bytes,
-  count,
-  status }
-?: Pick<Phase, 'bytes' | 'count' | 'status'>) => void
+type FinishPhase = (result?: Pick<Phase, 'bytes' | 'count' | 'status'>) => void
 const ignorePhase: FinishPhase = () => {}
 const context = new AsyncLocalStorage<{
   record: Recorder
@@ -98,13 +94,9 @@ export function startupFile({
 }
 
 function bootIdentity(): {
-  bootId?: string
-  firstAfterBoot?: boolean
+  bootId: string
+  firstAfterBoot: boolean
 } {
-  if (process.platform !== 'darwin') {
-    return {}
-  }
-
   const bootTime = execFileSync(
     '/usr/sbin/sysctl',
     [
@@ -205,19 +197,28 @@ export function startStartup() {
       ms: performance.now(),
     },
   })
-  let boot: ReturnType<typeof bootIdentity> = {}
+  let boot: ReturnType<typeof bootIdentity> | undefined
 
-  try {
-    boot = bootIdentity()
-  } catch (error) {
-    emit({
-      line: {
-        level: 'warn',
-        operation: 'startup.boot',
-        correlationId,
-        error,
-      },
+  if (process.platform === 'darwin') {
+    const bootMeasured = measuredPhase({
+      name: 'boot.identity',
+      record,
     })
+
+    try {
+      boot = bootIdentity()
+    } catch (error) {
+      emit({
+        line: {
+          level: 'warn',
+          operation: 'startup.boot',
+          correlationId,
+          error,
+        },
+      })
+    } finally {
+      bootMeasured()
+    }
   }
 
   return {
@@ -290,6 +291,10 @@ export function startStartup() {
       phases.length = 0
 
       if (!published && status === 'failed') {
+        for (const entry of pending.splice(0)) {
+          logAt(entry)
+        }
+
         logAt({
           line: {
             ...summary,

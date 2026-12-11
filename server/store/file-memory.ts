@@ -291,11 +291,6 @@ function replayFile<Value>({
   id: string
   path: string
 }): FileSegment<Value> {
-  const finished = startupFile({
-    name: 'log.replay',
-    path,
-  })
-
   if (log.issue) {
     return {
       ...emptyFileSegment<Value>(),
@@ -303,6 +298,10 @@ function replayFile<Value>({
     }
   }
 
+  const finished = startupFile({
+    name: 'log.replay',
+    path,
+  })
   const accepted = cached && !log.fromStart ? new Map(cached.accepted.map(receipt => [
     receipt.id,
     receipt,
