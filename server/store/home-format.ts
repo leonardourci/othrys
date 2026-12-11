@@ -4,13 +4,15 @@ import { TitanError } from './errors.ts'
 import { othrysHome } from './paths.ts'
 import { privateDir, replaceFile } from './storage.ts'
 
-const HOME_FORMAT_VERSION = readFormatVersion({ text: readFileSync(
-  new URL(
-    './home-format.json',
-    import.meta.url,
+const HOME_FORMAT_VERSION = readFormatVersion({
+  text: readFileSync(
+    new URL(
+      './home-format.json',
+      import.meta.url,
+    ),
+    'utf8',
   ),
-  'utf8',
-) })
+})
 const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
 const UNVERSIONED_HOME_FORMAT = 1
 
