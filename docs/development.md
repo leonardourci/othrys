@@ -83,7 +83,7 @@ The Logs setting chooses Off (warnings and errors only), On (the default, one li
 pnpm dev
 ```
 
-`pnpm dev` runs an Othrys server with its own data folder (`~/.othrys-dev`, or `OTHRYS_DEV_HOME`), so it never competes with your installed server for your Titans, opening its `dev` Titan under `node --watch`, which restarts it when server code changes, and the Vite dev server, which updates the web app in place as you edit `ui/`. Open the URL Vite prints; it forwards the Titan's WebSocket to the dev server on port 4319 (set `OTHRYS_DEV_PORT` to change it).
+`pnpm dev` is developer mode: its own `~/.othrys-dev` home, server port 4319 and `dev` Titan, with server watching and Vite refresh.
 
 ### Owner-facing trials
 
@@ -131,6 +131,10 @@ For CI approval:
 ## Releases
 
 Othrys uses SemVer below 1.0 (`0.MINOR.PATCH`). A minor release adds features, and a patch release only fixes bugs. A build on a release tag uses that version, such as `v0.1.0`. Later builds on `main` use the next patch's canary version and count merge commits on the first-parent history since the last release tag. After 14 merges, the label is `v0.1.1-canary.14`. `othrys --version` includes the commit as build metadata, for example `v0.1.1-canary.14+944ad43`. The app shows the label in Settings › About and on the upgrade line in Titan's chat, where you can hover or tap to see the commit.
+
+Stable and canary use one installation and one home. The next canary must remain compatible with the last stable's data: accept and preserve unknown settings and stored fields, and validate known fields normally. Additive fields do not change the home format. A real format break requires a minor version bump before 1.0, a backup before migration, a bump to the home format version, and release notes that explicitly say going back is unavailable. Do not publish an incompatible canary on the previous stable's patch line.
+
+`server/store/home-format.json` declares the format a build supports; the build copies it into `dist/store/`. The home’s `home-format.json` records the stored data format as `{ "version": 1 }`, independently of the application version. An unversioned home is format 1 and gets its marker on startup. Before reading or migrating settings and task data, a build refuses a newer format with: “This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.” Unknown marker fields are preserved. For a format-breaking migration, stop the server, back up the data and the existing format marker before changing either, and write the new format only after the migration succeeds; restoration must restore both. The backup is for an explicit restore, never an automatic downgrade. The first version with this guard cannot make older binaries that lack it safe.
 
 `main` is the development line, which the canary channel follows, and every feature and fix pull request merges there. A release starts only when the owner asks for one, and takes these steps:
 
