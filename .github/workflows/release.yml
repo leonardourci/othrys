@@ -40,8 +40,12 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build voice server
+        run: pnpm voice:build
       - name: Build release app
         env:
+          OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
@@ -83,8 +87,12 @@ jobs:
       - run: corepack enable
       - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools
       - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build voice server
+        run: pnpm voice:build
       - name: Build release app
         env:
+          OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"

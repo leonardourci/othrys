@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
+      voice: ${{ steps.scope.outputs.voice }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +48,12 @@ jobs:
             if (!paths.length) throw new Error('Empty change list')
             const selected = select({ config, paths })
             const tests = selected.checks.includes('Lint, build and tests') ? 'all' : 'none'
+            const voice = paths.some(path =>
+              (path.startsWith('voice-server/') && !path.endsWith('.md')) ||
+              path.startsWith('scripts/voice/') ||
+              path === '.github/workflows/tests.yml')
             console.log('tests=' + tests)
+            console.log('voice=' + voice)
           " "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -105,3 +111,25 @@ jobs:
           path: ${{ runner.temp }}/test-files
           retention-days: 3
           if-no-files-found: ignore
+
+  voice:
+    name: Voice server
+    needs: scope
+    if: ${{ !cancelled() && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
+    environment: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Format
+        run: cargo fmt --manifest-path voice-server/Cargo.toml --all --check
+      - name: Native checks
+        run: cargo clippy --locked --manifest-path voice-server/Cargo.toml --all-targets -- -D warnings
+      - name: Native API and download tests
+        run: cargo test --locked --manifest-path voice-server/Cargo.toml
