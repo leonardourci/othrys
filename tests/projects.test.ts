@@ -35,7 +35,11 @@ let othrys: Othrys
 let stopServer: Othrys['stop'] | undefined
 let github: string
 const scratch = process.env.TMPDIR
-if (!scratch) throw new Error('Project tests require a scratch TMPDIR')
+
+if (!scratch) {
+  throw new Error('Project tests require a scratch TMPDIR')
+}
+
 const environment = { ...process.env }
 
 beforeEach(async () => {
@@ -90,6 +94,7 @@ afterEach(async () => {
     await stopServer?.()
   } finally {
     stopServer = undefined
+
     try {
       await closeNativeHomes()
     } finally {

@@ -77,6 +77,7 @@ exec "$OTHRYS_TEST_GIT" "$@"
     'listening',
   )
   const address = server.address()
+
   if (!address || typeof address === 'string') {
     server.close()
     throw new Error('Git gate did not bind a TCP port')
@@ -84,16 +85,24 @@ exec "$OTHRYS_TEST_GIT" "$@"
 
   let releaseRequested = false
   let connection: Socket | undefined
+
   const release = () => {
-    if (releaseRequested) return
+    if (releaseRequested) {
+      return
+    }
+
     releaseRequested = true
     connection?.end()
   }
+
   server.once(
     'connection',
     (socket: Socket) => {
       connection = socket
-      if (releaseRequested) socket.end()
+
+      if (releaseRequested) {
+        socket.end()
+      }
     },
   )
   const entered = once(
@@ -126,6 +135,7 @@ exec "$OTHRYS_TEST_GIT" "$@"
         'close',
       )
       server.close()
+
       try {
         await closed
       } finally {
