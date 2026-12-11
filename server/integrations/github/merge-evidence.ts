@@ -12,6 +12,7 @@ export interface MergeEvidence {
 
 export type MergeOutcome = {
   outcome: 'merged'
+  mergedAt?: string
   head: string
   commit: string
 } | {
@@ -364,6 +365,7 @@ export async function pullRequestMergeOutcome({ url }: { url: string }): Promise
         outcome: 'merged',
         head: details.head,
         commit: details.merge,
+        mergedAt: details.mergedAt,
       }
     }
 

@@ -19,6 +19,7 @@ import { git } from './setup/upgrade.ts'
 import { legacyDuplicate } from './setup/legacy.ts'
 import { createProject } from './setup/projects.ts'
 import { loadTitan } from '#core/store.ts'
+import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { flushLogs } from '#core/diagnostics.ts'
@@ -1168,6 +1169,154 @@ test(
     }
 
     expect(named({ items: await setupCheck({ ghAxi: executable }) })).not.toContain('gh-axi')
+  },
+)
+
+test(
+  'historical PR merges stay quiet while merges after linking wake Titan once',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    const session = await titan.chat({ text: 'Follow the cart pull requests.' })
+    await until({
+      what: 'the initial turn to finish',
+      check: () => session.answered === 1,
+    })
+    const scenarios = [
+      {
+        key: 'historical',
+        number: 81,
+        initial: 'merged',
+        mergedAt: '2000-01-01T00:00:00Z',
+        wakes: 0,
+      },
+      {
+        key: 'followed',
+        number: 82,
+        initial: 'open',
+        mergedAt: '2099-01-01T00:00:00Z',
+        wakes: 1,
+      },
+      {
+        key: 'first-read',
+        number: 83,
+        initial: 'merged',
+        mergedAt: '2099-01-01T00:00:00Z',
+        wakes: 1,
+      },
+    ] as const
+
+    for (const scenario of scenarios) {
+      const url = `https://github.com/o/shop/pull/${scenario.number}`
+      const publish = ({
+        state,
+        mergedAt = scenario.mergedAt,
+      }: {
+        state: 'open' | 'merged'
+        mergedAt?: string
+      }) => writeFileSync(
+        join(
+          github,
+          'o',
+          'shop',
+          `${scenario.number}.json`,
+        ),
+        JSON.stringify({
+          state,
+          mergedAt,
+          title: 'Ship the cart',
+          head: 'e'.repeat(40),
+        }),
+      )
+      publish({ state: scenario.initial })
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          scenario.key,
+          '--key',
+          scenario.key,
+          '--project',
+          'shop',
+        ],
+      })
+      await workerLine({
+        titan,
+        key: scenario.key,
+        line: `link: ${url} Cart pull request`,
+      })
+
+      const link = async (): Promise<Link | undefined> => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            scenario.key,
+            '--full',
+          ],
+        })
+
+        return task.links.find((item: Link) => item.url === url)
+      }
+
+      await until({
+        what: 'the initial PR observation',
+        check: async () => (await link())?.state === scenario.initial,
+      })
+      let mergedAt: string = scenario.mergedAt
+
+      if (scenario.initial === 'open') {
+        const linkedAt = (await link())?.linkedAt
+
+        if (!linkedAt) {
+          throw new Error('The followed pull request has no attachment time')
+        }
+
+        mergedAt = linkedAt.replace(
+          /\.\d{3}Z$/,
+          'Z',
+        )
+      }
+
+      publish({
+        state: 'merged',
+        mergedAt,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          scenario.key,
+        ],
+      })
+      await until({
+        what: 'the merged card state',
+        check: async () => (await link())?.state === 'merged',
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          scenario.key,
+        ],
+      })
+    }
+
+    await until({
+      what: 'Titan to receive the new merges',
+      check: () => scenarios.filter(item => item.wakes).every(item => session.received.some(text => text.includes(`merged: https://github.com/o/shop/pull/${item.number}`))),
+    })
+
+    for (const scenario of scenarios) {
+      const detail = `merged: https://github.com/o/shop/pull/${scenario.number}`
+      expect(session.received.filter(text => text.includes(detail))).toHaveLength(scenario.wakes)
+    }
   },
 )
 

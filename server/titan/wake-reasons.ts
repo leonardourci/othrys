@@ -175,13 +175,23 @@ function linkReasons({
   }
 
   if (after.state === 'merged') {
-    return before?.state === 'merged' ? [] : [
+    if (before?.state === 'merged') {
+      return []
+    }
+
+    const mergedAt = after.mergeProof?.mergedAt
+    const linkedAt = after.linkedAt
+    const mergedAfterLink = mergedAt !== undefined && linkedAt !== undefined
+      && Date.parse(mergedAt) > Date.parse(linkedAt)
+    const wasOpen = before?.state === 'open'
+
+    return wasOpen || mergedAfterLink ? [
       {
         kind: 'merged',
         card: card.id,
         detail: after.url,
       },
-    ]
+    ] : []
   }
 
   if (after.state === 'closed') {

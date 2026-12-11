@@ -32,6 +32,7 @@ export interface Link {
   number?: number
   title?: string
   state?: LinkState
+  linkedAt?: string
   checkedAt?: string
   draft?: boolean
   // A followed pull request's last seen checks summary and comment count, so only changes reach its worker.
@@ -55,6 +56,7 @@ export interface Link {
   mergeProof?: {
     head: string
     commit: string
+    mergedAt?: string
     confirmedAt: string
   }
 }

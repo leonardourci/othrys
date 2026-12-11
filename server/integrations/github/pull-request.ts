@@ -226,6 +226,7 @@ export interface PullRequestDetails {
   branch?: string
   base: string
   merged: boolean
+  mergedAt?: string
   merge?: string
   open: boolean
   draft: boolean
@@ -248,6 +249,7 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
       ref?: unknown
     }
     base?: { ref?: unknown }
+    merged_at?: unknown
     merged?: unknown
     merge_commit_sha?: unknown
     state?: unknown
@@ -275,6 +277,7 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
     branch: typeof value.head?.ref === 'string' ? value.head.ref : undefined,
     base,
     merged: value.merged,
+    mergedAt: typeof value.merged_at === 'string' ? value.merged_at : undefined,
     merge: value.merged ? merge as string : undefined,
     open: value.state === 'open',
     draft: value.draft,

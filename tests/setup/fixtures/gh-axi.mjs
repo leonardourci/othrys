@@ -120,6 +120,7 @@ if (args[0] === 'api') {
           user: { login: 'author' },
           mergeable: pr.state === 'open' && pr.conflicts !== null ? !pr.conflicts : null,
           merged,
+          merged_at: merged ? pr.mergedAt ?? null : null,
           merge_commit_sha: merged ? MERGE : null,
           state: pr.state === 'open' ? 'open' : 'closed',
           draft: Boolean(pr.draft),
