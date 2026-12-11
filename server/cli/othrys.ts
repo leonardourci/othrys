@@ -42,11 +42,15 @@ if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun
     })
     releasePreparationClaim()
   } catch (error) {
-    if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ALREADY_RUNNING') {
+    if (!error || typeof error !== 'object' || !('code' in error)) {
       throw error
     }
 
-    active = activeBuildDirectory({ root })
+    if (error.code === 'ALREADY_RUNNING') {
+      active = activeBuildDirectory({ root })
+    } else if (error.code !== 'HOME_FORMAT_NEWER' && error.code !== 'HOME_FORMAT_INVALID') {
+      throw error
+    }
   }
 } else if (isLauncher) {
   active = activeBuildDirectory({ root })
