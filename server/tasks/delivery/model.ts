@@ -29,6 +29,7 @@ export interface Link {
   src?: 'branch' | 'worker' | 'owner'
   kind: LinkKind
   url: string
+  aliases?: string[]
   number?: number
   title?: string
   state?: LinkState
@@ -59,6 +60,35 @@ export interface Link {
     mergedAt?: string
     confirmedAt: string
   }
+}
+
+export function canonicalPullRequestUrl({
+  cards,
+  url,
+}: {
+  cards: Card[]
+  url: string
+}): string {
+  const links = cards.flatMap(card => card.links).filter(link => link.kind === 'github_pr')
+    .toSorted((
+      a,
+      b,
+    ) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')
+      || a.url.localeCompare(b.url))
+  let canonical = url
+
+  for (let remaining = links.length; remaining > 0; remaining--) {
+    const redirected = links.find(link => link.url === canonical
+      || link.aliases?.includes(canonical))
+
+    if (!redirected || redirected.url === canonical) {
+      break
+    }
+
+    canonical = redirected.url
+  }
+
+  return canonical
 }
 
 export function readyForReview({ link }: { link: Link }): boolean {

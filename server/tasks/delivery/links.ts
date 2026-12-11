@@ -1,4 +1,4 @@
-import { LINK_KINDS, LINK_STATES, type Link } from './model.ts'
+import { canonicalPullRequestUrl, LINK_KINDS, LINK_STATES, type Link } from './model.ts'
 import { invalid } from '#core/command-validation.ts'
 import type { TitanState, Decision } from '#core/model.ts'
 import { base, type Meta } from '#core/command-meta.ts'
@@ -91,12 +91,14 @@ export function decideLink(
     ref,
     url,
     link,
+    canonical = false,
     meta,
   }: {
     state: TitanState
     ref: string
     url: string
     link: Link | null
+    canonical?: boolean
     meta: Meta
   },
 ): Decision {
@@ -104,16 +106,52 @@ export function decideLink(
     state,
     ref,
   })
-  const current = card.links.find(l => l.url === url)
+  const requestedUrl = url
+  url = canonicalPullRequestUrl({
+    cards: Object.values(state.cards),
+    url,
+  })
+  const current = card.links.find(l => l.url === requestedUrl)
+    ?? card.links.find(l => l.url === url)
+  const linkUrl = link?.url ?? url
+  const canonicalUrl = canonical ? linkUrl : canonicalPullRequestUrl({
+    cards: Object.values(state.cards),
+    url: linkUrl,
+  })
+  const duplicate = card.links.find(l => l.url === canonicalUrl && l !== current)
 
   if (!link && !current) {
     return { skipped: 'unchanged' }
   }
 
   const after = link ? {
+    ...duplicate,
     ...current,
     ...link,
+    url: canonicalUrl,
   } : null
+
+  if (after?.kind === 'github_pr') {
+    const aliases = new Set([
+      ...(current?.aliases ?? []),
+      ...(duplicate?.aliases ?? []),
+      ...(link?.aliases ?? []),
+    ])
+
+    if (current && current.url !== after.url) {
+      aliases.add(current.url)
+    }
+
+    if (requestedUrl !== after.url) {
+      aliases.add(requestedUrl)
+    }
+
+    aliases.delete(after.url)
+
+    if (aliases.size) {
+      after.aliases = [...aliases]
+    }
+  }
 
   if (after?.kind === 'github_pr' && current?.kind !== 'github_pr') {
     after.linkedAt = meta.at
@@ -139,7 +177,7 @@ export function decideLink(
       }),
       type: 'card.linked',
       data: {
-        url,
+        url: current?.url ?? url,
         before: current ?? null,
         after,
       },

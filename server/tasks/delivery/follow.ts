@@ -397,7 +397,10 @@ export async function followPullRequests({
     if (status.state !== 'merged' || outcome?.outcome === 'merged') {
       schedule?.read({
         card,
-        link,
+        link: {
+          ...link,
+          url: status.url ?? link.url,
+        },
         result: 'found',
         started,
       })
@@ -423,7 +426,8 @@ export async function followPullRequests({
     const reviewedReviewCount = reviewedChangeRequests === undefined
       ? link.reviewedReviewCount
       : status.reviewCount
-    const known = link.state === observedState && link.checks === status.checks.summary
+    const sameUrl = status.url === undefined || link.url === status.url
+    const known = sameUrl && link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
@@ -449,6 +453,7 @@ export async function followPullRequests({
 
         let observedLink: Link = {
           ...current,
+          url: status.url ?? current.url,
           state: observedState,
           checks: status.checks.summary,
           comments: status.comments,
@@ -483,6 +488,7 @@ export async function followPullRequests({
           ref: card.id,
           url: link.url,
           link: observedLink,
+          canonical: true,
           meta: {
             actor: 'othrys',
             at,
@@ -512,7 +518,7 @@ export async function followPullRequests({
       await refreshConfirmedProject({
         titanId,
         cardId: card.id,
-        url: link.url,
+        url: recorded.observed.url,
         proof: {
           head: outcome.head,
           commit: outcome.commit,
