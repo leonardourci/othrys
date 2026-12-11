@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
+import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
 import type { VoiceModel } from './voice-api.ts'
 
 export type VoicePhase =
@@ -35,6 +35,8 @@ const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
 
 const LEASE_RENEWAL_MS = 20_000
 const DOWNLOAD_POLL_MS = 1000
+// A download that reports no new bytes for this long has stalled; the owner can retry from the offer.
+const DOWNLOAD_STALL_MS = 60_000
 
 type Recording = {
   recorder: MediaRecorder
@@ -318,6 +320,9 @@ export function useVoiceInput<Saved>({
       try {
         await download()
 
+        let furthest = -1
+        let progressedAt = Date.now()
+
         for (;;) {
           const status = await voiceStatus()
 
@@ -331,6 +336,16 @@ export function useVoiceInput<Saved>({
 
           if (status.model.installed && status.phase === 'ready') {
             break
+          }
+
+          if (status.downloadedBytes > furthest) {
+            furthest = status.downloadedBytes
+            progressedAt = Date.now()
+          } else if (Date.now() - progressedAt > DOWNLOAD_STALL_MS) {
+            throw new TranscriptionError({
+              failure: 'unavailable',
+              message: 'The model download stopped making progress.',
+            })
           }
 
           setProgress({
