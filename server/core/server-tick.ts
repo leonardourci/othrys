@@ -83,6 +83,7 @@ export function createServerTick({
   let spoolDirty = true
   let spoolRetryAt = 0
   let lastSpoolDrainStartedAt = 0
+  let spoolDrainRunning = false
   let spoolTimer: ReturnType<typeof setTimeout> | undefined
   let lastSuccessAt: string | undefined
   let lastSuccessSeq: number | undefined
@@ -104,8 +105,11 @@ export function createServerTick({
       let repliesPending = false
 
       try {
-        if (spoolDirty && Date.now() >= spoolRetryAt) {
+        if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolRetryAt) {
+          clearTimeout(spoolTimer)
+          spoolTimer = undefined
           spoolDirty = false
+          spoolDrainRunning = true
           lastSpoolDrainStartedAt = Date.now()
 
           try {
@@ -114,6 +118,8 @@ export function createServerTick({
             spoolDirty = true
             spoolRetryAt = Date.now() + SPOOL_RETRY_MS
             throw error
+          } finally {
+            spoolDrainRunning = false
           }
         }
 
@@ -374,7 +380,7 @@ export function createServerTick({
         ]
           .filter((at): at is number => at !== undefined)
 
-        if (spoolDirty) {
+        if (spoolDirty && !spoolDrainRunning) {
           deadlines.push(spoolRetryAt)
         }
 
@@ -414,6 +420,11 @@ export function createServerTick({
     spooled() {
       spoolDirty = true
       spoolRetryAt = lastSpoolDrainStartedAt + SPOOL_BATCH_MS
+
+      if (spoolDrainRunning) {
+        return
+      }
+
       const wait = spoolRetryAt - Date.now()
 
       if (wait <= 0) {
