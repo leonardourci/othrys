@@ -887,7 +887,8 @@ test.each([
       })
 
       if (choice === 'closed') {
-        const duplicate = (await read()).asks.find((question: { url?: string }) => question.url === url)
+        const task = await read()
+        const duplicate = task.asks.find((question: { url?: string }) => question.url === url)
         await titan.owner({
           args: [
             'task',
