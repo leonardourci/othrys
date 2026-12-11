@@ -351,6 +351,10 @@ function checkOrder({
     harness,
     names,
   ] of Object.entries(order ?? {})) {
+    if (!HARNESSES.includes(harness as Harness)) {
+      continue
+    }
+
     const at = [
       ...segments,
       harness,
