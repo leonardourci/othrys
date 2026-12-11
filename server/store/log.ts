@@ -253,6 +253,7 @@ export function readLog({
         1,
         after.bytes - 1,
       )
+      readBytes += bytes
 
       if (bytes !== 1 || boundary[0] !== 10) {
         throw positionError({ path })
