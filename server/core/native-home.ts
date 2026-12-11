@@ -601,6 +601,32 @@ export class NativeHome {
     return activity
   }
 
+  private activityLogForRead({ dir }: { dir: string }): ActivityLog {
+    return this.activity.get(activityPath({ dir })) ?? this.activityLog({ dir })
+  }
+
+  forgetMovedTaskTurnLogs({
+    from,
+    to,
+    task,
+  }: {
+    from: string
+    to: string
+    task: string
+  }): void {
+    for (const titan of [
+      from,
+      to,
+    ]) {
+      const dir = taskFiles({
+        home: this.path,
+        titan,
+        task,
+      })
+      this.activity.delete(activityPath({ dir }))
+    }
+  }
+
   turnLogs({ titan }: { titan: string }): {
     scope: string
     activity: ActivityLog
@@ -610,7 +636,7 @@ export class NativeHome {
     return [
       {
         scope: titan,
-        activity: this.activityLog({
+        activity: this.activityLogForRead({
           dir: titanFiles({
             home: this.path,
             titan,
@@ -621,7 +647,7 @@ export class NativeHome {
         , task,
       ]) => !task.issue).map(([task]) => ({
         scope: task,
-        activity: this.activityLog({
+        activity: this.activityLogForRead({
           dir: taskFiles({
             home: this.path,
             titan,
