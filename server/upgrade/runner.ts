@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { pendingBuild, prepareActivation } from './pending.ts'
 import { installPrebuilt } from './artifacts.ts'
@@ -384,23 +384,24 @@ async function buildLocally({
       ],
       signal,
     })
-    symlinkSync(
-      join(
-        root,
-        'node_modules',
-      ),
-      join(
-        source,
-        'node_modules',
-      ),
-      'dir',
-    )
     const gitDirectory = await git({
       root,
       args: [
         'rev-parse',
         '--absolute-git-dir',
       ],
+    })
+    await pnpm({
+      root: source,
+      args: [
+        'install',
+        '--frozen-lockfile',
+      ],
+      env: {
+        GIT_DIR: gitDirectory,
+        GIT_WORK_TREE: source,
+      },
+      signal,
     })
     await pnpm({
       root: source,

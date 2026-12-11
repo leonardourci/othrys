@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import { expect, onTestFinished, test } from 'vitest'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { until } from './setup/until.ts'
-import { upgradeFolder } from './setup/upgrade.ts'
+import { git, upgradeFolder } from './setup/upgrade.ts'
 
 const execute = promisify(execFile)
 const repository = join(
@@ -381,5 +381,179 @@ test.each([
         encoding: 'utf8',
       },
     ).trim()).toBe(`v0.3.1-canary.1+${commit}`)
+  },
+)
+
+test(
+  'a fallback build keeps installed runtime dependencies usable',
+  async () => {
+    const root = join(
+      process.env.TMPDIR!,
+      'fallback-dependencies',
+    )
+    mkdirSync(root)
+    const folder = upgradeFolder({ root })
+    const realPnpm = process.env.OTHRYS_TEST_PNPM
+
+    if (!realPnpm) {
+      throw new Error('The dependency test needs pnpm on the original PATH.')
+    }
+
+    const { packageManager } = JSON.parse(readFileSync(
+      join(
+        repository,
+        'package.json',
+      ),
+      'utf8',
+    )) as { packageManager: string }
+    const env = {
+      ...process.env,
+      CI: 'true',
+    }
+    const author = folder.authorCheckout
+    mkdirSync(join(
+      author,
+      'runtime-value',
+    ))
+    folder.publish({
+      files: {
+        '.gitignore': 'built.txt\ndist/\nnode_modules/\n',
+        'package.json': JSON.stringify({
+          name: 'upgrade-runtime-test',
+          version: '0.0.1',
+          type: 'module',
+          packageManager,
+          scripts: { build: 'node build.mjs' },
+          dependencies: { 'runtime-value': 'file:./runtime-value' },
+        }),
+        'pnpm-workspace.yaml': 'packages: []\n',
+        'runtime-value/package.json': JSON.stringify({
+          name: 'runtime-value',
+          version: '1.0.0',
+          type: 'module',
+          exports: './index.js',
+        }),
+        'runtime-value/index.js': "export const value = 'runtime dependency works'\n",
+        'build.mjs': `import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+mkdirSync('dist/cli', { recursive: true })
+mkdirSync('dist/ui', { recursive: true })
+writeFileSync('dist/cli/othrys.js', "import { value } from 'runtime-value'; console.log(value)\\n")
+writeFileSync('dist/ui/index.html', '<h1>Runtime</h1>')
+const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+writeFileSync('dist/version.json', JSON.stringify({ label: 'v0.0.1-canary.1', commit }))
+`,
+      },
+      message: 'runtime with a local dependency',
+    })
+    await execute(
+      realPnpm,
+      [
+        'install',
+        '--offline',
+        '--lockfile-only',
+      ],
+      {
+        cwd: author,
+        env,
+      },
+    )
+    const installed = folder.publish({
+      files: {
+        'pnpm-lock.yaml': readFileSync(
+          join(
+            author,
+            'pnpm-lock.yaml',
+          ),
+          'utf8',
+        ),
+      },
+      message: 'lock the runtime dependency',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'fetch',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'reset',
+        '-q',
+        '--hard',
+        installed,
+      ],
+    })
+    await execute(
+      realPnpm,
+      [
+        'install',
+        '--offline',
+        '--frozen-lockfile',
+      ],
+      {
+        cwd: folder.install,
+        env,
+      },
+    )
+    await execute(
+      realPnpm,
+      [
+        'run',
+        'build',
+      ],
+      {
+        cwd: folder.install,
+        env,
+      },
+    )
+    const cli = join(
+      folder.install,
+      'dist/cli/othrys.js',
+    )
+    expect(execFileSync(
+      process.execPath,
+      [cli],
+      { encoding: 'utf8' },
+    ).trim()).toBe('runtime dependency works')
+    folder.publish({
+      files: { 'notes.txt': 'a new target commit' },
+      message: 'upgrade target',
+    })
+    const bin = join(
+      root,
+      'real-pnpm',
+    )
+    mkdirSync(bin)
+    writeFileSync(
+      join(
+        bin,
+        'pnpm',
+      ),
+      `#!/bin/sh\nexec '${realPnpm.replaceAll(
+        "'",
+        "'\\''",
+      )}' "$@"\n`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${bin}:${process.env.PATH}`
+    process.env.OTHRYS_GH_AXI = join(
+      root,
+      'unavailable-gh-axi',
+    )
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })
+    expect(result.state).toBe('upgraded')
+    expect(execFileSync(
+      process.execPath,
+      [cli],
+      { encoding: 'utf8' },
+    ).trim()).toBe('runtime dependency works')
   },
 )
