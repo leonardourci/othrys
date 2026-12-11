@@ -292,8 +292,20 @@ export function startupRevision(): string | undefined {
   return undefined
 }
 
+const STARTUP_CLAIM = Symbol.for('othrys.startupClaim')
+const startupClaim = globalThis as typeof globalThis & {
+  [STARTUP_CLAIM]?: () => void
+}
+
 // One server per Othrys home; a second start while the first is alive is refused.
-export function claimServer(): () => void {
+export function claimServer({ prepare }: { prepare?(): void } = {}): () => void {
+  const preparedClaim = startupClaim[STARTUP_CLAIM]
+
+  if (!prepare && preparedClaim) {
+    delete startupClaim[STARTUP_CLAIM]
+
+    return preparedClaim
+  }
   const path = join(
     othrysHome(),
     'server.lock',
@@ -338,6 +350,7 @@ export function claimServer(): () => void {
         })
       }
 
+      prepare?.()
       writeFileSync(
         path,
         owner,
@@ -365,7 +378,7 @@ export function claimServer(): () => void {
   }
 
   // A live owner cannot be replaced; releasing its claim does not write Titan state.
-  return () => {
+  const releaseClaim = () => {
     startup = undefined
     rmSync(
       startupPath(),
@@ -380,6 +393,19 @@ export function claimServer(): () => void {
         path,
         { force: true },
       )
+    }
+  }
+
+  if (!prepare) {
+    return releaseClaim
+  }
+
+  startupClaim[STARTUP_CLAIM] = releaseClaim
+
+  return () => {
+    if (startupClaim[STARTUP_CLAIM] === releaseClaim) {
+      delete startupClaim[STARTUP_CLAIM]
+      releaseClaim()
     }
   }
 }
