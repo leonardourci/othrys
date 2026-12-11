@@ -178,7 +178,10 @@ test.each([
     }
 
     if (recovery === 'legacy-claim') {
-      const entry = join(payload, 'dist/cli/othrys.js')
+      const entry = join(
+        payload,
+        'dist/cli/othrys.js',
+      )
       const legacyClaim = `
 if (process.argv.includes('serve')) {
   const fs = await import('node:fs')
@@ -188,8 +191,18 @@ if (process.argv.includes('serve')) {
   }
 }
 `
-      writeFileSync(entry, readFileSync(entry, 'utf8').replace('\n', `\n${legacyClaim}`))
+      writeFileSync(
+        entry,
+        readFileSync(
+          entry,
+          'utf8',
+        ).replace(
+          '\n',
+          `\n${legacyClaim}`,
+        ),
+      )
     }
+
     const commit = folder.publish({
       files: {
         'build.sh': `rm -rf dist\ncp -R '${payload}/dist' dist\n`,
