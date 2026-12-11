@@ -115,8 +115,10 @@ export function decideLink(
     ...link,
   } : null
 
-  if (after?.kind === 'github_pr') {
-    after.linkedAt = current?.linkedAt ?? meta.at
+  if (after?.kind === 'github_pr' && current?.kind !== 'github_pr') {
+    after.linkedAt = meta.at
+  } else if (after && after.kind !== 'github_pr') {
+    delete after.linkedAt
   }
 
   if (after && isStaleLink({

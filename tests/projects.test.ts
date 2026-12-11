@@ -1269,12 +1269,20 @@ test(
         what: 'the initial PR observation',
         check: async () => (await link())?.state === scenario.initial,
       })
-      const mergedAt = scenario.key === 'followed'
-        ? (await link())!.linkedAt!.replace(
+      let mergedAt: string = scenario.mergedAt
+
+      if (scenario.initial === 'open') {
+        const linkedAt = (await link())?.linkedAt
+
+        if (!linkedAt) {
+          throw new Error('The followed pull request has no attachment time')
+        }
+
+        mergedAt = linkedAt.replace(
           /\.\d{3}Z$/,
           'Z',
         )
-        : scenario.mergedAt
+      }
       publish({
         state: 'merged',
         mergedAt,
