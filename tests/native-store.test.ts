@@ -1202,8 +1202,7 @@ test(
     expect((await task()).attention).toContainEqual(expect.objectContaining({ key: 'volatile' }))
     expect(paths.map(path => readFileSync(path))).toEqual(before)
 
-    // An id a refused change used stays free, and a saved one stays taken however many changes follow it.
-    const rename = async ({
+    const rename = ({
       title,
       id,
     }: {
@@ -1237,6 +1236,7 @@ test(
       title: 'First',
       id: 'first-rename',
     })
+    expect((await task()).title).toBe('First')
     await rename({
       title: 'Second',
       id: 'second-rename',
