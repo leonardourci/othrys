@@ -254,6 +254,14 @@ test.each([
     reason: 'GitHub login',
   },
   {
+    name: 'an expired GitHub token',
+    settings: {
+      error: 'UNKNOWN',
+      message: 'gh: Bad credentials (HTTP 401)',
+    },
+    reason: 'GitHub login',
+  },
+  {
     name: 'an expired artifact',
     settings: { expired: true },
     reason: 'expired',

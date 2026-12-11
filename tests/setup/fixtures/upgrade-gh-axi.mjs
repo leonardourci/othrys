@@ -12,7 +12,7 @@ appendFileSync(
 )
 
 const fail = ({ code }) => {
-  console.log(`error: simulated GitHub failure\ncode: ${code}`)
+  console.log(`error: ${config.message ?? 'simulated GitHub failure'}\ncode: ${code}`)
   process.exit(1)
 }
 

@@ -66,12 +66,17 @@ async function downloadCanary({
   } catch (error) {
     signal?.throwIfAborted()
     const code = ghAxiErrorCode({ error })
+    const failed = error as {
+      stdout?: string
+      stderr?: string
+    }
+    const unauthorized = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`.includes('HTTP 401')
 
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' || code === 'GH_NOT_INSTALLED') {
       return 'GitHub CLI is unavailable.'
     }
 
-    if (code === 'AUTH_REQUIRED') {
+    if (code === 'AUTH_REQUIRED' || unauthorized) {
       return 'GitHub login is unavailable.'
     }
 
