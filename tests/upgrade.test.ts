@@ -1,3 +1,4 @@
+import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
@@ -1533,18 +1534,40 @@ test(
     })?.text).toBe('Upgraded to v0.10.1-canary.1')
 
     await follow({ channel: 'stable' })
+    expect(await upgradeAvailable({
+      root: folder.install,
+      channel: 'stable',
+    })).toBe(true)
     await until({
-      what: 'the stable hint to stay clear on a newer checkout',
-      check: () => upgradeNotice()?.available === false,
+      what: 'the stable hint to offer the older stable release',
+      check: () => upgradeNotice()?.available === true,
     })
     await upgrade({ titan })
-    const current = await settled({
+    const returned = await settled({
       titan,
-      state: 'current',
+      state: 'restarting',
     })
-    expect(current.to).toBe(four)
+    expect(returned.to).toBe(three)
+    expect(folder.head()).toBe(three)
+    expect(folder.built()).toBe('three')
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
+    await follow({ channel: 'canary' })
+    await upgrade({ titan })
+    const backOnCanary = await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(backOnCanary.to).toBe(four)
+    await othrys.restart()
+    await settled({
+      titan,
+      state: 'done',
+    })
     expect(folder.head()).toBe(four)
-    expect(folder.built()).toBe('four')
   },
 )
 
@@ -1576,5 +1599,225 @@ test(
         failed: 'backup' as UpgradeStepName,
       },
     })).toContain('failed while backup:')
+  },
+)
+
+test(
+  'a failed backward switch restores the canary checkout, build and saved tracked work',
+  async () => {
+    const stable = folder.publish({
+      files: {
+        'build.sh': building({
+          version: 'stable',
+          fail: true,
+        }),
+      },
+      message: 'stable',
+    })
+    folder.release({
+      tag: 'v0.4.0',
+      commit: stable,
+    })
+    const canary = folder.publish({
+      files: {
+        'build.sh': building({ version: 'canary' }),
+        'notes.txt': 'original',
+      },
+      message: 'canary',
+    })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    writeFileSync(
+      inInstall({ path: 'notes.txt' }),
+      'local edit',
+    )
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(result.state).toBe('failed')
+    expect(result.failed).toBe('build')
+    expect(result.rolledBack).toBe(true)
+    expect(folder.head()).toBe(canary)
+    expect(folder.built()).toBe('canary')
+    expect(readFileSync(
+      inInstall({ path: 'notes.txt' }),
+      'utf8',
+    )).toBe('local edit')
+  },
+)
+
+test(
+  'a backward switch refuses local-only commits and a target format older than the home',
+  async () => {
+    folder.release({
+      tag: 'v0.4.0',
+      commit: folder.first,
+    })
+    const canary = folder.publish({
+      files: { 'build.sh': building({ version: 'canary' }) },
+      message: 'canary',
+    })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    git({
+      cwd: folder.install,
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'local-only commit',
+      ],
+    })
+    const local = folder.head()
+    const refusedLocal = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(refusedLocal.state).toBe('failed')
+    expect(refusedLocal.error).toContain('local commits')
+    expect(folder.head()).toBe(local)
+    git({
+      cwd: folder.install,
+      args: [
+        'reset',
+        '--hard',
+        canary,
+      ],
+    })
+    const homeFormat = join(
+      process.env.OTHRYS_HOME!,
+      'home-format.json',
+    )
+    const previous = readFileSync(
+      homeFormat,
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      homeFormat,
+      previous,
+    ))
+    writeFileSync(
+      homeFormat,
+      JSON.stringify({ version: 2 }),
+    )
+    const refusedFormat = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(refusedFormat.state).toBe('failed')
+    expect(refusedFormat.error).toBe('This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.')
+    expect(folder.head()).toBe(canary)
+    expect(folder.built()).toBe('canary')
+  },
+)
+
+test(
+  'a backward switch refuses a release without a declared home format',
+  async () => {
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'rm',
+        'server/store/home-format.json',
+      ],
+    })
+    const stable = folder.publish({
+      files: { 'build.sh': building({ version: 'legacy stable' }) },
+      message: 'legacy stable',
+    })
+    folder.release({
+      tag: 'v0.3.0',
+      commit: stable,
+    })
+    const canary = folder.publish({
+      files: { 'build.sh': building({ version: 'canary' }) },
+      message: 'canary',
+    })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(result.state).toBe('failed')
+    expect(result.error).toContain('does not declare a supported home format')
+    expect(folder.head()).toBe(canary)
+  },
+)
+
+test(
+  'an interrupted backward switch rechecks the home format before rebuilding the older release',
+  async () => {
+    folder.release({
+      tag: 'v0.4.0',
+      commit: folder.first,
+    })
+    const canary = folder.publish({
+      files: { 'build.sh': building({ version: 'canary' }) },
+      message: 'canary',
+    })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    git({
+      cwd: folder.install,
+      args: [
+        'reset',
+        '--keep',
+        folder.first,
+      ],
+    })
+    const record = join(
+      folder.install,
+      git({
+        cwd: folder.install,
+        args: [
+          'rev-parse',
+          '--git-path',
+          'othrys-upgrade-from',
+        ],
+      }),
+    )
+    writeFileSync(
+      record,
+      JSON.stringify({
+        from: canary,
+        mergeTarget: folder.first,
+        stashes: [],
+      }),
+    )
+    const homeFormat = join(
+      process.env.OTHRYS_HOME!,
+      'home-format.json',
+    )
+    const previous = readFileSync(
+      homeFormat,
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      homeFormat,
+      previous,
+    ))
+    writeFileSync(
+      homeFormat,
+      JSON.stringify({ version: 2 }),
+    )
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })
+    expect(result.state).toBe('failed')
+    expect(result.error).toContain('This home was upgraded by a newer canary.')
+    expect(result.rolledBack).toBe(true)
+    expect(folder.head()).toBe(canary)
+    expect(folder.built()).toBe('canary')
   },
 )

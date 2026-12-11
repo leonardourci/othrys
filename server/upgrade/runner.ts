@@ -1,3 +1,4 @@
+import { ensureHomeFormat } from '#store/home-format.ts'
 import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { log } from '#core/diagnostics.ts'
@@ -222,12 +223,14 @@ function pathList({ paths }: { paths: string[] }) {
   return shown.join('\n')
 }
 
-async function checkFastForwardAndLocalFiles({
+async function checkCheckoutAndLocalFiles({
   root,
   to,
+  backward,
 }: {
   root: string
   to: string
+  backward: boolean
 }) {
   const forward = await isAncestor({
     root,
@@ -235,7 +238,7 @@ async function checkFastForwardAndLocalFiles({
     ancestor: 'HEAD',
   })
 
-  if (!forward) {
+  if (!forward && !backward) {
     throw new Error('The Othrys folder has commits the update does not, so it cannot fast-forward. Nothing was changed.')
   }
 
@@ -486,6 +489,10 @@ export async function upgradeAvailable({
       return false
     }
 
+    if (channel === 'stable') {
+      return true
+    }
+
     const knownRemote = await unknownOnFailure({
       read: () => git({
         root,
@@ -519,6 +526,73 @@ async function unknownOnFailure<T>({ read }: { read(): Promise<T> }) {
   } catch {
     return undefined
   }
+}
+
+async function checkStableReturn({
+  root,
+  to,
+  signal,
+}: {
+  root: string
+  to: string
+  signal?: AbortSignal
+}) {
+  await git({
+    root,
+    args: [
+      'fetch',
+      '--no-tags',
+      'origin',
+      MAIN,
+    ],
+    signal,
+  })
+  const published = await git({
+    root,
+    args: [
+      'rev-parse',
+      'FETCH_HEAD^{commit}',
+    ],
+  })
+  const publishedHead = await isAncestor({
+    root,
+    commit: published,
+    ancestor: 'HEAD',
+  })
+
+  if (!publishedHead) {
+    throw new Error('The Othrys folder has local commits that are not on origin main. Publish or move them before switching back to stable. Nothing was changed.')
+  }
+
+  await checkTargetHomeFormat({
+    root,
+    to,
+  })
+}
+
+async function checkTargetHomeFormat({
+  root,
+  to,
+}: {
+  root: string
+  to: string
+}) {
+  const format = await unknownOnFailure({
+    read: async () => JSON.parse(await git({
+      root,
+      args: [
+        'show',
+        `${to}:server/store/home-format.json`,
+      ],
+    })) as { version?: unknown } | null,
+  })
+  const version = format?.version
+
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+    throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support; nothing was changed.')
+  }
+
+  ensureHomeFormat({ supportedVersion: version })
 }
 
 async function upgradeFacts({ root }: { root: string }): Promise<string[]> {
@@ -787,6 +861,19 @@ async function upgrade({
             throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
           }
 
+          const backward = await isAncestor({
+            root,
+            commit: from,
+            ancestor: head,
+          })
+
+          if (backward) {
+            await checkTargetHomeFormat({
+              root,
+              to: head,
+            })
+          }
+
           to = head
 
           return
@@ -838,13 +925,24 @@ async function upgrade({
           ancestor: to,
         })
 
-        if (pulledAlready) {
+        const backward = channel === 'stable' && pulledAlready && head !== to
+
+        if (pulledAlready && !backward) {
           return
         }
 
-        await checkFastForwardAndLocalFiles({
+        if (backward) {
+          await checkStableReturn({
+            root,
+            to,
+            signal,
+          })
+        }
+
+        await checkCheckoutAndLocalFiles({
           root,
           to,
+          backward,
         })
         await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
@@ -867,7 +965,11 @@ async function upgrade({
         saveAttempt()
         await rewriteCheckout({
           root,
-          args: [
+          args: backward ? [
+            'reset',
+            '--keep',
+            to,
+          ] : [
             'merge',
             '--ff-only',
             '--no-overwrite-ignore',
