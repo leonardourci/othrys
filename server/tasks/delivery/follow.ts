@@ -70,16 +70,16 @@ function workerNews({
     return undefined
   }
 
-  const pr = pullRequestRef({ url: link.url })
+  const pr = pullRequestRef({ url: observed.url })
   const repo = pr ? ` --repo ${pr.repo}` : ''
-  const number = pr ? pr.number : link.url
+  const number = pr ? pr.number : observed.url
   const news: string[] = []
 
   if (base && newlyConflicting({
     before: link,
     after: observed,
   })) {
-    news.push(`${link.url} has conflicts with \`${base}\`. Fetch the latest base branch from the pull request's repository, merge it into your branch, resolve the conflicts, run the checks and push.`)
+    news.push(`${observed.url} has conflicts with \`${base}\`. Fetch the latest base branch from the pull request's repository, merge it into your branch, resolve the conflicts, run the checks and push.`)
   }
 
   const requested = newChangeRequests({
@@ -88,23 +88,23 @@ function workerNews({
   })
 
   if (requested.length) {
-    news.push(`Changes requested by ${requested.join(', ')} on ${link.url}. Read the review with \`gh-axi pr view ${number}${repo} --reviews\`, address it on your branch and push.`)
+    news.push(`Changes requested by ${requested.join(', ')} on ${observed.url}. Read the review with \`gh-axi pr view ${number}${repo} --reviews\`, address it on your branch and push.`)
   }
 
   if (status.checks.failed > failedChecks({ checks: link.checks })) {
-    news.push(`Checks failed on ${link.url}: ${status.checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
+    news.push(`Checks failed on ${observed.url}: ${status.checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
   }
 
   if (link.comments !== undefined && status.comments > link.comments) {
     const count = status.comments - link.comments
-    news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${link.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
+    news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
   }
 
   const finished = link.checks !== undefined && link.checks !== status.checks.summary
     && status.checks.pending === 0 && status.checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
-    news.push(`Checks finished on ${link.url}: ${status.checks.summary}.`)
+    news.push(`Checks finished on ${observed.url}: ${status.checks.summary}.`)
   }
 
   return news.length ? news.join('\n\n') : undefined
