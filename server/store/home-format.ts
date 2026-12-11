@@ -14,7 +14,13 @@ const { version: HOME_FORMAT_VERSION } = JSON.parse(readFileSync(
 const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
 const UNVERSIONED_HOME_FORMAT = 1
 
-export function ensureHomeFormat({ initialize = false }: { initialize?: boolean } = {}): void {
+export function ensureHomeFormat({
+  initialize = false,
+  supportedVersion = HOME_FORMAT_VERSION,
+}: {
+  initialize?: boolean
+  supportedVersion?: number
+} = {}): void {
   const path = join(
     othrysHome(),
     'home-format.json',
@@ -51,7 +57,7 @@ export function ensureHomeFormat({ initialize = false }: { initialize?: boolean 
     })
   }
 
-  if (version > HOME_FORMAT_VERSION) {
+  if (version > supportedVersion) {
     throw new TitanError({
       code: 'HOME_FORMAT_NEWER',
       message: NEWER_FORMAT,
