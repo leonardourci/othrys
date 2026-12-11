@@ -231,8 +231,14 @@ test(
       changes: {
         expiredRunId: 122,
         runs: [
-          { ...successfulPush, id: 122 },
-          { ...successfulPush, id: 123 },
+          {
+            ...successfulPush,
+            id: 122,
+          },
+          {
+            ...successfulPush,
+            id: 123,
+          },
         ],
       },
     })
