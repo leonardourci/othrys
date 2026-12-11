@@ -1,6 +1,6 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Ask, Card } from '#tasks/model.ts'
-import { cardLanding, readyForReview, type Link } from './model.ts'
+import { canonicalPullRequestUrl, cardLanding, readyForReview, type Link } from './model.ts'
 import { titanEvent, reportActor } from '#titan/titan.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import { openAsks } from '#tasks/ask-state.ts'
@@ -34,6 +34,12 @@ export function canonicalMergeQuestion({
   card: Card
   url: string
 }) {
+  const cards = Object.values(state?.cards ?? linkedCards ?? { [card.id]: card })
+  const canonicalUrl = ({ url }: { url: string }) => canonicalPullRequestUrl({
+    cards,
+    url,
+  })
+  url = canonicalUrl({ url })
   const facts = card.facts?.mergeQuestions
 
   // The server decides among every card's questions for the card's own pull requests.
@@ -58,9 +64,8 @@ export function canonicalMergeQuestion({
     }
   }
 
-  const cards = Object.values(state?.cards ?? linkedCards ?? { [card.id]: card })
   const questions = cards.flatMap(card => (card.asks ?? [])
-    .filter(ask => ask.kind === 'merge' && ask.url === url)
+    .filter(ask => ask.kind === 'merge' && ask.url && canonicalUrl({ url: ask.url }) === url)
     .map(ask => {
       const decisionAt = Math.max(
         Date.parse(ask.at),
@@ -83,15 +88,37 @@ export function canonicalMergeQuestion({
     b,
   ) => b.decisionAt - a.decisionAt || a.ask.id.localeCompare(b.ask.id))[0]
 
-  // Retiring an older alias must not hide a newer pending decision.
-  if (latest && !latest.ask.answered && !latest.ask.closed) {
-    return latest
-  }
-
-  return questions.sort((
+  const answered = questions.filter(question => question.ask.answered && !question.ask.closed)
+    .sort((
+      a,
+      b,
+    ) => b.decisionAt - a.decisionAt || a.ask.id.localeCompare(b.ask.id))[0]
+  const mostRecent = questions.toSorted((
     a,
     b,
   ) => b.activeAt - a.activeAt || a.ask.id.localeCompare(b.ask.id))[0]
+
+  if (latest && !latest.ask.answered && !latest.ask.closed) {
+    const observedAt = cards.flatMap(card => card.links)
+      .find(link => link.url === url && link.canonicalUrlObservedAt)?.canonicalUrlObservedAt
+    const unansweredAlias = answered && answered.ask.url !== latest.ask.url
+      && !latest.ask.reaskedAt && observedAt && latest.decisionAt <= Date.parse(observedAt)
+
+    if (unansweredAlias) {
+      const laterClosure = questions.filter(question => question.ask.closed
+        && question.activeAt >= answered.decisionAt)
+        .sort((
+          a,
+          b,
+        ) => b.activeAt - a.activeAt || a.ask.id.localeCompare(b.ask.id))[0]
+
+      return laterClosure ?? answered
+    }
+
+    return latest
+  }
+
+  return mostRecent
 }
 
 export function isCanonicalQuestion({
@@ -166,8 +193,12 @@ export function* retireableReviewQuestions({
     card,
   }))
   const ownerReviewCardIds = new Set(ownerReviewCards.map(card => card.id))
+  const canonicalUrl = ({ url }: { url: string }) => canonicalPullRequestUrl({
+    cards,
+    url,
+  })
   const ownerReviewUrls = new Set(ownerReviewCards.flatMap(card =>
-    card.links.map(link => link.url)))
+    card.links.map(link => canonicalUrl({ url: link.url }))))
 
   for (const {
     cardId,
@@ -177,7 +208,7 @@ export function* retireableReviewQuestions({
       continue
     }
 
-    if (ask.url && ownerReviewUrls.has(ask.url)) {
+    if (ask.url && ownerReviewUrls.has(canonicalUrl({ url: ask.url }))) {
       continue
     }
 
@@ -229,7 +260,11 @@ export function reconcileAsks({
       continue
     }
 
-    const link = card.links.find(link => link.url === ask.url)
+    const askUrl = ask.url ? canonicalPullRequestUrl({
+      cards: Object.values(state.cards),
+      url: ask.url,
+    }) : undefined
+    const link = card.links.find(link => link.url === askUrl)
     const settled = link?.state === 'merged' || link?.state === 'closed'
     const moot = ask.kind === 'merge' && settled
 
@@ -289,6 +324,11 @@ export function reconcileAsks({
     })
 
     if (existing && !existing.ask.closed) {
+      continue
+    }
+
+    if (existing?.ask.closed && event.type === 'card.linked'
+      && event.data.before && event.data.before.url !== link.url) {
       continue
     }
 
