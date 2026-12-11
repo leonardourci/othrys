@@ -1,6 +1,7 @@
 import type { TitanState } from '#core/model.ts'
 import type { Ask, Card } from '#tasks/model.ts'
 import { activeAsks, openAsks } from '#tasks/ask-state.ts'
+import { canonicalPullRequestUrl } from '#tasks/delivery/model.ts'
 import { isCanonicalQuestion } from '#tasks/delivery/merge-questions.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMentions } from '#titan/mentions.ts'
@@ -49,8 +50,12 @@ export function chatDecisions({
         return []
       }
 
-      const relatedTask = ask.kind === 'merge' && ask.url
-        ? cards.find(task => context.has(task.id) && task.links.some(link => link.url === ask.url))
+      const askUrl = ask.url ? canonicalPullRequestUrl({
+        cards,
+        url: ask.url,
+      }) : undefined
+      const relatedTask = ask.kind === 'merge' && askUrl
+        ? cards.find(task => context.has(task.id) && task.links.some(link => link.url === askUrl))
         : undefined
       const visible = card.id === TITAN_CARD || context.has(card.id) || !!relatedTask
 
