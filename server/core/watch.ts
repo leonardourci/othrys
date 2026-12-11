@@ -160,22 +160,30 @@ function follow({
   const pollChanged = () => {
     let current = fingerprint({ target: path })
 
+    // Listing a file only throws, and a watched file is polled often.
+    const folder = statSync(
+      path,
+      { throwIfNoEntry: false },
+    )?.isDirectory()
+
     try {
       // Directory timestamps do not change when an existing child is edited in place.
-      current += readdirSync(
-        path,
-        {
-          encoding: 'utf8',
-          recursive,
-        },
-      ).sort()
-        .map(filename => `\n${filename}:${fingerprint({
-          target: join(
-            path,
-            filename,
-          ),
-        })}`)
-        .join('')
+      if (folder) {
+        current += readdirSync(
+          path,
+          {
+            encoding: 'utf8',
+            recursive,
+          },
+        ).sort()
+          .map(filename => `\n${filename}:${fingerprint({
+            target: join(
+              path,
+              filename,
+            ),
+          })}`)
+          .join('')
+      }
     } catch (error) {
       if (![
         'ENOENT',
