@@ -68,9 +68,11 @@ const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {})
 
 const archive = ({
   manifestCommit = commit,
+  embeddedCommit = commit,
   checksum = true,
 }: {
   manifestCommit?: string
+  embeddedCommit?: string
   checksum?: boolean
 } = {}) => {
   writeFileSync(
@@ -94,7 +96,7 @@ const archive = ({
     ),
     JSON.stringify({
       label: 'v0.3.1-canary.1',
-      commit,
+      commit: embeddedCommit,
     }),
   )
   const path = join(
@@ -218,6 +220,22 @@ const upgrade = async ({ state }: { state: string }) => {
 test(
   'a verified canary build replaces the CLI and UI without running the local build',
   async () => {
+    const successfulPush = {
+      head_sha: commit,
+      head_branch: 'main',
+      event: 'push',
+      path: '.github/workflows/build.yml',
+      conclusion: 'success',
+    }
+    configure({
+      changes: {
+        expiredRunId: 122,
+        runs: [
+          { ...successfulPush, id: 122 },
+          { ...successfulPush, id: 123 },
+        ],
+      },
+    })
     const operation = await upgrade({ state: 'waiting' })
     expect(folder.head()).toBe(commit)
     expect(folder.built()).toBe('one')
@@ -327,6 +345,7 @@ test.each([
 test.each([
   { failure: 'checksum' },
   { failure: 'commit' },
+  { failure: 'embedded commit' },
   { failure: 'download' },
 ])(
   'a $failure failure preserves the previous working build and checkout',
@@ -339,12 +358,16 @@ test.each([
       archive({ manifestCommit: 'a'.repeat(40) })
     }
 
+    if (failure === 'embedded commit') {
+      archive({ embeddedCommit: 'a'.repeat(40) })
+    }
+
     if (failure === 'download') {
       configure({ changes: { downloadError: true } })
     }
 
     const operation = await upgrade({ state: 'failed' })
-    expect(operation.error).toContain(failure)
+    expect(operation.error).toContain(failure === 'embedded commit' ? 'version does not match' : failure)
     expect(operation).toMatchObject({
       failed: 'build',
       rolledBack: true,

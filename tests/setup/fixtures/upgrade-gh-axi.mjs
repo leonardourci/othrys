@@ -39,12 +39,14 @@ if (args[0] === 'api') {
       },
     })
   } else if (args[1].endsWith('/artifacts')) {
+    const expired = Boolean(config.expired) || args[1].endsWith(`/runs/${config.expiredRunId}/artifacts`)
+
     payload({
       value: {
         artifacts: [
           {
             name: `othrys-build-${config.commit}`,
-            expired: config.expired ?? false,
+            expired,
           },
         ],
       },

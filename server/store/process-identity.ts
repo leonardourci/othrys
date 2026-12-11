@@ -1,9 +1,8 @@
 import { execFileSync } from 'node:child_process'
 
-// The agent host of earlier builds recorded its start in local time (see stopOldHost); everything else uses UTC.
 export function processStart({
   pid,
-  localTime = false,
+  localTime: legacyAgentHostTime = false,
 }: {
   pid: number
   localTime?: boolean
@@ -27,7 +26,7 @@ export function processStart({
         ],
         env: {
           ...process.env,
-          ...localTime ? {} : { TZ: 'UTC' },
+          ...legacyAgentHostTime ? {} : { TZ: 'UTC' },
           LC_ALL: 'C',
         },
       },

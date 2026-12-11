@@ -87,6 +87,8 @@ async function downloadCanary({
     throw error
   }
 
+  let expired = false
+
   for (const run of runs) {
     signal?.throwIfAborted()
     const trusted = run.head_sha === commit && run.head_branch === 'main' && run.event === 'push' && run.path === WORKFLOW_PATH && run.conclusion === 'success'
@@ -109,7 +111,8 @@ async function downloadCanary({
     }
 
     if (artifact.expired) {
-      return 'The CI build artifact has expired.'
+      expired = true
+      continue
     }
 
     await command({
@@ -131,7 +134,7 @@ async function downloadCanary({
     return undefined
   }
 
-  return 'No CI build is available for this commit.'
+  return expired ? 'The CI build artifact has expired.' : 'No CI build is available for this commit.'
 }
 
 async function downloadStable({
