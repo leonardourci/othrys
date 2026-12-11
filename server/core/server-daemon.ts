@@ -1,3 +1,4 @@
+import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
@@ -114,7 +115,10 @@ export async function startServer({
 }): Promise<RunningServer> {
   const starting = performance.now()
   const releaseClaim = claimServer()
+  const startup = startStartup()
+  const settingsLoaded = startup.phase({ name: 'settings.load' })
   let epoch: string
+  let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
     try {
@@ -130,7 +134,15 @@ export async function startServer({
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()
-    epoch = nativeHome().epoch
+    settingsLoaded()
+    logs = startServerLogs({
+      settings: readSettings().settings,
+      processLineMs: options.processLineMs,
+    })
+    startup.publish()
+    const homeLoaded = startup.phase({ name: 'home.load' })
+    epoch = await startup.during({ run: async () => nativeHome().epoch })
+    homeLoaded()
     const finished = await finishSettingsMove()
 
     for (const name of [
@@ -146,20 +158,24 @@ export async function startServer({
       }
     }
   } catch (error) {
+    startup.finish({ status: 'failed' })
+    logs?.close()
     releaseClaim()
     throw error
   }
 
-  const logs = startServerLogs({
-    settings: readSettings().settings,
-    processLineMs: options.processLineMs,
-  })
+  const serverLogs = logs
 
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
   })
   let importing = true
+  const startingTitans = new Set([
+    ...titanIds(),
+    titanId,
+    'default',
+  ])
   const mounts = new Map<string, Promise<MountedTitan>>()
   const served = new Map<string, MountedTitan>()
   const unmountedStops = new Set<Promise<void>>()
@@ -291,6 +307,20 @@ export async function startServer({
       , id,
       rest,
     ] = TITAN_PATH.exec(path) ?? []
+
+    const isPage = id !== undefined && (rest === '/' || pageRoute({ path: rest }))
+      && req.method === 'GET'
+
+    if (isPage) {
+      res.once(
+        'finish',
+        () => {
+          if (res.statusCode === 200) {
+            startup.milestone({ name: 'page.first' })
+          }
+        },
+      )
+    }
 
     if (id !== undefined) {
       const mount = served.get(id)
@@ -506,6 +536,7 @@ export async function startServer({
     })
   }
 
+  const listening = startup.phase({ name: 'http.listen' })
   const http = createServer(async (
     req,
     res,
@@ -648,16 +679,23 @@ export async function startServer({
               disconnect: () => ws.terminate(),
             },
           })
+
           const send = ({
             message,
             snapshot,
           }: {
             message: ServerMessage
             snapshot?: boolean
-          }) => outbox.send({
-            message,
-            snapshot,
-          })
+          }) => {
+            if (message.type === 'latest') {
+              startup.milestone({ name: 'live.first' })
+            }
+
+            return outbox.send({
+              message,
+              snapshot,
+            })
+          }
 
           const sendHome = ({ message }: { message: HomeMessage }) => {
             send({ message })
@@ -886,11 +924,13 @@ export async function startServer({
       )
     })
   } catch (error) {
-    logs.close()
+    startup.finish({ status: 'failed' })
+    serverLogs.close()
     releaseClaim()
     throw error
   }
 
+  listening()
   const bound = (http.address() as { port: number }).port
   const serverUrl = `http://127.0.0.1:${bound}/`
 
@@ -962,13 +1002,25 @@ export async function startServer({
     }
 
     const opening = performance.now()
-    const started = mountTitan({
-      titanId: id,
-      url: `http://127.0.0.1:${bound}/titan/${id}/`,
-      open,
-      titansChanged,
-      ...options,
-    })
+
+    const openTitan = () => {
+      const opened = startupPhase({
+        name: 'titan.open',
+        titanId: id,
+      })
+
+      return mountTitan({
+        titanId: id,
+        url: `http://127.0.0.1:${bound}/titan/${id}/`,
+        open,
+        titansChanged,
+        ...options,
+      }).finally(() => opened())
+    }
+
+    const started = startingTitans.has(id)
+      ? startup.during({ run: openTitan })
+      : openTitan()
     mounts.set(
       id,
       started,
@@ -1190,7 +1242,7 @@ export async function startServer({
       appliedRevision = revision
       openedNativeHome()?.applySettings()
       allowedHosts = settings.allowedHosts
-      logs.apply({ settings })
+      serverLogs.apply({ settings })
       served.forEach(m => m.settings())
     }
 
@@ -1309,7 +1361,7 @@ export async function startServer({
         ms: performance.now() - stopping,
       })
       await flushLogs()
-      logs.close()
+      serverLogs.close()
       releaseClaim()
     }
   }
@@ -1404,6 +1456,7 @@ export async function startServer({
       } satisfies ServerInfo),
     })
   } catch (error) {
+    startup.finish({ status: 'failed' })
     await close()
     throw error
   }
@@ -1415,11 +1468,17 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
-  setImmediate(() => {
-    if (!closed) {
-      mountAll()
-    }
-  })
+  setImmediate(() => background({
+    name: 'startup completion',
+    run: async () => {
+      if (!closed) {
+        await Promise.all([...startingTitans].map(id => mountDiscoveredTitan({ id })))
+      }
+
+      startup.finish({ status: 'ready' })
+      startingTitans.clear()
+    },
+  }))
 
   background({
     name: 'name Titans',
