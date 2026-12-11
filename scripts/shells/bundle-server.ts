@@ -28,14 +28,19 @@ export async function bundleServer({
     throw new Error('OTHRYS_DESKTOP_VERSION must be a release or canary version')
   }
 
-  execFileSync(
-    'pnpm',
-    [
-      'run',
-      'build',
-    ],
-    { stdio: 'inherit' },
-  )
+  const prepared = process.env.OTHRYS_BUILD_DIRECTORY
+
+  if (!prepared) {
+    execFileSync(
+      'pnpm',
+      [
+        'run',
+        'build',
+      ],
+      { stdio: 'inherit' },
+    )
+  }
+
   const root = JSON.parse(await readFile(
     'package.json',
     'utf8',
@@ -45,7 +50,10 @@ export async function bundleServer({
     { recursive: true },
   )
   await cp(
-    'dist',
+    join(
+      prepared ?? '.',
+      'dist',
+    ),
     join(
       output,
       'dist',
