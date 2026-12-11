@@ -361,8 +361,14 @@ function changes({
   ])) {
     compare({
       key: section,
-      left: Object.hasOwn(previous, section) ? previous[section] : undefined,
-      right: Object.hasOwn(next, section) ? next[section] : undefined,
+      left: Object.hasOwn(
+        previous,
+        section,
+      ) ? previous[section] : undefined,
+      right: Object.hasOwn(
+        next,
+        section,
+      ) ? next[section] : undefined,
       depth: section === 'titans' || section === 'projects' ? 2 : Number(SECTIONS.includes(section)),
     })
   }

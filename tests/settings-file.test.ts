@@ -1066,10 +1066,18 @@ test(
       )
     })
 
-    const replacement = settingsReplacement({ value: { ...original, futureSection } })
+    const replacement = settingsReplacement({
+      value: {
+        ...original,
+        futureSection,
+      },
+    })
     expect(replacement.changed).toEqual(['futureSection'])
     const saved = updateSettingsFile({
-      meta: { actor: 'owner', at: new Date().toISOString() },
+      meta: {
+        actor: 'owner',
+        at: new Date().toISOString(),
+      },
       update: () => replacement.document,
     })
     expect(saved.changed).toEqual(['futureSection'])
