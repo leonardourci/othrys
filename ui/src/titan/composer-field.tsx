@@ -51,6 +51,14 @@ export interface ComposerFieldHandle {
   }): void
   attach({ files }: { files: File[] }): void
   insertBlock({ block }: { block: string }): string
+  caret(): number
+  insertText({
+    text,
+    caret,
+  }: {
+    text: string
+    caret: number
+  }): void
   mention(): void
   closePickers(): void
 }
@@ -932,6 +940,37 @@ export function ComposerField({
     return edit.text
   }
 
+  // Where the next typed character would land: the caret while the field has focus, else the end.
+  const caret = () => input.current && document.activeElement === input.current
+    ? selectionRange({ field: input.current }).end
+    : draftView({ text: current.current }).display.length
+
+  // Dictated text goes in at a caret saved earlier, set off from the words around it, and the caret lands after it.
+  const insertText = ({
+    text,
+    caret: at,
+  }: {
+    text: string
+    caret: number
+  }) => {
+    const shown = draftView({ text: current.current }).display
+    const caretAt = Math.min(
+      at,
+      shown.length,
+    )
+    const spaced = `${/\S$/.test(shown.slice(
+      0,
+      caretAt,
+    )) ? ' ' : ''}${text.trim()}${/^\S/.test(shown.slice(caretAt)) ? ' ' : ''}`
+    write(replaceDisplay({
+      text: current.current,
+      from: caretAt,
+      to: caretAt,
+      insert: spaced,
+    }))
+    input.current?.focus()
+  }
+
   const {
     attach,
     settleAfterComposition,
@@ -1055,6 +1094,8 @@ export function ComposerField({
       write,
       attach,
       insertBlock,
+      caret,
+      insertText,
       mention: startMention,
       closePickers,
     }),

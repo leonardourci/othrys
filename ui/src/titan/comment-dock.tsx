@@ -1,17 +1,21 @@
 import { createPortal } from 'react-dom'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
+import { VoiceControl } from '#web-voice/voice-control.tsx'
+import type { Voice } from '#web-voice/voice-input.ts'
 
 export function CommentDock({
   host,
   passage,
   comment,
   quote,
+  voice,
 }: {
   host: Element
   passage: string
   comment(): void
   quote(): void
+  voice: Voice
 }) {
   return createPortal(
     <div
@@ -28,6 +32,7 @@ export function CommentDock({
         <Icon name="quote" size={ICON_SIZE.inline} />
         Quote
       </SelectionActionButton>
+      <VoiceControl voice={voice} label="Dictate comment on selection" />
     </div>,
     host,
   )

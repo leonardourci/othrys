@@ -1,15 +1,19 @@
 import type { Ref } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
+import { VoiceControl } from '#web-voice/voice-control.tsx'
+import type { Voice } from '#web-voice/voice-input.ts'
 
 export function CommentPill({
   ref,
   comment,
   quote,
+  voice,
 }: {
   ref: Ref<HTMLDivElement>
   comment(): void
   quote(): void
+  voice: Voice
 }) {
   return (
     <div
@@ -37,6 +41,8 @@ export function CommentPill({
         Quote
         <kbd>⇧↵</kbd>
       </SelectionActionButton>
+      <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
+      <VoiceControl voice={voice} label="Dictate comment on selection" className="[&_.button]:size-6.5! [&_.button]:min-h-6.5!" />
     </div>
   )
 }
