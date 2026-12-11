@@ -1,4 +1,4 @@
-import { ensureHomeFormat } from '#store/home-format.ts'
+import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { log } from '#core/diagnostics.ts'
@@ -577,18 +577,19 @@ async function checkTargetHomeFormat({
   root: string
   to: string
 }) {
-  const format = await unknownOnFailure({
-    read: async () => JSON.parse(await git({
-      root,
-      args: [
-        'show',
-        `${to}:server/store/home-format.json`,
-      ],
-    })) as { version?: unknown } | null,
+  const version = await unknownOnFailure({
+    read: async () => readFormatVersion({
+      text: await git({
+        root,
+        args: [
+          'show',
+          `${to}:server/store/home-format.json`,
+        ],
+      }),
+    }),
   })
-  const version = format?.version
 
-  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+  if (version === undefined) {
     throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support; nothing was changed.')
   }
 

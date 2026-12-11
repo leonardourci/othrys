@@ -4,13 +4,15 @@ import { TitanError } from './errors.ts'
 import { othrysHome } from './paths.ts'
 import { privateDir, replaceFile } from './storage.ts'
 
-const { version: HOME_FORMAT_VERSION } = JSON.parse(readFileSync(
-  new URL(
-    './home-format.json',
-    import.meta.url,
+const HOME_FORMAT_VERSION = readFormatVersion({
+  text: readFileSync(
+    new URL(
+      './home-format.json',
+      import.meta.url,
+    ),
+    'utf8',
   ),
-  'utf8',
-)) as { version: number }
+})
 const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
 const UNVERSIONED_HOME_FORMAT = 1
 
@@ -25,13 +27,13 @@ export function ensureHomeFormat({
     othrysHome(),
     'home-format.json',
   )
-  let saved: unknown
+  let text: string
 
   try {
-    saved = JSON.parse(readFileSync(
+    text = readFileSync(
       path,
       'utf8',
-    ))
+    )
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw error
@@ -48,6 +50,18 @@ export function ensureHomeFormat({
     return
   }
 
+  const version = readFormatVersion({ text })
+
+  if (version > supportedVersion) {
+    throw new TitanError({
+      code: 'HOME_FORMAT_NEWER',
+      message: NEWER_FORMAT,
+    })
+  }
+}
+
+export function readFormatVersion({ text }: { text: string }): number {
+  const saved: unknown = JSON.parse(text)
   const version = typeof saved === 'object' && saved !== null && 'version' in saved ? saved.version : undefined
 
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
@@ -57,10 +71,5 @@ export function ensureHomeFormat({
     })
   }
 
-  if (version > supportedVersion) {
-    throw new TitanError({
-      code: 'HOME_FORMAT_NEWER',
-      message: NEWER_FORMAT,
-    })
-  }
+  return version
 }
