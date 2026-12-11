@@ -103,6 +103,7 @@ export function canonicalMergeQuestion({
       .find(link => link.url === url && link.canonicalUrlObservedAt)?.canonicalUrlObservedAt
     const unansweredAlias = answered && answered.ask.url !== latest.ask.url
       && !latest.ask.reaskedAt && observedAt && latest.decisionAt <= Date.parse(observedAt)
+
     if (unansweredAlias) {
       const laterClosure = questions.filter(question => question.ask.closed
         && question.activeAt >= answered.decisionAt)
