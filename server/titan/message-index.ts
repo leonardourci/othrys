@@ -1,0 +1,146 @@
+import type { TitanState } from '#core/model.ts'
+import type { TitanMessage } from './model.ts'
+import type { ThreadEntry } from './transcripts-read.ts'
+import { deliveredWords, normalizedMessageText, ownMessage } from './chat-messages.ts'
+import { titanConfig } from './config.ts'
+
+export const MESSAGE_WINDOW = 32
+
+export interface MessageIndex {
+  titan: string
+  oldestFirst: TitanMessage[]
+  positions: Map<string, number>
+  positionsByDeliveredWords: Map<string, number[]>
+}
+
+const indexesByMessageList = new WeakMap<TitanMessage[], MessageIndex>()
+
+export function messageIndex({ state }: { state: TitanState }): MessageIndex {
+  const records = state.titanMessages ?? []
+  const titan = titanConfig({ state }).titan.id
+  const known = indexesByMessageList.get(records)
+
+  if (known?.titan === titan) {
+    return known
+  }
+
+  const oldestFirst = records.filter(message => message.titan === titan)
+    .sort((
+      a,
+      b,
+    ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+  const positions = new Map<string, number>()
+  const positionsByDeliveredWords = new Map<string, number[]>()
+
+  oldestFirst.forEach((
+    message,
+    position,
+  ) => {
+    positions.set(
+      message.id,
+      position,
+    )
+
+    for (const copy of deliveredWords({ message })) {
+      const found = positionsByDeliveredWords.get(copy)
+
+      if (found) {
+        found.push(position)
+        continue
+      }
+
+      positionsByDeliveredWords.set(
+        copy,
+        [position],
+      )
+    }
+  })
+
+  const index = {
+    titan,
+    oldestFirst,
+    positions,
+    positionsByDeliveredWords,
+  }
+  indexesByMessageList.set(
+    records,
+    index,
+  )
+
+  return index
+}
+
+export function windowMessages({
+  index,
+  start,
+  end,
+  transcript,
+}: {
+  index: MessageIndex
+  start: number
+  end: number
+  transcript: ThreadEntry[]
+}): TitanMessage[] {
+  const window = index.oldestFirst.slice(
+    start,
+    end,
+  )
+
+  if (start === 0) {
+    return window
+  }
+
+  const olderMatches = new Map<number, TitanMessage>()
+
+  for (const entry of transcript) {
+    const { inputUuid } = entry
+    const recorded = inputUuid === undefined ? undefined : index.positions.get(inputUuid)
+
+    if (recorded !== undefined && recorded < end) {
+      const message = index.oldestFirst[recorded]
+
+      if (recorded < start && message) {
+        olderMatches.set(
+          recorded,
+          message,
+        )
+      }
+
+      continue
+    }
+
+    if (!ownMessage({ entry })) {
+      continue
+    }
+
+    const words = normalizedMessageText(entry)
+    const matchingPositions = index.positionsByDeliveredWords.get(words) ?? []
+
+    for (const position of matchingPositions) {
+      if (position >= start) {
+        break
+      }
+
+      const message = index.oldestFirst[position]
+
+      if (message && (entry.at === undefined || message.at <= entry.at)) {
+        olderMatches.set(
+          position,
+          message,
+        )
+      }
+    }
+  }
+
+  const matched = [...olderMatches].sort((
+    [first],
+    [second],
+  ) => first - second).map(([
+    , message,
+  ]) => message)
+
+  return [
+    ...matched,
+    ...window,
+  ]
+}

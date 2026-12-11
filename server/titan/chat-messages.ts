@@ -62,6 +62,44 @@ export const injectedInstructions = ({
   provider?: string
 }) => provider === 'codex' && ownMessage({ entry }) && /^# AGENTS\.md instructions(?: for [^\n]*)?\s*<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>\s*$/.test(entry.text.trim())
 
+export const normalizedMessageText = ({ text }: { text: string }) => text.trim().replace(
+  /\s+/g,
+  ' ',
+)
+
+const deliveredWordsByMessage = new WeakMap<TitanMessage, Set<string>>()
+
+export const deliveredWords = ({ message }: { message: TitanMessage }) => {
+  const cached = deliveredWordsByMessage.get(message)
+
+  if (cached) {
+    return cached
+  }
+
+  const text = message.details ? `${message.text}\n\n${message.details}` : message.text
+  const sent = message.context ? `${text}\n\n${message.context}` : text
+  const deliveredWithLegacyForms = [
+    titanDelivery({ message }),
+    text,
+    sent,
+  ]
+
+  if (!reportActor({ actor: message.actor })) {
+    deliveredWithLegacyForms.push(
+      withoutInjected({ text }),
+      withoutInjected({ text: sent }),
+    )
+  }
+
+  const words = new Set(deliveredWithLegacyForms.map(copy => normalizedMessageText({ text: copy })))
+  deliveredWordsByMessage.set(
+    message,
+    words,
+  )
+
+  return words
+}
+
 export function titanMessages({
   messages,
   transcript,
@@ -87,37 +125,13 @@ export function titanMessages({
       provider,
     })
   })
-  const normalized = ({ text }: { text: string }) => text.trim().replace(
-    /\s+/g,
-    ' ',
-  )
   const recorded: ThreadEntry[] = [], replaced = new Set<ThreadEntry>()
   const owned: Owned[] = []
   const rewritten = new Map<ThreadEntry, ThreadEntry>()
   const ownCopies = new Map(transcript.filter(entry => ownMessage({ entry })).map(entry => [
     entry,
-    normalized(entry),
+    normalizedMessageText(entry),
   ]))
-
-  // A copy is known by what Othrys delivered: reports never show, the owner's own words always do.
-  const deliveredWords = ({ message }: { message: TitanMessage }) => {
-    const text = message.details ? `${message.text}\n\n${message.details}` : message.text
-    const sent = message.context ? `${text}\n\n${message.context}` : text
-    // An older server delivered a report as its bare words; the transcript reader drops harness markup the owner quoted.
-    const delivered = reportActor({ actor: message.actor }) ? [
-      titanDelivery({ message }),
-      text,
-      sent,
-    ] : [
-      titanDelivery({ message }),
-      text,
-      sent,
-      withoutInjected({ text }),
-      withoutInjected({ text: sent }),
-    ]
-
-    return new Set(delivered.map(copy => normalized({ text: copy })))
-  }
 
   const claims = new Map<TitanMessage, ThreadEntry>(), claimed = new Set<ThreadEntry>()
   const pairable = messages.filter(message => message.actor !== TITAN_ACTOR && message.actor !== 'othrys' && !message.stopped)
