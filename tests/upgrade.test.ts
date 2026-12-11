@@ -1568,6 +1568,7 @@ test(
       state: 'done',
     })
     expect(folder.head()).toBe(four)
+    expect(folder.built()).toBe('four')
   },
 )
 
@@ -1716,16 +1717,32 @@ test(
   },
 )
 
-test(
-  'a backward switch refuses a release without a declared home format',
-  async () => {
-    git({
-      cwd: folder.authorCheckout,
-      args: [
-        'rm',
-        'server/store/home-format.json',
-      ],
-    })
+test.each([
+  { declaration: undefined, error: 'does not declare a supported home format' },
+  { declaration: '{"version":0}', error: 'must be a positive whole number' },
+])(
+  'a backward switch refuses a release when its home format declaration is $declaration',
+  async ({ declaration, error }) => {
+    const path = 'server/store/home-format.json'
+
+    if (declaration === undefined) {
+      git({
+        cwd: folder.authorCheckout,
+        args: [
+          'rm',
+          path,
+        ],
+      })
+    } else {
+      writeFileSync(
+        join(
+          folder.authorCheckout,
+          path,
+        ),
+        declaration,
+      )
+    }
+
     const stable = folder.publish({
       files: { 'build.sh': building({ version: 'legacy stable' }) },
       message: 'legacy stable',
@@ -1747,7 +1764,7 @@ test(
       channel: 'stable',
     })
     expect(result.state).toBe('failed')
-    expect(result.error).toContain('does not declare a supported home format')
+    expect(result.error).toContain(error)
     expect(folder.head()).toBe(canary)
   },
 )

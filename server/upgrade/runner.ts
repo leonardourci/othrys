@@ -577,22 +577,29 @@ async function checkTargetHomeFormat({
   root: string
   to: string
 }) {
-  const version = await unknownOnFailure({
-    read: async () => readFormatVersion({
-      text: await git({
-        root,
-        args: [
-          'show',
-          `${to}:server/store/home-format.json`,
-        ],
-      }),
-    }),
+  const path = 'server/store/home-format.json'
+  const declaration = await git({
+    root,
+    args: [
+      'ls-tree',
+      to,
+      '--',
+      path,
+    ],
   })
 
-  if (version === undefined) {
-    throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support; nothing was changed.')
+  if (!declaration) {
+    throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support.')
   }
 
+  const contents = await git({
+    root,
+    args: [
+      'show',
+      `${to}:${path}`,
+    ],
+  })
+  const version = readFormatVersion({ text: contents })
   ensureHomeFormat({ supportedVersion: version })
 }
 
