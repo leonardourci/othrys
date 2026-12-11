@@ -150,6 +150,8 @@ export function decideLink(
 
     if (aliases.size) {
       after.aliases = [...aliases]
+    } else {
+      delete after.aliases
     }
   }
 

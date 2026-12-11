@@ -975,11 +975,13 @@ test.each([
 
     const events = await readEvents({ titanId: titan.id })
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
-    expect(redirected).toBeDefined()
+    if (!redirected) {
+      throw new Error('The URL replacement was not recorded')
+    }
     expect((await titan.ownerRefused({
       args: [
         'undo',
-        redirected!.id,
+        redirected.id,
       ],
     })).code).toBe('NOT_UNDOABLE')
     writeFileSync(
@@ -1012,6 +1014,15 @@ test.each([
       state: loadTitan({ titanId: titan.id }).state,
       card: movedBack,
     }).reviews).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'link',
+        'transfer',
+        '--url',
+        url,
+      ],
+    })
+    expect((await read()).links.map((link: Link) => link.url)).toEqual([oldUrl])
   },
 )
 

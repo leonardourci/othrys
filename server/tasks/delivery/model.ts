@@ -69,26 +69,35 @@ export function canonicalPullRequestUrl({
   cards: Card[]
   url: string
 }): string {
-  const links = cards.flatMap(card => card.links).filter(link => link.kind === 'github_pr')
+  const links = cards.flatMap(card => card.links)
+    .filter(link => link.kind === 'github_pr' && link.aliases?.length)
     .toSorted((
       a,
       b,
     ) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')
       || a.url.localeCompare(b.url))
-  let canonical = url
+  const knownUrls = new Set([url])
+
+  const sharesUrl = (link: Link) => knownUrls.has(link.url)
+    || link.aliases?.some(alias => knownUrls.has(alias))
 
   for (let remaining = links.length; remaining > 0; remaining--) {
-    const redirected = links.find(link => link.url === canonical
-      || link.aliases?.includes(canonical))
+    const size = knownUrls.size
 
-    if (!redirected || redirected.url === canonical) {
-      break
+    for (const link of links.filter(sharesUrl)) {
+      knownUrls.add(link.url)
+
+      for (const alias of link.aliases ?? []) {
+        knownUrls.add(alias)
+      }
     }
 
-    canonical = redirected.url
+    if (knownUrls.size === size) {
+      break
+    }
   }
 
-  return canonical
+  return links.find(sharesUrl)?.url ?? url
 }
 
 export function readyForReview({ link }: { link: Link }): boolean {

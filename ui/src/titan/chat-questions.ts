@@ -50,12 +50,16 @@ export function chatDecisions({
         return []
       }
 
-      const askUrl = ask.url ? canonicalPullRequestUrl({
+      const askUrl = ask.kind === 'merge' && ask.url ? canonicalPullRequestUrl({
         cards,
         url: ask.url,
       }) : undefined
-      const relatedTask = ask.kind === 'merge' && askUrl
-        ? cards.find(task => context.has(task.id) && task.links.some(link => link.url === askUrl))
+      const relatedTask = askUrl
+        ? cards.find(task => context.has(task.id) && task.links.some(link => link.kind === 'github_pr'
+          && canonicalPullRequestUrl({
+            cards,
+            url: link.url,
+          }) === askUrl))
         : undefined
       const visible = card.id === TITAN_CARD || context.has(card.id) || !!relatedTask
 
