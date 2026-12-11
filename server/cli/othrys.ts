@@ -32,15 +32,18 @@ const isLauncher = import.meta.dirname === join(
   root,
   'dist/cli',
 )
+
 function supportedHomeFormat({ directory }: { directory: string }): number {
   try {
-    return readFormatVersion({ text: readFileSync(
-      join(
-        directory,
-        'store/home-format.json',
+    return readFormatVersion({
+      text: readFileSync(
+        join(
+          directory,
+          'store/home-format.json',
+        ),
+        'utf8',
       ),
-      'utf8',
-    ) })
+    })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return 1

@@ -423,7 +423,10 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     if (activeFormat) {
       const previousHome = process.env.OTHRYS_HOME
       process.env.OTHRYS_HOME = home
-      const marker = join(home, 'home-format.json')
+      const marker = join(
+        home,
+        'home-format.json',
+      )
       writeFileSync(
         marker,
         JSON.stringify({ version: 3 }),
@@ -441,8 +444,14 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         })
         expect(folder.head()).toBe(folder.first)
         expect(activeBuildDirectory({ root: folder.install })).toBeUndefined()
-        expect(existsSync(join(folder.install, '.othrys-upgrade'))).toBe(false)
-        expect(existsSync(join(root, 'calls.jsonl'))).toBe(false)
+        expect(existsSync(join(
+          folder.install,
+          '.othrys-upgrade',
+        ))).toBe(false)
+        expect(existsSync(join(
+          root,
+          'calls.jsonl',
+        ))).toBe(false)
         expect(info()?.pid).toBe(initial.pid)
         expect(await page()).toContain('Old runtime')
       } finally {
@@ -498,13 +507,22 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       if (activeFormat) {
         activatePendingBuild({ root: folder.install })
         writeFileSync(
-          join(home, 'home-format.json'),
+          join(
+            home,
+            'home-format.json',
+          ),
           JSON.stringify({ version: 2 }),
         )
-        const newerHome = join(root, 'unsupported-home')
+        const newerHome = join(
+          root,
+          'unsupported-home',
+        )
         mkdirSync(newerHome)
         writeFileSync(
-          join(newerHome, 'home-format.json'),
+          join(
+            newerHome,
+            'home-format.json',
+          ),
           JSON.stringify({ version: 3 }),
         )
         const refused = spawnSync(

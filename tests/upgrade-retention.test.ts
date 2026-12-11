@@ -7,27 +7,30 @@ import { activatePendingBuild, activeBuildDirectory, pendingBuild, prepareActiva
 
 const scan = vi.hoisted(() => ({ pids: [] as number[] }))
 
-vi.mock('node:child_process', async importOriginal => {
-  const real = await importOriginal<typeof import('node:child_process')>()
+vi.mock(
+  'node:child_process',
+  async importOriginal => {
+    const real = await importOriginal<typeof import('node:child_process')>()
 
-  return {
-    ...real,
-    execFileSync: ((
-      command: string,
-      args: readonly string[],
-      options: ExecFileSyncOptionsWithStringEncoding,
-    ) => real.execFileSync(
-      command,
-      args[0] === '-axww' ? [
-        '-ww',
-        '-p',
-        scan.pids.join(','),
-        ...args.slice(1),
-      ] : args,
-      options,
-    )) as typeof real.execFileSync,
-  }
-})
+    return {
+      ...real,
+      execFileSync: ((
+        command: string,
+        args: readonly string[],
+        options: ExecFileSyncOptionsWithStringEncoding,
+      ) => real.execFileSync(
+        command,
+        args[0] === '-axww' ? [
+          '-ww',
+          '-p',
+          scan.pids.join(','),
+          ...args.slice(1),
+        ] : args,
+        options,
+      )) as typeof real.execFileSync,
+    }
+  },
+)
 
 test(
   'reclamation keeps two activated builds and retries older builds held by live processes',
@@ -36,21 +39,31 @@ test(
       process.env.TMPDIR!,
       'runtime-retention',
     )
-    mkdirSync(join(
-      root,
-      'dist',
-    ), { recursive: true })
+    mkdirSync(
+      join(
+        root,
+        'dist',
+      ),
+      { recursive: true },
+    )
     const pending = pendingBuild({ root })
+
     const activate = ({ digit }: { digit: string }) => {
       const commit = digit.repeat(40)
-      mkdirSync(join(
-        pending,
-        'dist/ui',
-      ), { recursive: true })
-      mkdirSync(join(
-        pending,
-        'source/node_modules',
-      ), { recursive: true })
+      mkdirSync(
+        join(
+          pending,
+          'dist/ui',
+        ),
+        { recursive: true },
+      )
+      mkdirSync(
+        join(
+          pending,
+          'source/node_modules',
+        ),
+        { recursive: true },
+      )
       writeFileSync(
         join(
           pending,
@@ -143,10 +156,12 @@ test(
 
     const byCommand = await hold({
       cwd: root,
-      args: [join(
-        command.directory,
-        'source/node_modules',
-      )],
+      args: [
+        join(
+          command.directory,
+          'source/node_modules',
+        ),
+      ],
     })
     const byDirectory = await hold({
       cwd: join(
