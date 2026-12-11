@@ -975,9 +975,11 @@ test.each([
 
     const events = await readEvents({ titanId: titan.id })
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
+
     if (!redirected) {
       throw new Error('The URL replacement was not recorded')
     }
+
     expect((await titan.ownerRefused({
       args: [
         'undo',
