@@ -1025,6 +1025,36 @@ test(
 )
 
 test(
+  'hook events that arrive together all reach the page without another hook to wake the server',
+  async () => {
+    const cwd = join(
+      process.env.TMPDIR!,
+      'burst',
+    )
+    const sessions = [
+      'burst-1',
+      'burst-2',
+      'burst-3',
+    ]
+    await Promise.all(sessions.map(session => hook({
+      event: 'UserPromptSubmit',
+      payload: {
+        session_id: session,
+        cwd,
+        prompt: `Prompt of ${session}`,
+      },
+    })))
+
+    for (const session of sessions) {
+      expect((await until({
+        what: `the ${session} report to land`,
+        check: () => sessionFacts({ session }),
+      })).title).toBe(`Prompt of ${session}`)
+    }
+  },
+)
+
+test(
   'a large hook report survives a server that stops reading after the first 8 KiB',
   async () => {
     const dir = join(
