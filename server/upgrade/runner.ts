@@ -1,5 +1,7 @@
-import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { pendingBuild, prepareActivation } from './pending.ts'
+import { installPrebuilt } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
 import { replaceFile } from '#store/storage.ts'
@@ -318,18 +320,120 @@ const pnpm = ({
   root,
   args,
   signal,
+  buildDirectory,
+  env,
 }: {
   root: string
   args: string[]
   signal?: AbortSignal
+  buildDirectory?: string
+  env?: Record<string, string>
 }) => run({
   root,
   command: 'pnpm',
   args,
   timeout: BUILD_MS,
-  env: { CI: 'true' },
+  env: {
+    CI: 'true',
+    ...env,
+    ...buildDirectory ? { OTHRYS_BUILD_DIRECTORY: buildDirectory } : {},
+  },
   signal,
 })
+
+async function buildLocally({
+  root,
+  commit,
+  signal,
+}: {
+  root: string
+  commit: string
+  signal?: AbortSignal
+}) {
+  const directory = mkdtempSync(join(
+    root,
+    '.othrys-build-',
+  ))
+
+  try {
+    const archive = join(
+      directory,
+      'source.tar',
+    )
+    const source = join(
+      directory,
+      'source',
+    )
+    mkdirSync(source)
+    await git({
+      root,
+      args: [
+        'archive',
+        '--format=tar',
+        `--output=${archive}`,
+        commit,
+      ],
+      signal,
+    })
+    await run({
+      root: source,
+      command: 'tar',
+      args: [
+        '-xf',
+        archive,
+      ],
+      signal,
+    })
+    symlinkSync(
+      join(
+        root,
+        'node_modules',
+      ),
+      join(
+        source,
+        'node_modules',
+      ),
+      'dir',
+    )
+    const gitDirectory = await git({
+      root,
+      args: [
+        'rev-parse',
+        '--absolute-git-dir',
+      ],
+    })
+    await pnpm({
+      root: source,
+      args: [
+        'run',
+        'build',
+      ],
+      env: {
+        GIT_DIR: gitDirectory,
+        GIT_WORK_TREE: source,
+      },
+      signal,
+    })
+    renameSync(
+      join(
+        source,
+        'dist',
+      ),
+      join(
+        pendingBuild({ root }),
+        'dist',
+      ),
+    )
+  } finally {
+    rmSync(
+      directory,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  }
+}
 
 interface RemoteTarget {
   ref: string
@@ -901,6 +1005,16 @@ async function upgrade({
       })
     }
 
+    const destination = pendingBuild({ root })
+    rmSync(
+      destination,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+    mkdirSync(destination)
+
     await step({
       name: 'install',
       work: () => pnpm({
@@ -914,14 +1028,32 @@ async function upgrade({
     })
     await step({
       name: 'build',
-      work: () => pnpm({
-        root,
-        args: [
-          'run',
-          'build',
-        ],
-        signal,
-      }),
+      work: async () => {
+        const tag = channel === 'stable' ? (await git({
+          root,
+          args: [
+            'tag',
+            '--points-at',
+            pulled,
+          ],
+        })).split('\n').find(tag => RELEASE_VERSION_TAG.test(tag)) : undefined
+        const artifact = await installPrebuilt({
+          root,
+          commit: pulled,
+          channel,
+          tag,
+          signal,
+        })
+        reasons.push(artifact.reason)
+
+        if (!artifact.installed) {
+          await buildLocally({
+            root,
+            commit: pulled,
+            signal,
+          })
+        }
+      },
     })
 
     if (refreshDesktop && process.platform === 'darwin') {
@@ -933,6 +1065,7 @@ async function upgrade({
             'shell:refresh',
           ],
           signal,
+          buildDirectory: destination,
         })
       } catch (error) {
         signal?.throwIfAborted()
@@ -958,6 +1091,11 @@ async function upgrade({
 
     signal?.throwIfAborted()
 
+    prepareActivation({
+      root,
+      commit: pulled,
+    })
+
     return ended({
       result: {
         state: 'upgraded',
@@ -966,7 +1104,7 @@ async function upgrade({
         to: pulled,
         version: (readBuildVersion({
           out: join(
-            root,
+            destination,
             'dist',
           ),
         }) ?? gitVersion({ root }))?.label,
@@ -1004,6 +1142,14 @@ async function upgrade({
         `Going back failed too: ${(rollbackError as Error).message}`,
       ].filter(Boolean).join('\n')
     }
+
+    rmSync(
+      pendingBuild({ root }),
+      {
+        recursive: true,
+        force: true,
+      },
+    )
 
     return ended({
       result: {
@@ -1177,16 +1323,6 @@ async function rollback({
       args: [
         'install',
         '--frozen-lockfile',
-      ],
-    })
-  }
-
-  if (failed === 'build') {
-    await pnpm({
-      root,
-      args: [
-        'run',
-        'build',
       ],
     })
   }

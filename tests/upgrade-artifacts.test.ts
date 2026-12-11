@@ -1,0 +1,505 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { building, upgradeFolder } from './setup/upgrade.ts'
+
+const root = join(
+  process.env.TMPDIR!,
+  'upgrade-artifacts',
+)
+const assets = join(
+  root,
+  'assets',
+)
+const contents = join(
+  root,
+  'contents',
+)
+const configFile = join(
+  root,
+  'github.json',
+)
+const calls = join(
+  root,
+  'calls.jsonl',
+)
+let othrys: Othrys
+let titan: Titan
+let folder: ReturnType<typeof upgradeFolder>
+let commit: string
+let releaseTurn: () => void
+
+beforeAll(async () => {
+  mkdirSync(root)
+  mkdirSync(assets)
+  mkdirSync(
+    join(
+      contents,
+      'dist/cli',
+    ),
+    { recursive: true },
+  )
+  mkdirSync(
+    join(
+      contents,
+      'dist/ui',
+    ),
+    { recursive: true },
+  )
+  folder = upgradeFolder({ root })
+  othrys = await startOthrys({
+    upgradeRoot: folder.install,
+    restart: () => {},
+  })
+})
+
+const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {}) => writeFileSync(
+  configFile,
+  JSON.stringify({
+    commit,
+    assets,
+    calls,
+    ...changes,
+  }),
+)
+
+const archive = ({
+  manifestCommit = commit,
+  checksum = true,
+}: {
+  manifestCommit?: string
+  checksum?: boolean
+} = {}) => {
+  writeFileSync(
+    join(
+      contents,
+      'dist/cli/othrys.js',
+    ),
+    'console.log("prebuilt")\n',
+  )
+  writeFileSync(
+    join(
+      contents,
+      'dist/ui/index.html',
+    ),
+    '<h1>Prebuilt UI</h1>',
+  )
+  writeFileSync(
+    join(
+      contents,
+      'dist/version.json',
+    ),
+    JSON.stringify({
+      label: 'v0.3.1-canary.1',
+      commit,
+    }),
+  )
+  const path = join(
+    assets,
+    'othrys-server.tar.gz',
+  )
+  execFileSync(
+    'tar',
+    [
+      '-czf',
+      path,
+      '-C',
+      contents,
+      'dist',
+    ],
+  )
+  const sha256 = checksum ? createHash('sha256').update(readFileSync(path))
+    .digest('hex') : '0'.repeat(64)
+  writeFileSync(
+    join(
+      assets,
+      'othrys-server.json',
+    ),
+    JSON.stringify({
+      commit: manifestCommit,
+      sha256,
+    }),
+  )
+}
+
+beforeEach(async () => {
+  vi.restoreAllMocks()
+  folder.reset()
+  writeFileSync(
+    join(
+      folder.install,
+      'dist/ui/index.html',
+    ),
+    '<h1>Old UI</h1>',
+  )
+  titan = await othrys.titan()
+  const turn = othrys.claude.plan({
+    titan: titan.id,
+    text: 'stay active',
+    reply: 'Finished.',
+    hold: true,
+  })
+  await titan.chat({ text: 'stay active' })
+  releaseTurn = turn.release
+  writeFileSync(
+    calls,
+    '',
+  )
+  commit = folder.publish({
+    files: {
+      'build.sh': building({ version: 'local' }),
+      'package.json': JSON.stringify({ type: 'module' }),
+    },
+    message: 'target upgrade',
+  })
+  process.env.OTHRYS_GH_AXI = join(
+    import.meta.dirname,
+    'setup/fixtures/upgrade-gh-axi.mjs',
+  )
+  process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
+  configure()
+  archive()
+  await titan.owner({
+    args: [
+      'settings',
+      'set',
+      '--json',
+      JSON.stringify({ upgradeChannel: 'canary' }),
+    ],
+  })
+})
+
+const restartPrepared = async () => {
+  releaseTurn()
+  await until({
+    what: 'the prepared upgrade to leave its idle wait',
+    check: () => othrys.home().scopes[titan.id]?.state.upgrades?.at(-1)?.state !== 'waiting',
+  })
+  await othrys.restart()
+}
+
+afterEach(restartPrepared)
+
+const upgrade = async ({ state }: { state: string }) => {
+  const before = othrys.home().scopes[titan.id]?.state.upgrades?.length ?? 0
+  await titan.owner({
+    args: [
+      'titan',
+      'upgrade',
+    ],
+  })
+
+  const result = await until({
+    what: 'the artifact upgrade to finish preparing',
+    check: () => {
+      const operations = othrys.home().scopes[titan.id]?.state.upgrades ?? []
+      const latest = operations.at(-1)
+
+      const terminal = latest && [
+        'waiting',
+        'restarting',
+        'failed',
+        'refused',
+        'current',
+        'stopped',
+      ].includes(latest.state)
+
+      return operations.length > before && terminal ? latest : undefined
+    },
+  })
+  expect(result.state).toBe(state)
+
+  return result
+}
+
+test(
+  'a verified canary build replaces the CLI and UI without running the local build',
+  async () => {
+    const operation = await upgrade({ state: 'waiting' })
+    expect(folder.head()).toBe(commit)
+    expect(folder.built()).toBe('one')
+    expect(readFileSync(
+      join(
+        folder.install,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('Old UI')
+    await restartPrepared()
+    expect(readFileSync(
+      join(
+        folder.install,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('Prebuilt UI')
+
+    expect(operation.reasons?.join('\n')).toContain('verified CI build')
+  },
+)
+
+test.each([
+  {
+    name: 'an absent CLI',
+    settings: {},
+    missing: true,
+    reason: 'GitHub CLI',
+  },
+  {
+    name: 'a logged-out CLI',
+    settings: { error: 'AUTH_REQUIRED' },
+    reason: 'GitHub login',
+  },
+  {
+    name: 'an expired artifact',
+    settings: { expired: true },
+    reason: 'expired',
+  },
+  {
+    name: 'a missing artifact',
+    settings: { runs: [] },
+    reason: 'No CI build',
+  },
+  {
+    name: 'an untrusted workflow run',
+    settings: {
+      runs: [
+        {
+          id: 123,
+          head_sha: 'wrong',
+          head_branch: 'main',
+          event: 'pull_request',
+          path: '.github/workflows/tests.yml',
+          conclusion: 'success',
+        },
+      ],
+    },
+    reason: 'No CI build',
+  },
+])(
+  '$name falls back to a local build and explains why',
+  async ({
+    settings,
+    missing,
+    reason,
+  }) => {
+    configure({ changes: settings })
+
+    if (missing) {
+      process.env.OTHRYS_GH_AXI = join(
+        root,
+        'missing-gh-axi',
+      )
+    }
+
+    const operation = await upgrade({ state: 'waiting' })
+    expect(folder.built()).toBe('local')
+    expect(readFileSync(
+      join(
+        folder.install,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('Old UI')
+    await restartPrepared()
+    expect(readFileSync(
+      join(
+        folder.install,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('local')
+    expect(operation.reasons?.join('\n')).toContain(reason)
+  },
+)
+
+test.each([
+  { failure: 'checksum' },
+  { failure: 'commit' },
+  { failure: 'download' },
+])(
+  'a $failure failure preserves the previous working build and checkout',
+  async ({ failure }) => {
+    if (failure === 'checksum') {
+      archive({ checksum: false })
+    }
+
+    if (failure === 'commit') {
+      archive({ manifestCommit: 'a'.repeat(40) })
+    }
+
+    if (failure === 'download') {
+      configure({ changes: { downloadError: true } })
+    }
+
+    const operation = await upgrade({ state: 'failed' })
+    expect(operation.error).toContain(failure)
+    expect(operation).toMatchObject({
+      failed: 'build',
+      rolledBack: true,
+    })
+    expect(folder.head()).toBe(folder.first)
+    expect(folder.built()).toBe('one')
+    expect(readFileSync(
+      join(
+        folder.install,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('Old UI')
+  },
+)
+
+test(
+  'stable downloads public release assets without invoking the GitHub CLI',
+  async () => {
+    folder.release({
+      tag: 'v0.3.1',
+      commit,
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ upgradeChannel: 'stable' }),
+      ],
+    })
+    const originalFetch = globalThis.fetch
+    const downloaded: string[] = []
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const fetchAssets: typeof fetch = async (
+      input,
+      init,
+    ) => {
+      const url = String(input)
+
+      if (!url.startsWith('https://github.com/leonardourci/othrys/releases/download/v0.3.1/')) {
+        return originalFetch(
+          input,
+          init,
+        )
+      }
+
+      downloaded.push(url)
+
+      return new Response(readFileSync(join(
+        assets,
+        url.split('/').at(-1)!.replace(
+          '-v0.3.1',
+          '',
+        ),
+      )))
+    }
+
+    vi.spyOn(
+      globalThis,
+      'fetch',
+    ).mockImplementation(fetchAssets)
+    const operation = await upgrade({ state: 'waiting' })
+    expect(folder.built()).toBe('one')
+    expect(operation.reasons?.join('\n')).toContain('verified CI build')
+    expect(downloaded).toHaveLength(2)
+    expect(readFileSync(
+      calls,
+      'utf8',
+    )).toBe('')
+  },
+)
+
+test(
+  'a linked file in an otherwise verified archive cannot escape staging',
+  async () => {
+    const link = join(
+      contents,
+      'dist/ui/linked',
+    )
+    symlinkSync(
+      root,
+      link,
+    )
+    onTestFinished(() => rmSync(link))
+    archive()
+    const operation = await upgrade({ state: 'failed' })
+    expect(operation.error).toContain('link or special file')
+    expect(folder.head()).toBe(folder.first)
+    expect(readFileSync(
+      join(
+        folder.install,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )).toContain('Old UI')
+  },
+)
+
+test.each([
+  {
+    status: 404,
+    state: 'waiting',
+  },
+  {
+    status: 500,
+    state: 'failed',
+  },
+])(
+  'stable handles HTTP $status without GitHub authentication',
+  async ({
+    status,
+    state,
+  }) => {
+    folder.release({
+      tag: 'v0.3.1',
+      commit,
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ upgradeChannel: 'stable' }),
+      ],
+    })
+    const originalFetch = globalThis.fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const fetchFailedAssets: typeof fetch = async (
+      input,
+      init,
+    ) => {
+      if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+        return new Response(
+          null,
+          { status },
+        )
+      }
+
+      return originalFetch(
+        input,
+        init,
+      )
+    }
+
+    vi.spyOn(
+      globalThis,
+      'fetch',
+    ).mockImplementation(fetchFailedAssets)
+    const operation = await upgrade({ state })
+    expect(readFileSync(
+      calls,
+      'utf8',
+    )).toBe('')
+
+    if (status === 404) {
+      expect(folder.built()).toBe('local')
+      expect(operation.reasons?.join(' ')).toContain('No prebuilt server')
+    } else {
+      expect(folder.head()).toBe(folder.first)
+      expect(operation.error).toContain('HTTP 500')
+    }
+  },
+)

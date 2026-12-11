@@ -1,3 +1,4 @@
+import { activatePendingBuild } from '#upgrade/pending.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
@@ -1310,7 +1311,14 @@ export async function startServer({
       })
       await flushLogs()
       logs.close()
-      releaseClaim()
+
+      try {
+        if (options.upgradeRoot) {
+          activatePendingBuild({ root: options.upgradeRoot })
+        }
+      } finally {
+        releaseClaim()
+      }
     }
   }
 

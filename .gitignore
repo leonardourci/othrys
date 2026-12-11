@@ -15,3 +15,11 @@ shells/desktop/build/
 .claude/worktrees/
 .agents/settings.local.json
 .agents/worktrees/
+
+.othrys-upgrade/
+.othrys-download-*/
+server-build/
+
+.othrys-build-*/
+
+dist.build.*/

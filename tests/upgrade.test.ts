@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -19,6 +19,31 @@ const root = join(
 )
 
 beforeAll(async () => {
+  const originalFetch = globalThis.fetch
+
+  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+  const fetchWithoutReleaseAssets: typeof fetch = async (
+    input,
+    init,
+  ) => {
+    if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+      return new Response(
+        null,
+        { status: 404 },
+      )
+    }
+
+    return originalFetch(
+      input,
+      init,
+    )
+  }
+
+  vi.spyOn(
+    globalThis,
+    'fetch',
+  ).mockImplementation(fetchWithoutReleaseAssets)
+
   mkdirSync(root)
   folder = upgradeFolder({ root })
   othrys = await startOthrys({
@@ -30,6 +55,8 @@ beforeAll(async () => {
   })
   owner = await othrys.titan()
 })
+
+afterAll(() => vi.restoreAllMocks())
 
 const follow = ({ channel }: { channel: 'canary' | 'stable' }) => owner.owner({
   args: [

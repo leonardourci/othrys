@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { cliArguments } from './arguments.ts'
-import { installedVersion } from './version.ts'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { activeBuildDirectory, activateAfterStopped } from '#upgrade/pending.ts'
 
 const argv = process.argv.slice(2)
 let argumentsToRun: ReturnType<typeof cliArguments>
@@ -16,8 +18,28 @@ try {
 }
 
 const command = argumentsToRun.argv[0]
+const root = join(
+  import.meta.dirname,
+  '..',
+  '..',
+)
 
-if (argumentsToRun.version) {
+if (command === 'serve' && !argumentsToRun.help) {
+  activateAfterStopped({ root })
+}
+
+const active = activeBuildDirectory({ root })
+
+if (active && active !== join(
+  import.meta.dirname,
+  '..',
+)) {
+  await import(pathToFileURL(join(
+    active,
+    'cli/othrys.js',
+  )).href)
+} else if (argumentsToRun.version) {
+  const { installedVersion } = await import('./version.ts')
   const version = installedVersion()
   process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
 } else if (!command || argumentsToRun.help || command === 'serve' || command === 'setup') {

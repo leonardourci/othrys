@@ -1,6 +1,6 @@
 // A throwaway Othrys folder whose fake pnpm runs the commit's own install.sh and build.sh, so a commit decides what fails.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const git = ({
@@ -39,8 +39,11 @@ export const building = ({
   // A file the build waits for, so a test can act while it runs.
   wait?: string
 }) => `${wait ? `while [ ! -f '${wait}' ]; do sleep 0.05; done\n` : ''}${fail ? 'echo "type error in build" >&2; exit 1\n' : ''}echo ${version} > built.txt
-mkdir -p dist/cli
-echo "process.exit(0)" > dist/cli/othrys.js
+mkdir -p "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/cli" "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/ui"
+echo "process.exit(0)" > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/cli/othrys.js"
+echo '<h1>${version}</h1>' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/ui/index.html"
+echo '${version}' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/built.txt"
+echo '{}' > "\${OTHRYS_BUILD_DIRECTORY:-.}/dist/version.json"
 `
 
 export function upgradeFolder({ root }: { root: string }) {
@@ -428,12 +431,29 @@ esac
         'HEAD',
       ],
     }),
-    built: () => readFileSync(
-      join(
+    built: () => {
+      const pending = join(
         install,
+        '.othrys-upgrade/dist/built.txt',
+      )
+      const pointer = join(
+        install,
+        'dist/active-build.json',
+      )
+      const activeDirectory = existsSync(pointer) ? JSON.parse(readFileSync(
+        pointer,
+        'utf8',
+      )).directory : 'dist'
+      const active = join(
+        install,
+        activeDirectory,
         'built.txt',
-      ),
-      'utf8',
-    ).trim(),
+      )
+
+      return readFileSync(
+        existsSync(pending) ? pending : active,
+        'utf8',
+      ).trim()
+    },
   }
 }
