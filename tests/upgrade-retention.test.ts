@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { activatePendingBuild, activeBuildDirectory, pendingBuild, prepareActivation, reclaimInactiveBuilds, recoverPendingBuild } from '#upgrade/pending.ts'
 
-const scan = vi.hoisted(() => ({ pids: [] as number[] }))
+const scan = vi.hoisted(() => ({
+  pids: [] as number[],
+  afterPointerRead: undefined as (() => void) | undefined,
+}))
 
 vi.mock(
   'node:child_process',
@@ -14,6 +17,7 @@ vi.mock(
 
     return {
       ...real,
+      // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
       execFileSync: (...invocation: unknown[]) => {
         const [
           command,
@@ -50,8 +54,35 @@ vi.mock(
   },
 )
 
+vi.mock(
+  'node:fs',
+  async () => {
+    const real = await vi.importActual<typeof import('node:fs')>('node:fs')
+
+    return {
+      ...real,
+      // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
+      readFileSync: (...invocation: unknown[]) => {
+        const value = Reflect.apply(
+          real.readFileSync,
+          undefined,
+          invocation,
+        )
+        const afterRead = scan.afterPointerRead
+
+        if (afterRead && String(invocation[0]).endsWith('/active-build.json')) {
+          scan.afterPointerRead = undefined
+          afterRead()
+        }
+
+        return value
+      },
+    }
+  },
+)
+
 test(
-  'reclamation keeps two activated builds and retries older builds held by live processes',
+  'runtime reclamation protects active, previous, live and concurrently activated builds',
   async () => {
     const root = join(
       process.env.TMPDIR!,
@@ -219,5 +250,20 @@ test(
     expect(existsSync(previous.directory)).toBe(false)
     expect(existsSync(current.directory)).toBe(true)
     expect(activeBuildDirectory({ root })).toBe(next.directory)
+    let concurrentlyActivated = ''
+
+    scan.afterPointerRead = () => {
+      concurrentlyActivated = activate({ digit: '7' }).directory
+    }
+
+    reclaimInactiveBuilds({ root })
+    expect(activeBuildDirectory({ root })).toBe(concurrentlyActivated)
+    expect(existsSync(concurrentlyActivated)).toBe(true)
+    expect(existsSync(next.directory)).toBe(true)
+    const final = activate({ digit: '8' })
+    reclaimInactiveBuilds({ root })
+    expect(existsSync(next.directory)).toBe(false)
+    expect(existsSync(concurrentlyActivated)).toBe(true)
+    expect(existsSync(final.directory)).toBe(true)
   },
 )

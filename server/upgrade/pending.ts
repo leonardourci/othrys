@@ -328,6 +328,11 @@ function processPaths(): string[] {
 
 export function reclaimInactiveBuilds({ root }: { root: string }) {
   try {
+    // New runtimes must not enter a directory list based on an older activation record.
+    const entries = readdirSync(
+      root,
+      { withFileTypes: true },
+    )
     const active = activeBuild({ root })
 
     if (!active) {
@@ -340,10 +345,13 @@ export function reclaimInactiveBuilds({ root }: { root: string }) {
         'ready.json',
       ),
     })
-    const inactive = readdirSync(
-      root,
-      { withFileTypes: true },
-    ).filter(entry => entry.isDirectory() && BUILD_DIRECTORY.test(entry.name)
+    const observed = activeBuild({ root })
+
+    if (observed?.directory !== active.directory || observed?.previous !== active.previous) {
+      return
+    }
+
+    const inactive = entries.filter(entry => entry.isDirectory() && BUILD_DIRECTORY.test(entry.name)
       && entry.name !== active.directory
       && entry.name !== active.previous
       && entry.name !== next?.directory)
