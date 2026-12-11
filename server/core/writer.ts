@@ -1,4 +1,5 @@
 import { collectingNotices, commandNotices, inform } from './command-notices.ts'
+import { recycleSavedEventIds, takeWritableEventIds } from './event-id-spares.ts'
 import { applyObservation, type SourceObservation } from '#tasks/observations.ts'
 import type { Output } from './cli-support.ts'
 import { transactionReceipt } from './transactions.ts'
@@ -547,7 +548,11 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                 },
               }),
             },
-          })
+          }).finally(() => home.forgetMovedTaskTurnLogs({
+            from: event.data.from,
+            to: stage.id,
+            task: event.cardId,
+          }))
           home.writtenTaskStates.delete(event.cardId)
           const remaining = stage.facts.get(event.cardId)
 
@@ -710,6 +715,14 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
         }
 
         throw error
+      }
+
+      for (const stage of stages) {
+        recycleSavedEventIds({
+          previousSavedIds: stage.initial.eventIds,
+          savedIds: stage.writer.state.eventIds,
+          appendedIds: stage.pending.map(event => event.id),
+        })
       }
 
       for (const stage of stages) {
@@ -982,7 +995,7 @@ export function eventWriter({
       const before = state
 
       if (!ownedIds) {
-        ownedIds = { ...state.eventIds }
+        ownedIds = takeWritableEventIds({ savedIds: state.eventIds })
       }
 
       const previousId = Object.getOwnPropertyDescriptor(
