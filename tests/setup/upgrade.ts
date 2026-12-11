@@ -263,9 +263,17 @@ esac
   }).split('\n')
     .filter(Boolean)
 
+  mkdirSync(
+    join(
+      author,
+      'server/store',
+    ),
+    { recursive: true },
+  )
   const first = publish({
     files: {
       '.gitignore': 'built.txt\ndist/\n',
+      'server/store/home-format.json': '{"version":1}',
       'build.sh': building({ version: 'one' }),
     },
     message: 'one',
