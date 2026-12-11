@@ -54,15 +54,21 @@ export function prepareActivation({
   root: string
   commit: string
 }) {
+  const ready = join(
+    pendingBuild({ root }),
+    'ready.json',
+  )
+  const stagedRecord = `${ready}.next`
   writeFileSync(
-    join(
-      pendingBuild({ root }),
-      'ready.json',
-    ),
+    stagedRecord,
     JSON.stringify({
       commit,
       directory: `dist.build.${randomUUID()}`,
     }),
+  )
+  renameSync(
+    stagedRecord,
+    ready,
   )
 }
 

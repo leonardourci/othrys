@@ -297,14 +297,44 @@ test.each([
     reason: 'No CI build',
   },
   {
-    name: 'an untrusted workflow run',
+    name: 'a main-push run for another commit',
     settings: {
       runs: [
         {
           id: 123,
           head_sha: 'wrong',
           head_branch: 'main',
+          event: 'push',
+          path: '.github/workflows/build.yml',
+          conclusion: 'success',
+        },
+      ],
+    },
+    reason: 'No CI build',
+  },
+  {
+    name: 'a pull-request run for the target commit',
+    settings: {
+      runs: [
+        {
+          id: 123,
+          head_branch: 'main',
           event: 'pull_request',
+          path: '.github/workflows/build.yml',
+          conclusion: 'success',
+        },
+      ],
+    },
+    reason: 'No CI build',
+  },
+  {
+    name: 'an unrelated workflow run',
+    settings: {
+      runs: [
+        {
+          id: 123,
+          head_branch: 'main',
+          event: 'push',
           path: '.github/workflows/tests.yml',
           conclusion: 'success',
         },
@@ -319,7 +349,13 @@ test.each([
     missing,
     reason,
   }) => {
-    configure({ changes: settings })
+    const changes = 'runs' in settings && settings.runs ? {
+      runs: settings.runs.map(run => ({
+        head_sha: commit,
+        ...run,
+      })),
+    } : settings
+    configure({ changes })
 
     if (missing) {
       process.env.OTHRYS_GH_AXI = join(
