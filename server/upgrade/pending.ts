@@ -19,14 +19,22 @@ interface Activation {
 }
 
 function readActivation({ path }: { path: string }): Activation | undefined {
-  if (!existsSync(path)) {
-    return undefined
+  let text: string
+
+  try {
+    text = readFileSync(
+      path,
+      'utf8',
+    )
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
+
+    throw error
   }
 
-  const activation = JSON.parse(readFileSync(
-    path,
-    'utf8',
-  )) as Activation
+  const activation = JSON.parse(text) as Activation
 
   if (!/^[a-f0-9]{40,64}$/.test(activation.commit) || !BUILD_DIRECTORY.test(activation.directory)
     || (activation.previous !== undefined && !BUILD_DIRECTORY.test(activation.previous))) {

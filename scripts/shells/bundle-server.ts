@@ -29,6 +29,7 @@ export async function bundleServer({
   }
 
   const prepared = process.env.OTHRYS_BUILD_DIRECTORY
+  const sourceDirectory = prepared || '.'
 
   if (!prepared) {
     execFileSync(
@@ -43,7 +44,7 @@ export async function bundleServer({
 
   const root = JSON.parse(await readFile(
     join(
-      prepared ?? '.',
+      sourceDirectory,
       'package.json',
     ),
     'utf8',
@@ -54,7 +55,7 @@ export async function bundleServer({
   )
   await cp(
     join(
-      prepared ?? '.',
+      sourceDirectory,
       'dist',
     ),
     join(
@@ -84,7 +85,7 @@ export async function bundleServer({
 
   await cp(
     join(
-      prepared ?? '.',
+      sourceDirectory,
       'skills',
     ),
     join(
@@ -95,7 +96,7 @@ export async function bundleServer({
   )
   await cp(
     join(
-      prepared ?? '.',
+      sourceDirectory,
       'setup',
     ),
     join(
@@ -106,7 +107,7 @@ export async function bundleServer({
   )
   await cp(
     join(
-      prepared ?? '.',
+      sourceDirectory,
       'package.json',
     ),
     join(
@@ -213,7 +214,7 @@ export async function bundleServer({
     await dependency({
       name,
       parent: join(
-        prepared ?? '.',
+        sourceDirectory,
         'node_modules',
       ),
     })
