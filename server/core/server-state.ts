@@ -306,6 +306,7 @@ export function claimServer({ prepare }: { prepare?(): void } = {}): () => void 
 
     return preparedClaim
   }
+
   const path = join(
     othrysHome(),
     'server.lock',

@@ -262,11 +262,38 @@ test(
       ),
       { recursive: true },
     )
-    for (const name of ['package.json', 'skills', 'setup', 'node_modules']) {
-      cpSync(join(root, name), join(prepared, name), { recursive: true })
+
+    for (const name of [
+      'package.json',
+      'skills',
+      'setup',
+      'node_modules',
+    ]) {
+      cpSync(
+        join(
+          root,
+          name,
+        ),
+        join(
+          prepared,
+          name,
+        ),
+        { recursive: true },
+      )
     }
-    const nativeExecutable = join('node_modules', `${SDK}-darwin-arm64`, 'claude')
-    writeFileSync(join(prepared, nativeExecutable), 'prepared SDK')
+
+    const nativeExecutable = join(
+      'node_modules',
+      `${SDK}-darwin-arm64`,
+      'claude',
+    )
+    writeFileSync(
+      join(
+        prepared,
+        nativeExecutable,
+      ),
+      'prepared SDK',
+    )
     writeFileSync(
       join(
         prepared,
@@ -300,7 +327,13 @@ test(
       output: refreshed,
       buildDirectory: prepared,
     })
-    expect(readFileSync(join(refreshed, nativeExecutable), 'utf8')).toBe('prepared SDK')
+    expect(readFileSync(
+      join(
+        refreshed,
+        nativeExecutable,
+      ),
+      'utf8',
+    )).toBe('prepared SDK')
     expect(readFileSync(
       join(
         refreshed,
