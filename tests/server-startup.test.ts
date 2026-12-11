@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
@@ -266,6 +266,24 @@ release()
       code: 'SERVER_STARTING',
       message: expect.stringContaining(`Othrys process ${holder.pid}`),
     }))
+    const refused = spawnSync(
+      process.execPath,
+      [
+        join(
+          import.meta.dirname,
+          '../dist/cli/othrys.js',
+        ),
+        'serve',
+        '--json',
+      ],
+      { encoding: 'utf8' },
+    )
+    expect(refused.status).toBe(1)
+    expect(refused.stdout).toBe('')
+    expect(JSON.parse(refused.stderr)).toMatchObject({
+      code: 'SERVER_STARTING',
+      error: expect.stringContaining(`Othrys process ${holder.pid}`),
+    })
     const stopped = once(
       holder,
       'exit',

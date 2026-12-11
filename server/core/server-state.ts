@@ -295,8 +295,14 @@ export function startupRevision(): string | undefined {
 }
 
 // One server per Othrys home; a second start while the first is alive is refused.
-export function claimServer({ prepare }: { prepare?(): void } = {}): () => void {
-  ensureHomeFormat()
+export function claimServer({
+  prepare,
+  supportedVersion,
+}: {
+  prepare?(): void
+  supportedVersion?: number
+} = {}): () => void {
+  ensureHomeFormat({ supportedVersion })
   const path = join(
     othrysHome(),
     'server.lock',

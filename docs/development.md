@@ -156,6 +156,10 @@ The shared `upgradeChannel` setting decides what `/upgrade` and its upgrade-avai
 
 Startup uses a per-home `server-startup.sqlite` file only as a cross-process lock. A bounded SQLite transaction protects claim checks, activation and runtime selection, and writing the server claim. The file stores no application data and never enters logs or state files; process exit releases its OS lock. Home-format refusal happens before opening it. A busy-lock error names the claiming process when its PID is available.
 
+Before preparing an upgrade, Othrys checks the target's declared home format. An older forward target with no declaration supports format 1. A stable return requires a declaration. The installed launcher checks the selected runtime's home-format support before opening the startup lock.
+
+After an upgrade restart answers its health check, Othrys keeps the active and previous runtime directories. It removes older `dist.build.*` directories with their private dependencies, skipping any whose path appears in a running process command line or working directory. The next upgrade retries skipped directories. If process inspection is unavailable, Othrys logs the reason and defers cleanup. The activation record preserves the previous runtime across recovery.
+
 The restart stops the background jobs agents left running after their turn, such as a backgrounded command or a Lavish poll. Turns the restart cuts resume on their own. A queued Titan recovery wake is dropped if that session finishes the interrupted turn before the wake can run, including a reply after compaction. Just before restarting, Othrys saves in `runtime/upgrade-restart.json` the tasks whose agent reported background jobs still running, from Claude Code's background task list and Codex's running commands and child agents. After the restart, each of those workers gets one inbox message saying when Othrys restarted and asking it to restart the jobs that should still run.
 
 ## Background reads

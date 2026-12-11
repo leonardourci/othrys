@@ -631,6 +631,7 @@ async function checkStableReturn({
   await checkTargetHomeFormat({
     root,
     to,
+    backward: true,
   })
 }
 
@@ -740,9 +741,11 @@ async function switchBack({
 async function checkTargetHomeFormat({
   root,
   to,
+  backward,
 }: {
   root: string
   to: string
+  backward: boolean
 }) {
   const path = 'server/store/home-format.json'
   const declaration = await git({
@@ -756,7 +759,13 @@ async function checkTargetHomeFormat({
   })
 
   if (!declaration) {
-    throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support.')
+    if (backward) {
+      throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support.')
+    }
+
+    ensureHomeFormat({ supportedVersion: 1 })
+
+    return
   }
 
   const contents = await git({
@@ -785,12 +794,11 @@ async function checkResumedHomeFormat({
     ancestor: to,
   })
 
-  if (backward) {
-    await checkTargetHomeFormat({
-      root,
-      to,
-    })
-  }
+  await checkTargetHomeFormat({
+    root,
+    to,
+    backward,
+  })
 }
 
 async function upgradeFacts({ root }: { root: string }): Promise<string[]> {
@@ -1143,6 +1151,12 @@ async function upgrade({
           await verifyCheckoutCommit({
             root,
             expected: from,
+          })
+        } else {
+          await checkTargetHomeFormat({
+            root,
+            to,
+            backward,
           })
         }
 

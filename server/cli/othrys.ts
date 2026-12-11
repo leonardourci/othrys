@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import { cliArguments } from './arguments.ts'
+import { writeCliError } from './format-error.ts'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { activeBuildDirectory, recoverPendingBuild } from '#upgrade/pending.ts'
+import { readFormatVersion } from '#store/home-format.ts'
+import { TitanError } from '#store/errors.ts'
 
 const argv = process.argv.slice(2)
 let argumentsToRun: ReturnType<typeof cliArguments>
@@ -28,46 +32,82 @@ const isLauncher = import.meta.dirname === join(
   root,
   'dist/cli',
 )
-let active: string | undefined
+function supportedHomeFormat({ directory }: { directory: string }): number {
+  try {
+    return readFormatVersion({ text: readFileSync(
+      join(
+        directory,
+        'store/home-format.json',
+      ),
+      'utf8',
+    ) })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return 1
+    }
 
-if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
+    throw error
+  }
+}
+
+async function selectBuild() {
+  if (!isLauncher) {
+    return undefined
+  }
+
+  const selected = activeBuildDirectory({ root })
+
+  if (command !== 'serve' || argumentsToRun.help || argumentsToRun.version) {
+    return selected
+  }
+
   const { claimServer } = await import('#core/server-state.ts')
 
   try {
     const releasePreparationClaim = claimServer({
-      prepare: () => {
-        recoverPendingBuild({ root })
-        active = activeBuildDirectory({ root })
-      },
+      supportedVersion: selected ? supportedHomeFormat({ directory: selected }) : undefined,
+      prepare: () => recoverPendingBuild({ root }),
     })
     releasePreparationClaim()
   } catch (error) {
-    if (!error || typeof error !== 'object' || !('code' in error)) {
-      throw error
-    }
-
-    if (error.code === 'ALREADY_RUNNING') {
-      active = activeBuildDirectory({ root })
-    } else if (error.code !== 'HOME_FORMAT_NEWER' && error.code !== 'HOME_FORMAT_INVALID') {
+    if (!(error instanceof TitanError) || error.code !== 'ALREADY_RUNNING') {
       throw error
     }
   }
-} else if (isLauncher) {
-  active = activeBuildDirectory({ root })
+
+  return activeBuildDirectory({ root })
 }
 
-if (active) {
-  await import(pathToFileURL(join(
-    active,
-    'cli/othrys.js',
-  )).href)
-} else if (argumentsToRun.version) {
-  const { installedVersion } = await import('./version.ts')
-  const version = installedVersion()
-  process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
-} else if (!command || argumentsToRun.help || command === 'serve' || command === 'setup') {
-  await import('./main.ts')
-} else {
-  const { forward } = await import('./client.ts')
-  await forward({ argv })
+async function launch() {
+  let active: string | undefined
+
+  try {
+    active = await selectBuild()
+  } catch (error) {
+    process.exitCode = writeCliError({
+      error,
+      json: argumentsToRun.json,
+      stderr: process.stderr,
+    })
+
+    return
+  }
+
+  if (active) {
+    await import(pathToFileURL(join(
+      active,
+      'cli/othrys.js',
+    )).href)
+  } else if (argumentsToRun.version) {
+    const { installedVersion } = await import('./version.ts')
+    const version = installedVersion()
+    process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
+  } else if (!command || argumentsToRun.help || command === 'serve' || command === 'setup') {
+    await import('./main.ts')
+  } else {
+    const { forward } = await import('./client.ts')
+    await forward({ argv })
+  }
 }
+
+await launch()

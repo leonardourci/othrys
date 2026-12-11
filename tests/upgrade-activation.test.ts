@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -41,6 +41,10 @@ test.each([
   {
     prebuilt: true,
     recovery: 'legacy-claim',
+  },
+  {
+    prebuilt: true,
+    recovery: 'active-format',
   },
 ])(
   'server and served UI switch together at restart (prebuilt: $prebuilt, recovery: $recovery)',
@@ -204,12 +208,39 @@ if (process.argv.includes('serve')) {
       )
     }
 
+    const activeFormat = recovery === 'active-format'
+
+    if (activeFormat) {
+      mkdirSync(
+        join(
+          folder.authorCheckout,
+          'server/store',
+        ),
+        { recursive: true },
+      )
+      mkdirSync(
+        join(
+          payload,
+          'dist/store',
+        ),
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          payload,
+          'dist/store/home-format.json',
+        ),
+        JSON.stringify({ version: 2 }),
+      )
+    }
+
     const commit = folder.publish({
       files: {
         'build.sh': `rm -rf dist\ncp -R '${payload}/dist' dist\n`,
         'install.sh': `mkdir -p node_modules/upgrade-runtime-value
 echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value/index.js
 `,
+        ...(activeFormat ? { 'server/store/home-format.json': JSON.stringify({ version: 2 }) } : {}),
       },
       message: 'new runtime',
     })
@@ -388,6 +419,46 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     const page = () => fetch(`http://127.0.0.1:${info()?.port ?? initial.port}/`).then(response => response.text())
     expect(await page()).toContain('Old runtime')
     expect(dependencyVersion()).toContain('old dependency')
+
+    if (activeFormat) {
+      const previousHome = process.env.OTHRYS_HOME
+      process.env.OTHRYS_HOME = home
+      const marker = join(home, 'home-format.json')
+      writeFileSync(
+        marker,
+        JSON.stringify({ version: 3 }),
+      )
+
+      try {
+        const refused = await runUpgrade({
+          root: folder.install,
+          channel: 'canary',
+        })
+        expect(refused).toMatchObject({
+          state: 'failed',
+          failed: 'pull',
+          error: expect.stringContaining('newer canary'),
+        })
+        expect(folder.head()).toBe(folder.first)
+        expect(activeBuildDirectory({ root: folder.install })).toBeUndefined()
+        expect(existsSync(join(folder.install, '.othrys-upgrade'))).toBe(false)
+        expect(existsSync(join(root, 'calls.jsonl'))).toBe(false)
+        expect(info()?.pid).toBe(initial.pid)
+        expect(await page()).toContain('Old runtime')
+      } finally {
+        if (previousHome === undefined) {
+          delete process.env.OTHRYS_HOME
+        } else {
+          process.env.OTHRYS_HOME = previousHome
+        }
+
+        writeFileSync(
+          marker,
+          JSON.stringify({ version: 1 }),
+        )
+      }
+    }
+
     const result = await runUpgrade({
       root: folder.install,
       channel: 'canary',
@@ -424,7 +495,38 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         'exit',
       )
 
-      if (recovery === 'moved-output') {
+      if (activeFormat) {
+        activatePendingBuild({ root: folder.install })
+        writeFileSync(
+          join(home, 'home-format.json'),
+          JSON.stringify({ version: 2 }),
+        )
+        const newerHome = join(root, 'unsupported-home')
+        mkdirSync(newerHome)
+        writeFileSync(
+          join(newerHome, 'home-format.json'),
+          JSON.stringify({ version: 3 }),
+        )
+        const refused = spawnSync(
+          process.execPath,
+          [
+            cli,
+            'serve',
+            '--json',
+          ],
+          {
+            env: {
+              ...env,
+              OTHRYS_HOME: newerHome,
+            },
+            encoding: 'utf8',
+          },
+        )
+        expect(refused.status).toBe(1)
+        expect(refused.stdout).toBe('')
+        expect(JSON.parse(refused.stderr)).toMatchObject({ code: 'HOME_FORMAT_NEWER' })
+        expect(readdirSync(newerHome)).toEqual(['home-format.json'])
+      } else if (recovery === 'moved-output') {
         const marker = JSON.parse(readFileSync(
           join(
             folder.install,

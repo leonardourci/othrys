@@ -3,7 +3,7 @@ import { INHERITED } from '#workers/host.ts'
 import { AUTH_ENV } from '#workers/dispatch.ts'
 import { IDENTITY } from '#core/request-context.ts'
 import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/server-state.ts'
-import { activeBuildDirectory } from './pending.ts'
+import { activeBuildDirectory, reclaimInactiveBuilds } from './pending.ts'
 import { OTHRYS_ROOT } from './runner.ts'
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
@@ -255,6 +255,7 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
 }
 
 export async function restartOthrys() {
+  const activeBefore = activeBuildDirectory({ root: OTHRYS_ROOT })
   const found = running()
   const unique = found ? [found] : []
   const target = found
@@ -359,6 +360,10 @@ export async function restartOthrys() {
       code: 'SERVER_UNAVAILABLE',
       help: ['Read service.log in OTHRYS_HOME'],
     })
+  }
+
+  if (activeBuildDirectory({ root: OTHRYS_ROOT }) !== activeBefore) {
+    reclaimInactiveBuilds({ root: OTHRYS_ROOT })
   }
 
   return {

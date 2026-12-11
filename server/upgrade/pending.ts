@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { log } from '#core/diagnostics.ts'
 
 const POINTER = 'active-build.json'
 const BUILD_DIRECTORY = /^dist\.build\.[a-f0-9-]+$/
@@ -13,6 +15,7 @@ export const pendingBuild = ({ root }: { root: string }) => join(
 interface Activation {
   commit: string
   directory: string
+  previous?: string
 }
 
 function readActivation({ path }: { path: string }): Activation | undefined {
@@ -25,21 +28,24 @@ function readActivation({ path }: { path: string }): Activation | undefined {
     'utf8',
   )) as Activation
 
-  if (!/^[a-f0-9]{40,64}$/.test(activation.commit) || !BUILD_DIRECTORY.test(activation.directory)) {
+  if (!/^[a-f0-9]{40,64}$/.test(activation.commit) || !BUILD_DIRECTORY.test(activation.directory)
+    || (activation.previous !== undefined && !BUILD_DIRECTORY.test(activation.previous))) {
     throw new Error('The build activation record is invalid.')
   }
 
   return activation
 }
 
+const activeBuild = ({ root }: { root: string }) => readActivation({
+  path: join(
+    root,
+    'dist',
+    POINTER,
+  ),
+})
+
 export const activeBuildDirectory = ({ root }: { root: string }) => {
-  const activation = readActivation({
-    path: join(
-      root,
-      'dist',
-      POINTER,
-    ),
-  })
+  const activation = activeBuild({ root })
 
   return activation ? join(
     root,
@@ -217,9 +223,13 @@ export function activatePendingBuild({ root }: { root: string }): boolean {
       imports: { '#*.ts': './*.js' },
     }),
   )
+  const current = activeBuild({ root })
   pointToBuild({
     root,
-    activation,
+    activation: {
+      ...activation,
+      previous: current?.directory === activation.directory ? current.previous : current?.directory,
+    },
   })
   rmSync(
     pending,
@@ -234,18 +244,135 @@ export function activatePendingBuild({ root }: { root: string }): boolean {
 
 export function recoverPendingBuild({ root }: { root: string }) {
   activatePendingBuild({ root })
-  const activation = readActivation({
-    path: join(
-      root,
-      'dist',
-      POINTER,
-    ),
-  })
+  const activation = activeBuild({ root })
 
   if (activation) {
     pointToBuild({
       root,
       activation,
+    })
+  }
+}
+
+const PROCESS_SCAN_OPTIONS = {
+  encoding: 'utf8' as const,
+  timeout: 5000,
+  maxBuffer: 16 * 1024 * 1024,
+}
+
+function processPaths(): string[] {
+  const commands = execFileSync(
+    '/bin/ps',
+    [
+      '-axww',
+      '-o',
+      'pid=',
+      '-o',
+      'command=',
+    ],
+    PROCESS_SCAN_OPTIONS,
+  )
+  const pids = commands.trimEnd().split('\n')
+    .flatMap(line => /^\s*(\d+)\s/.exec(line)?.[1] ?? [])
+
+  if (!pids.includes(String(process.pid))) {
+    throw new Error('The process listing did not include Othrys.')
+  }
+
+  if (process.platform === 'darwin') {
+    const workingDirectories = execFileSync(
+      '/usr/sbin/lsof',
+      [
+        '-nP',
+        '-a',
+        '-d',
+        'cwd',
+        '-Fpn',
+      ],
+      PROCESS_SCAN_OPTIONS,
+    ).split('\n')
+
+    if (!workingDirectories.includes(`p${process.pid}`)) {
+      throw new Error('The working directory listing did not include Othrys.')
+    }
+
+    return [
+      commands,
+      ...workingDirectories.filter(line => line.startsWith('n')).map(line => line.slice(1)),
+    ]
+  }
+
+  if (process.platform !== 'linux') {
+    throw new Error('Process working directory inspection is unavailable on this platform.')
+  }
+
+  const directories = [readlinkSync('/proc/self/cwd')]
+
+  for (const pid of pids) {
+    try {
+      directories.push(readlinkSync(`/proc/${pid}/cwd`))
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+
+      if (code !== 'ENOENT' && code !== 'ESRCH') {
+        throw error
+      }
+    }
+  }
+
+  return [
+    commands,
+    ...directories,
+  ]
+}
+
+export function reclaimInactiveBuilds({ root }: { root: string }) {
+  try {
+    const active = activeBuild({ root })
+
+    if (!active) {
+      return
+    }
+
+    const next = readActivation({
+      path: join(
+        pendingBuild({ root }),
+        'ready.json',
+      ),
+    })
+    const inactive = readdirSync(
+      root,
+      { withFileTypes: true },
+    ).filter(entry => entry.isDirectory() && BUILD_DIRECTORY.test(entry.name)
+      && entry.name !== active.directory && entry.name !== active.previous && entry.name !== next?.directory)
+
+    if (!inactive.length) {
+      return
+    }
+
+    const paths = processPaths()
+
+    for (const { name } of inactive) {
+      if (paths.some(path => path.includes(name))) {
+        continue
+      }
+
+      rmSync(
+        join(
+          root,
+          name,
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'upgrade.reclaim',
+      status: `Deferred runtime cleanup: ${(error as Error).message}`,
     })
   }
 }
