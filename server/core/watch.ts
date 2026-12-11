@@ -181,6 +181,7 @@ function follow({
               path,
               filename,
             )
+
             return `\n${filename}:${fingerprint({ stat: readStat({ target }) })}`
           })
           .join('')
