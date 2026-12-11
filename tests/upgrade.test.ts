@@ -1,4 +1,5 @@
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
+import { othrysHome } from '#store/paths.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { restartNowCommand, stepWords, type UpgradeStepName } from '#upgrade/model.ts'
 import { fixPrompt } from '#web-upgrade/fix-prompt.ts'
@@ -1603,9 +1604,12 @@ test(
   },
 )
 
-test(
-  'a backward switch leaves a concurrent checkout commit in place',
-  async () => {
+test.each([
+  { pullState: 'running' },
+  { pullState: 'done' },
+])(
+  'a backward switch leaves a concurrent checkout commit in place when pull is $pullState',
+  async ({ pullState }) => {
     folder.release({
       tag: 'v0.4.0',
       commit: folder.first,
@@ -1635,11 +1639,11 @@ test(
       root: folder.install,
       channel: 'stable',
       progress: ({ steps }) => {
-        if (moved || steps[0]?.state !== 'running') {
+        if (moved || steps[0]?.state !== pullState) {
           return
         }
 
-        expect(folder.head()).toBe(canary)
+        expect(folder.head()).toBe(pullState === 'running' ? canary : folder.first)
         git({
           cwd: folder.install,
           args: [
@@ -1750,7 +1754,7 @@ test(
       ],
     })
     const homeFormat = join(
-      process.env.OTHRYS_HOME!,
+      othrysHome(),
       'home-format.json',
     )
     const previous = readFileSync(
@@ -1837,9 +1841,21 @@ test.each([
   },
 )
 
-test(
-  'an interrupted backward switch rechecks the home format before rebuilding the older release',
-  async () => {
+test.each([
+  {
+    recordType: 'recorded target',
+    channel: 'canary' as const,
+  },
+  {
+    recordType: 'legacy record',
+    channel: 'stable' as const,
+  },
+])(
+  'an interrupted backward switch with a $recordType rechecks the home format before rebuilding',
+  async ({
+    recordType,
+    channel,
+  }) => {
     folder.release({
       tag: 'v0.4.0',
       commit: folder.first,
@@ -1873,14 +1889,14 @@ test(
     )
     writeFileSync(
       record,
-      JSON.stringify({
+      recordType === 'legacy record' ? canary : JSON.stringify({
         from: canary,
         mergeTarget: folder.first,
         stashes: [],
       }),
     )
     const homeFormat = join(
-      process.env.OTHRYS_HOME!,
+      othrysHome(),
       'home-format.json',
     )
     const previous = readFileSync(
@@ -1897,7 +1913,7 @@ test(
     )
     const result = await runUpgrade({
       root: folder.install,
-      channel: 'canary',
+      channel,
     })
     expect(result.state).toBe('failed')
     expect(result.error).toContain('This home was upgraded by a newer canary.')

@@ -715,6 +715,29 @@ async function checkTargetHomeFormat({
   ensureHomeFormat({ supportedVersion: version })
 }
 
+async function checkResumedHomeFormat({
+  root,
+  from,
+  to,
+}: {
+  root: string
+  from: string
+  to: string
+}) {
+  const backward = await isAncestor({
+    root,
+    commit: from,
+    ancestor: to,
+  })
+
+  if (backward) {
+    await checkTargetHomeFormat({
+      root,
+      to,
+    })
+  }
+}
+
 async function upgradeFacts({ root }: { root: string }): Promise<string[]> {
   const branch = await unknownOnFailure({
     read: () => git({
@@ -981,18 +1004,11 @@ async function upgrade({
             throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
           }
 
-          const backward = await isAncestor({
+          await checkResumedHomeFormat({
             root,
-            commit: from,
-            ancestor: head,
+            from,
+            to: head,
           })
-
-          if (backward) {
-            await checkTargetHomeFormat({
-              root,
-              to: head,
-            })
-          }
 
           to = head
 
@@ -1036,6 +1052,12 @@ async function upgrade({
           mergeTarget = head
           checkoutMayHaveChanged = true
           saveAttempt()
+
+          await checkResumedHomeFormat({
+            root,
+            from,
+            to: head,
+          })
 
           return
         }
@@ -1119,6 +1141,10 @@ async function upgrade({
         'HEAD',
       ],
     })
+
+    if (mergeTarget && pulled !== mergeTarget) {
+      throw new Error('HEAD changed outside the upgrade. The checkout was left alone.')
+    }
 
     if (pulled === from) {
       if (savedStashes.length) {
