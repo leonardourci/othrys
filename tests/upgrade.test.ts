@@ -1898,8 +1898,18 @@ test.each([
       tag: 'v0.3.0',
       commit: stable,
     })
+    mkdirSync(
+      dirname(join(
+        folder.authorCheckout,
+        path,
+      )),
+      { recursive: true },
+    )
     const canary = folder.publish({
-      files: { 'build.sh': building({ version: 'canary' }) },
+      files: {
+        'build.sh': building({ version: 'canary' }),
+        'server/store/home-format.json': '{"version":1}\n',
+      },
       message: 'canary',
     })
     expect((await runUpgrade({
