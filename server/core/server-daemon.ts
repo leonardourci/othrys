@@ -323,10 +323,8 @@ export async function startServer({
       res.once(
         'finish',
         () => {
-          const contentType = res.getHeader('content-type')
-
-          if (res.statusCode === 200 && typeof contentType === 'string'
-            && contentType.startsWith('text/html')) {
+          // Headers passed directly to writeHead are not available through getHeader.
+          if (res.statusCode === 200) {
             startup.milestone({ name: 'page.first' })
           }
         },
@@ -1321,6 +1319,7 @@ export async function startServer({
   const close = async () => {
     const stopping = performance.now()
     closed = true
+    startup.finish({ status: 'cancelled' })
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     watcher.close()

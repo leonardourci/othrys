@@ -1,4 +1,5 @@
 import { closeNativeHomes } from '#core/native-home.ts'
+import { startServer } from '#core/server-daemon.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -192,6 +193,24 @@ test(
     const settings = startup.find(line => line.name === 'settings.load')
     const home = startup.find(line => line.name === 'home.load')
     expect(bootstrap.at <= settings.at && settings.at <= home.at).toBe(true)
+
+    await othrys.stop()
+
+    try {
+      const cancelling = await startServer({
+        port: 0,
+        query: othrys.claude.query,
+        spawnCodex: othrys.codex.spawnCodex,
+      })
+      await cancelling.close()
+      await flushLogs()
+      expect(lines().findLast(line => line.operation === 'startup.summary')).toMatchObject({
+        status: 'cancelled',
+        level: 'info',
+      })
+    } finally {
+      await othrys.start()
+    }
 
     const path = join(
       titanDir({ titanId: 'default' }),
