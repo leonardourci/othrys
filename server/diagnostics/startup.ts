@@ -136,14 +136,18 @@ function bootIdentity(): {
     }
   }
 
-  replaceFile({
-    path,
-    text: JSON.stringify({ bootId }),
-  })
+  const firstAfterBoot = previous?.bootId !== bootId
+
+  if (firstAfterBoot) {
+    replaceFile({
+      path,
+      text: JSON.stringify({ bootId }),
+    })
+  }
 
   return {
     bootId,
-    firstAfterBoot: previous?.bootId !== bootId,
+    firstAfterBoot,
   }
 }
 
@@ -276,7 +280,13 @@ export function startStartup() {
         },
       })
     },
-    finish({ status }: { status: 'ready' | 'failed' }) {
+    finish({
+      status,
+      error,
+    }: {
+      status: 'ready' | 'failed'
+      error?: unknown
+    }) {
       if (finished) {
         return
       }
@@ -295,23 +305,25 @@ export function startStartup() {
       } satisfies LogLine
       phases.length = 0
 
-      if (!published && status === 'failed') {
-        for (const entry of pending.splice(0)) {
-          logAt(entry)
-        }
-
-        logAt({
-          line: {
-            ...summary,
-            level: 'error',
-            error: 'Startup failed before diagnostics opened',
-          },
-        })
+      if (status === 'ready') {
+        emit({ line: summary })
 
         return
       }
 
-      emit({ line: summary })
+      if (!published) {
+        for (const entry of pending.splice(0)) {
+          logAt(entry)
+        }
+
+        published = true
+      }
+
+      emit({ line: {
+        ...summary,
+        level: 'error',
+        error,
+      } })
     },
   }
 }

@@ -201,6 +201,14 @@ test(
       path,
       'utf8',
     )
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"off"}',
+      ],
+    })
 
     try {
       await expect(othrys.restart({
@@ -215,6 +223,7 @@ test(
       await flushLogs()
       expect(lines().findLast(line => line.operation === 'startup.summary')).toMatchObject({
         status: 'failed',
+        level: 'error',
         ms: expect.any(Number),
       })
     } finally {

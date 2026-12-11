@@ -163,7 +163,10 @@ export async function startServer({
       }
     }
   } catch (error) {
-    startup.finish({ status: 'failed' })
+    startup.finish({
+      status: 'failed',
+      error,
+    })
     logs?.close()
     releaseClaim()
     throw error
@@ -320,7 +323,10 @@ export async function startServer({
       res.once(
         'finish',
         () => {
-          if (res.statusCode === 200) {
+          const contentType = res.getHeader('content-type')
+
+          if (res.statusCode === 200 && typeof contentType === 'string'
+            && contentType.startsWith('text/html')) {
             startup.milestone({ name: 'page.first' })
           }
         },
@@ -930,7 +936,10 @@ export async function startServer({
     })
   } catch (error) {
     listening()
-    startup.finish({ status: 'failed' })
+    startup.finish({
+      status: 'failed',
+      error,
+    })
     serverLogs.close()
     releaseClaim()
     throw error
@@ -1462,7 +1471,10 @@ export async function startServer({
       } satisfies ServerInfo),
     })
   } catch (error) {
-    startup.finish({ status: 'failed' })
+    startup.finish({
+      status: 'failed',
+      error,
+    })
     await close()
     throw error
   }
