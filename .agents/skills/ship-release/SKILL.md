@@ -25,7 +25,7 @@ Use the release PR body as the notes. GitHub releases are the changelog; do not 
 - End each bullet with its PR numbers in parentheses, such as `(#581, #584)`. For a group of related speed-ups only, use sub-bullets and put the PR numbers on each sub-bullet.
 - Check the notes against the full PR list and omit internal-only changes such as renames, docs, refactors and tests.
 - Include the Downloads and first-launch block below, replacing `X.Y.Z` with the release version.
-- Add an `Upgrade notes` section when the owner must do something to upgrade or the home format changes. Say exactly what to run and whether to stop the server first. For a format break, explicitly say the previous stable cannot open the upgraded home; returning requires the next stable or asking Titan to restore both data and the format marker from the backup taken before the upgrade.
+- Add an `Upgrade notes` section when the owner must do something to upgrade or the home format changes. Say exactly what to run and whether to stop the server first. For a format break, say that the next stable can open the upgraded home. To return to the previous stable, ask Titan to restore both data and the format marker from the backup taken before the upgrade.
 
 For example:
 
