@@ -10,6 +10,7 @@ import { nativeHome, bindNativeTask, type NativeHeld } from './native-home.ts'
 import { nativeChanges, nativeDecision, nativeFact, nativeInscribe, nativeSessionSource, nativeJson, nativeReferences, nativeId, projectNative, reduceNative, type NativeFact, type NativeState } from './native-state.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { writeTaskStates } from '#tasks/state-file.ts'
+import { writeCardFiles } from './card-files.ts'
 import { agentActor } from '#titan/titan.ts'
 import { isHelper, guardTaskLease, deliveringMessage } from '#routine-helper/leases.ts'
 import { helperGrant } from '#routine-helper/route.ts'
@@ -656,6 +657,20 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             state,
             written: home.writtenTaskStates,
           })
+
+          for (const task of new Set([
+            ...stage.facts.keys(),
+            ...stage.incoming.keys(),
+            ...stage.turns.keys(),
+          ])) {
+            if (task !== TITAN_CARD) {
+              writeCardFiles({
+                home,
+                task,
+                written: home.writtenCardFiles,
+              })
+            }
+          }
         }
       } catch (error) {
         for (const stage of stages) {

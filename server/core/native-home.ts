@@ -301,6 +301,7 @@ export class NativeHome {
   private readonly activity = new Map<string, ActivityLog>()
   readonly writtenTaskStates = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
+  readonly writtenCardFiles = new Map<string, string>()
   private readonly clocks = new Map<string, number>()
   readonly receipts = new Map<string, Map<string, {
     digest: string
