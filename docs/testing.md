@@ -28,7 +28,9 @@ The tests run the built CLI and serve the built page, so run `pnpm run build` af
 
 Set `OTHRYS_KEEP_TEST_FILES=<folder>` to copy each run's scratch homes there before they are deleted; CI does this and uploads the folder when a run fails.
 
-Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, native files, a `PATH` whose `claude`, `codex`, `gh`, `gh-axi`, `paseo`, `firstmate`, `herdr`, `tmux`, `quota-axi`, `launchctl`, `systemctl` and `brew` fail loudly, none of the calling shell's identity or settings, and a 1 GB heap for every Node process it starts. Integration files run on half the cores, longest first, leaving CPU and memory for their child processes. Browser checks run afterward on a quarter of the cores. The tests in each file run in a random order: the run prints its seed, and `--sequence.seed=<seed>` repeats that order. The tests in one file share its server, so each test sets up what it needs and must pass alone and in any order.
+Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, native files, a `PATH` whose `claude`, `codex`, `gh`, `gh-axi`, `paseo`, `firstmate`, `herdr`, `tmux`, `quota-axi`, `launchctl`, `systemctl` and `brew` fail loudly, none of the calling shell's identity or settings, and a 1 GB heap for every Node process it starts. Integration files run on half the cores, longest first, leaving CPU and memory for their child processes. Browser checks run afterward on a quarter of the cores. The tests in each file run in a random order: the run prints its seed, and `--sequence.seed=<seed>` repeats that order. Most files share their server between tests, so each test sets up what it needs and must pass alone and in any order.
+
+`projects.test.ts` starts a fresh server and home per test because copy claims and the copy pool span the whole home. This keeps earlier cases' workers, pull request polling and startup copy sweeps out of later cases. The tests still use real Git repositories and worktrees; the reservation race pauses one Git check through `tests/setup/git-gate.ts` and resumes it through a socket event.
 
 ## Writing a test
 
