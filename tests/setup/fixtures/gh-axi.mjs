@@ -112,6 +112,7 @@ if (args[0] === 'api') {
       const merged = pr.state === 'merged'
       payload({
         value: {
+          html_url: pr.url ?? `https://github.com/${pulls[1]}/pull/${pulls[2]}`,
           head: {
             sha: head,
             ref: pr.branch ?? 'feature',
