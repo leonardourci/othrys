@@ -1604,6 +1604,65 @@ test(
 )
 
 test(
+  'a backward switch leaves a concurrent checkout commit in place',
+  async () => {
+    folder.release({
+      tag: 'v0.4.0',
+      commit: folder.first,
+    })
+    const canary = folder.publish({
+      files: { 'build.sh': building({ version: 'canary' }) },
+      message: 'canary',
+    })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    const concurrent = folder.publish({
+      files: { 'build.sh': building({ version: 'concurrent' }) },
+      message: 'concurrent',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'fetch',
+        'origin',
+        'main',
+      ],
+    })
+    let moved = false
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+      progress: ({ steps }) => {
+        if (moved || steps[0]?.state !== 'running') {
+          return
+        }
+
+        expect(folder.head()).toBe(canary)
+        git({
+          cwd: folder.install,
+          args: [
+            'reset',
+            '--keep',
+            concurrent,
+          ],
+        })
+        moved = true
+      },
+    })
+    expect(result.state).toBe('failed')
+    expect(result.error).toContain('HEAD changed outside the upgrade')
+    expect(folder.head()).toBe(concurrent)
+    expect(folder.built()).toBe('canary')
+    expect(readFileSync(
+      inInstall({ path: 'build.sh' }),
+      'utf8',
+    )).toBe(building({ version: 'concurrent' }))
+  },
+)
+
+test(
   'a failed backward switch restores the canary checkout, build and saved tracked work',
   async () => {
     const stable = folder.publish({
