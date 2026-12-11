@@ -83,7 +83,7 @@ The Logs setting chooses Off (warnings and errors only), On (the default, one li
 pnpm dev
 ```
 
-`pnpm dev` runs the `dev` Titan in a separate home at `~/.othrys-dev` (override with `OTHRYS_DEV_HOME`). Node restarts the dev server when server code changes, and Vite refreshes the web app as you edit `ui/`. Open the URL Vite prints. It forwards the Titan’s WebSocket to port 4319 by default (override with `OTHRYS_DEV_PORT`).
+`pnpm dev` is developer mode: its own `~/.othrys-dev` home, server port 4319 and `dev` Titan, with server watching and Vite refresh.
 
 ### Owner-facing trials
 
