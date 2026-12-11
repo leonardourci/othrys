@@ -113,8 +113,11 @@ export function decideLink(
   const after = link ? {
     ...current,
     ...link,
-    linkedAt: current?.linkedAt ?? meta.at,
   } : null
+
+  if (after?.kind === 'github_pr') {
+    after.linkedAt = current?.linkedAt ?? meta.at
+  }
 
   if (after && isStaleLink({
     current,
