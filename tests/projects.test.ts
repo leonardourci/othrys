@@ -1283,6 +1283,7 @@ test(
           'Z',
         )
       }
+
       publish({
         state: 'merged',
         mergedAt,
