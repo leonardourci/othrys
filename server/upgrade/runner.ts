@@ -1142,7 +1142,7 @@ async function upgrade({
       ],
     })
 
-    if (mergeTarget && pulled !== mergeTarget) {
+    if (pulled !== (mergeTarget ?? from)) {
       throw new Error('HEAD changed outside the upgrade. The checkout was left alone.')
     }
 

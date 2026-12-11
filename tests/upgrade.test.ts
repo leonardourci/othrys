@@ -1667,6 +1667,50 @@ test.each([
 )
 
 test(
+  'an up-to-date stable upgrade leaves a concurrent checkout commit and the installed build alone',
+  async () => {
+    folder.release({
+      tag: 'v0.4.0',
+      commit: folder.first,
+    })
+    const concurrent = folder.publish({
+      files: { 'build.sh': building({ version: 'concurrent' }) },
+      message: 'concurrent',
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'fetch',
+        'origin',
+        'main',
+      ],
+    })
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+      progress: ({ steps }) => {
+        if (steps.length !== 1 || steps[0]?.state !== 'done') {
+          return
+        }
+
+        git({
+          cwd: folder.install,
+          args: [
+            'reset',
+            '--keep',
+            concurrent,
+          ],
+        })
+      },
+    })
+    expect(result.state).toBe('failed')
+    expect(result.error).toContain('HEAD changed outside the upgrade')
+    expect(folder.head()).toBe(concurrent)
+    expect(folder.built()).toBe('one')
+  },
+)
+
+test(
   'a failed backward switch restores the canary checkout, build and saved tracked work',
   async () => {
     const stable = folder.publish({
