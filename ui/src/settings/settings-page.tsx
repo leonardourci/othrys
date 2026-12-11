@@ -1,3 +1,4 @@
+import { VoiceSettingsEditor } from './voice.tsx'
 import { TitanRemoval } from './titan-removal.tsx'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -154,6 +155,8 @@ export function SettingPreview({
   state: TitanState
 }): ReactNode {
   switch (entry.id) {
+    case 'voice':
+      return <VoiceSettingsEditor value={settings.voice} save={save} />
     case 'theme':
       return <ThemePreview view={view} choose={({ theme }) => save({ patch: { theme } })} />
     case 'fontSize':

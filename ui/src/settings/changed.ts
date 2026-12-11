@@ -14,6 +14,7 @@ const differs = ({
 
 // Settings that are not view preferences, each compared with its default.
 const NON_VIEW_KEYS = [
+  'voice',
   'doneAfterHours',
   'reviewMinutes',
   'helper',
