@@ -146,6 +146,11 @@ export function decideLink(
       aliases.add(requestedUrl)
     }
 
+    if (canonical && current && current.url !== after.url) {
+      after.canonicalUrlObservedAt = current.canonicalUrlObservedAt
+        ?? duplicate?.canonicalUrlObservedAt ?? meta.at
+    }
+
     aliases.delete(after.url)
 
     if (aliases.size) {

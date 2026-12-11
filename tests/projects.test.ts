@@ -24,6 +24,7 @@ import type { TaskCopy } from '#projects/model.ts'
 import { chatDecisions } from '#web-titan/chat-questions.ts'
 import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
+import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -778,6 +779,7 @@ test(
 test.each([
   { choice: 'pending' },
   { choice: 'Hold' },
+  { choice: 'closed' },
 ] as const)(
   'a transferred pull request keeps one canonical link and its $choice merge decision after restart',
   async ({ choice }) => {
@@ -787,7 +789,7 @@ test.each([
       landing: 'pr',
       remote: 'https://github.com/o/shop.git',
     })
-    const number = choice === 'pending' ? '182' : '181'
+    const number = { pending: '182', Hold: '181', closed: '183' }[choice]
     const oldUrl = `https://github.com/o/shop/pull/${number}`
     const url = `https://github.com/new-owner/renamed/pull/${number}`
     const file = join(
@@ -856,7 +858,7 @@ test.each([
       check: async () => (await read()).asks?.find((ask: { kind: string }) => ask.kind === 'merge'),
     })
 
-    if (choice === 'Hold') {
+    if (choice !== 'pending') {
       await titan.owner({
         args: [
           'task',
@@ -864,7 +866,7 @@ test.each([
           'transfer',
           ask.id,
           '--choice',
-          'Hold',
+          choice === 'Hold' ? 'Hold' : 'Merge',
         ],
       })
       await titan.owner({
@@ -879,6 +881,33 @@ test.each([
         what: 'the duplicate question that predates redirect discovery',
         check: async () => (await read()).asks?.length === 2,
       })
+
+      if (choice === 'closed') {
+        const duplicate = (await read()).asks.find((question: { url?: string }) => question.url === url)
+        await titan.owner({
+          args: [
+            'task',
+            'close-question',
+            'transfer',
+            duplicate.id,
+          ],
+        })
+      }
+    }
+
+    if (choice === 'pending') {
+      writeFileSync(
+        join(
+          github,
+          'new-owner',
+          'renamed',
+          `${number}.json`,
+        ),
+        JSON.stringify({
+          ...published,
+          conflicts: true,
+        }),
+      )
     }
 
     writeFileSync(
@@ -902,6 +931,16 @@ test.each([
       state: loadTitan({ titanId: titan.id }).state,
       card: task,
     }).reviews
+    if (choice === 'pending') {
+      expect(task.links[0]?.conflicts).toBe(true)
+    }
+
+    if (choice === 'closed') {
+      expect(reviews.some(review => review.ask.id === ask.id)).toBe(false)
+
+      return
+    }
+
     expect(reviews).toHaveLength(1)
     expect(reviews[0]?.ask.id).toBe(ask.id)
     expect(reviews[0]?.ask.choice).toBe(choice === 'Hold' ? 'Hold' : undefined)
@@ -973,7 +1012,16 @@ test.each([
       })
     }
 
+    const beforeReverse = loadTitan({ titanId: titan.id }).state
     const events = await readEvents({ titanId: titan.id })
+    const queuedApproval = events.flatMap(event => eventReasons({
+      state: beforeReverse,
+      event,
+    })).find(reason => reason.kind === 'approved merge is green' && reason.pullRequestUrl === url)
+
+    if (choice === 'pending') {
+      expect(queuedApproval).toBeDefined()
+    }
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
 
     if (!redirected) {
@@ -1012,6 +1060,12 @@ test.each([
     await followPullRequests({ titanId: titan.id })
     const movedBack = await read()
     expect(movedBack.links.map((link: Link) => link.url)).toEqual([oldUrl])
+    if (queuedApproval) {
+      expect(mergeFactSettled({
+        state: loadTitan({ titanId: titan.id }).state,
+        reason: queuedApproval,
+      })).toBe(false)
+    }
     expect(taskQuestions({
       state: loadTitan({ titanId: titan.id }).state,
       card: movedBack,

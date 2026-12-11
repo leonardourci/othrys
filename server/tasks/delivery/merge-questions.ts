@@ -93,21 +93,26 @@ export function canonicalMergeQuestion({
       a,
       b,
     ) => b.decisionAt - a.decisionAt || a.ask.id.localeCompare(b.ask.id))[0]
-  const redirectedQuestions = new Set(questions.map(question => question.ask.url)).size > 1
-
-  if (redirectedQuestions && answered && !latest?.ask.reaskedAt) {
-    return answered
-  }
-
-  // Retiring an older alias must not hide a newer pending decision.
-  if (latest && !latest.ask.answered && !latest.ask.closed) {
-    return latest
-  }
-
-  return questions.sort((
+  const mostRecent = questions.toSorted((
     a,
     b,
   ) => b.activeAt - a.activeAt || a.ask.id.localeCompare(b.ask.id))[0]
+
+  if (latest && !latest.ask.answered && !latest.ask.closed) {
+    const observedAt = cards.flatMap(card => card.links)
+      .find(link => link.url === url && link.canonicalUrlObservedAt)?.canonicalUrlObservedAt
+    const unansweredAlias = answered && answered.ask.url !== latest.ask.url
+      && !latest.ask.reaskedAt && observedAt && latest.decisionAt <= Date.parse(observedAt)
+    const laterClosure = mostRecent?.ask.closed && mostRecent.activeAt >= latest.activeAt
+
+    if (unansweredAlias) {
+      return laterClosure ? mostRecent : answered
+    }
+
+    return latest
+  }
+
+  return mostRecent
 }
 
 export function isCanonicalQuestion({
@@ -313,6 +318,11 @@ export function reconcileAsks({
     })
 
     if (existing && !existing.ask.closed) {
+      continue
+    }
+
+    if (existing?.ask.closed && event.type === 'card.linked'
+      && event.data.before && event.data.before.url !== link.url) {
       continue
     }
 

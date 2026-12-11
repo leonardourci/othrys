@@ -30,6 +30,7 @@ export interface Link {
   kind: LinkKind
   url: string
   aliases?: string[]
+  canonicalUrlObservedAt?: string
   number?: number
   title?: string
   state?: LinkState
