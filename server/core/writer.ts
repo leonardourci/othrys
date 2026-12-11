@@ -659,7 +659,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             written: home.writtenTaskStates,
           })
 
-          if (stage.facts.has(TITAN_CARD) || stage.turns.has(TITAN_CARD)) {
+          if (receiptChanged || stage.facts.has(TITAN_CARD) || stage.turns.has(TITAN_CARD)) {
             writeTitanFiles({
               home,
               titan: stage.id,

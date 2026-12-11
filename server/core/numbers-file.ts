@@ -5,9 +5,7 @@ import type { NativePositions } from './native-positions.ts'
 
 export const NUMBERS_FILE = 'numbers.log'
 
-// Event numbers are rebuilt at each start by sorting the Titan's entries by time.
-// This file keeps the numbers old entries already had, once, so they stay put if that order ever shifts.
-export function writeNumbersOnce({
+export function saveExistingEventNumbersOnce({
   dir,
   positions,
 }: {

@@ -5,6 +5,8 @@ import { titanFiles } from '#store/file-home.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
 import type { NativeHome } from './native-home.ts'
+import type { NativeState } from './native-state.ts'
+import { NUMBERS_FILE } from './numbers-file.ts'
 
 export const CARD_STATE_FILE = 'state.json'
 export const CARD_RUNTIME_FILE = 'runtime.json'
@@ -14,36 +16,34 @@ type Open = ({ item }: { item: Record<string, unknown> }) => boolean
 
 interface Rule {
   path: string[]
-  // Items that stay in state.json because they are still current; the rest only live in the history file.
-  open?: Open
+  keepInState?: Open
 }
 
-// Everything that grows with history lives in an append-only file; state.json keeps the open items and a pointer.
-const CARD_RULES: Rule[] = [
+const CARD_HISTORIES: Rule[] = [
   {
     path: [
       'card',
       'steering',
     ],
-    open: ({ item }) => !item.ack,
+    keepInState: ({ item }) => !item.ack,
   },
   {
     path: [
       'card',
       'replies',
     ],
-    open: ({ item }) => item.state === 'queued' || item.state === 'delivery_unknown',
+    keepInState: ({ item }) => item.state === 'queued' || item.state === 'delivery_unknown',
   },
   {
     path: [
       'card',
       'asks',
     ],
-    open: ({ item }) => !item.answered,
+    keepInState: ({ item }) => !item.answered,
   },
 ]
 
-const TITAN_RULES: Rule[] = [
+const TITAN_HISTORIES: Rule[] = [
   [
     'fields',
     'titanMessages',
@@ -105,8 +105,7 @@ function loadLines({ path }: { path: string }): Map<string, string> {
   return lines
 }
 
-// Appends each item that is new or changed since its last line; a file is never rewritten.
-function appendHistory({
+function appendChangedHistory({
   path,
   entries,
 }: {
@@ -124,6 +123,7 @@ function appendHistory({
   }
 
   let text = ''
+  const changed = new Map<string, string>()
 
   for (const [
     key,
@@ -132,7 +132,7 @@ function appendHistory({
     const json = JSON.stringify(item)
 
     if (known.get(String(key)) !== json) {
-      known.set(
+      changed.set(
         String(key),
         json,
       )
@@ -144,10 +144,23 @@ function appendHistory({
   }
 
   if (text) {
+    knownLines.delete(path)
     appendFileSync(
       path,
       text,
       { mode: 0o600 },
+    )
+
+    for (const [key, json] of changed) {
+      known.set(
+        key,
+        json,
+      )
+    }
+
+    knownLines.set(
+      path,
+      known,
     )
   }
 }
@@ -169,8 +182,7 @@ const parentOf = ({
   root,
 )
 
-// Moves each rule's list or map into its history file and leaves the open items and a pointer in the returned state.
-function slimState({
+function separateHistory({
   state,
   rules,
   dir,
@@ -184,13 +196,18 @@ function slimState({
 
   for (const {
     path,
-    open,
+    keepInState,
   } of rules) {
     const parent = parentOf({
       root: slim,
       path,
     })
-    const last = path.at(-1)!
+    const last = path.at(-1)
+
+    if (!last) {
+      continue
+    }
+
     const value = parent?.[last]
 
     if (!parent || !value) {
@@ -214,7 +231,7 @@ function slimState({
       continue
     }
 
-    appendHistory({
+    appendChangedHistory({
       path: join(
         dir,
         file,
@@ -225,7 +242,7 @@ function slimState({
       count: entries.length,
       file,
     }
-    parent[last] = list ? (value as Record<string, unknown>[]).filter(item => open?.({ item })) : {}
+    parent[last] = list ? (value as Record<string, unknown>[]).filter(item => keepInState?.({ item })) : {}
   }
 
   return {
@@ -234,8 +251,7 @@ function slimState({
   }
 }
 
-// Derived from the logs and never synced: the logs stay the truth and a bad copy is rebuilt from them.
-function writeUnsynced({
+function replaceDerivedFileWithoutSync({
   path,
   text,
 }: {
@@ -262,25 +278,23 @@ function writeUnsynced({
   }
 }
 
-// `state.json` is the saved state: the fold of the logs, never the in-memory state with unsaved observations.
-// `runtime.json` records the log positions that state reflects and the hash of the state file it pairs with.
-function persist({
+function writeSavedStateFiles({
   dir,
-  state,
+  savedState,
   rules,
   positions,
   key,
   written,
 }: {
   dir: string
-  state: unknown
+  savedState: NativeState
   rules: Rule[]
   positions: Record<string, LogPosition>
   key: string
   written: Map<string, string>
 }): void {
-  const text = JSON.stringify(slimState({
-    state: state as Record<string, unknown>,
+  const text = JSON.stringify(separateHistory({
+    state: { ...savedState },
     rules,
     dir,
   }))
@@ -307,14 +321,14 @@ function persist({
     return
   }
 
-  writeUnsynced({
+  replaceDerivedFileWithoutSync({
     path: join(
       dir,
       CARD_RUNTIME_FILE,
     ),
     text: `${runtime}\n`,
   })
-  writeUnsynced({
+  replaceDerivedFileWithoutSync({
     path: join(
       dir,
       CARD_STATE_FILE,
@@ -353,10 +367,10 @@ export function writeCardFiles({
       return
     }
 
-    persist({
+    writeSavedStateFiles({
       dir: located.dir,
-      state: saved.state,
-      rules: CARD_RULES,
+      savedState: saved.state,
+      rules: CARD_HISTORIES,
       positions: {
         task: position,
         activity: home.activityLog({ dir: located.dir }).position,
@@ -398,10 +412,10 @@ export function writeTitanFiles({
       return
     }
 
-    persist({
+    writeSavedStateFiles({
       dir,
-      state: saved.state,
-      rules: TITAN_RULES,
+      savedState: saved.state,
+      rules: TITAN_HISTORIES,
       positions: {
         titan: position,
         activity: home.activityLog({ dir }).position,
@@ -420,16 +434,18 @@ export function writeTitanFiles({
   }
 }
 
-// The full saved state: state.json with each history read back from its append-only file.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the state is read back as plain JSON.
-export function readCardState({ dir }: { dir: string }): Record<string, any> {
+export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState {
   const state = JSON.parse(readFileSync(
     join(
       dir,
       CARD_STATE_FILE,
     ),
     'utf8',
-  ))
+  )) as NativeState & { histories?: Record<string, Pointer> }
+
+  if (!state.histories) {
+    throw new Error('Saved state is missing its history pointers')
+  }
 
   for (const [
     name,
@@ -446,17 +462,30 @@ export function readCardState({ dir }: { dir: string }): Record<string, any> {
     })
     const path = name.split('.')
     const parent = parentOf({
-      root: state,
+      root: state as Record<string, unknown>,
       path,
-    })!
-    const last = path.at(-1)!
+    })
+    const last = path.at(-1)
+
+    if (!last || !parent) {
+      throw new Error(`Saved state is missing the history field ${name}`)
+    }
+
     parent[last] = Array.isArray(parent[last])
       ? Array.from(
         { length: count },
         (
           _,
           index,
-        ) => JSON.parse(lines.get(String(index))!),
+        ) => {
+          const item = lines.get(String(index))
+
+          if (item === undefined) {
+            throw new Error(`History ${file} is missing item ${index}`)
+          }
+
+          return JSON.parse(item) as unknown
+        },
       )
       : Object.fromEntries([...lines].map(([
         key,
@@ -475,11 +504,18 @@ export function readCardState({ dir }: { dir: string }): Record<string, any> {
 const DERIVED_FILES = new Set([
   CARD_STATE_FILE,
   CARD_RUNTIME_FILE,
-  'numbers.log',
+  NUMBERS_FILE,
+  `${NUMBERS_FILE}.next`,
+  ...[...CARD_HISTORIES, ...TITAN_HISTORIES].map(({ path }) => `${path.join('.')}.jsonl`),
 ])
 
-// The server writes these itself; a change to one must not wake the pump that wrote it.
-export function isDerivedFile({ filename }: { filename?: string }): boolean {
-  return filename !== undefined
-    && (DERIVED_FILES.has(filename) || filename.endsWith('.jsonl') || filename.endsWith('.next'))
+export function isSavedStateOutput({ filename }: { filename?: string }): boolean {
+  if (filename === undefined) {
+    return false
+  }
+
+  const isStagedState = filename.endsWith('.next') && [CARD_STATE_FILE, CARD_RUNTIME_FILE]
+    .some(file => filename.startsWith(`${file}.`))
+
+  return DERIVED_FILES.has(filename) || isStagedState
 }

@@ -12,7 +12,7 @@ import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { writeTaskStates } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
-import { writeNumbersOnce } from './numbers-file.ts'
+import { saveExistingEventNumbersOnce } from './numbers-file.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
@@ -468,7 +468,7 @@ export class NativeHome {
   }
 
   private saveNumbers({ titan }: { titan: string }): void {
-    writeNumbersOnce({
+    saveExistingEventNumbersOnce({
       dir: titanFiles({
         home: this.path,
         titan,

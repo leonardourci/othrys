@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readCardState } from '#core/card-files.ts'
+import { readSavedStateWithHistory } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative } from '#core/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
@@ -67,7 +67,9 @@ test(
       name: 'state.json',
     })
 
-    expect(readCardState({ dir })).toEqual(JSON.parse(JSON.stringify(saved)))
+    const restored = readSavedStateWithHistory({ dir })
+    expect(restored.card?.title).toBe('Files two')
+    expect(restored).toEqual(JSON.parse(JSON.stringify(saved)))
     expect(runtime.stateHash).toBe(createHash('sha1').update(text.trimEnd())
       .digest('hex'))
     expect(runtime.positions.task.n).toBeGreaterThan(1)
@@ -105,7 +107,7 @@ test(
       },
     }).get(titan.id)!.tasks.get(id)!.value
 
-    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(readCardState({ dir }))
+    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(readSavedStateWithHistory({ dir }))
   },
 )
 
@@ -187,7 +189,7 @@ test(
       name: 'card.asks.jsonl',
     }).trim()
       .split('\n')).toHaveLength(1)
-    expect(readCardState({ dir }).card.asks[0].id).toBe(ask.ask)
+    expect(readSavedStateWithHistory({ dir }).card?.asks?.[0]?.id).toBe(ask.ask)
   },
 )
 
