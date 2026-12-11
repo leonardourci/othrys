@@ -351,12 +351,19 @@ function changes({
     }
   }
 
-  for (const section of SECTIONS) {
+  const previous = before as unknown as Record<string, unknown>
+  const next = after as unknown as Record<string, unknown>
+
+  for (const section of new Set([
+    ...SECTIONS,
+    ...Object.keys(previous),
+    ...Object.keys(next),
+  ])) {
     compare({
       key: section,
-      left: before[section as keyof SettingsDocument],
-      right: after[section as keyof SettingsDocument],
-      depth: section === 'titans' || section === 'projects' ? 2 : 1,
+      left: Object.hasOwn(previous, section) ? previous[section] : undefined,
+      right: Object.hasOwn(next, section) ? next[section] : undefined,
+      depth: section === 'titans' || section === 'projects' ? 2 : Number(SECTIONS.includes(section)),
     })
   }
 

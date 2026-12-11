@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
-import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -1051,5 +1051,30 @@ test(
       settingsPath(),
       'utf8',
     )).futureSection).toEqual(future)
+  },
+)
+
+test(
+  'a settings replacement that changes only an unknown root field survives restart',
+  async () => {
+    const original = savedSettings()
+    const futureSection = { enabled: true }
+    onTestFinished(() => {
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify(original),
+      )
+    })
+
+    const replacement = settingsReplacement({ value: { ...original, futureSection } })
+    expect(replacement.changed).toEqual(['futureSection'])
+    const saved = updateSettingsFile({
+      meta: { actor: 'owner', at: new Date().toISOString() },
+      update: () => replacement.document,
+    })
+    expect(saved.changed).toEqual(['futureSection'])
+
+    await othrys.restart()
+    expect(savedSettings()).toMatchObject({ futureSection })
   },
 )
