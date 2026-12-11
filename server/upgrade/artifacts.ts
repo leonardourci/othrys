@@ -277,7 +277,10 @@ async function verifyAndInstall({
     staged,
     'ui/index.html',
   ))
-  installBuild({ root, staged })
+  installBuild({
+    root,
+    staged,
+  })
   await command({
     command: process.execPath,
     args: [

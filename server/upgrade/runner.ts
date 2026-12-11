@@ -352,7 +352,10 @@ async function prepareSource({
   commit: string
   signal?: AbortSignal
 }) {
-  const archive = join(pendingBuild({ root }), 'source.tar')
+  const archive = join(
+    pendingBuild({ root }),
+    'source.tar',
+  )
   mkdirSync(source)
 
   try {
@@ -376,7 +379,10 @@ async function prepareSource({
       signal,
     })
   } finally {
-    rmSync(archive, { force: true })
+    rmSync(
+      archive,
+      { force: true },
+    )
   }
 }
 
@@ -963,10 +969,16 @@ async function upgrade({
       },
     )
     mkdirSync(destination)
-    const source = join(destination, 'source')
+    const source = join(
+      destination,
+      'source',
+    )
     const gitDirectory = await git({
       root,
-      args: ['rev-parse', '--absolute-git-dir'],
+      args: [
+        'rev-parse',
+        '--absolute-git-dir',
+      ],
       signal,
     })
     const buildEnvironment = {
@@ -977,7 +989,12 @@ async function upgrade({
     await step({
       name: 'install',
       work: async () => {
-        await prepareSource({ root, source, commit: pulled, signal })
+        await prepareSource({
+          root,
+          source,
+          commit: pulled,
+          signal,
+        })
         await pnpm({
           root: source,
           args: [
@@ -1008,7 +1025,10 @@ async function upgrade({
         if (!artifact.installed) {
           await pnpm({
             root: source,
-            args: ['run', 'build'],
+            args: [
+              'run',
+              'build',
+            ],
             env: buildEnvironment,
             signal,
           })
@@ -1052,7 +1072,16 @@ async function upgrade({
 
     signal?.throwIfAborted()
 
-    renameSync(join(source, 'dist'), join(destination, 'dist'))
+    renameSync(
+      join(
+        source,
+        'dist',
+      ),
+      join(
+        destination,
+        'dist',
+      ),
+    )
     prepareActivation({
       root,
       commit: pulled,

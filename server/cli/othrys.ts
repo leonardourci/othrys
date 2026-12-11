@@ -24,7 +24,10 @@ const root = join(
   '..',
 )
 
-const isLauncher = import.meta.dirname === join(root, 'dist/cli')
+const isLauncher = import.meta.dirname === join(
+  root,
+  'dist/cli',
+)
 let active: string | undefined
 
 if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
@@ -35,7 +38,10 @@ if (isLauncher && command === 'serve' && !argumentsToRun.help && !argumentsToRun
       active = activeBuildDirectory({ root })
     },
   })
-  process.once('exit', releaseUnusedClaim)
+  process.once(
+    'exit',
+    releaseUnusedClaim,
+  )
 } else if (isLauncher) {
   active = activeBuildDirectory({ root })
 }

@@ -87,13 +87,29 @@ test.each([
         'package.json',
       ),
     )
-    const installedModules = join(folder.install, 'node_modules')
-    const testModules = join(repository, 'node_modules')
+    const installedModules = join(
+      folder.install,
+      'node_modules',
+    )
+    const testModules = join(
+      repository,
+      'node_modules',
+    )
     mkdirSync(installedModules)
 
     for (const name of readdirSync(testModules)) {
-      symlinkSync(join(testModules, name), join(installedModules, name))
+      symlinkSync(
+        join(
+          testModules,
+          name,
+        ),
+        join(
+          installedModules,
+          name,
+        ),
+      )
     }
+
     writeFileSync(
       join(
         folder.install,
@@ -108,20 +124,55 @@ test.each([
       ),
       '<h1>New runtime</h1>',
     )
-    for (const [output, version] of [[folder.install, 'old'], [payload, 'new']]) {
-      const entry = join(output, 'dist/cli/othrys.js')
-      const launcher = readFileSync(entry, 'utf8')
-      writeFileSync(entry, launcher.replace(
-        'const { installedVersion } =',
-        "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\nconst { installedVersion } =",
-      ))
+
+    for (const [
+      output,
+      version,
+    ] of [
+        [
+          folder.install,
+          'old',
+        ],
+        [
+          payload,
+          'new',
+        ],
+      ]) {
+      const entry = join(
+        output,
+        'dist/cli/othrys.js',
+      )
+      const launcher = readFileSync(
+        entry,
+        'utf8',
+      )
+      writeFileSync(
+        entry,
+        launcher.replace(
+          'const { installedVersion } =',
+          "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\nconst { installedVersion } =",
+        ),
+      )
 
       if (version === 'old') {
-        const dependency = join(installedModules, 'upgrade-runtime-value')
-        mkdirSync(dependency, { recursive: true })
-        writeFileSync(join(dependency, 'index.js'), "module.exports = 'old dependency'\n")
+        const dependency = join(
+          installedModules,
+          'upgrade-runtime-value',
+        )
+        mkdirSync(
+          dependency,
+          { recursive: true },
+        )
+        writeFileSync(
+          join(
+            dependency,
+            'index.js',
+          ),
+          "module.exports = 'old dependency'\n",
+        )
       }
     }
+
     const commit = folder.publish({
       files: {
         'build.sh': `rm -rf dist\ncp -R '${payload}/dist' dist\n`,
@@ -219,9 +270,15 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     )
     const dependencyVersion = () => execFileSync(
       process.execPath,
-      [cli, '--version'],
+      [
+        cli,
+        '--version',
+      ],
       {
-        env: { ...env, OTHRYS_TEST_DEPENDENCY: '1' },
+        env: {
+          ...env,
+          OTHRYS_TEST_DEPENDENCY: '1',
+        },
         encoding: 'utf8',
       },
     ).trim()
@@ -377,17 +434,35 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         ],
         {
           env,
-          stdio: ['ignore', 'ignore', 'pipe'],
+          stdio: [
+            'ignore',
+            'ignore',
+            'pipe',
+          ],
         },
       )
-      const starters = recovery === 'simultaneous-start' ? [start(), start()] : [start()]
+      const starters = recovery === 'simultaneous-start' ? [
+        start(),
+        start(),
+      ] : [start()]
       children.push(...starters)
       const rejected = recovery === 'simultaneous-start' ? Promise.race(starters.map(async starter => {
         let error = ''
-        starter.stderr?.on('data', chunk => { error += String(chunk) })
-        const [code] = await once(starter, 'close')
+        starter.stderr?.on(
+          'data',
+          chunk => {
+            error += String(chunk)
+          },
+        )
+        const [code] = await once(
+          starter,
+          'close',
+        )
 
-        return { code, error }
+        return {
+          code,
+          error,
+        }
       })) : undefined
       await until({
         what: 'the recovered server to answer',

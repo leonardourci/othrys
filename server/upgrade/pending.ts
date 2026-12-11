@@ -154,17 +154,39 @@ export function activatePendingBuild({ root }: { root: string }): boolean {
     )
   }
 
-  const source = join(pending, 'source')
-  const installedSource = join(destination, 'source')
+  const source = join(
+    pending,
+    'source',
+  )
+  const installedSource = join(
+    destination,
+    'source',
+  )
 
   if (existsSync(source)) {
-    renameSync(source, installedSource)
+    renameSync(
+      source,
+      installedSource,
+    )
   }
 
-  const modules = join(destination, 'node_modules')
+  const modules = join(
+    destination,
+    'node_modules',
+  )
 
-  if (existsSync(join(installedSource, 'node_modules')) && !lstatSync(modules, { throwIfNoEntry: false })) {
-    symlinkSync('source/node_modules', modules, 'dir')
+  if (existsSync(join(
+    installedSource,
+    'node_modules',
+  )) && !lstatSync(
+    modules,
+    { throwIfNoEntry: false },
+  )) {
+    symlinkSync(
+      'source/node_modules',
+      modules,
+      'dir',
+    )
   }
 
   const version = JSON.parse(readFileSync(
