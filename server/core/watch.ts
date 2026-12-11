@@ -140,35 +140,35 @@ function follow({
     }
   }
 
-  const fingerprint = ({ target }: { target: string }): string => {
+  const readStat = ({ target }: { target: string }) => {
     try {
-      const stat = statSync(target)
-
-      return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+      return statSync(target)
     } catch (error) {
       if ([
         'ENOENT',
         'ENOTDIR',
       ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-        return ''
+        return undefined
       }
 
       throw error
     }
   }
 
+  const fingerprint = ({ stat }: { stat: ReturnType<typeof readStat> }): string => {
+    if (!stat) {
+      return ''
+    }
+
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+  }
+
   const pollChanged = () => {
-    let current = fingerprint({ target: path })
+    const stat = readStat({ target: path })
+    let current = fingerprint({ stat })
 
-    // Listing a file only throws, and a watched file is polled often.
-    const folder = statSync(
-      path,
-      { throwIfNoEntry: false },
-    )?.isDirectory()
-
-    try {
-      // Directory timestamps do not change when an existing child is edited in place.
-      if (folder) {
+    if (stat?.isDirectory()) {
+      try {
         current += readdirSync(
           path,
           {
@@ -176,20 +176,21 @@ function follow({
             recursive,
           },
         ).sort()
-          .map(filename => `\n${filename}:${fingerprint({
-            target: join(
+          .map(filename => {
+            const target = join(
               path,
               filename,
-            ),
-          })}`)
+            )
+            return `\n${filename}:${fingerprint({ stat: readStat({ target }) })}`
+          })
           .join('')
-      }
-    } catch (error) {
-      if (![
-        'ENOENT',
-        'ENOTDIR',
-      ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-        throw error
+      } catch (error) {
+        if (![
+          'ENOENT',
+          'ENOTDIR',
+        ].includes((error as NodeJS.ErrnoException).code ?? '')) {
+          throw error
+        }
       }
     }
 
