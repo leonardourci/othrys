@@ -14,7 +14,10 @@ const server = createServer((
   req,
   res,
 ) => {
-  const policy = new URL(req.url, 'http://localhost').searchParams.get('idleUnload')
+  const policy = new URL(
+    req.url,
+    'http://localhost',
+  ).searchParams.get('idleUnload')
   const phase = policy === 'never' ? 'ready' : policy === 'immediately' ? 'unloaded' : 'missing'
   const selected = {
     ...model,

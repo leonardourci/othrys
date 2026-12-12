@@ -56,6 +56,7 @@ test(
 
           return
         }
+
         res.writeHead(statusResponse === undefined ? 404 : 200).end(statusResponse ?? '{}')
 
         return
@@ -240,6 +241,7 @@ test(
         phase: 'missing',
         model: { name: 'Fixture voice server' },
       })
+
       const status = async () => {
         const response = await fetch(
           `http://127.0.0.1:${server.port()}/api/voice/status`,
@@ -249,10 +251,20 @@ test(
 
         return response.json()
       }
-      for (const [idleUnload, phase] of [
-        ['never', 'ready'],
-        ['immediately', 'unloaded'],
-      ] as const) {
+
+      for (const [
+        idleUnload,
+        phase,
+      ] of [
+          [
+            'never',
+            'ready',
+          ],
+          [
+            'immediately',
+            'unloaded',
+          ],
+        ] as const) {
         editSettings({
           change: ({ document }) => {
             document.global.voice.idleUnload = idleUnload
@@ -264,6 +276,7 @@ test(
         })
         expect(await status()).toMatchObject({ phase })
       }
+
       await until({
         what: 'native voice events reach existing logs',
         check: async () => {
