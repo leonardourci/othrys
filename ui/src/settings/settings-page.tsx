@@ -155,8 +155,6 @@ export function SettingPreview({
   state: TitanState
 }): ReactNode {
   switch (entry.id) {
-    case 'voice':
-      return <VoiceSettingsEditor value={settings.voice} save={save} />
     case 'theme':
       return <ThemePreview view={view} choose={({ theme }) => save({ patch: { theme } })} />
     case 'fontSize':
@@ -310,6 +308,9 @@ export function SettingControl({
   })
 
   switch (entry.id) {
+    case 'voice':
+      return <VoiceSettingsEditor key={`${settings.voice.serverUrl}:${settings.voice.model}`} value={settings.voice} save={save} />
+
     case 'theme':
       return (
         <Segmented

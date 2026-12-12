@@ -160,12 +160,17 @@ export function VoiceSettingsEditor({
   const serverUrl = draftUrl ?? value.serverUrl
   const model = draftModel ?? value.model
   const busy = status?.phase === 'downloading' || status?.phase === 'verifying' || status?.phase === 'loading'
-  const canManage = status?.capabilities?.download !== false
+  const canDownload = status?.capabilities?.download !== false
+  const canDelete = status?.capabilities?.delete !== false
+  const canManage = canDownload || canDelete
   const percentage = status?.totalBytes
     ? Math.floor(status.downloadedBytes / status.totalBytes * 100)
     : 0
   const phase = status?.phase === 'downloading' ? `Downloading ${percentage}%` : status?.phase
   const installed = status?.model.installed
+  const modelSize = status ? `${(status.model.bytes / 1_000_000_000).toFixed(2)} GB` : ''
+  const modelLicense = status?.model.license ?? 'License not reported'
+  const cacheNote = value.serverUrl ? '' : 'Shared with other apps that use the Hugging Face cache.'
   const installedLabel = installedModelLabel({ status })
   const privacy = value.serverUrl
     ? 'Audio is sent to your configured server.'
@@ -264,9 +269,9 @@ export function VoiceSettingsEditor({
           onChange={({ value: model }) => change({ patch: { model } })}
         />
         <p role="status">{installedLabel}{busy ? ` · ${phase}` : ''}</p>
-        {canManage && <p className="text-meta text-muted">2.35 GB · Apache-2.0 · Shared with other apps that use the Hugging Face cache.</p>}
+        {canManage && <p className="text-meta text-muted">{modelSize} · {modelLicense} · {cacheNote}</p>}
         <div className="flex flex-wrap gap-2">
-          {canManage && !installed && (
+          {status && canDownload && !installed && (
             <Button
               variant="surface"
               disabled={pending || busy}
@@ -277,7 +282,7 @@ export function VoiceSettingsEditor({
             >Download model
             </Button>
           )}
-          {canManage && installed && (
+          {canDelete && installed && (
             <Button disabled={pending || busy} onClick={() => setConfirmDelete(true)}>
               Delete model
             </Button>
@@ -289,23 +294,6 @@ export function VoiceSettingsEditor({
         {status?.error && <p role="alert" className="text-meta text-red">{status.error}</p>}
         {error && <p role="alert" className="text-meta text-red">{error}</p>}
       </SettingField>
-      <Select
-        label="Spoken language"
-        value={value.language}
-        options={LANGUAGES}
-        onChange={({ value: language }) => change({ patch: { language } })}
-      />
-      <Select
-        label="Unload idle voice model after"
-        value={value.idleUnload}
-        options={VOICE_IDLE_OPTIONS.map(value => ({
-          value,
-          label: IDLE_LABELS[value],
-        }))}
-        onChange={({ value: idleUnload }) => change({
-          patch: { idleUnload: idleUnload as VoiceIdle },
-        })}
-      />
       <Form
         className="flex flex-wrap gap-2"
         submit={async () => {
@@ -340,11 +328,28 @@ export function VoiceSettingsEditor({
         <Button type="submit" disabled={serverUrl === value.serverUrl && model === value.model}>Save server</Button>
       </Form>
       <p className="text-meta text-muted">Leave the server address empty to use the bundled server. {privacy}</p>
+      <Select
+        label="Spoken language"
+        value={value.language}
+        options={LANGUAGES}
+        onChange={({ value: language }) => change({ patch: { language } })}
+      />
+      <Select
+        label="Unload idle voice model after"
+        value={value.idleUnload}
+        options={VOICE_IDLE_OPTIONS.map(value => ({
+          value,
+          label: IDLE_LABELS[value],
+        }))}
+        onChange={({ value: idleUnload }) => change({
+          patch: { idleUnload: idleUnload as VoiceIdle },
+        })}
+      />
       {confirmDelete && (
         <Dialog title="Delete voice model?" close={() => setConfirmDelete(false)}>
           <p>
-            This removes Cohere Transcribe 2 from the shared cache.
-            Other apps, including Handy, will need to download it again.
+            This removes {status?.model.name} from the server’s cache.
+            {!value.serverUrl && 'Other apps, including Handy, will need to download it again.'}
           </p>
           <Button
             variant="primary"

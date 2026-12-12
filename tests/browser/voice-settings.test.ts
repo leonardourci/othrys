@@ -1,4 +1,6 @@
 import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { DEFAULT_VOICE } from '#voice/model.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -9,6 +11,13 @@ let othrys: Othrys
 let installed = false
 let downloads = 0
 let deletions = 0
+let capabilities = {
+  download: true,
+  delete: true,
+  warm: true,
+}
+let invalidStatus = false
+let engineUrl = ''
 const engine = createServer((
   req,
   res,
@@ -23,13 +32,20 @@ const engine = createServer((
     deletions += 1
   }
 
+  if (invalidStatus) {
+    res.writeHead(200).end('not-json')
+
+    return
+  }
+
+  const second = req.url?.startsWith('/second/')
   const model = {
     id: 'cohere-transcribe-2.0',
-    name: 'Cohere Transcribe 2 (Q8)',
+    name: second ? 'Other engine' : 'Cohere Transcribe 2 (Q8)',
     filename: 'model.gguf',
     bytes: 2352361856,
     license: 'Apache-2.0',
-    installed,
+    installed: second ? false : installed,
   }
   res.writeHead(
     200,
@@ -40,11 +56,7 @@ const engine = createServer((
     models: [model],
     downloadedBytes: installed ? 2352361856 : 0,
     totalBytes: 2352361856,
-    capabilities: {
-      download: true,
-      delete: true,
-      warm: true,
-    },
+    capabilities,
   }))
 })
 beforeAll(async () => {
@@ -53,12 +65,21 @@ beforeAll(async () => {
     '127.0.0.1',
     resolve,
   ))
+  process.env.OTHRYS_VOICE_SERVER = join(
+    import.meta.dirname,
+    '../setup/fixtures/voice-server.mjs',
+  )
+  process.env.VOICE_FIXTURE_PID = join(
+    tmpdir(),
+    'voice-settings.pid',
+  )
   othrys = await startOthrys()
+  engineUrl = `http://127.0.0.1:${(engine.address() as { port: number }).port}`
   editSettings({
     change: ({ document }) => {
       document.global.voice = {
         ...DEFAULT_VOICE,
-        serverUrl: `http://127.0.0.1:${(engine.address() as { port: number }).port}`,
+        serverUrl: engineUrl,
       }
     },
   })
@@ -67,7 +88,12 @@ beforeAll(async () => {
     check: () => othrys.home().settings.settings.voice.serverUrl.startsWith('http://127.0.0.1:'),
   })
 })
-afterAll(() => new Promise<void>(resolve => engine.close(() => resolve())))
+afterAll(async () => {
+  await othrys.stop()
+  delete process.env.OTHRYS_VOICE_SERVER
+  delete process.env.VOICE_FIXTURE_PID
+  await new Promise<void>(resolve => engine.close(() => resolve()))
+})
 
 test(
   'Voice settings install and delete the model with confirmation and persist language and idle unload',
@@ -111,7 +137,7 @@ test(
       { name: 'Delete voice model?' },
     )
     await confirm.waitFor()
-    expect(await confirm.innerText()).toContain('Handy')
+    expect(await confirm.innerText()).toContain('Cohere Transcribe 2 (Q8)')
     await confirm.getByRole(
       'button',
       {
@@ -178,5 +204,152 @@ test(
       'combobox',
       { name: 'Unload idle voice model after' },
     ).innerText()).toContain('15 seconds')
+    capabilities = {
+      download: false,
+      delete: true,
+      warm: true,
+    }
+    installed = true
+    await page.getByRole(
+      'button',
+      {
+        name: 'Refresh status',
+        exact: true,
+      },
+    ).click()
+    await page.getByText(
+      'Cohere Transcribe 2 (Q8) installed',
+      { exact: true },
+    ).waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Delete model',
+        exact: true,
+      },
+    ).waitFor()
+    capabilities = {
+      download: true,
+      delete: false,
+      warm: true,
+    }
+    await page.getByRole(
+      'button',
+      {
+        name: 'Refresh status',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Delete model',
+        exact: true,
+      },
+    ).waitFor({ state: 'hidden' })
+    capabilities = {
+      download: true,
+      delete: true,
+      warm: true,
+    }
+    await page.getByRole(
+      'button',
+      {
+        name: 'Refresh status',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Delete model',
+        exact: true,
+      },
+    ).click()
+    await confirm.waitFor()
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice.serverUrl = engineUrl + '/second'
+      },
+    })
+    await confirm.waitFor({ state: 'hidden' })
+    await page.getByText(
+      'Other engine is not downloaded',
+      { exact: true },
+    ).waitFor()
+    expect(deletions).toBe(1)
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Voice server URL',
+        exact: true,
+      },
+    ).fill(engineUrl)
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Custom voice server model',
+        exact: true,
+      },
+    ).fill('custom-model')
+    await page.getByRole(
+      'button',
+      {
+        name: 'Save server',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'custom URL and model saved from the form',
+      check: () => othrys.home().settings.settings.voice.serverUrl === engineUrl && othrys.home().settings.settings.voice.model === 'custom-model',
+    })
+    await page.reload()
+    await page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    ).fill('Voice')
+    expect(await page.getByRole(
+      'textbox',
+      {
+        name: 'Custom voice server model',
+        exact: true,
+      },
+    ).inputValue()).toBe('custom-model')
+    invalidStatus = true
+    await page.getByRole(
+      'button',
+      {
+        name: 'Refresh status',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole('alert').filter({ hasText: 'invalid status' })
+      .waitFor()
+    expect(await page.getByRole(
+      'textbox',
+      {
+        name: 'Voice server URL',
+        exact: true,
+      },
+    ).isVisible()).toBe(true)
+    invalidStatus = false
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Voice server URL',
+        exact: true,
+      },
+    ).fill('')
+    await page.getByRole(
+      'button',
+      {
+        name: 'Save server',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'bundled server and model restored',
+      check: () => othrys.home().settings.settings.voice.serverUrl === '' && othrys.home().settings.settings.voice.model === 'cohere-transcribe-2.0',
+    })
   },
 )
