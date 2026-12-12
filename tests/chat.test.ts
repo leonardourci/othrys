@@ -1,6 +1,8 @@
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#core/store.ts'
+import { agentsMidTurn } from '#core/host.ts'
+import { nativeHome } from '#core/native-home.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
@@ -1301,6 +1303,82 @@ test.each([
     } finally {
       page.close()
     }
+  },
+)
+
+test(
+  'Titan stays busy until the outcome it read is durably recorded as delivered',
+  async () => {
+    await until({
+      what: 'earlier agent turns to finish',
+      check: () => !agentsMidTurn(),
+    })
+    const titan = await othrys.titan()
+    const initial = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Hold the delivery setup',
+      hold: true,
+    })
+    const session = await titan.chat({ text: 'Hold the delivery setup' })
+    const report = 'The delivery ordering result is ready'
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--actor',
+        'worker:delivery',
+        '--text',
+        report,
+      ],
+    })
+    let resultReady = false
+    const outcome = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(report),
+      hold: true,
+      beforeStop: () => {
+        resultReady = true
+      },
+    })
+    onTestFinished(() => {
+      initial.release()
+      outcome.release()
+    })
+    initial.release()
+    await until({
+      what: 'Titan to read the worker result',
+      check: () => session.received.some(text => text.includes(report)),
+    })
+    const held = Promise.withResolvers<void>()
+    let saving = false
+    const pending = nativeHome().run({
+      fn: async () => {
+        saving = true
+        await held.promise
+      },
+    })
+    onTestFinished(async () => {
+      held.resolve()
+      await pending
+    })
+    await until({
+      what: 'the writer queue to be held',
+      check: () => saving,
+    })
+    outcome.release()
+    await until({
+      what: 'the provider to finish its result',
+      check: () => resultReady,
+    })
+    expect(agentsMidTurn()).toBe(true)
+    held.resolve()
+    await until({
+      what: 'Titan to become idle after saving the delivery',
+      check: () => !agentsMidTurn() && !queue({ titanId: titan.id })?.working,
+    })
+    const { contextNotes } = loadTitan({ titanId: titan.id }).state
+    const delivered = contextNotes?.find(note => note.text === report)
+    expect(delivered?.shown).toBe(true)
   },
 )
 
