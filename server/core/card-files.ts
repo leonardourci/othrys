@@ -656,10 +656,19 @@ export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState
     'utf8',
   )
 
-  return restoreSavedHistory({ dir, text })
+  return restoreSavedHistory({
+    dir,
+    text,
+  })
 }
 
-function restoreSavedHistory({ dir, text }: { dir: string; text: string }): NativeState {
+function restoreSavedHistory({
+  dir,
+  text,
+}: {
+  dir: string
+  text: string
+}): NativeState {
   const state = JSON.parse(text) as NativeState & { histories?: Record<string, Pointer> }
 
   if (!state.histories) {
@@ -809,18 +818,28 @@ function segmentFromStateFiles({
     const {
       accepted,
       ...value
-    } = restoreSavedHistory({ dir, text }) as NativeState & {
+    } = restoreSavedHistory({
+      dir,
+      text,
+    }) as NativeState & {
       accepted?: Record<string, AcceptedRow>
     }
 
     const receipts = new Map<string, AcceptedFact>()
 
-    for (const [id, row] of Object.entries(accepted ?? {})) {
+    for (const [
+      id,
+      row,
+    ] of Object.entries(accepted ?? {})) {
       if (!Array.isArray(row)) {
         return undefined
       }
 
-      const [n, at, digest] = row
+      const [
+        n,
+        at,
+        digest,
+      ] = row
 
       if (!Number.isSafeInteger(n) || n <= 0 || typeof at !== 'string' || typeof digest !== 'string') {
         return undefined
