@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
@@ -124,11 +124,13 @@ test(
       output,
       version,
       platform = 'darwin',
+      buildDirectory,
     }: {
       architecture: string
       output: string
       version?: string
       platform?: NodeJS.Platform
+      buildDirectory?: string
     }) => execFileSync(
       process.execPath,
       [
@@ -146,6 +148,7 @@ test(
           ...process.env,
           PATH: `${bin}:${process.env.PATH}`,
           OTHRYS_DESKTOP_VERSION: version,
+          OTHRYS_BUILD_DIRECTORY: buildDirectory,
         },
         stdio: 'pipe',
       },
@@ -247,6 +250,104 @@ test(
       ),
       version: 'invalid',
     })).toThrow()
+
+    const prepared = join(
+      root,
+      'prepared',
+    )
+    mkdirSync(
+      join(
+        prepared,
+        'dist',
+      ),
+      { recursive: true },
+    )
+
+    for (const name of [
+      'package.json',
+      'skills',
+      'setup',
+      'node_modules',
+    ]) {
+      cpSync(
+        join(
+          root,
+          name,
+        ),
+        join(
+          prepared,
+          name,
+        ),
+        { recursive: true },
+      )
+    }
+
+    const nativeExecutable = join(
+      'node_modules',
+      `${SDK}-darwin-arm64`,
+      'claude',
+    )
+    writeFileSync(
+      join(
+        prepared,
+        nativeExecutable,
+      ),
+      'prepared SDK',
+    )
+    writeFileSync(
+      join(
+        prepared,
+        'dist/server.js',
+      ),
+      'prepared',
+    )
+    writeFileSync(
+      join(
+        prepared,
+        'dist/version.json',
+      ),
+      JSON.stringify({
+        label: 'v0.2.0',
+        commit: '1234567',
+      }),
+    )
+    writeFileSync(
+      join(
+        root,
+        'dist/server.js',
+      ),
+      'active server',
+    )
+    const refreshed = join(
+      root,
+      'refreshed',
+    )
+    bundle({
+      architecture: 'arm64',
+      output: refreshed,
+      buildDirectory: prepared,
+    })
+    expect(readFileSync(
+      join(
+        refreshed,
+        nativeExecutable,
+      ),
+      'utf8',
+    )).toBe('prepared SDK')
+    expect(readFileSync(
+      join(
+        refreshed,
+        'dist/server.js',
+      ),
+      'utf8',
+    )).toBe('prepared')
+    expect(readFileSync(
+      join(
+        root,
+        'dist/server.js',
+      ),
+      'utf8',
+    )).toBe('active server')
 
     rmSync(
       join(

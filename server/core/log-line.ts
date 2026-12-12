@@ -22,6 +22,14 @@ interface LogFields {
   audioSeconds?: number
   decodeMs?: number
   inferenceMs?: number
+  file?: string
+  bootId?: string
+  firstAfterBoot?: boolean
+  slowest?: {
+    name: string
+    ms: number
+    bytes?: number
+  }[]
   durationMs?: number
   frameCount?: number
   surface?: string
@@ -107,6 +115,10 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   audioSeconds: true,
   decodeMs: true,
   inferenceMs: true,
+  file: true,
+  bootId: true,
+  firstAfterBoot: true,
+  slowest: true,
   durationMs: true,
   frameCount: true,
   surface: true,

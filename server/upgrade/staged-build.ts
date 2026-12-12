@@ -73,21 +73,61 @@ export function stagedBuild({
     // A folder a killed build left can carry this process's number once the system reuses it.
     remove({ folder: staged })
     build({ out: staged })
-    remove({ folder: previous })
+    installBuild({
+      root,
+      staged,
+    })
+  } finally {
+    remove({ folder: staged })
+  }
+}
 
-    if (existsSync(live)) {
-      renameSync(
-        live,
-        previous,
-      )
-    }
+export function installBuild({
+  root,
+  staged,
+}: {
+  root: string
+  staged: string
+}) {
+  const live = join(
+    root,
+    'dist',
+  )
+  const previous = join(
+    root,
+    'dist.old',
+  )
 
+  if (!existsSync(live) && existsSync(previous)) {
+    renameSync(
+      previous,
+      live,
+    )
+  }
+
+  remove({ folder: previous })
+
+  if (existsSync(live)) {
+    renameSync(
+      live,
+      previous,
+    )
+  }
+
+  try {
     renameSync(
       staged,
       live,
     )
-  } finally {
-    remove({ folder: staged })
+  } catch (error) {
+    if (existsSync(previous)) {
+      renameSync(
+        previous,
+        live,
+      )
+    }
+
+    throw error
   }
 
   remove({ folder: previous })

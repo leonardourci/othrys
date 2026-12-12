@@ -7,7 +7,7 @@ import { loadTitan } from '#core/store.ts'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -21,6 +21,31 @@ const root = join(
 )
 
 beforeAll(async () => {
+  const originalFetch = globalThis.fetch
+
+  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+  const fetchWithoutReleaseAssets: typeof fetch = async (
+    input,
+    init,
+  ) => {
+    if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+      return new Response(
+        null,
+        { status: 404 },
+      )
+    }
+
+    return originalFetch(
+      input,
+      init,
+    )
+  }
+
+  vi.spyOn(
+    globalThis,
+    'fetch',
+  ).mockImplementation(fetchWithoutReleaseAssets)
+
   mkdirSync(root)
   folder = upgradeFolder({ root })
   othrys = await startOthrys({
@@ -32,6 +57,8 @@ beforeAll(async () => {
   })
   owner = await othrys.titan()
 })
+
+afterAll(() => vi.restoreAllMocks())
 
 const follow = ({ channel }: { channel: 'canary' | 'stable' }) => owner.owner({
   args: [
@@ -661,7 +688,7 @@ test(
     const next = folder.publish({
       files: {
         '.gitignore': 'built.txt\ndist/\nbuild.sh\n',
-        'install.sh': 'echo "exit 1" > build.sh\n',
+        'install.sh': `echo "exit 1" > build.sh\necho "exit 1" > '${inInstall({ path: 'build.sh' })}'\n`,
       },
       message: 'build.sh becomes a generated file',
     })
@@ -1622,6 +1649,7 @@ test.each([
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     const concurrent = folder.publish({
       files: { 'build.sh': building({ version: 'concurrent' }) },
       message: 'concurrent',
@@ -1737,6 +1765,8 @@ test(
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
+    expect(folder.built()).toBe('canary')
     writeFileSync(
       inInstall({ path: 'notes.txt' }),
       'local edit',
@@ -1772,6 +1802,7 @@ test(
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     git({
       cwd: folder.install,
       args: [
@@ -1867,14 +1898,25 @@ test.each([
       tag: 'v0.3.0',
       commit: stable,
     })
+    mkdirSync(
+      dirname(join(
+        folder.authorCheckout,
+        path,
+      )),
+      { recursive: true },
+    )
     const canary = folder.publish({
-      files: { 'build.sh': building({ version: 'canary' }) },
+      files: {
+        'build.sh': building({ version: 'canary' }),
+        'server/store/home-format.json': '{"version":1}\n',
+      },
       message: 'canary',
     })
     expect((await runUpgrade({
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     const result = await runUpgrade({
       root: folder.install,
       channel: 'stable',
@@ -1912,6 +1954,7 @@ test.each([
       root: folder.install,
       channel: 'canary',
     })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
     git({
       cwd: folder.install,
       args: [
