@@ -430,12 +430,42 @@ export async function followPullRequests({
     const checksPending = status.state === 'open' && status.checks.pending > 0
     const pendingStateUnchanged = checksPending === (link.pendingChecksSince !== undefined)
     const sameUrl = status.url === undefined || link.url === status.url
+    const workflowTimingUnavailable = status.pendingWorkflows === null
+    const checksHead = workflowTimingUnavailable && !status.head ? link.checksHead : status.head
+
+    const workflowsFor = ({
+      current,
+      at,
+    }: {
+      current: Link
+      at: string
+    }) => {
+      const previous = current.checksHead === (checksHead ?? current.checksHead)
+        ? current.pendingWorkflows
+        : undefined
+
+      if (workflowTimingUnavailable) {
+        return previous
+      }
+
+      return status.pendingWorkflows?.map(run => ({
+        ...run,
+        since: run.since ?? previous?.find(saved => saved.id === run.id)?.since ?? at,
+      }))
+    }
+
     const known = sameUrl && link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome && !link.unread && pendingStateUnchanged
+      && link.checksHead === checksHead
+      && Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable
+      && JSON.stringify(link.pendingWorkflows) === JSON.stringify(workflowsFor({
+        current: link,
+        at: '',
+      }))
 
     if (known) {
       continue
@@ -454,12 +484,20 @@ export async function followPullRequests({
           return undefined
         }
 
+        const sameHead = current.checksHead === checksHead
+        const firstPendingAt = sameHead ? current.pendingChecksSince ?? at : at
         let observedLink: Link = {
           ...current,
           url: status.url ?? current.url,
           state: observedState,
           checks: status.checks.summary,
-          pendingChecksSince: checksPending ? current.pendingChecksSince ?? at : undefined,
+          pendingChecksSince: checksPending ? firstPendingAt : undefined,
+          checksHead,
+          pendingWorkflows: workflowsFor({
+            current,
+            at,
+          }),
+          workflowTimingUnavailable: workflowTimingUnavailable || undefined,
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,

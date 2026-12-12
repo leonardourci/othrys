@@ -32,6 +32,7 @@ import { createPendingReplies } from '#workers/pending-replies.ts'
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
 const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
+const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
@@ -328,17 +329,34 @@ export function createStallChecks({
 
     const pending = card.links.flatMap<StallItem>(link => {
       if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
-        || pendingChecks({ checks: link.checks }) === 0
-        || now - Date.parse(link.pendingChecksSince) < PENDING_CHECKS_RECHECK_MS) {
+        || link.workflowTimingUnavailable || pendingChecks({ checks: link.checks }) === 0) {
         return []
       }
 
+      const overdue = link.pendingWorkflows?.map(run => ({
+        ...run,
+        threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : PENDING_CHECKS_RECHECK_MS,
+      })).find(run => run.since && now - Date.parse(run.since) >= run.threshold)
+      const fallbackDue = !link.pendingWorkflows?.length
+        && now - Date.parse(link.pendingChecksSince) >= PENDING_CHECKS_RECHECK_MS
+
+      if (!overdue && !fallbackDue) {
+        return []
+      }
+
+      const observation = overdue
+        ? `workflow:${link.checksHead ?? 'unknown'}:${overdue.id}`
+        : `no-active-workflow:${link.checksHead ?? 'unknown'}:${link.pendingChecksSince}`
+      const detail = overdue
+        ? `checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`
+        : `checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). No active workflow was found. Inspect the checks and nudge the worker.`
+
       return [
         {
-          id: `pending-checks:${card.id}:${link.url}:${link.pendingChecksSince}`,
+          id: `pending-checks:${card.id}:${link.url}:${observation}`,
           card: card.id,
           kind: 'checks',
-          detail: `${link.url} checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). Inspect the workflow for a queued run or environment approval and nudge the worker.`,
+          detail: `${link.url} ${detail}`,
           fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
           mainOnly: true,
         },

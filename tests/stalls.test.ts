@@ -9,6 +9,7 @@ import { withWriter } from '#core/writer.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { ownerGates } from '#tasks/owner-gates.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
+import { pullRequestStatus } from '#integrations/github/pull-request.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
 
@@ -1104,11 +1105,13 @@ const refreshPullRequest = async ({
   key,
   checks,
   comments,
+  head,
 }: {
   titan: Titan
   key: string
   checks: string
   comments?: number
+  head?: string
 }) => {
   await titan.owner({
     args: [
@@ -1131,7 +1134,8 @@ const refreshPullRequest = async ({
       })
 
       return task.links.find((link: Link) =>
-        link.checks === checks && (comments === undefined || link.comments === comments))
+        link.checks === checks && (comments === undefined || link.comments === comments)
+        && (head === undefined || link.checksHead === head))
     },
   })
 }
@@ -1509,5 +1513,434 @@ test(
       check: () => alarms() === repeated + 1,
     })
     await finishAlert()
+  },
+)
+
+test.each([
+  {
+    status: 'in_progress',
+    number: 201,
+  },
+  {
+    status: 'queued',
+    number: 202,
+  },
+  {
+    status: 'waiting',
+    number: 203,
+  },
+])(
+  'current-head $status workflows use their own start clock, reset on a push or rerun, and stop when settled',
+  async ({
+    status,
+    number,
+  }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const key = `run-${number}`
+    const prUrl = `https://github.com/o/shop/pull/${number}`
+    const file = join(
+      github,
+      'o',
+      'shop',
+      `${number}.json`,
+    )
+    const head = String(number).padEnd(
+      40,
+      'a',
+    )
+    const nextHead = String(number).padEnd(
+      40,
+      'b',
+    )
+    const started = Date.now() - 10 * MINUTE
+
+    const writeRun = ({
+      sha,
+      since,
+      state = status,
+      attempt = 1,
+      pushAfterView,
+      actionsError = false,
+      createdAt = new Date(started).toISOString(),
+    }: {
+      sha: string
+      since: number | null
+      state?: string
+      attempt?: number
+      pushAfterView?: {
+        head: string
+        checks: string
+      }
+      actionsError?: boolean
+      createdAt?: string
+    }) => {
+      const completed = status === 'in_progress' ? Array.from(
+        { length: 100 },
+        (
+          _,
+          index,
+        ) => ({
+          id: number + 2000 + index,
+          check_suite_id: number + 2000 + index,
+          head_branch: 'feature',
+          head_repository: { full_name: 'o/shop' },
+          pull_requests: [{ number }],
+          run_attempt: 1,
+          head_sha: sha,
+          status: 'completed',
+          created_at: new Date(started).toISOString(),
+          run_started_at: new Date(started).toISOString(),
+        }),
+      ) : []
+      writeFileSync(
+        file,
+        JSON.stringify({
+          state: 'open',
+          draft: true,
+          checks: state === 'completed' ? '1 passed, 1 total' : '0 passed, 1 total',
+          head: sha,
+          pushAfterView,
+          actionsError,
+          timingChecks: [
+            ...completed.map(run => ({
+              status: run.status,
+              check_suite: { id: run.check_suite_id },
+            })),
+            {
+              status: state,
+              check_suite: { id: number },
+            },
+            {
+              status: 'queued',
+              check_suite: { id: number + 1000 },
+            },
+          ],
+          runs: [
+            ...completed,
+            {
+              id: number,
+              check_suite_id: number,
+              head_branch: 'feature',
+              head_repository: { full_name: 'o/shop' },
+              pull_requests: [{ number }],
+              run_attempt: attempt,
+              head_sha: sha,
+              status: state,
+              created_at: createdAt,
+              run_started_at: since === null ? null : new Date(since).toISOString(),
+            },
+            {
+              id: number + 1000,
+              check_suite_id: number + 1000,
+              head_branch: 'other',
+              head_repository: { full_name: 'o/shop' },
+              pull_requests: [{ number: number + 1000 }],
+              run_attempt: 1,
+              head_sha: sha,
+              status: 'queued',
+              created_at: new Date(0).toISOString(),
+              run_started_at: null,
+            },
+          ],
+        }),
+      )
+    }
+
+    if (status === 'waiting') {
+      writeRun({
+        sha: head,
+        since: started,
+        pushAfterView: {
+          head: nextHead,
+          checks: '2 passed, 2 total',
+        },
+      })
+      const pushed = await pullRequestStatus({ url: prUrl })
+      expect(pushed?.head).toBe(nextHead)
+      expect(pushed?.checks.summary).toBe('2 passed, 2 total')
+    }
+
+    writeRun({
+      sha: head,
+      since: status === 'queued' ? null : started,
+      createdAt: status === 'queued' ? '' : undefined,
+    })
+    const { worker } = await titan.startTask({ key })
+    await titan.owner({
+      args: [
+        'link',
+        key,
+        '--url',
+        prUrl,
+      ],
+    })
+    const initial = await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 1 total',
+    })
+    const initialLink: Link = initial
+    expect(initialLink.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI until 180',
+    })
+    const task = await titan.task({ key })
+    const alarm = `(othrys-task:${task.id}) checks:`
+    const alarms = () => main.received.filter(text => text.includes(alarm)).length
+    const finishTurn = () => until({
+      what: 'Titan to finish its pending-check turn',
+      check: () => main.answered === main.received.length,
+    })
+    let control: {
+      key: string
+      file: string
+      id: string
+    } | undefined
+
+    if (status === 'in_progress') {
+      const pending = await stalledPullRequest({
+        titan,
+        number: 1201,
+        draft: true,
+        checks: '0 passed, 1 total',
+      })
+      await workerLine({
+        titan,
+        key: pending.key,
+        line: 'waiting: control CI until 180',
+      })
+      const task = await titan.task({ key: pending.key })
+      control = {
+        ...pending,
+        id: task.id,
+      }
+    }
+
+    await titan.chat({ text: 'Continue watching CI.' })
+    await finishTurn()
+
+    stallClockOffsetMs = (status === 'waiting' ? 11 : 21) * MINUTE
+
+    if (control) {
+      await until({
+        what: 'the queued control to wake Titan while the running workflow stays quiet',
+        check: () => main.received.some(text => text.includes(`(othrys-task:${control.id}) checks:`)),
+      })
+      await finishTurn()
+      expect(alarms()).toBe(0)
+      writeFileSync(
+        control.file,
+        JSON.stringify({
+          state: 'open',
+          draft: false,
+          checks: '1 passed, 1 total',
+        }),
+      )
+      await refreshPullRequest({
+        titan,
+        key: control.key,
+        checks: '1 passed, 1 total',
+      })
+      stallClockOffsetMs = 36 * MINUTE
+    }
+
+    await until({
+      what: 'an overdue current-head run to wake Titan',
+      check: () => alarms() === 1,
+    })
+    await finishTurn()
+
+    if (status === 'waiting') {
+      const correctedStart = started + MINUTE / 2
+      writeRun({
+        sha: head,
+        since: correctedStart,
+        state: 'queued',
+      })
+      await refreshPullRequest({
+        titan,
+        key,
+        checks: '0 passed, 1 total',
+      })
+      await until({
+        what: 'the overdue workflow to move from approval to the queue',
+        check: async () => {
+          const { task } = await titan.owner({
+            args: [
+              'task',
+              'show',
+              key,
+              '--full',
+            ],
+          })
+
+          return task.links[0]?.pendingWorkflows?.some((run: { status: string }) => run.status === 'queued')
+        },
+      })
+      await finishTurn()
+      await observeStallPolls()
+      expect(alarms()).toBe(1)
+    }
+
+    stallClockOffsetMs = 0
+    writeRun({
+      sha: nextHead,
+      since: Date.now(),
+    })
+    await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 1 total',
+      head: nextHead,
+    })
+
+    stallClockOffsetMs = 19 * MINUTE
+    await observeStallPolls()
+    expect(alarms()).toBe(1)
+    stallClockOffsetMs = (status === 'in_progress' ? 46 : 21) * MINUTE
+    await until({
+      what: 'the new run to reach its own deadline',
+      check: () => alarms() === 2,
+    })
+    await finishTurn()
+    stallClockOffsetMs = 0
+    const rerunSince = new Date().toISOString()
+
+    if (status === 'queued') {
+      writeRun({
+        sha: nextHead,
+        since: null,
+        attempt: 2,
+      })
+
+      const readAttempt = async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
+
+        return task.links[0]?.pendingWorkflows?.find((run: NonNullable<Link['pendingWorkflows']>[number]) =>
+          run.id === `${number}:2`)?.since
+      }
+
+      await refreshPullRequest({
+        titan,
+        key,
+        checks: '0 passed, 1 total',
+      })
+      const observed = await until({
+        what: 'the queued rerun to receive a first-observed clock',
+        check: readAttempt,
+      })
+      expect(Date.parse(observed)).toBeGreaterThanOrEqual(Date.parse(rerunSince))
+      await refreshPullRequest({
+        titan,
+        key,
+        checks: '0 passed, 1 total',
+      })
+      stallClockOffsetMs = 19 * MINUTE
+      await observeStallPolls()
+      expect(await readAttempt()).toBe(observed)
+      expect(alarms()).toBe(2)
+      stallClockOffsetMs = 0
+    }
+
+    writeRun({
+      sha: nextHead,
+      since: Date.parse(rerunSince),
+      attempt: 2,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+    await until({
+      what: 'the same-head rerun to be observed',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
+
+        return task.links[0]?.pendingWorkflows?.some((run: {
+          id: string
+          since: string
+        }) => run.id === `${number}:2` && run.since === rerunSince)
+      },
+    })
+    stallClockOffsetMs = (status === 'in_progress' ? 36 : 19) * MINUTE
+    await observeStallPolls()
+    expect(alarms()).toBe(2)
+    stallClockOffsetMs = (status === 'in_progress' ? 46 : 21) * MINUTE
+    await until({
+      what: 'the rerun to reach its own deadline',
+      check: () => alarms() === 3,
+    })
+    await finishTurn()
+    writeRun({
+      sha: nextHead,
+      since: Date.now(),
+      state: 'completed',
+      attempt: 2,
+    })
+    await refreshPullRequest({
+      titan,
+      key,
+      checks: '1 passed, 1 total',
+    })
+    stallClockOffsetMs += 60 * MINUTE
+    await observeStallPolls()
+    expect(alarms()).toBe(3)
+
+    if (status === 'waiting') {
+      stallClockOffsetMs = 0
+      writeFileSync(
+        file,
+        JSON.stringify({
+          state: 'open',
+          draft: true,
+          head: nextHead,
+          checks: '1 failed, 2 total',
+          comments: 1,
+          actionsError: true,
+        }),
+      )
+      const updated = await refreshPullRequest({
+        titan,
+        key,
+        checks: '1 failed, 2 total',
+        comments: 1,
+        head: nextHead,
+      })
+      expect(updated.workflowTimingUnavailable).toBe(true)
+      await until({
+        what: 'failed checks and new comments to reach the worker despite the Actions API failure',
+        check: () => {
+          const failed = worker.received.some(text => text.includes(`Checks failed on ${prUrl}`))
+          const commented = worker.received.some(text => text.includes('1 new review comment'))
+
+          return failed && commented
+        },
+      })
+      stallClockOffsetMs = 21 * MINUTE
+      await observeStallPolls()
+      expect(alarms()).toBe(3)
+    }
   },
 )
