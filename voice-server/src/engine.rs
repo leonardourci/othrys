@@ -53,6 +53,8 @@ impl Engine {
     }
 
     pub(crate) async fn start(mut command: Command) -> Result<Self> {
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -234,7 +236,29 @@ fn protocol_output() -> Result<std::fs::File> {
     }
 }
 
-#[cfg(not(unix))]
-fn protocol_output() -> Result<std::io::Stdout> {
-    Ok(std::io::stdout())
+#[cfg(windows)]
+fn protocol_output() -> Result<std::fs::File> {
+    use std::os::windows::io::AsHandle;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetStdHandle(kind: u32, handle: *mut std::ffi::c_void) -> i32;
+    }
+    let output = std::fs::File::from(std::io::stdout().as_handle().try_clone_to_owned()?);
+    unsafe {
+        let null = libc::open(c"NUL".as_ptr(), libc::O_WRONLY | libc::O_BINARY);
+        if null < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let redirected = libc::dup2(null, 1) == 0 && libc::dup2(null, 2) == 0;
+        libc::close(null);
+        if !redirected {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        if SetStdHandle(-11i32 as u32, libc::get_osfhandle(1) as *mut _) == 0
+            || SetStdHandle(-12i32 as u32, libc::get_osfhandle(2) as *mut _) == 0
+        {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    Ok(output)
 }
