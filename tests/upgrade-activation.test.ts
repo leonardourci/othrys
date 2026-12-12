@@ -5,12 +5,56 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, s
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import { expect, onTestFinished, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { activeBuildDirectory, activatePendingBuild, pendingBuild, prepareActivation, reclaimInactiveBuilds } from '#upgrade/pending.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { until } from './setup/until.ts'
 import { git, upgradeFolder } from './setup/upgrade.ts'
+
+const processScan = vi.hoisted(() => ({ pids: undefined as number[] | undefined }))
+
+vi.mock(
+  'node:child_process',
+  async () => {
+    const real = await vi.importActual<typeof import('node:child_process')>('node:child_process')
+
+    return {
+      ...real,
+      // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
+      execFileSync: (...invocation: unknown[]) => {
+        const [
+          command,
+          args,
+          options,
+        ] = invocation
+
+        if (!processScan.pids || !Array.isArray(args) || args[0] !== '-axww') {
+          return Reflect.apply(
+            real.execFileSync,
+            undefined,
+            invocation,
+          )
+        }
+
+        return Reflect.apply(
+          real.execFileSync,
+          undefined,
+          [
+            command,
+            [
+              '-ww',
+              '-p',
+              processScan.pids.join(','),
+              ...args.slice(1),
+            ],
+            options,
+          ],
+        )
+      },
+    }
+  },
+)
 
 const execute = promisify(execFile)
 const repository = join(
@@ -884,6 +928,13 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     ).trim()).toBe(`v0.3.1-canary.1+${commit}`)
 
     if (recovery === 'retention') {
+      processScan.pids = [
+        process.pid,
+        info()!.pid,
+      ]
+      onTestFinished(() => {
+        processScan.pids = undefined
+      })
       const checkout = folder.install
       const serving = activeBuildDirectory({ root: checkout })!
       const pending = pendingBuild({ root: checkout })
@@ -930,6 +981,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       )
       server.kill('SIGTERM')
       await stopped
+      processScan.pids = [process.pid]
       reclaimInactiveBuilds({ root: checkout })
       expect(existsSync(serving)).toBe(false)
     }
