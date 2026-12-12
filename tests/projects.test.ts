@@ -1758,10 +1758,10 @@ test(
       check: () => session.received.some(text => text.includes(`closed: ${url({ number: 71 })} without merging`)),
     })
 
-    const statusReads = () => readFileSync(
+    const failedReads = () => readFileSync(
       join(
         github,
-        'calls.jsonl',
+        'failed-reads.jsonl',
       ),
       'utf8',
     ).split('\n')
@@ -1786,7 +1786,6 @@ test(
       number: 72,
       unreadable: true,
     })
-    const readsBefore = statusReads()
     const unread = await until({
       what: 'the card notice after a streak of failed reads',
       check: async () => {
@@ -1795,7 +1794,7 @@ test(
         return current.length > 0 && current
       },
     })
-    expect(statusReads() - readsBefore).toBeGreaterThanOrEqual(3)
+    expect(failedReads()).toBeGreaterThanOrEqual(3)
     expect(unread).toEqual([
       expect.objectContaining({
         reason: `Othrys could not read ${url({ number: 72 })}: its last 3 reads failed (gh-axi: AUTH_REQUIRED)`,
