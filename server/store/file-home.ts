@@ -37,6 +37,7 @@ type MoveCheck = ({
 interface RecoveryChecks {
   checkSnapshot?: SnapshotCheck
   checkMove?: MoveCheck
+  snapshotFromStateFiles?: ({ dir }: { dir: string }) => FileSnapshot | undefined
 }
 
 export interface FileLog {
@@ -451,6 +452,7 @@ export function readTitanFiles({
   titan,
   checkSnapshot,
   checkMove,
+  snapshotFromStateFiles,
 }: TitanLocation & RecoveryChecks): TitanFiles {
   const dir = titanFiles({
     home,
@@ -486,6 +488,14 @@ export function readTitanFiles({
 
   const tasks: [string, FileLog][] = []
   const relocated: string[] = []
+
+  if (!snapshot) {
+    const rebuilt = snapshotFromStateFiles?.({ dir })
+
+    if (rebuilt && (!checkSnapshot || checkSnapshot({ snapshot: rebuilt }))) {
+      snapshot = rebuilt
+    }
+  }
 
   for (const entry of directories) {
     if (entry.name.startsWith('.')) {
@@ -621,6 +631,7 @@ function readKnownTitan({
   titan,
   checkSnapshot,
   checkMove,
+  snapshotFromStateFiles,
 }: TitanLocation & RecoveryChecks): TitanFiles {
   try {
     return readTitanFiles({
@@ -628,6 +639,7 @@ function readKnownTitan({
       titan,
       checkSnapshot,
       checkMove,
+      snapshotFromStateFiles,
     })
   } catch (error) {
     if (!(error instanceof TitanError)) {
@@ -651,6 +663,7 @@ export function readHomeFiles({
   home,
   checkSnapshot,
   checkMove,
+  snapshotFromStateFiles,
 }: {
   home: string
 } & RecoveryChecks): Map<string, TitanFiles> {
@@ -691,6 +704,7 @@ export function readHomeFiles({
       titan,
       checkSnapshot,
       checkMove,
+      snapshotFromStateFiles,
     }),
   ]))
   const relocated = new Set([...titans.values()].flatMap(titan => titan.relocated))
@@ -703,6 +717,7 @@ export function readHomeFiles({
         titan,
         checkSnapshot,
         checkMove,
+        snapshotFromStateFiles,
       }),
     )
   }

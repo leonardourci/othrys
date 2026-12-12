@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readSavedStateWithHistory } from '#core/card-files.ts'
+import { readSavedStateWithHistory, snapshotFromStateFiles } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative, type NativeState } from '#core/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
@@ -89,7 +89,11 @@ test(
         fact.digest,
       ],
     ])))
-    expect(runtime.stateHash).toBe(createHash('sha1').update(text.trimEnd())
+    expect(runtime.stateHash).toBe(createHash('sha1').update(`${text.trimEnd()}\n${JSON.stringify({
+      positions: runtime.positions,
+      worker: runtime.worker,
+      workerIdentity: runtime.workerIdentity,
+    })}`)
       .digest('hex'))
     expect(runtime.positions.task.n).toBeGreaterThan(1)
 
@@ -303,5 +307,246 @@ test(
       file,
       'utf8',
     )).not.toContain('cut sho')
+  },
+)
+
+test(
+  'without snapshot.json the state files start a card and a card with a broken pair is rebuilt from its log',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Persist Titan state for recovery',
+      ],
+    })
+    const make = async ({ title }: { title: string }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+      ],
+    })).card.id as string
+    const trusted = await make({ title: 'From files' })
+    const broken = await make({ title: 'From log' })
+    const copy = mkdtempSync(join(
+      tmpdir(),
+      'card-files-',
+    ))
+    onTestFinished(() => rmSync(
+      copy,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    cpSync(
+      process.env.OTHRYS_HOME!,
+      copy,
+      { recursive: true },
+    )
+    const home = join(
+      copy,
+      'titans',
+      titan.id,
+    )
+    rmSync(
+      join(
+        home,
+        'snapshot.json',
+      ),
+      { force: true },
+    )
+    const brokenDir = join(
+      home,
+      'tasks',
+      broken,
+    )
+    const brokenState = join(
+      brokenDir,
+      'state.json',
+    )
+    const savedState = readFileSync(brokenState)
+    rmSync(brokenState)
+    const trustedLog = join(
+      home,
+      'tasks',
+      trusted,
+      'task.log',
+    )
+    const lines = readFileSync(
+      trustedLog,
+      'utf8',
+    ).split('\n')
+    const createdLineBytes = Buffer.byteLength(lines[0] ?? '')
+    lines[0] = '!'.repeat(createdLineBytes)
+    writeFileSync(
+      trustedLog,
+      lines.join('\n'),
+    )
+    type Recovery = { snapshotFromStateFiles?: typeof snapshotFromStateFiles }
+    const load = ({ snapshotFromStateFiles }: Recovery) => loadFileMemory({
+      home: copy,
+      reducers: {
+        reduceTitan: reduceNative,
+        reduceTask: reduceNative,
+      },
+      snapshotFromStateFiles,
+    }).get(titan.id)!.tasks
+
+    const fromFiles = load({ snapshotFromStateFiles })
+    expect(fromFiles.get(trusted)?.issue).toBeUndefined()
+    expect(fromFiles.get(trusted)?.value?.card?.title).toBe('From files')
+    expect(fromFiles.get(broken)?.value?.card?.title).toBe('From log')
+
+    writeFileSync(
+      brokenState,
+      savedState,
+    )
+    const brokenRuntime = join(
+      brokenDir,
+      'runtime.json',
+    )
+    const runtime = JSON.parse(read({
+      dir: brokenDir,
+      name: 'runtime.json',
+    }))
+    writeFileSync(
+      brokenRuntime,
+      JSON.stringify({
+        ...runtime,
+        worker: -1,
+      }),
+    )
+
+    const fromInvalidOffset = load({ snapshotFromStateFiles })
+    expect(fromInvalidOffset.get(trusted)?.value?.card?.title).toBe('From files')
+    expect(fromInvalidOffset.get(broken)?.worker).toBe(0)
+
+    writeFileSync(
+      brokenRuntime,
+      JSON.stringify({
+        ...runtime,
+        positions: {
+          ...runtime.positions,
+          task: {
+            ...runtime.positions.task,
+            n: runtime.positions.task.n + 1,
+          },
+        },
+      }),
+    )
+
+    const fromInvalidPosition = load({ snapshotFromStateFiles })
+    expect(fromInvalidPosition.get(broken)?.position.n).toBe(fromFiles.get(broken)?.position.n)
+
+    rmSync(join(
+      home,
+      'state.json',
+    ))
+    const fromLogs = load({ snapshotFromStateFiles })
+    expect(fromLogs.get(trusted)?.issue).toBeDefined()
+    expect(fromLogs.get(broken)?.value?.card?.title).toBe('From log')
+  },
+)
+
+test(
+  'a plausible worker offset that does not belong to its state file sends the card back to its log',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Persist Titan state for recovery',
+      ],
+    })
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Bound',
+      ],
+    })).card.id as string
+    const copy = mkdtempSync(join(
+      tmpdir(),
+      'card-files-',
+    ))
+    onTestFinished(() => rmSync(
+      copy,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    cpSync(
+      process.env.OTHRYS_HOME!,
+      copy,
+      { recursive: true },
+    )
+    const home = join(
+      copy,
+      'titans',
+      titan.id,
+    )
+    rmSync(
+      join(
+        home,
+        'snapshot.json',
+      ),
+      { force: true },
+    )
+    const runtimePath = join(
+      home,
+      'tasks',
+      task,
+      'runtime.json',
+    )
+    const runtime = JSON.parse(readFileSync(
+      runtimePath,
+      'utf8',
+    ))
+    const taskLog = join(
+      home,
+      'tasks',
+      task,
+      'task.log',
+    )
+    const lines = readFileSync(
+      taskLog,
+      'utf8',
+    ).split('\n')
+    lines[0] = '!'.repeat(Buffer.byteLength(lines[0] ?? ''))
+    writeFileSync(
+      taskLog,
+      lines.join('\n'),
+    )
+    const load = () => loadFileMemory({
+      home: copy,
+      reducers: {
+        reduceTitan: reduceNative,
+        reduceTask: reduceNative,
+      },
+      snapshotFromStateFiles,
+    }).get(titan.id)?.tasks.get(task)
+
+    expect(load()?.value?.card?.title).toBe('Bound')
+
+    writeFileSync(
+      runtimePath,
+      JSON.stringify({
+        ...runtime,
+        worker: runtime.worker + 7,
+      }),
+    )
+
+    expect(load()?.issue).toBeDefined()
   },
 )

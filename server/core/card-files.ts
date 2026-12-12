@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { titanFiles } from '#store/file-home.ts'
-import type { AcceptedFact } from '#store/file-memory.ts'
+import { COMPONENT, titanFiles } from '#store/file-home.ts'
+import { fileMemorySnapshot, type AcceptedFact, type FileSegment } from '#store/file-memory.ts'
+import type { FileSnapshot } from '#store/snapshot.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
 import type { NativeHome } from './native-home.ts'
@@ -468,10 +469,23 @@ function appendNewAccepted({
   }
 }
 
+function hashStateAndRecovery({
+  text,
+  recovery,
+}: {
+  text: string
+  recovery: unknown
+}): string {
+  return createHash('sha1').update(`${text}\n${JSON.stringify(recovery)}`)
+    .digest('hex')
+}
+
 function writeSavedStateFiles({
   dir,
   savedState,
   accepted,
+  worker,
+  workerIdentity,
   rules,
   positions,
   key,
@@ -480,6 +494,8 @@ function writeSavedStateFiles({
   dir: string
   savedState: NativeState
   accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
+  worker: number
+  workerIdentity?: string
   rules: Rule[]
   positions: Record<string, LogPosition>
   key: string
@@ -500,8 +516,7 @@ function writeSavedStateFiles({
       }),
     },
   })
-  const runtime = JSON.stringify({
-    version: VERSION,
+  const recovery = {
     positions: Object.fromEntries(Object.entries(positions).map(([
       name,
       {
@@ -515,8 +530,16 @@ function writeSavedStateFiles({
         bytes,
       },
     ])),
-    stateHash: createHash('sha1').update(text)
-      .digest('hex'),
+    worker,
+    workerIdentity,
+  }
+  const runtime = JSON.stringify({
+    version: VERSION,
+    ...recovery,
+    stateHash: hashStateAndRecovery({
+      text,
+      recovery,
+    }),
   })
 
   if (written.get(key) === runtime) {
@@ -572,6 +595,8 @@ export function writeCardFiles({
       dir: located.dir,
       savedState: saved.value,
       accepted: saved.accepted,
+      worker: saved.worker,
+      workerIdentity: saved.workerIdentity,
       rules: CARD_HISTORIES,
       positions: {
         task: saved.position,
@@ -617,6 +642,8 @@ export function writeTitanFiles({
       dir,
       savedState: saved.value,
       accepted: saved.accepted,
+      worker: saved.worker,
+      workerIdentity: saved.workerIdentity,
       rules: TITAN_HISTORIES,
       positions: {
         titan: saved.position,
@@ -637,13 +664,28 @@ export function writeTitanFiles({
 }
 
 export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState {
-  const state = JSON.parse(readFileSync(
+  const text = readFileSync(
     join(
       dir,
       CARD_STATE_FILE,
     ),
     'utf8',
-  )) as NativeState & { histories?: Record<string, Pointer> }
+  )
+
+  return restoreSavedHistory({
+    dir,
+    text,
+  })
+}
+
+function restoreSavedHistory({
+  dir,
+  text,
+}: {
+  dir: string
+  text: string
+}): NativeState {
+  const state = JSON.parse(text) as NativeState & { histories?: Record<string, Pointer> }
 
   if (!state.histories) {
     throw new Error('Saved state is missing its history pointers')
@@ -735,4 +777,175 @@ export function isSavedStateOutput({ filename }: { filename?: string }): boolean
     .some(file => filename.startsWith(`${file}.`))
 
   return DERIVED_FILES.has(filename) || isStagedState
+}
+
+type AcceptedRow = [number, string, string]
+
+interface SavedRuntime {
+  version: number
+  positions: Record<string, LogPosition>
+  worker: number
+  workerIdentity?: string
+  stateHash: string
+}
+
+function segmentFromStateFiles({
+  dir,
+  log: logName,
+}: {
+  dir: string
+  log: 'titan' | 'task'
+}): FileSegment<NativeState> | undefined {
+  try {
+    const runtime = JSON.parse(readFileSync(
+      join(
+        dir,
+        CARD_RUNTIME_FILE,
+      ),
+      'utf8',
+    )) as SavedRuntime
+    const text = readFileSync(
+      join(
+        dir,
+        CARD_STATE_FILE,
+      ),
+      'utf8',
+    )
+    const position = runtime.positions?.[logName]
+
+    if (runtime.version !== VERSION || !position
+      || !Number.isSafeInteger(position.n) || position.n <= 0
+      || !Number.isSafeInteger(position.bytes) || position.bytes <= 0) {
+      return undefined
+    }
+
+    if (!Number.isSafeInteger(runtime.worker) || runtime.worker < 0
+      || (runtime.workerIdentity !== undefined && typeof runtime.workerIdentity !== 'string')) {
+      return undefined
+    }
+
+    const stateHash = hashStateAndRecovery({
+      text: text.trimEnd(),
+      recovery: {
+        positions: runtime.positions,
+        worker: runtime.worker,
+        workerIdentity: runtime.workerIdentity,
+      },
+    })
+
+    if (stateHash !== runtime.stateHash) {
+      return undefined
+    }
+
+    const {
+      accepted,
+      ...value
+    } = restoreSavedHistory({
+      dir,
+      text,
+    }) as NativeState & {
+      accepted?: Record<string, AcceptedRow>
+    }
+
+    const receipts = new Map<string, AcceptedFact>()
+    let lastAccepted = 0
+
+    for (const [
+      id,
+      row,
+    ] of Object.entries(accepted ?? {})) {
+      if (!Array.isArray(row)) {
+        return undefined
+      }
+
+      const [
+        n,
+        at,
+        digest,
+      ] = row
+
+      if (!Number.isSafeInteger(n) || n <= 0 || typeof at !== 'string' || typeof digest !== 'string') {
+        return undefined
+      }
+
+      lastAccepted = Math.max(
+        lastAccepted,
+        n,
+      )
+      receipts.set(
+        id,
+        {
+          id,
+          n,
+          at,
+          digest,
+        },
+      )
+    }
+
+    if (lastAccepted !== position.n) {
+      return undefined
+    }
+
+    return {
+      value,
+      position,
+      accepted: receipts,
+      worker: runtime.worker,
+      workerIdentity: runtime.workerIdentity,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export function snapshotFromStateFiles({ dir }: { dir: string }): FileSnapshot | undefined {
+  const titan = segmentFromStateFiles({
+    dir,
+    log: 'titan',
+  })
+
+  if (!titan) {
+    return undefined
+  }
+
+  const tasksDir = join(
+    dir,
+    'tasks',
+  )
+  const tasks = new Map<string, FileSegment<NativeState>>()
+
+  const directories = existsSync(tasksDir) ? readdirSync(
+    tasksDir,
+    { withFileTypes: true },
+  ) : []
+
+  for (const entry of directories) {
+    if (!entry.isDirectory() || !COMPONENT.test(entry.name)) {
+      continue
+    }
+
+    const segment = segmentFromStateFiles({
+      dir: join(
+        tasksDir,
+        entry.name,
+      ),
+      log: 'task',
+    })
+
+    if (segment) {
+      tasks.set(
+        entry.name,
+        segment,
+      )
+    }
+  }
+
+  return fileMemorySnapshot({
+    memory: {
+      titan,
+      tasks,
+    },
+    at: new Date().toISOString(),
+  })
 }
