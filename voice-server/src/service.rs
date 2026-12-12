@@ -583,6 +583,7 @@ mod tests {
     use super::*;
     use serde_json::{json, Value};
     use std::fs;
+    use tower::ServiceExt;
     struct Running {
         service: Arc<Service>,
         url: String,
@@ -741,16 +742,22 @@ mod tests {
         })
         .await
         .unwrap();
-        let acquiring = running
-            .client
-            .post(format!("{}/voice/warm", running.url))
+        let request = Request::builder()
+            .method("POST")
+            .uri("/voice/warm")
             .header("content-type", "application/json")
-            .body("{}")
-            .send();
-        let acquiring = tokio::spawn(acquiring);
+            .body(axum::body::Body::from("{}"))
+            .unwrap();
+        let mut acquiring = Box::pin(router(running.service.clone()).oneshot(request));
+        assert!(futures_util::poll!(acquiring.as_mut()).is_pending());
         drop(lock);
         assert_eq!(deleting.await.unwrap().unwrap().status(), 200);
-        let acquired: Value = acquiring.await.unwrap().unwrap().json().await.unwrap();
+        let response = acquiring.await.unwrap();
+        assert_eq!(response.status(), 200);
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let acquired: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(acquired["phase"], "missing");
         assert!(!acquired["model"]["installed"].as_bool().unwrap());
     }

@@ -32,3 +32,4 @@ transcribe-cpp = { version = "=0.6.0", default-features = false, optional = true
 
 [dev-dependencies]
 tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

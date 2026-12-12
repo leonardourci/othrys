@@ -816,6 +816,7 @@ dependencies = [
  "symphonia-adapter-libopus",
  "tempfile",
  "tokio",
+ "tower",
  "transcribe-cpp",
  "uuid",
 ]
