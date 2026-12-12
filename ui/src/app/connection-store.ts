@@ -87,6 +87,7 @@ export function createTitanConnection() {
   let home: HomePage | undefined
   let homeCursor: SocketCursor | undefined
   let homeReady = false
+  let receivedLiveHome = false
   let starting = false
   let watchdog: ReturnType<typeof setInterval> | undefined
   let staleSince: number | undefined
@@ -845,6 +846,7 @@ export function createTitanConnection() {
       } else if (message.type === 'home.ready' && homeCursor
         && homeCursor.epoch === message.cursor.epoch && homeCursor.seq === message.cursor.seq) {
         homeReady = true
+        receivedLiveHome = true
         starting = false
         reconcileReads()
         publish()
@@ -1107,7 +1109,7 @@ export function createTitanConnection() {
   }): Promise<void> {
     const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
 
-    if (!token || homeReady || physicalTitan) {
+    if (!token || receivedLiveHome || homeReady || physicalTitan) {
       return
     }
 
@@ -1133,13 +1135,15 @@ export function createTitanConnection() {
         },
       )
 
-      if (!active || version !== generation || homeReady || physicalTitan || !response.ok) {
+      if (!active || version !== generation || receivedLiveHome
+        || homeReady || physicalTitan || !response.ok) {
         return
       }
 
       const page = await response.json() as StartingPage
 
-      if (!active || version !== generation || homeReady || physicalTitan || !page.starting) {
+      if (!active || version !== generation || receivedLiveHome
+        || homeReady || physicalTitan || !page.starting) {
         return
       }
 
