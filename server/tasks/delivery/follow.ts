@@ -436,6 +436,8 @@ export async function followPullRequests({
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome && !link.unread && pendingStateUnchanged
+      && link.checksHead === status.head
+      && JSON.stringify(link.pendingWorkflows) === JSON.stringify(status.pendingWorkflows)
 
     if (known) {
       continue
@@ -459,7 +461,11 @@ export async function followPullRequests({
           url: status.url ?? current.url,
           state: observedState,
           checks: status.checks.summary,
-          pendingChecksSince: checksPending ? current.pendingChecksSince ?? at : undefined,
+          pendingChecksSince: checksPending
+            ? (current.checksHead === status.head ? current.pendingChecksSince ?? at : at)
+            : undefined,
+          checksHead: status.head,
+          pendingWorkflows: status.pendingWorkflows,
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,
