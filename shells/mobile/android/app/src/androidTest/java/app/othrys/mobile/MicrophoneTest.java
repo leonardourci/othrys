@@ -12,6 +12,7 @@ import android.webkit.WebView;
 import com.getcapacitor.WebViewListener;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.util.concurrent.CountDownLatch;
@@ -87,14 +88,16 @@ public class MicrophoneTest {
                   try {
                     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                     const recorder = new MediaRecorder(stream);
-                    let delivered = false;
+                    const stopTracks = () => stream.getTracks().forEach(track => track.stop());
+                    recorder.onstop = stopTracks;
+                    recorder.onerror = event => {
+                      stopTracks();
+                      port.postMessage(JSON.stringify({ error: event.error.name }));
+                    };
                     recorder.ondataavailable = event => {
-                      if (event.data.size > 0 && !delivered) {
-                        delivered = true;
-                        port.postMessage(JSON.stringify({ bytes: event.data.size, bridge: typeof androidBridge }));
-                        recorder.stop();
-                        stream.getTracks().forEach(track => track.stop());
-                      }
+                      if (event.data.size === 0 || recorder.state !== 'recording') return;
+                      port.postMessage(JSON.stringify({ bytes: event.data.size, bridge: typeof androidBridge }));
+                      recorder.stop();
                     };
                     recorder.start(100);
                   } catch (error) {
@@ -106,7 +109,7 @@ public class MicrophoneTest {
         });
         try {
             assertTrue("Recording completed", recorded.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-            org.json.JSONObject audio = new org.json.JSONObject(result.get());
+            JSONObject audio = new JSONObject(result.get());
             assertFalse("Audio capture failed: " + audio, audio.has("error"));
             assertTrue("The recorder produced audio bytes", audio.getInt("bytes") > 0);
             assertEquals("undefined", audio.getString("bridge"));
