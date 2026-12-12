@@ -42,7 +42,7 @@ function offerText({ offer }: { offer: VoiceStatus | null }) {
     ? `up to ${byteSize({ bytes: offer.model.bytes })} for the model, ${offer.model.name}${offer.model.license ? ` (${offer.model.license})` : ''}, reused when already present`
     : 'a speech model'
 
-  return `Voice input needs a one-time download: ${program}${model}. It runs on this machine.`
+  return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
 }
 
 function ModelOffer({ voice }: { voice: Voice }) {
@@ -121,7 +121,7 @@ function FailureNote({
     >
       <span>{message}</span>
       <span className="flex gap-1.5">
-        {canRetry({ phase: voice.phase }) && <Button className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
+        {canRetry({ phase: voice.phase }) && voice.retryable && <Button className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Dismiss</Button>
       </span>
     </div>
@@ -152,7 +152,7 @@ export function VoiceControl({
   const size = small ? 'size-6.5 min-h-6.5' : 'size-(--spacing-composer-control) min-h-(--spacing-composer-control)'
   const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
-  const failure = FAILURES[phase]
+  const failure = phase === 'unavailable' && voice.offer?.server?.error ? voice.offer.server.error : FAILURES[phase]
 
   if (phase === 'recording') {
     return (

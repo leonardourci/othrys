@@ -39,12 +39,20 @@ export type VoiceStatus = {
 export const isUsable = ({ status }: { status: VoiceStatus }) =>
   status.model.installed && (status.server?.installed ?? true)
 
-// Bytes fetched and bytes to fetch across the program and the model, counting the program only while it is missing.
-export function downloadProgress({ status }: { status: VoiceStatus }) {
-  const program = status.server && !status.server.installed ? status.server : undefined
+// Bytes fetched and bytes to fetch across the program and the model. The program counts for the whole download when
+// it was missing at the start, so its bytes stay in once it is installed instead of progress dropping back.
+export function downloadProgress({
+  status,
+  withProgram,
+}: {
+  status: VoiceStatus
+  withProgram: boolean
+}) {
+  const program = withProgram ? status.server : undefined
+  const fetched = program ? program.installed ? program.bytes : program.downloadedBytes : 0
 
   return {
-    downloaded: (program?.downloadedBytes ?? 0) + status.downloadedBytes,
+    downloaded: fetched + status.downloadedBytes,
     total: (program?.bytes ?? 0) + status.totalBytes,
   }
 }

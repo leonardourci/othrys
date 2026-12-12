@@ -306,7 +306,7 @@ const status = ({
   phase,
   server: {
     installed,
-    available: installed,
+    available: true,
     phase: installed ? 'ready' : 'missing',
     bytes: 30_000_000,
     downloadedBytes: 0,
@@ -574,3 +574,49 @@ for (const width of [
     },
   )
 }
+
+test(
+  'a voice program that cannot be installed is shown as unavailable with its reason, not offered for download',
+  async () => {
+    const {
+      page,
+      workspace,
+    } = await openChat({ mock: false })
+    await page.route(
+      '**/api/voice/warm',
+      route => route.fulfill({
+        json: {
+          lease: 'lease-4',
+          phase: 'missing',
+          status: {
+            ...status({
+              phase: 'missing',
+              installed: false,
+            }),
+            server: {
+              installed: false,
+              available: false,
+              phase: 'error',
+              bytes: 30_000_000,
+              downloadedBytes: 0,
+              error: 'No voice program exists for this platform.',
+            },
+          },
+        },
+      }),
+    )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    const alert = workspace.getByRole('alert').filter({ hasText: 'No voice program exists for this platform.' })
+    await alert.waitFor()
+    expect(await alert.getByRole(
+      'button',
+      { name: 'Download' },
+    ).count()).toBe(0)
+  },
+)
