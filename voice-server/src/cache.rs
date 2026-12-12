@@ -233,17 +233,17 @@ impl Cache {
         fs::rename(partial, &blob)?;
         let snapshot = self.repo().join("snapshots").join(REVISION);
         fs::create_dir_all(&snapshot)?;
-        let link = snapshot.join(FILE);
-        let missing_link = matches!(
-            link.symlink_metadata(),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound
-        );
-        if missing_link {
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(format!("../../blobs/{SHA256}"), &link)?;
-            #[cfg(not(unix))]
-            fs::hard_link(&blob, &link)?;
+        let pending = snapshot.join(format!("{FILE}.incomplete"));
+        match fs::remove_file(&pending) {
+            Ok(()) => (),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error.into()),
         }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(format!("../../blobs/{SHA256}"), &pending)?;
+        #[cfg(not(unix))]
+        fs::hard_link(&blob, &pending)?;
+        fs::rename(pending, snapshot.join(FILE))?;
         Ok(blob)
     }
 
@@ -476,6 +476,9 @@ mod download_tests {
         let folder = tempfile::tempdir().unwrap();
         let cache = Cache::fixture(folder.path().to_owned());
         fs::write(cache.blob(), b"world").unwrap();
+        let pinned_snapshot = cache.repo().join("snapshots").join(REVISION).join(FILE);
+        fs::create_dir_all(pinned_snapshot.parent().unwrap()).unwrap();
+        fs::hard_link(cache.blob(), &pinned_snapshot).unwrap();
         let unrelated_snapshot = cache.repo().join("snapshots/unrelated").join(FILE);
         fs::create_dir_all(unrelated_snapshot.parent().unwrap()).unwrap();
         fs::write(&unrelated_snapshot, b"other").unwrap();
@@ -487,6 +490,7 @@ mod download_tests {
 
         assert_eq!(repaired, cache.blob());
         assert_eq!(fs::read(repaired).unwrap(), b"hello");
+        assert_eq!(fs::read(pinned_snapshot).unwrap(), b"hello");
         assert_eq!(fs::read(unrelated_snapshot).unwrap(), b"other");
         assert_eq!(fs::read(unrelated_blob).unwrap(), b"other");
         assert!(!cache.partial().exists());
