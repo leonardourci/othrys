@@ -302,6 +302,7 @@ function replayFile<Value>({
     name: 'log.replay',
     path,
   })
+  let replayed = 0
   const accepted = cached && !log.fromStart ? new Map(cached.accepted.map(receipt => [
     receipt.id,
     receipt,
@@ -340,6 +341,7 @@ function replayFile<Value>({
         entry,
         segment: cursor,
       })
+      replayed += 1
     }
 
     return {
@@ -360,7 +362,7 @@ function replayFile<Value>({
   } finally {
     finished({
       bytes: log.position.bytes,
-      count: log.entries.length,
+      count: replayed,
     })
   }
 }
