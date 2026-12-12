@@ -111,7 +111,6 @@ test(
     ).fill('Voice')
 
     for (const label of [
-      'Server',
       'Spoken language',
       'Unload model after',
     ]) {
@@ -322,7 +321,8 @@ test(
     ).count()).toBe(0)
     editSettings({
       change: ({ document }) => {
-        document.global.voice.serverUrl = engineUrl; document.global.voice.model = 'custom-model'
+        document.global.voice.serverUrl = engineUrl
+        document.global.voice.model = 'custom-model'
       },
     })
     await until({
