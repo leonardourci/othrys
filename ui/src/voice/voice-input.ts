@@ -276,9 +276,21 @@ export function useVoiceInput<Saved>({
       }
       recorder.ondataavailable = ({ data }) => chunks.push(data)
 
+      recorder.onerror = () => {
+        if (id !== attempt.current) {
+          return
+        }
+
+        attempt.current += 1
+        release()
+        letGo({ discard: true })
+        move({ to: 'failed' })
+      }
+
       recorder.onstop = () => {
         if (id === attempt.current) {
           release()
+          letGo({ discard: false })
           void transcribeClip({
             audio: new Blob(
               chunks,

@@ -2,7 +2,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { voiceAssetCache } from '#voice/asset-cache.ts'
+import { readVoiceAsset } from '#voice/asset-source.ts'
 
 test(
   'release manifest includes each platform executable and its actual size/checksum, refusing incomplete releases',
@@ -151,5 +153,133 @@ test(
       output,
       'utf8',
     )).toBe(`artifact=othrys-voice-${commit}-${process.platform}-${process.arch}\nfile=${manifest.asset.file}\nmanifest=voice-program.json\n`)
+  },
+)
+
+test(
+  'stable program discovery selects its own release and never falls forward to a newer tag',
+  async () => {
+    const version = {
+      label: 'v0.3.0',
+      commit: 'a'.repeat(40),
+    }
+    const releaseUrl = 'https://api.github.com/repos/leonardourci/othrys/releases/tags/v0.3.0'
+    const manifestUrl = 'https://github.com/leonardourci/othrys/releases/download/v0.3.0/othrys-voice-0.3.0.json'
+    const asset = {
+      platform: 'linux',
+      architecture: 'x64',
+      version: '0.3.0',
+      file: 'othrys-voice-server-0.3.0-linux-x64',
+      bytes: 10,
+      sha256: 'a'.repeat(64),
+    }
+    let tag = 'v0.3.0'
+    let assets = true
+    const request = vi.spyOn(
+      globalThis,
+      'fetch',
+    // eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
+    ).mockImplementation(async input => {
+      const url = String(input)
+
+      if (url === manifestUrl) {
+        return Response.json({
+          v: 1,
+          apiVersion: 1,
+          version: '0.3.0',
+          assets: [asset],
+        })
+      }
+
+      expect(url).toBe(releaseUrl)
+
+      return Response.json({
+        tag_name: tag,
+        assets: assets ? [
+          {
+            name: 'othrys-voice-0.3.0.json',
+            browser_download_url: manifestUrl,
+          },
+        ] : [],
+      })
+    })
+
+    try {
+      expect(await readVoiceAsset({
+        version,
+        platform: 'linux',
+        architecture: 'x64',
+      })).toMatchObject(asset)
+      assets = false
+      await expect(readVoiceAsset({
+        version,
+        platform: 'linux',
+        architecture: 'x64',
+      })).rejects.toThrow('unavailable for v0.3.0')
+      assets = true
+      tag = 'v0.4.0'
+      await expect(readVoiceAsset({
+        version,
+        platform: 'linux',
+        architecture: 'x64',
+      })).rejects.toThrow('does not match')
+    } finally {
+      request.mockRestore()
+    }
+  },
+)
+
+test(
+  'a verified stable program cache is reused only by its own release',
+  async () => {
+    const payload = Buffer.from('stable native fixture')
+    const sha256 = createHash('sha256').update(payload)
+      .digest('hex')
+    const directory = join(
+      process.env.OTHRYS_HOME!,
+      'voice/server/linux-x64',
+    )
+    const binary = join(
+      directory,
+      sha256,
+      process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server',
+    )
+    mkdirSync(
+      join(
+        directory,
+        sha256,
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      binary,
+      payload,
+    )
+    writeFileSync(
+      join(
+        directory,
+        'install.json',
+      ),
+      JSON.stringify({
+        v: 1,
+        apiVersion: 1,
+        platform: 'linux',
+        architecture: 'x64',
+        version: '0.3.0',
+        file: 'othrys-voice-server-0.3.0-linux-x64',
+        bytes: payload.length,
+        sha256,
+      }),
+    )
+    expect(await voiceAssetCache({
+      platform: 'linux',
+      architecture: 'x64',
+      version: '0.4.0',
+    }).installed()).toBeUndefined()
+    expect((await voiceAssetCache({
+      platform: 'linux',
+      architecture: 'x64',
+      version: '0.3.0',
+    }).installed())?.path).toBe(binary)
   },
 )

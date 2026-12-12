@@ -41,10 +41,12 @@ export function voiceAssetCache({
   platform = process.platform,
   architecture = process.arch,
   commit,
+  version,
 }: {
   platform?: string
   architecture?: string
   commit?: string
+  version?: string
 } = {}) {
   const directory = join(
     othrysHome(),
@@ -153,7 +155,9 @@ export function voiceAssetCache({
 
       const targetMatches = asset?.platform === platform && asset.architecture === architecture
 
-      if (!asset || !targetMatches || asset.commit !== commit) {
+      const versionMatches = version === undefined || asset?.version === version
+
+      if (!asset || !targetMatches || asset.commit !== commit || !versionMatches) {
         return undefined
       }
 
