@@ -1,6 +1,5 @@
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { DEFAULT_VOICE, type VoiceServerStatus } from '#voice/model.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -91,11 +90,17 @@ beforeAll(async () => {
     import.meta.dirname,
     '../setup/fixtures/voice-server.mjs',
   )
+  othrys = await startOthrys()
+  const home = process.env.OTHRYS_HOME
+
+  if (!home) {
+    throw new Error('The test harness did not set OTHRYS_HOME')
+  }
+
   process.env.VOICE_FIXTURE_PID = join(
-    tmpdir(),
+    home,
     'voice-settings.pid',
   )
-  othrys = await startOthrys()
   engineUrl = `http://127.0.0.1:${(engine.address() as { port: number }).port}`
   editSettings({
     change: ({ document }) => {

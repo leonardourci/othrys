@@ -55,7 +55,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       throw new Error('Voice server is not installed')
     }
 
-    starting = new Promise<string>((
+    const startup = new Promise<string>((
       resolve,
       reject,
     ) => {
@@ -136,6 +136,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
           const readyBytes = newline < 0 ? text.length : newline
 
           if (readyBytes > MAX_READY_BYTES) {
+            clearTimeout(timer)
             launched.kill()
             reject(new Error('invalid voice server startup response'))
 
@@ -167,17 +168,24 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
               '',
             ))
           } catch {
+            clearTimeout(timer)
             launched.kill()
             reject(new Error('invalid voice server startup response'))
           }
         },
       )
     }).catch(error => {
-      starting = undefined
+      if (starting === startup) {
+        child = undefined
+        starting = undefined
+      }
+
       throw error
     })
 
-    return starting
+    starting = startup
+
+    return startup
   }
 
   const upstream = async ({
