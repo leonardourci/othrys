@@ -103,6 +103,18 @@ OTHRYS_HOME=/path/to/trial portless trial.othrys othrys serve
 
 Choose a unique `<name>.othrys` for each trial and share the stable URL portless prints. Leave `--port` unset: Othrys reads the `PORT` supplied by portless. Use the same `OTHRYS_HOME` for every trial command, including setup previews. Without portless, use `OTHRYS_HOME=/path/to/trial othrys serve --port 0` and share the printed URL. Automated tests continue using random ports; do not wrap them in portless.
 
+### Background job completion
+
+A worker can send its own task an ordinary instruction with `othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "<completion>"`. Othrys records the worker as the sender and delivers through the existing task inbox: an idle hosted worker resumes, and a busy worker receives a queued instruction. Holds still apply. A `waiting:` report alone does not watch a background process.
+
+For a command running in detached tmux, use this in the same shell, replacing `your-command` and `/path/to/job.log`:
+
+```sh
+job_status=0; your-command > /path/to/job.log 2>&1 || job_status=$?; othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "Background job finished: your-command; exit code $job_status; log /path/to/job.log" || :; exit "$job_status"
+```
+
+Use an explicit `cd` to the worker's existing folder inside the detached shell. Keep the worker's `OTHRYS_HOME`, `OTHRYS_TASK` and `OTHRYS_TITAN` in the detached shell's environment so the message reaches the same task and home. Use a runner's automatic completion notification when it provides one; adding another send would duplicate the instruction. The local `heavy-run` helper is home-specific and is not shipped or installed by Othrys.
+
 ## Verification
 
 The [native file store](file-store.md) is the application’s persistence layer. Its recovery, queued-write and application restart tests use scratch homes.
