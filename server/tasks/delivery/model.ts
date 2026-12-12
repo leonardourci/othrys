@@ -73,7 +73,27 @@ export function pullRequestCanonicalizer({ cards }: {
       b,
     ) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')
       || a.url.localeCompare(b.url))
+  const linksByUrl = new Map<string, number[]>()
+  const urlsByLink = links.map(link => [
+    link.url,
+    ...(link.aliases ?? []),
+  ])
   const answers = new Map<string, string>()
+
+  for (const [index, urls] of urlsByLink.entries()) {
+    for (const url of urls) {
+      const matchingLinks = linksByUrl.get(url)
+
+      if (matchingLinks) {
+        matchingLinks.push(index)
+      } else {
+        linksByUrl.set(
+          url,
+          [index],
+        )
+      }
+    }
+  }
 
   return ({ url }) => {
     const known = answers.get(url)
@@ -83,27 +103,28 @@ export function pullRequestCanonicalizer({ cards }: {
     }
 
     const knownUrls = new Set([url])
+    const visitedLinks = new Set<number>()
+    let firstLink = links.length
 
-    const sharesUrl = ({ link }: { link: Link }) => knownUrls.has(link.url)
-      || link.aliases?.some(alias => knownUrls.has(alias))
-
-    for (let remaining = links.length; remaining > 0; remaining--) {
-      const size = knownUrls.size
-
-      for (const link of links.filter(link => sharesUrl({ link }))) {
-        knownUrls.add(link.url)
-
-        for (const alias of link.aliases ?? []) {
-          knownUrls.add(alias)
+    for (const knownUrl of knownUrls) {
+      for (const index of linksByUrl.get(knownUrl) ?? []) {
+        if (visitedLinks.has(index)) {
+          continue
         }
-      }
 
-      if (knownUrls.size === size) {
-        break
+        visitedLinks.add(index)
+        firstLink = Math.min(
+          firstLink,
+          index,
+        )
+
+        for (const linkedUrl of urlsByLink[index] ?? []) {
+          knownUrls.add(linkedUrl)
+        }
       }
     }
 
-    const canonical = links.find(link => sharesUrl({ link }))?.url ?? url
+    const canonical = links[firstLink]?.url ?? url
 
     for (const knownUrl of knownUrls) {
       answers.set(
