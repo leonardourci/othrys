@@ -1756,9 +1756,10 @@ test.each([
     await finishTurn()
 
     if (status === 'waiting') {
+      const correctedStart = started + MINUTE / 2
       writeRun({
         sha: head,
-        since: started,
+        since: correctedStart,
         state: 'queued',
       })
       await refreshPullRequest({
@@ -1769,11 +1770,19 @@ test.each([
       await until({
         what: 'the overdue workflow to move from approval to the queue',
         check: async () => {
-          const task = await titan.task({ key })
+          const { task } = await titan.owner({
+            args: [
+              'task',
+              'show',
+              key,
+              '--full',
+            ],
+          })
 
           return task.links[0]?.pendingWorkflows?.some((run: { status: string }) => run.status === 'queued')
         },
       })
+      await finishTurn()
       await observeStallPolls()
       expect(alarms()).toBe(1)
     }
