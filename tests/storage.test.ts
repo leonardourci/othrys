@@ -774,25 +774,12 @@ test.each([
       path,
       'old record',
     )
-    const descriptor = Object.getOwnPropertyDescriptor(
-      process,
-      'platform',
-    )
-
-    if (!descriptor) {
-      throw new Error('Missing process.platform descriptor')
-    }
-
+    const originalPlatform = process.platform
     const sync = vi.mocked(fsyncSync)
     let fileSyncs = 0
 
-    sync.mockImplementation(() => {
-      const [fd] = sync.mock.lastCall ?? []
-
-      if (fd === undefined) {
-        throw new Error('Missing file descriptor for fsync')
-      }
-
+    // eslint-disable-next-line othrys/object-params -- Node owns this file descriptor signature.
+    const syncFile: typeof filesystem.fsyncSync = fd => {
       const target = filesystem.fstatSync(fd).isDirectory() ? 'directory' : 'file'
 
       if (target === 'file') {
@@ -807,7 +794,9 @@ test.each([
       }
 
       filesystem.fsyncSync(fd)
-    })
+    }
+
+    sync.mockImplementation(syncFile)
 
     try {
       Object.defineProperty(
@@ -842,7 +831,7 @@ test.each([
       Object.defineProperty(
         process,
         'platform',
-        descriptor,
+        { value: originalPlatform },
       )
       sync.mockImplementation(filesystem.fsyncSync)
       rmSync(
