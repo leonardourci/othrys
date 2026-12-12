@@ -5,6 +5,7 @@ import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 
 const VIEW_TIMEOUT_MS = 30_000
+const API_PAGE_SIZE = 100
 const BODY_MAX = 8000
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
 
@@ -223,6 +224,41 @@ export async function githubApi({ args }: { args: string[] }): Promise<unknown> 
   }
 
   return JSON.parse(JSON.parse(encoded) as string) as unknown
+}
+
+export async function githubApiPages({
+  path,
+  key,
+}: {
+  path: string
+  key?: string
+}): Promise<unknown[]> {
+  const result: unknown[] = []
+
+  for (let page = 1; ; page++) {
+    const separator = path.includes('?') ? '&' : '?'
+    const pagePath = `${path}${separator}per_page=${API_PAGE_SIZE}&page=${page}`
+    const value = await githubApi({ args: [pagePath] })
+    let items: unknown = value
+
+    if (key) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error('expected a GitHub object')
+      }
+
+      items = (value as Record<string, unknown>)[key]
+    }
+
+    if (!Array.isArray(items)) {
+      throw new Error('expected a GitHub list')
+    }
+
+    result.push(...items)
+
+    if (items.length < API_PAGE_SIZE) {
+      return result
+    }
+  }
 }
 
 export interface PullRequestDetails {
