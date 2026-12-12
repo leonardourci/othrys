@@ -479,6 +479,7 @@ export function useVoiceInput<Saved>({
 
   return {
     phase,
+    stream: recording.current?.stream,
     start,
     stop,
     toggle,

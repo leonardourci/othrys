@@ -5,6 +5,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import type { VoiceStatus } from './voice-api.ts'
 import { canRetry, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
+import { VoiceWaveform } from './voice-waveform.tsx'
 
 const WORKING: Partial<Record<VoicePhase, string>> = {
   opening: 'Waiting for microphone…',
@@ -20,16 +21,6 @@ const FAILURES: Partial<Record<VoicePhase, string>> = {
   unavailable: 'Audio service unavailable.',
   failed: 'Couldn’t transcribe this recording.',
 }
-
-const BARS = [
-  0,
-  1,
-  2,
-  3,
-  4,
-  5,
-  6,
-]
 
 const byteSize = ({ bytes }: { bytes: number }) =>
   bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
@@ -92,19 +83,6 @@ function RecordingTimer() {
   return <span className="voice-time text-meta text-red tabular-nums">{clock({ seconds })}</span>
 }
 
-function Waveform() {
-  return (
-    <span className="voice-wave flex h-4.5 items-center gap-0.75 text-red" aria-hidden="true">
-      {BARS.map(bar => (
-        <i
-          key={bar}
-          className="block h-full w-0.5 animate-voice-wave rounded-xs bg-current motion-reduce:animate-none max-phone:[&:nth-child(n+5)]:hidden"
-        />
-      ))}
-    </span>
-  )
-}
-
 const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pl-3 pr-1 max-phone:gap-1.5 max-phone:pl-2'
 
 function FailureNote({
@@ -153,7 +131,7 @@ export function VoiceControl({
   if (phase === 'recording') {
     return (
       <span className={`voice-control ${PILL} ${height} ${className}`} data-voice={phase}>
-        <Waveform />
+        <VoiceWaveform stream={voice.stream} />
         <RecordingTimer />
         <Button
           className={`${size} justify-center rounded-full p-0 text-red`}
