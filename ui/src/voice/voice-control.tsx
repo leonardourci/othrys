@@ -16,7 +16,7 @@ const WORKING: Partial<Record<VoicePhase, string>> = {
 }
 
 const FAILURES: Partial<Record<VoicePhase, string>> = {
-  denied: 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.',
+  denied: 'Microphone access is blocked. Allow it in your browser’s site settings or your device’s settings for Othrys, then try again.',
   'no-microphone': 'No microphone is available here.',
   unavailable: 'Audio service unavailable.',
   failed: 'Couldn’t transcribe this recording.',

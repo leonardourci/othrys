@@ -6,14 +6,6 @@ import { buildArtifactFiles, RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { readBuildVersion, writeBuildVersion } from '#cli/version.ts'
 
 const root = process.cwd()
-const commit = execFileSync(
-  'git',
-  [
-    'rev-parse',
-    'HEAD',
-  ],
-  { encoding: 'utf8' },
-).trim()
 
 let tag: string | undefined
 
@@ -34,9 +26,11 @@ const out = join(
 )
 const version = readBuildVersion({ out })
 
-if (!version) {
-  throw new Error('The server build has no version metadata.')
+if (!version?.commit || !/^[a-f0-9]{40}$/.test(version.commit)) {
+  throw new Error('The server build has no exact commit metadata.')
 }
+
+const { commit } = version
 
 writeBuildVersion({
   out,

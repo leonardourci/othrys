@@ -762,10 +762,7 @@ test.each([
       ),
       JSON.stringify({
         label: 'v0.3.1-canary.1',
-        commit: commit.slice(
-          0,
-          7,
-        ),
+        commit,
       }),
     )
     const native = join(
@@ -783,6 +780,16 @@ test.each([
       ),
       'foreign platform executable',
     )
+    git({
+      cwd: author,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Checkout moved ahead',
+      ],
+    })
     execFileSync(
       process.execPath,
       [

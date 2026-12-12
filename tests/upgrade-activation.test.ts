@@ -913,7 +913,17 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         env,
         encoding: 'utf8',
       },
-    ).trim()).toBe(`v0.3.1-canary.1+${commit}`)
+    ).trim()).toBe(`v0.3.1-canary.1+${commit.slice(
+      0,
+      7,
+    )}`)
+    expect(JSON.parse(readFileSync(
+      join(
+        activeBuildDirectory({ root: folder.install })!,
+        'version.json',
+      ),
+      'utf8',
+    )).commit).toBe(commit)
 
     if (recovery === 'retention') {
       processScan.pids = [
