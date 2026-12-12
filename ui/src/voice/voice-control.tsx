@@ -122,9 +122,12 @@ export function VoiceControl({
   voice,
   label = 'Dictate',
   className = '',
+  chip = false,
 }: {
   voice: Voice
   label?: string
+  // Spell the shortcut out beside the idle mic, where neighbouring actions do the same.
+  chip?: boolean
   className?: string
 }) {
   const { phase } = voice
@@ -164,7 +167,7 @@ export function VoiceControl({
   const failed = isVoiceError({ phase })
 
   return (
-    <span className={`voice-control relative flex ${className}`} data-voice={phase}>
+    <span className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
       {phase === 'model-missing' && <ModelOffer voice={voice} />}
       {failure && <FailureNote voice={voice} message={failure} />}
       <Button
@@ -182,6 +185,7 @@ export function VoiceControl({
       >
         <Icon name="mic" size={ICON_SIZE.toolbar} />
       </Button>
+      {chip && !failed && <kbd>{VOICE_SHORTCUT_LABEL}</kbd>}
     </span>
   )
 }
