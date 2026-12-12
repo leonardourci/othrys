@@ -174,7 +174,8 @@ async function captureForeground({
   keys: string[]
 }) {
   const table = await processes()
-  const earliestStart = Math.floor(startedAt / PS_START_TIME_PRECISION_MS) * PS_START_TIME_PRECISION_MS
+  const startSecond = Math.floor(startedAt / PS_START_TIME_PRECISION_MS)
+  const earliestStart = startSecond * PS_START_TIME_PRECISION_MS
   const roots = [...table.values()].filter(process => {
     const born = Date.parse(`${process.start} UTC`)
 
