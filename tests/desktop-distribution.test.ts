@@ -414,7 +414,7 @@ test.skipIf(process.platform !== 'darwin')(
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': 'test -f built.txt || exit 1\ncp built.txt refreshed.txt\n',
+        'shell:refresh.sh': `test -f built.txt || exit 1\ncp built.txt '${directory}/refreshed.txt'\n`,
       },
       message: 'update',
     })
@@ -426,7 +426,7 @@ test.skipIf(process.platform !== 'darwin')(
     expect(result.state).toBe('upgraded')
     expect(await readFile(
       join(
-        folder.install,
+        directory,
         'refreshed.txt',
       ),
       'utf8',
@@ -446,18 +446,12 @@ test.skipIf(process.platform !== 'darwin')(
     })
     expect(refreshFailed.state).toBe('upgraded')
     expect(refreshFailed.reasons?.join('\n')).toContain('Applications is read-only')
-    expect(await readFile(
-      join(
-        folder.install,
-        'built.txt',
-      ),
-      'utf8',
-    )).toBe('three\n')
+    expect(folder.built()).toBe('three')
 
     folder.publish({
       files: {
         'build.sh': building({ version: 'four' }),
-        'shell:refresh.sh': 'touch disabled-refresh.txt\n',
+        'shell:refresh.sh': `touch '${directory}/disabled-refresh.txt'\n`,
       },
       message: 'update with app refresh disabled',
     })
@@ -467,7 +461,7 @@ test.skipIf(process.platform !== 'darwin')(
     })
     expect(refreshDisabled.state).toBe('upgraded')
     expect(existsSync(join(
-      folder.install,
+      directory,
       'disabled-refresh.txt',
     ))).toBe(false)
   },
@@ -481,7 +475,7 @@ test.skipIf(process.platform !== 'darwin')(
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': 'touch refreshing.txt\nwhile [ ! -f refresh-released.txt ]; do sleep 0.05; done\n',
+        'shell:refresh.sh': `touch '${directory}/refreshing.txt'\nwhile [ ! -f '${directory}/refresh-released.txt' ]; do sleep 0.05; done\n`,
       },
       message: 'refresh after build',
     })
@@ -496,7 +490,7 @@ test.skipIf(process.platform !== 'darwin')(
       controller.abort()
       await writeFile(
         join(
-          folder.install,
+          directory,
           'refresh-released.txt',
         ),
         '',
@@ -506,19 +500,13 @@ test.skipIf(process.platform !== 'darwin')(
     await until({
       what: 'app refresh started',
       check: () => existsSync(join(
-        folder.install,
+        directory,
         'refreshing.txt',
       )),
     })
     controller.abort()
     expect((await upgrade).state).toBe('stopped')
-    expect(await readFile(
-      join(
-        folder.install,
-        'built.txt',
-      ),
-      'utf8',
-    )).toBe('one\n')
+    expect(folder.built()).toBe('one')
   },
 )
 
