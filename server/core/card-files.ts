@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
+import type { AcceptedFact } from '#store/file-memory.ts'
 import type { NativeHome } from './native-home.ts'
 import type { NativeState } from './native-state.ts'
 import { NUMBERS_FILE } from './numbers-file.ts'
@@ -372,9 +373,80 @@ function replaceDerivedFileWithoutSync({
   }
 }
 
+const ACCEPTED_FILE = 'accepted.jsonl'
+
+// Ids a log has accepted never change, so each is written once; this file is what duplicate checks need at start.
+function appendNewAccepted({
+  dir,
+  accepted,
+}: {
+  dir: string
+  accepted: ReadonlyMap<string, AcceptedFact>
+}): Record<string, Pointer> {
+  const path = join(
+    dir,
+    ACCEPTED_FILE,
+  )
+  let known = knownLines.get(path)
+
+  if (!known) {
+    known = loadLines({ path })
+    knownLines.set(
+      path,
+      known,
+    )
+  }
+
+  let text = ''
+  const added: string[] = []
+
+  for (const [
+    id,
+    fact,
+  ] of accepted) {
+    if (!known.has(id)) {
+      added.push(id)
+      text += `${JSON.stringify([
+        id,
+        [
+          fact.n,
+          fact.at,
+          fact.digest,
+        ],
+      ])}\n`
+    }
+  }
+
+  if (text) {
+    appendFileSync(
+      path,
+      `${endsCleanly({ path }) ? '' : '\n'}${text}`,
+      { mode: 0o600 },
+    )
+
+    for (const id of added) {
+      known.set(
+        id,
+        '',
+      )
+    }
+  }
+
+  return accepted.size
+    ? {
+      accepted: {
+        count: accepted.size,
+        file: ACCEPTED_FILE,
+        prefixBytes: statSync(path).size,
+      },
+    }
+    : {}
+}
+
 function writeSavedStateFiles({
   dir,
   savedState,
+  accepted,
   rules,
   positions,
   key,
@@ -382,16 +454,27 @@ function writeSavedStateFiles({
 }: {
   dir: string
   savedState: NativeState
+  accepted: ReadonlyMap<string, AcceptedFact>
   rules: Rule[]
   positions: Record<string, LogPosition>
   key: string
   written: Map<string, string>
 }): void {
-  const text = JSON.stringify(separateHistory({
+  const separated = separateHistory({
     state: { ...savedState },
     rules,
     dir,
-  }))
+  })
+  const text = JSON.stringify({
+    ...separated,
+    histories: {
+      ...separated.histories as Record<string, Pointer>,
+      ...appendNewAccepted({
+        dir,
+        accepted,
+      }),
+    },
+  })
   const runtime = JSON.stringify({
     version: VERSION,
     positions: Object.fromEntries(Object.entries(positions).map(([
@@ -451,22 +534,22 @@ export function writeCardFiles({
   }
 
   try {
-    const saved = home.files.value({
+    const saved = home.files.saved({
       titan: located.titan,
       task,
     })
-    const position = home.files.positions({ titan: located.titan })?.tasks.get(task)?.position
 
-    if (!saved?.state || saved.issue || !position) {
+    if (!saved?.value || saved.issue) {
       return
     }
 
     writeSavedStateFiles({
       dir: located.dir,
-      savedState: saved.state,
+      savedState: saved.value,
+      accepted: saved.accepted,
       rules: CARD_HISTORIES,
       positions: {
-        task: position,
+        task: saved.position,
         activity: home.activityLog({ dir: located.dir }).position,
       },
       key: task,
@@ -499,19 +582,19 @@ export function writeTitanFiles({
   })
 
   try {
-    const saved = home.files.value({ titan })
-    const position = home.files.positions({ titan })?.position
+    const saved = home.files.saved({ titan })
 
-    if (!saved?.state || saved.issue || !position) {
+    if (!saved?.value || saved.issue) {
       return
     }
 
     writeSavedStateFiles({
       dir,
-      savedState: saved.state,
+      savedState: saved.value,
+      accepted: saved.accepted,
       rules: TITAN_HISTORIES,
       positions: {
-        titan: position,
+        titan: saved.position,
         activity: home.activityLog({ dir }).position,
       },
       key: titan,
@@ -608,6 +691,7 @@ const DERIVED_FILES = new Set([
   CARD_RUNTIME_FILE,
   NUMBERS_FILE,
   `${NUMBERS_FILE}.next`,
+  ACCEPTED_FILE,
   ...[
     ...CARD_HISTORIES,
     ...TITAN_HISTORIES,
