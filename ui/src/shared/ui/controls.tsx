@@ -755,7 +755,7 @@ function NumberSlider({
         />
         {tick && <span className="slider-tick pointer-events-none absolute top-3.75 h-1.5 w-px -translate-x-1/2 bg-muted after:absolute after:top-1.25 after:left-1/2 after:-translate-x-1/2 after:text-meta after:whitespace-nowrap after:text-muted after:content-label" style={runtimeStyle({ left: tick })} data-l="default" />}
       </span>
-      {format ? <output aria-label={`${label} value`} className="shrink-0 text-ui tabular-nums">{format({ value: shown })}</output> : (
+      {format ? <output aria-label={`${label} value`} className="w-28 shrink-0 text-right text-ui tabular-nums">{format({ value: shown })}</output> : (
         <span className="slider-box flex items-center rounded-md border border-line bg-surface focus-within:border-gold-line">
           <NativeInput
             id={id}

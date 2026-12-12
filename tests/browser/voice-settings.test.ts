@@ -240,21 +240,50 @@ test(
       'hour1',
       'never',
     ]
-    await idle.press('Home')
 
-    for (const [
-      index,
-      policy,
-    ] of policies.entries()) {
-      if (index) {
-        await idle.press('ArrowRight')
-      }
-
-      await until({
-        what: 'idle policy saved',
-        check: () => othrys.home().settings.settings.voice.idleUnload === policy,
+    for (const width of [
+      1280,
+      390,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 900,
       })
-      await expect.poll(() => idle.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+      await idle.press('Home')
+      let track: {
+        x: number
+        width: number
+      } | undefined
+
+      for (const [
+        index,
+        policy,
+      ] of policies.entries()) {
+        if (index) {
+          await idle.press('ArrowRight')
+        }
+
+        await until({
+          what: 'idle policy saved',
+          check: () => othrys.home().settings.settings.voice.idleUnload === policy,
+        })
+        await expect.poll(() => idle.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+        const bounds = await idle.boundingBox()
+        expect(bounds).not.toBeNull()
+
+        if (!track) {
+          track = bounds!
+        }
+
+        expect(bounds!.x).toBeCloseTo(
+          track.x,
+          1,
+        )
+        expect(bounds!.width).toBeCloseTo(
+          track.width,
+          1,
+        )
+      }
     }
 
     await idle.press('Home')
