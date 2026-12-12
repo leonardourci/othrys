@@ -65,10 +65,10 @@ const saveBrotliCopies = ({ web }: { web: string }) => {
 }
 
 try {
+  const version = await buildVersion({ root })
   stagedBuild({
     root,
     build: ({ out }) => {
-      const version = buildVersion({ root })
       run({
         command: 'tsc',
         args: [

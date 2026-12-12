@@ -1224,7 +1224,7 @@ async function upgrade({
             root,
             'dist',
           ),
-        }) ?? gitVersion({ root }))?.label,
+        }) ?? await gitVersion({ root }))?.label,
       },
     })
   } catch (error) {
