@@ -1064,6 +1064,10 @@ export function ComposerField({
   }
 
   const removeCard = ({ key }: { key: string }) => {
+    if (readOnly) {
+      return
+    }
+
     const chip = currentChip({ key })
 
     if (!chip) {
@@ -1087,6 +1091,10 @@ export function ComposerField({
   }
 
   const startMention = () => {
+    if (readOnly) {
+      return
+    }
+
     const element = input.current
 
     if (!element) {

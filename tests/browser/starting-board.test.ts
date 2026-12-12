@@ -1,6 +1,6 @@
 import { beforeAll, expect, test, vi } from 'vitest'
 import { startOthrys, until } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 const gate = vi.hoisted(() => ({
   armed: false,
@@ -135,6 +135,48 @@ test(
       expect(status?.x).toBeGreaterThanOrEqual(0)
       expect(status!.x + status!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
       expect(await reply.isEditable()).toBe(false)
+      const dictate = workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      )
+      const attachments = workspace.getByRole(
+        'button',
+        {
+          name: 'Add to message',
+          exact: true,
+        },
+      )
+      expect(await dictate.isDisabled()).toBe(true)
+      expect(await attachments.isDisabled()).toBe(true)
+      const form = workspace.locator('form').filter({
+        has: page.getByRole(
+          'textbox',
+          {
+            name: 'Reply to Titan',
+            exact: true,
+          },
+        ),
+      })
+      await form.evaluate(element => {
+        element.setAttribute(
+          'tabindex',
+          '-1',
+        )
+
+        if (element instanceof HTMLElement) {
+          element.focus()
+        }
+      })
+      await page.keyboard.press('Alt+t')
+      await nextFrames({
+        page,
+        count: 2,
+      })
+      expect(await form.locator('[data-voice]').getAttribute('data-voice')).toBe('idle')
+
       release()
       await starting
       await until({
@@ -143,6 +185,8 @@ test(
       })
       expect(await workspace.getAttribute('data-starting')).toBe(null)
       expect(await reply.isEditable()).toBe(true)
+      expect(await dictate.isEnabled()).toBe(true)
+      expect(await attachments.isEnabled()).toBe(true)
       expect(await workspace.getByText(
         'Saved startup card',
         { exact: true },
