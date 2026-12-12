@@ -212,10 +212,8 @@ export async function followPullRequests({
   active = () => true,
   readOutcome = pullRequestMergeOutcome,
   schedule,
-  now: clock = Date.now,
 }: {
   titanId: string
-  now?(): number
   readStatus?: typeof pullRequestStatus
   tell?: typeof tellWorker
   active?(): boolean
@@ -443,7 +441,7 @@ export async function followPullRequests({
       continue
     }
 
-    const at = new Date(clock()).toISOString()
+    const at = new Date().toISOString()
     const recorded = await withWriter({
       titanId,
       fn: ({ writer }) => {
