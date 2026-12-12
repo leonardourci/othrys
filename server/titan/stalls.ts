@@ -333,28 +333,30 @@ export function createStallChecks({
         return []
       }
 
-      const workflows = link.pendingWorkflows?.length ? link.pendingWorkflows : [
-        {
-          id: link.checksHead ?? 'unknown',
-          status: 'not started',
-          since: link.pendingChecksSince,
-        },
-      ]
-      const overdue = workflows.map(run => ({
+      const overdue = link.pendingWorkflows?.map(run => ({
         ...run,
         threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : PENDING_CHECKS_RECHECK_MS,
       })).find(run => now - Date.parse(run.since) >= run.threshold)
+      const fallbackDue = !link.pendingWorkflows?.length
+        && now - Date.parse(link.pendingChecksSince) >= PENDING_CHECKS_RECHECK_MS
 
-      if (!overdue) {
+      if (!overdue && !fallbackDue) {
         return []
       }
 
+      const observation = overdue
+        ? `${overdue.id}:${overdue.status}:${overdue.since}`
+        : `no-active-workflow:${link.checksHead ?? 'unknown'}:${link.pendingChecksSince}`
+      const detail = overdue
+        ? `checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`
+        : `checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). No active workflow was found. Inspect the checks and nudge the worker.`
+
       return [
         {
-          id: `pending-checks:${card.id}:${link.url}:${overdue.id}:${overdue.status}:${overdue.since}`,
+          id: `pending-checks:${card.id}:${link.url}:${observation}`,
           card: card.id,
           kind: 'checks',
-          detail: `${link.url} checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`,
+          detail: `${link.url} ${detail}`,
           fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
           mainOnly: true,
         },

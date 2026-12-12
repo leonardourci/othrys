@@ -456,14 +456,14 @@ export async function followPullRequests({
           return undefined
         }
 
+        const sameHead = current.checksHead === status.head
+        const firstPendingAt = sameHead ? current.pendingChecksSince ?? at : at
         let observedLink: Link = {
           ...current,
           url: status.url ?? current.url,
           state: observedState,
           checks: status.checks.summary,
-          pendingChecksSince: checksPending
-            ? (current.checksHead === status.head ? current.pendingChecksSince ?? at : at)
-            : undefined,
+          pendingChecksSince: checksPending ? firstPendingAt : undefined,
           checksHead: status.head,
           pendingWorkflows: status.pendingWorkflows,
           comments: status.comments,

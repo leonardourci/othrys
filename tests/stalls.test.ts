@@ -1731,7 +1731,7 @@ test.each([
         }) => run.id === `${number}:2` && run.since === rerunSince)
       },
     })
-    stallClockOffsetMs = 19 * MINUTE
+    stallClockOffsetMs = (status === 'in_progress' ? 36 : 19) * MINUTE
     await observeStallPolls()
     expect(alarms()).toBe(2)
     stallClockOffsetMs = (status === 'in_progress' ? 46 : 21) * MINUTE
