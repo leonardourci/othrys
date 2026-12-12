@@ -66,7 +66,7 @@ async function listFiles({ root }: { root: string }): Promise<string[]> {
       })
     }
 
-    return []
+    throw error
   }
 }
 
@@ -134,7 +134,17 @@ export function createFileIndex() {
     }
 
     const entry = entryFor({ root })
-    const listing = entry.files ?? listFiles({ root })
+    if (entry.files) {
+      return entry.files
+    }
+
+    const listing = listFiles({ root }).catch(() => {
+      if (entry.files === listing) {
+        entry.files = undefined
+      }
+
+      return []
+    })
     entry.files = entry.watcher ? listing : undefined
 
     return listing
