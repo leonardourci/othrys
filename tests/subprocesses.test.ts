@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
 import { createFileIndex } from '#projects/file-index.ts'
+import { githubApi } from '#integrations/github/pull-request.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
 import { quietNativeWatch } from './setup/watch.ts'
@@ -18,9 +19,11 @@ beforeAll(async () => {
 const fakeTool = ({
   name,
   tool = 'git',
+  output = 'README.md\0',
 }: {
   name: string
   tool?: string
+  output?: string
 }) => {
   const folder = join(
     process.env.TMPDIR!,
@@ -52,7 +55,7 @@ const end = Date.now() + 10000;
 const wait = setInterval(() => {
   if (fs.existsSync(${JSON.stringify(release)})) {
     clearInterval(wait);
-    process.stdout.write('README.md\\0');
+    process.stdout.write(${JSON.stringify(output)});
   } else if (Date.now() >= end) {
     clearInterval(wait);
     process.exit(2);
@@ -372,6 +375,72 @@ test(
     } finally {
       process.env.PATH = originalPath
       pathClock.mockRestore()
+    }
+  },
+)
+
+test(
+  'GitHub API reads share a request while identical explicit writes run separately',
+  async () => {
+    const fake = fakeTool({
+      name: 'api-requests',
+      tool: 'gh-axi',
+      output: 'payload: "{}"\n',
+    })
+    const original = process.env.OTHRYS_GH_AXI
+    process.env.OTHRYS_GH_AXI = fake.command
+    const endpoint = '/repos/coalescing-test/pulls/1'
+    const read = { args: [endpoint] }
+    const write = {
+      args: [
+        endpoint,
+        '--method',
+        'POST',
+      ],
+    }
+    const pending = Promise.all([
+      githubApi(read),
+      githubApi(read),
+      githubApi(write),
+      githubApi(write),
+    ])
+
+    try {
+      await until({
+        what: 'the held API requests to start',
+        check: () => existsSync(fake.calls),
+      })
+      writeFileSync(
+        fake.release,
+        '',
+      )
+      expect(await pending).toEqual([
+        {},
+        {},
+        {},
+        {},
+      ])
+      const calls = readFileSync(
+        fake.calls,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .filter(line => line.startsWith('api ' + endpoint + ' '))
+      expect(calls.filter(line => line.includes('--method POST'))).toHaveLength(2)
+      expect(calls.filter(line => !line.includes('--method POST'))).toHaveLength(1)
+    } finally {
+      writeFileSync(
+        fake.release,
+        '',
+      )
+
+      if (original === undefined) {
+        delete process.env.OTHRYS_GH_AXI
+      } else {
+        process.env.OTHRYS_GH_AXI = original
+      }
+
+      await pending.catch(() => {})
     }
   },
 )
