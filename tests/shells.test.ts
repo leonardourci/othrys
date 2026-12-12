@@ -370,8 +370,9 @@ test.each([
       answer,
       {
         requestingUrl: origin,
+        isMainFrame: true,
         mediaTypes: ['audio'],
-      } as PermissionRequest,
+      },
     )
     expect(requestMicrophone).toHaveBeenCalledOnce()
     expect(answer).not.toHaveBeenCalled()
