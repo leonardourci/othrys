@@ -154,7 +154,6 @@ test(
       const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
       expect(health.ok).toBe(true)
       expect(finished).toBe(false)
-      // The child stays blocked until this request completes; no load or timing race is needed.
       expect(performance.now() - started).toBeLessThan(10_000)
     } finally {
       writeFileSync(

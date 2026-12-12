@@ -227,7 +227,6 @@ function quietGit({
   ].includes(args[0] ?? '')
 }
 
-// Only explicit observational reads share results; mutations always run independently.
 export function runFile({
   command,
   args,
@@ -258,22 +257,24 @@ export function runFile({
     input,
     cacheMs,
   ])
-  const known = key && reads.get(key)
+  if (key !== undefined) {
+    const known = reads.get(key)
 
-  if (known && known.expires > Date.now()) {
-    reads.delete(key!)
-    reads.set(
-      key!,
-      known,
-    )
+    if (known && known.expires > Date.now()) {
+      reads.delete(key)
+      reads.set(
+        key,
+        known,
+      )
 
-    return Promise.resolve(known.output)
-  }
+      return Promise.resolve(known.output)
+    }
 
-  const pending = key && pendingReads.get(key)
+    const pending = pendingReads.get(key)
 
-  if (pending) {
-    return pending
+    if (pending) {
+      return pending
+    }
   }
 
   const run = () => executeFile({
@@ -284,7 +285,7 @@ export function runFile({
   })
   const promise = managed ? limited({ run }) : run()
 
-  if (key) {
+  if (key !== undefined && cacheMs !== undefined) {
     pendingReads.set(
       key,
       promise,
@@ -293,17 +294,21 @@ export function runFile({
       output => {
         pendingReads.delete(key)
 
-        if (cacheMs! > 0) {
+        if (cacheMs > 0) {
           reads.set(
             key,
             {
               output,
-              expires: Date.now() + cacheMs!,
+              expires: Date.now() + cacheMs,
             },
           )
 
-          while (reads.size > CACHE_LIMIT) {
-            reads.delete(reads.keys().next().value!)
+          if (reads.size > CACHE_LIMIT) {
+            const oldest = reads.keys().next()
+
+            if (!oldest.done) {
+              reads.delete(oldest.value)
+            }
           }
         }
       },

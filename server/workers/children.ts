@@ -159,7 +159,7 @@ export function trackChildren({
   const stopping = new Map<string, Promise<void>>()
 
   const stop = async ({ task }: { task?: string }) => {
-    await Promise.all(registrations)
+    await Promise.allSettled(registrations)
     const recorded = [...live.values()].filter(child => task === undefined || child.task === task)
 
     if (!recorded.length) {
@@ -383,7 +383,11 @@ export function trackChildren({
 
       const pending = register()
       registrations.add(pending)
-      void pending.finally(() => registrations.delete(pending)).catch(() => {})
+      const forgetRegistration = () => registrations.delete(pending)
+      void pending.then(
+        forgetRegistration,
+        forgetRegistration,
+      )
 
       return pending
     },

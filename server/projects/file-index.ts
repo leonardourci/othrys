@@ -47,7 +47,6 @@ async function listFiles({ root }: { root: string }): Promise<string[]> {
         '--exclude-standard',
       ],
       options: { maxBuffer: LIST_BUFFER },
-      cacheMs: 0,
     })
     const listed = stdout.split('\0')
     const files = new Set(listed.filter(path => path !== '' && !nestedRepository({ path })))
