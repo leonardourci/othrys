@@ -69,8 +69,8 @@ test(
           body: new Uint8Array(Buffer.concat(chunks)),
         },
       ).formData()
-      const file = form.get('file') as Blob
-      const correct = await file.text() === 'fixture-audio' && form.get('model') === 'my-engine' && form.get('language') === 'pt'
+      const file = form.get('file')
+      const correct = file instanceof File && file.name === 'recording.webm' && await file.text() === 'fixture-audio' && form.get('model') === 'my-engine' && form.get('language') === 'pt'
       res.writeHead(
         correct ? 200 : 400,
         { 'content-type': 'application/json' },

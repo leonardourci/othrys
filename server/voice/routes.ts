@@ -157,7 +157,7 @@ export async function voiceRoute({
       body.set(
         'file',
         audio,
-        'recording',
+        audio.name,
       )
       body.set(
         'model',

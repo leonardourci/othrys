@@ -198,11 +198,14 @@ export function voiceAssetCache({
         'a',
         0o600,
       )
-      let received = (await file.stat()).size
+      let received: number
 
       try {
+        received = (await file.stat()).size
+
         if (received > asset.bytes) {
-          await file.truncate(0); received = 0
+          await file.truncate(0)
+          received = 0
         }
 
         if (received < asset.bytes) {
@@ -230,7 +233,8 @@ export function voiceAssetCache({
               throw new Error('Voice server download returned an invalid range')
             }
           } else if (received > 0) {
-            await file.truncate(0); received = 0
+            await file.truncate(0)
+            received = 0
           }
 
           const reader = response.body.getReader()

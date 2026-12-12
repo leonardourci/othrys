@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
-import { VOICE_TARGETS, voiceAssetFilename } from '#voice/asset-source.ts'
 
 test(
   'release manifest includes each platform executable and its actual size/checksum, refusing incomplete releases',
@@ -27,16 +26,21 @@ test(
     )
     expect(run().status).not.toBe(0)
 
-    for (const target of VOICE_TARGETS) {
+    const filenames = [
+      'othrys-voice-server-0.3.0-macos-arm64',
+      'othrys-voice-server-0.3.0-macos-x64',
+      'othrys-voice-server-0.3.0-linux-x64',
+      'othrys-voice-server-0.3.0-linux-arm64',
+      'othrys-voice-server-0.3.0-windows-x64.exe',
+    ]
+
+    for (const filename of filenames) {
       writeFileSync(
         join(
           directory,
-          voiceAssetFilename({
-            version,
-            ...target,
-          }),
+          filename,
         ),
-        `${target.platform}/${target.architecture}`,
+        filename,
       )
     }
 
@@ -56,6 +60,7 @@ test(
       version,
     })
     expect(manifest.assets).toHaveLength(5)
+    expect(manifest.assets.map((asset: { file: string }) => asset.file)).toEqual(expect.arrayContaining(filenames))
 
     for (const asset of manifest.assets) {
       const bytes = readFileSync(join(

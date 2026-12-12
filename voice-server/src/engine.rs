@@ -220,19 +220,18 @@ fn send(output: &mut impl Write, response: Response) -> Result<()> {
 fn protocol_output() -> Result<std::fs::File> {
     use std::os::fd::{AsRawFd, FromRawFd};
     let null = std::fs::OpenOptions::new().write(true).open("/dev/null")?;
-    // Preserve the pipe before native libraries can print to either standard stream.
     unsafe {
-        let descriptor = libc::dup(libc::STDOUT_FILENO);
-        if descriptor < 0 {
+        let protocol_descriptor = libc::dup(libc::STDOUT_FILENO);
+        if protocol_descriptor < 0 {
             return Err(std::io::Error::last_os_error().into());
         }
         if libc::dup2(null.as_raw_fd(), libc::STDOUT_FILENO) < 0
             || libc::dup2(null.as_raw_fd(), libc::STDERR_FILENO) < 0
         {
-            libc::close(descriptor);
+            libc::close(protocol_descriptor);
             return Err(std::io::Error::last_os_error().into());
         }
-        Ok(std::fs::File::from_raw_fd(descriptor))
+        Ok(std::fs::File::from_raw_fd(protocol_descriptor))
     }
 }
 

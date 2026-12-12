@@ -55,10 +55,6 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       throw new Error('Voice server is not installed')
     }
 
-    if (starting) {
-      return starting
-    }
-
     starting = new Promise<string>((
       resolve,
       reject,

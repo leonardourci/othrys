@@ -260,13 +260,7 @@ pub fn router(service: Arc<Service>) -> Router {
 }
 
 async fn status(State(service): State<Arc<Service>>) -> Result<Json<Status>, Failure> {
-    service.status(None).map(Json).map_err(|_| {
-        failure(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "VOICE_UNAVAILABLE",
-            "Model cache could not be read.",
-        )
-    })
+    status_with_lease(&service, None)
 }
 
 #[derive(Deserialize)]
@@ -390,6 +384,7 @@ fn status_with_lease(service: &Service, lease: Option<String>) -> Result<Json<St
 }
 
 async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, Failure> {
+    let _control = service.controls.lock().await;
     if !service.downloading.swap(true, Ordering::SeqCst) {
         service.phase("downloading", None);
         let app = service.clone();
