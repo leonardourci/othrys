@@ -105,12 +105,19 @@ Choose a unique `<name>.othrys` for each trial and share the stable URL portless
 
 ### Background job completion
 
-A worker can send its own task an ordinary instruction with `othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "<completion>"`. Othrys records the worker as the sender and delivers through the existing task inbox: an idle hosted worker resumes, and a busy worker receives a queued instruction. Holds still apply. A `waiting:` report alone does not watch a background process.
+A worker can send a completion message to its own task with `othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "<completion>"`. Othrys records the worker as the sender. The message resumes an idle hosted worker or queues an instruction for a busy worker. Holds still apply. A `waiting:` report only records the wait.
 
 For a command running in detached tmux, use this in the same shell, replacing `your-command` and `/path/to/job.log`:
 
 ```sh
-job_status=0; your-command > /path/to/job.log 2>&1 || job_status=$?; othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "Background job finished: your-command; exit code $job_status; log /path/to/job.log" || :; exit "$job_status"
+log_path=/path/to/job.log
+job_status=0
+your-command > "$log_path" 2>&1 || job_status=$?
+if ! othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" \
+  --text "Background job finished: your-command; exit code $job_status; log $log_path"; then
+  printf '%s\n' 'Could not send the background job completion message.' >&2 || exit "$job_status"
+fi
+exit "$job_status"
 ```
 
 Use an explicit `cd` to the worker's existing folder inside the detached shell. Keep the worker's `OTHRYS_HOME`, `OTHRYS_TASK` and `OTHRYS_TITAN` in the detached shell's environment so the message reaches the same task and home. Use a runner's automatic completion notification when it provides one; adding another send would duplicate the instruction. The local `heavy-run` helper is home-specific and is not shipped or installed by Othrys.
