@@ -85,7 +85,7 @@ test(
         'Saved startup card',
         { exact: true },
       ).isVisible()).toBe(true)
-      expect(await workspace.getByText(
+      expect(await page.getByText(
         'Starting… Showing last saved data (read-only).',
         { exact: true },
       ).isVisible()).toBe(true)
@@ -120,14 +120,20 @@ test(
           exact: true,
         },
       ).click()
-      expect(await workspace.getByText(
+      expect(await page.getByText(
         'Starting… Showing last saved data (read-only).',
         { exact: true },
       ).isVisible()).toBe(true)
       expect(await workspace.getByText(
-        'Othrys is starting. Saved data is read-only.',
+        /Othrys is starting|still connecting/,
         { exact: true },
       ).count()).toBe(0)
+      const status = await page.getByText(
+        'Starting… Showing last saved data (read-only).',
+        { exact: true },
+      ).boundingBox()
+      expect(status?.x).toBeGreaterThanOrEqual(0)
+      expect(status!.x + status!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
       expect(await reply.isEditable()).toBe(false)
       release()
       await starting
