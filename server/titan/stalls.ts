@@ -388,10 +388,6 @@ export function createStallChecks({
       })
     }
 
-    if (ownerGates({ card }).length > 0) {
-      return []
-    }
-
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
@@ -413,7 +409,7 @@ export function createStallChecks({
           id,
           card: card.id,
           kind: 'wait recheck',
-          detail: `the worker said "waiting: ${latest.text}" and has written nothing since`,
+          detail: `the worker said "waiting: ${latest.text}" and has written nothing since. If it is idle, check whether foreground listeners stopped; nudge it to restore any that should still run even when owner feedback is pending.`,
           fixedRepeatMs: WAIT_RECHECK_MS,
           waitLine: {
             gen: latest.gen,
@@ -421,6 +417,10 @@ export function createStallChecks({
           },
         },
       ] : []
+    }
+
+    if (ownerGates({ card }).length > 0) {
+      return []
     }
 
     const key = sessionId({ agent: card.agent })
