@@ -520,7 +520,7 @@ async function pendingPullRequestWorkflows({
 
       if (run.run_started_at && Number.isFinite(Date.parse(run.run_started_at))) {
         workflow.since = run.run_started_at
-      } else if (run.run_attempt === 1) {
+      } else if (run.run_attempt === 1 && Number.isFinite(Date.parse(run.created_at))) {
         workflow.since = run.created_at
       }
 

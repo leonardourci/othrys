@@ -1564,6 +1564,7 @@ test.each([
       attempt = 1,
       pushAfterView,
       actionsError = false,
+      createdAt = new Date(started).toISOString(),
     }: {
       sha: string
       since: number | null
@@ -1574,6 +1575,7 @@ test.each([
         checks: string
       }
       actionsError?: boolean
+      createdAt?: string
     }) => {
       writeFileSync(
         file,
@@ -1604,7 +1606,7 @@ test.each([
               run_attempt: attempt,
               head_sha: sha,
               status: state,
-              created_at: new Date(started).toISOString(),
+              created_at: createdAt,
               run_started_at: since === null ? null : new Date(since).toISOString(),
             },
             {
@@ -1640,7 +1642,8 @@ test.each([
 
     writeRun({
       sha: head,
-      since: started,
+      since: status === 'queued' ? null : started,
+      createdAt: status === 'queued' ? '' : undefined,
     })
     const { worker } = await titan.startTask({ key })
     await titan.owner({
@@ -1698,7 +1701,7 @@ test.each([
     await titan.chat({ text: 'Continue watching CI.' })
     await finishTurn()
 
-    stallClockOffsetMs = (status === 'in_progress' ? 21 : 11) * MINUTE
+    stallClockOffsetMs = (status === 'waiting' ? 11 : 21) * MINUTE
 
     if (control) {
       await until({

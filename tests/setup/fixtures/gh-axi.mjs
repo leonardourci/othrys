@@ -29,6 +29,14 @@ const read = ({ file }) => JSON.parse(readFileSync(
   file,
   'utf8',
 ))
+const readPullRequests = ({ folder }) => readdirSync(folder)
+  .filter(file => /^\d+\.json$/.test(file))
+  .map(file => read({
+    file: join(
+      folder,
+      file,
+    ),
+  }))
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const DISCOVERY_GATE_BOUND_MS = 20_000
@@ -154,21 +162,11 @@ if (args[0] === 'api') {
     payload({ value: evidence.rules ?? [] })
   } else if (route?.includes('/actions/runs?')) {
     const sha = new URLSearchParams(route.split('?')[1]).get('head_sha')
-    const files = readdirSync(join(
+    const folder = join(
       root,
       repo,
-    )).filter(file => /^\d+\.json$/.test(file))
-    const requests = files.map(file => {
-      const pr = read({
-        file: join(
-          root,
-          repo,
-          file,
-        ),
-      })
-
-      return pr
-    })
+    )
+    const requests = readPullRequests({ folder })
 
     if (requests.some(pr => pr.head === sha && pr.actionsError)) {
       notFound({ number: sha })
@@ -178,21 +176,12 @@ if (args[0] === 'api') {
     payload({ value: { workflow_runs: runs } })
   } else if (route?.includes('/check-runs?filter=latest')) {
     const sha = route.split('/').at(-2)
-    const checkRuns = readdirSync(join(
+    const folder = join(
       root,
       repo,
-    )).filter(file => /^\d+\.json$/.test(file))
-      .flatMap(file => {
-        const pr = read({
-          file: join(
-            root,
-            repo,
-            file,
-          ),
-        })
-
-        return pr.head === sha ? pr.timingChecks ?? [] : []
-      })
+    )
+    const checkRuns = readPullRequests({ folder })
+      .flatMap(pr => pr.head === sha ? pr.timingChecks ?? [] : [])
     payload({ value: { check_runs: checkRuns } })
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
