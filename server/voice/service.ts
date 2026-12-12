@@ -186,15 +186,27 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
     method,
     body,
     signal,
+    idleUnload,
   }: {
     serverUrl: string
     path: string
     method: string
     body?: FormData | string
     signal: AbortSignal
+    idleUnload?: string
   }) => {
     if (stopped) {
       throw new Error('voice server is stopped')
+    }
+
+    const headers: Record<string, string> = {}
+
+    if (typeof body === 'string') {
+      headers['content-type'] = 'application/json'
+    }
+
+    if (idleUnload && !serverUrl) {
+      headers['x-othrys-idle-unload'] = idleUnload
     }
 
     const base = serverUrl || await managedUrl()
@@ -206,7 +218,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
       {
         method,
         body,
-        headers: typeof body === 'string' ? { 'content-type': 'application/json' } : undefined,
+        headers,
         signal: AbortSignal.any([
           signal,
           AbortSignal.timeout(REQUEST_TIMEOUT_MS),

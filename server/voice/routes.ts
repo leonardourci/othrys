@@ -213,10 +213,10 @@ export async function voiceRoute({
     }
 
     const managedStatus = !settings.serverUrl && route.upstream === '/voice/status'
-    const upstreamPath = managedStatus ? `/voice/status?idleUnload=${settings.idleUnload}` : route.upstream
     const result = await service.request({
       serverUrl: settings.serverUrl,
-      path: upstreamPath,
+      path: route.upstream,
+      idleUnload: managedStatus ? settings.idleUnload : undefined,
       method: route.method,
       body,
       signal: controller.signal,
