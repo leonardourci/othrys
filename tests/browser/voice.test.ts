@@ -449,3 +449,43 @@ test(
     ])
   },
 )
+
+test(
+  'dictation replaces a selection and lands in the middle even after the field lost focus',
+  async () => {
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    await composer.fill('one two three')
+    await composer.press('Home')
+
+    for (let key = 0; key < 3; key++) {
+      await composer.press('ArrowRight')
+    }
+
+    await composer.evaluate(field => field.blur())
+    await mic.click()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`one ${MOCKED} two three`)
+
+    await composer.fill('one two three')
+    await composer.press('End')
+
+    for (let key = 0; key < 5; key++) {
+      await composer.press('Shift+ArrowLeft')
+    }
+
+    await mic.click()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`one two ${MOCKED}`)
+  },
+)
