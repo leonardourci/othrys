@@ -70,7 +70,9 @@ test(
         'unconfigured-codex',
       ),
     )
-    onTestFinished(() => vi.unstubAllEnvs())
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     editSettings({
       change: ({ document }) => {
         document.accounts = {}
