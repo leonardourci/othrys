@@ -1,3 +1,4 @@
+import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from './command-meta.ts'
 import { existsSync, linkSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -21,6 +22,7 @@ import { activityPath, readActivity, restoreTurns, type ActivityEntry, type Acti
 import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
+const TASK_STATES_DELAY_MS = 1000
 
 export interface NativeHeld {
   dir: string
@@ -312,6 +314,7 @@ export class NativeHome {
   private tail: Promise<unknown> = Promise.resolve()
   private closing?: Promise<void>
   private snapshotTimer: ReturnType<typeof setInterval>
+  private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
 
   constructor({ path }: { path: string }) {
@@ -321,6 +324,7 @@ export class NativeHome {
       reduceTitan: reduceNative,
       reduceTask: reduceNative,
     })
+    const indexed = startupPhase({ name: 'home.references' })
     const timelines = new Map<string, {
       scope: string
       id: string
@@ -448,6 +452,7 @@ export class NativeHome {
       )
     }
 
+    indexed()
     this.snapshotTimer = setInterval(
       () => {
         if (this.dirty) {
@@ -700,6 +705,10 @@ export class NativeHome {
       })
     }
 
+    const assembled = startupPhase({
+      name: 'state.assemble',
+      titanId: titan,
+    })
     const view = this.files.read({ titan })
     const state = view ? loadedState({
       view,
@@ -738,6 +747,7 @@ export class NativeHome {
       titan,
       receipts,
     )
+    assembled()
     const record: NativeHeld = {
       dir: titanFiles({
         home: this.path,
@@ -833,6 +843,42 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
+  writeTaskStatesNow({ titan }: { titan: string }): void {
+    clearTimeout(this.taskStateTimers.get(titan))
+    this.taskStateTimers.delete(titan)
+    writeTaskStates({
+      home: this.path,
+      titan,
+      state: this.read({ titan }).state,
+      written: this.writtenTaskStates,
+    })
+  }
+
+  scheduleTaskStates({ titan }: { titan: string }): void {
+    if (this.taskStateTimers.has(titan) || this.closing) {
+      return
+    }
+
+    this.taskStateTimers.set(
+      titan,
+      setTimeout(
+        () => {
+          try {
+            this.writeTaskStatesNow({ titan })
+          } catch (error) {
+            log({
+              level: 'error',
+              operation: 'native.task-states',
+              titanId: titan,
+              error,
+            })
+          }
+        },
+        TASK_STATES_DELAY_MS,
+      ).unref(),
+    )
+  }
+
   applySettings(): void {
     for (const [
       titan,
@@ -921,6 +967,8 @@ export class NativeHome {
   close(): Promise<void> {
     if (!this.closing) {
       clearInterval(this.snapshotTimer)
+      this.taskStateTimers.forEach(timer => clearTimeout(timer))
+      this.taskStateTimers.clear()
       this.closing = this.run({
         fn: () => this.files.close(),
       }).finally(() => homes.delete(this.path))
