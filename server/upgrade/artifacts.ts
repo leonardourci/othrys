@@ -169,6 +169,7 @@ async function canaryRuns({
     }
 
     seen.add(id)
+
     try {
       runs.push(await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${id}`] }) as WorkflowRun)
     } catch (error) {
