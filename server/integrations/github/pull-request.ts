@@ -117,6 +117,7 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
       `${owner}/${repo}`,
       '--full',
     ],
+    cacheMs: 0,
     timeout: VIEW_TIMEOUT_MS,
   })
 
@@ -210,6 +211,7 @@ export async function githubApi({ args }: { args: string[] }): Promise<unknown> 
       '{payload: tojson}',
       '--full',
     ],
+    cacheMs: args[0]?.startsWith('/') ? 0 : undefined,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
@@ -340,6 +342,7 @@ export async function pullRequestStatus(
       '--repo',
       pr.repo,
     ],
+    cacheMs: 0,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const state = field({

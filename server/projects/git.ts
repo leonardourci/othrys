@@ -3,6 +3,18 @@ import { log } from '#core/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import type { RepoProject } from './model.ts'
 
+const IDENTITY_CACHE_MS = 1000
+const READ_COMMANDS = new Set([
+  'rev-parse',
+  'rev-list',
+  'status',
+  'diff',
+  'log',
+  'show',
+  'show-ref',
+  'merge-base',
+])
+
 export const COPY_TIMEOUT_MS = 120_000
 
 // Git's stderr ends up in refusals and queue notes, so only its last part is kept; hook output can be long.
@@ -261,8 +273,18 @@ export async function git({
   out: string
   err: string
 }> {
+  const identity = args[0] === 'rev-parse' && args.includes('--show-toplevel')
+  let cacheMs: number | undefined
+
+  if (identity) {
+    cacheMs = IDENTITY_CACHE_MS
+  } else if (READ_COMMANDS.has(args[0] ?? '') || args[0] === 'remote' && args[1] === 'get-url') {
+    cacheMs = 0
+  }
+
   const run = await runProcess({
     command: 'git',
+    cacheMs,
     args: [
       '-C',
       cwd,
