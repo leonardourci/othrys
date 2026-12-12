@@ -1,9 +1,8 @@
 import { runFile } from '#core/run-process.ts'
 
-// The agent host of earlier builds recorded its start in local time (see stopOldHost); everything else uses UTC.
 export async function processStart({
   pid,
-  localTime = false,
+  localTime: legacyAgentHostTime = false,
 }: {
   pid: number
   localTime?: boolean
@@ -21,7 +20,7 @@ export async function processStart({
         timeout: 2000,
         env: {
           ...process.env,
-          ...localTime ? {} : { TZ: 'UTC' },
+          TZ: legacyAgentHostTime ? process.env.TZ : 'UTC',
           LC_ALL: 'C',
         },
       },

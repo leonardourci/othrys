@@ -166,7 +166,7 @@ The restart stops the background jobs agents left running after their turn, such
 
 ## Background reads
 
-Message acknowledgements queue their work without waiting for watchers. Watcher reconciliation runs in separate coalesced background jobs. Codex records the start time of each turn without a process scan; Stop reads ps asynchronously and signals matching descendants born within that turn (allowing one second for ps timestamp precision), after verifying their identities.
+Message acknowledgements queue their work without waiting for watchers. Watcher reconciliation runs in separate coalesced background jobs. Codex records each turn's start without a process scan. Stop reads the process table asynchronously, verifies the identities and ancestry of matching descendants, then signals them. The start-time filter accounts for the process table's one-second timestamp precision and allows an additional second of clock skew.
 
 Server git, gh-axi and ps commands run asynchronously, with at most four children running across those tools at once. Each command has a timeout (30 seconds unless its caller specifies one). Identical observational reads share an in-flight call; working-tree-root and process-memory readings may reuse successful results for one second, in a cache capped at 256 entries. Process identities, merge evidence and other changing state are read again after an in-flight call ends. Commands that change state run separately, and failed reads are never cached.
 
