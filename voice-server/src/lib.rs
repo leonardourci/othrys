@@ -27,3 +27,6 @@ pub mod cache;
 pub mod engine;
 #[cfg(feature = "engine")]
 pub mod service;
+
+#[cfg(feature = "engine")]
+pub mod telemetry;

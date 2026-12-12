@@ -1,12 +1,16 @@
 use crate::{
-    cache::{self, Cache, ModelInfo, MODEL_BYTES, MODEL_ID},
+    cache::{Cache, ModelInfo, MODEL_BYTES, MODEL_ID},
     engine::Engine,
     idle_expired,
+    telemetry::{emit, Event},
 };
 use anyhow::{Context, Result};
 use axum::{
+    extract::Request,
     extract::{DefaultBodyLimit, Multipart, State},
     http::StatusCode,
+    middleware::{self, Next},
+    response::IntoResponse,
     routing::{delete, get, post},
     Json, Router,
 };
@@ -52,17 +56,25 @@ pub struct Service {
     loading: AtomicBool,
     downloading: AtomicBool,
     download: Mutex<Option<JoinHandle<()>>>,
+    controls: AsyncMutex<()>,
+    discarded: AtomicBool,
+    #[cfg(test)]
+    worker: Option<PathBuf>,
 }
 
 struct ActiveEngine {
     engine: Option<Engine>,
     service: Arc<Service>,
+    unload_reason: &'static str,
 }
 
 impl Drop for ActiveEngine {
     fn drop(&mut self) {
         if self.engine.is_some() {
             self.engine.take();
+            emit(Event::Unload {
+                reason: self.unload_reason,
+            });
             self.service.phase("unloaded", None);
         }
     }
@@ -96,6 +108,10 @@ impl Service {
             loading: AtomicBool::new(false),
             downloading: AtomicBool::new(false),
             download: Mutex::new(None),
+            controls: AsyncMutex::new(()),
+            discarded: AtomicBool::new(false),
+            #[cfg(test)]
+            worker: None,
         })
     }
 
@@ -145,14 +161,33 @@ impl Service {
         let mut verified = self.verified.lock().await;
         if verified.as_ref() != Some(&identity) {
             self.phase("verifying", None);
-            cache::verify_async(path.clone()).await?;
+            self.cache.verify(path.clone()).await.inspect_err(|_| {
+                emit(Event::Error { stage: "verify" });
+            })?;
             *verified = Some(identity);
         }
         self.phase("loading", None);
-        *engine = Some(Engine::load(&path).await?);
+        emit(Event::LoadStart);
+        let started = Instant::now();
+        let loaded = self.load_engine(&path).await;
+        emit(Event::LoadEnd {
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+        });
+        *engine = Some(loaded.inspect_err(|_| {
+            emit(Event::Error { stage: "load" });
+        })?);
         self.touch();
         self.phase("ready", None);
         Ok(())
+    }
+    async fn load_engine(&self, path: &std::path::Path) -> Result<Engine> {
+        #[cfg(test)]
+        if let Some(worker) = &self.worker {
+            let mut command = tokio::process::Command::new("python3");
+            command.arg(worker).arg(path);
+            return Engine::start(command).await;
+        }
+        Engine::load(path).await
     }
     async fn unload_if_idle(&self, discard: bool) {
         let recording = self.recording();
@@ -174,6 +209,13 @@ impl Service {
         }
         if let Ok(mut engine) = self.engine.try_lock() {
             if engine.take().is_some() {
+                emit(Event::Unload {
+                    reason: if discard && milliseconds == 0 {
+                        "discard"
+                    } else {
+                        "idle_policy"
+                    },
+                });
                 self.phase("unloaded", None);
             }
         }
@@ -181,12 +223,17 @@ impl Service {
 }
 
 pub fn router(service: Arc<Service>) -> Router {
-    let watcher = service.clone();
+    let watcher = Arc::downgrade(&service);
     tokio::spawn(async move {
         let mut timer = tokio::time::interval(Duration::from_secs(IDLE_CHECK_SECONDS));
         loop {
             timer.tick().await;
-            watcher.unload_if_idle(false).await;
+            let Some(service) = watcher.upgrade() else {
+                break;
+            };
+            service
+                .unload_if_idle(service.discarded.load(Ordering::SeqCst))
+                .await;
         }
     });
     Router::new()
@@ -195,6 +242,19 @@ pub fn router(service: Arc<Service>) -> Router {
         .route("/voice/download", post(download))
         .route("/voice/model", delete(remove))
         .route("/v1/audio/transcriptions", post(transcribe))
+        .layer(middleware::from_fn(
+            |request: Request, next: Next| async move {
+                if request.headers().contains_key("origin") {
+                    return failure(
+                        StatusCode::FORBIDDEN,
+                        "FORBIDDEN",
+                        "Use the Othrys transcription endpoint.",
+                    )
+                    .into_response();
+                }
+                next.run(request).await
+            },
+        ))
         .layer(DefaultBodyLimit::max(crate::engine::MAX_AUDIO_BYTES))
         .with_state(service)
 }
@@ -222,6 +282,7 @@ async fn warm(
     State(service): State<Arc<Service>>,
     Json(input): Json<Warm>,
 ) -> Result<Json<serde_json::Value>, Failure> {
+    let _control = service.controls.lock().await;
     if let Some(policy) = input.idle_unload {
         let seconds = match policy.as_str() {
             "never" => NEVER,
@@ -250,6 +311,9 @@ async fn warm(
         );
     }
     service.touch();
+    service
+        .discarded
+        .store(input.discard == Some(true), Ordering::SeqCst);
     let lease = if input.release == Some(true) {
         if let Some(id) = input.lease {
             service.leases.lock().unwrap().remove(&id);
@@ -260,7 +324,6 @@ async fn warm(
         let mut leases = service.leases.lock().unwrap();
         let id = input
             .lease
-            .filter(|id| leases.contains_key(id))
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         leases.insert(
             id.clone(),
@@ -290,6 +353,9 @@ async fn warm(
                 engine.take();
                 app.phase("error", Some("The model could not be verified or loaded. Delete it and download it again."));
             }
+            drop(engine);
+            app.unload_if_idle(app.discarded.load(Ordering::SeqCst))
+                .await;
             app.loading.store(false, Ordering::SeqCst);
         });
     }
@@ -347,10 +413,15 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
                         app.phase("error", Some("The downloaded model could not be loaded."));
                     }
                 }
-                Err(_) => app.phase(
-                    "error",
-                    Some("Model download failed. Retry to resume, or delete it to start again."),
-                ),
+                Err(_) => {
+                    emit(Event::Error { stage: "download" });
+                    app.phase(
+                        "error",
+                        Some(
+                            "Model download failed. Retry to resume, or delete it to start again.",
+                        ),
+                    );
+                }
             }
             app.downloading.store(false, Ordering::SeqCst);
         });
@@ -360,6 +431,7 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
 }
 
 async fn remove(State(service): State<Arc<Service>>) -> Result<Json<Status>, Failure> {
+    let _control = service.controls.lock().await;
     if service.recording() {
         return Err(failure(
             StatusCode::CONFLICT,
@@ -377,7 +449,9 @@ async fn remove(State(service): State<Arc<Service>>) -> Result<Json<Status>, Fai
         .engine
         .try_lock()
         .map_err(|_| failure(StatusCode::CONFLICT, "VOICE_BUSY", "The model is in use."))?;
-    engine.take();
+    if engine.take().is_some() {
+        emit(Event::Unload { reason: "delete" });
+    }
     service.verified.lock().await.take();
     service.cache.delete().await.map_err(|_| {
         failure(
@@ -424,7 +498,8 @@ async fn transcribe(
                 })?)
             }
             Some("model") => {
-                if field.text().await.unwrap_or_default() != MODEL_ID {
+                let model = field.text().await.unwrap_or_default();
+                if model != MODEL_ID {
                     return Err(failure(
                         StatusCode::BAD_REQUEST,
                         "VALIDATION_ERROR",
@@ -464,6 +539,7 @@ async fn transcribe(
     let mut active = ActiveEngine {
         engine: engine.take(),
         service: service.clone(),
+        unload_reason: "cancelled",
     };
     let outcome = active
         .engine
@@ -474,16 +550,288 @@ async fn transcribe(
     drop(audio);
     service.touch();
     match outcome {
-        Ok(text) => {
+        Ok(transcription) => {
+            if let Some(metrics) = transcription.metrics {
+                emit(Event::Transcription {
+                    audio_seconds: metrics.audio_seconds,
+                    decode_ms: metrics.decode_ms,
+                    inference_ms: metrics.inference_ms,
+                });
+            }
+            active.unload_reason = "idle_policy";
             if service.idle_ms.load(Ordering::Relaxed) != 0 || service.recording() {
                 *engine = active.engine.take();
             }
-            Ok(Json(serde_json::json!({"text":text})))
+            Ok(Json(serde_json::json!({"text":transcription.text})))
         }
-        Err(_) => Err(failure(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "TRANSCRIPTION_FAILED",
-            "Audio could not be transcribed.",
-        )),
+        Err(_) => {
+            emit(Event::Error {
+                stage: "transcribe",
+            });
+            active.unload_reason = "error";
+            Err(failure(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "TRANSCRIPTION_FAILED",
+                "Audio could not be transcribed.",
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+    use std::fs;
+    struct Running {
+        service: Arc<Service>,
+        url: String,
+        client: reqwest::Client,
+        task: JoinHandle<()>,
+        folder: tempfile::TempDir,
+    }
+    impl Drop for Running {
+        fn drop(&mut self) {
+            self.task.abort();
+            if let Ok(mut engine) = self.service.engine.try_lock() {
+                engine.take();
+            }
+        }
+    }
+    impl Running {
+        async fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let script = folder.path().join("engine-worker.py");
+            fs::write(&script, include_str!("../tests/fixtures/engine-worker.py")).unwrap();
+            let cache = Cache::fixture(folder.path().join("hub"));
+            let mut service = Service::new(cache);
+            Arc::get_mut(&mut service).unwrap().worker = Some(script);
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let app = router(service.clone());
+            let task = tokio::spawn(async move {
+                axum::serve(listener, app).await.unwrap();
+            });
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(15))
+                .build()
+                .unwrap();
+            Self {
+                service,
+                url,
+                client,
+                task,
+                folder,
+            }
+        }
+        async fn warm(&self, body: Value) -> Value {
+            self.client
+                .post(format!("{}/voice/warm", self.url))
+                .header("content-type", "application/json")
+                .body(body.to_string())
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap()
+        }
+        async fn status(&self) -> Value {
+            self.client
+                .get(format!("{}/voice/status", self.url))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap()
+        }
+        async fn phase(&self, expected: &str) {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                loop {
+                    if self.status().await["phase"] == expected {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        #[cfg(unix)]
+        async fn worker_exited(&self) {
+            let pid: i32 = fs::read_to_string(self.folder.path().join("worker.pid"))
+                .unwrap()
+                .parse()
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    let alive = unsafe { libc::kill(pid, 0) } == 0;
+                    if !alive {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        async fn entered(&self, name: &str) {
+            let marker = self.folder.path().join(format!("{name}.entered"));
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while !marker.exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+    }
+    #[tokio::test]
+    async fn discarding_while_the_native_worker_loads_applies_immediate_unload_after_loading() {
+        let running = Running::new().await;
+        let hold = running.folder.path().join("load.hold");
+        fs::write(&hold, b"").unwrap();
+        let warm = running.warm(json!({"idleUnload":"immediately"})).await;
+        running.entered("load").await;
+        running
+            .warm(json!({"lease":warm["lease"],"release":true,"discard":true}))
+            .await;
+        fs::remove_file(hold).unwrap();
+        running.phase("unloaded").await;
+        assert!(running.service.engine.lock().await.is_none());
+        #[cfg(unix)]
+        running.worker_exited().await;
+    }
+    #[tokio::test]
+    async fn renewing_an_expired_recording_lease_keeps_its_identity_and_can_be_released() {
+        let running = Running::new().await;
+        let warm = running.warm(json!({})).await;
+        let id = warm["lease"].as_str().unwrap();
+        running
+            .service
+            .leases
+            .lock()
+            .unwrap()
+            .insert(id.to_owned(), Instant::now() - Duration::from_secs(1));
+        assert!(!running.service.recording());
+        let renewed = running.warm(json!({"lease":id})).await;
+        assert_eq!(renewed["lease"], id);
+        running
+            .warm(json!({"lease":id,"release":true,"discard":true}))
+            .await;
+        assert!(!running.service.recording());
+    }
+    #[tokio::test]
+    async fn deletion_waiting_on_the_shared_cache_cannot_grant_a_recording_lease() {
+        let running = Running::new().await;
+        let lock = running.service.cache.hold_lock();
+        let deleting = running
+            .client
+            .delete(format!("{}/voice/model", running.url))
+            .send();
+        let deleting = tokio::spawn(deleting);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if running.service.controls.try_lock().is_err() {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let acquiring = running
+            .client
+            .post(format!("{}/voice/warm", running.url))
+            .header("content-type", "application/json")
+            .body("{}")
+            .send();
+        let acquiring = tokio::spawn(acquiring);
+        drop(lock);
+        assert_eq!(deleting.await.unwrap().unwrap().status(), 200);
+        let acquired: Value = acquiring.await.unwrap().unwrap().json().await.unwrap();
+        assert_eq!(acquired["phase"], "missing");
+        assert!(!acquired["model"]["installed"].as_bool().unwrap());
+    }
+    #[tokio::test]
+    async fn native_transcription_protects_busy_deletion_and_immediate_unload_follows_text() {
+        let running = Running::new().await;
+        let warm = running.warm(json!({"idleUnload":"immediately"})).await;
+        running.phase("ready").await;
+        running
+            .warm(json!({"lease":warm["lease"],"release":true}))
+            .await;
+        assert_eq!(running.status().await["phase"], "ready");
+        let hold = running.folder.path().join("transcribe.hold");
+        fs::write(&hold, b"").unwrap();
+        let response = running.client.post(format!("{}/v1/audio/transcriptions",running.url)).header("content-type","multipart/form-data; boundary=audio").body("--audio\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.webm\"\r\n\r\naudio\r\n--audio--\r\n").send();
+        let response = tokio::spawn(response);
+        running.entered("transcribe").await;
+        assert_eq!(
+            running
+                .client
+                .delete(format!("{}/voice/model", running.url))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            409
+        );
+        fs::remove_file(hold).unwrap();
+        let text: Value = response.await.unwrap().unwrap().json().await.unwrap();
+        assert_eq!(text, json!({"text":"Fixture transcription"}));
+        running.phase("unloaded").await;
+        assert!(running.service.engine.lock().await.is_none());
+        #[cfg(unix)]
+        running.worker_exited().await;
+        let warm = running.warm(json!({"idleUnload":"sec15"})).await;
+        running.phase("ready").await;
+        running
+            .warm(json!({"lease":warm["lease"],"release":true}))
+            .await;
+        *running.service.last_activity.lock().unwrap() = Instant::now() - Duration::from_secs(16);
+        running.service.unload_if_idle(false).await;
+        assert_eq!(running.status().await["phase"], "unloaded");
+    }
+    #[tokio::test]
+    async fn disconnecting_an_inflight_clip_terminates_its_worker_before_the_next_clip() {
+        use tokio::io::AsyncWriteExt;
+        let running = Running::new().await;
+        let warm = running.warm(json!({})).await;
+        running.phase("ready").await;
+        running
+            .warm(json!({"lease":warm["lease"],"release":true}))
+            .await;
+        let hold = running.folder.path().join("transcribe.hold");
+        fs::write(&hold, b"").unwrap();
+        let body = "--audio\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.webm\"\r\n\r\naudio\r\n--audio--\r\n";
+        let address = running.url.trim_start_matches("http://");
+        let mut connection = tokio::net::TcpStream::connect(address).await.unwrap();
+        let request = format!("POST /v1/audio/transcriptions HTTP/1.1\r\nHost: {address}\r\nContent-Type: multipart/form-data; boundary=audio\r\nContent-Length: {}\r\n\r\n{body}",body.len());
+        connection.write_all(request.as_bytes()).await.unwrap();
+        running.entered("transcribe").await;
+        let previous_pid = fs::read_to_string(running.folder.path().join("worker.pid")).unwrap();
+        drop(connection);
+        running.phase("unloaded").await;
+        #[cfg(unix)]
+        running.worker_exited().await;
+        fs::remove_file(hold).unwrap();
+        let next: Value = running
+            .client
+            .post(format!("{}/v1/audio/transcriptions", running.url))
+            .header("content-type", "multipart/form-data; boundary=audio")
+            .body(body)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(next, json!({"text":"Fixture transcription"}));
+        assert_ne!(
+            fs::read_to_string(running.folder.path().join("worker.pid")).unwrap(),
+            previous_pid
+        );
     }
 }

@@ -23,6 +23,8 @@ const LOCK_RETRY: Duration = Duration::from_millis(500);
 #[derive(Clone)]
 pub struct Cache {
     root: PathBuf,
+    bytes: u64,
+    checksum: &'static str,
 }
 
 #[derive(Clone, Serialize)]
@@ -37,7 +39,31 @@ pub struct ModelInfo {
 
 impl Cache {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self {
+            root,
+            bytes: MODEL_BYTES,
+            checksum: SHA256,
+        }
+    }
+
+    pub async fn verify(&self, path: PathBuf) -> Result<()> {
+        verify_artifact(path, self.bytes, self.checksum.to_owned()).await
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture(root: PathBuf) -> Self {
+        let cache = Self {
+            root,
+            bytes: 5,
+            checksum: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        };
+        fs::create_dir_all(cache.repo().join("blobs")).unwrap();
+        fs::write(cache.blob(), b"hello").unwrap();
+        cache
+    }
+    #[cfg(test)]
+    pub(crate) fn hold_lock(&self) -> fs::File {
+        self.lock().unwrap()
     }
 
     pub fn standard() -> Result<Self> {
@@ -69,7 +95,7 @@ impl Cache {
 
     pub fn path(&self) -> Result<Option<PathBuf>> {
         let blob = self.blob();
-        if blob.is_file() && blob.metadata()?.len() == MODEL_BYTES {
+        if blob.is_file() && blob.metadata()?.len() == self.bytes {
             return Ok(Some(blob));
         }
         let snapshots = self.repo().join("snapshots");
@@ -78,7 +104,7 @@ impl Cache {
         }
         for entry in fs::read_dir(snapshots)? {
             let file = entry?.path().join(FILE);
-            if file.is_file() && file.metadata()?.len() == MODEL_BYTES {
+            if file.is_file() && file.metadata()?.len() == self.bytes {
                 return Ok(Some(file));
             }
         }
@@ -90,7 +116,7 @@ impl Cache {
             id: MODEL_ID,
             name: "Cohere Transcribe 2 (Q8)",
             filename: FILE,
-            bytes: MODEL_BYTES,
+            bytes: self.bytes,
             installed: self.path()?.is_some(),
             license: "Apache-2.0",
         })
@@ -125,7 +151,7 @@ impl Cache {
         let _lock = tokio::task::spawn_blocking(move || cache.lock()).await??;
         if let Some(path) = self.path()? {
             progress(MODEL_BYTES, "verifying");
-            verify_async(path.clone()).await?;
+            self.verify(path.clone()).await?;
             return Ok(path);
         }
         fs::create_dir_all(self.repo().join("blobs"))?;
@@ -134,8 +160,8 @@ impl Cache {
         download_partial(Download {
             url: &url,
             path: &partial,
-            bytes: MODEL_BYTES,
-            checksum: SHA256,
+            bytes: self.bytes,
+            checksum: self.checksum,
             progress: &progress,
         })
         .await?;
@@ -171,10 +197,6 @@ impl Cache {
         }
         Ok(())
     }
-}
-
-pub async fn verify_async(path: PathBuf) -> Result<()> {
-    verify_artifact(path, MODEL_BYTES, SHA256.to_owned()).await
 }
 
 async fn verify_artifact(path: PathBuf, bytes: u64, checksum: String) -> Result<()> {

@@ -4,7 +4,7 @@ use std::{
     io::{Read, Write},
     path::Path,
     process::Stdio,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -24,6 +24,19 @@ struct Request {
 struct Response {
     text: Option<String>,
     error: Option<String>,
+    #[serde(flatten)]
+    metrics: Option<Metrics>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Metrics {
+    pub audio_seconds: f64,
+    pub decode_ms: f64,
+    pub inference_ms: f64,
+}
+pub struct Transcription {
+    pub text: String,
+    pub metrics: Option<Metrics>,
 }
 
 pub struct Engine {
@@ -34,9 +47,13 @@ pub struct Engine {
 
 impl Engine {
     pub async fn load(path: &Path) -> Result<Self> {
-        let mut child = Command::new(std::env::current_exe()?)
-            .arg("--engine-worker")
-            .arg(path)
+        let mut command = Command::new(std::env::current_exe()?);
+        command.arg("--engine-worker").arg(path);
+        Self::start(command).await
+    }
+
+    pub(crate) async fn start(mut command: Command) -> Result<Self> {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -66,7 +83,11 @@ impl Engine {
         Ok(serde_json::from_slice(&bytes)?)
     }
 
-    pub async fn transcribe(&mut self, audio: &[u8], language: Option<String>) -> Result<String> {
+    pub async fn transcribe(
+        &mut self,
+        audio: &[u8],
+        language: Option<String>,
+    ) -> Result<Transcription> {
         let request = serde_json::to_vec(&Request { language })?;
         let response = tokio::time::timeout(RUN_TIMEOUT, async {
             self.input.write_u32_le(request.len() as u32).await?;
@@ -80,35 +101,15 @@ impl Engine {
         if let Some(error) = response.error {
             bail!("{error}")
         }
-        response.text.context("engine returned no text")
+        Ok(Transcription {
+            text: response.text.context("engine returned no text")?,
+            metrics: response.metrics,
+        })
     }
 }
 
 pub fn worker(path: &Path) -> Result<()> {
     let mut output = protocol_output()?;
-    transcribe_cpp::disable_logging();
-    transcribe_cpp::init_backends_default()?;
-    let model = match transcribe_cpp::Model::load(path) {
-        Ok(model) => model,
-        Err(_) => {
-            send(
-                &mut output,
-                Response {
-                    text: None,
-                    error: Some("model load failed".into()),
-                },
-            )?;
-            std::process::exit(1);
-        }
-    };
-    let mut session = model.session()?;
-    send(
-        &mut output,
-        Response {
-            text: None,
-            error: None,
-        },
-    )?;
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let mut input = std::io::stdin().lock();
@@ -122,23 +123,62 @@ pub fn worker(path: &Path) -> Result<()> {
             }
         }
     });
+    transcribe_cpp::disable_logging();
+    transcribe_cpp::init_backends_default()?;
+    let model = match transcribe_cpp::Model::load(path) {
+        Ok(model) => model,
+        Err(_) => {
+            send(
+                &mut output,
+                Response {
+                    text: None,
+                    error: Some("model load failed".into()),
+                    metrics: None,
+                },
+            )?;
+            std::process::exit(1);
+        }
+    };
+    let mut session = model.session()?;
+    send(
+        &mut output,
+        Response {
+            text: None,
+            error: None,
+            metrics: None,
+        },
+    )?;
     for (request, audio) in receiver {
+        let decode_start = Instant::now();
         let result = crate::audio::decode(audio).and_then(|pcm| {
+            let decode_ms = decode_start.elapsed().as_secs_f64() * 1000.0;
+            let audio_seconds = pcm.len() as f64 / crate::audio::RATE as f64;
+            let inference_start = Instant::now();
             let options = transcribe_cpp::RunOptions {
                 language: request.language,
                 timestamps: transcribe_cpp::TimestampKind::None,
                 ..Default::default()
             };
-            Ok(session.run(&pcm, &options)?.text)
+            let text = session.run(&pcm, &options)?.text;
+            Ok((
+                text,
+                Metrics {
+                    audio_seconds,
+                    decode_ms,
+                    inference_ms: inference_start.elapsed().as_secs_f64() * 1000.0,
+                },
+            ))
         });
         let response = match result {
-            Ok(text) => Response {
+            Ok((text, metrics)) => Response {
                 text: Some(text),
                 error: None,
+                metrics: Some(metrics),
             },
             Err(_) => Response {
                 text: None,
                 error: Some("audio could not be transcribed".into()),
+                metrics: None,
             },
         };
         send(&mut output, response)?;

@@ -53,6 +53,15 @@ async fn a_new_install_offers_the_model_and_recording_leases_protect_deletion() 
     assert_eq!(status["phase"], "missing");
     assert_eq!(status["model"]["installed"], false);
     assert_eq!(status["model"]["license"], "Apache-2.0");
+    let cross_origin = client
+        .post(format!("{url}/voice/warm"))
+        .header("origin", "https://untrusted.example")
+        .header("content-type", "application/json")
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cross_origin.status(), 403);
     let warmed: Value = serde_json::from_str(
         &client
             .post(format!("{url}/voice/warm"))

@@ -12,7 +12,7 @@ use symphonia::core::{
 };
 use symphonia_adapter_libopus::OpusDecoder;
 
-const RATE: usize = 16_000;
+pub const RATE: usize = 16_000;
 const MAX_SECONDS: usize = 600;
 const RESAMPLE_FRAMES: usize = 1024;
 const MAX_FLUSH_STEPS: usize = 8;
