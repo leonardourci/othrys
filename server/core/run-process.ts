@@ -176,8 +176,6 @@ async function executeFile({
       args,
       {
         ...options,
-        timeout: options.timeout ?? PROCESS_TIMEOUT_MS,
-        killSignal: options.killSignal ?? 'SIGKILL',
         encoding: 'utf8',
       },
     )
@@ -281,7 +279,11 @@ export function runFile({
   const run = () => executeFile({
     command,
     args,
-    options,
+    options: managed ? {
+      ...options,
+      timeout: options.timeout ?? PROCESS_TIMEOUT_MS,
+      killSignal: options.killSignal ?? 'SIGKILL',
+    } : options,
     input,
   })
   const promise = managed ? limited({ run }) : run()
