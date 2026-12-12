@@ -27,7 +27,8 @@ import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
 import { mergeCommand } from '#tasks/delivery/merge.ts'
-import { pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
+import { githubApi } from '#integrations/github/pull-request.ts'
+import { pullRequestMergeOutcome, pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
@@ -2424,6 +2425,53 @@ test(
         return link?.conflicts === false && link.changesRequested?.length === 0
       },
     })
+  },
+)
+
+test(
+  'merge confirmation reads after a write independently of an older pending PR read',
+  async () => {
+    const file = join(
+      github,
+      'o',
+      'shop',
+      '23.json',
+    )
+    const gate = join(
+      github,
+      'pull-read-gate.json',
+    )
+    const route = '/repos/o/shop/pulls/23'
+    writeRecord({
+      file,
+      content: JSON.stringify({ state: 'open' }),
+    })
+    writeRecord({
+      file: gate,
+      content: JSON.stringify({ route }),
+    })
+    const earlier = githubApi({ args: [route] })
+
+    try {
+      await until({
+        what: 'the earlier PR read to capture the open state',
+        check: () => existsSync(`${gate}.ready`),
+      })
+      writeRecord({
+        file,
+        content: JSON.stringify({ state: 'merged' }),
+      })
+      const confirmation = pullRequestMergeOutcome({ url: 'https://github.com/o/shop/pull/23' })
+      rmSync(gate)
+      expect((await confirmation).outcome).toBe('merged')
+      expect((await earlier as { merged: boolean }).merged).toBe(false)
+    } finally {
+      rmSync(
+        gate,
+        { force: true },
+      )
+      await earlier
+    }
   },
 )
 

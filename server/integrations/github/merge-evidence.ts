@@ -1,4 +1,4 @@
-import { githubApi, pullRequestDetails, pullRequestRef } from './pull-request.ts'
+import { githubApi, githubApiPages, pullRequestDetails, pullRequestRef } from './pull-request.ts'
 
 interface RequiredCheck {
   context: string
@@ -20,7 +20,6 @@ export type MergeOutcome = {
   detail: string
 }
 
-const PAGE_SIZE = 100
 const GREEN_CONCLUSIONS = [
   'success',
   'neutral',
@@ -41,26 +40,6 @@ function list({ value }: { value: unknown }): unknown[] {
   }
 
   return value
-}
-
-async function pages({
-  path,
-  key,
-}: {
-  path: string
-  key?: string
-}): Promise<unknown[]> {
-  const result: unknown[] = []
-
-  for (let page = 1; ; page++) {
-    const value = await githubApi({ args: [`${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`] })
-    const items = list({ value: key ? object({ value })[key] : value })
-    result.push(...items)
-
-    if (items.length < PAGE_SIZE) {
-      return result
-    }
-  }
 }
 
 function requiredCheck({
@@ -93,7 +72,7 @@ async function readBranchRequirements({
   let rules: unknown[]
 
   try {
-    rules = await pages({ path: `/repos/${repo}/rules/branches/${encodeURIComponent(base)}` })
+    rules = await githubApiPages({ path: `/repos/${repo}/rules/branches/${encodeURIComponent(base)}` })
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error
@@ -212,7 +191,7 @@ async function readCheckRuns({
   reported: RequiredCheck[]
   problems: string[]
 }): Promise<void> {
-  const runs = await pages({
+  const runs = await githubApiPages({
     path: `/repos/${repo}/commits/${head}/check-runs?filter=latest`,
     key: 'check_runs',
   })
@@ -250,7 +229,7 @@ async function readCommitStatuses({
   reported: RequiredCheck[]
   problems: string[]
 }): Promise<void> {
-  const statuses = await pages({ path: `/repos/${repo}/commits/${head}/statuses` })
+  const statuses = await githubApiPages({ path: `/repos/${repo}/commits/${head}/statuses` })
   const seen = new Set<string>()
 
   for (const value of statuses) {

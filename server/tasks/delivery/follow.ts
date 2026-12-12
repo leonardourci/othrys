@@ -13,9 +13,9 @@ import {
   pullRequestChangeRequests,
   pullRequestMergeability,
   pullRequestRef,
-  pullRequestStatus,
+  pullRequestObservation,
   type PullRequestMergeability,
-  type PullRequestStatus,
+  type PullRequestObservation,
 } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
@@ -63,7 +63,7 @@ function workerNews({
   card: Card
   link: Link
   observed: Link
-  status: PullRequestStatus
+  status: PullRequestObservation
   base?: string
 }): string | undefined {
   if (status.state !== 'open') {
@@ -74,6 +74,7 @@ function workerNews({
   const repo = pr ? ` --repo ${pr.repo}` : ''
   const number = pr ? pr.number : observed.url
   const news: string[] = []
+  const checks = status.checks
 
   if (base && newlyConflicting({
     before: link,
@@ -91,8 +92,8 @@ function workerNews({
     news.push(`Changes requested by ${requested.join(', ')} on ${observed.url}. Read the review with \`gh-axi pr view ${number}${repo} --reviews\`, address it on your branch and push.`)
   }
 
-  if (status.checks.failed > failedChecks({ checks: link.checks })) {
-    news.push(`Checks failed on ${observed.url}: ${status.checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
+  if (checks && checks.failed > failedChecks({ checks: link.checks })) {
+    news.push(`Checks failed on ${observed.url}: ${checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
   }
 
   if (link.comments !== undefined && status.comments > link.comments) {
@@ -100,11 +101,12 @@ function workerNews({
     news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
   }
 
-  const finished = link.checks !== undefined && link.checks !== status.checks.summary
-    && status.checks.pending === 0 && status.checks.failed === 0
+  const finished = checks && link.checks !== undefined
+    && link.checks !== checks.summary
+    && checks.pending === 0 && checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
-    news.push(`Checks finished on ${observed.url}: ${status.checks.summary}.`)
+    news.push(`Checks finished on ${observed.url}: ${checks.summary}.`)
   }
 
   return news.length ? news.join('\n\n') : undefined
@@ -207,14 +209,14 @@ async function recordUnreadLink({
 
 export async function followPullRequests({
   titanId,
-  readStatus = pullRequestStatus,
+  readStatus = pullRequestObservation,
   tell = tellWorker,
   active = () => true,
   readOutcome = pullRequestMergeOutcome,
   schedule,
 }: {
   titanId: string
-  readStatus?: typeof pullRequestStatus
+  readStatus?: typeof pullRequestObservation
   tell?: typeof tellWorker
   active?(): boolean
   schedule?: ReturnType<typeof followSchedule>
@@ -270,7 +272,7 @@ export async function followPullRequests({
       continue
     }
 
-    let status: PullRequestStatus | undefined
+    let status: PullRequestObservation | undefined
     let mergeability: PullRequestMergeability | undefined
     let reviewedChangeRequests: string[] | undefined
     const started = schedule?.generation({ task: card.id })
@@ -427,21 +429,50 @@ export async function followPullRequests({
     const reviewedReviewCount = reviewedChangeRequests === undefined
       ? link.reviewedReviewCount
       : status.reviewCount
-    const checksPending = status.state === 'open' && status.checks.pending > 0
-    const pendingStateUnchanged = checksPending === (link.pendingChecksSince !== undefined)
+    const checks = status.checks
+    const checksPending = status.state === 'open' && (checks?.pending ?? 0) > 0
+    const hadPendingChecks = link.pendingChecksSince !== undefined
+    const pendingStateUnchanged = !checks || checksPending === hadPendingChecks
     const sameUrl = status.url === undefined || link.url === status.url
-    const known = sameUrl && link.state === observedState && link.checks === status.checks.summary
+    const workflowTimingUnavailable = status.pendingWorkflows === null
+    const checksHead = checks ? status.head : link.checksHead
+    const at = new Date().toISOString()
+
+    const workflowsFor = ({ current }: { current: Link }) => {
+      if (!checks) {
+        return current.pendingWorkflows
+      }
+
+      const previous = current.checksHead === checksHead
+        ? current.pendingWorkflows
+        : undefined
+
+      if (workflowTimingUnavailable) {
+        return previous
+      }
+
+      return status.pendingWorkflows?.map(run => ({
+        ...run,
+        since: run.since ?? previous?.find(saved => saved.id === run.id)?.since ?? at,
+      }))
+    }
+
+    const sameChecks = !checks || link.checks === checks.summary
+    const known = sameUrl && link.state === observedState && sameChecks
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome && !link.unread && pendingStateUnchanged
+      && link.checksHead === checksHead
+      && Boolean(link.checksVerificationUnavailable) === !checks
+      && (!checks || Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable)
+      && JSON.stringify(link.pendingWorkflows) === JSON.stringify(workflowsFor({ current: link }))
 
     if (known) {
       continue
     }
 
-    const at = new Date().toISOString()
     const recorded = await withWriter({
       titanId,
       fn: ({ writer }) => {
@@ -454,12 +485,26 @@ export async function followPullRequests({
           return undefined
         }
 
+        const sameHead = current.checksHead === checksHead
+        let pendingChecksSince = current.pendingChecksSince
+        let timingUnavailable = current.workflowTimingUnavailable
+
+        if (checks) {
+          const firstPendingAt = sameHead ? current.pendingChecksSince ?? at : at
+          pendingChecksSince = checksPending ? firstPendingAt : undefined
+          timingUnavailable = workflowTimingUnavailable || undefined
+        }
+
         let observedLink: Link = {
           ...current,
           url: status.url ?? current.url,
           state: observedState,
-          checks: status.checks.summary,
-          pendingChecksSince: checksPending ? current.pendingChecksSince ?? at : undefined,
+          checks: checks?.summary ?? current.checks,
+          pendingChecksSince,
+          checksHead: checks ? checksHead : current.checksHead,
+          checksVerificationUnavailable: checks ? undefined : true,
+          pendingWorkflows: workflowsFor({ current }),
+          workflowTimingUnavailable: timingUnavailable,
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,
