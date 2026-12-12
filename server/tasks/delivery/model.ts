@@ -63,7 +63,6 @@ export interface Link {
   }
 }
 
-// Reads every card's links once; the returned function answers many urls from that one pass.
 export function pullRequestCanonicalizer({ cards }: {
   cards: Card[]
 }): ({ url }: { url: string }) => string {
