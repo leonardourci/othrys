@@ -1,3 +1,4 @@
+import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import { CHIP_CHARACTER,mentionQuery,reference } from '#titan/mentions.ts'
 import { skillReference } from '#titan/transcripts-skill-reference.ts'
 import { ImageViewer } from './attached-image.tsx'
@@ -14,7 +15,7 @@ import { SuggestionPicker } from '#web-shared/ui/suggestion-picker.tsx'
 import { useStableActions } from '#web-shared/stable.ts'
 import { columnLook } from '#web-tasks/view.ts'
 import { filterRows,prepareRow } from '#titan/suggestion-matches.ts'
-import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
+import { useContext,useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerChip } from './composer-chip.tsx'
 import { paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
@@ -167,6 +168,7 @@ export function ComposerField({
   projectRequested?(): void
   ref?: Ref<ComposerFieldHandle>
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const {
     projects,
     mentionRows,
@@ -1062,6 +1064,10 @@ export function ComposerField({
   }
 
   const removeCard = ({ key }: { key: string }) => {
+    if (readOnly) {
+      return
+    }
+
     const chip = currentChip({ key })
 
     if (!chip) {
@@ -1085,6 +1091,10 @@ export function ComposerField({
   }
 
   const startMention = () => {
+    if (readOnly) {
+      return
+    }
+
     const element = input.current
 
     if (!element) {
@@ -1139,7 +1149,7 @@ export function ComposerField({
           selectionEnds({ field: input.current })
         }
 
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        if (!readOnly && !event.currentTarget.contains(event.relatedTarget)) {
           onBlur?.()
         }
       }}
@@ -1149,6 +1159,12 @@ export function ComposerField({
         }
       }}
       onDrop={event => {
+        if (readOnly) {
+          event.preventDefault(); event.stopPropagation()
+
+          return
+        }
+
         // A drop on the image viewer, portaled from this field, is not a drop on the field.
         if (event.dataTransfer.files.length && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault(); event.stopPropagation()
@@ -1208,7 +1224,8 @@ export function ComposerField({
           data-limit-height={limitHeight || undefined}
           ref={input}
           id={id}
-          contentEditable="plaintext-only"
+          contentEditable={readOnly ? false : 'plaintext-only'}
+          aria-readonly={readOnly || undefined}
           role="textbox"
           aria-multiline="true"
           data-placeholder={placeholder}
@@ -1272,6 +1289,12 @@ export function ComposerField({
             data: event.dataTransfer,
           })}
           onPaste={event => {
+            if (readOnly) {
+              event.preventDefault()
+
+              return
+            }
+
             const files = pastedImages({ clipboardData: event.clipboardData })
 
             if (files.length) {
@@ -1289,6 +1312,10 @@ export function ComposerField({
           }}
           onInput={readInput}
           onKeyDown={e => {
+            if (readOnly) {
+              return
+            }
+
             if (e.nativeEvent.isComposing || e.key === 'Process') {
               return
             }

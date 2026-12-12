@@ -2,7 +2,7 @@ import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { openFileStore } from '#store/file-store.ts'
+import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
 import { readLog, type LogEntry, type LogFact } from '#store/log.ts'
 
 vi.hoisted(() => {
@@ -2182,5 +2182,82 @@ test(
       },
     ])
     await home.close()
+  },
+)
+
+test.each([
+  { scope: 'titan' },
+  { scope: 'task' },
+])(
+  'opening a saved home yields to requests during $scope replay and preserves its contents',
+  async ({ scope }) => {
+    const path = homeFolder()
+    const previous = store({ home: path })
+    await create({ home: previous })
+    await previous.change({
+      decide: () => [
+        {
+          titan: 'a',
+          ...(scope === 'task' ? { task: 'task' } : {}),
+          facts: [
+            fact({
+              id: 'saved-note',
+              text: 'Saved',
+            }),
+          ],
+        },
+      ],
+    })
+    await previous.close()
+    rmSync(join(
+      path,
+      'titans',
+      'a',
+      'snapshot.json',
+    ))
+    let replayed = 0
+    let observed: number | undefined
+
+    const reduce = ({ ...options }: Parameters<typeof conversation>[0]) => {
+      replayed += 1
+
+      if (replayed === 1) {
+        setImmediate(() => {
+          observed = replayed
+        })
+      }
+
+      return conversation(options)
+    }
+
+    const opened = await openFileStoreAsync({
+      home: path,
+      reduceTitan: scope === 'titan' ? reduce : conversation,
+      reduceTask: scope === 'task' ? reduce : conversation,
+    })
+
+    try {
+      expect(observed).toBeGreaterThan(0)
+      expect(observed).toBeLessThan(replayed)
+      expect(opened.read({ titan: 'a' })?.state?.title).toBe('A')
+      const restored = opened.read({ titan: 'a' })
+      const saved = scope === 'titan' ? restored?.state : restored?.tasks.get('task')?.state
+      expect(saved?.words).toEqual([
+        {
+          id: 'saved-note',
+          text: 'Saved',
+        },
+      ])
+      expect(opened.read({ titan: 'a' })?.tasks.get('task')?.state?.title).toBe('Task')
+    } finally {
+      await opened.close()
+      rmSync(
+        path,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
   },
 )

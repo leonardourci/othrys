@@ -1,3 +1,4 @@
+import { finishLoading } from '#store/loading.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -899,7 +900,9 @@ function segmentFromStateFiles({
   }
 }
 
-export function snapshotFromStateFiles({ dir }: { dir: string }): FileSnapshot | undefined {
+export function* snapshotFromStateFilesSteps({
+  dir,
+}: { dir: string }): Generator<void, FileSnapshot | undefined> {
   const titan = segmentFromStateFiles({
     dir,
     log: 'titan',
@@ -921,6 +924,8 @@ export function snapshotFromStateFiles({ dir }: { dir: string }): FileSnapshot |
   ) : []
 
   for (const entry of directories) {
+    yield
+
     if (!entry.isDirectory() || !COMPONENT.test(entry.name)) {
       continue
     }
@@ -948,4 +953,8 @@ export function snapshotFromStateFiles({ dir }: { dir: string }): FileSnapshot |
     },
     at: new Date().toISOString(),
   })
+}
+
+export function snapshotFromStateFiles({ dir }: { dir: string }): FileSnapshot | undefined {
+  return finishLoading({ steps: snapshotFromStateFilesSteps({ dir }) })
 }

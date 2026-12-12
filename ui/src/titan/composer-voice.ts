@@ -1,4 +1,5 @@
-import type { RefObject } from 'react'
+import { useContext, type RefObject } from 'react'
+import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import { useVoiceInput } from '#web-voice/voice-input.ts'
 import { useVoiceShortcut } from '#web-voice/voice-shortcut.ts'
 import type { ComposerFieldHandle, DictationSpot } from './composer-field.tsx'
@@ -10,6 +11,7 @@ export function useFieldVoice({
   field: RefObject<ComposerFieldHandle | null>
   scope: RefObject<HTMLElement | null>
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const voice = useVoiceInput<DictationSpot | null>({
     save: () => field.current?.caret() ?? null,
     deliver: ({
@@ -27,6 +29,7 @@ export function useFieldVoice({
     },
   })
   useVoiceShortcut({
+    enabled: !readOnly,
     voice,
     scope,
   })
