@@ -509,23 +509,22 @@ async function pendingPullRequestWorkflows({
   branch?: string
   headRepo?: string
 }): Promise<PendingWorkflow[]> {
-  const response = await githubApi({
-    args: [`/repos/${repo}/actions/runs?head_sha=${head}&per_page=100`],
+  const runs = await githubApiPages({
+    path: `/repos/${repo}/actions/runs?head_sha=${head}`,
+    key: 'workflow_runs',
   }) as {
-    workflow_runs: {
-      id: number
-      check_suite_id: number
-      head_sha: string
-      head_branch: string
-      head_repository?: { full_name?: string }
-      pull_requests?: { number: number }[]
-      run_attempt: number
-      status: string
-      created_at: string
-      run_started_at: string | null
-    }[]
-  }
-  const candidates = response.workflow_runs.filter(run => run.status !== 'completed'
+    id: number
+    check_suite_id: number
+    head_sha: string
+    head_branch: string
+    head_repository?: { full_name?: string }
+    pull_requests?: { number: number }[]
+    run_attempt: number
+    status: string
+    created_at: string
+    run_started_at: string | null
+  }[]
+  const candidates = runs.filter(run => run.status !== 'completed'
     && run.head_sha === head && run.head_branch === branch
     && !!headRepo && run.head_repository?.full_name === headRepo
     && (!run.pull_requests?.length || run.pull_requests.some(pr => String(pr.number) === number)))
@@ -534,15 +533,14 @@ async function pendingPullRequestWorkflows({
     return []
   }
 
-  const checks = await githubApi({
-    args: [`/repos/${repo}/commits/${head}/check-runs?filter=latest&per_page=100`],
+  const checks = await githubApiPages({
+    path: `/repos/${repo}/commits/${head}/check-runs?filter=latest`,
+    key: 'check_runs',
   }) as {
-    check_runs: {
-      status: string
-      check_suite?: { id: number }
-    }[]
-  }
-  const pendingSuites = new Set(checks.check_runs
+    status: string
+    check_suite?: { id: number }
+  }[]
+  const pendingSuites = new Set(checks
     .filter(check => check.status !== 'completed')
     .map(check => check.check_suite?.id))
 
