@@ -53,12 +53,14 @@ export async function downloadCanaryArtifact({
   directory,
   commit,
   name,
+  requiredNames = [],
   workflow = 'build.yml',
   signal,
 }: {
   directory: string
   commit?: string
   name: string
+  requiredNames?: string[]
   workflow?: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
@@ -67,6 +69,7 @@ export async function downloadCanaryArtifact({
       directory,
       commit,
       name,
+      requiredNames,
       workflow,
       signal,
     })
@@ -238,18 +241,23 @@ async function fetchCanary({
   directory,
   commit,
   name,
+  requiredNames,
   workflow,
   signal,
 }: {
   directory: string
   commit?: string
   name: string
+  requiredNames: string[]
   workflow: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
   const source = await findCanaryArtifacts({
     commit,
-    names: [name],
+    names: [
+      name,
+      ...requiredNames,
+    ],
     workflow,
     signal,
   })

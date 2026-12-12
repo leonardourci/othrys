@@ -45,7 +45,7 @@ if (operation === 'prepare') {
   if (process.env.GITHUB_OUTPUT) {
     await appendFile(
       process.env.GITHUB_OUTPUT,
-      `available=${available}\nfingerprint=${version.voiceProgram}\n`,
+      `available=${available}\n`,
     )
   }
 

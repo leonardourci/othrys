@@ -294,6 +294,15 @@ test.each([
   },
   {
     changes: {
+      artifacts: [{
+        name: `${name}-manifest`,
+        expired: false,
+      }],
+    },
+    reason: 'No CI build is available',
+  },
+  {
+    changes: {
       error: 'AUTH_REQUIRED',
       message: 'PRIVATE_GITHUB_ERROR',
     },

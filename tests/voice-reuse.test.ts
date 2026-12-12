@@ -2,15 +2,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { expect, test } from 'vitest'
-import { voiceCanaryArtifactName } from '#voice/asset-source.ts'
 import { writeBuildVersion } from '#cli/version.ts'
 
 const fingerprint = 'f'.repeat(64)
-const name = voiceCanaryArtifactName({
-  fingerprint,
-  platform: process.platform,
-  architecture: process.arch,
-})
+const name = `othrys-voice-${fingerprint}-${process.platform}-${process.arch}`
 const run = {
   id: 123,
   head_sha: 'a'.repeat(40),

@@ -161,14 +161,16 @@ async function readCanaryAsset({
   ))
 
   try {
+    const program = voiceCanaryArtifactName({
+      fingerprint,
+      platform,
+      architecture,
+    })
     const unavailable = await downloadCanaryArtifact({
       directory,
       workflow: VOICE_CANARY_WORKFLOW,
-      name: `${voiceCanaryArtifactName({
-        fingerprint,
-        platform,
-        architecture,
-      })}-manifest`,
+      name: `${program}-manifest`,
+      requiredNames: [program],
       signal,
     })
 
