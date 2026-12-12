@@ -10,7 +10,7 @@ const POINTER = 'active-build.json'
 const BUILD_DIRECTORY = /^dist\.build\.[a-f0-9-]+$/
 const ACTIVATION_BUSY_MS = 5000
 
-export function withBuildActivationLock<T>({
+function withBuildActivationLock<T>({
   root,
   fn,
 }: {
