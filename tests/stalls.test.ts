@@ -1,5 +1,7 @@
-import { appendFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
@@ -15,8 +17,28 @@ const STALL_MS = 1000
 let othrys: Othrys
 let stallClockOffsetMs = 0
 let stallPolls = 0
+let github: string
 
 beforeAll(async () => {
+  github = mkdtempSync(join(
+    tmpdir(),
+    'othrys-stall-github-',
+  ))
+  mkdirSync(
+    join(
+      github,
+      'o',
+      'shop',
+    ),
+    { recursive: true },
+  )
+  process.env.OTHRYS_FAKE_GITHUB = github
+  process.env.OTHRYS_GH_AXI = join(
+    import.meta.dirname,
+    'setup',
+    'fixtures',
+    'gh-axi.mjs',
+  )
   othrys = await startOthrys({
     stallDelay: STALL_MS,
     stallNow: () => {
@@ -1058,5 +1080,207 @@ test(
       base: 180,
       quiet: 2,
     })).toBe(180)
+  },
+)
+
+const stalledPullRequest = async ({
+  titan,
+  number,
+  draft,
+  checks,
+}: {
+  titan: Titan
+  number: number
+  draft: boolean
+  checks: string
+}) => {
+  const key = `pr-${number}`
+  const file = join(
+    github,
+    'o',
+    'shop',
+    `${number}.json`,
+  )
+  writeFileSync(
+    file,
+    JSON.stringify({
+      state: 'open',
+      draft,
+      checks,
+    }),
+  )
+  await titan.startTask({ key })
+  await titan.owner({
+    args: [
+      'link',
+      key,
+      '--url',
+      `https://github.com/o/shop/pull/${number}`,
+    ],
+  })
+  await followPullRequests({ titanId: titan.id })
+
+  return {
+    key,
+    file,
+  }
+}
+
+test.each([
+  {
+    number: 101,
+    draft: true,
+    checks: '1 passed, 1 total',
+    recheck: true,
+  },
+  {
+    number: 102,
+    draft: false,
+    checks: '0 passed, 1 total',
+    recheck: true,
+  },
+  {
+    number: 103,
+    draft: false,
+    checks: '1 passed, 1 total',
+    recheck: false,
+  },
+  {
+    number: 105,
+    draft: false,
+    checks: '1 failed, 1 total',
+    recheck: true,
+  },
+  {
+    number: 106,
+    draft: false,
+    checks: '0 total',
+    recheck: true,
+  },
+])(
+  'a done line with PR $number is rechecked only when its delivery is unfinished',
+  async ({
+    number,
+    draft,
+    checks,
+    recheck,
+  }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const { key } = await stalledPullRequest({
+      titan,
+      number,
+      draft,
+      checks,
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI until 90',
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'done: Side investigation finished',
+    })
+    await until({
+      what: 'the done report to reach Titan',
+      check: () => main.received.some(text => text.includes('declared: done: Side investigation finished')),
+    })
+    stallClockOffsetMs += 2 * MINUTE
+    const task = await titan.task({ key })
+    const alarm = `(othrys-task:${task.id}) no outcome:`
+
+    if (recheck) {
+      await until({
+        what: 'unfinished PR delivery to be rechecked despite the done line',
+        check: () => main.received.some(text => text.includes(alarm)),
+      })
+    } else {
+      await observeStallPolls()
+      expect(main.received.some(text => text.includes(alarm))).toBe(false)
+    }
+  },
+)
+
+test(
+  'unchanged pending PR checks wake Titan before the declared wait and survive restart, then stop when settled',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const {
+      key,
+      file,
+    } = await stalledPullRequest({
+      titan,
+      number: 104,
+      draft: true,
+      checks: '0 passed, 1 total',
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI approval until 90',
+    })
+    const task = await titan.task({ key })
+    const alarm = `(othrys-task:${task.id}) checks:`
+    stallClockOffsetMs += 19 * MINUTE
+    await observeStallPolls()
+    expect(main.received.some(text => text.includes(alarm))).toBe(false)
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: true,
+        checks: '0 passed, 1 total',
+        comments: 1,
+      }),
+    )
+    await followPullRequests({
+      titanId: titan.id,
+      tell: async () => {},
+      now: () => Date.now() + stallClockOffsetMs,
+    })
+    await othrys.restart({ restored: titan })
+    const heard = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+    stallClockOffsetMs += 2 * MINUTE
+    await until({
+      what: 'pending checks to wake Titan after 20 minutes across a restart',
+      check: () => heard().some(text => text.includes(alarm) && text.includes('still pending')),
+    })
+    const alarms = () => heard().filter(text => text.includes(alarm) && text.includes('still pending')).length
+    const count = alarms()
+    stallClockOffsetMs += 19 * MINUTE
+    await othrys.restart({ restored: titan })
+    await observeStallPolls()
+    expect(alarms()).toBe(count)
+    stallClockOffsetMs += 2 * MINUTE
+    await until({
+      what: 'pending checks to be rechecked on their preserved cadence',
+      check: () => alarms() === count + 1,
+    })
+    const repeated = alarms()
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: true,
+        checks: '1 passed, 1 total',
+      }),
+    )
+    await followPullRequests({
+      titanId: titan.id,
+      tell: async () => {},
+      now: () => Date.now() + stallClockOffsetMs,
+    })
+    stallClockOffsetMs += 21 * MINUTE
+    await observeStallPolls()
+    expect(alarms()).toBe(repeated)
   },
 )

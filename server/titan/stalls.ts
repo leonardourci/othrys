@@ -25,11 +25,13 @@ import { pendingPermissions } from '#workers/permission-rules.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
+import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { owesReport } from '#workers/final-report.ts'
 import { createPendingReplies } from '#workers/pending-replies.ts'
 
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
+const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
@@ -349,6 +351,29 @@ export function createStallChecks({
       return []
     }
 
+    const pending = card.links.flatMap(link => {
+      if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
+        || pendingChecks({ checks: link.checks }) === 0
+        || now - Date.parse(link.pendingChecksSince) < PENDING_CHECKS_RECHECK_MS) {
+        return []
+      }
+
+      return [
+        {
+          id: `pending-checks:${card.id}:${link.url}:${link.pendingChecksSince}`,
+          card: card.id,
+          kind: 'checks' as const,
+          detail: `${link.url} checks are still pending after 20 minutes (${link.checks}); inspect the workflow for a queued run or environment approval and nudge the worker`,
+          fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
+          mainOnly: true,
+        },
+      ]
+    })
+
+    if (pending.length) {
+      return pending
+    }
+
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
@@ -545,10 +570,15 @@ export function createStallChecks({
       return []
     }
 
-    const openPullRequest = card.links.some(link => link.kind === 'github_pr' && link.state === 'open')
+    const openPullRequests = card.links.filter(link =>
+      link.kind === 'github_pr' && link.state === 'open')
+    const readyPullRequests = openPullRequests.length > 0 && openPullRequests.every(link =>
+      readyForReview({ link })
+      && ranChecks({ checks: link.checks }) && failedChecks({ checks: link.checks }) === 0
+      && pendingChecks({ checks: link.checks }) === 0)
     const reviewDue = now - Date.parse(latest.at) >= recheck
 
-    if (openPullRequest || !reviewDue) {
+    if (readyPullRequests || !reviewDue) {
       return []
     }
 
