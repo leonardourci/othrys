@@ -1,4 +1,7 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { platform } from '#web-core/platform.ts'
+import { FloatingPanel } from '#web-shared/ui/floating-panel.tsx'
+import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
@@ -16,10 +19,50 @@ const WORKING: Partial<Record<VoicePhase, string>> = {
 }
 
 const FAILURES: Partial<Record<VoicePhase, string>> = {
-  denied: 'Microphone access is blocked. Allow it in your browser’s site settings or your device’s settings for Othrys, then try again.',
   'no-microphone': 'No microphone is available here.',
   unavailable: 'Audio service unavailable.',
   failed: 'Couldn’t transcribe this recording.',
+}
+
+function microphoneBlocked() {
+  const blocked = 'Microphone access is blocked.'
+
+  switch (platform()) {
+    case 'mac-desktop': return `${blocked} Allow Othrys in System Settings → Privacy & Security → Microphone, then restart Othrys.`
+    case 'android': return `${blocked} Allow the microphone in Settings → Apps → Othrys → Permissions, then try again.`
+    case 'desktop': return `${blocked} Allow Othrys in your system’s microphone permissions, then try again.`
+    default: return `${blocked} Allow it in your browser’s site settings, then try again.`
+  }
+}
+
+function failureMessage({ voice }: { voice: Voice }) {
+  if (voice.phase === 'denied') {
+    return microphoneBlocked()
+  }
+
+  if (voice.phase === 'unavailable' && voice.offer?.server?.error) {
+    return voice.offer.server.error
+  }
+
+  return FAILURES[voice.phase]
+}
+
+function VoiceNotice({
+  panel,
+  children,
+}: {
+  panel: RefObject<HTMLDivElement | null>
+  children: ReactNode
+}) {
+  return (
+    <FloatingPanel
+      ref={panel}
+      popover="manual"
+      role="alert"
+      className="voice-failure flex max-h-popover-height w-floating-panel flex-col gap-1.5 rounded-lg p-2.5 text-meta wrap-anywhere whitespace-normal"
+    >{children}
+    </FloatingPanel>
+  )
 }
 
 const byteSize = ({ bytes }: { bytes: number }) =>
@@ -46,16 +89,13 @@ function ModelOffer({
   const { offer } = voice
 
   return (
-    <div
-      className="voice-failure absolute right-0 bottom-full z-6 mb-2 flex w-max max-w-64 flex-col gap-1.5 rounded-lg border border-line bg-surface p-2.5 text-meta text-ink shadow-actions"
-      role="alert"
-    >
+    <>
       <span>{offerText({ offer })}</span>
       <span className="flex gap-1.5">
         <Button disabled={disabled} className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Not now</Button>
       </span>
-    </div>
+    </>
   )
 }
 
@@ -101,16 +141,13 @@ function FailureNote({
   disabled: boolean
 }) {
   return (
-    <div
-      className="voice-failure absolute right-0 bottom-full z-6 mb-2 flex w-max max-w-64 flex-col gap-1.5 rounded-lg border border-line bg-surface p-2.5 text-meta text-red shadow-actions"
-      role="alert"
-    >
-      <span>{message}</span>
+    <>
+      <span className="text-red">{message}</span>
       <span className="flex gap-1.5">
         {canRetry({ phase: voice.phase }) && voice.retryable && <Button disabled={disabled} className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Dismiss</Button>
       </span>
-    </div>
+    </>
   )
 }
 
@@ -128,6 +165,8 @@ export function VoiceControl({
   className?: string
 }) {
   const readOnly = useContext(ReadOnlyFields)
+  const anchor = useRef<HTMLSpanElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const { phase } = voice
   const progress = voice.progress
   const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
@@ -135,7 +174,14 @@ export function VoiceControl({
   const size = small ? 'size-6.5 min-h-6.5' : 'size-(--spacing-composer-control) min-h-(--spacing-composer-control)'
   const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
-  const failure = phase === 'unavailable' && voice.offer?.server?.error ? voice.offer.server.error : FAILURES[phase]
+  const failure = failureMessage({ voice })
+  const noticeOpen = Boolean(failure) || phase === 'model-missing'
+
+  useAnchoredPanel({
+    anchor,
+    panel,
+    open: noticeOpen,
+  })
 
   if (phase === 'recording') {
     return (
@@ -182,16 +228,21 @@ export function VoiceControl({
   }
 
   const failed = isVoiceError({ phase })
+  const title = noticeOpen ? undefined : `${label} · ${VOICE_SHORTCUT_LABEL}`
 
   return (
-    <span className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
-      {phase === 'model-missing' && <ModelOffer voice={voice} disabled={readOnly} />}
-      {failure && <FailureNote voice={voice} message={failure} disabled={readOnly} />}
+    <span ref={anchor} className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
+      {noticeOpen && (
+        <VoiceNotice panel={panel}>
+          {phase === 'model-missing' && <ModelOffer voice={voice} disabled={readOnly} />}
+          {failure && <FailureNote voice={voice} message={failure} disabled={readOnly} />}
+        </VoiceNotice>
+      )}
       <Button
         className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
         disabled={readOnly}
         aria-label={label}
-        title={`${label} · ${VOICE_SHORTCUT_LABEL}`}
+        title={title}
         onPointerDown={event => event.preventDefault()}
         onClick={() => {
           if (failed) {

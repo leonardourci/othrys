@@ -274,6 +274,7 @@ export function AgentPickers({
       {choices.map(choice => (
         <PickerField
           key={choice.field}
+          fallbackIcon={choice.field}
           iconSize={ICON_SIZE.toolbar}
           label={choice.field === 'mode' ? 'Permissions' : 'Effort'}
           value={choice.value}

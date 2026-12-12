@@ -363,6 +363,7 @@ export function Select({
   title,
   defaultValue,
   onDefault,
+  fallbackIcon,
   iconSize = ICON_SIZE.inline,
 }: {
   label: string
@@ -375,6 +376,7 @@ export function Select({
   // Mod+click or a long press on an option picks it and makes it the default.
   defaultValue?: string
   onDefault?({ value }: { value: string }): void
+  fallbackIcon?: string
   iconSize?: number
 }) {
   const [
@@ -390,6 +392,7 @@ export function Select({
     done: boolean
   }>({ done: false })
   const chosen = options.find(o => o.value === value)
+  const triggerIcon = chosen?.icon ?? fallbackIcon
   useEffect(
     () => {
       if (!open) {
@@ -491,7 +494,7 @@ export function Select({
         }}
         aria-activedescendant={open ? `${id}-${active}` : undefined}
       >
-        {chosen?.icon && <Icon name={chosen.icon} size={iconSize} />}
+        {triggerIcon && <Icon name={triggerIcon} size={iconSize} />}
         {display ?? chosen?.label ?? label}
         <DisclosureChevron expanded={open} />
       </Button>
