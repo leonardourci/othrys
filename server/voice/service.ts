@@ -65,7 +65,6 @@ export function createVoiceService() {
 
           while (newline >= 0) {
             observeVoiceLine({
-              pid: launched.pid,
               line: events.slice(
                 0,
                 newline,

@@ -259,7 +259,8 @@ test(
       ))
       expect(logged).toContainEqual(expect.objectContaining({
         operation: 'voice.transcription',
-        pid,
+        provider: 'voice-server',
+        pid: process.pid,
       }))
       await server.stop()
       await until({

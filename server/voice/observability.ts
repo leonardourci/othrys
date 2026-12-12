@@ -14,10 +14,8 @@ function measurement({ value }: { value: unknown }): number | undefined {
 
 export function observeVoiceLine({
   line,
-  pid,
 }: {
   line: string
-  pid?: number
 }) {
   if (line.length > MAX_EVENT_CHARS) {
     return
@@ -47,7 +45,7 @@ export function observeVoiceLine({
       log({
         operation: 'voice.model.load.start',
         name: VOICE_MODEL,
-        pid,
+        provider: 'voice-server',
       })
       break
     case 'voice.model.load.end':
@@ -55,7 +53,7 @@ export function observeVoiceLine({
         log({
           operation: 'voice.model.load.end',
           name: VOICE_MODEL,
-          pid,
+          provider: 'voice-server',
           ms: duration,
         })
       }
@@ -72,7 +70,7 @@ export function observeVoiceLine({
         log({
           operation: 'voice.model.unload',
           name: VOICE_MODEL,
-          pid,
+          provider: 'voice-server',
           action: event.action,
         })
       }
@@ -83,7 +81,7 @@ export function observeVoiceLine({
         log({
           operation: 'voice.transcription',
           name: VOICE_MODEL,
-          pid,
+          provider: 'voice-server',
           audioSeconds,
           decodeMs,
           inferenceMs,
@@ -102,7 +100,7 @@ export function observeVoiceLine({
         log({
           operation: 'voice.error',
           name: VOICE_MODEL,
-          pid,
+          provider: 'voice-server',
           action: event.action,
           level: 'error',
           code: 'VOICE_ENGINE_FAILED',
