@@ -1,3 +1,4 @@
+import type { VoiceProgramOptions } from '#voice/program.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
@@ -110,6 +111,7 @@ export async function startServer({
   processLineMs?: number
   reminderScheduler?: ReminderScheduler
   stallNow?(): number
+  voice?: VoiceProgramOptions
   // The Othrys folder the daily check and /upgrade read, and how /upgrade restarts the server.
   // Only serve checks the real folder, so a test server never asks GitHub.
   upgradeRoot?: string
@@ -258,7 +260,7 @@ export async function startServer({
     }))
   }
 
-  const voice = createVoiceService()
+  const voice = createVoiceService(options.voice)
   // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -1281,7 +1283,7 @@ export async function startServer({
   const close = async () => {
     const stopping = performance.now()
     closed = true
-    voice.close()
+    await voice.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     watcher.close()
