@@ -7,8 +7,8 @@ use crate::{
 use anyhow::{Context, Result};
 use axum::{
     extract::Request,
-    extract::{DefaultBodyLimit, Multipart, Query, State},
-    http::StatusCode,
+    extract::{DefaultBodyLimit, Multipart, State},
+    http::{HeaderMap, StatusCode},
     middleware::{self, Next},
     response::IntoResponse,
     routing::{delete, get, post},
@@ -201,7 +201,8 @@ impl Service {
             Some(Duration::from_millis(milliseconds))
         };
         let elapsed = self.last_activity.lock().unwrap().elapsed();
-        if milliseconds == 0 && !discard && !changed && elapsed < Duration::from_secs(LEASE_SECONDS) {
+        if milliseconds == 0 && !discard && !changed && elapsed < Duration::from_secs(LEASE_SECONDS)
+        {
             return;
         }
         if !idle_expired(elapsed, limit, recording) {
@@ -262,19 +263,20 @@ pub fn router(service: Arc<Service>) -> Router {
         .with_state(service)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StatusQuery {
-    idle_unload: Option<String>,
-}
-
 async fn status(
     State(service): State<Arc<Service>>,
-    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
 ) -> Result<Json<Status>, Failure> {
-    if let Some(policy) = query.idle_unload {
+    if let Some(policy) = headers.get("x-othrys-idle-unload") {
+        let policy = policy.to_str().map_err(|_| {
+            failure(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Unknown idle unload policy.",
+            )
+        })?;
         let _control = service.controls.lock().await;
-        let milliseconds = idle_milliseconds(&policy)?;
+        let milliseconds = idle_milliseconds(policy)?;
         if service.idle_ms.swap(milliseconds, Ordering::Relaxed) != milliseconds {
             service.unload_for_policy(false, true).await;
         }
@@ -710,9 +712,26 @@ mod tests {
             .warm(json!({"lease":warm["lease"],"release":true}))
             .await;
         assert_eq!(running.status().await["phase"], "ready");
+        let navigation: Value = running
+            .client
+            .get(format!(
+                "{}/voice/status?idleUnload=immediately",
+                running.url
+            ))
+            .header("sec-fetch-mode", "navigate")
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(navigation["phase"], "ready");
         let status: Value = running
             .client
-            .get(format!("{}/voice/status?idleUnload=immediately", running.url))
+            .get(format!("{}/voice/status", running.url))
+            .header("x-othrys-idle-unload", "immediately")
             .send()
             .await
             .unwrap()
