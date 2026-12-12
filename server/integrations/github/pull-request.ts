@@ -423,7 +423,10 @@ async function readPullRequestStatus({
         log({
           level: 'warn',
           operation: 'follow.workflows',
-          error: new Error(`Could not read workflow timing for ${url}`, { cause: error }),
+          error: new Error(
+            `Could not read workflow timing for ${url}`,
+            { cause: error },
+          ),
         })
       }
     }
