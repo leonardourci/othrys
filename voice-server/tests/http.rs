@@ -15,6 +15,33 @@ impl Drop for Running {
 }
 
 #[tokio::test]
+async fn a_failed_native_load_returns_only_its_private_frame() {
+    let cache = tempfile::tempdir().unwrap();
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
+        .arg("--engine-worker")
+        .arg(cache.path().join("missing.gguf"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let input = child.stdin.take().unwrap();
+    let output = tokio::time::timeout(Duration::from_secs(20), child.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    drop(input);
+    assert!(!output.status.success());
+    assert!(output.stderr.is_empty());
+    assert!(output.stdout.len() >= 4);
+    let size = u32::from_le_bytes(output.stdout[..4].try_into().unwrap()) as usize;
+    assert_eq!(output.stdout.len(), size + 4);
+    let response: Value = serde_json::from_slice(&output.stdout[4..]).unwrap();
+    assert_eq!(response["error"], "model load failed");
+}
+
+#[tokio::test]
 async fn a_new_install_offers_the_model_and_recording_leases_protect_deletion() {
     let cache = tempfile::tempdir().unwrap();
     let mut process = Command::new(env!("CARGO_BIN_EXE_othrys-voice-server"))
