@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
-import type { VoiceModel } from './voice-api.ts'
+import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
 
 export type VoicePhase =
   | 'idle' | 'opening' | 'recording' | 'stopping' | 'transcribing' | 'starting'
@@ -73,7 +73,7 @@ export function useVoiceInput<Saved>({
   const [
     offer,
     setOffer,
-  ] = useState<VoiceModel | null>(null)
+  ] = useState<VoiceStatus | null>(null)
   const [
     progress,
     setProgress,
@@ -166,10 +166,7 @@ export function useVoiceInput<Saved>({
         const reason = failure({ error })
 
         if (reason === 'model-missing') {
-          setOffer(await voiceStatus().then(
-            ({ model }) => model,
-            () => null,
-          ))
+          setOffer(await voiceStatus().catch(() => null))
         }
 
         if (id === attempt.current) {
@@ -212,7 +209,7 @@ export function useVoiceInput<Saved>({
             lease: warmed.lease,
             discard: true,
           }).catch(() => undefined)
-          setOffer(warmed.status.model)
+          setOffer(warmed.status)
           move({ to: 'model-missing' })
 
           return
@@ -339,16 +336,20 @@ export function useVoiceInput<Saved>({
             return
           }
 
-          if (status.phase === 'error') {
-            throw new Error(status.error)
+          const problem = status.server?.error ?? (status.phase === 'error' ? status.error : undefined)
+
+          if (problem) {
+            throw new Error(problem)
           }
 
-          if (status.model.installed && status.phase === 'ready') {
+          if (isUsable({ status })) {
             break
           }
 
-          if (status.downloadedBytes > furthest) {
-            furthest = status.downloadedBytes
+          const fetched = downloadProgress({ status })
+
+          if (fetched.downloaded > furthest) {
+            furthest = fetched.downloaded
             progressedAt = Date.now()
           } else if (Date.now() - progressedAt > DOWNLOAD_STALL_MS) {
             throw new TranscriptionError({
@@ -357,10 +358,7 @@ export function useVoiceInput<Saved>({
             })
           }
 
-          setProgress({
-            downloaded: status.downloadedBytes,
-            total: status.totalBytes,
-          })
+          setProgress(fetched)
           await new Promise(resolve => setTimeout(
             resolve,
             DOWNLOAD_POLL_MS,

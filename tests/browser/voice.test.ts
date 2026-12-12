@@ -281,6 +281,9 @@ for (const layout of [
         'button',
         { name: 'Stop recording' },
       ).count()).toBe(0)
+      expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
+        .count())
+        .toBe(layout.chip ? 1 : 0)
     },
   )
 }
@@ -301,6 +304,14 @@ const status = ({
   installed?: boolean
 }) => ({
   phase,
+  server: {
+    installed,
+    available: installed,
+    phase: installed ? 'ready' : 'missing',
+    bytes: 30_000_000,
+    downloadedBytes: 0,
+    license: 'Apache-2.0',
+  },
   model: {
     ...MODEL,
     installed,
@@ -400,7 +411,9 @@ test(
     await mic.click()
     const offer = workspace.getByRole('alert').filter({ hasText: 'Whisper Small Q8' })
     await offer.waitFor()
-    expect(await offer.textContent()).toContain('264.0 MB')
+    expect(await offer.textContent()).toContain('the voice program (30.0 MB, Apache-2.0)')
+    expect(await offer.textContent()).toContain('up to 264.0 MB for the model')
+    expect(await offer.textContent()).toContain('reused when already present')
     await offer.getByRole(
       'button',
       { name: 'Download' },
@@ -494,3 +507,70 @@ test(
     await expect.poll(() => composer.textContent()).toBe(`one two ${MOCKED}`)
   },
 )
+
+for (const width of [
+  320,
+  390,
+  1280,
+]) {
+  test(
+    `${width}px: the recording controls stay inside the composer and the selection toolbar`,
+    async () => {
+      const sentence = 'Dictate a comment on this sentence.'
+      const {
+        page,
+        workspace,
+        composer,
+        stop,
+      } = await openChat({
+        viewport: {
+          width,
+          height: 800,
+        },
+        touch: width < 1280,
+        reply: sentence,
+      })
+
+      const inside = async ({ within }: { within: string }) => {
+        const button = (await stop.boundingBox())!
+        const frame = (await workspace.locator(within).first()
+          .boundingBox())!
+        expect(button.x).toBeGreaterThanOrEqual(frame.x)
+        expect(button.x + button.width).toBeLessThanOrEqual(frame.x + frame.width)
+        expect(button.x + button.width).toBeLessThanOrEqual(width)
+      }
+
+      await composer.click()
+      await composer.press('Alt+KeyT')
+      await stop.waitFor()
+      await inside({ within: 'form.composer' })
+      await composer.press('Escape')
+      await stop.waitFor({ state: 'detached' })
+
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate comment on selection',
+          exact: true,
+        },
+      ).click()
+      await stop.waitFor()
+      await inside({ within: '.comment-pill, .comment-dock' })
+      await page.keyboard.press('Escape')
+      await stop.waitFor({ state: 'detached' })
+    },
+  )
+}
