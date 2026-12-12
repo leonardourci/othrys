@@ -285,7 +285,10 @@ test(
       other.release,
       '',
     )
-    const byPath = { ...request, command: 'git' }
+    const byPath = {
+      ...request,
+      command: 'git',
+    }
     const originalPath = process.env.PATH
     const pathClock = vi.spyOn(
       Date,
