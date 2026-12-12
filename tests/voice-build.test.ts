@@ -1,36 +1,183 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
-import { bundleVoice } from '#voice-scripts/bundle.ts'
+
+const BUILD_TIMEOUT_MS = 30_000
 
 test(
-  'the built voice program is included as an executable, and a source-only build works without it',
+  'the build entry bundles the native executable, permits source builds and refuses an incomplete release',
   () => {
     const root = join(
       process.env.TMPDIR!,
       'voice-build',
     )
-    const out = join(
-      root,
-      'dist',
-    )
     mkdirSync(
-      out,
+      root,
       { recursive: true },
     )
-    expect(bundleVoice({
+    const repository = resolve(
+      import.meta.dirname,
+      '..',
+    )
+
+    for (const folder of [
+      'scripts/build',
+      'scripts/voice',
+    ]) {
+      cpSync(
+        join(
+          repository,
+          folder,
+        ),
+        join(
+          root,
+          folder,
+        ),
+        { recursive: true },
+      )
+    }
+
+    mkdirSync(
+      join(
+        root,
+        'server/cli',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(
+      join(
+        root,
+        'server/store',
+      ),
+      { recursive: true },
+    )
+    cpSync(
+      join(
+        repository,
+        'server/cli/version.ts',
+      ),
+      join(
+        root,
+        'server/cli/version.ts',
+      ),
+    )
+    const manifest = JSON.parse(readFileSync(
+      join(
+        repository,
+        'package.json',
+      ),
+      'utf8',
+    ))
+    writeFileSync(
+      join(
+        root,
+        'package.json',
+      ),
+      JSON.stringify(manifest),
+    )
+    symlinkSync(
+      join(
+        repository,
+        'node_modules',
+      ),
+      join(
+        root,
+        'node_modules',
+      ),
+      'dir',
+    )
+    writeFileSync(
+      join(
+        root,
+        'server/cli/othrys.ts',
+      ),
+      '#!/usr/bin/env node\nexport const fixture = true\n',
+    )
+    writeFileSync(
+      join(
+        root,
+        'server/store/home-format.json',
+      ),
+      '{}',
+    )
+    writeFileSync(
+      join(
+        root,
+        'tsconfig.build.json',
+      ),
+      JSON.stringify({
+        compilerOptions: {
+          target: 'ESNext',
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          rootDir: 'server',
+          outDir: 'dist',
+          types: ['node'],
+          skipLibCheck: true,
+        },
+        include: ['server'],
+      }),
+    )
+    mkdirSync(
+      join(
+        root,
+        'ui',
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        root,
+        'ui/index.html',
+      ),
+      '<html><body>Build fixture</body></html>',
+    )
+    writeFileSync(
+      join(
+        root,
+        'ui/vite.config.ts',
+      ),
+      'export default { root: import.meta.dirname }\n',
+    )
+    const target = join(
       root,
-      out,
-    })).toBe(false)
+      'native-target',
+    )
+    const build = ({ required }: { required: boolean }) => spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        'scripts/build/build.ts',
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          CARGO_TARGET_DIR: target,
+          CARGO_BUILD_TARGET: '',
+          OTHRYS_REQUIRE_VOICE: required ? '1' : '',
+        },
+        encoding: 'utf8',
+        timeout: BUILD_TIMEOUT_MS,
+      },
+    )
+    const optional = build({ required: false })
+    expect(
+      optional.status,
+      optional.stdout + optional.stderr,
+    ).toBe(0)
     expect(existsSync(join(
-      out,
-      'voice-server',
+      root,
+      'dist/ui/index.html',
+    ))).toBe(true)
+    expect(existsSync(join(
+      root,
+      'dist/voice-server',
     ))).toBe(false)
     const name = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
     const release = join(
-      root,
-      'voice-server',
-      'target',
+      target,
       'release',
     )
     mkdirSync(
@@ -44,23 +191,16 @@ test(
       ),
       'fixture-native-program',
     )
-    chmodSync(
-      join(
-        release,
-        name,
-      ),
-      0o755,
-    )
-    bundleVoice({
-      root,
-      out,
-    })
+    const bundled = build({ required: true })
+    expect(
+      bundled.status,
+      bundled.stdout + bundled.stderr,
+    ).toBe(0)
     const destination = join(
-      out,
-      'voice-server',
+      root,
+      'dist/voice-server',
       name,
     )
-    expect(existsSync(destination)).toBe(true)
     expect(readFileSync(
       destination,
       'utf8',
@@ -69,5 +209,17 @@ test(
     if (process.platform !== 'win32') {
       expect(statSync(destination).mode & 0o111).toBe(0o111)
     }
+
+    rmSync(join(
+      release,
+      name,
+    ))
+    const incomplete = build({ required: true })
+    expect(incomplete.status).toBe(1)
+    expect(incomplete.stderr).toContain('Build the voice server with pnpm voice:build')
+    expect(readFileSync(
+      destination,
+      'utf8',
+    )).toBe('fixture-native-program')
   },
 )

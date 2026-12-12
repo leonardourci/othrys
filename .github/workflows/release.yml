@@ -85,7 +85,7 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools
+      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools cmake ninja-build
       - run: pnpm install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@stable
       - name: Build voice server
