@@ -195,7 +195,7 @@ function follow({
       }
     }
 
-    const changed = notificationFailed || (previous !== undefined && current !== previous)
+    const changed = notificationFailed || current !== previous
     notificationFailed = false
     previous = current
 
