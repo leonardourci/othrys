@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeRecord } from './setup/fixtures/write-record.ts'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
@@ -60,18 +61,18 @@ const publish = ({
   number: number
   state?: 'open' | 'merged'
   checks?: string
-}) => writeFileSync(
-  pullRequestFile({
+}) => writeRecord({
+  file: pullRequestFile({
     repository,
     number,
   }),
-  JSON.stringify({
+  content: JSON.stringify({
     state,
     title: 'Ship the cart',
     head: 'e'.repeat(40),
     checks,
   }),
-)
+})
 
 const url = ({
   repository = 'shop',

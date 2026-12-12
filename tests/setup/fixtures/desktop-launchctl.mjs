@@ -1,5 +1,6 @@
+import { writeRecord } from './write-record.ts'
 import { spawn } from 'node:child_process'
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 
 const loadedPath = process.env.OTHRYS_HOME + '/desktop-loaded-job'
 
@@ -16,10 +17,10 @@ if (process.argv[2] === 'bootout') {
     process.env.OTHRYS_HOME + '/server.json',
     'utf8',
   ))
-  writeFileSync(
-    process.env.OTHRYS_HOME + '/desktop-stopped',
-    'yes',
-  )
+  writeRecord({
+    file: process.env.OTHRYS_HOME + '/desktop-stopped',
+    content: 'yes',
+  })
   process.kill(
     info.pid,
     'SIGTERM',
@@ -69,8 +70,8 @@ const child = spawn(
     detached: true,
   },
 )
-writeFileSync(
-  loadedPath,
-  `\tpath = ${realpathSync(process.argv[4])}\n\targuments = {\n${args.map(arg => `\t\t${arg}`).join('\n')}\n\t}\n`,
-)
+writeRecord({
+  file: loadedPath,
+  content: `\tpath = ${realpathSync(process.argv[4])}\n\targuments = {\n${args.map(arg => `\t\t${arg}`).join('\n')}\n\t}\n`,
+})
 child.unref()

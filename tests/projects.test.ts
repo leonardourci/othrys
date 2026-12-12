@@ -1,3 +1,4 @@
+import { writeRecord } from './setup/fixtures/write-record.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
@@ -111,18 +112,18 @@ const pullRequest = ({
 }: {
   number: number
   state: 'open' | 'merged'
-}) => writeFileSync(
-  join(
+}) => writeRecord({
+  file: join(
     github,
     'o',
     'shop',
     `${number}.json`,
   ),
-  JSON.stringify({
+  content: JSON.stringify({
     state,
     title: 'Add the cart',
   }),
-)
+})
 
 test(
   'Titans share the home copy pool and keep another Titan’s attached checkout reserved',
@@ -812,10 +813,10 @@ test.each([
       title: 'Transferred cart',
       checks: '1 passed, 0 failed, 1 total',
     }
-    writeFileSync(
+    writeRecord({
       file,
-      JSON.stringify(published),
-    )
+      content: JSON.stringify(published),
+    })
     mkdirSync(
       join(
         github,
@@ -824,15 +825,15 @@ test.each([
       ),
       { recursive: true },
     )
-    writeFileSync(
-      join(
+    writeRecord({
+      file: join(
         github,
         'new-owner',
         'renamed',
         `${number}.json`,
       ),
-      JSON.stringify(published),
-    )
+      content: JSON.stringify(published),
+    })
     await titan.owner({
       args: [
         'task',
@@ -906,27 +907,27 @@ test.each([
     }
 
     if (choice === 'pending') {
-      writeFileSync(
-        join(
+      writeRecord({
+        file: join(
           github,
           'new-owner',
           'renamed',
           `${number}.json`,
         ),
-        JSON.stringify({
+        content: JSON.stringify({
           ...published,
           conflicts: true,
         }),
-      )
+      })
     }
 
-    writeFileSync(
+    writeRecord({
       file,
-      JSON.stringify({
+      content: JSON.stringify({
         ...published,
         url,
       }),
-    )
+    })
     await titan.owner({
       args: [
         'task',
@@ -1059,22 +1060,22 @@ test.each([
         redirected.id,
       ],
     })).code).toBe('NOT_UNDOABLE')
-    writeFileSync(
+    writeRecord({
       file,
-      JSON.stringify(published),
-    )
-    writeFileSync(
-      join(
+      content: JSON.stringify(published),
+    })
+    writeRecord({
+      file: join(
         github,
         'new-owner',
         'renamed',
         `${number}.json`,
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         ...published,
         url: oldUrl,
       }),
-    )
+    })
     await titan.owner({
       args: [
         'task',
@@ -1214,19 +1215,19 @@ test.each([
         'shop',
       ],
     })
-    writeFileSync(
-      join(
+    writeRecord({
+      file: join(
         github,
         'o',
         'shop',
         '24.json',
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state: 'open',
         title: 'Ship cart',
         draft: question === 'missing',
       }),
-    )
+    })
     const url = 'https://github.com/o/shop/pull/24'
     await titan.owner({
       args: [
@@ -1535,21 +1536,21 @@ test(
     }: {
       checks: string
       mergeBehavior?: string
-    }) => writeFileSync(
-      join(
+    }) => writeRecord({
+      file: join(
         github,
         'o',
         'shop',
         '21.json',
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state: 'open',
         title: 'Add the cart',
         head: 'c'.repeat(40),
         checks,
         mergeBehavior,
       }),
-    )
+    })
     publish({
       checks: '0 passed, 1 failed, 1 total',
       mergeBehavior: 'queued',
@@ -1679,20 +1680,20 @@ test(
       number: number
       state?: 'open' | 'closed' | 'missing' | 'unknown'
       unreadable?: boolean
-    }) => writeFileSync(
-      join(
+    }) => writeRecord({
+      file: join(
         github,
         'o',
         'shop',
         `${number}.json`,
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state,
         title: 'Try the cart',
         checks: '0 passed, 0 failed, 1 total',
         unreadable,
       }),
-    )
+    })
     const show = async ({ key }: { key: string }) => (await titan.owner({
       args: [
         'task',
@@ -1951,20 +1952,20 @@ test(
       }: {
         state: 'open' | 'merged'
         mergedAt?: string
-      }) => writeFileSync(
-        join(
+      }) => writeRecord({
+        file: join(
           github,
           'o',
           'shop',
           `${scenario.number}.json`,
         ),
-        JSON.stringify({
+        content: JSON.stringify({
           state,
           mergedAt,
           title: 'Ship the cart',
           head: 'e'.repeat(40),
         }),
-      )
+      })
       publish({ state: scenario.initial })
       await titan.owner({
         args: [
@@ -2081,21 +2082,21 @@ test(
     }: {
       key: keyof typeof pulls
       state: 'open' | 'merged'
-    }) => writeFileSync(
-      join(
+    }) => writeRecord({
+      file: join(
         github,
         'o',
         'shop',
         `${pulls[key]}.json`,
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state,
         title: 'Ship the cart',
         head: 'e'.repeat(40),
         checks: '1 passed, 0 failed, 1 total',
         mergeBehavior: 'queued',
       }),
-    )
+    })
 
     const linkState = async ({ key }: { key: keyof typeof pulls }) => {
       const { id } = await titan.task({ key })
@@ -2223,14 +2224,14 @@ test(
         state: string
         at: string
       }[]
-    }) => writeFileSync(
-      join(
+    }) => writeRecord({
+      file: join(
         github,
         'o',
         'shop',
         `${number}.json`,
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state: 'open',
         title: 'Review the cart',
         checks,
@@ -2239,7 +2240,7 @@ test(
         reviewsError,
         comments,
       }),
-    )
+    })
     const reviews = [
       {
         user: 'author',
@@ -2462,17 +2463,17 @@ test(
     })
     const head = 'd'.repeat(40)
     const url = `https://github.com/o/${repo}/pull/22`
-    writeFileSync(
-      join(
+    writeRecord({
+      file: join(
         folder,
         '22.json',
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state: 'open',
         head,
         checks: '1 passed, 0 failed, 1 total',
       }),
-    )
+    })
     const evidenceFile = join(
       folder,
       'evidence.json',
@@ -2503,15 +2504,15 @@ test(
       check?: typeof run
       classic?: unknown
       rules?: unknown
-    } = {}) => writeFileSync(
-      evidenceFile,
-      JSON.stringify({
+    } = {}) => writeRecord({
+      file: evidenceFile,
+      content: JSON.stringify({
         rulesError: error,
         classicRule: classic,
         checkRuns: [check],
         rules,
       }),
-    )
+    })
     publish()
     await titan.owner({
       args: [
@@ -2599,18 +2600,18 @@ test(
     ]
 
     for (const sample of cases) {
-      writeFileSync(
-        join(
+      writeRecord({
+        file: join(
           folder,
           '22.json',
         ),
-        JSON.stringify({
+        content: JSON.stringify({
           state: 'open',
           head,
           checks: '1 passed, 0 failed, 1 total',
           mergeBehavior: 'queued',
         }),
-      )
+      })
       publish(sample.evidence)
       await titan.owner({
         args: [
@@ -2639,17 +2640,17 @@ test(
       expect((await titan.task({ key: 'private' })).notices).toBeDefined()
     }
 
-    writeFileSync(
-      join(
+    writeRecord({
+      file: join(
         folder,
         '22.json',
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state: 'open',
         head,
         checks: '1 passed, 0 failed, 1 total',
       }),
-    )
+    })
     publish({ classic: null })
     await titan.owner({
       args: [
@@ -4597,20 +4598,20 @@ test(
       ],
     })
     const url = 'https://github.com/o/shop/pull/77'
-    writeFileSync(
-      join(
+    writeRecord({
+      file: join(
         github,
         'o',
         'shop',
         '77.json',
       ),
-      JSON.stringify({
+      content: JSON.stringify({
         state: 'open',
         title: 'Review cart',
         head: 'd'.repeat(40),
         checks: '1 passed, 0 failed, 1 total',
       }),
-    )
+    })
     await titan.owner({
       args: [
         'link',

@@ -1,5 +1,6 @@
+import { writeRecord } from './write-record.ts'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -110,17 +111,17 @@ if (action === 'show' && existsSync(join(
     proc,
     { recursive: true },
   )
-  writeFileSync(
-    join(
+  writeRecord({
+    file: join(
       proc,
       'cmdline',
     ),
-    args.join('\0') + '\0',
-  )
-  writeFileSync(
-    loaded,
-    unit,
-  )
+    content: args.join('\0') + '\0',
+  })
+  writeRecord({
+    file: loaded,
+    content: unit,
+  })
   child.unref()
 } else if (action !== 'daemon-reload' && action !== 'enable') {
   process.exit(1)
