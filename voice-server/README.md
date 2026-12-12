@@ -55,3 +55,7 @@ Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, r
 ## Licenses
 
 This program is Apache-2.0. The [engine and Rust bindings](https://github.com/handy-computer/transcribe.cpp) are MIT. Symphonia is MPL-2.0, and libopus is BSD-3-Clause; their sources and license notices are in the pinned Cargo dependencies. The [Cohere base model](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and [GGUF conversion](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) declare Apache-2.0. Model weights are downloaded separately, with their license shown before download.
+
+Model load start/end, unload reasons and per-clip audio seconds, decode and inference milliseconds are emitted as bounded metadata events. Othrys writes these through its existing diagnostic log formatter and retention settings, alongside the standard HTTP request events. No audio, transcript text, model paths or error-message bodies are included. The loopback service rejects browser-origin requests; browsers use the authenticated Othrys pass-through.
+
+Native lifecycle tests require Python 3 for a controlled outer engine fixture. They use a five-byte checksum-verified scratch artifact and never download or load the speech model.
