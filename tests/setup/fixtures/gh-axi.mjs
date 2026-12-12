@@ -54,7 +54,39 @@ const apiPage = ({
 
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
-const DISCOVERY_GATE_BOUND_MS = 20_000
+const READ_GATE_BOUND_MS = 20_000
+
+const waitForGate = async ({
+  gate,
+  value,
+}) => new Promise((
+  resolve,
+  reject,
+) => {
+  const timer = setTimeout(
+    () => {
+      watcher.close()
+      unlinkSync(`${gate}.ready`)
+      reject(new Error('GitHub read gate was not released'))
+    },
+    READ_GATE_BOUND_MS,
+  )
+  const watcher = watch(
+    gate,
+    () => {
+      if (!existsSync(gate)) {
+        watcher.close()
+        clearTimeout(timer)
+        unlinkSync(`${gate}.ready`)
+        resolve()
+      }
+    },
+  )
+  writeRecord({
+    file: `${gate}.ready`,
+    content: value,
+  })
+})
 
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
@@ -133,6 +165,18 @@ if (args[0] === 'api') {
         },
       })
     } else {
+      const gate = join(
+        root,
+        'pull-read-gate.json',
+      )
+
+      if (existsSync(gate) && read({ file: gate }).route === route && !existsSync(`${gate}.ready`)) {
+        await waitForGate({
+          gate,
+          value: route,
+        })
+      }
+
       const merged = pr.state === 'merged'
       payload({
         value: {
@@ -234,33 +278,9 @@ if (args[0] === 'api') {
     )
 
     if (existsSync(gate) && read({ file: gate }).branch === branch) {
-      await new Promise((
-        resolve,
-        reject,
-      ) => {
-        const timer = setTimeout(
-          () => {
-            watcher.close()
-            unlinkSync(`${gate}.ready`)
-            reject(new Error('discovery gate was not released'))
-          },
-          DISCOVERY_GATE_BOUND_MS,
-        )
-        const watcher = watch(
-          gate,
-          () => {
-            if (!existsSync(gate)) {
-              watcher.close()
-              clearTimeout(timer)
-              unlinkSync(`${gate}.ready`)
-              resolve()
-            }
-          },
-        )
-        writeRecord({
-          file: `${gate}.ready`,
-          content: branch,
-        })
+      await waitForGate({
+        gate,
+        value: branch,
       })
     }
 
