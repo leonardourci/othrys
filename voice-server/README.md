@@ -58,7 +58,7 @@ Othrys exposes these at `/api/voice/status`, `/api/voice/warm`, `/api/voice/down
 
 Recording leases expire after 60 seconds without renewal; the UI renews every 20 seconds. The idle watcher runs every ten seconds and protects active recordings and transcriptions. Idle options match Handy: never, immediately after transcription/cancellation, 15 seconds, 2/5/10/15 minutes or one hour. Five minutes is the default. Disappearing clients cannot pin a model forever.
 
-Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, resumable `.incomplete` files and atomic publication. An interrupted or corrupt file cannot be selected as a completed model. Deletion is scoped to the selected model's snapshot links and blob; other cached models remain intact.
+Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, resumable `.incomplete` files and atomic publication. Explicit Download repairs a corrupt pinned blob and its pinned snapshot link only after the replacement verifies; unrelated revisions and blobs are preserved. An interrupted or corrupt file cannot be selected as a completed model. Deletion is scoped to the selected model's snapshot links and blob; other cached models remain intact.
 
 ## Licenses
 
