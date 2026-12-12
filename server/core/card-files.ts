@@ -469,6 +469,19 @@ function appendNewAccepted({
   }
 }
 
+// The hash covers the state and the positions and worker offset that say where its log resumes,
+// so a recovery value that does not belong to this state fails the pair and the card is replayed.
+function pairHash({
+  text,
+  recovery,
+}: {
+  text: string
+  recovery: unknown
+}): string {
+  return createHash('sha1').update(`${text}\n${JSON.stringify(recovery)}`)
+    .digest('hex')
+}
+
 function writeSavedStateFiles({
   dir,
   savedState,
@@ -505,8 +518,7 @@ function writeSavedStateFiles({
       }),
     },
   })
-  const runtime = JSON.stringify({
-    version: VERSION,
+  const recovery = {
     positions: Object.fromEntries(Object.entries(positions).map(([
       name,
       {
@@ -522,8 +534,14 @@ function writeSavedStateFiles({
     ])),
     worker,
     workerIdentity,
-    stateHash: createHash('sha1').update(text)
-      .digest('hex'),
+  }
+  const runtime = JSON.stringify({
+    version: VERSION,
+    ...recovery,
+    stateHash: pairHash({
+      text,
+      recovery,
+    }),
   })
 
   if (written.get(key) === runtime) {
@@ -808,8 +826,14 @@ function segmentFromStateFiles({
       return undefined
     }
 
-    const stateHash = createHash('sha1').update(text.trimEnd())
-      .digest('hex')
+    const stateHash = pairHash({
+      text: text.trimEnd(),
+      recovery: {
+        positions: runtime.positions,
+        worker: runtime.worker,
+        workerIdentity: runtime.workerIdentity,
+      },
+    })
 
     if (stateHash !== runtime.stateHash) {
       return undefined

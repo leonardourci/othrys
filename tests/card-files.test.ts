@@ -89,7 +89,11 @@ test(
         fact.digest,
       ],
     ])))
-    expect(runtime.stateHash).toBe(createHash('sha1').update(text.trimEnd())
+    expect(runtime.stateHash).toBe(createHash('sha1').update(`${text.trimEnd()}\n${JSON.stringify({
+      positions: runtime.positions,
+      worker: runtime.worker,
+      workerIdentity: runtime.workerIdentity,
+    })}`)
       .digest('hex'))
     expect(runtime.positions.task.n).toBeGreaterThan(1)
 
@@ -447,5 +451,92 @@ test(
     const fromLogs = load({ snapshotFromStateFiles })
     expect(fromLogs.get(trusted)?.issue).toBeDefined()
     expect(fromLogs.get(broken)?.value?.card?.title).toBe('From log')
+  },
+)
+
+test(
+  'a recovery position or worker offset that does not belong to its state file sends the card back to its log',
+  async () => {
+    const titan = await app.titan()
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Bound',
+      ],
+    })).card.id as string
+    const copy = mkdtempSync(join(
+      tmpdir(),
+      'card-files-',
+    ))
+    onTestFinished(() => rmSync(
+      copy,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    cpSync(
+      process.env.OTHRYS_HOME!,
+      copy,
+      { recursive: true },
+    )
+    const home = join(
+      copy,
+      'titans',
+      titan.id,
+    )
+    rmSync(
+      join(
+        home,
+        'snapshot.json',
+      ),
+      { force: true },
+    )
+    const runtimePath = join(
+      home,
+      'tasks',
+      task,
+      'runtime.json',
+    )
+    const runtime = JSON.parse(readFileSync(
+      runtimePath,
+      'utf8',
+    ))
+    const taskLog = join(
+      home,
+      'tasks',
+      task,
+      'task.log',
+    )
+    const lines = readFileSync(
+      taskLog,
+      'utf8',
+    ).split('\n')
+    lines[0] = '!'.repeat(Buffer.byteLength(lines[0] ?? ''))
+    writeFileSync(
+      taskLog,
+      lines.join('\n'),
+    )
+    writeFileSync(
+      runtimePath,
+      JSON.stringify({
+        ...runtime,
+        worker: runtime.worker + 7,
+      }),
+    )
+
+    const tasks = loadFileMemory({
+      home: copy,
+      reducers: {
+        reduceTitan: reduceNative,
+        reduceTask: reduceNative,
+      },
+      snapshotFromStateFiles,
+    }).get(titan.id)!.tasks
+
+    expect(tasks.get(task)?.issue).toBeDefined()
   },
 )
