@@ -633,7 +633,9 @@ export function nativeReferences({
       && typeof owner.session === 'string' && typeof owner.status === 'string'
     const internal = enabled && !unknownRoot && !permissionPayload
     const fields = record({ value })
-    const sequence = SEQUENCE_FIELDS.has(key) || (key === 'generation' && GENERATION_PARENTS.has(parent))
+    const sourceOwner = parent === 'owner' && (path.at(-3) === 'externalSources'
+      || (kind === 'event' && path.at(-3) === 'source'))
+    const sequence = SEQUENCE_FIELDS.has(key) || (key === 'generation' && (GENERATION_PARENTS.has(parent) || sourceOwner))
       || (kind === 'state' && path[0] === 'fields' && path[1] === 'helper' && HELPER_SEQUENCE_FIELDS.has(key))
       || (key === 'through' && THROUGH_PARENTS.has(parent))
       || (key === 'after' && (AFTER_PARENTS.has(parent)

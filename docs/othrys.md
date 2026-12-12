@@ -47,6 +47,33 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 
 `task ack` is an acknowledgement-only action for the assigned worker, after it reads the full instruction in its task record. Pass one exact instruction ID and copy the session and native generation reference from the notice or record. The same ID and assignment can be retried after a lost reply or server restart. A different task, worker launch or assignment is refused. It records read receipt only; it does not complete work, approve permissions or infer that a terminal injection succeeded. Hosted native input confirmations continue to record their own receipts. ID-only retries remain ID-only.
 
+## Managed Lavish reviews
+
+Opening an HTML review with `lavish-axi` does not register a listener. An Othrys-hosted worker can delegate one review round on its own task to the server, which must have `lavish-axi` supporting `poll --owner` on its PATH and share the review's Lavish state directory and port. This is a review-specific server action, not generic source management. Open the HTML first and inspect the official `lavish-axi` session listing for the review's canonical file; do not start a managed round while another listener is present.
+
+```sh
+othrys task source lavish <task> <round> --page <absolute-html>
+```
+
+Use a unique round ID within the task and keep one owning task per page. The registration receipt and `task.source.started` record in `task.log` are not confirmation that Lavish is listening. Check the exact canonical file in the official bare `lavish-axi` listing for the opaque `listener` label returned in the registration receipt (also saved in the source's poll argv in `task.log`; shown in the listener column in table output). The label identifies the specific Titan/task/round, not a global reservation of the page. Only after confirmation report `waiting:` and end the turn; never poll that page yourself at the same time. The runner bounds the poll to 24 hours and stops it when the task reports done, ends, or loses its assignment. A held task defers a new listener and result delivery; an existing listener can still capture feedback while held. Lavish refuses concurrent listeners; Othrys does not request takeover.
+
+When feedback or an end arrives, Othrys captures the response within its output limit and sends an ID-only inbox notice. Read the full source result and saved instruction in the authoritative `task.log` (match `task.source.result` by source ID and sequence), then acknowledge the exact inbox ID using the supplied `task ack` command. Reading/acknowledging is not handling. Copy the session and JSON native generation reference from that notice or the saved `card.replied` notice in the task log. If a result already arrived before listener confirmation, handle the result rather than claiming ongoing listening.
+
+For a nonterminal round that should continue, write the reply to an absolute local file and use a new successor ID. This records handling of the predecessor, publishes the reply and starts the next poll only after acceptance. Retry the exact same IDs and reply if a registration receipt is lost. Check the `task.source.lavish.published` receipt in the task log and the successor receipt's exact owner label in the Lavish listing before ending the turn.
+
+```sh
+othrys task source lavish <task> <next-round> --page <absolute-html> --after <round> --sequence <n> --session <session> --generation '<native-reference>' --agent-reply-file <absolute-file>
+```
+
+If no further feedback is wanted or the round is terminal (including Send & End, empty End or browser disconnect), process final feedback and retire the captured round; do not automatically re-arm or reopen. Send any remaining update in chat or an appropriate Lavish reply. Stop an outstanding managed listener with the review-specific stop action; it does not end the Lavish session or discard captured results.
+
+```sh
+othrys task source lavish-handled <task> <round> <sequence> --session <session> --generation '<native-reference>'
+othrys task source lavish-stop <task> <round>
+```
+
+Committed results survive restart, but a stopped, interrupted or overflowed poll may have consumed feedback before Othrys saved it, and a reply can be accepted before its receipt was saved. Inspect retained facts and Lavish; never replay a consuming poll or uncertain post blindly. If managed listening is unavailable, a foreground poll is a fallback only after a known rejected/no registration or after a previously confirmed managed poll has stopped and its exact owner label has disappeared, with relevant records and a successful listing from the matching live Lavish server confirming no other listener. A missing/unavailable listing, or `none` from an offline server, is not proof of absence. An accepted or uncertain registration without a confirmed poll may still be starting, even after a stop was recorded; do not race it with a foreground poll. If ownership, start or reply acceptance remains uncertain, hand back a static result or ask Titan to resolve it; do not claim feedback is monitored.
+
 ## Migrate from a Postgres installation
 
 Stop the previous foreground server with Ctrl+C. If you installed its login service, note its port and run `setup --remove` with the old installation's executable before rebuilding. Select the old installation's home for removal and add `--allow-custom-home` if it uses a custom home. Update and build the clone using the install steps in the README. Keep the old home and set `OTHRYS_HOME` to an empty folder before starting the new server. Existing data stays in the old installation. If you installed hooks, run `othrys setup hooks --allow-custom-home` with the new home selected. Use `othrys setup --allow-custom-home --port <previous-port>` to reinstall the login service at the same address.

@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, extname } from 'node:path'
 import type { Meta } from '#core/command-meta.ts'
 import type { SteeringClaim } from '#workers/model.ts'
 import type { Writer } from '#core/writer.ts'
@@ -19,6 +19,7 @@ export function armLavish({
   id,
   page,
   executable,
+  listener,
   replyFile,
   after,
   sequence,
@@ -31,6 +32,7 @@ export function armLavish({
   id: string
   page: string
   executable: string
+  listener?: string
   replyFile?: string
   after?: string
   sequence?: number
@@ -48,6 +50,13 @@ export function armLavish({
 
   if (!statSync(canonicalPage).isFile()) {
     invalidSource({ message: 'Lavish page must be an existing file' })
+  }
+
+  if (listener && ![
+    '.html',
+    '.htm',
+  ].includes(extname(canonicalPage).toLowerCase())) {
+    invalidSource({ message: 'Lavish review needs a canonical HTML page' })
   }
 
   const lavish: NonNullable<ExternalSource['lavish']> = { page: canonicalPage }
@@ -142,6 +151,10 @@ export function armLavish({
       argv: [
         'poll',
         canonicalPage,
+        ...(listener ? [
+          '--owner',
+          listener,
+        ] : []),
       ],
       cwd: dirname(canonicalPage),
     }),

@@ -1,4 +1,4 @@
-import { nativeHome } from '#core/native-home.ts'
+import { assignmentGeneration, parseAssignmentReference } from './assignment-reference.ts'
 import { workerIdentity } from './worker-identity.ts'
 import { pendingSteering, steeringClaim } from './steering.ts'
 import { readInput } from '#core/request-context.ts'
@@ -287,25 +287,7 @@ export async function acknowledgeInstruction({ args }: { args: string[] }): Prom
     value: values.generation as string | undefined,
     what: '--generation',
   })
-  let reference: unknown
-
-  try {
-    reference = JSON.parse(encoded)
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) {
-      throw error
-    }
-  }
-
-  if (!reference || typeof reference !== 'object' || !('native' in reference)
-    || typeof reference.native !== 'string' || Object.keys(reference).length !== 1) {
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: '--generation needs the native assignment reference from the notice or task record',
-    })
-  }
-
-  const assignment = reference.native
+  const assignment = parseAssignmentReference({ encoded })
   const m = meta({ values })
   const identity = workerIdentity({ actor: m.actor })
 
@@ -324,15 +306,10 @@ export async function acknowledgeInstruction({ args }: { args: string[] }): Prom
         })
       }
 
-      const generation = nativeHome().references({ titan: titanId })
-        .get(assignment)
-
-      if (generation === undefined) {
-        throw new TitanError({
-          code: 'STALE_CLAIM',
-          message: 'This assignment no longer belongs to the task’s inbox',
-        })
-      }
+      const generation = assignmentGeneration({
+        titanId,
+        assignment,
+      })
 
       if (card.steering?.find(message => message.id === id)?.stopped) {
         throw new TitanError({
