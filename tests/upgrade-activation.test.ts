@@ -1223,7 +1223,6 @@ test(
       home,
       'server.json',
     )
-    let child: ReturnType<typeof spawn> | undefined
     const serverInfo = () => existsSync(info) ? JSON.parse(readFileSync(
       info,
       'utf8',
@@ -1231,23 +1230,9 @@ test(
       pid: number
       port: number
     } : undefined
-    onTestFinished(async () => {
+    onTestFinished(() => {
       process.env.PATH = originalPath
       process.env.OTHRYS_HOME = originalHome
-      const server = serverInfo()
-
-      if (server) {
-        process.kill(
-          server.pid,
-          'SIGTERM',
-        )
-        await until({
-          what: 'the stable return server to stop',
-          check: () => !existsSync(info),
-        })
-      } else {
-        child?.kill('SIGTERM')
-      }
     })
     const current = git({
       cwd: repository,
@@ -1383,7 +1368,7 @@ test(
       checkout,
       'dist/cli/othrys.js',
     )
-    child = spawn(
+    const child = spawn(
       process.execPath,
       [
         cli,
@@ -1396,6 +1381,24 @@ test(
         stdio: 'ignore',
       },
     )
+    onTestFinished(async () => {
+      const server = serverInfo()
+
+      if (!server) {
+        child.kill('SIGTERM')
+
+        return
+      }
+
+      process.kill(
+        server.pid,
+        'SIGTERM',
+      )
+      await until({
+        what: 'the stable return server to stop',
+        check: () => !existsSync(info),
+      })
+    })
     const initial = await until({
       what: 'the installed canary to answer',
       check: async () => {
