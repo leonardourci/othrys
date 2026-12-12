@@ -279,7 +279,7 @@ async function verifyAndInstall({
   })
   const paths = listing.trimEnd().split('\n')
 
-  if (!paths.length || paths.some(path => !path.startsWith('dist/') || path.split('/').some(part => part === '..' || part === '.'))) {
+  if (paths.some(path => !path.startsWith('dist/') || path.split('/').some(part => part === '..' || part === '.'))) {
     throw new Error('The prebuilt server archive contains an unsafe path.')
   }
 

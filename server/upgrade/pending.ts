@@ -370,19 +370,8 @@ export function recoverPendingBuild({
     fn: () => {
       preflight?.({ directory: activeBuildDirectory({ root }) })
       activateBuild({ root })
-      const activation = activeBuild({ root })
 
-      if (activation) {
-        pointToBuild({
-          root,
-          activation,
-        })
-      }
-
-      return activation ? join(
-        root,
-        activation.directory,
-      ) : undefined
+      return activeBuildDirectory({ root })
     },
   })
 }
