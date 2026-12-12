@@ -1625,7 +1625,7 @@ test.each([
               check_suite_id: number,
               head_branch: 'feature',
               head_repository: { full_name: 'o/shop' },
-              pull_requests: [{ number }],
+              pull_requests: status === 'in_progress' ? [] : [{ number }],
               run_attempt: attempt,
               head_sha: sha,
               status: state,
@@ -1942,6 +1942,95 @@ test.each([
       await observeStallPolls()
       expect(alarms()).toBe(3)
     }
+  },
+)
+
+test(
+  'approval waits use the PR-associated attempt clock before a pending job exists',
+  async () => {
+    const { titan, main } = await watchedTitan()
+    const number = 205
+    const { key, file } = await stalledPullRequest({
+      titan,
+      number,
+      draft: true,
+      checks: '0 passed, 1 total',
+    })
+    const initial = await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 1 total',
+    })
+    const head = initial.checksHead
+    const started = new Date(Date.parse(initial.pendingChecksSince) + 15 * MINUTE).toISOString()
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI until 180',
+    })
+    const task = await titan.task({ key })
+    const alarm = `(othrys-task:${task.id}) checks:`
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: true,
+        checks: '0 passed, 1 total',
+        head,
+        timingChecks: [],
+        runs: [{
+          id: number,
+          check_suite_id: number,
+          head_branch: 'feature',
+          head_repository: { full_name: 'o/shop' },
+          pull_requests: [{ number }],
+          run_attempt: 1,
+          head_sha: head,
+          status: 'waiting',
+          created_at: started,
+          run_started_at: started,
+        }],
+      }),
+    )
+    await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 1 total',
+    })
+    await until({
+      what: 'the approval attempt to be saved with its start time',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
+        const link: Link | undefined = task.links[0]
+
+        return link?.pendingChecksSince === initial.pendingChecksSince
+          && link?.pendingWorkflows?.some(run => run.id === `${number}:1` && run.since === started)
+      },
+    })
+    await titan.chat({ text: 'Continue watching CI.' })
+    await until({
+      what: 'Titan to finish its turn',
+      check: () => main.answered === main.received.length,
+    })
+
+    stallClockOffsetMs = 25 * MINUTE
+    await observeStallPolls()
+    expect(main.received.some(text => text.includes(alarm))).toBe(false)
+
+    stallClockOffsetMs = 36 * MINUTE
+    await until({
+      what: 'the overdue approval attempt to wake Titan',
+      check: () => main.received.some(text => text.includes(alarm)
+        && text.includes(`workflow ${number}:1 is waiting`)),
+    })
   },
 )
 

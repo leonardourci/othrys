@@ -569,7 +569,7 @@ async function pendingPullRequestWorkflows({
     .map(check => check.check_suite?.id))
 
   return candidates
-    .filter(run => pendingSuites.has(run.check_suite_id))
+    .filter(run => run.pull_requests?.length || pendingSuites.has(run.check_suite_id))
     .map(run => {
       const workflow: PendingWorkflow = {
         id: `${run.id}:${run.run_attempt}`,
