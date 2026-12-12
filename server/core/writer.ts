@@ -656,12 +656,11 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             })
           }
 
-          writeTaskStates({
-            home: home.path,
-            titan: stage.id,
-            state,
-            written: home.writtenTaskStates,
-          })
+          if (stage.facts.size > 0 || stage.incoming.size > 0 || receiptChanged) {
+            home.writeTaskStatesNow({ titan: stage.id })
+          } else {
+            home.scheduleTaskStates({ titan: stage.id })
+          }
 
           if (receiptChanged || stage.facts.has(TITAN_CARD) || stage.turns.has(TITAN_CARD)) {
             writeTitanFiles({
