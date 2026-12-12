@@ -25,6 +25,8 @@ import { chatDecisions } from '#web-titan/chat-questions.ts'
 import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
+import { mergeCommand } from '#tasks/delivery/merge.ts'
+import { pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
@@ -1104,6 +1106,305 @@ test.each([
       ],
     })
     expect((await read()).links.map((link: Link) => link.url)).toEqual([oldUrl])
+  },
+)
+
+test.each([
+  { question: 'missing' },
+  { question: 'pending' },
+  { question: 'answered' },
+])(
+  'a PR merge from an owner message reports its commit without approval notices with a $question question',
+  async ({ question }) => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship cart',
+        '--key',
+        'message-merge',
+        '--project',
+        'shop',
+      ],
+    })
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '24.json',
+      ),
+      JSON.stringify({
+        state: 'open',
+        title: 'Ship cart',
+        draft: question === 'missing',
+      }),
+    )
+    const url = 'https://github.com/o/shop/pull/24'
+    await titan.owner({
+      args: [
+        'link',
+        'message-merge',
+        '--url',
+        url,
+      ],
+    })
+    const task = await until({
+      what: 'the merge question',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'message-merge',
+            '--full',
+          ],
+        })
+
+        if (question === 'missing') {
+          return task.links[0]?.draft === true && task
+        }
+
+        return task.asks?.some((ask: { kind: string }) => ask.kind === 'merge') && task
+      },
+    })
+    const ask = task.asks?.find((ask: { kind: string }) => ask.kind === 'merge')
+
+    if (question === 'missing') {
+      expect(task.asks ?? []).toEqual([])
+      pullRequest({
+        number: 24,
+        state: 'open',
+      })
+    }
+
+    const { message } = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Merge the cart pull request',
+      ],
+    })
+
+    if (question === 'answered') {
+      await titan.owner({
+        args: [
+          'task',
+          'answer',
+          task.id,
+          ask.id,
+          '--choice',
+          'Merge',
+          '--from-message',
+          message,
+          '--actor',
+          'titan',
+        ],
+      })
+    }
+
+    if (question === 'pending') {
+      const command = [
+        'task',
+        'merge',
+        task.id,
+        '--url',
+        url,
+        '--actor',
+        'titan',
+        '--from-message',
+      ]
+      expect((await titan.ownerRefused({
+        args: [
+          ...command,
+          'missing-message',
+        ],
+      })).code).toBe('NOT_FOUND')
+      const report = await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--text',
+          'Worker report',
+          '--actor',
+          'titan',
+        ],
+      })
+      expect((await titan.ownerRefused({
+        args: [
+          ...command,
+          report.message,
+        ],
+      })).code).toBe('FORBIDDEN')
+      expect(merges({ number: 24 })).toBe(0)
+    }
+
+    const receipt = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        task.id,
+        '--url',
+        url,
+        '--from-message',
+        message,
+        '--actor',
+        'titan',
+      ],
+    })
+    expect(receipt).toMatchObject({
+      merge: 'merged',
+      commit: 'b'.repeat(40),
+    })
+    expect(receipt.notices ?? []).toEqual([])
+    expect(merges({ number: 24 })).toBe(1)
+  },
+)
+
+test.each([
+  {
+    source: 'question',
+    withdrawal: 'Hold',
+  },
+  {
+    source: 'message',
+    withdrawal: 'Hold',
+  },
+  {
+    source: 'message',
+    withdrawal: 'reopen',
+  },
+])(
+  'a merge approval from a $source withdrawn by $withdrawal while reading evidence refuses before GitHub merges',
+  async ({
+    source,
+    withdrawal,
+  }) => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship cart',
+        '--key',
+        'withdrawn',
+        '--project',
+        'shop',
+      ],
+    })
+    pullRequest({
+      number: 25,
+      state: 'open',
+    })
+    const url = 'https://github.com/o/shop/pull/25'
+    await titan.owner({
+      args: [
+        'link',
+        'withdrawn',
+        '--url',
+        url,
+      ],
+    })
+    const task = await until({
+      what: 'the merge question',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'withdrawn',
+            '--full',
+          ],
+        })
+
+        return task.asks?.some((ask: { kind: string }) => ask.kind === 'merge') && task
+      },
+    })
+    const ask = task.asks.find((ask: { kind: string }) => ask.kind === 'merge')
+    const { message } = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Merge the cart pull request',
+      ],
+    })
+
+    if (source === 'question' || withdrawal === 'reopen') {
+      await titan.owner({
+        args: [
+          'task',
+          'answer',
+          task.id,
+          ask.id,
+          '--choice',
+          'Merge',
+        ],
+      })
+    }
+
+    await expect(mergeCommand({
+      titanId: titan.id,
+      ref: task.id,
+      fromMessage: source === 'message' ? message : undefined,
+      meta: {
+        actor: 'titan',
+        at: new Date().toISOString(),
+      },
+      readEvidence: async ({ url }) => {
+        const evidence = await pullRequestMergeEvidence({ url })
+
+        if (source === 'question' || withdrawal === 'reopen') {
+          await titan.owner({
+            args: [
+              'task',
+              'reopen-question',
+              task.id,
+              ask.id,
+            ],
+          })
+        }
+
+        if (withdrawal === 'Hold') {
+          await titan.owner({
+            args: [
+              'task',
+              'answer',
+              task.id,
+              ask.id,
+              '--choice',
+              'Hold',
+            ],
+          })
+        }
+
+        return evidence
+      },
+    })).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect(merges({ number: 25 })).toBe(0)
+    const current = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })
+    expect(current.task.links[0].mergeAttempt).toBeUndefined()
   },
 )
 
