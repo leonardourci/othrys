@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { runFile } from '#core/run-process.ts'
 
 const INPUTS = [
-  'voice-server',
+  'voice-server/src',
+  'voice-server/Cargo.toml',
+  'voice-server/Cargo.lock',
   'scripts/voice',
   'server/voice/protocol.ts',
   'server/cli/voice-inputs.ts',

@@ -6,6 +6,8 @@ import { git } from './setup/upgrade.ts'
 
 const inputs = {
   'voice-server/src/main.rs': 'fn main() {}\n',
+  'voice-server/Cargo.toml': '[package]\nname = "voice-test"\n',
+  'voice-server/Cargo.lock': 'version = 4\n',
   'scripts/voice/build.ts': 'build()\n',
   'server/voice/protocol.ts': 'export const VOICE_API_VERSION = 1\n',
   'server/cli/voice-inputs.ts': 'fingerprint()\n',
@@ -130,6 +132,12 @@ test(
     const third = await buildVersion({ root })
     expect(third.commit).not.toBe(second.commit)
     expect(third).toMatchObject({ voiceProgram: first.voiceProgram })
+    change({
+      root,
+      path: 'voice-server/README.md',
+      text: 'Documentation only\n',
+    })
+    expect((await buildVersion({ root })).voiceProgram).toBe(first.voiceProgram)
     const out = mkdtempSync(join(
       process.env.OTHRYS_HOME!,
       'voice-record-',
