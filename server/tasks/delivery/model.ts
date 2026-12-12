@@ -63,13 +63,10 @@ export interface Link {
   }
 }
 
-export function canonicalPullRequestUrl({
-  cards,
-  url,
-}: {
+// Reads every card's links once; the returned function answers many urls from that one pass.
+export function pullRequestCanonicalizer({ cards }: {
   cards: Card[]
-  url: string
-}): string {
+}): ({ url }: { url: string }) => string {
   const links = cards.flatMap(card => card.links)
     .filter(link => link.kind === 'github_pr' && link.aliases?.length)
     .toSorted((
@@ -77,29 +74,53 @@ export function canonicalPullRequestUrl({
       b,
     ) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')
       || a.url.localeCompare(b.url))
-  const knownUrls = new Set([url])
+  const answers = new Map<string, string>()
 
-  const sharesUrl = ({ link }: { link: Link }) => knownUrls.has(link.url)
-    || link.aliases?.some(alias => knownUrls.has(alias))
+  return ({ url }) => {
+    const known = answers.get(url)
 
-  for (let remaining = links.length; remaining > 0; remaining--) {
-    const size = knownUrls.size
+    if (known !== undefined) {
+      return known
+    }
 
-    for (const link of links.filter(link => sharesUrl({ link }))) {
-      knownUrls.add(link.url)
+    const knownUrls = new Set([url])
 
-      for (const alias of link.aliases ?? []) {
-        knownUrls.add(alias)
+    const sharesUrl = ({ link }: { link: Link }) => knownUrls.has(link.url)
+      || link.aliases?.some(alias => knownUrls.has(alias))
+
+    for (let remaining = links.length; remaining > 0; remaining--) {
+      const size = knownUrls.size
+
+      for (const link of links.filter(link => sharesUrl({ link }))) {
+        knownUrls.add(link.url)
+
+        for (const alias of link.aliases ?? []) {
+          knownUrls.add(alias)
+        }
+      }
+
+      if (knownUrls.size === size) {
+        break
       }
     }
 
-    if (knownUrls.size === size) {
-      break
-    }
-  }
+    const canonical = links.find(link => sharesUrl({ link }))?.url ?? url
+    answers.set(
+      url,
+      canonical,
+    )
 
-  return links.find(link => sharesUrl({ link }))?.url ?? url
+    return canonical
+  }
 }
+
+export const canonicalPullRequestUrl = ({
+  cards,
+  url,
+}: {
+  cards: Card[]
+  url: string
+}): string => pullRequestCanonicalizer({ cards })({ url })
 
 export function readyForReview({ link }: { link: Link }): boolean {
   return link.kind === 'github_pr' && link.state === 'open' && link.draft === false
