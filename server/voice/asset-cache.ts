@@ -158,7 +158,8 @@ export function voiceAssetCache({
         const size = await lstat(path)
 
         const previous = verified
-        const sameFile = previous?.path === path && previous.inode === size.ino && previous.device === size.dev
+        const sameIdentity = previous?.inode === size.ino && previous.device === size.dev
+        const sameFile = previous?.path === path && sameIdentity
         const sameSize = size.size === asset.bytes && previous?.size === size.size
         const sameTimes = previous?.mtime === size.mtimeMs && previous.ctime === size.ctimeMs
         const unchanged = size.isFile() && sameFile && sameSize && sameTimes
