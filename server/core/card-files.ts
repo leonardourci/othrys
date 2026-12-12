@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
 import type { LogPosition } from '#store/log.ts'
@@ -92,38 +92,39 @@ function loadLines({
   const lines = new Map<string, string>()
 
   if (!existsSync(path)) {
+    if (prefixBytes !== undefined) {
+      throw new Error(`Missing history file ${path}`)
+    }
+
     return lines
   }
 
   const content = readFileSync(path)
+  const prefix = content.subarray(0, prefixBytes)
 
-  for (const line of content.subarray(
-    0,
-    prefixBytes,
-  ).toString('utf8')
+  if (prefixBytes !== undefined && (prefix.length !== prefixBytes
+    || prefix.at(-1) !== 0x0a)) {
+    throw new Error(`Incomplete history prefix in ${path}`)
+  }
+
+  for (const line of prefix.toString('utf8')
     .split('\n')) {
     if (line === '') {
       continue
     }
 
-    try {
-      const [
-        key,
-        item,
-      ] = JSON.parse(line) as [string | number, unknown?]
+    const [
+      key,
+      item,
+    ] = JSON.parse(line) as [string | number, unknown?]
 
-      if (item === undefined) {
-        lines.delete(String(key))
-      } else {
-        lines.set(
-          String(key),
-          JSON.stringify(item),
-        )
-      }
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) {
-        throw error
-      }
+    if (item === undefined) {
+      lines.delete(String(key))
+    } else {
+      lines.set(
+        String(key),
+        JSON.stringify(item),
+      )
     }
   }
 
@@ -167,6 +168,15 @@ function appendChangedHistory({
   entries: [string | number, unknown][]
   list: boolean
 }): void {
+  if (!endsCleanly({ path })) {
+    knownLines.delete(path)
+    const content = readFileSync(path)
+    truncateSync(
+      path,
+      content.lastIndexOf(0x0a) + 1,
+    )
+  }
+
   let known = knownLines.get(path)
 
   if (!known) {
@@ -209,7 +219,7 @@ function appendChangedHistory({
     knownLines.delete(path)
     appendFileSync(
       path,
-      `${endsCleanly({ path }) ? '' : '\n'}${text}`,
+      text,
       { mode: 0o600 },
     )
 
@@ -296,25 +306,29 @@ function separateHistory({
       ])
       : Object.entries(value)
 
-    if (!entries.length) {
+    const historyPath = join(
+      dir,
+      file,
+    )
+
+    if (!entries.length && (list || !existsSync(historyPath))) {
       continue
     }
 
     appendChangedHistory({
-      path: join(
-        dir,
-        file,
-      ),
+      path: historyPath,
       entries,
       list,
     })
+
+    if (!entries.length) {
+      continue
+    }
+
     histories[name] = {
       count: entries.length,
       file,
-      prefixBytes: statSync(join(
-        dir,
-        file,
-      )).size,
+      prefixBytes: statSync(historyPath).size,
     }
     const retained = list
       ? (value as Record<string, unknown>[]).filter(item => keepInState?.({ item }))
@@ -550,7 +564,13 @@ export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState
       throw new Error(`Saved state is missing the history field ${name}`)
     }
 
-    parent[last] = Array.isArray(parent[last])
+    const list = Array.isArray(parent[last])
+
+    if (!list && lines.size !== count) {
+      throw new Error(`History ${file} has ${lines.size} items, expected ${count}`)
+    }
+
+    parent[last] = list
       ? Array.from(
         { length: count },
         (

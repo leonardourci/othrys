@@ -266,10 +266,10 @@ test(
     })).histories['card.asks'].prefixBytes
     appendFileSync(
       file,
-      '[1,{"id":"stray"}]\n[2,{"id":"cut sho',
+      '[0,{"id":"stray","question":"Unpublished?"}]\n[2,{"id":"cut sho',
     )
 
-    expect(readSavedStateWithHistory({ dir }).card?.asks).toHaveLength(1)
+    expect(readSavedStateWithHistory({ dir }).card?.asks?.map(item => item.question)).toEqual(['First?'])
     expect(statSync(file).size).toBeGreaterThan(pointed)
 
     await app.restart({})
@@ -280,5 +280,9 @@ test(
       'First?',
       'Second?',
     ])
+    expect(readFileSync(
+      file,
+      'utf8',
+    )).not.toContain('cut sho')
   },
 )
