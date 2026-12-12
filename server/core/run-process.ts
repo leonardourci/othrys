@@ -161,10 +161,7 @@ async function executeFile({
   args: string[]
   options: ExecFileOptions
   input?: string
-}): Promise<{
-  stdout: string
-  stderr: string
-}> {
+}): Promise<Output> {
   const started = performance.now()
   let exitCode = 0
   let code: string | undefined
@@ -235,10 +232,7 @@ export function runFile({
   options: ExecFileOptions
   input?: string
   cacheMs?: number
-}): Promise<{
-  stdout: string
-  stderr: string
-}> {
+}): Promise<Output> {
   const managed = [
     'git',
     'gh',

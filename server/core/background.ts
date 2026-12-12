@@ -37,9 +37,9 @@ export function background({
     }
   }
 
-  setImmediate(() => {
+  setImmediate(async () => {
     try {
-      void Promise.resolve(run()).catch(error => failed({ error }))
+      await run()
     } catch (error) {
       failed({ error })
     }
