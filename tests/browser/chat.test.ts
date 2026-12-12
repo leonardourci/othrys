@@ -1925,7 +1925,10 @@ test(
       await page.mouse.up()
       await workspace.getByRole(
         'button',
-        { name: 'Comment on selection' },
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
       ).waitFor()
     }
 
