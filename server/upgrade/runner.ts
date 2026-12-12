@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { pendingBuild, prepareActivation } from './pending.ts'
+import { prepareActivation } from './pending.ts'
 import { installPrebuilt } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
@@ -348,17 +348,19 @@ const pnpm = ({
 
 async function prepareSource({
   root,
+  staging,
   source,
   commit,
   signal,
 }: {
   root: string
+  staging: string
   source: string
   commit: string
   signal?: AbortSignal
 }) {
   const archive = join(
-    pendingBuild({ root }),
+    staging,
     'source.tar',
   )
   mkdirSync(source)
@@ -989,6 +991,7 @@ async function upgrade({
   let targetRef = previousAttempt?.targetRef
   let checkoutMayHaveChanged = head === mergeTarget
   let savingLocalWork = false
+  let staging: string | undefined
 
   const saveAttempt = () => {
     replaceFile({
@@ -1229,15 +1232,11 @@ async function upgrade({
       })
     }
 
-    const destination = pendingBuild({ root })
-    rmSync(
-      destination,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-    mkdirSync(destination)
+    const destination = mkdtempSync(join(
+      root,
+      '.othrys-build-',
+    ))
+    staging = destination
     const source = join(
       destination,
       'source',
@@ -1260,6 +1259,7 @@ async function upgrade({
       work: async () => {
         await prepareSource({
           root,
+          staging: destination,
           source,
           commit: pulled,
           signal,
@@ -1351,10 +1351,18 @@ async function upgrade({
         'dist',
       ),
     )
+    const version = (readBuildVersion({
+      out: join(
+        destination,
+        'dist',
+      ),
+    }) ?? gitVersion({ root }))?.label
     prepareActivation({
       root,
       commit: pulled,
+      staging: destination,
     })
+    staging = undefined
 
     return ended({
       result: {
@@ -1362,12 +1370,7 @@ async function upgrade({
         steps,
         from,
         to: pulled,
-        version: (readBuildVersion({
-          out: join(
-            destination,
-            'dist',
-          ),
-        }) ?? gitVersion({ root }))?.label,
+        version,
       },
     })
   } catch (error) {
@@ -1402,14 +1405,6 @@ async function upgrade({
       ].filter(Boolean).join('\n')
     }
 
-    rmSync(
-      pendingBuild({ root }),
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-
     return ended({
       result: {
         state: stopped ? 'stopped' : 'failed',
@@ -1421,6 +1416,13 @@ async function upgrade({
         rolledBack,
       },
     })
+  } finally {
+    if (staging) {
+      rmSync(
+        staging,
+        { recursive: true, force: true },
+      )
+    }
   }
 }
 

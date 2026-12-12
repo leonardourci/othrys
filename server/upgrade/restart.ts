@@ -3,7 +3,7 @@ import { INHERITED } from '#workers/host.ts'
 import { AUTH_ENV } from '#workers/dispatch.ts'
 import { IDENTITY } from '#core/request-context.ts'
 import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/server-state.ts'
-import { activeBuildDirectory, reclaimInactiveBuilds } from './pending.ts'
+import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild } from './pending.ts'
 import { OTHRYS_ROOT } from './runner.ts'
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
@@ -176,7 +176,7 @@ function launch({ args }: { args: string[] }) {
 }
 
 export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
-  const build = activeBuildDirectory({ root }) ?? join(
+  const build = selectActiveBuild({ root }) ?? join(
     root,
     'dist',
   )

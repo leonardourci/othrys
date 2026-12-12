@@ -39,6 +39,10 @@ if (args[0] === 'api') {
       },
     })
   } else if (args[1].endsWith('/artifacts')) {
+    if (config.listError) {
+      fail({ code: config.listError })
+    }
+
     const expired = Boolean(config.expired) || args[1].endsWith(`/runs/${config.expiredRunId}/artifacts`)
 
     payload({
@@ -56,7 +60,7 @@ if (args[0] === 'api') {
   }
 } else if (args[0] === 'run' && args[1] === 'download') {
   if (config.downloadError) {
-    fail({ code: 'UNKNOWN' })
+    fail({ code: config.downloadError === true ? 'UNKNOWN' : config.downloadError })
   }
 
   cpSync(

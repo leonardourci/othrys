@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { expect, onTestFinished, test } from 'vitest'
 import { activeBuildDirectory, activatePendingBuild } from '#upgrade/pending.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
+import { sqlite } from '#store/sqlite.ts'
 import { until } from './setup/until.ts'
 import { git, upgradeFolder } from './setup/upgrade.ts'
 
@@ -45,6 +46,14 @@ test.each([
   {
     prebuilt: true,
     recovery: 'active-format',
+  },
+  {
+    prebuilt: true,
+    recovery: 'two-homes',
+  },
+  {
+    prebuilt: true,
+    recovery: 'failed-retry',
   },
 ])(
   'server and served UI switch together at restart (prebuilt: $prebuilt, recovery: $recovery)',
@@ -160,6 +169,14 @@ test.each([
         launcher.replace(
           'const { installedVersion } =',
           "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\nconst { installedVersion } =",
+        ).replace(
+          "await import('./main.js')",
+          `if (process.argv.includes('serve')) writeRuntime()
+await import('./main.js')
+function writeRuntime() {
+  const { writeFileSync } = process.getBuiltinModule('node:fs')
+  writeFileSync(process.env.OTHRYS_HOME + '/served-runtime', '${version}')
+}`,
         ),
       )
 
@@ -480,7 +497,141 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     expect(await page()).toContain('Old runtime')
     expect(dependencyVersion()).toContain('old dependency')
 
-    if (recovery === 'clean') {
+    if (recovery === 'failed-retry') {
+      const retry = folder.publish({
+        files: { 'retry.txt': 'new upgrade target' },
+        message: 'retry upgrade',
+      })
+      writeFileSync(
+        config,
+        JSON.stringify({
+          commit: retry,
+          assets,
+          calls: join(
+            root,
+            'calls.jsonl',
+          ),
+          downloadError: true,
+        }),
+      )
+      expect(await runUpgrade({
+        root: folder.install,
+        channel: 'canary',
+      })).toMatchObject({
+        state: 'failed',
+        failed: 'build',
+        rolledBack: true,
+      })
+      expect(folder.head()).toBe(commit)
+      expect(info()?.pid).toBe(initial.pid)
+      expect(await page()).toContain('Old runtime')
+      expect(dependencyVersion()).toContain('old dependency')
+    }
+
+    if (recovery === 'two-homes') {
+      const exited = once(
+        child,
+        'exit',
+      )
+      child.kill('SIGKILL')
+      await exited
+      const secondHome = join(
+        root,
+        'second-home',
+      )
+      const lock = new (sqlite().DatabaseSync)(join(
+        folder.install,
+        'dist/build-activation.sqlite',
+      ))
+      lock.exec('BEGIN IMMEDIATE')
+      const homes = [
+        home,
+        secondHome,
+      ]
+
+      try {
+        for (const serveHome of homes) {
+          const starter = spawn(
+            process.execPath,
+            [
+              cli,
+              'serve',
+              '--port',
+              '0',
+            ],
+            {
+              env: {
+                ...env,
+                OTHRYS_HOME: serveHome,
+              },
+              stdio: 'ignore',
+            },
+          )
+          children.push(starter)
+          await until({
+            what: 'the installed launcher to claim its home while activation is locked',
+            check: () => {
+              const claim = join(
+                serveHome,
+                'server.lock',
+              )
+
+              try {
+                return JSON.parse(readFileSync(
+                  claim,
+                  'utf8',
+                )).pid === starter.pid
+              } catch (error) {
+                if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
+                  return false
+                }
+
+                throw error
+              }
+            },
+          })
+        }
+
+        expect(activeBuildDirectory({ root: folder.install })).toBeUndefined()
+      } finally {
+        lock.close()
+      }
+
+      for (const [
+        index,
+        serveHome,
+      ] of homes.entries()) {
+        const state = join(
+          serveHome,
+          'server.json',
+        )
+        const server = await until({
+          what: 'each home to serve from the activated checkout',
+          check: async () => {
+            try {
+              const current = JSON.parse(readFileSync(
+                state,
+                'utf8',
+              )) as { pid: number, port: number }
+              const url = `http://127.0.0.1:${current.port}`
+              const health = await fetch(`${url}/health`)
+
+              return health.ok && (await health.json()).pid === children[index + 1].pid ? url : undefined
+            } catch {
+              return undefined
+            }
+          },
+        })
+        expect(await fetch(server).then(response => response.text())).toContain('New runtime')
+        expect(readFileSync(
+          join(
+            serveHome,
+            'served-runtime',
+          ),
+          'utf8',
+        )).toBe('new')
+      }
+    } else if (recovery === 'clean' || recovery === 'failed-retry') {
       await execute(
         process.execPath,
         [

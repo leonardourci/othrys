@@ -57,6 +57,42 @@ async function downloadCanary({
   commit: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
+  try {
+    return await fetchCanary({
+      directory,
+      commit,
+      signal,
+    })
+  } catch (error) {
+    signal?.throwIfAborted()
+    const code = ghAxiErrorCode({ error })
+    const failed = error as NodeJS.ErrnoException & {
+      stdout?: string
+      stderr?: string
+    }
+    const output = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`
+
+    if (failed.code === 'ENOENT' || code === 'GH_NOT_INSTALLED') {
+      return 'GitHub CLI is unavailable.'
+    }
+
+    if (code === 'AUTH_REQUIRED' || /\bHTTP 401\b/.test(output)) {
+      return 'GitHub login is unavailable.'
+    }
+
+    throw error
+  }
+}
+
+async function fetchCanary({
+  directory,
+  commit,
+  signal,
+}: {
+  directory: string
+  commit: string
+  signal?: AbortSignal
+}): Promise<string | undefined> {
   let runs: WorkflowRun[]
 
   try {
@@ -64,22 +100,8 @@ async function downloadCanary({
     runs = response.workflow_runs
   } catch (error) {
     signal?.throwIfAborted()
-    const code = ghAxiErrorCode({ error })
-    const failed = error as {
-      stdout?: string
-      stderr?: string
-    }
-    const unauthorized = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`.includes('HTTP 401')
 
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || code === 'GH_NOT_INSTALLED') {
-      return 'GitHub CLI is unavailable.'
-    }
-
-    if (code === 'AUTH_REQUIRED' || unauthorized) {
-      return 'GitHub login is unavailable.'
-    }
-
-    if (code === 'NOT_FOUND') {
+    if (ghAxiErrorCode({ error }) === 'NOT_FOUND') {
       return 'No CI build workflow is available.'
     }
 
@@ -97,7 +119,15 @@ async function downloadCanary({
     }
 
     const name = `othrys-build-${commit}`
-    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run.id}/artifacts`] }) as {
+    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run.id}/artifacts`] }).catch(error => {
+      signal?.throwIfAborted()
+
+      if (ghAxiErrorCode({ error }) === 'NOT_FOUND') {
+        return { artifacts: [] }
+      }
+
+      throw error
+    }) as {
       artifacts: {
         name: string
         expired: boolean
@@ -114,21 +144,37 @@ async function downloadCanary({
       continue
     }
 
-    await command({
-      command: ghAxi(),
-      args: [
-        'run',
-        'download',
-        String(run.id),
-        '--repo',
-        REPOSITORY,
-        '--name',
-        name,
-        '--dir',
-        directory,
-      ],
-      signal,
-    })
+    try {
+      await command({
+        command: ghAxi(),
+        args: [
+          'run',
+          'download',
+          String(run.id),
+          '--repo',
+          REPOSITORY,
+          '--name',
+          name,
+          '--dir',
+          directory,
+        ],
+        signal,
+      })
+    } catch (error) {
+      signal?.throwIfAborted()
+      const failed = error as { stdout?: string, stderr?: string }
+      const output = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`
+
+      if (/\bHTTP 410\b|\bartifact has expired\b/i.test(output)) {
+        return 'The CI build artifact has expired.'
+      }
+
+      if (/\bno artifacts (?:found|match)\b/i.test(output)) {
+        return 'No CI build is available for this commit.'
+      }
+
+      throw error
+    }
 
     return undefined
   }

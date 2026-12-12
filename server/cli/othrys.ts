@@ -3,8 +3,8 @@ import { cliArguments } from './arguments.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { activeBuildDirectory, recoverPendingBuild } from '#upgrade/pending.ts'
-import { readFormatVersion } from '#store/home-format.ts'
+import { activeBuildDirectory, recoverPendingBuild, selectActiveBuild } from '#upgrade/pending.ts'
+import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { TitanError } from '#store/errors.ts'
 
 const argv = process.argv.slice(2)
@@ -57,27 +57,36 @@ async function selectBuild() {
     return undefined
   }
 
-  const selected = activeBuildDirectory({ root })
-
   if (command !== 'serve' || argumentsToRun.help || argumentsToRun.version) {
-    return selected
+    return selectActiveBuild({ root })
   }
 
+  const selected = activeBuildDirectory({ root })
   const { claimServer } = await import('#core/server-state.ts')
+  let active: string | undefined
 
   try {
     const releasePreparationClaim = claimServer({
       supportedVersion: selected ? supportedHomeFormat({ directory: selected }) : undefined,
-      prepare: () => recoverPendingBuild({ root }),
+      prepare: () => {
+        active = recoverPendingBuild({
+          root,
+          preflight: ({ directory }) => ensureHomeFormat({
+            supportedVersion: directory ? supportedHomeFormat({ directory }) : undefined,
+          }),
+        })
+      },
     })
     releasePreparationClaim()
   } catch (error) {
     if (!(error instanceof TitanError) || error.code !== 'ALREADY_RUNNING') {
       throw error
     }
+
+    return selectActiveBuild({ root })
   }
 
-  return activeBuildDirectory({ root })
+  return active
 }
 
 async function launch() {

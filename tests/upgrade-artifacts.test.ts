@@ -287,6 +287,27 @@ test.each([
     reason: 'GitHub login',
   },
   {
+    name: 'authentication lost while listing artifacts',
+    settings: { listError: 'AUTH_REQUIRED' },
+    reason: 'GitHub login',
+  },
+  {
+    name: 'authentication lost while downloading an artifact',
+    settings: {
+      downloadError: 'UNKNOWN',
+      message: 'gh: Bad credentials (HTTP 401)',
+    },
+    reason: 'GitHub login',
+  },
+  {
+    name: 'an artifact that expires between listing and download',
+    settings: {
+      downloadError: 'UNKNOWN',
+      message: 'gh: artifact has expired (HTTP 410)',
+    },
+    reason: 'expired',
+  },
+  {
     name: 'an expired artifact',
     settings: { expired: true },
     reason: 'expired',
