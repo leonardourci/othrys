@@ -1563,7 +1563,10 @@ test.each([
       since: number | null
       state?: string
       attempt?: number
-      pushAfterView?: { head: string, checks: string }
+      pushAfterView?: {
+        head: string
+        checks: string
+      }
       actionsError?: boolean
     }) => {
       writeFileSync(
@@ -1575,7 +1578,12 @@ test.each([
           head: sha,
           pushAfterView,
           actionsError,
-          timingChecks: [{ status: state, check_suite: { id: number } }],
+          timingChecks: [
+            {
+              status: state,
+              check_suite: { id: number },
+            },
+          ],
           runs: [
             {
               id: number,
@@ -1723,12 +1731,14 @@ test.each([
     await finishTurn()
     stallClockOffsetMs = 0
     const rerunSince = new Date().toISOString()
+
     if (status === 'queued') {
       writeRun({
         sha: nextHead,
         since: null,
         attempt: 2,
       })
+
       const readAttempt = async () => {
         const { task } = await titan.owner({
           args: [
@@ -1742,6 +1752,7 @@ test.each([
         return task.links[0]?.pendingWorkflows?.find((run: NonNullable<Link['pendingWorkflows']>[number]) =>
           run.id === `${number}:2`)?.since
       }
+
       await refreshPullRequest({
         titan,
         key,
@@ -1763,6 +1774,7 @@ test.each([
       expect(alarms()).toBe(2)
       stallClockOffsetMs = 0
     }
+
     writeRun({
       sha: nextHead,
       since: Date.parse(rerunSince),

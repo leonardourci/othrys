@@ -496,7 +496,12 @@ async function pendingPullRequestWorkflows({
 
   const checks = await githubApi({
     args: [`/repos/${repo}/commits/${head}/check-runs?filter=latest&per_page=100`],
-  }) as { check_runs: { status: string, check_suite?: { id: number } }[] }
+  }) as {
+    check_runs: {
+      status: string
+      check_suite?: { id: number }
+    }[]
+  }
   const pendingSuites = new Set(checks.check_runs
     .filter(check => check.status !== 'completed')
     .map(check => check.check_suite?.id))

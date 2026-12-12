@@ -432,6 +432,7 @@ export async function followPullRequests({
     const sameUrl = status.url === undefined || link.url === status.url
     const workflowTimingUnavailable = status.pendingWorkflows === null
     const checksHead = workflowTimingUnavailable && !status.head ? link.checksHead : status.head
+
     const workflowsFor = ({
       current,
       at,
@@ -452,6 +453,7 @@ export async function followPullRequests({
         since: run.since ?? previous?.find(saved => saved.id === run.id)?.since ?? at,
       }))
     }
+
     const known = sameUrl && link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()

@@ -169,6 +169,7 @@ if (args[0] === 'api') {
 
       return pr
     })
+
     if (requests.some(pr => pr.head === sha && pr.actionsError)) {
       notFound({ number: sha })
     }
@@ -180,17 +181,18 @@ if (args[0] === 'api') {
     const checkRuns = readdirSync(join(
       root,
       repo,
-    )).filter(file => /^\d+\.json$/.test(file)).flatMap(file => {
-      const pr = read({
-        file: join(
-          root,
-          repo,
-          file,
-        ),
-      })
+    )).filter(file => /^\d+\.json$/.test(file))
+      .flatMap(file => {
+        const pr = read({
+          file: join(
+            root,
+            repo,
+            file,
+          ),
+        })
 
-      return pr.head === sha ? pr.timingChecks ?? [] : []
-    })
+        return pr.head === sha ? pr.timingChecks ?? [] : []
+      })
     payload({ value: { check_runs: checkRuns } })
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
