@@ -196,6 +196,7 @@ test(
     } = await openChat({})
     await page.evaluate(() => {
       const start = MediaRecorder.prototype.start
+
       MediaRecorder.prototype.start = function () {
         start.call(this)
         window.addEventListener(
