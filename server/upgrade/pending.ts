@@ -172,7 +172,10 @@ export function prepareActivation({
       restorePendingBuild({ root })
       rmSync(
         previous,
-        { recursive: true, force: true },
+        {
+          recursive: true,
+          force: true,
+        },
       )
 
       if (existsSync(pending)) {
@@ -194,7 +197,10 @@ export function prepareActivation({
 
       rmSync(
         previous,
-        { recursive: true, force: true },
+        {
+          recursive: true,
+          force: true,
+        },
       )
     },
   })
@@ -286,7 +292,10 @@ function activateBuild({ root }: { root: string }): boolean {
 
   rmSync(
     previousPendingBuild({ root }),
-    { recursive: true, force: true },
+    {
+      recursive: true,
+      force: true,
+    },
   )
 
   const staged = join(

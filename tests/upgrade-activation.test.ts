@@ -612,7 +612,10 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
               const current = JSON.parse(readFileSync(
                 state,
                 'utf8',
-              )) as { pid: number, port: number }
+              )) as {
+                pid: number
+                port: number
+              }
               const url = `http://127.0.0.1:${current.port}`
               const health = await fetch(`${url}/health`)
 

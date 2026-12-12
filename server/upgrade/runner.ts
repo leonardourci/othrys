@@ -1420,7 +1420,10 @@ async function upgrade({
     if (staging) {
       rmSync(
         staging,
-        { recursive: true, force: true },
+        {
+          recursive: true,
+          force: true,
+        },
       )
     }
   }

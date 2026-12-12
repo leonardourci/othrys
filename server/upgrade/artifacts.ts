@@ -162,7 +162,10 @@ async function fetchCanary({
       })
     } catch (error) {
       signal?.throwIfAborted()
-      const failed = error as { stdout?: string, stderr?: string }
+      const failed = error as {
+        stdout?: string
+        stderr?: string
+      }
       const output = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`
 
       if (/\bHTTP 410\b|\bartifact has expired\b/i.test(output)) {
