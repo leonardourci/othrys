@@ -31,7 +31,7 @@ The Othrys status extension adds optional `server` fields (`installed`, `availab
 
 `POST /v1/audio/transcriptions` accepts multipart `file`, optional `model` (`cohere-transcribe-2.0`), and optional ISO language code. Omitting `language` uses the model's language detection. It returns `{ "text": "..." }`. Requests are limited to 64 MiB and decoded recordings to ten minutes. Othrys's `/api/voice/transcribe` also accepts its browser UI's `audio` field and normalizes it to `file` upstream.
 
-A custom server only needs the standard transcription endpoint; lifecycle and download extensions are optional. Set `global.voice` in `settings.json`; Settings → Voice exposes model download/delete, language and idle unload:
+A custom server only needs the standard transcription endpoint; lifecycle and download extensions are optional. Set `global.voice` in `settings.json`; Settings → Voice exposes model download/delete and idle unload:
 
 ```json
 {

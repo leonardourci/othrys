@@ -257,6 +257,6 @@ Local `pnpm shell:desktop <architecture>` exercises packaging on its host platfo
 
 Voice API requests use the normal HTTP request/timing/error diagnostics. Native events carry `provider: voice-server`; `pid` and `rss` still describe the Othrys logging process. The managed Rust server sends model load start/end, unload reason, per-clip audio seconds and decode/inference milliseconds into the same logs. These events honor the normal logging mode and retention; no audio, transcript text or error-message bodies enter them.
 
-Settings > Voice lists the available model and its install/delete action, spoken language and idle unload. To use another transcription server, edit `voice.serverUrl` and `voice.model` in settings.json; the JSON Schema documents both. The server URL is intentionally configured through the file.
+Settings > Voice lists the model with its install/delete action and a discrete idle unload slider. Spoken language defaults to automatic detection; its override remains in settings.json. To use another transcription server, edit `voice.serverUrl` and `voice.model` in settings.json; the JSON Schema documents both. The server URL is intentionally configured through the file.
 
 Linux release builds disable host-specific GGML instruction tuning and the optional AVX2/FMA/BMI2 paths, so the speech executable does not inherit the GitHub runner’s CPU instruction set. The engine crate already pins its portable CPU floor on macOS.
