@@ -225,7 +225,12 @@ test(
   'Git, GitHub and ps share one child limit across both process APIs',
   async () => {
     const fake = fakeTool({ name: 'capped' })
-    const commands = ['git', 'gh', 'gh-axi', 'ps'].map(tool => join(
+    const commands = [
+      'git',
+      'gh',
+      'gh-axi',
+      'ps',
+    ].map(tool => join(
       fake.folder,
       tool,
     ))
