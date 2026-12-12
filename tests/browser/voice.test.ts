@@ -186,6 +186,41 @@ test(
 )
 
 test(
+  'a recorder error keeps the draft and discards the partial recording',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    await page.evaluate(() => {
+      const start = MediaRecorder.prototype.start
+      MediaRecorder.prototype.start = function () {
+        start.call(this)
+        window.addEventListener(
+          'test-recorder-error',
+          () => {
+            this.dispatchEvent(new Event('error'))
+            this.dispatchEvent(new Event('stop'))
+          },
+          { once: true },
+        )
+      }
+    })
+    await composer.fill('keep this')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('test-recorder-error'))
+    })
+    const alert = workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+    await alert.waitFor()
+    expect(await composer.textContent()).toBe('keep this')
+  },
+)
+
+test(
   'a blocked microphone is explained at the mic, keeps the draft and can be dismissed',
   async () => {
     const {
