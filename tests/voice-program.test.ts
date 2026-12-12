@@ -178,9 +178,15 @@ test(
     })
     await until({
       what: 'checksum rejection',
-      check: async () => (await call()).body.server.phase === 'error',
+      check: async () => {
+        const current = await call()
+
+        return current.status !== 200 || current.body.server?.phase === 'error'
+      },
     })
-    expect((await call()).body.server.installed).toBe(false)
+    const rejected = await call()
+    expect(rejected.status).toBe(200)
+    expect(rejected.body.server.installed).toBe(false)
     corrupt = false
     await call({
       path: 'download',
