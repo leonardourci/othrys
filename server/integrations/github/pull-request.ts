@@ -434,7 +434,6 @@ async function readPullRequestStatus({
       '--repo',
       pr.repo,
     ],
-    cacheMs: 0,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const state = field({
@@ -574,10 +573,11 @@ async function pendingPullRequestWorkflows({
     return []
   }
 
-  const checks = await githubApiPages({
+  const needsCheckSuites = candidates.some(run => !run.pull_requests?.length)
+  const checks = (needsCheckSuites ? await githubApiPages({
     path: `/repos/${repo}/commits/${head}/check-runs?filter=latest`,
     key: 'check_runs',
-  }) as {
+  }) : []) as {
     status: string
     check_suite?: { id: number }
   }[]

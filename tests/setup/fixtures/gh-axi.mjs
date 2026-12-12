@@ -248,6 +248,11 @@ if (args[0] === 'api') {
     )
     const timing = readPullRequests({ folder })
       .filter(pr => pr.head === sha && pr.timingChecks !== undefined)
+
+    if (timing.some(pr => pr.timingChecksError)) {
+      notFound({ number: sha })
+    }
+
     const checkRuns = timing.length
       ? timing.flatMap(pr => pr.timingChecks)
       : evidence.checkRuns ?? []

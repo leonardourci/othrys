@@ -1985,6 +1985,7 @@ test(
         checks: '0 passed, 1 total',
         head,
         timingChecks: [],
+        timingChecksError: true,
         runs: [
           {
             id: number,
