@@ -113,6 +113,21 @@ createInterface({ input: process.stdin }).on(
             threadId,
             turnId,
             item: {
+              id: 'earlier',
+              type: 'commandExecution',
+              command: 'sleep 121',
+            },
+          },
+        },
+      })
+
+      send({
+        message: {
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: {
               id: 'foreground',
               type: 'commandExecution',
               command: [

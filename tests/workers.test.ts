@@ -1,3 +1,4 @@
+import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
 import { localToken } from '#core/server-state.ts'
@@ -3566,6 +3567,77 @@ test(
       env: {},
       signal: new AbortController().signal,
     })
+    const psGate = join(
+      root,
+      'release-ps',
+    )
+    const psStarted = join(
+      root,
+      'ps-started',
+    )
+    const psBin = join(
+      root,
+      'bin',
+    )
+    mkdirSync(psBin)
+    writeFileSync(
+      join(
+        psBin,
+        'ps',
+      ),
+      `#!${process.execPath}
+const fs = require('node:fs');
+const cp = require('node:child_process');
+fs.writeFileSync(${JSON.stringify(psStarted)}, '');
+const end = Date.now() + 10000;
+const wait = setInterval(() => {
+  if (!fs.existsSync(${JSON.stringify(psGate)})) {
+    if (Date.now() >= end) process.exit(2);
+    return;
+  }
+  clearInterval(wait);
+  const result = cp.spawnSync('/bin/ps', process.argv.slice(2), { encoding: 'utf8' });
+  let output = result.stdout || '';
+  const pidsFile = ${JSON.stringify(join(
+    root,
+    'pids.json',
+  ))};
+  if (fs.existsSync(pidsFile)) {
+    const earlier = fs.readFileSync(pidsFile, 'utf8');
+    const pid = JSON.parse(earlier).earlier;
+    output = output.split('\\n').map(line => line.trim().startsWith(pid + ' ')
+      ? line.replace(/([A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]+ [0-9]{4})/, 'Wed Jan  1 00:00:00 2020') : line).join('\\n');
+  }
+  process.stdout.write(output);
+  process.stderr.write(result.stderr || '');
+  process.exit(result.status || 0);
+}, 10);
+`,
+      { mode: 0o755 },
+    )
+    const originalPath = process.env.PATH
+    process.env.PATH = `${psBin}:${originalPath}`
+    const slowPs = runFile({
+      command: 'ps',
+      args: [
+        '-p',
+        String(process.pid),
+      ],
+      options: { timeout: 10000 },
+    })
+    onTestFinished(async () => {
+      writeFileSync(
+        psGate,
+        '',
+      )
+      process.env.PATH = originalPath
+      await slowPs
+    })
+    await until({
+      what: 'the deliberately slow process check starts',
+      check: () => existsSync(psStarted),
+    })
+    const turnStarted = performance.now()
     const {
       input,
       events,
@@ -3589,6 +3661,13 @@ test(
         && events.some(event => typeof event === 'object' && event.type === 'tool'
           && event.id === 'background' && !event.running),
     })
+    expect(performance.now() - turnStarted).toBeLessThan(1000)
+    expect(existsSync(psGate)).toBe(false)
+    writeFileSync(
+      psGate,
+      '',
+    )
+    await slowPs
     const pids = JSON.parse(readFileSync(
       join(
         root,
@@ -3680,28 +3759,12 @@ test(
     // A table that cannot be read when Stop captures the commands.
     const stopping = codexProcesses({ pid: process.pid })
     stopping.begin()
-    await stopping.ready()
     stopping.command({
       id: 'foreground',
       commands: ['sleep 120'],
       completed: false,
     })
     expect(await (await unreadable({ run: () => stopping.capture() }))()).toEqual([])
-
-    // A baseline that could not be read: nothing can be told apart, so nothing is ended even once ps works again.
-    const unbased = codexProcesses({ pid: process.pid })
-    await unreadable({
-      run: async () => {
-        unbased.begin()
-        await unbased.ready()
-      },
-    })
-    unbased.command({
-      id: 'foreground',
-      commands: ['sleep 120'],
-      completed: false,
-    })
-    expect(await (await unbased.capture())()).toEqual([])
   },
 )
 

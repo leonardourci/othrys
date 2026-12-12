@@ -1,11 +1,10 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { runFile } from '#core/run-process.ts'
 import { log } from '#core/diagnostics.ts'
 
-const readProcessTable = promisify(execFile)
 const PROCESS_TABLE_BYTES = 8 * 1024 * 1024
-// A turn waits for the baseline read, so a stuck `ps` gives up and leaves Stop with nothing to end.
 const PROCESS_TABLE_TIMEOUT_MS = 10_000
+// ps truncates lstart to seconds.
+const START_SKEW_MS = 1000
 // How `ps` prints a byte it cannot show: a newline as \012, a tab as \011, a byte above ASCII as M- and its low bits.
 const PRINTED_BYTE = /\\[0-7]{3}|M-./g
 const NOT_ALPHANUMERIC = /[^A-Za-z0-9]/g
@@ -20,17 +19,23 @@ type ProcessIdentity = {
 type ProcessTable = Map<number, ProcessIdentity>
 
 async function processes(): Promise<ProcessTable> {
-  const { stdout } = await readProcessTable(
-    'ps',
-    [
+  const { stdout } = await runFile({
+    command: 'ps',
+    args: [
       '-axo',
       'pid=,ppid=,lstart=,command=',
     ],
-    {
+    options: {
       maxBuffer: PROCESS_TABLE_BYTES,
       timeout: PROCESS_TABLE_TIMEOUT_MS,
+      env: {
+        ...process.env,
+        TZ: 'UTC',
+        LC_ALL: 'C',
+      },
     },
-  )
+    cacheMs: 0,
+  })
   const found: ProcessTable = new Map()
 
   for (const line of stdout.split('\n')) {
@@ -109,24 +114,13 @@ function warn({
 // The app-server's process group also holds deliberately backgrounded commands, so Stop signals verified PIDs only.
 // Cleanup is best effort: a failure is logged and never stops the turn or the session.
 export function codexProcesses({ pid }: { pid?: number }) {
-  let baseline: Promise<ProcessTable | undefined> = Promise.resolve(undefined)
+  let startedAt = Infinity
   const foreground = new Map<string, string[]>()
 
   return {
-    // Reads the processes that already run; the turn starts once ready() has it, and capture waits for it too.
     begin() {
       foreground.clear()
-      baseline = pid ? processes().catch((error: unknown) => {
-        warn({
-          operation: 'codex.processes.baseline',
-          error,
-        })
-
-        return undefined
-      }) : Promise.resolve(undefined)
-    },
-    async ready() {
-      await baseline
+      startedAt = Date.now()
     },
     command({
       id,
@@ -154,16 +148,9 @@ export function codexProcesses({ pid }: { pid?: number }) {
       }
 
       try {
-        const earlier = await baseline
-
-        // Without the processes from before the turn, nothing can be told apart safely.
-        if (!earlier) {
-          return noCleanup
-        }
-
         return await captureForeground({
           pid,
-          earlier,
+          startedAt,
           keys: [...foreground.values()].flat(),
         })
       } catch (error) {
@@ -180,16 +167,18 @@ export function codexProcesses({ pid }: { pid?: number }) {
 
 async function captureForeground({
   pid,
-  earlier,
+  startedAt,
   keys,
 }: {
   pid: number
-  earlier: ProcessTable
+  startedAt: number
   keys: string[]
 }) {
   const table = await processes()
   const roots = [...table.values()].filter(process => {
-    if (earlier.get(process.pid)?.start === process.start || process.pid === pid) {
+    const born = Date.parse(`${process.start} UTC`)
+
+    if (!Number.isFinite(born) || born < startedAt - START_SKEW_MS || process.pid === pid) {
       return false
     }
 
