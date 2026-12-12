@@ -222,6 +222,10 @@ export function selectionEnds({ field }: { field: HTMLElement }) {
   }
 }
 
+// Whether the field has a caret to speak of: one in it now, or one it kept when focus left.
+export const hasSelection = ({ field }: { field: HTMLElement }) =>
+  liveEnds({ field }) !== undefined || rememberedSelections.has(field)
+
 export function selectionRange({ field }: { field: HTMLElement }) {
   const {
     anchor,

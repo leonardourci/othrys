@@ -17,7 +17,7 @@ import { filterRows,prepareRow } from '#titan/suggestion-matches.ts'
 import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerChip } from './composer-chip.tsx'
-import { paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
+import { hasSelection,paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
 import { emptyHistory,record,step,type Snapshot } from './composer-history.ts'
 import { useComposerSources } from './composer-sources.tsx'
 import { useComposerUploads } from './composer-uploads.ts'
@@ -39,6 +39,13 @@ const GOAL_ROWS = filterRows({
   query: '',
 })
 
+// Where dictated text goes: the selection when recording began, and the draft it was read from.
+export type DictationSpot = {
+  start: number
+  end: number
+  text: string
+}
+
 export interface ComposerFieldHandle {
   input: HTMLDivElement | null
   read(): string
@@ -51,13 +58,13 @@ export interface ComposerFieldHandle {
   }): void
   attach({ files }: { files: File[] }): void
   insertBlock({ block }: { block: string }): string
-  caret(): number
+  caret(): DictationSpot
   insertText({
     text,
-    caret,
+    spot,
   }: {
     text: string
-    caret: number
+    spot: DictationSpot
   }): void
   mention(): void
   closePickers(): void
@@ -940,32 +947,53 @@ export function ComposerField({
     return edit.text
   }
 
-  // Where the next typed character would land: the caret while the field has focus, else the end.
-  const caret = () => input.current && document.activeElement === input.current
-    ? selectionRange({ field: input.current }).end
-    : draftView({ text: current.current }).display.length
+  // The selection the field has, or kept when focus left it; the end of the draft if it never had one.
+  const caret = (): DictationSpot => {
+    const field = input.current
+    const text = current.current
+    const length = draftView({ text }).display.length
 
-  // Dictated text goes in at a caret saved earlier, set off from the words around it, and the caret lands after it.
+    if (!field || !hasSelection({ field })) {
+      return {
+        start: length,
+        end: length,
+        text,
+      }
+    }
+
+    return {
+      ...selectionRange({ field }),
+      text,
+    }
+  }
+
+  // Dictated text replaces the selection saved when recording began, set off from the words around it, and the
+  // caret lands after it. If the draft changed meanwhile, the saved offsets no longer fit, so the caret now is used.
   const insertText = ({
     text,
-    caret: at,
+    spot,
   }: {
     text: string
-    caret: number
+    spot: DictationSpot
   }) => {
+    const target = spot.text === current.current ? spot : caret()
     const shown = draftView({ text: current.current }).display
-    const caretAt = Math.min(
-      at,
+    const start = Math.min(
+      target.start,
+      shown.length,
+    )
+    const end = Math.min(
+      target.end,
       shown.length,
     )
     const spaced = `${/\S$/.test(shown.slice(
       0,
-      caretAt,
-    )) ? ' ' : ''}${text.trim()}${/^\S/.test(shown.slice(caretAt)) ? ' ' : ''}`
+      start,
+    )) ? ' ' : ''}${text.trim()}${/^\S/.test(shown.slice(end)) ? ' ' : ''}`
     write(replaceDisplay({
       text: current.current,
-      from: caretAt,
-      to: caretAt,
+      from: start,
+      to: end,
       insert: spaced,
     }))
     input.current?.focus()
@@ -1107,6 +1135,10 @@ export function ComposerField({
       data-standalone={standalone}
       // Focus moving to the field's own chips stays inside it; only leaving the whole field counts as a blur.
       onBlur={event => {
+        if (input.current) {
+          selectionEnds({ field: input.current })
+        }
+
         if (!event.currentTarget.contains(event.relatedTarget)) {
           onBlur?.()
         }
