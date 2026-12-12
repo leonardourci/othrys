@@ -1,3 +1,4 @@
+import { canonical } from '#store/paths.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { processStart } from '#store/process-identity.ts'
@@ -406,6 +407,8 @@ export async function claimServer({
   return releaseClaim
 }
 
+const startupClaims = new Map<string, Promise<void>>()
+
 async function withStartupLock({
   claim,
   fn,
@@ -413,49 +416,67 @@ async function withStartupLock({
   claim: string
   fn(): void | Promise<void>
 }) {
-  privateDir({ dir: othrysHome() })
-  const db = new (sqlite().DatabaseSync)(join(
-    othrysHome(),
-    'server-startup.sqlite',
-  ))
+  const home = othrysHome()
+  privateDir({ dir: home })
+  const key = canonical({ path: home }) ?? home
+  const previous = startupClaims.get(key)
+  const done = Promise.withResolvers<void>()
+  startupClaims.set(
+    key,
+    done.promise,
+  )
 
   try {
-    db.exec('PRAGMA busy_timeout=5000')
+    await previous
+    const db = new (sqlite().DatabaseSync)(join(
+      home,
+      'server-startup.sqlite',
+    ))
 
     try {
-      db.exec('BEGIN IMMEDIATE')
-    } catch (error) {
-      if ((error as { errcode?: number }).errcode !== 5) {
-        throw error
-      }
-
-      let owner = 'another Othrys startup process'
+      db.exec('PRAGMA busy_timeout=5000')
 
       try {
-        const saved = JSON.parse(readFileSync(
-          claim,
-          'utf8',
-        )) as { pid?: unknown }
+        db.exec('BEGIN IMMEDIATE')
+      } catch (error) {
+        if ((error as { errcode?: number }).errcode !== 5) {
+          throw error
+        }
 
-        if (typeof saved.pid === 'number' && Number.isInteger(saved.pid) && saved.pid > 0) {
-          owner = `Othrys process ${saved.pid}`
+        let owner = 'another Othrys startup process'
+
+        try {
+          const saved = JSON.parse(readFileSync(
+            claim,
+            'utf8',
+          )) as { pid?: unknown }
+
+          if (typeof saved.pid === 'number' && Number.isInteger(saved.pid) && saved.pid > 0) {
+            owner = `Othrys process ${saved.pid}`
+          }
+        } catch (readError) {
+          if (!(readError instanceof SyntaxError) && (readError as NodeJS.ErrnoException).code !== 'ENOENT') {
+            throw readError
+          }
         }
-      } catch (readError) {
-        if (!(readError instanceof SyntaxError) && (readError as NodeJS.ErrnoException).code !== 'ENOENT') {
-          throw readError
-        }
+
+        throw new TitanError({
+          code: 'SERVER_STARTING',
+          message: `${owner} is holding the server startup lock. Wait for it to finish, then try again.`,
+          cause: error,
+        })
       }
 
-      throw new TitanError({
-        code: 'SERVER_STARTING',
-        message: `${owner} is holding the server startup lock. Wait for it to finish, then try again.`,
-        cause: error,
-      })
+      await fn()
+      db.exec('COMMIT')
+    } finally {
+      db.close()
     }
-
-    await fn()
-    db.exec('COMMIT')
   } finally {
-    db.close()
+    done.resolve()
+
+    if (startupClaims.get(key) === done.promise) {
+      startupClaims.delete(key)
+    }
   }
 }

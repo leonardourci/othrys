@@ -1,13 +1,14 @@
+import * as processIdentity from '#store/process-identity.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { claimServer, infoPath } from '#core/server-state.ts'
 import { startServer } from '#core/server-daemon.ts'
-import { othrys, parsed, startOthrys } from './setup/othrys.ts'
+import { othrys, parsed, startOthrys, until } from './setup/othrys.ts'
 
 const EARLY_ANSWER_WINDOW_MS = 1000
 
@@ -292,5 +293,63 @@ release()
     await stopped
     const release = await claimServer()
     release()
+  },
+)
+
+test(
+  'concurrent claims in one process wait for the pending process check without a SQLite refusal',
+  async () => {
+    const currentIdentity = 'current process identity'
+    const gate = Promise.withResolvers<string>()
+    let held = false
+    const identity = vi.spyOn(
+      processIdentity,
+      'processStart',
+    )
+      .mockResolvedValue(currentIdentity)
+      .mockImplementationOnce(async () => currentIdentity)
+      .mockImplementationOnce(() => {
+        held = true
+
+        return gate.promise
+      })
+    writeFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'server.lock',
+      ),
+      JSON.stringify({
+        pid: process.pid,
+        processStart: 'stale process identity',
+      }),
+    )
+    const first = claimServer()
+    const claims = [first]
+    void first.catch(() => {})
+
+    try {
+      await until({
+        what: 'the first claim to hold its asynchronous identity check',
+        check: () => held,
+      })
+      claims.push(claimServer())
+      setImmediate(() => gate.resolve(currentIdentity))
+      const results = await Promise.allSettled(claims)
+      expect(results[0]?.status).toBe('fulfilled')
+      expect(results[1]).toMatchObject({
+        status: 'rejected',
+        reason: { code: 'ALREADY_RUNNING' },
+      })
+    } finally {
+      gate.resolve(currentIdentity)
+
+      for (const result of await Promise.allSettled(claims)) {
+        if (result.status === 'fulfilled') {
+          result.value()
+        }
+      }
+
+      identity.mockRestore()
+    }
   },
 )
