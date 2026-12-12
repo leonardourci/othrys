@@ -59,11 +59,13 @@ const engine = createServer(async (
   let downloadedBytes = 0
 
   if (downloading) {
-    phase = 'downloading'; downloadedBytes = 1176180928
+    phase = 'downloading'
+    downloadedBytes = 1176180928
   }
 
   if (model.installed) {
-    phase = 'ready'; downloadedBytes = 2352361856
+    phase = 'ready'
+    downloadedBytes = 2352361856
   }
 
   res.writeHead(

@@ -70,7 +70,8 @@ server.listen(
 process.stdin.on(
   'end',
   () => {
-    server.closeAllConnections(); server.close()
+    server.closeAllConnections()
+    server.close()
   },
 )
 process.stdin.resume()

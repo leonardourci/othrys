@@ -133,6 +133,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
         }
       })
         .catch(() => {
+          asset = undefined
           checkedAt = 0
           state = {
             ...state,

@@ -132,6 +132,7 @@ test(
     for (const invalid of [
       'not-json',
       '{}',
+      '{"phase":"downloading","model":{"id":"my-engine","name":"My engine","filename":"model","bytes":100,"installed":false},"models":[],"downloadedBytes":1e999,"totalBytes":100}',
     ]) {
       statusResponse = invalid
       const invalidStatus = await fetch(

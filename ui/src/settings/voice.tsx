@@ -176,6 +176,10 @@ export function VoiceSettingsEditor({
         } catch (failure) {
           if (!controller.signal.aborted) {
             setError(failure instanceof Error ? failure.message : 'The voice server is unavailable.')
+            timer = setTimeout(
+              poll,
+              IDLE_POLL_MS,
+            )
           }
         }
       }

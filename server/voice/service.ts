@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { observeVoiceLine } from './observability.ts'
 import { TitanError } from '#store/errors.ts'
 import { voiceProgram, type VoiceProgramOptions } from './program.ts'
-import { VOICE_MODEL, type VoiceStatus } from './model.ts'
+import { isVoiceStatus, VOICE_MODEL, type VoiceStatus } from './model.ts'
 
 const START_TIMEOUT_MS = 20_000
 const REQUEST_TIMEOUT_MS = 120_000
@@ -144,6 +144,9 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
           if (!text.includes('\n')) {
             return
           }
+
+          launched.stdout.removeAllListeners('data')
+          launched.stdout.resume()
 
           try {
             const ready = JSON.parse(line) as { url: string }
@@ -331,7 +334,7 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         body: undefined,
       } : input)
 
-      if (result.status === 200 && input.path !== '/v1/audio/transcriptions') {
+      if (result.status === 200 && input.path !== '/v1/audio/transcriptions' && isVoiceStatus({ value: result.body })) {
         const status = result.body as VoiceStatus
         const decorated = {
           ...status,

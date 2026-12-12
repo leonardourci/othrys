@@ -106,7 +106,8 @@ export function isVoiceStatus({ value }: { value: unknown }): boolean {
     'unloaded',
     'error',
   ]
-  const counts = typeof status.downloadedBytes === 'number' && typeof status.totalBytes === 'number'
+  const counts = typeof status.downloadedBytes === 'number' && Number.isFinite(status.downloadedBytes) &&
+    typeof status.totalBytes === 'number' && Number.isFinite(status.totalBytes)
 
   if (typeof status.phase !== 'string' || !phases.includes(status.phase) || !counts) {
     return false

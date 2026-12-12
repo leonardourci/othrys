@@ -277,7 +277,7 @@ export async function voiceRoute({
         operation: 'voice.request.error',
         action: route.upstream,
         level: 'error',
-        error,
+        error: undefined,
         code: 'VOICE_UNAVAILABLE',
       })
     }
