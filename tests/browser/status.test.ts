@@ -167,37 +167,6 @@ test(
 )
 
 test(
-  'a send the server has not accepted shows Sending… and an accepted one waits for Claude…',
-  async () => {
-    const titan = await othrys.titan()
-    const key = 'pending-ack'
-    await titan.startTask({ key })
-    const task = await titan.task({ key })
-    const page = await openHomePage({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const card = await until({
-      what: 'the worker session to be idle',
-      check: () => {
-        const current = page.read().home.scopes[titan.id]?.state.cards[task.id]
-
-        return current?.sessionActivity === 'finished' ? current : undefined
-      },
-    }).finally(() => page.close())
-
-    expect(observedStatus({
-      card,
-      pending: { accepted: false },
-    }).text).toBe('sending…')
-    expect(observedStatus({
-      card,
-      pending: { accepted: true },
-    }).text).toMatch(/^waiting for .+…$/)
-  },
-)
-
-test(
   'hook activity updates the card and chat and saves only its turn changes',
   async () => {
     const titan = await othrys.titan()
@@ -305,12 +274,15 @@ test(
     })
     await recordBadges({ selectors: { titan: badge } })
 
-    for (const {
-      text,
-      label,
-      tool,
-    } of turns) {
-      const pendingLabel = 'Sending…'
+    for (const [
+      index,
+      {
+        text,
+        label,
+        tool,
+      },
+    ] of turns.entries()) {
+      const pendingLabel = index === 0 ? 'Starting…' : 'Waiting for Claude…'
       const turn = othrys.claude.plan({
         titan: titan.id,
         text,
@@ -339,7 +311,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => ({
             active: window.badgeFrames.filter(frame => frame.titan === ${JSON.stringify(label)}).length,
-            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => ![${JSON.stringify(pendingLabel)}, 'Waiting for Claude…', 'Starting…', 'Thinking', 'Working'].includes(frame.titan)),
+            interrupted: window.badgeFrames.slice(window.sendFrames.titan).filter(frame => ![${JSON.stringify(pendingLabel)}, 'Thinking', 'Working'].includes(frame.titan)),
           }))));
         `,
         })
@@ -559,8 +531,8 @@ test(
     `,
     })
     expect(JSON.parse(firstSend)).toEqual({
-      pill: 'Sending…',
-      task: 'Sending…',
+      pill: 'Starting…',
+      task: 'Starting…',
     })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
     await releaseSends()
@@ -627,8 +599,8 @@ test(
         `,
         })
         expect(JSON.parse(started)).toEqual({
-          pill: 'Sending…',
-          task: 'Sending…',
+          pill: 'Waiting for Claude…',
+          task: 'Waiting for Claude…',
         })
 
         await releaseSends()
@@ -641,7 +613,7 @@ test(
           await page.eval(() => new Promise(requestAnimationFrame));
           console.log(JSON.stringify(await page.eval(() => {
             const frames = window.badgeFrames.slice(window.sendFrames.worker);
-            const active = ['Sending…', 'Waiting for Claude…', 'Thinking', 'Working'];
+            const active = ['Waiting for Claude…', 'Thinking', 'Working'];
             return {
               active: frames.filter(frame => frame.pill === ${JSON.stringify(label)} && frame.task === ${JSON.stringify(label)}).length,
               interrupted: frames.filter(frame => !active.includes(frame.pill) || !active.includes(frame.task)),
@@ -729,8 +701,8 @@ test(
     `,
     })
     expect(JSON.parse(pending)).toEqual({
-      pill: 'Sending…',
-      task: 'Sending…',
+      pill: 'Waiting for Codex…',
+      task: 'Waiting for Codex…',
     })
     await releaseSends()
     const result = await chrome({
