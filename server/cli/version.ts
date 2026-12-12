@@ -139,7 +139,10 @@ export async function gitVersion({ root }: { root: string }): Promise<OthrysVers
     })
 
     return {
-      label: await sinceRelease({ root, commit }) ?? canary({
+      label: await sinceRelease({
+        root,
+        commit,
+      }) ?? canary({
         major: '0',
         minor: '0',
         patch: 1n,
