@@ -356,7 +356,9 @@ if (args[0] === 'api') {
       content: JSON.stringify({
         ...pr,
         ...pr.pushAfterView,
-        pushAfterView: undefined,
+        pushAfterView: pr.pushAfterView.repeat
+          ? { head: pr.head, repeat: true }
+          : undefined,
       }),
     })
   }

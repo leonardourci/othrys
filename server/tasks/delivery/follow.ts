@@ -91,7 +91,7 @@ function workerNews({
     news.push(`Changes requested by ${requested.join(', ')} on ${observed.url}. Read the review with \`gh-axi pr view ${number}${repo} --reviews\`, address it on your branch and push.`)
   }
 
-  if (status.checks.failed > failedChecks({ checks: link.checks })) {
+  if (status.checks && status.checks.failed > failedChecks({ checks: link.checks })) {
     news.push(`Checks failed on ${observed.url}: ${status.checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
   }
 
@@ -100,7 +100,7 @@ function workerNews({
     news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
   }
 
-  const finished = link.checks !== undefined && link.checks !== status.checks.summary
+  const finished = status.checks && link.checks !== undefined && link.checks !== status.checks.summary
     && status.checks.pending === 0 && status.checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
@@ -427,11 +427,12 @@ export async function followPullRequests({
     const reviewedReviewCount = reviewedChangeRequests === undefined
       ? link.reviewedReviewCount
       : status.reviewCount
-    const checksPending = status.state === 'open' && status.checks.pending > 0
-    const pendingStateUnchanged = checksPending === (link.pendingChecksSince !== undefined)
+    const checks = status.checks
+    const checksPending = status.state === 'open' && (checks?.pending ?? 0) > 0
+    const pendingStateUnchanged = !checks || checksPending === (link.pendingChecksSince !== undefined)
     const sameUrl = status.url === undefined || link.url === status.url
     const workflowTimingUnavailable = status.pendingWorkflows === null
-    const checksHead = workflowTimingUnavailable && !status.head ? link.checksHead : status.head
+    const checksHead = checks ? status.head : link.checksHead
 
     const workflowsFor = ({
       current,
@@ -440,6 +441,10 @@ export async function followPullRequests({
       current: Link
       at: string
     }) => {
+      if (!checks) {
+        return current.pendingWorkflows
+      }
+
       const previous = current.checksHead === (checksHead ?? current.checksHead)
         ? current.pendingWorkflows
         : undefined
@@ -454,14 +459,15 @@ export async function followPullRequests({
       }))
     }
 
-    const known = sameUrl && link.state === observedState && link.checks === status.checks.summary
+    const known = sameUrl && link.state === observedState && (!checks || link.checks === checks.summary)
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome && !link.unread && pendingStateUnchanged
       && link.checksHead === checksHead
-      && Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable
+      && Boolean(link.checksVerificationUnavailable) === !checks
+      && (!checks || Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable)
       && JSON.stringify(link.pendingWorkflows) === JSON.stringify(workflowsFor({
         current: link,
         at: '',
@@ -490,14 +496,15 @@ export async function followPullRequests({
           ...current,
           url: status.url ?? current.url,
           state: observedState,
-          checks: status.checks.summary,
-          pendingChecksSince: checksPending ? firstPendingAt : undefined,
-          checksHead,
+          checks: checks?.summary ?? current.checks,
+          pendingChecksSince: checks ? (checksPending ? firstPendingAt : undefined) : current.pendingChecksSince,
+          checksHead: checks ? checksHead : current.checksHead,
+          checksVerificationUnavailable: checks ? undefined : true,
           pendingWorkflows: workflowsFor({
             current,
             at,
           }),
-          workflowTimingUnavailable: workflowTimingUnavailable || undefined,
+          workflowTimingUnavailable: checks ? workflowTimingUnavailable || undefined : current.workflowTimingUnavailable,
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,

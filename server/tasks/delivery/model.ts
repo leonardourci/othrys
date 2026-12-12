@@ -47,6 +47,7 @@ export interface Link {
   checks?: string
   pendingChecksSince?: string
   checksHead?: string
+  checksVerificationUnavailable?: boolean
   pendingWorkflows?: PendingWorkflow[]
   workflowTimingUnavailable?: boolean
   comments?: number
@@ -160,6 +161,7 @@ export const canonicalPullRequestUrl = ({
 
 export function readyForReview({ link }: { link: Link }): boolean {
   return link.kind === 'github_pr' && link.state === 'open' && link.draft === false
+    && !link.checksVerificationUnavailable
 }
 
 export function newlyConflicting({

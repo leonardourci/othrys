@@ -329,7 +329,8 @@ export function createStallChecks({
 
     const pending = card.links.flatMap<StallItem>(link => {
       if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
-        || link.workflowTimingUnavailable || pendingChecks({ checks: link.checks }) === 0) {
+        || link.checksVerificationUnavailable || link.workflowTimingUnavailable
+        || pendingChecks({ checks: link.checks }) === 0) {
         return []
       }
 

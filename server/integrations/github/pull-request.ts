@@ -335,7 +335,7 @@ export interface PullRequestStatus {
   title?: string
   state: LinkState
   draft: boolean
-  checks: PullRequestChecks
+  checks?: PullRequestChecks
   head?: string
   pendingWorkflows?: PendingWorkflow[] | null
   // Conversation comments and reviews together.
@@ -426,13 +426,8 @@ async function readPullRequestStatus({
     throw new Error('GitHub pull request has no canonical URL')
   }
 
-  const checks = checkCounts({
-    summary: field({
-      out: stdout,
-      key: 'checks',
-    }) ?? '',
-  })
-  const sameHead = before?.head?.sha === details?.head?.sha
+  const currentHead = details?.head?.sha
+  const sameHead = Boolean(currentHead) && before?.head?.sha === currentHead
 
   if (!sameHead && retry) {
     return readPullRequestStatus({
@@ -441,10 +436,16 @@ async function readPullRequestStatus({
     })
   }
 
-  const head = sameHead ? details?.head?.sha : undefined
+  const head = sameHead ? currentHead : undefined
+  const checks = head ? checkCounts({
+    summary: field({
+      out: stdout,
+      key: 'checks',
+    }) ?? '',
+  }) : undefined
   let pendingWorkflows: PendingWorkflow[] | null | undefined
 
-  if (state === 'open' && checks.pending > 0) {
+  if (state === 'open' && checks && checks.pending > 0) {
     pendingWorkflows = null
 
     if (head && details?.head) {

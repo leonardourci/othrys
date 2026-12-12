@@ -6,7 +6,7 @@ import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import type { Link } from '#tasks/delivery/model.ts'
+import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { ownerGates } from '#tasks/owner-gates.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
 import { pullRequestStatus } from '#integrations/github/pull-request.ts'
@@ -1660,7 +1660,7 @@ test.each([
       })
       const pushed = await pullRequestStatus({ url: prUrl })
       expect(pushed?.head).toBe(nextHead)
-      expect(pushed?.checks.summary).toBe('2 passed, 2 total')
+      expect(pushed?.checks?.summary).toBe('2 passed, 2 total')
     }
 
     writeRun({
@@ -1942,5 +1942,68 @@ test.each([
       await observeStallPolls()
       expect(alarms()).toBe(3)
     }
+  },
+)
+
+test(
+  'moving PR heads preserve saved checks and resume verification when stable',
+  async () => {
+    const { titan } = await watchedTitan()
+    const { key, file } = await stalledPullRequest({
+      titan,
+      number: 204,
+      draft: false,
+      checks: '1 passed, 1 total',
+    })
+    const saved = await refreshPullRequest({
+      titan,
+      key,
+      checks: '1 passed, 1 total',
+    })
+    expect(saved.checksHead).toBeDefined()
+
+    const nextHead = 'd'.repeat(40)
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        head: 'c'.repeat(40),
+        checks: '1 failed, 1 total',
+        title: 'Updated while pushing',
+        comments: 1,
+        pushAfterView: {
+          head: nextHead,
+          repeat: true,
+        },
+      }),
+    )
+    const moving = await refreshPullRequest({
+      titan,
+      key,
+      checks: '1 passed, 1 total',
+      comments: 1,
+      head: saved.checksHead,
+    })
+    expect(moving.title).toBe('Updated while pushing')
+    expect(moving.checksVerificationUnavailable).toBe(true)
+    expect(readyForReview({ link: moving })).toBe(false)
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        head: nextHead,
+        checks: '2 passed, 2 total',
+        comments: 1,
+      }),
+    )
+    const recovered = await refreshPullRequest({
+      titan,
+      key,
+      checks: '2 passed, 2 total',
+      head: nextHead,
+    })
+    expect(recovered.checksVerificationUnavailable).toBeUndefined()
+    expect(readyForReview({ link: recovered })).toBe(true)
   },
 )
