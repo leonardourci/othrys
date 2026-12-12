@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
+import { activeBuildDirectory } from '#upgrade/pending.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
 const root = join(
@@ -186,6 +187,22 @@ const restartPrepared = async () => {
 
 afterEach(restartPrepared)
 
+const activeUi = () => {
+  const directory = activeBuildDirectory({ root: folder.install })
+
+  if (!directory) {
+    throw new Error('The upgrade did not activate a runtime.')
+  }
+
+  return readFileSync(
+    join(
+      directory,
+      'ui/index.html',
+    ),
+    'utf8',
+  )
+}
+
 const upgrade = async ({ state }: { state: string }) => {
   const before = othrys.home().scopes[titan.id]?.state.upgrades?.length ?? 0
   await titan.owner({
@@ -254,13 +271,7 @@ test(
       'utf8',
     )).toContain('Old UI')
     await restartPrepared()
-    expect(readFileSync(
-      join(
-        folder.install,
-        'dist/ui/index.html',
-      ),
-      'utf8',
-    )).toContain('Prebuilt UI')
+    expect(activeUi()).toContain('Prebuilt UI')
 
     expect(operation.reasons?.join('\n')).toContain('verified CI build')
   },
@@ -395,13 +406,7 @@ test.each([
       'utf8',
     )).toContain('Old UI')
     await restartPrepared()
-    expect(readFileSync(
-      join(
-        folder.install,
-        'dist/ui/index.html',
-      ),
-      'utf8',
-    )).toContain('local')
+    expect(activeUi()).toContain('local')
     expect(operation.reasons?.join('\n')).toContain(reason)
   },
 )
