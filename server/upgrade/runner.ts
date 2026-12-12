@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { prepareActivation } from './pending.ts'
-import { installPrebuilt } from './artifacts.ts'
+import { activeBuildDirectory, finishCheckoutBuild, prepareActivation } from './pending.ts'
+import { installPrebuilt, RUNTIME_LAYOUT } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
@@ -992,6 +992,7 @@ async function upgrade({
   let checkoutMayHaveChanged = head === mergeTarget
   let savingLocalWork = false
   let staging: string | undefined
+  let checkoutInstallStarted = false
 
   const saveAttempt = () => {
     replaceFile({
@@ -1232,38 +1233,62 @@ async function upgrade({
       })
     }
 
-    const destination = mkdtempSync(join(
-      root,
-      '.othrys-build-',
-    ))
-    staging = destination
-    const source = join(
-      destination,
-      'source',
-    )
-    const gitDirectory = await git({
+    const layoutSource = 'server/upgrade/artifacts.ts'
+    const layoutEntry = await git({
       root,
       args: [
-        'rev-parse',
-        '--absolute-git-dir',
+        'ls-tree',
+        pulled,
+        '--',
+        layoutSource,
       ],
       signal,
     })
-    const buildEnvironment = {
-      GIT_DIR: gitDirectory,
+    const layoutDeclaration = layoutEntry && await git({
+      root,
+      args: [
+        'show',
+        `${pulled}:${layoutSource}`,
+      ],
+      signal,
+    })
+    const compatible = layoutDeclaration.split('\n').includes(`export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'`)
+    const destination = compatible ? mkdtempSync(join(
+      root,
+      '.othrys-build-',
+    )) : undefined
+    staging = destination
+    const source = destination ? join(
+      destination,
+      'source',
+    ) : root
+    const buildEnvironment = destination ? {
+      GIT_DIR: await git({
+        root,
+        args: [
+          'rev-parse',
+          '--absolute-git-dir',
+        ],
+        signal,
+      }),
       GIT_WORK_TREE: source,
-    }
+    } : undefined
 
     await step({
       name: 'install',
       work: async () => {
-        await prepareSource({
-          root,
-          staging: destination,
-          source,
-          commit: pulled,
-          signal,
-        })
+        if (destination) {
+          await prepareSource({
+            root,
+            staging: destination,
+            source,
+            commit: pulled,
+            signal,
+          })
+        } else {
+          checkoutInstallStarted = true
+        }
+
         await pnpm({
           root: source,
           args: [
@@ -1279,7 +1304,10 @@ async function upgrade({
       name: 'build',
       work: async () => {
         const tag = targetRef && RELEASE_TAG.test(targetRef) ? targetRef.slice('refs/tags/'.length) : undefined
-        const artifact = channel === 'stable' && !targetRef ? {
+        const artifact = !destination ? {
+          installed: false,
+          reason: 'The target has no compatible private runtime layout. Installing and building in the checkout.',
+        } : channel === 'stable' && !targetRef ? {
           installed: false,
           reason: 'The interrupted upgrade did not record its release ref. Building locally.',
         } : await installPrebuilt({
@@ -1302,6 +1330,10 @@ async function upgrade({
             signal,
           })
         }
+
+        if (!destination) {
+          finishCheckoutBuild({ root })
+        }
       },
     })
 
@@ -1314,7 +1346,7 @@ async function upgrade({
             'shell:refresh',
           ],
           signal,
-          buildDirectory: source,
+          buildDirectory: destination ? source : undefined,
           env: buildEnvironment,
         })
       } catch (error) {
@@ -1341,28 +1373,31 @@ async function upgrade({
 
     signal?.throwIfAborted()
 
-    renameSync(
-      join(
+    const version = (readBuildVersion({
+      out: join(
         source,
         'dist',
       ),
-      join(
-        destination,
-        'dist',
-      ),
-    )
-    const version = (readBuildVersion({
-      out: join(
-        destination,
-        'dist',
-      ),
     }) ?? gitVersion({ root }))?.label
-    prepareActivation({
-      root,
-      commit: pulled,
-      staging: destination,
-    })
-    staging = undefined
+
+    if (destination) {
+      renameSync(
+        join(
+          source,
+          'dist',
+        ),
+        join(
+          destination,
+          'dist',
+        ),
+      )
+      prepareActivation({
+        root,
+        commit: pulled,
+        staging: destination,
+      })
+      staging = undefined
+    }
 
     return ended({
       result: {
@@ -1394,6 +1429,8 @@ async function upgrade({
           mergeTarget,
           stashes: savedStashes,
           reasons,
+          checkoutInstallStarted,
+          rebuildCheckout: cut || failed === 'build',
         })
         rolledBack = true
       }
@@ -1534,12 +1571,16 @@ async function rollback({
   mergeTarget,
   stashes,
   reasons,
+  checkoutInstallStarted,
+  rebuildCheckout,
 }: {
   root: string
   from: string
   mergeTarget?: string
   stashes: string[]
   reasons: string[]
+  checkoutInstallStarted: boolean
+  rebuildCheckout: boolean
 }) {
   const head = await git({
     root,
@@ -1577,6 +1618,26 @@ async function rollback({
       mergeTarget,
       reasons,
     })
+  }
+
+  if (checkoutInstallStarted) {
+    await pnpm({
+      root,
+      args: [
+        'install',
+        '--frozen-lockfile',
+      ],
+    })
+
+    if (rebuildCheckout && !activeBuildDirectory({ root })) {
+      await pnpm({
+        root,
+        args: [
+          'run',
+          'build',
+        ],
+      })
+    }
   }
 
   for (const saved of stashes) {

@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { activeBuildDirectory, activatePendingBuild, pendingBuild, prepareActivation, reclaimInactiveBuilds } from '#upgrade/pending.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { until } from './setup/until.ts'
 import { git, upgradeFolder } from './setup/upgrade.ts'
@@ -340,6 +341,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       ),
       JSON.stringify({
         commit,
+        runtimeLayout: RUNTIME_LAYOUT,
         sha256: createHash('sha256').update(readFileSync(archive))
           .digest('hex'),
       }),
@@ -1176,4 +1178,309 @@ writeFileSync('dist/version.json', JSON.stringify({ label: 'v0.0.1-canary.1', co
       { encoding: 'utf8' },
     ).trim()).toBe('runtime dependency works')
   },
+)
+
+test(
+  'returning to a compatible release from before prebuilt upgrades restores the checkout runtime',
+  async () => {
+    const root = join(
+      process.env.TMPDIR!,
+      'legacy-stable-return',
+    )
+    mkdirSync(root)
+    upgradeFolder({ root })
+    const pnpm = process.env.OTHRYS_TEST_PNPM
+
+    if (!pnpm) {
+      throw new Error('The stable return test needs pnpm on the original PATH.')
+    }
+
+    const originalPath = process.env.PATH
+    const bin = join(
+      root,
+      'real-pnpm',
+    )
+    mkdirSync(bin)
+    writeFileSync(
+      join(
+        bin,
+        'pnpm',
+      ),
+      `#!/bin/sh\nexec '${pnpm.replaceAll(
+        "'",
+        "'\\''",
+      )}' "$@"\n`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${bin}:${originalPath}`
+    const home = join(
+      root,
+      'home',
+    )
+    const originalHome = process.env.OTHRYS_HOME
+    process.env.OTHRYS_HOME = home
+    const info = join(
+      home,
+      'server.json',
+    )
+    let child: ReturnType<typeof spawn> | undefined
+    const serverInfo = () => existsSync(info) ? JSON.parse(readFileSync(
+      info,
+      'utf8',
+    )) as {
+      pid: number
+      port: number
+    } : undefined
+    onTestFinished(async () => {
+      process.env.PATH = originalPath
+      process.env.OTHRYS_HOME = originalHome
+      const server = serverInfo()
+
+      if (server) {
+        process.kill(
+          server.pid,
+          'SIGTERM',
+        )
+        await until({
+          what: 'the stable return server to stop',
+          check: () => !existsSync(info),
+        })
+      } else {
+        child?.kill('SIGTERM')
+      }
+    })
+    const current = git({
+      cwd: repository,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    const stable = git({
+      cwd: repository,
+      args: [
+        'log',
+        '--format=%H',
+        '--diff-filter=A',
+        'HEAD',
+        '--',
+        'server/store/home-format.json',
+      ],
+    }).split('\n').at(-1)!
+    const origin = join(
+      root,
+      'stable-origin.git',
+    )
+    git({
+      cwd: root,
+      args: [
+        'clone',
+        '--bare',
+        '--shared',
+        repository,
+        origin,
+      ],
+    })
+    git({
+      cwd: origin,
+      args: [
+        'update-ref',
+        'refs/heads/main',
+        current,
+      ],
+    })
+    expect(git({
+      cwd: origin,
+      args: [
+        'ls-tree',
+        stable,
+        '--',
+        'server/upgrade/artifacts.ts',
+      ],
+    })).toBe('')
+    git({
+      cwd: origin,
+      args: [
+        'tag',
+        'v999.0.0',
+        stable,
+      ],
+    })
+    const checkout = join(
+      root,
+      'checkout',
+    )
+    git({
+      cwd: root,
+      args: [
+        'clone',
+        '--branch',
+        'main',
+        origin,
+        checkout,
+      ],
+    })
+    const env = {
+      ...process.env,
+      CI: 'true',
+    }
+    await execute(
+      pnpm,
+      [
+        'install',
+        '--frozen-lockfile',
+      ],
+      {
+        cwd: checkout,
+        env,
+      },
+    )
+    const generated = join(
+      repository,
+      'dist',
+    )
+    cpSync(
+      generated,
+      join(
+        checkout,
+        'dist',
+      ),
+      { recursive: true },
+    )
+    const pending = pendingBuild({ root: checkout })
+    const stage = () => {
+      const output = join(
+        pending,
+        'dist',
+      )
+      mkdirSync(
+        pending,
+        { recursive: true },
+      )
+      cpSync(
+        generated,
+        output,
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          output,
+          'ui/index.html',
+        ),
+        '<h1>Canary runtime</h1>',
+      )
+      prepareActivation({
+        root: checkout,
+        commit: current,
+      })
+    }
+    stage()
+    activatePendingBuild({ root: checkout })
+    const cli = join(
+      checkout,
+      'dist/cli/othrys.js',
+    )
+    child = spawn(
+      process.execPath,
+      [
+        cli,
+        'serve',
+        '--port',
+        '0',
+      ],
+      {
+        env,
+        stdio: 'ignore',
+      },
+    )
+    const initial = await until({
+      what: 'the installed canary to answer',
+      check: async () => {
+        const server = serverInfo()
+
+        try {
+          return server && (await fetch(`http://127.0.0.1:${server.port}/health`)).ok ? server : undefined
+        } catch {
+          return undefined
+        }
+      },
+    })
+    expect(await fetch(`http://127.0.0.1:${initial.port}/`).then(response => response.text())).toContain('Canary runtime')
+    stage()
+
+    const result = await runUpgrade({
+      root: checkout,
+      channel: 'stable',
+    })
+    expect(result).toMatchObject({
+      state: 'upgraded',
+      to: stable,
+      reasons: expect.arrayContaining([expect.stringContaining('building in the checkout')]),
+    })
+    expect(existsSync(pending)).toBe(false)
+    expect(activeBuildDirectory({ root: checkout })).toBeUndefined()
+    const restart = pathToFileURL(join(
+      checkout,
+      'dist/upgrade/restart.js',
+    )).href
+    await execute(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        'const { restartOthrys } = await import(process.argv[1]); await restartOthrys()',
+        restart,
+      ],
+      { env },
+    )
+    const running = serverInfo()!
+    expect(running.pid).not.toBe(initial.pid)
+    const url = `http://127.0.0.1:${running.port}`
+    const health = await fetch(`${url}/health`)
+    expect(health.ok).toBe(true)
+    expect(await health.json()).toMatchObject({ pid: running.pid })
+    const stableUi = readFileSync(
+      join(
+        checkout,
+        'dist/ui/index.html',
+      ),
+      'utf8',
+    )
+    const script = /src="([^"]+\.js)"/.exec(stableUi)![1]
+    expect(await fetch(url).then(response => response.text())).toContain(script)
+    expect((await fetch(new URL(
+      script,
+      url,
+    ))).ok).toBe(true)
+    const version = JSON.parse(readFileSync(
+      join(
+        checkout,
+        'dist/version.json',
+      ),
+      'utf8',
+    )) as { commit: string }
+    expect(version.commit).toBeTruthy()
+    expect(stable.startsWith(version.commit)).toBe(true)
+    const { stdout: upgradeRoot } = await execute(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        'const { OTHRYS_ROOT } = await import(process.argv[1]); console.log(OTHRYS_ROOT)',
+        pathToFileURL(join(
+          checkout,
+          'dist/upgrade/runner.js',
+        )).href,
+      ],
+      { env },
+    )
+    expect(upgradeRoot.trim()).toBe(git({
+      cwd: checkout,
+      args: [
+        'rev-parse',
+        '--show-toplevel',
+      ],
+    }))
+  },
+  180_000,
 )

@@ -7,6 +7,7 @@ import { parse } from 'yaml'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { activeBuildDirectory } from '#upgrade/pending.ts'
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
 const root = join(
@@ -73,10 +74,12 @@ const archive = ({
   manifestCommit = commit,
   embeddedCommit = commit,
   checksum = true,
+  runtimeLayout = RUNTIME_LAYOUT,
 }: {
   manifestCommit?: string
   embeddedCommit?: string
   checksum?: boolean
+  runtimeLayout?: string | null
 } = {}) => {
   writeFileSync(
     join(
@@ -106,6 +109,13 @@ const archive = ({
     assets,
     'othrys-server.tar.gz',
   )
+  writeFileSync(
+    join(
+      contents,
+      'dist/runtime-layout',
+    ),
+    RUNTIME_LAYOUT,
+  )
   execFileSync(
     'tar',
     [
@@ -125,6 +135,7 @@ const archive = ({
     ),
     JSON.stringify({
       commit: manifestCommit,
+      runtimeLayout: runtimeLayout ?? undefined,
       sha256,
     }),
   )
@@ -187,6 +198,21 @@ const restartPrepared = async () => {
 }
 
 afterEach(restartPrepared)
+
+test.each([
+  { runtimeLayout: null },
+  { runtimeLayout: 'future' },
+])(
+  'an artifact with runtime layout $runtimeLayout falls back to an isolated build',
+  async ({ runtimeLayout }) => {
+    archive({ runtimeLayout })
+    const operation = await upgrade({ state: 'waiting' })
+    expect(operation.reasons?.join('\n')).toContain('no compatible runtime layout')
+    expect(folder.built()).toBe('local')
+    await restartPrepared()
+    expect(activeUi()).toContain('local')
+  },
+)
 
 const activeUi = () => {
   const directory = activeBuildDirectory({ root: folder.install })
@@ -757,6 +783,7 @@ test.each([
     ))
     expect(manifest).toEqual({
       commit,
+      runtimeLayout: RUNTIME_LAYOUT,
       sha256: createHash('sha256').update(bytes)
         .digest('hex'),
     })

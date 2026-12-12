@@ -7,6 +7,8 @@ import { readBuildVersion } from '#cli/version.ts'
 import { installBuild } from './staged-build.ts'
 import type { UpgradeChannel } from './model.ts'
 
+export const RUNTIME_LAYOUT = 'flat-v1'
+
 export const buildArtifactFiles = ({ tag }: { tag?: string } = {}) => {
   const name = tag ? `othrys-server-${tag}` : 'othrys-server'
 
@@ -248,6 +250,7 @@ async function verifyAndInstall({
   )) as {
     commit: string
     sha256: string
+    runtimeLayout?: string
   }
 
   if (manifest.commit !== commit) {
@@ -326,6 +329,29 @@ async function verifyAndInstall({
     staged,
     'ui/index.html',
   ))
+
+  if (manifest.runtimeLayout !== RUNTIME_LAYOUT) {
+    return false
+  }
+
+  const layout = await readFile(
+    join(
+      staged,
+      'runtime-layout',
+    ),
+    'utf8',
+  ).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
+
+    throw error
+  })
+
+  if (layout !== RUNTIME_LAYOUT) {
+    return false
+  }
+
   installBuild({
     root,
     staged,
@@ -342,6 +368,8 @@ async function verifyAndInstall({
     signal,
   })
   signal?.throwIfAborted()
+
+  return true
 }
 
 export async function installPrebuilt({
@@ -386,7 +414,7 @@ export async function installPrebuilt({
       }
     }
 
-    await verifyAndInstall({
+    const installed = await verifyAndInstall({
       directory,
       root,
       commit,
@@ -395,8 +423,8 @@ export async function installPrebuilt({
     })
 
     return {
-      installed: true,
-      reason: `Prepared verified CI build for ${commit}.`,
+      installed,
+      reason: installed ? `Prepared verified CI build for ${commit}.` : 'The CI build has no compatible runtime layout. Building locally.',
     }
   } finally {
     await rm(

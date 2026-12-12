@@ -1,4 +1,5 @@
 import { activatePendingBuild } from '#upgrade/pending.ts'
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 // A throwaway Othrys folder whose fake pnpm runs the commit's own install.sh and build.sh, so a commit decides what fails.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -430,7 +431,23 @@ esac
     authorCheckout: author,
     install,
     first,
-    publish,
+    publish({ files, ...options }: Parameters<typeof publish>[0]): ReturnType<typeof publish> {
+      mkdirSync(
+        join(
+          this.authorCheckout,
+          'server/upgrade',
+        ),
+        { recursive: true },
+      )
+
+      return publish({
+        ...options,
+        files: {
+          'server/upgrade/artifacts.ts': `export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'\n`,
+          ...files,
+        },
+      })
+    },
     release,
     reset,
     activate: ({ commit }: { commit: string }) => {

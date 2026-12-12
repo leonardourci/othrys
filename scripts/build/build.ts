@@ -4,6 +4,7 @@ import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
 import { stagedBuild } from '#upgrade/staged-build.ts'
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
 const EXECUTABLE_MODE = 0o755
 
@@ -99,6 +100,13 @@ try {
         out,
         version,
       })
+      writeFileSync(
+        join(
+          out,
+          'runtime-layout',
+        ),
+        RUNTIME_LAYOUT,
+      )
 
       const alias = join(
         out,

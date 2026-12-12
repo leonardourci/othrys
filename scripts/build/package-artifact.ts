@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildArtifactFiles } from '#upgrade/artifacts.ts'
+import { buildArtifactFiles, RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { writeBuildVersion } from '#cli/version.ts'
 
 const root = process.cwd()
@@ -47,6 +47,18 @@ mkdirSync(
   { recursive: true },
 )
 const files = buildArtifactFiles({ tag })
+const runtimeLayout = readFileSync(
+  join(
+    root,
+    'dist/runtime-layout',
+  ),
+  'utf8',
+)
+
+if (runtimeLayout !== RUNTIME_LAYOUT) {
+  throw new Error('The server build has an incompatible runtime layout.')
+}
+
 const archive = join(
   directory,
   files.archive,
@@ -69,6 +81,7 @@ writeFileSync(
   ),
   JSON.stringify({
     commit,
+    runtimeLayout,
     sha256: createHash('sha256').update(readFileSync(archive))
       .digest('hex'),
   }),

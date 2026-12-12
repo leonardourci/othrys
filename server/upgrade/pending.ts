@@ -265,6 +265,39 @@ export function activatePendingBuild({ root }: { root: string }): boolean {
   })
 }
 
+export function finishCheckoutBuild({ root }: { root: string }) {
+  if (!hasPendingBuild({ root }) && !activeBuild({ root })) {
+    return
+  }
+
+  withBuildActivationLock({
+    root,
+    fn: () => {
+      for (const directory of [
+        previousPendingBuild({ root }),
+        pendingBuild({ root }),
+      ]) {
+        rmSync(
+          directory,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+
+      rmSync(
+        join(
+          root,
+          'dist',
+          POINTER,
+        ),
+        { force: true },
+      )
+    },
+  })
+}
+
 function activateBuild({ root }: { root: string }): boolean {
   restorePendingBuild({ root })
   const pending = pendingBuild({ root })
