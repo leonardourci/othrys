@@ -1,6 +1,5 @@
 export const VOICE_MODEL = 'cohere-transcribe-2.0'
 export const VOICE_IDLE_OPTIONS = [
-  'never',
   'immediately',
   'sec15',
   'min2',
@@ -8,6 +7,7 @@ export const VOICE_IDLE_OPTIONS = [
   'min10',
   'min15',
   'hour1',
+  'never',
 ] as const
 export type VoiceIdle = (typeof VOICE_IDLE_OPTIONS)[number]
 

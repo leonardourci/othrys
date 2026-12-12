@@ -42,20 +42,21 @@
               "maxLength": 256
             },
             "language": {
+              "description": "Spoken language override, configured in settings.json. auto detects the language of each recording.",
               "type": "string",
               "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)?)$"
             },
             "idleUnload": {
               "type": "string",
               "enum": [
-                "never",
                 "immediately",
                 "sec15",
                 "min2",
                 "min5",
                 "min10",
                 "min15",
-                "hour1"
+                "hour1",
+                "never"
               ]
             }
           }

@@ -193,6 +193,7 @@ export const GLOBAL_SCHEMA = {
         maxLength: 256,
       },
       language: {
+        description: 'Spoken language override, configured in settings.json. auto detects the language of each recording.',
         type: 'string',
         pattern: '^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)?)$',
       },
