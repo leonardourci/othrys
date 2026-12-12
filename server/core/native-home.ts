@@ -12,6 +12,7 @@ import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { writeTaskStates } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
+import { snapshotFromStateFiles } from './card-files.ts'
 import { saveExistingEventNumbersOnce } from './numbers-file.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
@@ -322,6 +323,7 @@ export class NativeHome {
       home: path,
       reduceTitan: reduceNative,
       reduceTask: reduceNative,
+      stateFiles: snapshotFromStateFiles,
     })
     const timelines = new Map<string, {
       scope: string
