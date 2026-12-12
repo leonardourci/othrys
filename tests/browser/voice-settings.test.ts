@@ -109,6 +109,18 @@ test(
       'textbox',
       { name: 'Search settings' },
     ).fill('Voice')
+
+    for (const label of [
+      'Server',
+      'Spoken language',
+      'Unload model after',
+    ]) {
+      await page.getByText(
+        label,
+        { exact: true },
+      ).waitFor()
+    }
+
     await page.getByText(
       'Cohere Transcribe 2 (Q8) is not downloaded',
       { exact: true },

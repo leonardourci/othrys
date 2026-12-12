@@ -1,5 +1,5 @@
 import { Form } from '#web-shared/ui/form.tsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS, VOICE_MODEL, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
 import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -120,6 +120,16 @@ function installedModelLabel({ status }: { status?: VoiceStatus }) {
   const model = status.model.name
 
   return status.model.installed ? `${model} installed` : `${model} is not downloaded`
+}
+
+function VoiceField({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
+  return <SettingField><span className="text-ui font-medium">{label}</span>{children}</SettingField>
 }
 
 export function VoiceSettingsEditor({
@@ -283,68 +293,74 @@ export function VoiceSettingsEditor({
             </Button>
           )}
           {canDelete && installed && (
-            <Button disabled={pending || busy} onClick={() => setConfirmDelete(true)}>
+            <Button variant="surface" disabled={pending || busy} onClick={() => setConfirmDelete(true)}>
               Delete model
             </Button>
           )}
-          <Button disabled={pending} onClick={() => setRefresh(current => current + 1)}>
+          <Button variant="surface" disabled={pending} onClick={() => setRefresh(current => current + 1)}>
             Refresh status
           </Button>
         </div>
         {status?.error && <p role="alert" className="text-meta text-red">{status.error}</p>}
         {error && <p role="alert" className="text-meta text-red">{error}</p>}
       </SettingField>
-      <Form
-        className="flex flex-wrap gap-2"
-        submit={async () => {
-          const saved = await change({
-            patch: {
-              serverUrl: serverUrl.trim(),
-              model: serverUrl.trim() ? model : DEFAULT_VOICE.model,
-            },
-          })
+      <VoiceField label="Server">
+        <Form
+          className="flex flex-wrap gap-2"
+          submit={async () => {
+            const saved = await change({
+              patch: {
+                serverUrl: serverUrl.trim(),
+                model: serverUrl.trim() ? model : DEFAULT_VOICE.model,
+              },
+            })
 
-          if (saved) {
-            setDraftUrl(undefined)
-            setDraftModel(undefined)
-          }
-        }}
-      >
-        <Input
-          aria-label="Voice server URL"
-          placeholder="Bundled server"
-          value={serverUrl}
-          onChange={event => setDraftUrl(event.target.value)}
-          spellCheck={false}
-        />
-        {serverUrl && (
+            if (saved) {
+              setDraftUrl(undefined)
+              setDraftModel(undefined)
+            }
+          }}
+        >
           <Input
-            aria-label="Custom voice server model"
-            value={model}
-            onChange={event => setDraftModel(event.target.value)}
+            aria-label="Voice server URL"
+            placeholder="Bundled server"
+            value={serverUrl}
+            onChange={event => setDraftUrl(event.target.value)}
             spellCheck={false}
           />
-        )}
-        <Button type="submit" disabled={serverUrl === value.serverUrl && model === value.model}>Save server</Button>
-      </Form>
-      <p className="text-meta text-muted">Leave the server address empty to use the bundled server. {privacy}</p>
-      <Select
-        label="Spoken language"
-        value={value.language}
-        options={LANGUAGES}
-        onChange={({ value: language }) => change({ patch: { language } })}
-      />
-      <Select
-        label="Unload idle voice model after"
-        value={value.idleUnload}
-        options={VOICE_IDLE_OPTIONS.map(value => ({
-          value,
-          label: IDLE_LABELS[value],
-        }))}
-        onChange={({ value: idleUnload }) => change({
-          patch: { idleUnload: idleUnload as VoiceIdle },
-        })}
-      />
+          {serverUrl && (
+            <Input
+              aria-label="Custom voice server model"
+              value={model}
+              onChange={event => setDraftModel(event.target.value)}
+              spellCheck={false}
+            />
+          )}
+          <Button type="submit" variant="surface" disabled={serverUrl === value.serverUrl && model === value.model}>Save server</Button>
+        </Form>
+        <p className="text-meta text-muted">Leave the server address empty to use the bundled server. {privacy}</p>
+      </VoiceField>
+      <VoiceField label="Spoken language">
+        <Select
+          label="Spoken language"
+          value={value.language}
+          options={LANGUAGES}
+          onChange={({ value: language }) => change({ patch: { language } })}
+        />
+      </VoiceField>
+      <VoiceField label="Unload model after">
+        <Select
+          label="Unload idle voice model after"
+          value={value.idleUnload}
+          options={VOICE_IDLE_OPTIONS.map(value => ({
+            value,
+            label: IDLE_LABELS[value],
+          }))}
+          onChange={({ value: idleUnload }) => change({
+            patch: { idleUnload: idleUnload as VoiceIdle },
+          })}
+        />
+      </VoiceField>
       {confirmDelete && (
         <Dialog title="Delete voice model?" close={() => setConfirmDelete(false)}>
           <p>

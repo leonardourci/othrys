@@ -172,7 +172,7 @@ const agentDefaults = ({
 export const GLOBAL_SCHEMA = {
   voice: {
     type: 'object',
-    description: 'Voice input: the transcription server, model, spoken language and idle model unload.',
+    description: 'The transcription server, model, spoken language and idle model unload.',
     default: DEFAULT_VOICE,
     additionalProperties: false,
     required: [

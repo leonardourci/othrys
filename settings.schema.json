@@ -16,7 +16,7 @@
       "properties": {
         "voice": {
           "type": "object",
-          "description": "Voice input: the transcription server, model, spoken language and idle model unload.",
+          "description": "The transcription server, model, spoken language and idle model unload.",
           "default": {
             "serverUrl": "",
             "model": "cohere-transcribe-2.0",
