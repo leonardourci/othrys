@@ -1949,7 +1949,10 @@ test(
   'moving PR heads preserve saved checks and resume verification when stable',
   async () => {
     const { titan } = await watchedTitan()
-    const { key, file } = await stalledPullRequest({
+    const {
+      key,
+      file,
+    } = await stalledPullRequest({
       titan,
       number: 204,
       draft: false,

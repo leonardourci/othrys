@@ -357,7 +357,10 @@ if (args[0] === 'api') {
         ...pr,
         ...pr.pushAfterView,
         pushAfterView: pr.pushAfterView.repeat
-          ? { head: pr.head, repeat: true }
+          ? {
+            head: pr.head,
+            repeat: true,
+          }
           : undefined,
       }),
     })
