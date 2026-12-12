@@ -1,8 +1,8 @@
-import { writeRecord } from './write-record.ts'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
+import { writeRecord } from './write-record.ts'
 
 const [
   , , , action,

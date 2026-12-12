@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { writeRecord } from './write-record.ts'
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
 import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
 const root = process.env.OTHRYS_FAKE_GITHUB

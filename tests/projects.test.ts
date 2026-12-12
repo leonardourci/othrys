@@ -1,7 +1,7 @@
-import { writeRecord } from './setup/fixtures/write-record.ts'
 import { symlinkSync as linkCopyFolder, unlinkSync as unlinkCopyFolder } from 'node:fs'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
+import { writeRecord } from './setup/fixtures/write-record.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { readEvents } from '#core/event-log.ts'
 import { pauseGit } from './setup/git-gate.ts'

@@ -1,6 +1,6 @@
-import { writeRecord } from './write-record.ts'
 import { spawn } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
+import { writeRecord } from './write-record.ts'
 
 const loadedPath = process.env.OTHRYS_HOME + '/desktop-loaded-job'
 

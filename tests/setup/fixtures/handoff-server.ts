@@ -1,8 +1,8 @@
-import { writeRecord } from './write-record.ts'
 // A real server process with fake AI providers, so a checkout hook can kill it mid-handoff.
 import { afterHandoffSync } from '../handoff-sync.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { fakeClaude, fakeCodex } from '../agents.ts'
+import { writeRecord } from './write-record.ts'
 
 process.env.OTHRYS_HANDOFF_CRASH_PID = String(process.pid)
 const crashAfterCommit = process.env.OTHRYS_CRASH_AFTER_COMMIT

@@ -1,6 +1,6 @@
-import { writeRecord } from './write-record.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { writeRecord } from './write-record.ts'
 
 const children = []
 const threadId = 'synthetic-stop-thread'
