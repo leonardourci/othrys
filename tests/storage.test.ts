@@ -840,7 +840,10 @@ test.each([
       vi.mocked(fsyncSync).mockImplementation(filesystem.fsyncSync)
       rmSync(
         dir,
-        { recursive: true, force: true },
+        {
+          recursive: true,
+          force: true,
+        },
       )
     }
   },
