@@ -257,7 +257,10 @@ async function createWindow() {
     },
   })
   const contents = window.webContents
-  limitPermissions({ session: contents.session })
+  limitPermissions({
+    session: contents.session,
+    origin: () => server ? new URL(server).origin : undefined,
+  })
 
   // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
   function failedNavigation(
