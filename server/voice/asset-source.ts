@@ -1,4 +1,8 @@
-import { RELEASE_TAG } from '#cli/version.ts'
+import { RELEASE_TAG, runningVersion, type OthrysVersion } from '#cli/version.ts'
+import { mkdtemp, lstat, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
 
 export const VOICE_API_VERSION = 1
 export const VOICE_ASSET_LIMIT = 200 * 1024 * 1024
@@ -14,6 +18,7 @@ export interface VoiceAsset {
   bytes: number
   sha256: string
   url: string
+  commit?: string
 }
 
 export const VOICE_TARGETS = [
@@ -89,13 +94,125 @@ export function voiceAssetRecord({ value }: { value: unknown }): Omit<VoiceAsset
     return undefined
   }
 
-  return {
+  const record: Omit<VoiceAsset, 'url'> = {
     platform: asset.platform,
     architecture: asset.architecture,
     version: asset.version,
     file: asset.file,
     bytes: asset.bytes,
     sha256: asset.sha256,
+  }
+
+  if (asset.commit !== undefined) {
+    if (typeof asset.commit !== 'string' || !/^[a-f0-9]{40}$/.test(asset.commit)) {
+      return undefined
+    }
+
+    record.commit = asset.commit
+  }
+
+  return record
+}
+
+export const VOICE_CANARY_WORKFLOW = 'voice-build.yml'
+export const VOICE_CANARY_MANIFEST = 'voice-program.json'
+
+export class VoiceAssetUnavailable extends Error {}
+
+export function voiceCanaryArtifactName({
+  commit,
+  platform,
+  architecture,
+}: {
+  commit: string
+  platform: string
+  architecture: string
+}) {
+  return `othrys-voice-${commit}-${platform}-${architecture}`
+}
+
+async function readCanaryAsset({
+  commit,
+  platform,
+  architecture,
+  signal,
+}: {
+  commit?: string
+  platform: string
+  architecture: string
+  signal: AbortSignal
+}): Promise<VoiceAsset> {
+  if (!commit || !/^[a-f0-9]{40}$/.test(commit)) {
+    throw new VoiceAssetUnavailable('The exact canary build commit is unavailable for voice input.')
+  }
+
+  const directory = await mkdtemp(join(
+    tmpdir(),
+    'othrys-voice-metadata-',
+  ))
+
+  try {
+    const unavailable = await downloadCanaryArtifact({
+      directory,
+      commit,
+      workflow: VOICE_CANARY_WORKFLOW,
+      name: `${voiceCanaryArtifactName({
+        commit,
+        platform,
+        architecture,
+      })}-manifest`,
+      signal,
+    })
+
+    if (unavailable) {
+      throw new VoiceAssetUnavailable(unavailable)
+    }
+
+    const path = join(
+      directory,
+      VOICE_CANARY_MANIFEST,
+    )
+    const stat = await lstat(path)
+
+    if (!stat.isFile() || stat.size > MANIFEST_LIMIT) {
+      throw new Error('Invalid voice program manifest size.')
+    }
+
+    const manifest = JSON.parse(await readFile(
+      path,
+      'utf8',
+    )) as {
+      v?: unknown
+      apiVersion?: unknown
+      commit?: unknown
+      asset?: unknown
+    } | null
+
+    const compatible = manifest?.v === 1 && manifest.apiVersion === VOICE_API_VERSION
+
+    if (!compatible || manifest?.commit !== commit) {
+      throw new Error('The voice program manifest does not match this canary build.')
+    }
+
+    const asset = voiceAssetRecord({ value: manifest?.asset })
+
+    if (!asset || asset.platform !== platform || asset.architecture !== architecture) {
+      throw new Error('Invalid voice program asset.')
+    }
+
+    return {
+      ...asset,
+      commit,
+      url: '',
+    }
+  } finally {
+    await rm(
+      directory,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
   }
 }
 
@@ -138,12 +255,14 @@ async function readJson({
 }
 
 export async function readVoiceAsset({
-  releaseUrl = RELEASE_URL,
+  releaseUrl,
+  version: build = runningVersion,
   platform = process.platform,
   architecture = process.arch,
   signal,
 }: {
   releaseUrl?: string
+  version?: OthrysVersion
   platform?: string
   architecture?: string
   signal?: AbortSignal
@@ -161,8 +280,19 @@ export async function readVoiceAsset({
     signal,
     timeout,
   ]) : timeout
+
+  if (!releaseUrl && build.label.includes('-canary.')) {
+    return readCanaryAsset({
+      commit: build.commit,
+      platform,
+      architecture,
+      signal: bounded,
+    })
+  }
+
+  const sourceUrl = releaseUrl ?? RELEASE_URL
   const release = await readJson({
-    url: releaseUrl,
+    url: sourceUrl,
     signal: bounded,
   }) as {
     tag_name?: unknown
@@ -185,7 +315,7 @@ export async function readVoiceAsset({
   }
 
   const manifestUrl = new URL(metadata.browser_download_url)
-  const source = new URL(releaseUrl)
+  const source = new URL(sourceUrl)
   const localFixture = source.protocol === 'http:' && source.hostname === '127.0.0.1' && manifestUrl.origin === source.origin
   const releasePrefix = `https://github.com/leonardourci/othrys/releases/download/${release.tag_name}/`
 
@@ -218,7 +348,7 @@ export async function readVoiceAsset({
 
   const asset = voiceAssetRecord({ value: selected })
 
-  if (!asset || asset.version !== version) {
+  if (!asset || asset.version !== version || asset.commit !== undefined) {
     throw new Error('Invalid voice server asset')
   }
 

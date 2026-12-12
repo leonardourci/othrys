@@ -1,14 +1,16 @@
 import { existsSync } from 'node:fs'
+import { runningVersion, type OthrysVersion } from '#cli/version.ts'
 import { fileURLToPath } from 'node:url'
 import { log } from '#core/diagnostics.ts'
 import { voiceAssetCache } from './asset-cache.ts'
-import { readVoiceAsset, type VoiceAsset } from './asset-source.ts'
+import { readVoiceAsset, VoiceAssetUnavailable, type VoiceAsset } from './asset-source.ts'
 import type { VoiceServerStatus } from './model.ts'
 
 const METADATA_RECHECK_MS = 5 * 60_000
 
 export interface VoiceProgramOptions {
   releaseUrl?: string
+  version?: OthrysVersion
   programPaths?: string[]
   platform?: string
   architecture?: string
@@ -30,7 +32,12 @@ function programPaths() {
 }
 
 export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
-  const cache = voiceAssetCache(options)
+  const version = options.version ?? runningVersion
+  const canary = !options.releaseUrl && version.label.includes('-canary.')
+  const cache = voiceAssetCache({
+    ...options,
+    commit: canary ? version.commit ?? '' : undefined,
+  })
   const abort = new AbortController()
   let selectedPath: string | undefined
   let asset: VoiceAsset | undefined
@@ -132,13 +139,13 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
           error: found ? undefined : 'A voice server is not available for this platform.',
         }
       })
-        .catch(() => {
+        .catch(error => {
           asset = undefined
           checkedAt = 0
           state = {
             ...state,
             available: false,
-            error: 'Voice server release information is unavailable. Try refreshing its status.',
+            error: error instanceof VoiceAssetUnavailable ? error.message : 'Voice server build information is unavailable. Try refreshing its status.',
           }
         })
     }
@@ -217,7 +224,18 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
           ...state,
           error: undefined,
         }
-      })().catch(fail)
+      })().catch(error => {
+        if (error instanceof VoiceAssetUnavailable) {
+          state = {
+            ...state,
+            available: false,
+            phase: 'error',
+            error: error.message,
+          }
+        } else {
+          fail()
+        }
+      })
         .finally(() => {
           installation = undefined
         })
