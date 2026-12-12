@@ -1109,6 +1109,86 @@ test.each([
   },
 )
 
+test(
+  'a merge without a message keeps the owner-column notice without claiming approval changed for a Titan-merge repository',
+  async () => {
+    const titan = await othrys.titan()
+    const tools = await createProject({
+      titan,
+      landing: 'pr',
+      name: 'tools',
+    })
+    const shop = await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'set',
+        tools,
+        '--merge',
+        'owner',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'set',
+        shop,
+        '--merge',
+        'titan',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Upgrade tooling',
+        '--key',
+        'cross-column',
+        '--project',
+        'tools',
+      ],
+    })
+    pullRequest({
+      number: 26,
+      state: 'open',
+    })
+    const url = 'https://github.com/o/shop/pull/26'
+    await titan.owner({
+      args: [
+        'link',
+        'cross-column',
+        '--url',
+        url,
+      ],
+    })
+    const receipt = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'cross-column',
+        '--url',
+        url,
+        '--actor',
+        'titan',
+      ],
+    })
+    expect(receipt).toMatchObject({
+      merge: 'merged',
+      commit: 'b'.repeat(40),
+    })
+    const reasons = receipt.notices.map((notice: { reason: string }) => notice.reason)
+    expect(reasons).toHaveLength(1)
+    expect(reasons[0]).toContain('owner')
+    expect(merges({ number: 26 })).toBe(1)
+  },
+)
+
 test.each([
   { question: 'missing' },
   { question: 'pending' },
