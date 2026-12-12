@@ -223,6 +223,8 @@ export function VoiceControl({
   }
 
   const failed = isVoiceError({ phase })
+  const noticeOpen = Boolean(failure) || phase === 'model-missing'
+  const title = noticeOpen ? undefined : `${label} · ${VOICE_SHORTCUT_LABEL}`
 
   return (
     <span ref={anchor} className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
@@ -231,7 +233,7 @@ export function VoiceControl({
       <Button
         className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
         aria-label={label}
-        title={`${label} · ${VOICE_SHORTCUT_LABEL}`}
+        title={title}
         onPointerDown={event => event.preventDefault()}
         onClick={() => {
           if (failed) {
