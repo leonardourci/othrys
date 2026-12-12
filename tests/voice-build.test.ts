@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
 const BUILD_TIMEOUT_MS = 30_000
 
@@ -61,6 +62,31 @@ test(
         root,
         'server/cli/version.ts',
       ),
+    )
+    const upgrade = join(
+      root,
+      'server/upgrade',
+    )
+    mkdirSync(
+      upgrade,
+      { recursive: true },
+    )
+    cpSync(
+      join(
+        repository,
+        'server/upgrade/staged-build.ts',
+      ),
+      join(
+        upgrade,
+        'staged-build.ts',
+      ),
+    )
+    writeFileSync(
+      join(
+        upgrade,
+        'artifacts.ts',
+      ),
+      `export const RUNTIME_LAYOUT = ${JSON.stringify(RUNTIME_LAYOUT)}\n`,
     )
     const manifest = JSON.parse(readFileSync(
       join(

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { chmod, lstat, open, readFile, rename, rm } from 'node:fs/promises'
+import { chmod, copyFile, lstat, mkdtemp, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
-import { VOICE_API_VERSION, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
+import { VOICE_API_VERSION, VOICE_CANARY_WORKFLOW, VoiceAssetUnavailable, voiceCanaryArtifactName, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
+import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
 
 const DOWNLOAD_TIMEOUT_MS = 60 * 60_000
 const CHUNK_TIMEOUT_MS = 45_000
@@ -39,9 +40,11 @@ async function readChunk({ reader }: { reader: ReadableStreamDefaultReader<Uint8
 export function voiceAssetCache({
   platform = process.platform,
   architecture = process.arch,
+  commit,
 }: {
   platform?: string
   architecture?: string
+  commit?: string
 } = {}) {
   const directory = join(
     othrysHome(),
@@ -148,7 +151,9 @@ export function voiceAssetCache({
 
       const asset = voiceAssetRecord({ value: saved })
 
-      if (!asset || asset.platform !== platform || asset.architecture !== architecture) {
+      const targetMatches = asset?.platform === platform && asset.architecture === architecture
+
+      if (!asset || !targetMatches || asset.commit !== commit) {
         return undefined
       }
 
@@ -203,6 +208,58 @@ export function voiceAssetCache({
         binary,
         partial,
       } = paths({ asset })
+
+      if (asset.commit) {
+        const staged = await mkdtemp(join(
+          directory,
+          'artifact-',
+        ))
+
+        try {
+          const unavailable = await downloadCanaryArtifact({
+            directory: staged,
+            commit: asset.commit,
+            workflow: VOICE_CANARY_WORKFLOW,
+            name: voiceCanaryArtifactName({
+              ...asset,
+              commit: asset.commit,
+            }),
+            signal,
+          })
+
+          if (unavailable) {
+            throw new VoiceAssetUnavailable(unavailable)
+          }
+
+          const source = join(
+            staged,
+            asset.file,
+          )
+          const stat = await lstat(source)
+
+          if (!stat.isFile() || stat.size !== asset.bytes) {
+            throw new VoiceProgramIntegrityError('Invalid voice program artifact size.')
+          }
+
+          await copyFile(
+            source,
+            partial,
+          )
+          progress({
+            bytes: asset.bytes,
+            verifying: false,
+          })
+        } finally {
+          await rm(
+            staged,
+            {
+              recursive: true,
+              force: true,
+            },
+          )
+        }
+      }
+
       const file = await open(
         partial,
         'a',

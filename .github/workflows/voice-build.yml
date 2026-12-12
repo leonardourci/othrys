@@ -1,0 +1,56 @@
+name: Voice program build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-program-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    name: Voice program ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set portable voice build options
+        shell: bash
+        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+      - name: Set Windows static runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cat scripts/voice/windows.env >> "$GITHUB_ENV"
+      - run: pnpm voice:build
+      - name: Package program and checksum
+        id: package
+        run: node --conditions=source scripts/voice/assets.ts canary voice-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: voice-assets/${{ steps.package.outputs.file }}
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.artifact }}-manifest
+          path: voice-assets/${{ steps.package.outputs.manifest }}
+          retention-days: 90
+          if-no-files-found: error
