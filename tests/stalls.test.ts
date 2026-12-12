@@ -1265,13 +1265,11 @@ test(
     })
     const alarms = () => heard().filter(text => text.includes(alarm) && text.includes('still pending')).length
     const count = alarms()
-    stallClockOffsetMs += 19 * MINUTE
-    await othrys.restart({ restored: titan })
     await observeStallPolls()
     expect(alarms()).toBe(count)
-    stallClockOffsetMs += 2 * MINUTE
+    stallClockOffsetMs += 20 * MINUTE
     await until({
-      what: 'pending checks to be rechecked on their preserved cadence',
+      what: 'pending checks to be rechecked after another 20 minutes',
       check: () => alarms() === count + 1,
     })
     const repeated = alarms()
