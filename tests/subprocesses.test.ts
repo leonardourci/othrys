@@ -749,3 +749,28 @@ test(
     }
   },
 )
+
+test(
+  'Node CLI scripts run without executable shims and preserve literal arguments',
+  async () => {
+    const command = join(
+      process.env.TMPDIR!,
+      'artifact lookup.mjs',
+    )
+    writeFileSync(
+      command,
+      'console.log(JSON.stringify(process.argv.slice(2)))\n',
+    )
+    const args = [
+      'api',
+      '/actions/artifacts?name=voice&per_page=100',
+      'path with spaces',
+    ]
+    const result = await runFile({
+      command,
+      args,
+      options: {},
+    })
+    expect(JSON.parse(result.stdout)).toEqual(args)
+  },
+)

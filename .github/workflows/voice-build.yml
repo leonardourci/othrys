@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: voice-program-${{ github.sha }}
@@ -30,25 +31,41 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - name: Install artifact lookup CLI
+        run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
+      - name: Record voice inputs
+        run: node --conditions=source scripts/voice/prepare.ts prepare
+      - name: Check for the existing program
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
+        run: node --conditions=source scripts/voice/prepare.ts reuse
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.reuse.outputs.available != 'true'
       - name: Set portable voice build options
+        if: steps.reuse.outputs.available != 'true'
         shell: bash
         run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
       - name: Set Windows static runtime
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.reuse.outputs.available != 'true'
         shell: bash
         run: cat scripts/voice/windows.env >> "$GITHUB_ENV"
       - run: pnpm voice:build
+        if: steps.reuse.outputs.available != 'true'
       - name: Package program and checksum
         id: package
+        if: steps.reuse.outputs.available != 'true'
         run: node --conditions=source scripts/voice/assets.ts canary voice-assets
       - uses: actions/upload-artifact@v4
+        if: steps.reuse.outputs.available != 'true'
         with:
           name: ${{ steps.package.outputs.artifact }}
           path: voice-assets/${{ steps.package.outputs.file }}
           retention-days: 90
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: steps.reuse.outputs.available != 'true'
         with:
           name: ${{ steps.package.outputs.artifact }}-manifest
           path: voice-assets/${{ steps.package.outputs.manifest }}

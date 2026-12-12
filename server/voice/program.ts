@@ -38,7 +38,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   const stableVersion = stable ? version.label.slice(1) : undefined
   const cache = voiceAssetCache({
     ...options,
-    commit: canary ? version.commit ?? '' : undefined,
+    fingerprint: canary ? version.voiceProgram ?? '' : undefined,
     version: stableVersion,
   })
   const abort = new AbortController()
