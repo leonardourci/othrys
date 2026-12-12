@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { runningVersion, type OthrysVersion } from '#cli/version.ts'
+import { RELEASE_TAG, runningVersion, type OthrysVersion } from '#cli/version.ts'
 import { fileURLToPath } from 'node:url'
 import { log } from '#core/diagnostics.ts'
 import { voiceAssetCache } from './asset-cache.ts'
@@ -34,9 +34,12 @@ function programPaths() {
 export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   const version = options.version ?? runningVersion
   const canary = !options.releaseUrl && version.label.includes('-canary.')
+  const stable = !options.releaseUrl && RELEASE_TAG.test(version.label)
+  const stableVersion = stable ? version.label.slice(1) : undefined
   const cache = voiceAssetCache({
     ...options,
     commit: canary ? version.commit ?? '' : undefined,
+    version: stableVersion,
   })
   const abort = new AbortController()
   let selectedPath: string | undefined

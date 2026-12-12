@@ -8,7 +8,7 @@ export const VOICE_API_VERSION = 1
 export const VOICE_ASSET_LIMIT = 200 * 1024 * 1024
 const MANIFEST_LIMIT = 64 * 1024
 const SOURCE_TIMEOUT_MS = 20_000
-const RELEASE_URL = 'https://api.github.com/repos/leonardourci/othrys/releases/latest'
+const RELEASE_URL = 'https://api.github.com/repos/leonardourci/othrys/releases/tags/'
 
 export interface VoiceAsset {
   platform: string
@@ -234,6 +234,10 @@ async function readJson({
     },
   )
 
+  if (response.status === 404) {
+    throw new VoiceAssetUnavailable('The voice server is unavailable for this Othrys release.')
+  }
+
   if (!response.ok || !response.body) {
     throw new Error('Voice server release metadata is unavailable')
   }
@@ -290,7 +294,11 @@ export async function readVoiceAsset({
     })
   }
 
-  const sourceUrl = releaseUrl ?? RELEASE_URL
+  if (!releaseUrl && !RELEASE_TAG.test(build.label)) {
+    throw new VoiceAssetUnavailable('The stable Othrys release is unavailable for voice input.')
+  }
+
+  const sourceUrl = releaseUrl ?? `${RELEASE_URL}${build.label}`
   const release = await readJson({
     url: sourceUrl,
     signal: bounded,
@@ -303,10 +311,18 @@ export async function readVoiceAsset({
     throw new Error('Invalid voice server release')
   }
 
+  if (!releaseUrl && release.tag_name !== build.label) {
+    throw new Error('The voice program release does not match this Othrys release.')
+  }
+
   const version = release.tag_name.slice(1)
   const metadata = release.assets.find((value: unknown) => typeof value === 'object' && value !== null && 'name' in value && value.name === voiceManifestFilename({ version })) as { browser_download_url?: unknown } | undefined
 
   if (!metadata) {
+    if (!releaseUrl) {
+      throw new VoiceAssetUnavailable(`The voice server is unavailable for ${build.label}.`)
+    }
+
     return undefined
   }
 
