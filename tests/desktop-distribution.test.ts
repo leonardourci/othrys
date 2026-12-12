@@ -17,6 +17,8 @@ const root = () => mkdtemp(join(
   'distribution-',
 ))
 
+const shellPath = ({ path }: { path: string }) => `'${path.replaceAll("'", "'\\''")}'`
+
 test(
   'app refresh replaces an existing app with its symlinks and leaves a missing installation absent',
   async () => {
@@ -414,7 +416,7 @@ test.skipIf(process.platform !== 'darwin')(
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': `test -f built.txt || exit 1\ncp built.txt '${directory}/refreshed.txt'\n`,
+        'shell:refresh.sh': `test -f built.txt || exit 1\ncp built.txt ${shellPath({ path: `${directory}/refreshed.txt` })}\n`,
       },
       message: 'update',
     })
@@ -451,7 +453,7 @@ test.skipIf(process.platform !== 'darwin')(
     folder.publish({
       files: {
         'build.sh': building({ version: 'four' }),
-        'shell:refresh.sh': `touch '${directory}/disabled-refresh.txt'\n`,
+        'shell:refresh.sh': `touch ${shellPath({ path: `${directory}/disabled-refresh.txt` })}\n`,
       },
       message: 'update with app refresh disabled',
     })
@@ -475,7 +477,7 @@ test.skipIf(process.platform !== 'darwin')(
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': `touch '${directory}/refreshing.txt'\nwhile [ ! -f '${directory}/refresh-released.txt' ]; do sleep 0.05; done\n`,
+        'shell:refresh.sh': `touch ${shellPath({ path: `${directory}/refreshing.txt` })}\nwhile [ ! -f ${shellPath({ path: `${directory}/refresh-released.txt` })} ]; do sleep 0.05; done\n`,
       },
       message: 'refresh after build',
     })
