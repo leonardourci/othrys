@@ -548,7 +548,6 @@ export function Messages({
     clearSelection: () => setSelection(null),
   })
 
-  // Dictating a comment keeps the toolbar and its passage on screen until text returns; no empty comment opens.
   const dictated = useRef<CommentPassage | null>(null)
   const selectionVoice = useVoiceInput<CommentPassage | null>({
     save: () => {

@@ -20,7 +20,6 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// Chrome has no microphone here: hand the page a tone, or the refusal a blocked microphone gives.
 const stubMicrophone = ({
   denied = false,
   mock = true,
@@ -331,6 +330,7 @@ test(
       stop,
     } = await openChat({ mock: false })
     const warms: unknown[] = []
+    let transcript: { text?: string } = { text: 'hello from the service' }
     await page.route(
       '**/api/voice/warm',
       async route => {
@@ -346,7 +346,7 @@ test(
     )
     await page.route(
       '**/api/voice/transcribe',
-      route => route.fulfill({ json: { text: 'hello from the service' } }),
+      route => route.fulfill({ json: transcript }),
     )
     await workspace.getByRole(
       'button',
@@ -364,6 +364,12 @@ test(
         release: true,
       },
     ])
+
+    transcript = {}
+    await composer.press('Alt+KeyT')
+    await stop.click()
+    await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' }).waitFor()
+    expect(await composer.textContent()).toBe('hello from the service')
   },
 )
 
@@ -374,7 +380,8 @@ test(
       page,
       workspace,
     } = await openChat({ mock: false })
-    let polls = 0
+    let downloaded = false
+    let ready = false
     await page.route(
       '**/api/voice/warm',
       route => route.fulfill({
@@ -390,15 +397,22 @@ test(
     )
     await page.route(
       '**/api/voice/download',
-      route => route.fulfill({ json: {} }),
+      route => {
+        downloaded = true
+
+        return route.fulfill({ json: {} })
+      },
     )
     await page.route(
       '**/api/voice/status',
       route => route.fulfill({
-        json: status({
-          phase: ++polls > 1 ? 'ready' : 'downloading',
-          installed: polls > 1,
-        }),
+        json: {
+          ...status({
+            phase: downloaded && ready ? 'ready' : 'downloading',
+            installed: downloaded && ready,
+          }),
+          downloadedBytes: 147_000_000,
+        },
       }),
     )
     const mic = workspace.getByRole(
@@ -414,10 +428,16 @@ test(
     expect(await offer.textContent()).toContain('the voice program (30.0 MB, Apache-2.0)')
     expect(await offer.textContent()).toContain('up to 264.0 MB for the model')
     expect(await offer.textContent()).toContain('reused when already present')
+    await page.keyboard.press('Escape')
+    await offer.waitFor({ state: 'detached' })
+    expect(downloaded).toBe(false)
+    await mic.click()
     await offer.getByRole(
       'button',
       { name: 'Download' },
     ).click()
+    await workspace.getByRole('status').filter({ hasText: 'Downloading speech model… 50%' }).waitFor()
+    ready = true
     await offer.waitFor({ state: 'detached' })
     await mic.waitFor()
   },

@@ -39,7 +39,6 @@ const GOAL_ROWS = filterRows({
   query: '',
 })
 
-// Where dictated text goes: the selection when recording began, and the draft it was read from.
 export type DictationSpot = {
   start: number
   end: number
@@ -947,7 +946,6 @@ export function ComposerField({
     return edit.text
   }
 
-  // The selection the field has, or kept when focus left it; the end of the draft if it never had one.
   const caret = (): DictationSpot => {
     const field = input.current
     const text = current.current
@@ -967,8 +965,6 @@ export function ComposerField({
     }
   }
 
-  // Dictated text replaces the selection saved when recording began, set off from the words around it, and the
-  // caret lands after it. If the draft changed meanwhile, the saved offsets no longer fit, so the caret now is used.
   const insertText = ({
     text,
     spot,
@@ -986,10 +982,14 @@ export function ComposerField({
       target.end,
       shown.length,
     )
-    const spaced = `${/\S$/.test(shown.slice(
+    const before = shown.slice(
       0,
       start,
-    )) ? ' ' : ''}${text.trim()}${/^\S/.test(shown.slice(end)) ? ' ' : ''}`
+    )
+    const after = shown.slice(end)
+    const leadingSpace = /\S$/.test(before) ? ' ' : ''
+    const trailingSpace = /^\S/.test(after) ? ' ' : ''
+    const spaced = `${leadingSpace}${text.trim()}${trailingSpace}`
     write(replaceDisplay({
       text: current.current,
       from: start,

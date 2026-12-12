@@ -24,7 +24,6 @@ const MOCK_STATUS: VoiceStatus = {
 // Tests pick the mock with localStorage `othrys-voice` = `mock`; everything else talks to the server.
 const mocked = () => localStorage.getItem('othrys-voice') === 'mock'
 
-// Mic press: starts loading the model and takes a lease that keeps it loaded while the owner records.
 export const warm = (): Promise<Warm> => mocked()
   ? Promise.resolve({
     lease: 'mock',
@@ -52,7 +51,6 @@ export const voiceStatus = (): Promise<VoiceStatus> =>
 
 export const download = () => mocked() ? Promise.resolve() : startDownload()
 
-// Audio in, text out: the one call the UI makes to turn a recording into words.
 export async function transcribe({ audio }: { audio: Blob }): Promise<string> {
   if (!mocked()) {
     return postAudio({ audio })

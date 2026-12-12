@@ -33,7 +33,6 @@ const BARS = [
 const byteSize = ({ bytes }: { bytes: number }) =>
   bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
 
-// One consent for everything first use needs: the voice program when missing, and the model unless it is there.
 function offerText({ offer }: { offer: VoiceStatus | null }) {
   const program = offer?.server && !offer.server.installed
     ? `the voice program (${byteSize({ bytes: offer.server.bytes })}${offer.server.license ? `, ${offer.server.license}` : ''}) and `
@@ -128,8 +127,6 @@ function FailureNote({
   )
 }
 
-// The mic beside Send, or beside Comment and Quote. Recording turns it into a pill with a waveform, a timer and Stop;
-// processing and failures stay on this control and never open a row of their own.
 export function VoiceControl({
   voice,
   label = 'Dictate',
@@ -139,9 +136,7 @@ export function VoiceControl({
 }: {
   voice: Voice
   label?: string
-  // Spell the shortcut out beside the idle mic, where neighbouring actions do the same.
   chip?: boolean
-  // For toolbars that are tighter than the composer.
   small?: boolean
   className?: string
 }) {
@@ -152,6 +147,7 @@ export function VoiceControl({
   const size = small ? 'size-6.5 min-h-6.5' : 'size-(--spacing-composer-control) min-h-(--spacing-composer-control)'
   const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
+  const workingLabelClass = phase === 'downloading' ? '' : 'max-phone:sr-only'
   const failure = phase === 'unavailable' && voice.offer?.server?.error ? voice.offer.server.error : FAILURES[phase]
 
   if (phase === 'recording') {
@@ -176,7 +172,7 @@ export function VoiceControl({
     return (
       <span className={`voice-control ${PILL} ${height} pr-3 text-meta text-gold ${className}`} data-voice={phase} role="status">
         <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line border-t-gold motion-reduce:animate-none" aria-hidden="true" />
-        <span className="max-phone:sr-only">{working}</span>
+        <span className={workingLabelClass}>{working}</span>
       </span>
     )
   }
