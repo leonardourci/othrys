@@ -42,6 +42,17 @@ test(
 )
 
 test(
+  'unknown voice routes return 404 for an authenticated caller',
+  async () => {
+    const response = await fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/toString`,
+      { headers: { authorization: `Bearer ${localToken()}` } },
+    )
+    expect(response.status).toBe(404)
+  },
+)
+
+test(
   'a custom transcription server receives the selected model and language and returns its real text through Othrys',
   async () => {
     let statusResponse: string | undefined
