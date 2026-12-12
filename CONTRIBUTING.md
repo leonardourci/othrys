@@ -21,7 +21,7 @@ Commit with Conventional Commits, split by concern. Push the branch and open a d
 
 Run `pnpm deslop` before marking the pull request ready; see [Verification](docs/development.md#verification) for the checks and CI approval steps. The owner runs deslop for pull requests from forks.
 
-Both required checks, `deslop` and `Lint, build and tests`, must pass. The latter also runs `pnpm knip`, which rejects unused files, exports and dependencies. Native voice-server changes also run the approval-gated `Voice server` check (Rust formatting, Clippy and native tests) and `Windows voice server` check (Clippy and standalone HTTP API). The voice checks use scratch caches and local fixtures without downloading model weights. The owner reviews and merges with a merge commit.
+Both required checks, `deslop` and `Lint, build and tests`, must pass. The latter also runs `pnpm knip`, which rejects unused files, exports and dependencies. Native voice-server changes also run the approval-gated `Voice server` check (Rust formatting, Clippy and native tests) and `Windows voice server` check (Clippy, shared model cache tests and standalone HTTP API). The voice checks use scratch caches and local fixtures without downloading model weights. The owner reviews and merges with a merge commit.
 
 ## CodeRabbit challenger review
 
