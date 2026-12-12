@@ -17,7 +17,6 @@ export function CommentDock({
   quote(): void
   voice: Voice
 }) {
-  // While dictating, the toolbar keeps only icons so the recording controls fit down to 320 px.
   const compact = voice.phase !== 'idle'
   const label = compact ? 'sr-only' : ''
 

@@ -34,7 +34,6 @@ const BARS = [
 const byteSize = ({ bytes }: { bytes: number }) =>
   bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
 
-// One consent for everything first use needs: the voice program when missing, and the model unless it is there.
 function offerText({ offer }: { offer: VoiceStatus | null }) {
   const program = offer?.server && !offer.server.installed
     ? `the voice program (${byteSize({ bytes: offer.server.bytes })}${offer.server.license ? `, ${offer.server.license}` : ''}) and `
@@ -129,8 +128,6 @@ function FailureNote({
   )
 }
 
-// The mic beside Send, or beside Comment and Quote. Recording turns it into a pill with a waveform, a timer and Stop;
-// processing and failures stay on this control and never open a row of their own.
 export function VoiceControl({
   voice,
   label = 'Dictate',
@@ -140,9 +137,7 @@ export function VoiceControl({
 }: {
   voice: Voice
   label?: string
-  // Spell the shortcut out beside the idle mic, where neighbouring actions do the same.
   chip?: boolean
-  // For toolbars that are tighter than the composer.
   small?: boolean
   className?: string
 }) {

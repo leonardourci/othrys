@@ -3,7 +3,6 @@ import type { Voice } from './voice-input.ts'
 import { isVoiceBusy, isVoiceError } from './voice-input.ts'
 
 type Control = {
-  // The part of the page whose focus makes this the control Option+T or Alt+T drives; none for the selection toolbar.
   scope: RefObject<HTMLElement | null> | null
   enabled: boolean
   voice: Voice
@@ -12,25 +11,27 @@ type Control = {
 const controls = new Set<Control>()
 const APPLE = /Mac|iPhone|iPad/.test(navigator.platform)
 
-const inUse = ({ voice }: Control) => voice.phase === 'recording' || isVoiceBusy({ phase: voice.phase })
+const canDiscard = ({ voice }: Control) =>
+  voice.phase === 'recording' || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
 
-// A recording in progress wins, then the draft that has focus, then a selection toolbar waiting on its mic.
 function targetFor({ active }: { active: Element | null }) {
   const all = [...controls].filter(control => control.enabled)
 
-  return all.find(control => control.voice.phase === 'recording')
+  return [...controls].find(control => control.voice.phase === 'recording')
     ?? all.find(control => control.scope?.current?.contains(active))
     ?? all.find(control => control.scope === null)
 }
 
-// eslint-disable-next-line othrys/object-params -- the DOM calls listeners with the event.
+// eslint-disable-next-line othrys/object-params -- Event listener signature.
 function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing) {
     return
   }
 
   if (event.key === 'Escape' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    const working = [...controls].find(control => inUse(control))
+    const active = [...controls].find(({ voice }) =>
+      voice.phase === 'recording' || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
+    const working = active ?? [...controls].find(canDiscard)
 
     if (working) {
       event.preventDefault()
@@ -61,7 +62,6 @@ function onKeyDown(event: KeyboardEvent) {
 
 export const VOICE_SHORTCUT_LABEL = APPLE ? '⌥T' : 'Alt+T'
 
-// Registers a mic so the shortcut and Escape reach it. `scope` is the element whose focus selects it.
 export function useVoiceShortcut({
   voice,
   scope,

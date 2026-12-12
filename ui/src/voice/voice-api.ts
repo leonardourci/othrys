@@ -8,12 +8,10 @@ export type VoiceModel = {
   filename: string
   bytes: number
   installed: boolean
-  // False until the native program can inspect the shared cache, so `installed` may be a guess.
   checked?: boolean
   license?: string
 }
 
-// The voice program itself, installed on first use before the model.
 export type VoiceServer = {
   installed: boolean
   available: boolean
@@ -35,12 +33,9 @@ export type VoiceStatus = {
   error?: string
 }
 
-// First use needs the voice program and the model; either may already be there.
 export const isUsable = ({ status }: { status: VoiceStatus }) =>
   status.model.installed && (status.server?.installed ?? true)
 
-// Bytes fetched and bytes to fetch across the program and the model. The program counts for the whole download when
-// it was missing at the start, so its bytes stay in once it is installed instead of progress dropping back.
 export function downloadProgress({
   status,
   withProgram,
@@ -49,10 +44,14 @@ export function downloadProgress({
   withProgram: boolean
 }) {
   const program = withProgram ? status.server : undefined
-  const fetched = program ? program.installed ? program.bytes : program.downloadedBytes : 0
+  let programBytes = 0
+
+  if (program) {
+    programBytes = program.installed ? program.bytes : program.downloadedBytes
+  }
 
   return {
-    downloaded: fetched + status.downloadedBytes,
+    downloaded: programBytes + status.downloadedBytes,
     total: (program?.bytes ?? 0) + status.totalBytes,
   }
 }
@@ -116,7 +115,6 @@ export const renewLease = ({ lease }: { lease: string }) => call({
   body: { lease },
 })
 
-// `discard` tells the server nobody will transcribe, so it can unload the model at once.
 export const releaseLease = ({
   lease,
   discard,
@@ -142,17 +140,36 @@ export const startDownload = () => call({
   body: {},
 })
 
+function audioContainer({ audio }: { audio: Blob }) {
+  if (audio.type.includes('mp4')) {
+    return 'mp4'
+  }
+
+  if (audio.type.includes('ogg')) {
+    return 'ogg'
+  }
+
+  return 'webm'
+}
+
 export async function postAudio({ audio }: { audio: Blob }): Promise<string> {
   const form = new FormData()
   form.append(
     'audio',
     audio,
-    'recording.webm',
+    `recording.${audioContainer({ audio })}`,
   )
   const { text } = await call({
     path: 'transcribe',
     body: form,
   })
 
-  return String(text)
+  if (typeof text !== 'string') {
+    throw new TranscriptionError({
+      failure: 'failed',
+      message: 'The audio service returned an invalid transcript.',
+    })
+  }
+
+  return text
 }

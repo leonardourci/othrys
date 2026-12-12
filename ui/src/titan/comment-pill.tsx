@@ -15,9 +15,9 @@ export function CommentPill({
   quote(): void
   voice: Voice
 }) {
-  // While dictating, the toolbar drops its labels and key chips so the recording controls fit down to 320 px.
   const compact = voice.phase !== 'idle'
-  const hidden = compact ? 'sr-only' : ''
+  const actionLabelClass = compact ? 'sr-only' : ''
+  const shortcutClass = compact ? 'hidden' : ''
 
   return (
     <div
@@ -32,8 +32,8 @@ export function CommentPill({
         act={comment}
       >
         <Icon name="comment" size={ICON_SIZE.inline} />
-        <span className={hidden}>Comment</span>
-        <kbd className={compact ? 'hidden' : ''}>↵</kbd>
+        <span className={actionLabelClass}>Comment</span>
+        <kbd className={shortcutClass}>↵</kbd>
       </SelectionActionButton>
       <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
       <SelectionActionButton
@@ -42,8 +42,8 @@ export function CommentPill({
         act={quote}
       >
         <Icon name="quote" size={ICON_SIZE.inline} />
-        <span className={hidden}>Quote</span>
-        <kbd className={compact ? 'hidden' : ''}>⇧↵</kbd>
+        <span className={actionLabelClass}>Quote</span>
+        <kbd className={shortcutClass}>⇧↵</kbd>
       </SelectionActionButton>
       <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
       <VoiceControl
@@ -51,7 +51,6 @@ export function CommentPill({
         small
         voice={voice}
         label="Dictate comment on selection"
-        className="[&>.button]:size-6.5! [&>.button]:min-h-6.5!"
       />
     </div>
   )

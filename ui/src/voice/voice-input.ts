@@ -14,6 +14,7 @@ const VOICE_ERRORS = [
 ] as const
 const VOICE_BUSY = [
   'opening',
+  'downloading',
   'stopping',
   'transcribing',
   'starting',
@@ -25,7 +26,6 @@ export const isVoiceError = ({ phase }: { phase: VoicePhase }) =>
 export const isVoiceBusy = ({ phase }: { phase: VoicePhase }) =>
   (VOICE_BUSY as readonly string[]).includes(phase)
 
-// Retrying makes sense only when the recording is kept; a blocked or missing microphone needs the owner to act.
 export const canRetry = ({ phase }: { phase: VoicePhase }) => phase === 'unavailable' || phase === 'failed'
 
 const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
@@ -33,9 +33,9 @@ const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
     ? 'denied'
     : 'no-microphone'
 
+const activeVoiceInputs = new Set<object>()
 const LEASE_RENEWAL_MS = 20_000
 const DOWNLOAD_POLL_MS = 1000
-// A download that reports no new bytes for this long has stalled; the owner can retry from the offer.
 const DOWNLOAD_STALL_MS = 60_000
 
 type Recording = {
@@ -43,8 +43,6 @@ type Recording = {
   stream: MediaStream
 }
 
-// Records one clip at a time and hands the transcribed text, with what `save` captured when recording began (the
-// cursor), to `deliver`. Escape and `discard` drop the clip; text that returns after that is never delivered.
 export function useVoiceInput<Saved>({
   save,
   deliver,
@@ -63,6 +61,7 @@ export function useVoiceInput<Saved>({
     setPhase,
   ] = useState<VoicePhase>('idle')
   const phaseRef = useRef<VoicePhase>('idle')
+  const [owner] = useState(() => ({}))
   const attempt = useRef(0)
   const recording = useRef<Recording | null>(null)
   const lease = useRef<{
@@ -100,8 +99,14 @@ export function useVoiceInput<Saved>({
     ({ to }: { to: VoicePhase }) => {
       phaseRef.current = to
       setPhase(to)
+
+      if (to === 'idle' || isVoiceError({ phase: to })) {
+        activeVoiceInputs.delete(owner)
+      } else {
+        activeVoiceInputs.add(owner)
+      }
     },
-    [],
+    [owner],
   )
 
   const letGo = useCallback(
@@ -168,7 +173,11 @@ export function useVoiceInput<Saved>({
         const reason = failure({ error })
 
         if (reason === 'model-missing') {
-          setOffer(await voiceStatus().catch(() => null))
+          const status = await voiceStatus().catch(() => null)
+
+          if (id === attempt.current) {
+            setOffer(status)
+          }
         }
 
         if (id === attempt.current) {
@@ -181,14 +190,13 @@ export function useVoiceInput<Saved>({
 
   const start = useCallback(
     async () => {
-      if (phaseRef.current !== 'idle') {
+      if (phaseRef.current !== 'idle' || activeVoiceInputs.size > 0) {
         return
       }
 
       attempt.current += 1
       const id = attempt.current
       const saved = latest.current.save()
-      // Claim the control while the browser asks for the microphone so a second press cannot start another clip.
       move({ to: 'opening' })
       let stream: MediaStream
 
@@ -212,7 +220,6 @@ export function useVoiceInput<Saved>({
             discard: true,
           }).catch(() => undefined)
           setOffer(warmed.status)
-          // A voice program that cannot be installed here is a failure to show, not a download to offer.
           move({ to: warmed.status.server?.available === false ? 'unavailable' : 'model-missing' })
 
           return
@@ -250,7 +257,18 @@ export function useVoiceInput<Saved>({
         return
       }
 
-      const recorder = new MediaRecorder(stream)
+      let recorder: MediaRecorder
+
+      try {
+        recorder = new MediaRecorder(stream)
+      } catch (error) {
+        stream.getTracks().forEach(track => track.stop())
+        letGo({ discard: true })
+        move({ to: microphoneFailure({ error }) })
+
+        return
+      }
+
       const chunks: Blob[] = []
       recording.current = {
         recorder,
@@ -259,9 +277,8 @@ export function useVoiceInput<Saved>({
       recorder.ondataavailable = ({ data }) => chunks.push(data)
 
       recorder.onstop = () => {
-        release()
-
         if (id === attempt.current) {
+          release()
           void transcribeClip({
             audio: new Blob(
               chunks,
@@ -273,10 +290,20 @@ export function useVoiceInput<Saved>({
         }
       }
 
-      recorder.start()
+      try {
+        recorder.start()
+      } catch (error) {
+        release()
+        letGo({ discard: true })
+        move({ to: microphoneFailure({ error }) })
+
+        return
+      }
+
       move({ to: 'recording' })
     },
     [
+      letGo,
       move,
       release,
       transcribeClip,
@@ -293,7 +320,10 @@ export function useVoiceInput<Saved>({
         active.recorder.stop()
       }
     },
-    [move],
+    [
+      letGo,
+      move,
+    ],
   )
 
   const discard = useCallback(
@@ -319,9 +349,12 @@ export function useVoiceInput<Saved>({
     ],
   )
 
-  // The owner agreed to the download: fetch the model, show its progress, then go on with the kept clip if there is one.
   const downloadModel = useCallback(
     async () => {
+      if (phaseRef.current !== 'model-missing') {
+        return
+      }
+
       attempt.current += 1
       const id = attempt.current
       const withProgram = offerRef.current?.server?.installed === false
@@ -402,7 +435,7 @@ export function useVoiceInput<Saved>({
     () => {
       const clip = kept.current
 
-      if (clip && canRetry({ phase: phaseRef.current })) {
+      if (clip && activeVoiceInputs.size === 0 && canRetry({ phase: phaseRef.current })) {
         attempt.current += 1
         void transcribeClip({
           ...clip,
