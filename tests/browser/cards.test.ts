@@ -2289,7 +2289,7 @@ test(
 )
 
 test(
-  'a column lists the card hidden by hand under Hidden, not a Done card that left on its own, and Unhide puts it back',
+  'hidden cards have no board list or unhide control and return through the CLI',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -2350,16 +2350,30 @@ test(
       titanId: titan.id,
     })
     const card = page.locator(`[data-titan="${titan.id}"] [data-task="${task.id}"]`)
-    await page.getByText('Hidden (1)').click()
+    await page.locator(`[data-titan="${titan.id}"] [data-column="ideas"]`).waitFor()
     await expect(card.count()).resolves.toBe(0)
-
-    await page.getByRole(
+    await expect(page.getByText(
+      'Shelved card',
+      { exact: true },
+    ).count()).resolves.toBe(0)
+    await expect(page.getByText(
+      'Finished card',
+      { exact: true },
+    ).count()).resolves.toBe(0)
+    await expect(page.getByText(/^Hidden \(\d+\)$/).count()).resolves.toBe(0)
+    await expect(page.getByRole(
       'button',
-      { name: 'Unhide Shelved card' },
-    ).click()
+      { name: /Unhide/ },
+    ).count()).resolves.toBe(0)
 
+    await titan.owner({
+      args: [
+        'task',
+        'unhide',
+        'shelved',
+      ],
+    })
     await card.waitFor()
-    await page.getByText('Hidden (1)').waitFor({ state: 'hidden' })
     await until({
       what: 'the unhidden card to be saved',
       check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.hidden === false,

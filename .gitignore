@@ -17,3 +17,8 @@ shells/desktop/build/
 .agents/worktrees/
 
 voice-server/target/
+.othrys-build-*/
+.othrys-download-*/
+.othrys-upgrade/
+dist.build.*/
+server-build/

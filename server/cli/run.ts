@@ -31,6 +31,7 @@ othrys task close-question <task> <question> [--reason <why>] [--evidence <what>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
+  --from-message cites saved owner approval for a pull request or branch.
 othrys task permission <task> <request> allow|deny [--reason <why>] [--answer <json>]
 othrys task project <task> --project <name|path>
 othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]

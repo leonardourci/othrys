@@ -3,10 +3,10 @@ import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { readEvents } from '#core/event-log.ts'
-import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { pauseGit } from './setup/git-gate.ts'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 const PAGE_COMMAND = join(
@@ -25,18 +25,52 @@ import { chatDecisions } from '#web-titan/chat-questions.ts'
 import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
 import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
+import { mergeCommand } from '#tasks/delivery/merge.ts'
+import { pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
 import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
+import { closeNativeHomes } from '#core/native-home.ts'
 
 let othrys: Othrys
-const github = join(
-  process.env.TMPDIR!,
-  'github',
-)
+let stopServer: Othrys['stop'] | undefined
+let github: string
+const scratch = process.env.TMPDIR
 
-beforeAll(async () => {
+if (!scratch) {
+  throw new Error('Project tests require a scratch TMPDIR')
+}
+
+const environment = { ...process.env }
+
+beforeEach(async () => {
+  const root = mkdtempSync(join(
+    scratch,
+    'projects-',
+  ))
+
+  for (const [
+    key,
+    folder,
+  ] of Object.entries({
+      TMPDIR: 'tmp',
+      OTHRYS_HOME: 'othrys',
+      CLAUDE_CONFIG_DIR: 'claude',
+      CODEX_HOME: 'codex',
+    })) {
+    const path = join(
+      root,
+      folder,
+    )
+    mkdirSync(path)
+    process.env[key] = path
+  }
+
+  github = join(
+    root,
+    'github',
+  )
   mkdirSync(
     join(
       github,
@@ -54,6 +88,21 @@ beforeAll(async () => {
     'gh-axi.mjs',
   )
   othrys = await startOthrys({ queueDelay: 100 })
+  stopServer = () => othrys.stop()
+})
+
+afterEach(async () => {
+  try {
+    await stopServer?.()
+  } finally {
+    stopServer = undefined
+
+    try {
+      await closeNativeHomes()
+    } finally {
+      process.env = { ...environment }
+    }
+  }
 })
 
 const pullRequest = ({
@@ -184,51 +233,10 @@ test(
       ],
     })).card.id as string
     const bin = source.folder({ name: 'paused-git' })
-    const entered = join(
+    const gate = await pauseGit({
+      cwd: first,
       bin,
-      'entered',
-    )
-    const release = join(
-      bin,
-      'release',
-    )
-    const previousPath = process.env.PATH
-    const gitExecutable = spawnSync(
-      'sh',
-      [
-        '-c',
-        'command -v git',
-      ],
-      { encoding: 'utf8' },
-    )
-    expect(gitExecutable.status).toBe(0)
-    writeFileSync(
-      join(
-        bin,
-        'git',
-      ),
-      `#!/usr/bin/env node
-const { spawnSync } = require('node:child_process')
-const { existsSync, mkdirSync } = require('node:fs')
-const args = process.argv.slice(2)
-;(async () => {
-  if (args[0] === '-C' && args[1] === ${JSON.stringify(first)} && args[2] === 'status' && args.includes('--untracked-files=normal') && !existsSync(${JSON.stringify(entered)})) {
-    mkdirSync(${JSON.stringify(entered)})
-    const end = Date.now() + 20000
-    while (!existsSync(${JSON.stringify(release)})) {
-      if (Date.now() > end) throw new Error('checkout gate was never released')
-      await new Promise(resolve => setTimeout(resolve, 20))
-    }
-  }
-  const result = spawnSync(${JSON.stringify(gitExecutable.stdout.trim())}, args)
-  process.stdout.write(result.stdout ?? '')
-  process.stderr.write(result.stderr ?? '')
-  process.exitCode = result.status ?? 1
-})().catch(error => { console.error(error); process.exitCode = 1 })
-`,
-      { mode: 0o755 },
-    )
-    process.env.PATH = `${bin}:${previousPath}`
+    })
     const pending = source.owner({
       args: [
         'task',
@@ -238,10 +246,12 @@ const args = process.argv.slice(2)
     })
 
     try {
-      await until({
-        what: 'the first reservation pauses inside Git before its checkout changes',
-        check: () => existsSync(entered),
-      })
+      await Promise.race([
+        gate.entered,
+        pending.then(() => {
+          throw new Error('The first reservation finished without pausing in Git')
+        }),
+      ])
       expect((await source.ownerRefused({
         args: [
           'task',
@@ -267,10 +277,7 @@ const args = process.argv.slice(2)
         ),
         'Keep the other worker’s saved work',
       )
-      writeFileSync(
-        release,
-        '',
-      )
+      gate.release()
       expect((await pending).agent.folder).toBe(first)
       expect(readFileSync(
         join(
@@ -392,12 +399,9 @@ const args = process.argv.slice(2)
         ],
       })).agent.folder).toBe(recordedPath)
     } finally {
-      writeFileSync(
-        release,
-        '',
-      )
+      gate.release()
       await Promise.allSettled([pending])
-      process.env.PATH = previousPath
+      await gate.close()
     }
   },
 )
@@ -1102,6 +1106,403 @@ test.each([
       ],
     })
     expect((await read()).links.map((link: Link) => link.url)).toEqual([oldUrl])
+  },
+)
+
+test(
+  'a merge without a message keeps the owner-column notice without claiming approval changed for a Titan-merge repository',
+  async () => {
+    const titan = await othrys.titan()
+    const tools = await createProject({
+      titan,
+      landing: 'pr',
+      name: 'tools',
+    })
+    const shop = await createProject({
+      titan,
+      landing: 'pr',
+      remote: 'https://github.com/o/shop.git',
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'set',
+        tools,
+        '--merge',
+        'owner',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'set',
+        shop,
+        '--merge',
+        'titan',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Upgrade tooling',
+        '--key',
+        'cross-column',
+        '--project',
+        'tools',
+      ],
+    })
+    pullRequest({
+      number: 26,
+      state: 'open',
+    })
+    const url = 'https://github.com/o/shop/pull/26'
+    await titan.owner({
+      args: [
+        'link',
+        'cross-column',
+        '--url',
+        url,
+      ],
+    })
+    const receipt = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'cross-column',
+        '--url',
+        url,
+        '--actor',
+        'titan',
+      ],
+    })
+    expect(receipt).toMatchObject({
+      merge: 'merged',
+      commit: 'b'.repeat(40),
+    })
+    const reasons = receipt.notices.map((notice: { reason: string }) => notice.reason)
+    expect(reasons).toHaveLength(1)
+    expect(reasons[0]).toContain('owner')
+    expect(merges({ number: 26 })).toBe(1)
+  },
+)
+
+test.each([
+  { question: 'missing' },
+  { question: 'pending' },
+  { question: 'answered' },
+])(
+  'a PR merge from an owner message reports its commit without approval notices with a $question question',
+  async ({ question }) => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship cart',
+        '--key',
+        'message-merge',
+        '--project',
+        'shop',
+      ],
+    })
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '24.json',
+      ),
+      JSON.stringify({
+        state: 'open',
+        title: 'Ship cart',
+        draft: question === 'missing',
+      }),
+    )
+    const url = 'https://github.com/o/shop/pull/24'
+    await titan.owner({
+      args: [
+        'link',
+        'message-merge',
+        '--url',
+        url,
+      ],
+    })
+    const task = await until({
+      what: 'the merge question',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'message-merge',
+            '--full',
+          ],
+        })
+
+        if (question === 'missing') {
+          return task.links[0]?.draft === true && task
+        }
+
+        return task.asks?.some((ask: { kind: string }) => ask.kind === 'merge') && task
+      },
+    })
+    const ask = task.asks?.find((ask: { kind: string }) => ask.kind === 'merge')
+
+    if (question === 'missing') {
+      expect(task.asks ?? []).toEqual([])
+      pullRequest({
+        number: 24,
+        state: 'open',
+      })
+    }
+
+    const { message } = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Merge the cart pull request',
+      ],
+    })
+
+    if (question === 'answered') {
+      await titan.owner({
+        args: [
+          'task',
+          'answer',
+          task.id,
+          ask.id,
+          '--choice',
+          'Merge',
+          '--from-message',
+          message,
+          '--actor',
+          'titan',
+        ],
+      })
+    }
+
+    if (question === 'pending') {
+      const command = [
+        'task',
+        'merge',
+        task.id,
+        '--url',
+        url,
+        '--actor',
+        'titan',
+        '--from-message',
+      ]
+      expect((await titan.ownerRefused({
+        args: [
+          ...command,
+          'missing-message',
+        ],
+      })).code).toBe('NOT_FOUND')
+      const report = await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--text',
+          'Worker report',
+          '--actor',
+          'titan',
+        ],
+      })
+      expect((await titan.ownerRefused({
+        args: [
+          ...command,
+          report.message,
+        ],
+      })).code).toBe('FORBIDDEN')
+      expect(merges({ number: 24 })).toBe(0)
+    }
+
+    const receipt = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        task.id,
+        '--url',
+        url,
+        '--from-message',
+        message,
+        '--actor',
+        'titan',
+      ],
+    })
+    expect(receipt).toMatchObject({
+      merge: 'merged',
+      commit: 'b'.repeat(40),
+    })
+    expect(receipt.notices ?? []).toEqual([])
+    expect(merges({ number: 24 })).toBe(1)
+  },
+)
+
+test.each([
+  {
+    source: 'question',
+    withdrawal: 'Hold',
+  },
+  {
+    source: 'message',
+    withdrawal: 'Hold',
+  },
+  {
+    source: 'message',
+    withdrawal: 'reopen',
+  },
+  {
+    source: 'message',
+    withdrawal: 'Hold',
+    changeMergeRule: true,
+  },
+])(
+  'a merge approval withdrawn by $withdrawal while reading evidence refuses before GitHub merges ($source, case %#)',
+  async ({
+    source,
+    withdrawal,
+    changeMergeRule,
+  }) => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ship cart',
+        '--key',
+        'withdrawn',
+        '--project',
+        'shop',
+      ],
+    })
+    pullRequest({
+      number: 25,
+      state: 'open',
+    })
+    const url = 'https://github.com/o/shop/pull/25'
+    await titan.owner({
+      args: [
+        'link',
+        'withdrawn',
+        '--url',
+        url,
+      ],
+    })
+    const task = await until({
+      what: 'the merge question',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            'withdrawn',
+            '--full',
+          ],
+        })
+
+        return task.asks?.some((ask: { kind: string }) => ask.kind === 'merge') && task
+      },
+    })
+    const ask = task.asks.find((ask: { kind: string }) => ask.kind === 'merge')
+    const { message } = await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Merge the cart pull request',
+      ],
+    })
+
+    if (source === 'question' || withdrawal === 'reopen') {
+      await titan.owner({
+        args: [
+          'task',
+          'answer',
+          task.id,
+          ask.id,
+          '--choice',
+          'Merge',
+        ],
+      })
+    }
+
+    await expect(mergeCommand({
+      titanId: titan.id,
+      ref: task.id,
+      fromMessage: source === 'message' ? message : undefined,
+      meta: {
+        actor: 'titan',
+        at: new Date().toISOString(),
+      },
+      readEvidence: async ({ url }) => {
+        const evidence = await pullRequestMergeEvidence({ url })
+
+        if (source === 'question' || withdrawal === 'reopen') {
+          await titan.owner({
+            args: [
+              'task',
+              'reopen-question',
+              task.id,
+              ask.id,
+            ],
+          })
+        }
+
+        if (withdrawal === 'Hold') {
+          await titan.owner({
+            args: [
+              'task',
+              'answer',
+              task.id,
+              ask.id,
+              '--choice',
+              'Hold',
+            ],
+          })
+        }
+
+        if (changeMergeRule) {
+          await titan.owner({
+            args: [
+              'project',
+              'set',
+              project,
+              '--merge',
+              'titan',
+            ],
+          })
+        }
+
+        return evidence
+      },
+    })).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect(merges({ number: 25 })).toBe(0)
+    const current = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })
+    expect(current.task.links[0].mergeAttempt).toBeUndefined()
   },
 )
 

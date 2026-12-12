@@ -1,6 +1,6 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Ask, Card } from '#tasks/model.ts'
-import { canonicalPullRequestUrl, cardLanding, readyForReview, type Link } from './model.ts'
+import { canonicalPullRequestUrl, pullRequestCanonicalizer, cardLanding, readyForReview, type Link } from './model.ts'
 import { titanEvent, reportActor } from '#titan/titan.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import { openAsks } from '#tasks/ask-state.ts'
@@ -35,10 +35,7 @@ export function canonicalMergeQuestion({
   url: string
 }) {
   const cards = Object.values(state?.cards ?? linkedCards ?? { [card.id]: card })
-  const canonicalUrl = ({ url }: { url: string }) => canonicalPullRequestUrl({
-    cards,
-    url,
-  })
+  const canonicalUrl = pullRequestCanonicalizer({ cards })
   url = canonicalUrl({ url })
   const facts = card.facts?.mergeQuestions
 
@@ -193,10 +190,7 @@ export function* retireableReviewQuestions({
     card,
   }))
   const ownerReviewCardIds = new Set(ownerReviewCards.map(card => card.id))
-  const canonicalUrl = ({ url }: { url: string }) => canonicalPullRequestUrl({
-    cards,
-    url,
-  })
+  const canonicalUrl = pullRequestCanonicalizer({ cards })
   const ownerReviewUrls = new Set(ownerReviewCards.flatMap(card =>
     card.links.map(link => canonicalUrl({ url: link.url }))))
 
