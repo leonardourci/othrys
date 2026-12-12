@@ -783,19 +783,26 @@ test.each([
       throw new Error('Missing process.platform descriptor')
     }
 
+    const sync = vi.mocked(fsyncSync)
     let fileSyncs = 0
 
-    vi.mocked(fsyncSync).mockImplementation(fd => {
-      const directory = filesystem.fstatSync(fd).isDirectory()
+    sync.mockImplementation(() => {
+      const [fd] = sync.mock.lastCall ?? []
 
-      if (!directory) {
+      if (fd === undefined) {
+        throw new Error('Missing file descriptor for fsync')
+      }
+
+      const target = filesystem.fstatSync(fd).isDirectory() ? 'directory' : 'file'
+
+      if (target === 'file') {
         fileSyncs++
       }
 
-      if ((directory && failure === 'directory') || (!directory && failure === 'file')) {
+      if (target === failure) {
         throw Object.assign(
           new Error('sync refused'),
-          {code: directory ? 'EPERM' : 'EIO'},
+          { code: target === 'directory' ? 'EPERM' : 'EIO' },
         )
       }
 
@@ -837,7 +844,7 @@ test.each([
         'platform',
         descriptor,
       )
-      vi.mocked(fsyncSync).mockImplementation(filesystem.fsyncSync)
+      sync.mockImplementation(filesystem.fsyncSync)
       rmSync(
         dir,
         {
