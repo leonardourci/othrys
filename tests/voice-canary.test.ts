@@ -58,14 +58,18 @@ const asset = {
 let service: ReturnType<typeof createVoiceService> | undefined
 const network = fetch
 
-const localFetch: typeof fetch = (...args: Parameters<typeof fetch>) => {
-  const [input] = args
+const localFetch: typeof fetch = function () {
+  const input: unknown = arguments[0]
 
   if (new URL(String(input)).hostname !== '127.0.0.1') {
     throw new Error('Unexpected network request in canary fixture')
   }
 
-  return network(...args)
+  return Reflect.apply(
+    network,
+    undefined,
+    arguments,
+  )
 }
 
 const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {}) => writeFileSync(
