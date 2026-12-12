@@ -1,9 +1,9 @@
-import { Form } from '#web-shared/ui/form.tsx'
-import { useEffect, useState, type ReactNode } from 'react'
-import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS, VOICE_MODEL, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
-import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
+import { useEffect, useState } from 'react'
+import { VOICE_IDLE_OPTIONS, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
+import { Button, Select } from '#web-shared/ui/controls.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
-import { SettingField, SettingStack } from '#web-shared/ui/setting-row.tsx'
+import { SettingRow, SettingStack } from '#web-shared/ui/setting-row.tsx'
 import type { Save } from './titan-settings.tsx'
 
 const STATUS_POLL_MS = 1000
@@ -122,16 +122,6 @@ function installedModelLabel({ status }: { status?: VoiceStatus }) {
   return status.model.installed ? `${model} installed` : `${model} is not downloaded`
 }
 
-function VoiceField({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
-  return <SettingField><span className="text-ui font-medium">{label}</span>{children}</SettingField>
-}
-
 export function VoiceSettingsEditor({
   value,
   save,
@@ -156,23 +146,12 @@ export function VoiceSettingsEditor({
     setConfirmDelete,
   ] = useState(false)
   const [
-    draftUrl,
-    setDraftUrl,
-  ] = useState<string>()
-  const [
-    draftModel,
-    setDraftModel,
-  ] = useState<string>()
-  const [
     refresh,
     setRefresh,
   ] = useState(0)
-  const serverUrl = draftUrl ?? value.serverUrl
-  const model = draftModel ?? value.model
   const busy = status?.phase === 'downloading' || status?.phase === 'verifying' || status?.phase === 'loading'
   const canDownload = status?.capabilities?.download !== false
   const canDelete = status?.capabilities?.delete !== false
-  const canManage = canDownload || canDelete
   const percentage = status?.totalBytes
     ? Math.floor(status.downloadedBytes / status.totalBytes * 100)
     : 0
@@ -180,11 +159,7 @@ export function VoiceSettingsEditor({
   const installed = status?.model.installed
   const modelSize = status ? `${(status.model.bytes / 1_000_000_000).toFixed(2)} GB` : ''
   const modelLicense = status?.model.license ?? 'License not reported'
-  const cacheNote = value.serverUrl ? '' : 'Shared with other apps that use the Hugging Face cache.'
   const installedLabel = installedModelLabel({ status })
-  const privacy = value.serverUrl
-    ? 'Audio is sent to your configured server.'
-    : 'Audio is removed after transcription.'
   const change = ({ patch }: { patch: Partial<VoiceSettings> }) => save({
     patch: {
       voice: {
@@ -265,90 +240,58 @@ export function VoiceSettingsEditor({
   }
 
   return (
-    <SettingStack>
-      <SettingField>
-        <Select
-          label="Voice model"
-          value={value.model}
-          options={[
-            {
-              value: VOICE_MODEL,
-              label: 'Cohere Transcribe 2 (Q8)',
-            },
-          ]}
-          onChange={({ value: model }) => change({ patch: { model } })}
+    <SettingStack className="voice-settings w-full">
+      <div className="flex w-full items-center justify-between gap-3 px-5 pt-4">
+        <h3 className="m-0 text-ui font-semibold">Voice input</h3>
+        <IconButton
+          icon="reset"
+          label="Refresh status"
+          title="Refresh status"
+          disabled={pending}
+          onClick={() => setRefresh(current => current + 1)}
         />
-        <p role="status">{installedLabel}{busy ? ` · ${phase}` : ''}</p>
-        {canManage && <p className="text-meta text-muted">{modelSize} · {modelLicense} · {cacheNote}</p>}
-        <div className="flex flex-wrap gap-2">
+      </div>
+      <ul aria-label="Voice models" className="m-0 w-full list-none px-5 py-0">
+        <li aria-label={installedLabel} className="flex items-center justify-between gap-3 py-2">
+          <div className="min-w-0">
+            <p className="m-0 text-ui font-medium">{status?.model.name ?? 'Cohere Transcribe 2 (Q8)'}</p>
+            <p role="status" className="m-0 text-meta text-muted">{status ? `${modelSize} · ${modelLicense}` : 'Checking…'}</p>
+          </div>
           {status && canDownload && !installed && (
             <Button
+              aria-label="Download model"
               variant="surface"
               disabled={pending || busy}
               onClick={() => act({
                 action: 'download',
                 method: 'POST',
               })}
-            >Download model
+            >
+              <span role={busy ? 'status' : undefined}>{busy ? phase : 'Download'}</span>
             </Button>
           )}
           {canDelete && installed && (
-            <Button variant="surface" disabled={pending || busy} onClick={() => setConfirmDelete(true)}>
-              Delete model
-            </Button>
-          )}
-          <Button variant="surface" disabled={pending} onClick={() => setRefresh(current => current + 1)}>
-            Refresh status
-          </Button>
-        </div>
-        {status?.error && <p role="alert" className="text-meta text-red">{status.error}</p>}
-        {error && <p role="alert" className="text-meta text-red">{error}</p>}
-      </SettingField>
-      <VoiceField label="Server">
-        <Form
-          className="flex flex-wrap gap-2"
-          submit={async () => {
-            const saved = await change({
-              patch: {
-                serverUrl: serverUrl.trim(),
-                model: serverUrl.trim() ? model : DEFAULT_VOICE.model,
-              },
-            })
-
-            if (saved) {
-              setDraftUrl(undefined)
-              setDraftModel(undefined)
-            }
-          }}
-        >
-          <Input
-            aria-label="Voice server URL"
-            placeholder="Bundled server"
-            value={serverUrl}
-            onChange={event => setDraftUrl(event.target.value)}
-            spellCheck={false}
-          />
-          {serverUrl && (
-            <Input
-              aria-label="Custom voice server model"
-              value={model}
-              onChange={event => setDraftModel(event.target.value)}
-              spellCheck={false}
+            <IconButton
+              icon="trash"
+              label="Delete model"
+              title="Delete model"
+              disabled={pending || busy}
+              onClick={() => setConfirmDelete(true)}
             />
           )}
-          <Button type="submit" variant="surface" disabled={serverUrl === value.serverUrl && model === value.model}>Save server</Button>
-        </Form>
-        <p className="text-meta text-muted">Leave the server address empty to use the bundled server. {privacy}</p>
-      </VoiceField>
-      <VoiceField label="Spoken language">
+        </li>
+      </ul>
+      {status?.error && <p role="alert" className="px-5 text-meta text-red">{status.error}</p>}
+      {error && <p role="alert" className="px-5 text-meta text-red">{error}</p>}
+      <SettingRow icon="world" label="Spoken language" description="">
         <Select
           label="Spoken language"
           value={value.language}
           options={LANGUAGES}
           onChange={({ value: language }) => change({ patch: { language } })}
         />
-      </VoiceField>
-      <VoiceField label="Unload model after">
+      </SettingRow>
+      <SettingRow icon="waiting" label="Unload model after" description="">
         <Select
           label="Unload idle voice model after"
           value={value.idleUnload}
@@ -360,7 +303,7 @@ export function VoiceSettingsEditor({
             patch: { idleUnload: idleUnload as VoiceIdle },
           })}
         />
-      </VoiceField>
+      </SettingRow>
       {confirmDelete && (
         <Dialog title="Delete voice model?" close={() => setConfirmDelete(false)}>
           <p>

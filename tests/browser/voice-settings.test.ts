@@ -121,9 +121,12 @@ test(
       ).waitFor()
     }
 
-    await page.getByText(
-      'Cohere Transcribe 2 (Q8) is not downloaded',
-      { exact: true },
+    await page.getByRole(
+      'listitem',
+      {
+        name: 'Cohere Transcribe 2 (Q8) is not downloaded',
+        exact: true,
+      },
     ).waitFor()
     await page.getByRole(
       'button',
@@ -132,9 +135,12 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByText(
-      'Cohere Transcribe 2 (Q8) installed',
-      { exact: true },
+    await page.getByRole(
+      'listitem',
+      {
+        name: 'Cohere Transcribe 2 (Q8) installed',
+        exact: true,
+      },
     ).waitFor()
     expect(downloads).toBe(1)
     await page.getByRole(
@@ -172,9 +178,12 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByText(
-      'Cohere Transcribe 2 (Q8) is not downloaded',
-      { exact: true },
+    await page.getByRole(
+      'listitem',
+      {
+        name: 'Cohere Transcribe 2 (Q8) is not downloaded',
+        exact: true,
+      },
     ).waitFor()
     expect(deletions).toBe(1)
     await page.getByRole(
@@ -229,9 +238,12 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByText(
-      'Cohere Transcribe 2 (Q8) installed',
-      { exact: true },
+    await page.getByRole(
+      'listitem',
+      {
+        name: 'Cohere Transcribe 2 (Q8) installed',
+        exact: true,
+      },
     ).waitFor()
     await page.getByRole(
       'button',
@@ -285,34 +297,36 @@ test(
       },
     })
     await confirm.waitFor({ state: 'hidden' })
-    await page.getByText(
-      'Other engine is not downloaded',
-      { exact: true },
+    await page.getByRole(
+      'listitem',
+      {
+        name: 'Other engine is not downloaded',
+        exact: true,
+      },
     ).waitFor()
     expect(deletions).toBe(1)
-    await page.getByRole(
+    expect(await page.getByRole(
+      'combobox',
+      { name: 'Voice model' },
+    ).count()).toBe(0)
+    expect(await page.getByRole(
       'textbox',
-      {
-        name: 'Voice server URL',
-        exact: true,
-      },
-    ).fill(engineUrl)
-    await page.getByRole(
-      'textbox',
-      {
-        name: 'Custom voice server model',
-        exact: true,
-      },
-    ).fill('custom-model')
-    await page.getByRole(
+      { name: 'Voice server URL' },
+    ).count()).toBe(0)
+    expect(await page.getByRole(
       'button',
       {
         name: 'Save server',
         exact: true,
       },
-    ).click()
+    ).count()).toBe(0)
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice.serverUrl = engineUrl; document.global.voice.model = 'custom-model'
+      },
+    })
     await until({
-      what: 'custom URL and model saved from the form',
+      what: 'custom server settings applied from settings.json',
       check: () => othrys.home().settings.settings.voice.serverUrl === engineUrl && othrys.home().settings.settings.voice.model === 'custom-model',
     })
     await page.reload()
@@ -320,13 +334,6 @@ test(
       'textbox',
       { name: 'Search settings' },
     ).fill('Voice')
-    expect(await page.getByRole(
-      'textbox',
-      {
-        name: 'Custom voice server model',
-        exact: true,
-      },
-    ).inputValue()).toBe('custom-model')
     invalidStatus = true
     await page.getByRole(
       'button',
@@ -338,27 +345,19 @@ test(
     await page.getByRole('alert').filter({ hasText: 'invalid status' })
       .waitFor()
     expect(await page.getByRole(
-      'textbox',
-      {
-        name: 'Voice server URL',
-        exact: true,
-      },
+      'combobox',
+      { name: 'Spoken language' },
     ).isVisible()).toBe(true)
     invalidStatus = false
-    await page.getByRole(
-      'textbox',
-      {
-        name: 'Voice server URL',
-        exact: true,
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = {
+          ...document.global.voice,
+          serverUrl: '',
+          model: 'cohere-transcribe-2.0',
+        }
       },
-    ).fill('')
-    await page.getByRole(
-      'button',
-      {
-        name: 'Save server',
-        exact: true,
-      },
-    ).click()
+    })
     await until({
       what: 'bundled server and model restored',
       check: () => othrys.home().settings.settings.voice.serverUrl === '' && othrys.home().settings.settings.voice.model === 'cohere-transcribe-2.0',

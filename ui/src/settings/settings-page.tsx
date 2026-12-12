@@ -713,9 +713,8 @@ export function SettingsPage({
                 />
               )
 
-              // Titan dispatch and Accounts are whole editors, so they fill the box instead of sitting in a row.
-              if (match.entry.id === 'headsDispatch' || match.entry.id === 'accounts') {
-                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0">{control}</div>
+              if (match.entry.id === 'headsDispatch' || match.entry.id === 'accounts' || match.entry.id === 'voice') {
+                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
               }
 
               return (
