@@ -28,6 +28,7 @@ vi.mock(
         ...request
       }: Parameters<typeof real.runFile>[0]) => {
         const pids = command === '/bin/ps' && args[0] === '-axww' ? processScan.pids : undefined
+
         return real.runFile({
           ...request,
           command,
