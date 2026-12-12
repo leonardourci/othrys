@@ -1,4 +1,4 @@
-import { applyRuntimeStyle } from './runtime-style.ts'
+import { useAnchoredPanel } from './use-anchored-panel.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { FloatingPanel } from './floating-panel.tsx'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -40,6 +40,13 @@ export function Popover({
     setOpen(false); button.current?.focus()
   }
 
+  useAnchoredPanel({
+    anchor: button,
+    panel,
+    open,
+    below,
+  })
+
   useLayoutEffect(
     () => {
       const element = panel.current
@@ -48,44 +55,6 @@ export function Popover({
         return
       }
 
-      element.showPopover()
-
-      const position = () => {
-        const anchor = button.current?.getBoundingClientRect()
-
-        if (anchor) {
-          applyRuntimeStyle({
-            element,
-            values: {
-              left: Math.max(
-                8,
-                Math.min(
-                  anchor.left,
-                  innerWidth - element.offsetWidth - 8,
-                ),
-              ),
-            },
-          })
-          const above = anchor.top - element.offsetHeight - 6
-          const under = anchor.bottom + 6
-          const fitsBelow = innerHeight - under >= element.offsetHeight
-          const top = fitsBelow && (below || above < 8) ? under : above
-          applyRuntimeStyle({
-            element,
-            values: {
-              top: Math.max(
-                8,
-                Math.min(
-                  top,
-                  innerHeight - element.offsetHeight - 8,
-                ),
-              ),
-            },
-          })
-        }
-      }
-
-      position()
       const controls = element.querySelectorAll<HTMLElement>('summary, button:not(:disabled), input:not(:disabled)')
 
       for (const control of controls) {
@@ -95,18 +64,6 @@ export function Popover({
           break
         }
       }
-
-      const observer = new ResizeObserver(position)
-      observer.observe(element)
-      window.addEventListener(
-        'resize',
-        position,
-      )
-      document.addEventListener(
-        'scroll',
-        position,
-        true,
-      )
 
       const outside = (event: PointerEvent) => {
         if (!root.current?.contains(event.target as Node)) {
@@ -120,16 +77,6 @@ export function Popover({
       )
 
       return () => {
-        observer.disconnect()
-        window.removeEventListener(
-          'resize',
-          position,
-        )
-        document.removeEventListener(
-          'scroll',
-          position,
-          true,
-        )
         document.removeEventListener(
           'pointerdown',
           outside,
