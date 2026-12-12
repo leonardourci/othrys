@@ -213,6 +213,7 @@ impl Cache {
             })
             .await??;
             if matches {
+                self.publish_snapshot()?;
                 return Ok(blob);
             }
         } else if let Some(path) = self.path()? {
@@ -231,8 +232,17 @@ impl Cache {
         })
         .await?;
         fs::rename(partial, &blob)?;
+        self.publish_snapshot()?;
+        Ok(blob)
+    }
+
+    fn publish_snapshot(&self) -> Result<()> {
         let snapshot = self.repo().join("snapshots").join(REVISION);
         fs::create_dir_all(&snapshot)?;
+        let link = snapshot.join(FILE);
+        if self.matches_snapshot(&link)? {
+            return Ok(());
+        }
         let pending = snapshot.join(format!("{FILE}.incomplete"));
         match fs::remove_file(&pending) {
             Ok(()) => (),
@@ -242,9 +252,10 @@ impl Cache {
         #[cfg(unix)]
         std::os::unix::fs::symlink(format!("../../blobs/{SHA256}"), &pending)?;
         #[cfg(not(unix))]
-        fs::hard_link(&blob, &pending)?;
-        fs::rename(pending, snapshot.join(FILE))?;
-        Ok(blob)
+        fs::hard_link(self.blob(), &pending)?;
+        fs::rename(pending, link)?;
+        self.checked_snapshots.lock().unwrap().clear();
+        Ok(())
     }
 
     pub async fn delete(&self) -> Result<()> {
@@ -420,10 +431,9 @@ async fn download_partial(input: Download<'_>) -> Result<()> {
     }
     let downloaded = path.to_path_buf();
     let checksum = checksum.to_owned();
-    let matches = tokio::task::spawn_blocking(move || {
-        artifact_matches(&downloaded, bytes, &checksum)
-    })
-    .await??;
+    let matches =
+        tokio::task::spawn_blocking(move || artifact_matches(&downloaded, bytes, &checksum))
+            .await??;
     if !matches {
         fs::remove_file(path)?;
         bail!("downloaded model size or checksum does not match the manifest");
@@ -496,15 +506,18 @@ mod download_tests {
 
         assert_eq!(repaired, cache.blob());
         assert_eq!(fs::read(repaired).unwrap(), b"hello");
-        assert_eq!(fs::read(pinned_snapshot).unwrap(), b"hello");
+        assert_eq!(fs::read(&pinned_snapshot).unwrap(), b"hello");
         assert_eq!(fs::read(unrelated_snapshot).unwrap(), b"other");
-        assert_eq!(fs::read(unrelated_blob).unwrap(), b"other");
+        assert_eq!(fs::read(&unrelated_blob).unwrap(), b"other");
         assert!(!cache.partial().exists());
+        fs::remove_file(&pinned_snapshot).unwrap();
+        fs::hard_link(&unrelated_blob, &pinned_snapshot).unwrap();
         let reused = cache
             .download_from("http://127.0.0.1:1/not-needed", |_, _| {})
             .await
             .unwrap();
         assert_eq!(reused, cache.blob());
+        assert_eq!(fs::read(&pinned_snapshot).unwrap(), b"hello");
     }
 
     #[tokio::test]
