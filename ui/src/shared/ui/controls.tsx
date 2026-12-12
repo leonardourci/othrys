@@ -577,6 +577,7 @@ export function NumberField({
     // The default, marked with a tick on the slider.
     initial?: number
     unit?: string
+    format?({ value }: { value: number }): string
   }
   onChange({ value }: { value: number }): unknown
   onSlide?({ value }: { value?: number }): void
@@ -592,6 +593,7 @@ export function NumberField({
         sliderMax={slider.max}
         step={step}
         unit={slider.unit}
+        format={slider.format}
         initial={slider.initial}
         onChange={save}
       />
@@ -667,6 +669,7 @@ function NumberSlider({
   sliderMax = max,
   step = 1,
   unit,
+  format,
   initial,
   onChange: save,
   onSlide,
@@ -678,6 +681,7 @@ function NumberSlider({
   sliderMax?: number
   step?: number
   unit?: string
+  format?({ value }: { value: number }): string
   // The default, marked with a tick on the slider.
   initial?: number
   onChange({ value }: { value: number }): unknown
@@ -736,6 +740,7 @@ function NumberSlider({
           className="m-0 h-5.5 w-full cursor-pointer appearance-none bg-transparent focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-line [&::-moz-range-progress]:h-1 [&::-moz-range-progress]:rounded-sm [&::-moz-range-progress]:bg-gold-fill [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-gold [&::-moz-range-thumb]:bg-surface [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-sm [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-sm [&::-webkit-slider-runnable-track]:bg-slider-fill [&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-gold [&::-webkit-slider-thumb]:bg-surface [&::-webkit-slider-thumb]:shadow-range"
           type="range"
           aria-label={label}
+          aria-valuetext={format?.({ value: shown })}
           min={min}
           max={sliderMax}
           step={step}
@@ -750,22 +755,24 @@ function NumberSlider({
         />
         {tick && <span className="slider-tick pointer-events-none absolute top-3.75 h-1.5 w-px -translate-x-1/2 bg-muted after:absolute after:top-1.25 after:left-1/2 after:-translate-x-1/2 after:text-meta after:whitespace-nowrap after:text-muted after:content-label" style={runtimeStyle({ left: tick })} data-l="default" />}
       </span>
-      <span className="slider-box flex items-center rounded-md border border-line bg-surface focus-within:border-gold-line">
-        <NativeInput
-          id={id}
-          className="slider-number h-7 w-16 border-0 bg-transparent px-1.5 py-1 text-right text-ui tabular-nums shadow-none"
-          aria-label={`${label} value`}
-          inputMode="numeric"
-          value={sliding === undefined ? draft : String(sliding)}
-          onChange={({ target }) => setDraft(target.value)}
-          onBlur={() => {
-            commit({ text: draft })
-            setDraft(String(value))
-          }}
-          onKeyDown={blurOnEnter}
-        />
-        {unit && <label htmlFor={id} className="slider-unit pr-1.75 text-meta text-muted">{unit}</label>}
-      </span>
+      {format ? <output aria-label={`${label} value`} className="shrink-0 text-ui tabular-nums">{format({ value: shown })}</output> : (
+        <span className="slider-box flex items-center rounded-md border border-line bg-surface focus-within:border-gold-line">
+          <NativeInput
+            id={id}
+            className="slider-number h-7 w-16 border-0 bg-transparent px-1.5 py-1 text-right text-ui tabular-nums shadow-none"
+            aria-label={`${label} value`}
+            inputMode="numeric"
+            value={sliding === undefined ? draft : String(sliding)}
+            onChange={({ target }) => setDraft(target.value)}
+            onBlur={() => {
+              commit({ text: draft })
+              setDraft(String(value))
+            }}
+            onKeyDown={blurOnEnter}
+          />
+          {unit && <label htmlFor={id} className="slider-unit pr-1.75 text-meta text-muted">{unit}</label>}
+        </span>
+      )}
     </div>
   )
 }
