@@ -1113,6 +1113,7 @@ const refreshPullRequest = async ({
           '--full',
         ],
       })
+
       return task.links.find((link: Link) =>
         link.checks === checks && (comments === undefined || link.comments === comments))
     },
@@ -1147,9 +1148,11 @@ const stalledPullRequest = async ({
       checks,
     }),
   )
+
   if (existingTask === undefined) {
     await titan.startTask({ key })
   }
+
   await titan.owner({
     args: [
       'link',
