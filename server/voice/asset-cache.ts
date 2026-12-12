@@ -231,6 +231,7 @@ export function voiceAssetCache({
           )
 
           if (!response.ok || !response.body) {
+            await response.body?.cancel()
             throw new Error('Voice server download failed')
           }
 
@@ -240,6 +241,7 @@ export function voiceAssetCache({
             const matchesRange = range.startsWith(`bytes ${received}-`) && range.endsWith(`/${asset.bytes}`)
 
             if (!matchesRange) {
+              await response.body.cancel()
               throw new Error('Voice server download returned an invalid range')
             }
           } else if (received > 0) {
