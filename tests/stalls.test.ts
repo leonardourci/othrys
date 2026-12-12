@@ -186,6 +186,18 @@ test(
       })
     }
 
+    await titan.owner({
+      args: [
+        'task',
+        'ask',
+        'expired',
+        '--to',
+        'owner',
+        '--question',
+        'Is this preview ready?',
+      ],
+    })
+
     await othrys.restart({
       restored: titan,
       whileStopped: () => {
@@ -201,7 +213,9 @@ test(
       what: 'the deadline that passed while stopped to be rechecked',
       check: () => heard().some(line => line.includes(`(othrys-task:${tasks.get('expired')})`)),
     })
+    expect(heard().find(line => line.includes(`(othrys-task:${tasks.get('expired')})`))).toContain('check whether foreground listeners stopped')
     await observeStallPolls()
+    expect(heard().filter(line => line.includes(`(othrys-task:${tasks.get('expired')})`))).toHaveLength(1)
     expect(heard().some(line => line.includes(`(othrys-task:${tasks.get('future')})`))).toBe(false)
     expect(heard().some(line => line.includes(`(othrys-task:${tasks.get('open-ended')})`))).toBe(false)
   },
@@ -1292,7 +1306,7 @@ test.each([
     number: 110,
   },
 ])(
-  'pending PR checks wake Titan while an unrelated $gate pauses worker rechecks',
+  'pending checks and expired waits stay visible with an unrelated $gate',
   async ({
     gate,
     number,
@@ -1366,7 +1380,17 @@ test.each([
       check: () => main.received.some(text => text.includes(`(othrys-task:${id}) checks:`)),
     })
     expect(gates()).toContain(expectedGate)
-    expect(main.received.some(text => text.includes(`(othrys-task:${id}) wait recheck:`))).toBe(false)
+    const heardWait = () => main.received.some(text =>
+      text.includes(`(othrys-task:${id}) wait recheck:`))
+
+    if (gate === 'owner question') {
+      await until({
+        what: 'the expired wait to reach Titan despite the unanswered question',
+        check: heardWait,
+      })
+    } else {
+      expect(heardWait()).toBe(false)
+    }
   },
 )
 

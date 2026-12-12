@@ -151,7 +151,10 @@ export async function restoreSessionActivity({ titanId }: { titanId: string }): 
 
               const activity = parsed.contextReset && manualCompact ? 'finished' : parsed.activity
 
-              if (!activity) {
+              const cutHostedTurn = parsed.interrupted && current.agent.host === 'othrys'
+                && (current.sessionActivity ?? current.activity) === 'working'
+
+              if (!activity || cutHostedTurn) {
                 continue
               }
 

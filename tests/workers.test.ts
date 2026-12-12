@@ -2856,6 +2856,113 @@ test(
   },
 )
 
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  'a server restart resumes a busy $harness worker without another message',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+    const provider = harness === 'codex' ? othrys.codex : othrys.claude
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({
+      key: 'restart-busy',
+      harness,
+    })
+    const held = provider.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the listener running'),
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'reply',
+        'restart-busy',
+        '--text',
+        'Keep the listener running',
+      ],
+    })
+    await until({
+      what: 'the worker to start its held turn',
+      check: () => worker.received.some(text => text.includes('Keep the listener running')),
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    const task = state.cards[state.keys['restart-busy']!]!
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        if (harness === 'codex') {
+          appendFileSync(
+            task.agent!.transcriptPath!,
+            `${JSON.stringify({
+              type: 'event_msg',
+              timestamp: new Date().toISOString(),
+              payload: { type: 'turn_aborted' },
+            })}\n`,
+          )
+        }
+      },
+    })
+    const resumed = await until({
+      what: 'the interrupted worker to resume on its own',
+      check: () => provider.sessions.find(session => session.cwd === folder && session.resumed
+        && session.received.some(text => text.includes('Othrys restarted'))),
+    })
+    expect(resumed.id).toBe(worker.id)
+    const restartMessages = resumed.received.filter(text => text.includes('Othrys restarted'))
+    expect(restartMessages).toHaveLength(1)
+    expect(restartMessages[0]).toContain('Restart foreground listeners')
+    expect(restartMessages[0]).toContain('re-check any tmux jobs')
+    await until({
+      what: 'the resumed turn to finish',
+      check: () => {
+        const current = loadTitan({ titanId: titan.id }).state.cards[task.id]!
+
+        return (current.sessionActivity ?? current.activity) === 'finished'
+      },
+    })
+    await othrys.restart({ restored: titan })
+    const resumeMessages = provider.sessions.filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+      .filter(text => text.includes('Othrys restarted'))
+    expect(resumeMessages).toHaveLength(1)
+
+    const stopped = provider.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Stop this turn explicitly'),
+      hold: true,
+    })
+    onTestFinished(() => stopped.release())
+    await titan.owner({
+      args: [
+        'reply',
+        'restart-busy',
+        '--text',
+        'Stop this turn explicitly',
+      ],
+    })
+    await until({
+      what: 'the next turn to start before the explicit Stop',
+      check: () => provider.sessions.some(session => session.cwd === folder
+        && session.received.some(text => text.includes('Stop this turn explicitly'))),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'restart-busy',
+      ],
+    })
+    const stoppedSessions = provider.sessions.filter(session => session.cwd === folder).length
+    await othrys.restart({ restored: titan })
+    const afterStop = provider.sessions.filter(session => session.cwd === folder)
+    expect(afterStop).toHaveLength(stoppedSessions)
+  },
+)
+
 test(
   'a Codex worker gets each owner message once, shows it delivered in its task chat, and resumes the same thread after a restart',
   async () => {

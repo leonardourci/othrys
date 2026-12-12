@@ -410,6 +410,7 @@ export type FoundSettings = Record<string, string | null>
 export interface TranscriptRecord {
   inputUuid?: string
   activity?: 'working' | 'finished'
+  interrupted?: true
   final?: boolean
   digest?: string
   contextReset?: true
