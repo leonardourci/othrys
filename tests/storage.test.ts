@@ -811,22 +811,16 @@ test.each([
 
       if (succeeds) {
         expect(write).not.toThrow()
-        expect(readFileSync(
-          path,
-          'utf8',
-        )).toBe('new record')
       } else {
         expect(write).toThrow('sync refused')
       }
 
       expect(fileSyncs).toBe(1)
-
-      if (failure === 'file') {
-        expect(readFileSync(
-          path,
-          'utf8',
-        )).toBe('old record')
-      }
+      const expectedRecord = failure === 'file' ? 'old record' : 'new record'
+      expect(readFileSync(
+        path,
+        'utf8',
+      )).toBe(expectedRecord)
     } finally {
       Object.defineProperty(
         process,
