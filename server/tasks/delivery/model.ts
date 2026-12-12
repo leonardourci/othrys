@@ -39,6 +39,7 @@ export interface Link {
   draft?: boolean
   // A followed pull request's last seen checks summary and comment count, so only changes reach its worker.
   checks?: string
+  pendingChecksSince?: string
   comments?: number
   conflicts?: boolean
   changesRequested?: string[]
