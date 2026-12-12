@@ -33,7 +33,7 @@ const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
     ? 'denied'
     : 'no-microphone'
 
-const working = new Set<object>()
+const activeVoiceInputs = new Set<object>()
 const LEASE_RENEWAL_MS = 20_000
 const DOWNLOAD_POLL_MS = 1000
 const DOWNLOAD_STALL_MS = 60_000
@@ -101,9 +101,9 @@ export function useVoiceInput<Saved>({
       setPhase(to)
 
       if (to === 'idle' || isVoiceError({ phase: to })) {
-        working.delete(owner)
+        activeVoiceInputs.delete(owner)
       } else {
-        working.add(owner)
+        activeVoiceInputs.add(owner)
       }
     },
     [owner],
@@ -190,8 +190,7 @@ export function useVoiceInput<Saved>({
 
   const start = useCallback(
     async () => {
-      // One clip at a time across the page, so Escape and the shortcut always reach the one that is recording.
-      if (phaseRef.current !== 'idle' || working.size > 0) {
+      if (phaseRef.current !== 'idle' || activeVoiceInputs.size > 0) {
         return
       }
 
@@ -436,7 +435,7 @@ export function useVoiceInput<Saved>({
     () => {
       const clip = kept.current
 
-      if (clip && canRetry({ phase: phaseRef.current })) {
+      if (clip && activeVoiceInputs.size === 0 && canRetry({ phase: phaseRef.current })) {
         attempt.current += 1
         void transcribeClip({
           ...clip,

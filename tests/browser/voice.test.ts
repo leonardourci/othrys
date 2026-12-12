@@ -146,6 +146,7 @@ test(
     await stop.click()
     await mic.waitFor()
     await expect.poll(() => composer.textContent()).toBe(`hello ${MOCKED} world`)
+    expect(await workspace.locator('[data-message-block]').filter({ hasText: MOCKED }).count()).toBe(0)
     expect(await workspace.getByText(/inserted/i).count()).toBe(0)
     expect(await workspace.getByRole(
       'button',
@@ -275,7 +276,8 @@ for (const layout of [
       expect(await comments.count()).toBe(0)
       await stop.click()
       await comments.waitFor()
-      await expect.poll(() => comments.getByRole('textbox').textContent()).toBe(MOCKED)
+      const note = comments.getByRole('textbox')
+      await expect.poll(() => note.textContent()).toBe(MOCKED)
       expect(await page.getByRole(
         'button',
         { name: 'Stop recording' },
@@ -283,6 +285,18 @@ for (const layout of [
       expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
         .count())
         .toBe(layout.chip ? 1 : 0)
+
+      await note.fill('Existing note')
+      await note.press('End')
+      await comments.getByRole(
+        'button',
+        {
+          name: 'Dictate comment',
+          exact: true,
+        },
+      ).click()
+      await stop.click()
+      await expect.poll(() => note.textContent()).toBe(`Existing note ${MOCKED}`)
     },
   )
 }
@@ -323,12 +337,16 @@ const status = ({
 test(
   'with the audio service, a mic press takes a lease, stop releases it and the transcript comes from the server',
   async () => {
+    const sentence = 'Select this passage after a failed dictation.'
     const {
       page,
       workspace,
       composer,
       stop,
-    } = await openChat({ mock: false })
+    } = await openChat({
+      mock: false,
+      reply: sentence,
+    })
     const warms: unknown[] = []
     let transcript: { text?: string } = { text: 'hello from the service' }
     await page.route(
@@ -371,6 +389,30 @@ test(
     await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
       .waitFor()
     expect(await composer.textContent()).toBe('hello from the service')
+
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const selection = getSelection()
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+      })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate comment on selection',
+        exact: true,
+      },
+    ).click()
+    await stop.waitFor()
+    await page.keyboard.press('Escape')
+    await stop.waitFor({ state: 'detached' })
+    await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+      .waitFor()
   },
 )
 

@@ -17,19 +17,21 @@ const canDiscard = ({ voice }: Control) =>
 function targetFor({ active }: { active: Element | null }) {
   const all = [...controls].filter(control => control.enabled)
 
-  return all.find(control => control.voice.phase === 'recording')
+  return [...controls].find(control => control.voice.phase === 'recording')
     ?? all.find(control => control.scope?.current?.contains(active))
     ?? all.find(control => control.scope === null)
 }
 
-// eslint-disable-next-line othrys/object-params -- The DOM passes the KeyboardEvent directly.
+// eslint-disable-next-line othrys/object-params -- Event listener signature.
 function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing) {
     return
   }
 
   if (event.key === 'Escape' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    const working = [...controls].find(control => canDiscard(control))
+    const active = [...controls].find(({ voice }) =>
+      voice.phase === 'recording' || voice.phase === 'model-missing' || isVoiceBusy({ phase: voice.phase }))
+    const working = active ?? [...controls].find(canDiscard)
 
     if (working) {
       event.preventDefault()

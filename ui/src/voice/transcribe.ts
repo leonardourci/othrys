@@ -21,7 +21,6 @@ const MOCK_STATUS: VoiceStatus = {
   totalBytes: 0,
 }
 
-// Tests pick the mock with localStorage `othrys-voice` = `mock`; everything else talks to the server.
 const mocked = () => localStorage.getItem('othrys-voice') === 'mock'
 
 export const warm = (): Promise<Warm> => mocked()
