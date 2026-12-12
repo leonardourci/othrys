@@ -263,7 +263,7 @@ test(
     const pointed = JSON.parse(read({
       dir,
       name: 'state.json',
-    })).histories['card.asks'].bytes
+    })).histories['card.asks'].prefixBytes
     appendFileSync(
       file,
       '[1,{"id":"stray"}]\n[2,{"id":"cut sho',
@@ -272,6 +272,7 @@ test(
     expect(readSavedStateWithHistory({ dir }).card?.asks).toHaveLength(1)
     expect(statSync(file).size).toBeGreaterThan(pointed)
 
+    await app.restart({})
     await ask({ question: 'Second?' })
 
     const asks = readSavedStateWithHistory({ dir }).card?.asks

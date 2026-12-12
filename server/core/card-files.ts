@@ -77,18 +77,17 @@ const TITAN_HISTORIES: Rule[] = [
 interface Pointer {
   count: number
   file: string
-  // How much of the file this state describes; later lines belong to a newer state.
-  bytes: number
+  prefixBytes: number
 }
 
 const knownLines = new Map<string, Map<string, string>>()
 
 function loadLines({
   path,
-  bytes,
+  prefixBytes,
 }: {
   path: string
-  bytes?: number
+  prefixBytes?: number
 }): Map<string, string> {
   const lines = new Map<string, string>()
 
@@ -100,9 +99,13 @@ function loadLines({
 
   for (const line of content.subarray(
     0,
-    bytes,
+    prefixBytes,
   ).toString('utf8')
     .split('\n')) {
+    if (line === '') {
+      continue
+    }
+
     try {
       const [
         key,
@@ -117,8 +120,10 @@ function loadLines({
           JSON.stringify(item),
         )
       }
-    } catch {
-      // A line cut short by a crash is skipped; its item is appended again by the next write.
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error
+      }
     }
   }
 
@@ -306,7 +311,7 @@ function separateHistory({
     histories[name] = {
       count: entries.length,
       file,
-      bytes: statSync(join(
+      prefixBytes: statSync(join(
         dir,
         file,
       )).size,
@@ -524,7 +529,7 @@ export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState
     {
       count,
       file,
-      bytes,
+      prefixBytes,
     },
   ] of Object.entries<Pointer>(state.histories)) {
     const lines = loadLines({
@@ -532,7 +537,7 @@ export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState
         dir,
         file,
       ),
-      bytes,
+      prefixBytes,
     })
     const path = name.split('.')
     const parent = parentOf({
