@@ -16,6 +16,7 @@ shells/desktop/build/
 .agents/settings.local.json
 .agents/worktrees/
 
+voice-server/target/
 .othrys-build-*/
 .othrys-download-*/
 .othrys-upgrade/

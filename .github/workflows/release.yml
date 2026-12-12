@@ -49,8 +49,19 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build voice server
+        run: pnpm voice:build
+      - name: Package native voice asset
+        run: node --conditions=source scripts/voice/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" voice-server/target/release/othrys-voice-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-${{ runner.os }}-${{ matrix.architecture }}
+          path: voice-assets/*
+          if-no-files-found: error
       - name: Build release app
         env:
+          OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
@@ -90,10 +101,23 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools
+      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools cmake ninja-build
       - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set portable voice build options
+        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+      - name: Build voice server
+        run: pnpm voice:build
+      - name: Package native voice asset
+        run: node --conditions=source scripts/voice/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" voice-server/target/release/othrys-voice-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-${{ runner.os }}-${{ matrix.architecture }}
+          path: voice-assets/*
+          if-no-files-found: error
       - name: Build release app
         env:
+          OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
@@ -105,9 +129,43 @@ jobs:
           path: shells/desktop/build/Othrys-linux-${{ matrix.architecture }}.AppImage
           if-no-files-found: error
 
+  voice-windows:
+    name: Windows x64 voice server
+    if: ${{ !github.event.created && !github.event.deleted }}
+    permissions:
+      contents: read
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check out the main commit that will be tagged
+        run: git checkout --detach HEAD^2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set portable voice build options
+        shell: bash
+        run: cat scripts/voice/portable.env scripts/voice/windows.env >> "$GITHUB_ENV"
+      - name: Build voice server
+        run: node scripts/voice/build.ts
+      - name: Check native HTTP API
+        run: cargo test --locked --manifest-path voice-server/Cargo.toml --test http
+      - name: Package native voice asset
+        shell: bash
+        run: node --conditions=source scripts/voice/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" voice-server/target/release/othrys-voice-server.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-Windows-x64
+          path: voice-assets/*
+          if-no-files-found: error
+
   release:
     name: Tag and publish the release
-    needs: [mac, linux, server]
+    needs: [mac, linux, server, voice-windows]
     if: ${{ !github.event.created && !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -167,6 +225,7 @@ jobs:
 
           jq -j '.body // ""' <<< "$release_pull" > "$RUNNER_TEMP/notes.md"
           node scripts/shells/prepare-release.ts release-assets "$version" "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          node --conditions=source scripts/voice/assets.ts manifest release-assets "$version"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$main_commit" --silent
 
           if ! gh release create "$tag" release-assets/* --verify-tag --latest --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"; then

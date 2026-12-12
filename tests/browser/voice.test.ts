@@ -69,12 +69,14 @@ async function openChat({
   viewport = WIDE,
   touch = false,
   reply,
+  draft,
 }: {
   denied?: boolean
   mock?: boolean
   viewport?: typeof WIDE
   touch?: boolean
   reply?: string
+  draft?: string
 }) {
   const titan = await othrys.titan()
 
@@ -85,6 +87,23 @@ async function openChat({
       reply,
     })
     await titan.chat({ text: reply })
+  }
+
+  if (draft) {
+    const socket = await titan.page()
+    await socket.send({
+      name: 'draft',
+      args: [
+        '$titan',
+        JSON.stringify({
+          text: draft,
+          comments: [],
+          edited: Date.now(),
+          id: crypto.randomUUID(),
+        }),
+      ],
+    })
+    socket.close()
   }
 
   const page = await openTitan({
@@ -161,6 +180,83 @@ test(
     await expect.poll(() => composer.textContent()).toContain(`${MOCKED} ${MOCKED}`)
   },
 )
+
+for (const touch of [
+  false,
+  true,
+]) {
+  test(
+    `${touch ? 'touch' : 'pointer'}: a composer mic appends to its own draft when the caret is elsewhere`,
+    async () => {
+      const sentence = 'Selected outside the composer.'
+      const {
+        workspace,
+        composer,
+        stop,
+      } = await openChat({
+        reply: sentence,
+        draft: 'Existing draft.',
+        touch,
+        viewport: touch ? PHONE : WIDE,
+      })
+      await expect.poll(() => composer.textContent()).toBe('Existing draft.')
+      await composer.click()
+      await composer.press('Home')
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: touch ? 'Comment' : 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      const comment = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
+      )
+      await comment.fill('Other field stays here.')
+      const mic = workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      )
+
+      if (touch) {
+        await mic.tap()
+      } else {
+        await mic.click()
+      }
+
+      await stop.waitFor()
+
+      if (touch) {
+        await stop.tap()
+      } else {
+        await stop.click()
+      }
+
+      await expect.poll(() => composer.textContent()).toBe(`Existing draft. ${MOCKED}`)
+      expect(await comment.textContent()).toBe('Other field stays here.')
+    },
+  )
+}
 
 test(
   'Escape while recording discards the clip and keeps the draft',
@@ -321,7 +417,7 @@ for (const layout of [
       ).count()).toBe(0)
       expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
         .count())
-        .toBe(layout.chip ? 1 : 0)
+        .toBe(0)
 
       await note.fill('Existing note')
       await note.press('End')
@@ -491,7 +587,14 @@ test(
             phase: downloaded && ready ? 'ready' : 'downloading',
             installed: downloaded && ready,
           }),
-          downloadedBytes: 147_000_000,
+          downloadedBytes: 132_000_000,
+          server: {
+            installed: downloaded && ready,
+            available: true,
+            phase: downloaded && ready ? 'ready' : 'downloading',
+            bytes: 30_000_000,
+            downloadedBytes: 15_000_000,
+          },
         },
       }),
     )
@@ -516,11 +619,17 @@ test(
       'button',
       { name: 'Download' },
     ).click()
-    await workspace.getByRole('status').filter({ hasText: 'Downloading speech model… 50%' })
-      .waitFor()
-    ready = true
     await offer.waitFor({ state: 'detached' })
-    await mic.waitFor()
+    const ring = workspace.getByRole(
+      'progressbar',
+      { name: 'Downloading voice input' },
+    )
+    await ring.waitFor()
+    await expect.poll(() => ring.getAttribute('aria-valuenow')).toBe('50')
+    expect(await mic.isDisabled()).toBe(true)
+    ready = true
+    await ring.waitFor({ state: 'detached' })
+    expect(await mic.isEnabled()).toBe(true)
   },
 )
 
@@ -747,13 +856,15 @@ test(
           text.textContent!.length,
         )
       })
-    await workspace.getByRole(
+    const commentMic = workspace.getByRole(
       'button',
       {
         name: 'Dictate comment on selection',
         exact: true,
       },
-    ).click()
+    )
+    await commentMic.click()
+    expect(await commentMic.locator('xpath=ancestor::*[@data-voice][1]').getAttribute('data-voice')).toBe('idle')
     expect(await stop.count()).toBe(1)
     expect(await workspace.getByRole(
       'group',

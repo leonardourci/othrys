@@ -1,3 +1,4 @@
+import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS } from '#voice/model.ts'
 import { LOG_MODES } from '#core/log-line.ts'
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS } from '#preferences/view.ts'
@@ -169,6 +170,39 @@ const agentDefaults = ({
 })
 
 export const GLOBAL_SCHEMA = {
+  voice: {
+    type: 'object',
+    description: 'The transcription server, model, spoken language and idle model unload.',
+    default: DEFAULT_VOICE,
+    additionalProperties: false,
+    required: [
+      'serverUrl',
+      'model',
+      'language',
+      'idleUnload',
+    ],
+    properties: {
+      serverUrl: {
+        type: 'string',
+        pattern: '^(https?://[^\\s]+)?$',
+        description: 'A custom transcription server base URL configured in settings.json, or empty for the bundled server.',
+      },
+      model: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 256,
+      },
+      language: {
+        description: 'Spoken language override, configured in settings.json. auto detects the language of each recording.',
+        type: 'string',
+        pattern: '^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)?)$',
+      },
+      idleUnload: {
+        type: 'string',
+        enum: VOICE_IDLE_OPTIONS,
+      },
+    },
+  },
   theme: choice({
     description: 'System follows your computer’s light or dark setting.',
     values: [

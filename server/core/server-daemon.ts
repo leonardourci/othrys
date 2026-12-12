@@ -1,3 +1,6 @@
+import type { VoiceProgramOptions } from '#voice/program.ts'
+import { createVoiceService } from '#voice/service.ts'
+import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
@@ -110,6 +113,7 @@ export async function startServer({
   processLineMs?: number
   reminderScheduler?: ReminderScheduler
   stallNow?(): number
+  voice?: VoiceProgramOptions
   // The Othrys folder the daily check and /upgrade read, and how /upgrade restarts the server.
   // Only serve checks the real folder, so a test server never asks GitHub.
   upgradeRoot?: string
@@ -282,6 +286,7 @@ export async function startServer({
     }))
   }
 
+  const voice = createVoiceService(options.voice)
   // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -379,6 +384,26 @@ export async function startServer({
         res,
         path: rest,
         search,
+      })
+    }
+
+    if (path.startsWith('/api/voice/')) {
+      if (!bearer({ req })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return voiceRoute({
+        req,
+        res,
+        path,
+        service: voice,
       })
     }
 
@@ -1326,6 +1351,7 @@ export async function startServer({
     const stopping = performance.now()
     closed = true
     startup.finish({ status: 'cancelled' })
+    await voice.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     watcher.close()

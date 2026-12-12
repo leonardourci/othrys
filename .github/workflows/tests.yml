@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
+      voice: ${{ steps.scope.outputs.voice }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +48,13 @@ jobs:
             if (!paths.length) throw new Error('Empty change list')
             const selected = select({ config, paths })
             const tests = selected.checks.includes('Lint, build and tests') ? 'all' : 'none'
+            const voice = paths.some(path =>
+              ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
+              path === '.github/workflows/voice-build.yml' ||
+              path === '.github/workflows/tests.yml' ||
+              path === '.github/workflows/release.yml')
             console.log('tests=' + tests)
+            console.log('voice=' + voice)
           " "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -105,3 +112,51 @@ jobs:
           path: ${{ runner.temp }}/test-files
           retention-days: 3
           if-no-files-found: ignore
+
+  voice:
+    name: Voice server
+    needs: scope
+    if: ${{ !cancelled() && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
+    environment: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Set portable voice build options
+        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+      - name: Format
+        run: cargo fmt --manifest-path voice-server/Cargo.toml --all --check
+      - name: Native checks
+        run: cargo clippy --locked --manifest-path voice-server/Cargo.toml --all-targets -- -D warnings
+      - name: Native API and download tests
+        run: cargo test --locked --manifest-path voice-server/Cargo.toml
+
+  voice-windows:
+    name: Windows voice server
+    needs: scope
+    if: ${{ !cancelled() && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
+    environment: ci
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Set portable voice build options
+        shell: bash
+        run: cat scripts/voice/portable.env scripts/voice/windows.env >> "$GITHUB_ENV"
+      - name: Native checks
+        run: cargo clippy --locked --manifest-path voice-server/Cargo.toml --all-targets -- -D warnings
+      - name: Shared model cache
+        run: 'cargo test --locked --manifest-path voice-server/Cargo.toml cache::'
+      - name: Native HTTP API
+        run: cargo test --locked --manifest-path voice-server/Cargo.toml --test http

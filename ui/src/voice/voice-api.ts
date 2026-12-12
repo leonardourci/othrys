@@ -12,7 +12,7 @@ export type VoiceModel = {
   license?: string
 }
 
-type VoiceServer = {
+export type VoiceServer = {
   installed: boolean
   available: boolean
   phase: string
@@ -140,12 +140,24 @@ export const startDownload = () => call({
   body: {},
 })
 
+function audioContainer({ audio }: { audio: Blob }) {
+  if (audio.type.includes('mp4')) {
+    return 'mp4'
+  }
+
+  if (audio.type.includes('ogg')) {
+    return 'ogg'
+  }
+
+  return 'webm'
+}
+
 export async function postAudio({ audio }: { audio: Blob }): Promise<string> {
   const form = new FormData()
   form.append(
     'audio',
     audio,
-    `recording.${audio.type.includes('mp4') ? 'mp4' : audio.type.includes('ogg') ? 'ogg' : 'webm'}`,
+    `recording.${audioContainer({ audio })}`,
   )
   const { text } = await call({
     path: 'transcribe',

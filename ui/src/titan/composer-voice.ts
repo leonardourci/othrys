@@ -16,10 +16,12 @@ export function useFieldVoice({
       text,
       saved,
     }) => {
-      if (saved) {
-        field.current?.insertText({
+      const target = field.current
+
+      if (target) {
+        target.insertText({
           text,
-          spot: saved,
+          spot: saved ?? target.caret(),
         })
       }
     },

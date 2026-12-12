@@ -2,6 +2,7 @@ import { tokens } from '#oracle/query.ts'
 import { GLOBAL_SCHEMA, TITAN_SCHEMA } from '#settings/schema.ts'
 
 export const SETTING_ICONS: Record<string, string> = {
+  voice: 'mic',
   theme: 'theme',
   fontSize: 'text-size',
   chatFontSize: 'comment',
@@ -30,6 +31,12 @@ export const SETTING_ICONS: Record<string, string> = {
 
 // Every setting the Settings page shows, with the words a search finds it by; the Oracle will move to this list.
 export const SETTINGS_SECTIONS = [
+  {
+    id: 'voice',
+    label: 'Voice',
+    icon: 'mic',
+    note: 'Speak into any composer. Transcription runs on your chosen server.',
+  },
   {
     id: 'appearance',
     label: 'Appearance',
@@ -138,6 +145,21 @@ export const UPGRADE_CHANNEL_OPTIONS = [
 ]
 
 export const SETTINGS_CATALOG: CatalogEntry[] = [
+  {
+    id: 'voice',
+    section: 'voice',
+    label: 'Voice input',
+    description: GLOBAL_SCHEMA.voice.description,
+    related: [
+      'microphone',
+      'speech',
+      'audio',
+      'transcription',
+      'Cohere',
+      'download',
+      'language',
+    ],
+  },
   {
     id: 'theme',
     section: 'appearance',
