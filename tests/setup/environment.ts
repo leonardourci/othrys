@@ -157,6 +157,7 @@ const diagnosticClone = globalThis.structuredClone
 globalThis.structuredClone = new Proxy(
   diagnosticClone,
   {
+    // eslint-disable-next-line othrys/object-params -- ProxyHandler owns the positional call signature.
     apply(...call) {
       const [
         target,
