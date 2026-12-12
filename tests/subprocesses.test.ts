@@ -2,9 +2,15 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, vi } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
-import { until } from './setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
 
 const fakeTool = ({
   name,
@@ -59,6 +65,48 @@ const wait = setInterval(() => {
     release,
     calls,
   }
+}
+
+const SEND_ACK_MS = 1000
+
+async function sendsAck({
+  titan,
+  page,
+  task,
+  label,
+}: {
+  titan: Titan
+  page: Awaited<ReturnType<Titan['page']>>
+  task: string
+  label: string
+}) {
+  const started = performance.now()
+  expect(await page.send({
+    name: 'titan',
+    args: [
+      'send',
+      '--text=Keep talking',
+      '--event-id',
+      `${label}-titan`,
+    ],
+  })).toMatchObject({ state: 'queued' })
+  expect(await page.send({
+    name: 'task',
+    args: [
+      'send',
+      task,
+      '--text=Keep working',
+      '--harness',
+      'claude',
+      '--event-id',
+      `${label}-worker`,
+    ],
+  })).toMatchObject({
+    state: 'queued',
+    reply: `${label}-worker`,
+  })
+  expect(performance.now() - started).toBeLessThan(SEND_ACK_MS)
+  expect((await titan.task({ key: task })).replies).toContainEqual(expect.objectContaining({ id: `${label}-worker` }))
 }
 
 test(
@@ -239,6 +287,121 @@ test(
       status: 7,
       stdout: 'partial',
     })
+  },
+)
+
+test(
+  'Continue yields during a slow terminal check and refuses an attachment changed during that check',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'outside-probe',
+        '--title',
+        'Outside work',
+      ],
+    })
+    const agent = {
+      provider: 'codex',
+      sessionId: 'outside-probe',
+      cwd: titan.folder({ name: 'outside' }),
+    }
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        'outside-probe',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        agent,
+        terminal: {
+          pid: '123',
+          tty: '/dev/ttys099',
+        },
+        activity: 'working',
+      }),
+    })
+    const worker = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'ps-ack-worker',
+        '--title',
+        'Keep talking',
+      ],
+    })
+    const page = await titan.page()
+    const fake = fakeTool({
+      name: 'presence',
+      tool: 'ps',
+    })
+    const originalPath = process.env.PATH
+    process.env.PATH = `${fake.folder}:${originalPath}`
+    const check = titan.ownerRefused({
+      args: [
+        'task',
+        'continue',
+        'outside-probe',
+        '--check',
+      ],
+    })
+
+    try {
+      await until({
+        what: 'the terminal probe starts',
+        check: () => existsSync(fake.calls),
+      })
+      await sendsAck({
+        titan,
+        page,
+        task: worker.card.id,
+        label: 'ps',
+      })
+      const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+      expect(health.ok).toBe(true)
+      await titan.owner({
+        args: [
+          'push',
+          '--key',
+          'outside-probe',
+          '--file',
+          '-',
+        ],
+        input: JSON.stringify({
+          agent: {
+            ...agent,
+            sessionId: 'replacement',
+          },
+          terminal: {
+            pid: '124',
+            tty: '/dev/ttys100',
+          },
+          activity: 'working',
+        }),
+      })
+      writeFileSync(
+        fake.release,
+        '',
+      )
+      expect(await check).toMatchObject({ code: 'SESSION_CONFLICT' })
+      expect((await titan.task({ key: 'outside-probe' })).agent.sessionId).toBe('replacement')
+    } finally {
+      writeFileSync(
+        fake.release,
+        '',
+      )
+      process.env.PATH = originalPath
+      page.close()
+      await check
+    }
   },
 )
 

@@ -115,7 +115,7 @@ export async function startServer({
 }): Promise<RunningServer> {
   const starting = performance.now()
   ensureHomeFormat()
-  const releaseClaim = claimServer()
+  const releaseClaim = await claimServer()
   let epoch: string
 
   try {

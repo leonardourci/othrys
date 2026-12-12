@@ -1229,7 +1229,7 @@ test(
       titanId: source.id,
       task: task.id,
     })
-    children.spawned({ child })
+    await children.spawned({ child })
     children.associate({
       pid: child.pid!,
       task: task.id,

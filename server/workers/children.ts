@@ -123,11 +123,11 @@ const read = ({
   }
 }
 
-const verified = ({
+const verified = async ({
   pid,
   start,
   localTime,
-}: Recorded & { localTime?: boolean }) => processStart({
+}: Recorded & { localTime?: boolean }) => await processStart({
   pid,
   localTime,
 }) === start
@@ -149,15 +149,17 @@ export function trackChildren({
     text: JSON.stringify([...live.values()]),
   })
 
-  const retained = ({ child }: { child: Recorded }) => {
-    const start = processStart({ pid: child.pid })
+  const retained = async ({ child }: { child: Recorded }) => {
+    const start = await processStart({ pid: child.pid })
 
     return (start === null || start === child.start) && treeAlive({ pid: child.pid })
   }
 
+  const registrations = new Set<Promise<void>>()
   const stopping = new Map<string, Promise<void>>()
 
   const stop = async ({ task }: { task?: string }) => {
+    await Promise.all(registrations)
     const recorded = [...live.values()].filter(child => task === undefined || child.task === task)
 
     if (!recorded.length) {
@@ -165,7 +167,13 @@ export function trackChildren({
     }
 
     // A group id stays unused while its group lives, so after this check the pid alone names the group.
-    const owned = recorded.filter(child => retained({ child }))
+    const owned: Recorded[] = []
+
+    for (const child of recorded) {
+      if (await retained({ child })) {
+        owned.push(child)
+      }
+    }
 
     for (const child of owned) {
       signalTree({
@@ -215,7 +223,7 @@ export function trackChildren({
         path,
         strict: true,
       })) {
-        if (!retained({ child }) || live.has(child.pid)) {
+        if (!await retained({ child }) || live.has(child.pid)) {
           continue
         }
 
@@ -265,8 +273,13 @@ export function trackChildren({
     },
     // Restart stops agent leaders while their background tools keep running until permanent close.
     async sweep() {
-      const left = read({ path }).filter(child =>
-        verified(child) || !child.preserveTools && retained({ child }))
+      const left: Recorded[] = []
+
+      for (const child of read({ path })) {
+        if (await verified(child) || !child.preserveTools && await retained({ child })) {
+          left.push(child)
+        }
+      }
 
       for (const child of left) {
         if (!child.preserveTools) {
@@ -291,8 +304,10 @@ export function trackChildren({
 
       const end = Date.now() + SWEEP_WAIT_MS
 
-      while (left.some(child =>
-        child.preserveTools ? verified(child) : treeAlive({ pid: child.pid }))) {
+      const alive = async () => (await Promise.all(left.map(async child =>
+        child.preserveTools ? await verified(child) : treeAlive({ pid: child.pid })))).some(Boolean)
+
+      while (await alive()) {
         if (Date.now() > end) {
           const alive = left.filter(child => treeAlive({ pid: child.pid }))
           log({
@@ -310,7 +325,11 @@ export function trackChildren({
 
       const recorded = read({ path })
 
-      for (const child of recorded.filter(child => retained({ child }))) {
+      for (const child of recorded) {
+        if (!await retained({ child })) {
+          continue
+        }
+
         live.set(
           child.pid,
           child,
@@ -325,31 +344,48 @@ export function trackChildren({
       return true
     },
     spawned({ child }: { child: ChildProcess }) {
-      const pid = child.pid
-      const start = pid === undefined ? null : processStart({ pid })
+      const register = async () => {
+        const pid = child.pid
 
-      if (pid === undefined || !start) {
-        return
-      }
+        if (pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+          return
+        }
 
-      live.set(
-        pid,
-        {
+        const start = await processStart({ pid })
+
+        if (!start || child.exitCode !== null || child.signalCode !== null) {
+          return
+        }
+
+        live.set(
           pid,
-          start,
-          preserveTools: true,
-        },
-      )
-      save()
-      child.once(
-        'exit',
-        () => {
+          {
+            pid,
+            start,
+            task,
+            preserveTools: true,
+          },
+        )
+        save()
+
+        const forgetExited = () => {
           if (!treeAlive({ pid })) {
             live.delete(pid)
             save()
           }
-        },
-      )
+        }
+
+        child.once(
+          'exit',
+          forgetExited,
+        )
+      }
+
+      const pending = register()
+      registrations.add(pending)
+      void pending.finally(() => registrations.delete(pending)).catch(() => {})
+
+      return pending
     },
   }
 }
@@ -399,7 +435,7 @@ export async function stopOldHost() {
     localTime: true,
   }
 
-  if (!verified(host)) {
+  if (!await verified(host)) {
     return
   }
 
@@ -408,7 +444,7 @@ export async function stopOldHost() {
     'SIGTERM',
   )
 
-  for (const end = Date.now() + OLD_HOST_STOP_MS; verified(host);) {
+  for (const end = Date.now() + OLD_HOST_STOP_MS; await verified(host);) {
     if (Date.now() > end) {
       process.kill(
         host.pid,

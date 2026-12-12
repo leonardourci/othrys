@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { runFile } from './run-process.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -226,39 +226,36 @@ export function titanIdentity({ titanId }: { titanId: string }): string {
 }
 
 // The agent host of earlier builds recorded its start in local time (see stopOldHost); everything else uses UTC.
-export function processStart({
+export async function processStart({
   pid,
   localTime = false,
 }: {
   pid: number
   localTime?: boolean
-}): string | null {
+}): Promise<string | null> {
   try {
-    return execFileSync(
-      '/bin/ps',
-      [
+    const { stdout } = await runFile({
+      command: '/bin/ps',
+      cacheMs: 0,
+      args: [
         '-o',
         'lstart=',
         '-p',
         String(pid),
       ],
-      {
-        encoding: 'utf8',
+      options: {
         timeout: 2000,
-        stdio: [
-          'ignore',
-          'pipe',
-          'ignore',
-        ],
         env: {
           ...process.env,
           ...localTime ? {} : { TZ: 'UTC' },
           LC_ALL: 'C',
         },
       },
-    ).trim() || null
+    })
+
+    return stdout.trim() || null
   } catch (error) {
-    if ((error as { status?: number }).status === 1) {
+    if ((error as { code?: number }).code === 1) {
       return null
     }
 
@@ -296,7 +293,7 @@ function reportStartup(): void {
   lastStartupWrite = Date.now()
 }
 
-export function startupRevision(): string | undefined {
+export async function startupRevision(): Promise<string | undefined> {
   try {
     const progress = JSON.parse(readFileSync(
       startupPath(),
@@ -319,7 +316,7 @@ export function startupRevision(): string | undefined {
 
     if (progress.pid === claim.pid && progress.processStart === claim.processStart
       && Number.isSafeInteger(progress.pid) && progress.pid > 0
-      && processStart({ pid: progress.pid }) === progress.processStart) {
+      && await processStart({ pid: progress.pid }) === progress.processStart) {
       return `${progress.pid}:${progress.processStart}:${progress.revision}`
     }
   } catch (error) {
@@ -332,12 +329,12 @@ export function startupRevision(): string | undefined {
 }
 
 // One server per Othrys home; a second start while the first is alive is refused.
-export function claimServer(): () => void {
+export async function claimServer(): Promise<() => void> {
   const path = join(
     othrysHome(),
     'server.lock',
   )
-  const started = processStart({ pid: process.pid })
+  const started = await processStart({ pid: process.pid })
 
   if (!started) {
     throw new TitanError({
@@ -350,8 +347,8 @@ export function claimServer(): () => void {
     pid: process.pid,
     processStart: started,
   })
-  withRegistryLock({
-    fn: () => {
+  await withRegistryLock({
+    fn: async () => {
       let previous: {
         pid?: unknown
         processStart?: unknown
@@ -370,7 +367,7 @@ export function claimServer(): () => void {
 
       if (typeof previous?.pid === 'number' && Number.isInteger(previous.pid) && previous.pid > 0
       && typeof previous.processStart === 'string'
-      && processStart({ pid: previous.pid }) === previous.processStart) {
+      && await processStart({ pid: previous.pid }) === previous.processStart) {
         throw new TitanError({
           message: 'an Othrys server is already running for this home',
           code: 'ALREADY_RUNNING',
