@@ -2151,6 +2151,10 @@ export const readCodexTranscript: TranscriptReader = ({ record }) => {
       parsed.activity = 'working'
     } else if (payload.type === 'task_complete' || payload.type === 'turn_aborted') {
       parsed.activity = 'finished'
+
+      if (payload.type === 'turn_aborted') {
+        parsed.interrupted = true
+      }
     }
   }
 
