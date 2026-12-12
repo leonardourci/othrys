@@ -436,19 +436,14 @@ export async function followPullRequests({
     const sameUrl = status.url === undefined || link.url === status.url
     const workflowTimingUnavailable = status.pendingWorkflows === null
     const checksHead = checks ? status.head : link.checksHead
+    const at = new Date().toISOString()
 
-    const workflowsFor = ({
-      current,
-      at,
-    }: {
-      current: Link
-      at: string
-    }) => {
+    const workflowsFor = ({ current }: { current: Link }) => {
       if (!checks) {
         return current.pendingWorkflows
       }
 
-      const previous = current.checksHead === (checksHead ?? current.checksHead)
+      const previous = current.checksHead === checksHead
         ? current.pendingWorkflows
         : undefined
 
@@ -472,16 +467,12 @@ export async function followPullRequests({
       && link.checksHead === checksHead
       && Boolean(link.checksVerificationUnavailable) === !checks
       && (!checks || Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable)
-      && JSON.stringify(link.pendingWorkflows) === JSON.stringify(workflowsFor({
-        current: link,
-        at: '',
-      }))
+      && JSON.stringify(link.pendingWorkflows) === JSON.stringify(workflowsFor({ current: link }))
 
     if (known) {
       continue
     }
 
-    const at = new Date().toISOString()
     const recorded = await withWriter({
       titanId,
       fn: ({ writer }) => {
@@ -512,10 +503,7 @@ export async function followPullRequests({
           pendingChecksSince,
           checksHead: checks ? checksHead : current.checksHead,
           checksVerificationUnavailable: checks ? undefined : true,
-          pendingWorkflows: workflowsFor({
-            current,
-            at,
-          }),
+          pendingWorkflows: workflowsFor({ current }),
           workflowTimingUnavailable: timingUnavailable,
           comments: status.comments,
           draft: status.draft,
