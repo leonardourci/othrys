@@ -177,6 +177,7 @@ export async function startServer({
       status: 'failed',
       error,
     })
+
     try {
       await early?.close()
     } catch (closeError) {

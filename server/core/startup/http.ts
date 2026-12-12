@@ -107,6 +107,7 @@ export async function listenWhileStarting({
           index,
         ) =>
           typeof item === 'string' && args[index - 1] === '--card') : []
+
         if (!saved) {
           saved = readSavedHome()
         }
