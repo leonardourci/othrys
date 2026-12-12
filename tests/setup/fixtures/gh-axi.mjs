@@ -151,6 +151,24 @@ if (args[0] === 'api') {
     }
 
     payload({ value: evidence.rules ?? [] })
+  } else if (route?.includes('/actions/runs?')) {
+    const sha = new URLSearchParams(route.split('?')[1]).get('head_sha')
+    const files = readdirSync(join(
+      root,
+      repo,
+    )).filter(file => /^\d+\.json$/.test(file))
+    const runs = files.flatMap(file => {
+      const pr = read({
+        file: join(
+          root,
+          repo,
+          file,
+        ),
+      })
+
+      return (pr.runs ?? []).filter(run => run.head_sha === sha)
+    })
+    payload({ value: { workflow_runs: runs } })
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {

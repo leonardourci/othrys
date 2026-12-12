@@ -1,7 +1,7 @@
 import { runFile, runProcess } from '#core/run-process.ts'
 import { resolve } from 'node:path'
 import type { SourceNote } from '#tasks/model.ts'
-import { failedChecks, pendingChecks, type LinkState } from '#tasks/delivery/model.ts'
+import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 
 const VIEW_TIMEOUT_MS = 30_000
 const BODY_MAX = 8000
@@ -299,6 +299,8 @@ export interface PullRequestStatus {
   state: LinkState
   draft: boolean
   checks: PullRequestChecks
+  head?: string
+  pendingWorkflows?: PendingWorkflow[]
   // Conversation comments and reviews together.
   comments: number
   reviewCount: number
@@ -365,15 +367,34 @@ export async function pullRequestStatus(
   }
 
   const reviewCount = fieldCount({ key: 'review_count' })
-  const details = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) as { html_url?: unknown } | null
+  const details = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) as {
+    html_url?: unknown
+    head?: { sha?: string }
+  } | null
   const canonicalUrl = details?.html_url
 
   if (typeof canonicalUrl !== 'string' || !pullRequestRef({ url: canonicalUrl })) {
     throw new Error('GitHub pull request has no canonical URL')
   }
 
+  const checks = checkCounts({
+    summary: field({
+      out: stdout,
+      key: 'checks',
+    }) ?? '',
+  })
+  const head = details?.head?.sha
+  const pendingWorkflows = state === 'open' && checks.pending > 0 && head
+    ? await pendingPullRequestWorkflows({
+      repo: pr.repo,
+      head,
+    })
+    : undefined
+
   return {
     url: canonicalUrl,
+    head,
+    pendingWorkflows,
     title: field({
       out: stdout,
       key: 'title',
@@ -383,15 +404,62 @@ export async function pullRequestStatus(
       out: stdout,
       key: 'draft',
     }) !== 'no',
-    checks: checkCounts({
-      summary: field({
-        out: stdout,
-        key: 'checks',
-      }) ?? '',
-    }),
+    checks,
     comments: fieldCount({ key: 'comment_count' }) + reviewCount,
     reviewCount,
   }
+}
+
+async function pendingPullRequestWorkflows({
+  repo,
+  head,
+}: {
+  repo: string
+  head: string
+}): Promise<PendingWorkflow[]> {
+  const response = await githubApi({
+    args: [`/repos/${repo}/actions/runs?head_sha=${head}&per_page=100`],
+  }) as {
+    workflow_runs: {
+      id: number
+      workflow_id: number
+      event: string
+      head_sha: string
+      run_attempt: number
+      status: string
+      created_at: string
+      run_started_at: string | null
+    }[]
+  }
+  const latest = new Map<string, typeof response.workflow_runs[number]>()
+
+  for (const run of response.workflow_runs) {
+    if (run.head_sha !== head) {
+      continue
+    }
+
+    const key = `${run.workflow_id}:${run.event}`
+    const previous = latest.get(key)
+
+    if (!previous || run.id > previous.id) {
+      latest.set(
+        key,
+        run,
+      )
+    }
+  }
+
+  return [...latest.values()]
+    .filter(run => run.status !== 'completed')
+    .map(run => ({
+      id: `${run.id}:${run.run_attempt}`,
+      status: run.status,
+      since: run.run_started_at ?? run.created_at,
+    }))
+    .sort((
+      left,
+      right,
+    ) => left.id.localeCompare(right.id))
 }
 
 export interface PullRequestMergeability {
