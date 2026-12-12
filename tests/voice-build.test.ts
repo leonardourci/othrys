@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { git } from './setup/upgrade.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
 const BUILD_TIMEOUT_MS = 30_000
@@ -180,6 +181,57 @@ test(
       ),
       'export default { root: import.meta.dirname }\n',
     )
+
+    for (const path of [
+      'voice-server/src',
+      'voice-server/Cargo.toml',
+      'voice-server/Cargo.lock',
+      'server/voice/protocol.ts',
+      '.github/workflows/voice-build.yml',
+    ]) {
+      const destination = join(
+        root,
+        path,
+      )
+      mkdirSync(
+        dirname(destination),
+        { recursive: true },
+      )
+      cpSync(
+        join(
+          repository,
+          path,
+        ),
+        destination,
+        { recursive: true },
+      )
+    }
+
+    git({
+      cwd: root,
+      args: [
+        'init',
+        '-q',
+        '-b',
+        'main',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'Build fixture',
+      ],
+    })
     const target = join(
       root,
       'native-target',
@@ -211,6 +263,15 @@ test(
       optional.status,
       optional.stdout + optional.stderr,
     ).toBe(0)
+    const version = JSON.parse(readFileSync(
+      join(
+        root,
+        'dist/version.json',
+      ),
+      'utf8',
+    ))
+    expect(version.commit).toMatch(/^[a-f0-9]{40}$/)
+    expect(version.voiceProgram).toMatch(/^[a-f0-9]{64}$/)
     expect(existsSync(join(
       root,
       'dist/ui/index.html',
