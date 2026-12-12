@@ -1539,6 +1539,7 @@ test.each([
       main,
     } = await watchedTitan()
     const key = `run-${number}`
+    const prUrl = `https://github.com/o/shop/pull/${number}`
     const file = join(
       github,
       'o',
@@ -1583,6 +1584,10 @@ test.each([
               status: state,
               check_suite: { id: number },
             },
+            {
+              status: 'queued',
+              check_suite: { id: number + 1000 },
+            },
           ],
           runs: [
             {
@@ -1599,7 +1604,7 @@ test.each([
             },
             {
               id: number + 1000,
-              check_suite_id: number,
+              check_suite_id: number + 1000,
               head_branch: 'other',
               head_repository: { full_name: 'o/shop' },
               pull_requests: [{ number: number + 1000 }],
@@ -1618,13 +1623,13 @@ test.each([
       sha: head,
       since: started,
     })
-    await titan.startTask({ key })
+    const { worker } = await titan.startTask({ key })
     await titan.owner({
       args: [
         'link',
         key,
         '--url',
-        `https://github.com/o/shop/pull/${number}`,
+        prUrl,
       ],
     })
     const initial = await refreshPullRequest({
@@ -1865,6 +1870,15 @@ test.each([
         head: nextHead,
       })
       expect(updated.workflowTimingUnavailable).toBe(true)
+      await until({
+        what: 'failed checks and new comments to reach the worker despite the Actions API failure',
+        check: () => {
+          const failed = worker.received.some(text => text.includes(`Checks failed on ${prUrl}`))
+          const commented = worker.received.some(text => text.includes('1 new review comment'))
+
+          return failed && commented
+        },
+      })
       stallClockOffsetMs = 21 * MINUTE
       await observeStallPolls()
       expect(alarms()).toBe(3)
