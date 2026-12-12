@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import type { VoiceStatus } from './voice-api.ts'
 import { canRetry, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
@@ -36,7 +36,13 @@ function offerText({ offer }: { offer: VoiceStatus | null }) {
   return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
 }
 
-function ModelOffer({ voice }: { voice: Voice }) {
+function ModelOffer({
+  voice,
+  disabled,
+}: {
+  voice: Voice
+  disabled: boolean
+}) {
   const { offer } = voice
 
   return (
@@ -46,7 +52,7 @@ function ModelOffer({ voice }: { voice: Voice }) {
     >
       <span>{offerText({ offer })}</span>
       <span className="flex gap-1.5">
-        <Button className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
+        <Button disabled={disabled} className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Not now</Button>
       </span>
     </div>
@@ -86,11 +92,13 @@ function RecordingTimer() {
 const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pl-3 pr-1 max-phone:gap-1.5 max-phone:pl-2'
 
 function FailureNote({
+  disabled,
   voice,
   message,
 }: {
   voice: Voice
   message: string
+  disabled: boolean
 }) {
   return (
     <div
@@ -99,7 +107,7 @@ function FailureNote({
     >
       <span>{message}</span>
       <span className="flex gap-1.5">
-        {canRetry({ phase: voice.phase }) && voice.retryable && <Button className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
+        {canRetry({ phase: voice.phase }) && voice.retryable && <Button disabled={disabled} className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Dismiss</Button>
       </span>
     </div>
@@ -119,6 +127,7 @@ export function VoiceControl({
   small?: boolean
   className?: string
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const { phase } = voice
   const progress = voice.progress
   const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
@@ -176,10 +185,11 @@ export function VoiceControl({
 
   return (
     <span className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
-      {phase === 'model-missing' && <ModelOffer voice={voice} />}
-      {failure && <FailureNote voice={voice} message={failure} />}
+      {phase === 'model-missing' && <ModelOffer voice={voice} disabled={readOnly} />}
+      {failure && <FailureNote voice={voice} message={failure} disabled={readOnly} />}
       <Button
         className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
+        disabled={readOnly}
         aria-label={label}
         title={`${label} · ${VOICE_SHORTCUT_LABEL}`}
         onPointerDown={event => event.preventDefault()}
