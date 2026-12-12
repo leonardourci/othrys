@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
+import { writeRecord } from './setup/fixtures/write-record.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from './setup/settings-file.ts'
@@ -60,18 +61,18 @@ const publish = ({
   number: number
   state?: 'open' | 'merged'
   checks?: string
-}) => writeFileSync(
-  pullRequestFile({
+}) => writeRecord({
+  file: pullRequestFile({
     repository,
     number,
   }),
-  JSON.stringify({
+  content: JSON.stringify({
     state,
     title: 'Ship the cart',
     head: 'e'.repeat(40),
     checks,
   }),
-)
+})
 
 const url = ({
   repository = 'shop',

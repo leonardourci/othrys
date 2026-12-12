@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync, watch, unlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
 const root = process.env.OTHRYS_FAKE_GITHUB
@@ -98,10 +99,10 @@ if (args[0] === 'api') {
         pr.state = 'merged'
       }
 
-      writeFileSync(
+      writeRecord({
         file,
-        JSON.stringify(pr),
-      )
+        content: JSON.stringify(pr),
+      })
       payload({
         value: {
           merged: pr.state === 'merged',
@@ -192,10 +193,10 @@ if (args[0] === 'api') {
             }
           },
         )
-        writeFileSync(
-          `${gate}.ready`,
-          branch,
-        )
+        writeRecord({
+          file: `${gate}.ready`,
+          content: branch,
+        })
       })
     }
 
@@ -209,10 +210,10 @@ if (args[0] === 'api') {
     )
 
     if (existsSync(malformed) && read({ file: malformed }).branch === branch) {
-      writeFileSync(
-        `${malformed}.read`,
-        branch,
-      )
+      writeRecord({
+        file: `${malformed}.read`,
+        content: branch,
+      })
       discoveryPayload({ value: [null] })
       process.exit(0)
     }
