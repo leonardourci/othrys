@@ -185,7 +185,7 @@ export const GLOBAL_SCHEMA = {
       serverUrl: {
         type: 'string',
         pattern: '^(https?://[^\\s]+)?$',
-        description: 'A custom server base URL, or empty for the bundled server.',
+        description: 'A custom transcription server base URL configured in settings.json, or empty for the bundled server.',
       },
       model: {
         type: 'string',
