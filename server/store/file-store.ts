@@ -683,6 +683,23 @@ export function openFileStore<Titan, Task>({
         issue: segment.issue,
       } : undefined
     },
+    saved: ({
+      titan,
+      task,
+    }: {
+      titan: string
+      task?: string
+    }) => {
+      const current = memory.get(titan)
+      const segment = task === undefined ? current?.titan : current?.tasks.get(task)
+
+      return segment ? {
+        value: segment.value,
+        position: segment.position,
+        accepted: segment.accepted as ReadonlyMap<string, AcceptedFact>,
+        issue: segment.issue,
+      } : undefined
+    },
     positions: ({ titan }: { titan: string }) => {
       const current = memory.get(titan)
 
