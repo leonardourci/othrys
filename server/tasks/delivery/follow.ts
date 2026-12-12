@@ -13,9 +13,9 @@ import {
   pullRequestChangeRequests,
   pullRequestMergeability,
   pullRequestRef,
-  pullRequestStatus,
+  pullRequestObservation,
   type PullRequestMergeability,
-  type PullRequestStatus,
+  type PullRequestObservation,
 } from '#integrations/github/pull-request.ts'
 import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
@@ -63,7 +63,7 @@ function workerNews({
   card: Card
   link: Link
   observed: Link
-  status: PullRequestStatus
+  status: PullRequestObservation
   base?: string
 }): string | undefined {
   if (status.state !== 'open') {
@@ -100,7 +100,8 @@ function workerNews({
     news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
   }
 
-  const finished = status.checks && link.checks !== undefined && link.checks !== status.checks.summary
+  const finished = status.checks && link.checks !== undefined
+    && link.checks !== status.checks.summary
     && status.checks.pending === 0 && status.checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
@@ -207,14 +208,14 @@ async function recordUnreadLink({
 
 export async function followPullRequests({
   titanId,
-  readStatus = pullRequestStatus,
+  readStatus = pullRequestObservation,
   tell = tellWorker,
   active = () => true,
   readOutcome = pullRequestMergeOutcome,
   schedule,
 }: {
   titanId: string
-  readStatus?: typeof pullRequestStatus
+  readStatus?: typeof pullRequestObservation
   tell?: typeof tellWorker
   active?(): boolean
   schedule?: ReturnType<typeof followSchedule>
@@ -270,7 +271,7 @@ export async function followPullRequests({
       continue
     }
 
-    let status: PullRequestStatus | undefined
+    let status: PullRequestObservation | undefined
     let mergeability: PullRequestMergeability | undefined
     let reviewedChangeRequests: string[] | undefined
     const started = schedule?.generation({ task: card.id })
@@ -429,7 +430,8 @@ export async function followPullRequests({
       : status.reviewCount
     const checks = status.checks
     const checksPending = status.state === 'open' && (checks?.pending ?? 0) > 0
-    const pendingStateUnchanged = !checks || checksPending === (link.pendingChecksSince !== undefined)
+    const hadPendingChecks = link.pendingChecksSince !== undefined
+    const pendingStateUnchanged = !checks || checksPending === hadPendingChecks
     const sameUrl = status.url === undefined || link.url === status.url
     const workflowTimingUnavailable = status.pendingWorkflows === null
     const checksHead = checks ? status.head : link.checksHead
@@ -459,7 +461,8 @@ export async function followPullRequests({
       }))
     }
 
-    const known = sameUrl && link.state === observedState && (!checks || link.checks === checks.summary)
+    const sameChecks = !checks || link.checks === checks.summary
+    const known = sameUrl && link.state === observedState && sameChecks
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
@@ -491,20 +494,28 @@ export async function followPullRequests({
         }
 
         const sameHead = current.checksHead === checksHead
-        const firstPendingAt = sameHead ? current.pendingChecksSince ?? at : at
+        let pendingChecksSince = current.pendingChecksSince
+        let timingUnavailable = current.workflowTimingUnavailable
+
+        if (checks) {
+          const firstPendingAt = sameHead ? current.pendingChecksSince ?? at : at
+          pendingChecksSince = checksPending ? firstPendingAt : undefined
+          timingUnavailable = workflowTimingUnavailable || undefined
+        }
+
         let observedLink: Link = {
           ...current,
           url: status.url ?? current.url,
           state: observedState,
           checks: checks?.summary ?? current.checks,
-          pendingChecksSince: checks ? (checksPending ? firstPendingAt : undefined) : current.pendingChecksSince,
+          pendingChecksSince,
           checksHead: checks ? checksHead : current.checksHead,
           checksVerificationUnavailable: checks ? undefined : true,
           pendingWorkflows: workflowsFor({
             current,
             at,
           }),
-          workflowTimingUnavailable: checks ? workflowTimingUnavailable || undefined : current.workflowTimingUnavailable,
+          workflowTimingUnavailable: timingUnavailable,
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,

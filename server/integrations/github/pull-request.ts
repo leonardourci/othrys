@@ -153,7 +153,7 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
 }
 
 export async function pullRequestState({ url }: { url: string }): Promise<LinkState | undefined> {
-  const status = await pullRequestStatus({ url })
+  const status = await pullRequestObservation({ url })
 
   if (status?.state === 'merged' && !await pullRequestLanding({ url })) {
     return undefined
@@ -330,7 +330,7 @@ interface PullRequestChecks {
   pending: number
 }
 
-export interface PullRequestStatus {
+export interface PullRequestObservation {
   url?: string
   title?: string
   state: LinkState
@@ -341,6 +341,10 @@ export interface PullRequestStatus {
   // Conversation comments and reviews together.
   comments: number
   reviewCount: number
+}
+
+export interface PullRequestStatus extends PullRequestObservation {
+  checks: PullRequestChecks
 }
 
 // gh-axi's checks line ("3 passed, 1 failed, 1 skipped, 6 total").
@@ -364,9 +368,28 @@ export function pullRequestRef({ url }: { url: string }): {
   } : undefined
 }
 
-export function pullRequestStatus(
+export async function pullRequestStatus(
   { url }: { url: string },
 ): Promise<PullRequestStatus | undefined> {
+  const status = await pullRequestObservation({ url })
+
+  if (!status) {
+    return undefined
+  }
+
+  if (!status.checks) {
+    throw new Error('GitHub pull request checks could not be verified against a stable head')
+  }
+
+  return {
+    ...status,
+    checks: status.checks,
+  }
+}
+
+export function pullRequestObservation(
+  { url }: { url: string },
+): Promise<PullRequestObservation | undefined> {
   return readPullRequestStatus({
     url,
     retry: true,
@@ -379,7 +402,7 @@ async function readPullRequestStatus({
 }: {
   url: string
   retry: boolean
-}): Promise<PullRequestStatus | undefined> {
+}): Promise<PullRequestObservation | undefined> {
   const pr = pullRequestRef({ url })
 
   if (!pr) {

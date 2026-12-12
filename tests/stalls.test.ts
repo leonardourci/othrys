@@ -1660,7 +1660,7 @@ test.each([
       })
       const pushed = await pullRequestStatus({ url: prUrl })
       expect(pushed?.head).toBe(nextHead)
-      expect(pushed?.checks?.summary).toBe('2 passed, 2 total')
+      expect(pushed?.checks.summary).toBe('2 passed, 2 total')
     }
 
     writeRun({
