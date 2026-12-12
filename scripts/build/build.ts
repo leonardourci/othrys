@@ -1,3 +1,4 @@
+import { bundleVoice } from '#voice-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
@@ -120,6 +121,15 @@ try {
         alias,
         EXECUTABLE_MODE,
       )
+
+      const voiceBundled = bundleVoice({
+        root,
+        out,
+      })
+
+      if (process.env.OTHRYS_REQUIRE_VOICE === '1' && !voiceBundled) {
+        throw new Error('Build the voice server with pnpm voice:build before packaging a release')
+      }
 
       const web = join(
         out,

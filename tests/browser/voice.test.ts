@@ -1,0 +1,874 @@
+/* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
+import { beforeAll, expect, test } from 'vitest'
+import type { Page } from 'playwright-core'
+import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+const MOCKED = 'This is a mocked transcription of what you said.'
+const WIDE = {
+  width: 1440,
+  height: 900,
+}
+const PHONE = {
+  width: 390,
+  height: 844,
+}
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const stubMicrophone = ({
+  denied = false,
+  mock = true,
+}: {
+  denied?: boolean
+  mock?: boolean
+} = {}) => async ({ page }: { page: Page }) => {
+  await page.addInitScript(
+    ({
+      blocked,
+      mocked,
+    }) => {
+      if (mocked) {
+        localStorage.setItem(
+          'othrys-voice',
+          'mock',
+        )
+      }
+
+      navigator.mediaDevices.getUserMedia = async () => {
+        if (blocked) {
+          throw new DOMException(
+            'Permission denied',
+            'NotAllowedError',
+          )
+        }
+
+        const context = new AudioContext()
+        const destination = context.createMediaStreamDestination()
+        const tone = context.createOscillator()
+        tone.connect(destination)
+        tone.start()
+
+        return destination.stream
+      }
+    },
+    {
+      blocked: denied,
+      mocked: mock,
+    },
+  )
+}
+
+async function openChat({
+  denied,
+  mock,
+  viewport = WIDE,
+  touch = false,
+  reply,
+  draft,
+}: {
+  denied?: boolean
+  mock?: boolean
+  viewport?: typeof WIDE
+  touch?: boolean
+  reply?: string
+  draft?: string
+}) {
+  const titan = await othrys.titan()
+
+  if (reply) {
+    othrys.claude.plan({
+      titan: titan.id,
+      text: reply,
+      reply,
+    })
+    await titan.chat({ text: reply })
+  }
+
+  if (draft) {
+    const socket = await titan.page()
+    await socket.send({
+      name: 'draft',
+      args: [
+        '$titan',
+        JSON.stringify({
+          text: draft,
+          comments: [],
+          edited: Date.now(),
+          id: crypto.randomUUID(),
+        }),
+      ],
+    })
+    socket.close()
+  }
+
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    viewport,
+    touch,
+    beforeLoad: stubMicrophone({
+      denied,
+      mock,
+    }),
+  })
+  const workspace = page.locator('[data-titan-workspace][data-active=true]')
+
+  return {
+    page,
+    workspace,
+    composer: workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    ),
+    stop: workspace.getByRole(
+      'button',
+      {
+        name: 'Stop recording',
+        exact: true,
+      },
+    ),
+  }
+}
+
+test(
+  'dictation goes in at the saved caret, never sends, and Option+T or Alt+T toggles it',
+  async () => {
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    await composer.fill('hello world')
+    await composer.press('Home')
+
+    for (let key = 0; key < 5; key++) {
+      await composer.press('ArrowRight')
+    }
+
+    await mic.click()
+    await stop.waitFor()
+    await stop.click()
+    await mic.waitFor()
+    await expect.poll(() => composer.textContent()).toBe(`hello ${MOCKED} world`)
+    expect(await workspace.locator('[data-message-block]').filter({ hasText: MOCKED })
+      .count()).toBe(0)
+    expect(await workspace.getByText(/inserted/i).count()).toBe(0)
+    expect(await workspace.getByRole(
+      'button',
+      { name: 'Cancel' },
+    ).count()).toBe(0)
+
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await composer.press('Alt+KeyT')
+    await mic.waitFor()
+    await expect.poll(() => composer.textContent()).toContain(`${MOCKED} ${MOCKED}`)
+  },
+)
+
+for (const touch of [
+  false,
+  true,
+]) {
+  test(
+    `${touch ? 'touch' : 'pointer'}: a composer mic appends to its own draft when the caret is elsewhere`,
+    async () => {
+      const sentence = 'Selected outside the composer.'
+      const {
+        workspace,
+        composer,
+        stop,
+      } = await openChat({
+        reply: sentence,
+        draft: 'Existing draft.',
+        touch,
+        viewport: touch ? PHONE : WIDE,
+      })
+      await expect.poll(() => composer.textContent()).toBe('Existing draft.')
+      await composer.click()
+      await composer.press('Home')
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: touch ? 'Comment' : 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      const comment = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
+      )
+      await comment.fill('Other field stays here.')
+      const mic = workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      )
+
+      if (touch) {
+        await mic.tap()
+      } else {
+        await mic.click()
+      }
+
+      await stop.waitFor()
+
+      if (touch) {
+        await stop.tap()
+      } else {
+        await stop.click()
+      }
+
+      await expect.poll(() => composer.textContent()).toBe(`Existing draft. ${MOCKED}`)
+      expect(await comment.textContent()).toBe('Other field stays here.')
+    },
+  )
+}
+
+test(
+  'Escape while recording discards the clip and keeps the draft',
+  async () => {
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    await composer.fill('keep this')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await composer.press('Escape')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await composer.textContent()).toBe('keep this')
+  },
+)
+
+test(
+  'a recorder error keeps the draft and discards the partial recording',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    await page.evaluate(() => {
+      const start = MediaRecorder.prototype.start
+
+      MediaRecorder.prototype.start = function () {
+        start.call(this)
+        window.addEventListener(
+          'test-recorder-error',
+          () => {
+            this.dispatchEvent(new Event('error'))
+            this.dispatchEvent(new Event('stop'))
+          },
+          { once: true },
+        )
+      }
+    })
+    await composer.fill('keep this')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('test-recorder-error'))
+    })
+    const alert = workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+    await alert.waitFor()
+    expect(await composer.textContent()).toBe('keep this')
+  },
+)
+
+test(
+  'a blocked microphone is explained at the mic, keeps the draft and can be dismissed',
+  async () => {
+    const {
+      workspace,
+      composer,
+    } = await openChat({ denied: true })
+    await composer.fill('keep this')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    const alert = workspace.getByRole('alert').filter({ hasText: 'Microphone access is blocked' })
+    await alert.waitFor()
+    expect(await alert.getByRole(
+      'button',
+      { name: 'Retry' },
+    ).count()).toBe(0)
+    await alert.getByRole(
+      'button',
+      { name: 'Dismiss' },
+    ).click()
+    await alert.waitFor({ state: 'detached' })
+    expect(await composer.textContent()).toBe('keep this')
+  },
+)
+
+for (const layout of [
+  {
+    name: 'wide with a mouse',
+    viewport: WIDE,
+    touch: false,
+    toolbar: 'Dictate comment on selection',
+    chip: true,
+  },
+  {
+    name: 'phone on a touch screen',
+    viewport: PHONE,
+    touch: true,
+    toolbar: 'Dictate comment on selection',
+    chip: false,
+  },
+]) {
+  test(
+    `${layout.name}: dictating from a selection opens a comment only when text returns`,
+    async () => {
+      const sentence = 'Dictate a comment on this sentence.'
+      const {
+        page,
+        workspace,
+        stop,
+      } = await openChat({
+        viewport: layout.viewport,
+        touch: layout.touch,
+        reply: sentence,
+      })
+      const message = workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+      await message.evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
+      })
+      const comments = workspace.getByRole(
+        'group',
+        { name: /^Comment \d+$/ },
+      )
+      const mic = workspace.getByRole(
+        'button',
+        {
+          name: layout.toolbar,
+          exact: true,
+        },
+      )
+      await mic.waitFor()
+      expect(await workspace.locator('.comment-pill kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
+        .count())
+        .toBe(layout.chip ? 1 : 0)
+      await mic.click()
+      await stop.waitFor()
+      expect(await comments.count()).toBe(0)
+      await stop.click()
+      await comments.waitFor()
+      const note = comments.getByRole('textbox')
+      await expect.poll(() => note.textContent()).toBe(MOCKED)
+      expect(await page.getByRole(
+        'button',
+        { name: 'Stop recording' },
+      ).count()).toBe(0)
+      expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
+        .count())
+        .toBe(0)
+
+      await note.fill('Existing note')
+      await note.press('End')
+      await comments.getByRole(
+        'button',
+        {
+          name: 'Dictate comment',
+          exact: true,
+        },
+      ).click()
+      await stop.click()
+      await expect.poll(() => note.textContent()).toBe(`Existing note ${MOCKED}`)
+    },
+  )
+}
+
+const MODEL = {
+  id: 'q8',
+  name: 'Whisper Small Q8',
+  filename: 'small-q8.bin',
+  bytes: 264_000_000,
+  installed: true,
+}
+
+const status = ({
+  phase,
+  installed = true,
+}: {
+  phase: string
+  installed?: boolean
+}) => ({
+  phase,
+  server: {
+    installed,
+    available: true,
+    phase: installed ? 'ready' : 'missing',
+    bytes: 30_000_000,
+    downloadedBytes: 0,
+    license: 'Apache-2.0',
+  },
+  model: {
+    ...MODEL,
+    installed,
+  },
+  models: [MODEL],
+  downloadedBytes: 0,
+  totalBytes: MODEL.bytes,
+})
+
+test(
+  'with the audio service, a mic press takes a lease, stop releases it and the transcript comes from the server',
+  async () => {
+    const sentence = 'Select this passage after a failed dictation.'
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({
+      mock: false,
+      reply: sentence,
+    })
+    const warms: unknown[] = []
+    let transcript: { text?: string } = { text: 'hello from the service' }
+    await page.route(
+      '**/api/voice/warm',
+      async route => {
+        warms.push(route.request().postDataJSON())
+        await route.fulfill({
+          json: {
+            lease: 'lease-1',
+            phase: 'ready',
+            status: status({ phase: 'ready' }),
+          },
+        })
+      },
+    )
+    await page.route(
+      '**/api/voice/transcribe',
+      route => route.fulfill({ json: transcript }),
+    )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe('hello from the service')
+    expect(warms).toEqual([
+      {},
+      {
+        lease: 'lease-1',
+        release: true,
+      },
+    ])
+
+    transcript = {}
+    await composer.press('Alt+KeyT')
+    await stop.click()
+    await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+      .waitFor()
+    expect(await composer.textContent()).toBe('hello from the service')
+
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const selection = getSelection()
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+      })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate comment on selection',
+        exact: true,
+      },
+    ).click()
+    await stop.waitFor()
+    await page.keyboard.press('Escape')
+    await stop.waitFor({ state: 'detached' })
+    await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+      .waitFor()
+  },
+)
+
+test(
+  'a missing model is offered with its size, and consent downloads it until it is ready',
+  async () => {
+    const {
+      page,
+      workspace,
+    } = await openChat({ mock: false })
+    let downloaded = false
+    let ready = false
+    await page.route(
+      '**/api/voice/warm',
+      route => route.fulfill({
+        json: {
+          lease: 'lease-2',
+          phase: 'missing',
+          status: status({
+            phase: 'missing',
+            installed: false,
+          }),
+        },
+      }),
+    )
+    await page.route(
+      '**/api/voice/download',
+      route => {
+        downloaded = true
+
+        return route.fulfill({ json: {} })
+      },
+    )
+    await page.route(
+      '**/api/voice/status',
+      route => route.fulfill({
+        json: {
+          ...status({
+            phase: downloaded && ready ? 'ready' : 'downloading',
+            installed: downloaded && ready,
+          }),
+          downloadedBytes: 132_000_000,
+          server: {
+            installed: downloaded && ready,
+            available: true,
+            phase: downloaded && ready ? 'ready' : 'downloading',
+            bytes: 30_000_000,
+            downloadedBytes: 15_000_000,
+          },
+        },
+      }),
+    )
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    await mic.click()
+    const offer = workspace.getByRole('alert').filter({ hasText: 'Whisper Small Q8' })
+    await offer.waitFor()
+    expect(await offer.textContent()).toContain('the voice program (30.0 MB, Apache-2.0)')
+    expect(await offer.textContent()).toContain('up to 264.0 MB for the model')
+    expect(await offer.textContent()).toContain('reused when already present')
+    await page.keyboard.press('Escape')
+    await offer.waitFor({ state: 'detached' })
+    expect(downloaded).toBe(false)
+    await mic.click()
+    await offer.getByRole(
+      'button',
+      { name: 'Download' },
+    ).click()
+    await offer.waitFor({ state: 'detached' })
+    const ring = workspace.getByRole(
+      'progressbar',
+      { name: 'Downloading voice input' },
+    )
+    await ring.waitFor()
+    await expect.poll(() => ring.getAttribute('aria-valuenow')).toBe('50')
+    expect(await mic.isDisabled()).toBe(true)
+    ready = true
+    await ring.waitFor({ state: 'detached' })
+    expect(await mic.isEnabled()).toBe(true)
+  },
+)
+
+test(
+  'Escape while recording releases the lease as a discard so the service unloads at once',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    const warms: unknown[] = []
+    await page.route(
+      '**/api/voice/warm',
+      async route => {
+        warms.push(route.request().postDataJSON())
+        await route.fulfill({
+          json: {
+            lease: 'lease-3',
+            phase: 'ready',
+            status: status({ phase: 'ready' }),
+          },
+        })
+      },
+    )
+    await composer.click()
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await composer.press('Escape')
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).waitFor()
+    await expect.poll(() => warms).toEqual([
+      {},
+      {
+        lease: 'lease-3',
+        release: true,
+        discard: true,
+      },
+    ])
+  },
+)
+
+test(
+  'dictation replaces a selection and lands in the middle even after the field lost focus',
+  async () => {
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    await composer.fill('one two three')
+    await composer.press('Home')
+
+    for (let key = 0; key < 3; key++) {
+      await composer.press('ArrowRight')
+    }
+
+    await composer.evaluate(field => field.blur())
+    await mic.click()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`one ${MOCKED} two three`)
+
+    await composer.fill('one two three')
+    await composer.press('End')
+
+    for (let key = 0; key < 5; key++) {
+      await composer.press('Shift+ArrowLeft')
+    }
+
+    await mic.click()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`one two ${MOCKED}`)
+  },
+)
+
+for (const width of [
+  320,
+  390,
+  1280,
+]) {
+  test(
+    `${width}px: the recording controls stay inside the composer and the selection toolbar`,
+    async () => {
+      const sentence = 'Dictate a comment on this sentence.'
+      const {
+        page,
+        workspace,
+        composer,
+        stop,
+      } = await openChat({
+        viewport: {
+          width,
+          height: 800,
+        },
+        touch: width < 1280,
+        reply: sentence,
+      })
+
+      const inside = async ({ within }: { within: string }) => {
+        const button = (await stop.boundingBox())!
+        const frame = (await workspace.locator(within).first()
+          .boundingBox())!
+        expect(button.x).toBeGreaterThanOrEqual(frame.x)
+        expect(button.x + button.width).toBeLessThanOrEqual(frame.x + frame.width)
+        expect(button.x + button.width).toBeLessThanOrEqual(width)
+      }
+
+      await composer.click()
+      await composer.press('Alt+KeyT')
+      await stop.waitFor()
+      await inside({ within: 'form.composer' })
+      await composer.press('Escape')
+      await stop.waitFor({ state: 'detached' })
+
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate comment on selection',
+          exact: true,
+        },
+      ).click()
+      await stop.waitFor()
+      await inside({ within: '.comment-pill, .comment-dock' })
+      await page.keyboard.press('Escape')
+      await stop.waitFor({ state: 'detached' })
+    },
+  )
+}
+
+test(
+  'a voice program that cannot be installed is shown as unavailable with its reason, not offered for download',
+  async () => {
+    const {
+      page,
+      workspace,
+    } = await openChat({ mock: false })
+    await page.route(
+      '**/api/voice/warm',
+      route => route.fulfill({
+        json: {
+          lease: 'lease-4',
+          phase: 'missing',
+          status: {
+            ...status({
+              phase: 'missing',
+              installed: false,
+            }),
+            server: {
+              installed: false,
+              available: false,
+              phase: 'error',
+              bytes: 30_000_000,
+              downloadedBytes: 0,
+              error: 'No voice program exists for this platform.',
+            },
+          },
+        },
+      }),
+    )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    const alert = workspace.getByRole('alert').filter({ hasText: 'No voice program exists for this platform.' })
+    await alert.waitFor()
+    expect(await alert.getByRole(
+      'button',
+      { name: 'Download' },
+    ).count()).toBe(0)
+  },
+)
+
+test(
+  'a second mic cannot start while another field is recording',
+  async () => {
+    const sentence = 'Only one recording at a time.'
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ reply: sentence })
+    await composer.click()
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
+      })
+    const commentMic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate comment on selection',
+        exact: true,
+      },
+    )
+    await commentMic.click()
+    expect(await commentMic.locator('xpath=ancestor::*[@data-voice][1]').getAttribute('data-voice')).toBe('idle')
+    expect(await stop.count()).toBe(1)
+    expect(await workspace.getByRole(
+      'group',
+      { name: /^Comment \d+$/ },
+    ).count()).toBe(0)
+  },
+)

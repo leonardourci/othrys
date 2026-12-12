@@ -1,0 +1,381 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { VoiceStatus } from '#voice/model.ts'
+import { createVoiceService } from '#voice/service.ts'
+import { VOICE_API_VERSION, VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
+import { until } from './setup/othrys.ts'
+
+const commit = 'a'.repeat(40)
+const version = {
+  label: 'v0.3.1-canary.1',
+  commit,
+}
+const directory = join(
+  process.env.TMPDIR!,
+  'voice-canary',
+)
+const metadata = join(
+  directory,
+  'metadata',
+)
+const binary = join(
+  directory,
+  'binary',
+)
+const configFile = join(
+  directory,
+  'github.json',
+)
+const callsFile = join(
+  directory,
+  'calls.jsonl',
+)
+const target = {
+  platform: process.platform,
+  architecture: process.arch,
+}
+const name = voiceCanaryArtifactName({
+  commit,
+  ...target,
+})
+const payload = readFileSync(join(
+  import.meta.dirname,
+  'setup/fixtures/voice-download-engine.mjs',
+))
+const asset = {
+  ...target,
+  version: '0.3.0',
+  file: voiceAssetFilename({
+    version: '0.3.0',
+    ...target,
+  }),
+  bytes: payload.length,
+  sha256: createHash('sha256').update(payload)
+    .digest('hex'),
+}
+let service: ReturnType<typeof createVoiceService> | undefined
+const network = fetch
+
+// eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
+const localFetch: typeof fetch = (
+  input,
+  options,
+) => {
+  if (new URL(String(input)).hostname !== '127.0.0.1') {
+    throw new Error('Unexpected network request in canary fixture')
+  }
+
+  return network(
+    input,
+    options,
+  )
+}
+
+const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {}) => writeFileSync(
+  configFile,
+  JSON.stringify({
+    commit,
+    calls: callsFile,
+    runs: [
+      {
+        id: 123,
+        head_sha: commit,
+        head_branch: 'main',
+        event: 'push',
+        path: '.github/workflows/voice-build.yml',
+        conclusion: 'success',
+      },
+    ],
+    artifacts: [
+      {
+        name,
+        expired: false,
+      },
+      {
+        name: `${name}-manifest`,
+        expired: false,
+      },
+    ],
+    artifactDirectories: {
+      [name]: binary,
+      [`${name}-manifest`]: metadata,
+    },
+    ...changes,
+  }),
+)
+
+const calls = (): string[][] => readFileSync(
+  callsFile,
+  'utf8',
+).trim()
+  .split('\n')
+  .filter(Boolean)
+  .map(line => JSON.parse(line))
+const call = ({
+  path = 'status',
+  method = 'GET',
+}: {
+  path?: string
+  method?: string
+} = {}) => service!.request({
+  serverUrl: '',
+  path: `/voice/${path}`,
+  method,
+  signal: AbortSignal.timeout(10_000),
+})
+
+beforeEach(() => {
+  rmSync(
+    directory,
+    {
+      recursive: true,
+      force: true,
+    },
+  )
+  rmSync(
+    join(
+      process.env.OTHRYS_HOME!,
+      'voice',
+    ),
+    {
+      recursive: true,
+      force: true,
+    },
+  )
+  rmSync(
+    join(
+      process.env.OTHRYS_HOME!,
+      'fixture-voice-model.json',
+    ),
+    { force: true },
+  )
+  mkdirSync(
+    metadata,
+    { recursive: true },
+  )
+  mkdirSync(
+    binary,
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      metadata,
+      VOICE_CANARY_MANIFEST,
+    ),
+    JSON.stringify({
+      v: 1,
+      apiVersion: VOICE_API_VERSION,
+      commit,
+      asset,
+    }),
+  )
+  writeFileSync(
+    join(
+      binary,
+      asset.file,
+    ),
+    payload,
+  )
+  writeFileSync(
+    callsFile,
+    '',
+  )
+  process.env.OTHRYS_GH_AXI = join(
+    import.meta.dirname,
+    'setup/fixtures/upgrade-gh-axi.mjs',
+  )
+  process.env.OTHRYS_FAKE_UPGRADE_ARTIFACT = configFile
+  delete process.env.OTHRYS_VOICE_SERVER
+  configure()
+  vi.spyOn(
+    globalThis,
+    'fetch',
+  ).mockImplementation(localFetch)
+  service = createVoiceService({
+    programPaths: [],
+    version,
+  })
+})
+
+afterEach(async () => {
+  await service?.close()
+  service = undefined
+  vi.restoreAllMocks()
+})
+
+test(
+  'canary consent installs the exact main commit program through gh and reuses its verified cache offline',
+  async () => {
+    const status = await call()
+    expect(status.body).toMatchObject({
+      server: {
+        installed: false,
+        available: true,
+        bytes: payload.length,
+      },
+    })
+    expect(calls().filter(args => args[0] === 'run')
+      .map(args => args[args.indexOf('--name') + 1])).toEqual([`${name}-manifest`])
+    await call({
+      path: 'download',
+      method: 'POST',
+    })
+    await until({
+      what: 'canary program and model installation',
+      check: async () => ((await call()).body as VoiceStatus).model.installed,
+    })
+    const record = JSON.parse(readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'voice/server',
+        `${target.platform}-${target.architecture}`,
+        'install.json',
+      ),
+      'utf8',
+    ))
+    expect(record).toMatchObject({
+      commit,
+      sha256: asset.sha256,
+    })
+    expect(calls().some(args => args[0] === 'run' && args[args.indexOf('--name') + 1] === name)).toBe(true)
+    await service!.close()
+    configure({ changes: { error: 'AUTH_REQUIRED' } })
+    const before = calls().length
+    service = createVoiceService({
+      programPaths: [],
+      version,
+    })
+    expect((await call()).body).toMatchObject({
+      server: { installed: true },
+      model: { installed: true },
+    })
+    expect(calls().length).toBe(before)
+    await service.close()
+    service = createVoiceService({
+      programPaths: [],
+      version: {
+        ...version,
+        commit: 'b'.repeat(40),
+      },
+    })
+    expect((await call()).body).toMatchObject({
+      server: {
+        installed: false,
+        available: false,
+      },
+    })
+  },
+)
+
+test.each([
+  {
+    changes: { artifacts: [] },
+    reason: 'No CI build is available',
+  },
+  {
+    changes: {
+      error: 'AUTH_REQUIRED',
+      message: 'PRIVATE_GITHUB_ERROR',
+    },
+    reason: 'GitHub login is unavailable',
+  },
+  {
+    changes: {
+      runs: [
+        {
+          id: 123,
+          head_sha: commit,
+          head_branch: 'main',
+          event: 'push',
+          path: '.github/workflows/build.yml',
+          conclusion: 'success',
+        },
+      ],
+    },
+    reason: 'No CI build is available',
+  },
+])(
+  'an unavailable canary program reports a plain reason without downloading or compiling ($reason)',
+  async ({
+    changes,
+    reason,
+  }) => {
+    configure({ changes })
+    const status = await call()
+    expect(status.body).toMatchObject({
+      server: {
+        installed: false,
+        available: false,
+        error: expect.stringContaining(reason),
+      },
+    })
+    expect(JSON.stringify(status.body)).not.toContain('PRIVATE_GITHUB_ERROR')
+    expect(calls().some(args => args[0] === 'run')).toBe(false)
+    expect(existsSync(join(
+      process.env.OTHRYS_HOME!,
+      'fixture-voice-model.json',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'a canary program with the wrong checksum is never executed',
+  async () => {
+    writeFileSync(
+      join(
+        binary,
+        asset.file,
+      ),
+      Buffer.alloc(
+        payload.length,
+        'x',
+      ),
+    )
+    await call()
+    await call({
+      path: 'download',
+      method: 'POST',
+    })
+    await until({
+      what: 'canary integrity error',
+      check: async () => ((await call()).body as VoiceStatus).server?.phase === 'error',
+    })
+    expect(((await call()).body as VoiceStatus).server?.installed).toBe(false)
+    expect(existsSync(join(
+      process.env.OTHRYS_HOME!,
+      'fixture-voice-model.json',
+    ))).toBe(false)
+  },
+)
+
+test.each([
+  { commit: 'b'.repeat(40) },
+  { apiVersion: 999 },
+])(
+  'rejects a canary manifest for another commit or API ($commit, $apiVersion)',
+  async ({ ...changes }) => {
+    writeFileSync(
+      join(
+        metadata,
+        VOICE_CANARY_MANIFEST,
+      ),
+      JSON.stringify({
+        v: 1,
+        apiVersion: VOICE_API_VERSION,
+        commit,
+        asset,
+        ...changes,
+      }),
+    )
+    expect((await call()).body).toMatchObject({
+      server: {
+        installed: false,
+        available: false,
+      },
+    })
+    expect(calls().filter(args => args[0] === 'run')
+      .map(args => args[args.indexOf('--name') + 1])).toEqual([`${name}-manifest`])
+  },
+)

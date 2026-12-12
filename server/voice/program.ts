@@ -1,0 +1,251 @@
+import { existsSync } from 'node:fs'
+import { RELEASE_TAG, runningVersion, type OthrysVersion } from '#cli/version.ts'
+import { fileURLToPath } from 'node:url'
+import { log } from '#core/diagnostics.ts'
+import { voiceAssetCache } from './asset-cache.ts'
+import { readVoiceAsset, VoiceAssetUnavailable, type VoiceAsset } from './asset-source.ts'
+import type { VoiceServerStatus } from './model.ts'
+
+const METADATA_RECHECK_MS = 5 * 60_000
+
+export interface VoiceProgramOptions {
+  releaseUrl?: string
+  version?: OthrysVersion
+  programPaths?: string[]
+  platform?: string
+  architecture?: string
+}
+
+function programPaths() {
+  const name = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
+
+  return [
+    fileURLToPath(new URL(
+      `../voice-server/${name}`,
+      import.meta.url,
+    )),
+    fileURLToPath(new URL(
+      `../../voice-server/target/release/${name}`,
+      import.meta.url,
+    )),
+  ]
+}
+
+export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
+  const version = options.version ?? runningVersion
+  const canary = !options.releaseUrl && version.label.includes('-canary.')
+  const stable = !options.releaseUrl && RELEASE_TAG.test(version.label)
+  const stableVersion = stable ? version.label.slice(1) : undefined
+  const cache = voiceAssetCache({
+    ...options,
+    commit: canary ? version.commit ?? '' : undefined,
+    version: stableVersion,
+  })
+  const abort = new AbortController()
+  let selectedPath: string | undefined
+  let asset: VoiceAsset | undefined
+  let metadata: Promise<void> | undefined
+  let checkedAt = 0
+  let installation: Promise<void> | undefined
+  let state: VoiceServerStatus = {
+    installed: false,
+    available: true,
+    phase: 'missing',
+    bytes: 0,
+    downloadedBytes: 0,
+    license: 'Apache-2.0',
+  }
+
+  const local = () => {
+    if (process.env.OTHRYS_VOICE_SERVER) {
+      return process.env.OTHRYS_VOICE_SERVER
+    }
+
+    return (options.programPaths ?? programPaths()).find(path => existsSync(path))
+  }
+
+  const fail = () => {
+    state = {
+      ...state,
+      phase: 'error',
+      error: 'The voice server could not be downloaded or verified. Try again.',
+    }
+    log({
+      operation: 'voice.program.error',
+      level: 'error',
+      code: 'VOICE_UNAVAILABLE',
+      error: new Error('Voice program setup failed'),
+    })
+  }
+
+  const inspect = async () => {
+    const path = local()
+
+    if (path) {
+      selectedPath = path
+      state = {
+        ...state,
+        installed: true,
+        available: true,
+        phase: 'ready',
+      }
+
+      return path
+    }
+
+    const installed = await cache.installed()
+
+    if (installed) {
+      state = {
+        ...state,
+        installed: true,
+        available: true,
+        phase: 'ready',
+        bytes: installed.asset.bytes,
+        downloadedBytes: installed.asset.bytes,
+        version: installed.asset.version,
+      }
+
+      selectedPath = installed.path
+
+      return installed.path
+    }
+
+    selectedPath = undefined
+
+    if (state.installed) {
+      state = {
+        ...state,
+        installed: false,
+        phase: 'missing',
+        downloadedBytes: 0,
+        error: undefined,
+      }
+    }
+
+    return undefined
+  }
+
+  const discover = async () => {
+    if (!metadata || Date.now() - checkedAt > METADATA_RECHECK_MS) {
+      checkedAt = Date.now()
+      metadata = readVoiceAsset({
+        ...options,
+        signal: abort.signal,
+      }).then(found => {
+        asset = found
+        state = {
+          ...state,
+          available: !!found,
+          bytes: found?.bytes ?? 0,
+          version: found?.version,
+          error: found ? undefined : 'A voice server is not available for this platform.',
+        }
+      })
+        .catch(error => {
+          asset = undefined
+          checkedAt = 0
+          state = {
+            ...state,
+            available: false,
+            error: error instanceof VoiceAssetUnavailable ? error.message : 'Voice server build information is unavailable. Try refreshing its status.',
+          }
+        })
+    }
+
+    await metadata
+  }
+
+  return {
+    path: () => selectedPath,
+    async status() {
+      try {
+        if (!await inspect() && !installation) {
+          await discover()
+        }
+      } catch {
+        fail()
+      }
+
+      return { ...state }
+    },
+    download({ ready }: {
+      ready({
+        path,
+        signal,
+      }: {
+        path: string
+        signal: AbortSignal
+      }): Promise<void>
+    }) {
+      if (installation) {
+        return
+      }
+
+      installation = (async () => {
+        let path = await inspect()
+
+        if (!path) {
+          await discover()
+
+          if (!asset) {
+            throw new Error('Voice server is unavailable')
+          }
+
+          state = {
+            ...state,
+            phase: 'downloading',
+            error: undefined,
+          }
+          path = await cache.download({
+            asset,
+            signal: abort.signal,
+            progress: ({
+              bytes,
+              verifying,
+            }) => {
+              state = {
+                ...state,
+                phase: verifying ? 'verifying' : 'downloading',
+                downloadedBytes: bytes,
+              }
+            },
+          })
+          state = {
+            ...state,
+            installed: true,
+            phase: 'ready',
+          }
+        }
+
+        selectedPath = path
+        await ready({
+          path,
+          signal: abort.signal,
+        })
+        state = {
+          ...state,
+          error: undefined,
+        }
+      })().catch(error => {
+        if (error instanceof VoiceAssetUnavailable) {
+          state = {
+            ...state,
+            available: false,
+            phase: 'error',
+            error: error.message,
+          }
+        } else {
+          fail()
+        }
+      })
+        .finally(() => {
+          installation = undefined
+        })
+    },
+    async close() {
+      abort.abort()
+      await installation
+    },
+  }
+}

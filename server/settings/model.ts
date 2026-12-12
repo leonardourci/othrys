@@ -1,3 +1,4 @@
+import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#core/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
@@ -39,6 +40,7 @@ export const HELPER_MODELS = {
 } as const
 
 export interface Settings extends SharedView {
+  voice: VoiceSettings
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
   helper: HelperSetting
@@ -65,6 +67,7 @@ export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'h
 
 export const SETTING_KEYS = [
   ...SHARED_VIEW_KEYS,
+  'voice',
   'doneAfterHours',
   'reviewMinutes',
   'helper',

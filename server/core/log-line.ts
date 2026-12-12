@@ -19,6 +19,9 @@ interface AgentMemory {
 
 interface LogFields {
   operation: string
+  audioSeconds?: number
+  decodeMs?: number
+  inferenceMs?: number
   file?: string
   bootId?: string
   firstAfterBoot?: boolean
@@ -109,6 +112,9 @@ interface LogFields {
 // Every field a line may carry besides its operation, id and duration: a line is built from these and nothing else
 // its object holds, and a field added above must be listed here.
 const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | 'ms'>]-?: true } = {
+  audioSeconds: true,
+  decodeMs: true,
+  inferenceMs: true,
   file: true,
   bootId: true,
   firstAfterBoot: true,

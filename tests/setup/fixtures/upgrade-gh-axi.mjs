@@ -47,7 +47,7 @@ if (args[0] === 'api') {
 
     payload({
       value: {
-        artifacts: [
+        artifacts: config.artifacts ?? [
           {
             name: `othrys-build-${config.commit}`,
             expired,
@@ -64,7 +64,7 @@ if (args[0] === 'api') {
   }
 
   cpSync(
-    config.assets,
+    config.artifactDirectories?.[args[args.indexOf('--name') + 1]] ?? config.assets,
     args[args.indexOf('--dir') + 1],
     { recursive: true },
   )

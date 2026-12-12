@@ -690,6 +690,14 @@ test(
         await composer.blur()
         await composer.locator('..').locator('.composer-hint')
           .waitFor()
+        await composer.locator('xpath=ancestor::form').getByRole(
+          'button',
+          {
+            name: 'Comments · 1',
+            exact: true,
+          },
+        )
+          .waitFor()
         const anchored = await composer.evaluate(field => {
           const hint = field.parentElement?.querySelector('.composer-hint')
           const box = field.closest('.composer')

@@ -8,8 +8,9 @@ import {
   IconCircleArrowUp, IconClipboardList, IconClock, IconCode,
   IconCopy, IconCpu, IconCube, IconDeviceDesktop, IconDots, IconExclamationCircle, IconEye,
   IconEyeCheck, IconFileText, IconFold, IconFolder, IconGauge, IconGitFork, IconGitPullRequest,
-  IconHammer,
-  IconHourglass, IconLink, IconList, IconListCheck, IconLock, IconLockOpen, IconMap, IconMaximize,
+  IconHammer, IconTrash, IconDownload,
+  IconHourglass, IconLink, IconMicrophone, IconList, IconListCheck, IconLock, IconLockOpen, IconMap,
+  IconMaximize,
   IconMessage, IconMessagePlus, IconMessageQuestion, IconMinus, IconPaperclip, IconPencil,
   IconPencilCheck, IconPhoto, IconPinned, IconPinnedFilled, IconPlayerStopFilled,
   IconPlayerPause, IconPlayerPlay,
@@ -26,6 +27,7 @@ import {
 // Interface icons: every Othrys control and status that is not an identity icon draws from Tabler.
 export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   search: IconSearch,
+  download: IconDownload,
 
   restart: IconRotateClockwise,
   upgrade: IconCircleArrowUp,
@@ -56,6 +58,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   play: IconPlayerPlay,
   open: IconMaximize,
   send: IconCircleArrowUp,
+  mic: IconMicrophone,
   'fast-on': IconBoltFilled,
   'mode-plan': IconMap,
   'mode-untrusted': IconLock,
@@ -129,6 +132,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   columns: IconLayoutColumns,
   'chat-width': IconLayoutSidebar,
   reset: IconRefresh,
+  trash: IconTrash,
   cards: IconCards,
   focus: IconEyeOff,
   about: IconInfoCircle,

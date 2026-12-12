@@ -20,7 +20,6 @@ export const buildArtifactFiles = ({ tag }: { tag?: string } = {}) => {
 
 const REPOSITORY = 'leonardourci/othrys'
 const DOWNLOAD_MS = 60_000
-const WORKFLOW_PATH = '.github/workflows/build.yml'
 const SHA256 = /^[a-f0-9]{64}$/
 
 interface WorkflowRun {
@@ -50,19 +49,25 @@ const command = ({
   },
 })
 
-async function downloadCanary({
+export async function downloadCanaryArtifact({
   directory,
   commit,
+  name,
+  workflow = 'build.yml',
   signal,
 }: {
   directory: string
   commit: string
+  name: string
+  workflow?: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
   try {
     return await fetchCanary({
       directory,
       commit,
+      name,
+      workflow,
       signal,
     })
   } catch (error) {
@@ -89,16 +94,20 @@ async function downloadCanary({
 async function fetchCanary({
   directory,
   commit,
+  name,
+  workflow,
   signal,
 }: {
   directory: string
   commit: string
+  name: string
+  workflow: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
   let runs: WorkflowRun[]
 
   try {
-    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/workflows/build.yml/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`] }) as { workflow_runs: WorkflowRun[] }
+    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`] }) as { workflow_runs: WorkflowRun[] }
     runs = response.workflow_runs
   } catch (error) {
     signal?.throwIfAborted()
@@ -114,13 +123,12 @@ async function fetchCanary({
 
   for (const run of runs) {
     signal?.throwIfAborted()
-    const trusted = run.head_sha === commit && run.head_branch === 'main' && run.event === 'push' && run.path === WORKFLOW_PATH && run.conclusion === 'success'
+    const trusted = run.head_sha === commit && run.head_branch === 'main' && run.event === 'push' && run.path === `.github/workflows/${workflow}` && run.conclusion === 'success'
 
     if (!trusted) {
       continue
     }
 
-    const name = `othrys-build-${commit}`
     const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run.id}/artifacts`] }).catch(error => {
       signal?.throwIfAborted()
 
@@ -400,9 +408,10 @@ export async function installPrebuilt({
         tag: tag!,
         signal,
       })
-      : await downloadCanary({
+      : await downloadCanaryArtifact({
         directory,
         commit,
+        name: `othrys-build-${commit}`,
         signal,
       })
     signal?.throwIfAborted()
