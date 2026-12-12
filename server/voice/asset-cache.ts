@@ -1,9 +1,10 @@
+import { VOICE_API_VERSION } from './protocol.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, copyFile, lstat, mkdtemp, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
-import { VOICE_API_VERSION, VOICE_CANARY_WORKFLOW, VoiceAssetUnavailable, voiceCanaryArtifactName, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
+import { VOICE_CANARY_WORKFLOW, VoiceAssetUnavailable, voiceCanaryArtifactName, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
 import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
 
 const DOWNLOAD_TIMEOUT_MS = 60 * 60_000
@@ -40,12 +41,12 @@ async function readChunk({ reader }: { reader: ReadableStreamDefaultReader<Uint8
 export function voiceAssetCache({
   platform = process.platform,
   architecture = process.arch,
-  commit,
+  fingerprint,
   version,
 }: {
   platform?: string
   architecture?: string
-  commit?: string
+  fingerprint?: string
   version?: string
 } = {}) {
   const directory = join(
@@ -157,7 +158,11 @@ export function voiceAssetCache({
 
       const versionMatches = version === undefined || asset?.version === version
 
-      if (!asset || !targetMatches || asset.commit !== commit || !versionMatches) {
+      const identityMatches = fingerprint === undefined
+        ? asset?.commit === undefined && asset?.fingerprint === undefined
+        : asset?.fingerprint === fingerprint
+
+      if (!asset || !targetMatches || !identityMatches || !versionMatches) {
         return undefined
       }
 
@@ -213,7 +218,7 @@ export function voiceAssetCache({
         partial,
       } = paths({ asset })
 
-      if (asset.commit) {
+      if (asset.fingerprint) {
         const staged = await mkdtemp(join(
           directory,
           'artifact-',
@@ -226,7 +231,7 @@ export function voiceAssetCache({
             workflow: VOICE_CANARY_WORKFLOW,
             name: voiceCanaryArtifactName({
               ...asset,
-              commit: asset.commit,
+              fingerprint: asset.fingerprint,
             }),
             signal,
           })

@@ -1,10 +1,10 @@
+import { VOICE_API_VERSION } from './protocol.ts'
 import { RELEASE_TAG, runningVersion, type OthrysVersion } from '#cli/version.ts'
 import { mkdtemp, lstat, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
 
-export const VOICE_API_VERSION = 1
 export const VOICE_ASSET_LIMIT = 200 * 1024 * 1024
 const MANIFEST_LIMIT = 64 * 1024
 const SOURCE_TIMEOUT_MS = 20_000
@@ -19,6 +19,7 @@ export interface VoiceAsset {
   sha256: string
   url: string
   commit?: string
+  fingerprint?: string
 }
 
 export const VOICE_TARGETS = [
@@ -103,12 +104,20 @@ export function voiceAssetRecord({ value }: { value: unknown }): Omit<VoiceAsset
     sha256: asset.sha256,
   }
 
-  if (asset.commit !== undefined) {
+  if (asset.commit !== undefined || asset.fingerprint !== undefined) {
     if (typeof asset.commit !== 'string' || !/^[a-f0-9]{40}$/.test(asset.commit)) {
       return undefined
     }
 
     record.commit = asset.commit
+  }
+
+  if (asset.fingerprint !== undefined) {
+    if (typeof asset.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(asset.fingerprint)) {
+      return undefined
+    }
+
+    record.fingerprint = asset.fingerprint
   }
 
   return record
@@ -120,30 +129,30 @@ export const VOICE_CANARY_MANIFEST = 'voice-program.json'
 export class VoiceAssetUnavailable extends Error {}
 
 export function voiceCanaryArtifactName({
-  commit,
+  fingerprint,
   platform,
   architecture,
 }: {
-  commit: string
+  fingerprint: string
   platform: string
   architecture: string
 }) {
-  return `othrys-voice-${commit}-${platform}-${architecture}`
+  return `othrys-voice-${fingerprint}-${platform}-${architecture}`
 }
 
 async function readCanaryAsset({
-  commit,
+  fingerprint,
   platform,
   architecture,
   signal,
 }: {
-  commit?: string
+  fingerprint?: string
   platform: string
   architecture: string
   signal: AbortSignal
 }): Promise<VoiceAsset> {
-  if (!commit || !/^[a-f0-9]{40}$/.test(commit)) {
-    throw new VoiceAssetUnavailable('The exact canary build commit is unavailable for voice input.')
+  if (!fingerprint || !/^[a-f0-9]{64}$/.test(fingerprint)) {
+    throw new VoiceAssetUnavailable('The canary voice program fingerprint is unavailable.')
   }
 
   const directory = await mkdtemp(join(
@@ -154,10 +163,9 @@ async function readCanaryAsset({
   try {
     const unavailable = await downloadCanaryArtifact({
       directory,
-      commit,
       workflow: VOICE_CANARY_WORKFLOW,
       name: `${voiceCanaryArtifactName({
-        commit,
+        fingerprint,
         platform,
         architecture,
       })}-manifest`,
@@ -184,17 +192,19 @@ async function readCanaryAsset({
     )) as {
       v?: unknown
       apiVersion?: unknown
+      fingerprint?: unknown
       commit?: unknown
       asset?: unknown
     } | null
-
     const compatible = manifest?.v === 1 && manifest.apiVersion === VOICE_API_VERSION
+    const commit = manifest?.commit
+    const producer = typeof commit === 'string' && /^[a-f0-9]{40}$/.test(commit)
 
-    if (!compatible || manifest?.commit !== commit) {
-      throw new Error('The voice program manifest does not match this canary build.')
+    if (!compatible || !producer || manifest?.fingerprint !== fingerprint) {
+      throw new Error('The voice program manifest does not match these voice inputs.')
     }
 
-    const asset = voiceAssetRecord({ value: manifest?.asset })
+    const asset = voiceAssetRecord({ value: manifest.asset })
 
     if (!asset || asset.platform !== platform || asset.architecture !== architecture) {
       throw new Error('Invalid voice program asset.')
@@ -202,6 +212,7 @@ async function readCanaryAsset({
 
     return {
       ...asset,
+      fingerprint,
       commit,
       url: '',
     }
@@ -287,7 +298,7 @@ export async function readVoiceAsset({
 
   if (!releaseUrl && build.label.includes('-canary.')) {
     return readCanaryAsset({
-      commit: build.commit,
+      fingerprint: build.voiceProgram,
       platform,
       architecture,
       signal: bounded,
@@ -364,7 +375,9 @@ export async function readVoiceAsset({
 
   const asset = voiceAssetRecord({ value: selected })
 
-  if (!asset || asset.version !== version || asset.commit !== undefined) {
+  const stableAsset = asset?.commit === undefined && asset?.fingerprint === undefined
+
+  if (!asset || asset.version !== version || !stableAsset) {
     throw new Error('Invalid voice server asset')
   }
 
