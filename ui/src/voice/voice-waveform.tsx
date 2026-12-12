@@ -5,7 +5,8 @@ import { applyRuntimeStyle, runtimeStyle } from '#web-shared/ui/runtime-style.ts
 const NOISE_FLOOR = 0.01
 const GAIN = 8
 const SMOOTHING = 0.35
-const FLAT = 0.1
+const BASELINE_SCALE = 0.1
+const BASELINE_STYLE = { transform: `scaleY(${BASELINE_SCALE})` }
 const SAMPLE_SIZE = 1024
 const BAR_WEIGHTS = [
   0.4,
@@ -32,16 +33,22 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
       let context: AudioContext | undefined
       let source: MediaStreamAudioSourceNode | undefined
       let frame = 0
+      let disposed = false
 
       const dispose = () => {
+        if (disposed) {
+          return
+        }
+
+        disposed = true
         cancelAnimationFrame(frame)
         source?.disconnect()
-        void context?.close().catch(() => undefined)
+        context?.close().catch(error => console.warn('Could not close the recording waveform audio context.', error))
 
         for (const bar of bars) {
           applyRuntimeStyle({
             element: bar,
-            values: { transform: `scaleY(${FLAT})` },
+            values: BASELINE_STYLE,
           })
         }
       }
@@ -63,10 +70,10 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
             energy += sample * sample
           }
 
-          const rms = Math.sqrt(energy / samples.length)
-          const target = rms > NOISE_FLOOR ? Math.min(
+          const rootMeanSquare = Math.sqrt(energy / samples.length)
+          const target = rootMeanSquare > NOISE_FLOOR ? Math.min(
             1,
-            rms * GAIN,
+            rootMeanSquare * GAIN,
           ) : 0
           level = target === 0 ? 0 : level + (target - level) * SMOOTHING
 
@@ -77,7 +84,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
             const bar = bars[index]
 
             if (bar) {
-              const scale = FLAT + level * weight * (1 - FLAT)
+              const scale = BASELINE_SCALE + level * weight * (1 - BASELINE_SCALE)
               applyRuntimeStyle({
                 element: bar,
                 values: { transform: `scaleY(${scale})` },
@@ -88,9 +95,18 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
           frame = requestAnimationFrame(draw)
         }
 
-        void context.resume().catch(() => undefined)
-        frame = requestAnimationFrame(draw)
-      } catch {
+        context.resume().then(() => {
+          if (!disposed) {
+            frame = requestAnimationFrame(draw)
+          }
+        }).catch(error => {
+          if (!disposed) {
+            console.warn('Could not start the recording waveform.', error)
+            dispose()
+          }
+        })
+      } catch (error) {
+        console.warn('Could not set up the recording waveform.', error)
         dispose()
 
         return
@@ -113,7 +129,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         <i
           key={index}
           className="block h-full w-0.5 rounded-xs bg-current max-phone:[&:nth-child(n+5)]:hidden"
-          style={runtimeStyle({ transform: `scaleY(${FLAT})` })}
+          style={runtimeStyle(BASELINE_STYLE)}
         />
       ))}
     </span>

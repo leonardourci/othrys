@@ -900,30 +900,26 @@ test(
 )
 
 test(
-  'the recording waveform stays flat in silence and follows real sound with motion and lifecycle cleanup',
+  'the recording bars follow audible input, respect reduced motion and release audio on stop or discard',
   async () => {
     const {
       page,
       workspace,
+      stop,
     } = await openChat({
       silent: true,
       viewport: PHONE,
     })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await workspace.getByRole(
+    const mic = workspace.getByRole(
       'button',
       {
         name: 'Dictate reply',
         exact: true,
       },
-    ).click()
-    await workspace.getByRole(
-      'button',
-      {
-        name: 'Stop recording',
-        exact: true,
-      },
-    ).waitFor()
+    )
+    await mic.click()
+    await stop.waitFor()
     const levels = () => page.evaluate(() => Array.from(
       document.querySelectorAll('.voice-wave i'),
     ).filter(bar => bar.getClientRects().length)
@@ -954,20 +950,23 @@ test(
       0.1,
       3,
     )
-    await page.evaluate(() => {
-      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0.2
-    })
+    const setMicrophoneGain = ({ gain }: { gain: number }) => page.evaluate(value => {
+      const microphone = (window as MicrophoneTestWindow).voiceGain
+
+      if (!microphone) {
+        throw new Error('The recording did not open the test microphone.')
+      }
+
+      microphone.gain.value = value
+    }, gain)
+    await setMicrophoneGain({ gain: 0.2 })
     await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
-    await page.evaluate(() => {
-      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0.002
-    })
+    await setMicrophoneGain({ gain: 0.002 })
     await expect.poll(async () => Math.max(...await levels())).toBeCloseTo(
       0.1,
       3,
     )
-    await page.evaluate(() => {
-      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0.2
-    })
+    await setMicrophoneGain({ gain: 0.2 })
     await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect.poll(async () => Math.max(...await levels())).toBeCloseTo(
@@ -978,14 +977,16 @@ test(
     await expect.poll(closed).toBe(1)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
-    await workspace.getByRole(
-      'button',
-      {
-        name: 'Stop recording',
-        exact: true,
-      },
-    ).click()
+    await stop.click()
     await expect.poll(() => workspace.locator('.voice-wave').count()).toBe(0)
     await expect.poll(closed).toBe(2)
+
+    await mic.click()
+    await stop.waitFor()
+    await setMicrophoneGain({ gain: 0.2 })
+    await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
+    await page.keyboard.press('Escape')
+    await mic.waitFor()
+    await expect.poll(closed).toBe(3)
   },
 )
