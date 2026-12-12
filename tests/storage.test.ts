@@ -1,5 +1,5 @@
 import { setImmediate as immediate } from 'node:timers/promises'
-import { withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
+import { replaceFile, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
 import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -732,6 +732,109 @@ test(
     } finally {
       release.resolve()
       await Promise.allSettled(decisions)
+    }
+  },
+)
+
+test.each([
+  {
+    platform: 'win32',
+    failure: 'directory',
+    succeeds: true,
+  },
+  {
+    platform: 'darwin',
+    failure: 'directory',
+    succeeds: false,
+  },
+  {
+    platform: 'linux',
+    failure: 'directory',
+    succeeds: false,
+  },
+  {
+    platform: 'win32',
+    failure: 'file',
+    succeeds: false,
+  },
+])(
+  'atomic records preserve supported sync guarantees on $platform ($failure failure)',
+  async ({
+    platform,
+    failure,
+    succeeds,
+  }) => {
+    const filesystem = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const path = join(
+      folder(),
+      'version.json',
+    )
+    writeFileSync(
+      path,
+      'old record',
+    )
+    const descriptor = Object.getOwnPropertyDescriptor(
+      process,
+      'platform',
+    )!
+    let fileSyncs = 0
+
+    // eslint-disable-next-line othrys/object-params -- Node owns this file descriptor signature.
+    const sync: typeof filesystem.fsyncSync = fd => {
+      const directory = filesystem.fstatSync(fd).isDirectory()
+
+      if (!directory) {
+        fileSyncs++
+      }
+
+      if ((directory && failure === 'directory') || (!directory && failure === 'file')) {
+        throw Object.assign(
+          new Error('sync refused'),
+          {code: directory ? 'EPERM' : 'EIO'},
+        )
+      }
+
+      filesystem.fsyncSync(fd)
+    }
+
+    vi.mocked(fsyncSync).mockImplementation(sync)
+
+    try {
+      Object.defineProperty(
+        process,
+        'platform',
+        {value: platform},
+      )
+      const write = () => replaceFile({
+        path,
+        text: 'new record',
+      })
+
+      if (succeeds) {
+        expect(write).not.toThrow()
+        expect(readFileSync(
+          path,
+          'utf8',
+        )).toBe('new record')
+      } else {
+        expect(write).toThrow('sync refused')
+      }
+
+      expect(fileSyncs).toBe(1)
+
+      if (failure === 'file') {
+        expect(readFileSync(
+          path,
+          'utf8',
+        )).toBe('old record')
+      }
+    } finally {
+      Object.defineProperty(
+        process,
+        'platform',
+        descriptor,
+      )
+      vi.mocked(fsyncSync).mockImplementation(filesystem.fsyncSync)
     }
   },
 )

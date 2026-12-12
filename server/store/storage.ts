@@ -155,6 +155,11 @@ export function replaceFile({
 }
 
 export function syncDirectory({ dir }: { dir: string }): void {
+  // Windows rejects directory fsync; atomic file replacement still syncs the file.
+  if (process.platform === 'win32') {
+    return
+  }
+
   const fd = openSync(
     dir,
     'r',
