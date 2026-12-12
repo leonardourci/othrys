@@ -29,7 +29,7 @@ function launch({ command }) {
   return child
 }
 
-const earlier = launch({ command: 'sleep 121' })
+const earlier = launch({ command: 'exec sleep 121' })
 
 createInterface({ input: process.stdin }).on(
   'line',
