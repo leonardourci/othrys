@@ -1556,11 +1556,15 @@ test.each([
       since,
       state = status,
       attempt = 1,
+      pushAfterView,
+      actionsError = false,
     }: {
       sha: string
-      since: number
+      since: number | null
       state?: string
       attempt?: number
+      pushAfterView?: { head: string, checks: string }
+      actionsError?: boolean
     }) => {
       writeFileSync(
         file,
@@ -1569,16 +1573,33 @@ test.each([
           draft: true,
           checks: state === 'completed' ? '1 passed, 1 total' : '0 passed, 1 total',
           head: sha,
+          pushAfterView,
+          actionsError,
+          timingChecks: [{ status: state, check_suite: { id: number } }],
           runs: [
             {
               id: number,
-              workflow_id: 1,
-              event: 'pull_request',
+              check_suite_id: number,
+              head_branch: 'feature',
+              head_repository: { full_name: 'o/shop' },
+              pull_requests: [{ number }],
               run_attempt: attempt,
               head_sha: sha,
               status: state,
               created_at: new Date(started).toISOString(),
-              run_started_at: new Date(since).toISOString(),
+              run_started_at: since === null ? null : new Date(since).toISOString(),
+            },
+            {
+              id: number + 1000,
+              check_suite_id: number,
+              head_branch: 'other',
+              head_repository: { full_name: 'o/shop' },
+              pull_requests: [{ number: number + 1000 }],
+              run_attempt: 1,
+              head_sha: sha,
+              status: 'queued',
+              created_at: new Date(0).toISOString(),
+              run_started_at: null,
             },
           ],
         }),
@@ -1598,11 +1619,12 @@ test.each([
         `https://github.com/o/shop/pull/${number}`,
       ],
     })
-    await refreshPullRequest({
+    const initial = await refreshPullRequest({
       titan,
       key,
       checks: '0 passed, 1 total',
     })
+    expect(initial.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
     await workerLine({
       titan,
       key,
@@ -1701,6 +1723,46 @@ test.each([
     await finishTurn()
     stallClockOffsetMs = 0
     const rerunSince = new Date().toISOString()
+    if (status === 'queued') {
+      writeRun({
+        sha: nextHead,
+        since: null,
+        attempt: 2,
+      })
+      const readAttempt = async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
+
+        return task.links[0]?.pendingWorkflows?.find((run: NonNullable<Link['pendingWorkflows']>[number]) =>
+          run.id === `${number}:2`)?.since
+      }
+      await refreshPullRequest({
+        titan,
+        key,
+        checks: '0 passed, 1 total',
+      })
+      const observed = await until({
+        what: 'the queued rerun to receive a first-observed clock',
+        check: readAttempt,
+      })
+      expect(Date.parse(observed)).toBeGreaterThanOrEqual(Date.parse(rerunSince))
+      await refreshPullRequest({
+        titan,
+        key,
+        checks: '0 passed, 1 total',
+      })
+      stallClockOffsetMs = 19 * MINUTE
+      await observeStallPolls()
+      expect(await readAttempt()).toBe(observed)
+      expect(alarms()).toBe(2)
+      stallClockOffsetMs = 0
+    }
     writeRun({
       sha: nextHead,
       since: Date.parse(rerunSince),
@@ -1754,5 +1816,45 @@ test.each([
     stallClockOffsetMs += 60 * MINUTE
     await observeStallPolls()
     expect(alarms()).toBe(3)
+
+    if (status === 'waiting') {
+      stallClockOffsetMs = 0
+      writeRun({
+        sha: head,
+        since: started,
+        pushAfterView: {
+          head: nextHead,
+          checks: '2 passed, 2 total',
+        },
+      })
+      await refreshPullRequest({
+        titan,
+        key,
+        checks: '2 passed, 2 total',
+        head: nextHead,
+      })
+      writeFileSync(
+        file,
+        JSON.stringify({
+          state: 'open',
+          draft: true,
+          head: nextHead,
+          checks: '1 failed, 2 total',
+          comments: 1,
+          actionsError: true,
+        }),
+      )
+      const updated = await refreshPullRequest({
+        titan,
+        key,
+        checks: '1 failed, 2 total',
+        comments: 1,
+        head: nextHead,
+      })
+      expect(updated.workflowTimingUnavailable).toBe(true)
+      stallClockOffsetMs = 21 * MINUTE
+      await observeStallPolls()
+      expect(alarms()).toBe(3)
+    }
   },
 )

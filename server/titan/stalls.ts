@@ -329,14 +329,14 @@ export function createStallChecks({
 
     const pending = card.links.flatMap<StallItem>(link => {
       if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
-        || pendingChecks({ checks: link.checks }) === 0) {
+        || link.workflowTimingUnavailable || pendingChecks({ checks: link.checks }) === 0) {
         return []
       }
 
       const overdue = link.pendingWorkflows?.map(run => ({
         ...run,
         threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : PENDING_CHECKS_RECHECK_MS,
-      })).find(run => now - Date.parse(run.since) >= run.threshold)
+      })).find(run => run.since && now - Date.parse(run.since) >= run.threshold)
       const fallbackDue = !link.pendingWorkflows?.length
         && now - Date.parse(link.pendingChecksSince) >= PENDING_CHECKS_RECHECK_MS
 

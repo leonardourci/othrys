@@ -117,6 +117,7 @@ if (args[0] === 'api') {
           head: {
             sha: head,
             ref: pr.branch ?? 'feature',
+            repo: { full_name: pulls[1] },
           },
           base: { ref: 'main' },
           user: { login: 'author' },
@@ -157,7 +158,7 @@ if (args[0] === 'api') {
       root,
       repo,
     )).filter(file => /^\d+\.json$/.test(file))
-    const runs = files.flatMap(file => {
+    const requests = files.map(file => {
       const pr = read({
         file: join(
           root,
@@ -166,9 +167,31 @@ if (args[0] === 'api') {
         ),
       })
 
-      return (pr.runs ?? []).filter(run => run.head_sha === sha)
+      return pr
     })
+    if (requests.some(pr => pr.head === sha && pr.actionsError)) {
+      notFound({ number: sha })
+    }
+
+    const runs = requests.flatMap(pr => (pr.runs ?? []).filter(run => run.head_sha === sha))
     payload({ value: { workflow_runs: runs } })
+  } else if (route?.includes('/check-runs?filter=latest')) {
+    const sha = route.split('/').at(-2)
+    const checkRuns = readdirSync(join(
+      root,
+      repo,
+    )).filter(file => /^\d+\.json$/.test(file)).flatMap(file => {
+      const pr = read({
+        file: join(
+          root,
+          repo,
+          file,
+        ),
+      })
+
+      return pr.head === sha ? pr.timingChecks ?? [] : []
+    })
+    payload({ value: { check_runs: checkRuns } })
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {
@@ -302,6 +325,17 @@ if (args[0] === 'api') {
     )
     console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
     process.exit(1)
+  }
+
+  if (pr.pushAfterView) {
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...pr,
+        ...pr.pushAfterView,
+        pushAfterView: undefined,
+      }),
+    })
   }
 
   console.log(`pull_request:

@@ -1,4 +1,5 @@
 import { runFile, runProcess } from '#core/run-process.ts'
+import { log } from '#core/diagnostics.ts'
 import { resolve } from 'node:path'
 import type { SourceNote } from '#tasks/model.ts'
 import { failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
@@ -300,7 +301,7 @@ export interface PullRequestStatus {
   draft: boolean
   checks: PullRequestChecks
   head?: string
-  pendingWorkflows?: PendingWorkflow[]
+  pendingWorkflows?: PendingWorkflow[] | null
   // Conversation comments and reviews together.
   comments: number
   reviewCount: number
@@ -327,15 +328,28 @@ export function pullRequestRef({ url }: { url: string }): {
   } : undefined
 }
 
-export async function pullRequestStatus(
-  { url }: { url: string },
-): Promise<PullRequestStatus | undefined> {
+export function pullRequestStatus({ url }: { url: string }): Promise<PullRequestStatus | undefined> {
+  return readPullRequestStatus({
+    url,
+    retry: true,
+  })
+}
+
+async function readPullRequestStatus({
+  url,
+  retry,
+}: {
+  url: string
+  retry: boolean
+}): Promise<PullRequestStatus | undefined> {
   const pr = pullRequestRef({ url })
 
   if (!pr) {
     return undefined
   }
 
+  const route = `/repos/${pr.repo}/pulls/${pr.number}`
+  const before = await githubApi({ args: [route] }) as PullRequestTimingDetails | null
   const { stdout } = await runFile({
     command: ghAxi(),
     args: [
@@ -367,10 +381,7 @@ export async function pullRequestStatus(
   }
 
   const reviewCount = fieldCount({ key: 'review_count' })
-  const details = await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) as {
-    html_url?: unknown
-    head?: { sha?: string }
-  } | null
+  const details = await githubApi({ args: [route] }) as PullRequestTimingDetails | null
   const canonicalUrl = details?.html_url
 
   if (typeof canonicalUrl !== 'string' || !pullRequestRef({ url: canonicalUrl })) {
@@ -383,13 +394,39 @@ export async function pullRequestStatus(
       key: 'checks',
     }) ?? '',
   })
-  const head = details?.head?.sha
-  const pendingWorkflows = state === 'open' && checks.pending > 0 && head
-    ? await pendingPullRequestWorkflows({
-      repo: pr.repo,
-      head,
+  const sameHead = before?.head?.sha === details?.head?.sha
+
+  if (!sameHead && retry) {
+    return readPullRequestStatus({
+      url,
+      retry: false,
     })
-    : undefined
+  }
+
+  const head = sameHead ? details?.head?.sha : undefined
+  let pendingWorkflows: PendingWorkflow[] | null | undefined
+
+  if (state === 'open' && checks.pending > 0) {
+    pendingWorkflows = null
+
+    if (head && details?.head) {
+      try {
+        pendingWorkflows = await pendingPullRequestWorkflows({
+          ...pr,
+          head,
+          branch: details.head.ref,
+          headRepo: details.head.repo?.full_name,
+        })
+      } catch (error) {
+        log({
+          level: 'warn',
+          operation: 'follow.workflows',
+          url,
+          error,
+        })
+      }
+    }
+  }
 
   return {
     url: canonicalUrl,
@@ -410,51 +447,68 @@ export async function pullRequestStatus(
   }
 }
 
+interface PullRequestTimingDetails {
+  html_url?: unknown
+  head?: {
+    sha?: string
+    ref?: string
+    repo?: { full_name?: string } | null
+  }
+}
+
 async function pendingPullRequestWorkflows({
   repo,
+  number,
   head,
+  branch,
+  headRepo,
 }: {
   repo: string
+  number: string
   head: string
+  branch?: string
+  headRepo?: string
 }): Promise<PendingWorkflow[]> {
   const response = await githubApi({
     args: [`/repos/${repo}/actions/runs?head_sha=${head}&per_page=100`],
   }) as {
     workflow_runs: {
       id: number
-      workflow_id: number
-      event: string
+      check_suite_id: number
       head_sha: string
+      head_branch: string
+      head_repository?: { full_name?: string }
+      pull_requests?: { number: number }[]
       run_attempt: number
       status: string
       created_at: string
       run_started_at: string | null
     }[]
   }
-  const latest = new Map<string, typeof response.workflow_runs[number]>()
+  const candidates = response.workflow_runs.filter(run => run.status !== 'completed'
+    && run.head_sha === head && run.head_branch === branch
+    && !!headRepo && run.head_repository?.full_name === headRepo
+    && (!run.pull_requests?.length || run.pull_requests.some(pr => String(pr.number) === number)))
 
-  for (const run of response.workflow_runs) {
-    if (run.head_sha !== head) {
-      continue
-    }
-
-    const key = `${run.workflow_id}:${run.event}`
-    const previous = latest.get(key)
-
-    if (!previous || run.id > previous.id) {
-      latest.set(
-        key,
-        run,
-      )
-    }
+  if (!candidates.length) {
+    return []
   }
 
-  return [...latest.values()]
-    .filter(run => run.status !== 'completed')
+  const checks = await githubApi({
+    args: [`/repos/${repo}/commits/${head}/check-runs?filter=latest&per_page=100`],
+  }) as { check_runs: { status: string, check_suite?: { id: number } }[] }
+  const pendingSuites = new Set(checks.check_runs
+    .filter(check => check.status !== 'completed')
+    .map(check => check.check_suite?.id))
+
+  return candidates
+    .filter(run => pendingSuites.has(run.check_suite_id))
     .map(run => ({
       id: `${run.id}:${run.run_attempt}`,
       status: run.status,
-      since: run.run_started_at ?? run.created_at,
+      since: run.run_started_at && Number.isFinite(Date.parse(run.run_started_at))
+        ? run.run_started_at
+        : run.run_attempt === 1 ? run.created_at : undefined,
     }))
     .sort((
       left,

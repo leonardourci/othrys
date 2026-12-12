@@ -28,7 +28,7 @@ type OutcomeState = (typeof OUTCOME_STATES)[number]
 export interface PendingWorkflow {
   id: string
   status: string
-  since: string
+  since?: string
 }
 
 export interface Link {
@@ -48,6 +48,7 @@ export interface Link {
   pendingChecksSince?: string
   checksHead?: string
   pendingWorkflows?: PendingWorkflow[]
+  workflowTimingUnavailable?: boolean
   comments?: number
   conflicts?: boolean
   changesRequested?: string[]
