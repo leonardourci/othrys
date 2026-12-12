@@ -17,7 +17,10 @@ const root = () => mkdtemp(join(
   'distribution-',
 ))
 
-const shellPath = ({ path }: { path: string }) => `'${path.replaceAll("'", "'\\''")}'`
+const shellPath = ({ path }: { path: string }) => `'${path.replaceAll(
+  "'",
+  "'\\''",
+)}'`
 
 test(
   'app refresh replaces an existing app with its symlinks and leaves a missing installation absent',
