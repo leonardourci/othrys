@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -194,16 +194,15 @@ test(
 )
 
 test(
-  'the Titan has a small state file and keeps its message history in an append-only file',
+  'a Titan message goes to its append-only file and state.json keeps only a pointer to it',
   async () => {
     const titan = await app.titan()
     await titan.owner({
       args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Titan files',
+        'titan',
+        'send',
+        '--text',
+        'Hello Titan files',
       ],
     })
     const dir = join(
@@ -215,11 +214,70 @@ test(
       dir,
       name: 'state.json',
     }))
-    expect(state.fields.titanMessages ?? []).toEqual([])
+    expect(state.fields.titanMessages).toEqual([])
+    expect(state.histories['fields.titanMessages'].count).toBeGreaterThan(0)
+    expect(read({
+      dir,
+      name: 'fields.titanMessages.jsonl',
+    })).toContain('Hello Titan files')
+    expect(readSavedStateWithHistory({ dir }).fields?.titanMessages?.at(-1)?.text).toBe('Hello Titan files')
     expect(JSON.parse(read({
       dir,
       name: 'runtime.json',
     })).positions.titan.n).toBeGreaterThan(0)
     expect(Buffer.byteLength(JSON.stringify(state))).toBeLessThan(64 * 1024)
+  },
+)
+
+test(
+  'a history cut short by a crash is repaired by the next write and lines past the pointer are not read',
+  async () => {
+    const titan = await app.titan()
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Torn',
+      ],
+    })
+    const id = created.card.id as string
+    const ask = ({ question }: { question: string }) => titan.owner({
+      args: [
+        'task',
+        'ask',
+        id,
+        '--to',
+        'owner',
+        '--question',
+        question,
+      ],
+    })
+    await ask({ question: 'First?' })
+    const dir = nativeHome().files.locateTask({ task: id })!.dir
+    const file = join(
+      dir,
+      'card.asks.jsonl',
+    )
+    const pointed = JSON.parse(read({
+      dir,
+      name: 'state.json',
+    })).histories['card.asks'].bytes
+    appendFileSync(
+      file,
+      '[1,{"id":"stray"}]\n[2,{"id":"cut sho',
+    )
+
+    expect(readSavedStateWithHistory({ dir }).card?.asks).toHaveLength(1)
+    expect(statSync(file).size).toBeGreaterThan(pointed)
+
+    await ask({ question: 'Second?' })
+
+    const asks = readSavedStateWithHistory({ dir }).card?.asks
+    expect(asks?.map(item => item.question)).toEqual([
+      'First?',
+      'Second?',
+    ])
   },
 )
