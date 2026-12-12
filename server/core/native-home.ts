@@ -1102,7 +1102,7 @@ export async function openNativeHome(): Promise<NativeHome> {
     await finishLoadingAsync({ steps: home.initializeSteps() })
 
     for (const titan of files.titans()) {
-      if (!files.positions({ titan })?.issue) {
+      if (!files.segments({ titan })?.issue) {
         await finishLoadingAsync({ steps: home.readSteps({ titan }) })
       }
     }
@@ -1110,7 +1110,7 @@ export async function openNativeHome(): Promise<NativeHome> {
     await finishLoadingAsync({ steps: home.restoreMoveSteps() })
 
     for (const titan of files.titans()) {
-      if (!files.positions({ titan })?.issue) {
+      if (!files.segments({ titan })?.issue) {
         await finishLoadingAsync({
           steps: writeTaskStateSteps({
             home: path,

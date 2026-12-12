@@ -33,7 +33,7 @@ type MoveCheck = ({
   log: FileLog
   path: string
   snapshot?: FileSnapshot
-}) => TitanError | undefined
+}) => Generator<void, TitanError | undefined>
 
 export type SnapshotReader = ({ dir }: { dir: string }) =>
   FileSnapshot | undefined | Generator<void, FileSnapshot | undefined>
@@ -560,12 +560,12 @@ function* readTitanFilesSteps({
 
     if (last?.t === 'moved' && last.from === titan && typeof last.to === 'string' && last.to !== titan) {
       try {
-        const issue = checkMove?.({
+        const issue = checkMove && (yield* checkMove({
           task: entry.name,
           log: task,
           path,
           snapshot,
-        })
+        }))
 
         if (issue) {
           throw issue

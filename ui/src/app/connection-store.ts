@@ -1177,10 +1177,7 @@ export function createTitanConnection() {
 
       publish()
     } catch {
-      if (active && version === generation && !homeReady) {
-        starting = false
-        publish()
-      }
+      return
     }
   }
 
@@ -1199,7 +1196,6 @@ export function createTitanConnection() {
     }
 
     const version = ++generation
-    // This read handles its own connection failures; the socket owns retries.
     void readStarting({ version })
     const url = new URL(
       '/ws',

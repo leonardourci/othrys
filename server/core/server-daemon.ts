@@ -177,9 +177,19 @@ export async function startServer({
       status: 'failed',
       error,
     })
-    await early?.close()
-    logs?.close()
-    releaseClaim()
+    try {
+      await early?.close()
+    } catch (closeError) {
+      log({
+        level: 'error',
+        operation: 'startup.close',
+        error: closeError,
+      })
+    } finally {
+      logs?.close()
+      releaseClaim()
+    }
+
     throw error
   }
 
@@ -605,14 +615,13 @@ export async function startServer({
     ) => {
       const started = performance.now()
       const requestId = randomUUID()
-      // Paths can contain user input; retain only a known route family.
-      const route = /^\/(api|health)(?:[/?]|$)/.exec(req.url ?? '')?.[1] ?? 'static'
+      const routeFamily = /^\/(api|health)(?:[/?]|$)/.exec(req.url ?? '')?.[1] ?? 'static'
       res.once(
         'close',
         () => log({
           operation: 'http.request',
           requestId,
-          name: route,
+          name: routeFamily,
           status: res.writableFinished ? String(res.statusCode) : 'aborted',
           ms: performance.now() - started,
           detailed: res.writableFinished && res.statusCode < 400,
@@ -633,7 +642,7 @@ export async function startServer({
           level: 'error',
           operation: 'http.request',
           requestId,
-          name: route,
+          name: routeFamily,
           error,
         })
 

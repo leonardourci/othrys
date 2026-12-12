@@ -177,6 +177,22 @@ test(
       })
       expect(await form.locator('[data-voice]').getAttribute('data-voice')).toBe('idle')
 
+      await page.route(
+        '**/api/startup?*',
+        route => route.abort(),
+        { times: 1 },
+      )
+      await page.waitForEvent(
+        'requestfailed',
+        request => new URL(request.url()).pathname === '/api/startup',
+      )
+      await nextFrames({
+        page,
+        count: 2,
+      })
+      expect(await workspace.getAttribute('data-starting')).toBe('true')
+      expect(await reply.isEditable()).toBe(false)
+
       release()
       await starting
       await until({

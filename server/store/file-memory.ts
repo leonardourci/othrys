@@ -453,19 +453,23 @@ export function* loadFileMemorySteps<Titan, Task>({
 
       return true
     },
-    checkMove: ({
+    *checkMove({
       task,
       log,
       path,
       snapshot,
-    }) => replayFile({
-      log,
-      cached: snapshot ? caches.get(snapshot)?.content.tasks[task] : undefined,
-      worker: snapshot?.tasks[task]?.worker,
-      reduce: reducers.reduceTask,
-      id: task,
-      path,
-    }).issue,
+    }) {
+      const moved = yield* replayFileSteps({
+        log,
+        cached: snapshot ? caches.get(snapshot)?.content.tasks[task] : undefined,
+        worker: snapshot?.tasks[task]?.worker,
+        reduce: reducers.reduceTask,
+        id: task,
+        path,
+      })
+
+      return moved.issue
+    },
   })
 
   const memory = new Map<string, TitanMemory<Titan, Task>>()
@@ -551,8 +555,3 @@ export function loadFileMemory<Titan, Task>({
   return finishLoading({ steps: loadFileMemorySteps(options) })
 }
 
-function replayFile<Value>({
-  ...options
-}: Parameters<typeof replayFileSteps<Value>>[0]): FileSegment<Value> {
-  return finishLoading({ steps: replayFileSteps(options) })
-}

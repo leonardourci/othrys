@@ -1149,10 +1149,8 @@ export function ComposerField({
           selectionEnds({ field: input.current })
         }
 
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          if (!readOnly) {
-            onBlur?.()
-          }
+        if (!readOnly && !event.currentTarget.contains(event.relatedTarget)) {
+          onBlur?.()
         }
       }}
       onDragOver={event => {

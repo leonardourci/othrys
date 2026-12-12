@@ -86,10 +86,6 @@ export async function listenWhileStarting({
           })
         }
 
-        if (!saved) {
-          saved = readSavedHome()
-        }
-
         const scope = url.searchParams.get('scope') ?? titanId
         let args: unknown
 
@@ -111,11 +107,11 @@ export async function listenWhileStarting({
           index,
         ) =>
           typeof item === 'string' && args[index - 1] === '--card') : []
-        const body = savedPage({
-          saved: await saved,
-          scope,
-          cards,
-        })
+        if (!saved) {
+          saved = readSavedHome()
+        }
+
+        const savedHome = await saved
 
         if (!starting) {
           return reply({
@@ -133,7 +129,11 @@ export async function listenWhileStarting({
         return reply({
           res,
           status: 200,
-          body,
+          body: savedPage({
+            saved: savedHome,
+            scope,
+            cards,
+          }),
         })
       }
 
@@ -296,9 +296,9 @@ export async function listenWhileStarting({
       resolve,
       reject,
     ) => {
-      http.closeAllConnections()
       // eslint-disable-next-line othrys/object-params -- Node owns the close callback signature.
       http.close(error => error ? reject(error) : resolve())
+      http.closeAllConnections()
     }),
   }
 }
