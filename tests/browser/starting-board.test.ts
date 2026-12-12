@@ -1,0 +1,133 @@
+import { beforeAll, expect, test, vi } from 'vitest'
+import { startOthrys, until } from '../setup/othrys.ts'
+import { openTitan } from './page.ts'
+
+const gate = vi.hoisted(() => ({
+  armed: false,
+  entered: () => {},
+  wait: Promise.resolve(),
+}))
+vi.mock(
+  'node:timers/promises',
+  async () => {
+    const timers = await vi.importActual<typeof import('node:timers/promises')>('node:timers/promises')
+
+    return {
+      ...timers,
+      // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
+      setImmediate: async (...args: Parameters<typeof timers.setImmediate>) => {
+        if (gate.armed) {
+          gate.armed = false
+          gate.entered()
+          await gate.wait
+        }
+
+        return timers.setImmediate(...args)
+      },
+    }
+  },
+)
+
+let app: Awaited<ReturnType<typeof startOthrys>>
+beforeAll(async () => {
+  app = await startOthrys()
+})
+
+test(
+  'a page opened during recovery shows saved cards and chat read-only, then becomes live',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Saved startup card',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Saved startup conversation',
+      ],
+    })
+    const port = app.port()
+    await app.stop()
+    let release = () => {}
+    gate.wait = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const paused = new Promise<boolean>(resolve => {
+      gate.entered = () => resolve(true)
+    })
+    gate.armed = true
+    const starting = app.start()
+
+    try {
+      expect(await Promise.race([
+        paused,
+        starting.then(() => false),
+      ])).toBe(true)
+      const page = await openTitan({
+        port,
+        titanId: titan.id,
+        engine: 'chromium',
+      })
+      const workspace = page.locator('[data-titan-workspace][data-active=true]')
+      await until({
+        what: 'saved board',
+        check: async () => await workspace.getAttribute('data-starting') === 'true',
+      })
+      expect(await workspace.getByText(
+        'Saved startup card',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      expect(await workspace.getByText(
+        'Starting… Showing last saved data (read-only).',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      await until({
+        what: 'saved chat',
+        check: () => workspace.getByText(
+          'Saved startup conversation',
+          { exact: true },
+        ).first()
+          .isVisible(),
+      })
+      const reply = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Reply to Titan',
+          exact: true,
+        },
+      )
+      expect(await workspace.getByRole(
+        'button',
+        {
+          name: 'New task in Ideas',
+          exact: true,
+        },
+      ).isDisabled()).toBe(true)
+      expect(await reply.isEditable()).toBe(false)
+      release()
+      await starting
+      await until({
+        what: 'live connection',
+        check: async () => await workspace.getAttribute('data-connected') === 'true',
+      })
+      expect(await workspace.getAttribute('data-starting')).toBe(null)
+      expect(await reply.isEditable()).toBe(true)
+      expect(await workspace.getByText(
+        'Saved startup card',
+        { exact: true },
+      ).isVisible()).toBe(true)
+    } finally {
+      gate.armed = false
+      release()
+      await starting
+    }
+  },
+)

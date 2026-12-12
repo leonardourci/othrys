@@ -19,6 +19,7 @@ import { slashRows,type SlashItem } from './slash-menu.tsx'
 
 // What every composer field offers to mention, open and invoke; the app provides it once.
 export interface ComposerSources {
+  readOnly: boolean
   projects: TitanProject[]
   mentionRows: PreparedRow<MentionItem>[]
   fileRows: PreparedRow<MentionItem>[]
@@ -91,6 +92,7 @@ export function TitanComposerSources({
   state,
   command,
   connected,
+  readOnly = false,
   references,
   openTask,
   notify,
@@ -101,6 +103,7 @@ export function TitanComposerSources({
   state: TitanState
   command: Command
   connected: boolean
+  readOnly?: boolean
   references: Record<string, TaskReferenceData>
   openTask({ id }: { id: string }): void
   notify({ text }: { text: string }): void
@@ -197,6 +200,7 @@ export function TitanComposerSources({
   )
   const sources = useMemo(
     () => ({
+      readOnly,
       projects: projects ?? [],
       mentionRows,
       fileRows: projectFileRows,
@@ -211,6 +215,7 @@ export function TitanComposerSources({
       otherProjects: folders,
     }),
     [
+      readOnly,
       projects,
       mentionRows,
       projectFileRows,

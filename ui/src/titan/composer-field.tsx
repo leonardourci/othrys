@@ -169,6 +169,7 @@ export function ComposerField({
 }) {
   const {
     projects,
+    readOnly,
     mentionRows,
     fileRows,
     slashRows,
@@ -1208,7 +1209,8 @@ export function ComposerField({
           data-limit-height={limitHeight || undefined}
           ref={input}
           id={id}
-          contentEditable="plaintext-only"
+          contentEditable={readOnly ? false : 'plaintext-only'}
+          aria-readonly={readOnly || undefined}
           role="textbox"
           aria-multiline="true"
           data-placeholder={placeholder}
