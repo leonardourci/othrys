@@ -154,6 +154,10 @@ test(
         cwd: root,
         env: {
           ...process.env,
+          PATH: `${join(
+            repository,
+            'node_modules/.bin',
+          )}:${process.env.PATH}`,
           CARGO_TARGET_DIR: target,
           CARGO_BUILD_TARGET: '',
           OTHRYS_REQUIRE_VOICE: required ? '1' : '',
