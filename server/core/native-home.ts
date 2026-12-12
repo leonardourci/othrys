@@ -323,7 +323,7 @@ export class NativeHome {
       home: path,
       reduceTitan: reduceNative,
       reduceTask: reduceNative,
-      stateFiles: snapshotFromStateFiles,
+      snapshotFromStateFiles,
     })
     const timelines = new Map<string, {
       scope: string

@@ -3,9 +3,8 @@ import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
 import { createTitanFiles, createTaskFiles, titanFiles, moveTaskFiles, taskFiles } from './file-home.ts'
 import { appendLog, plainJson, type LogFact, type LogPosition } from './log.ts'
-import { writeSnapshot } from './snapshot.ts'
+import { writeSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir } from './storage.ts'
-import type { FileSnapshot } from './snapshot.ts'
 import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
 
 const GROUP_COMMIT_MS = 5
@@ -107,10 +106,10 @@ export function openFileStore<Titan, Task>({
   home: requestedHome,
   reduceTitan,
   reduceTask,
-  stateFiles,
+  snapshotFromStateFiles,
 }: {
   home: string
-  stateFiles?: ({ dir }: { dir: string }) => FileSnapshot | undefined
+  snapshotFromStateFiles?: ({ dir }: { dir: string }) => FileSnapshot | undefined
 } & FileReducers<Titan, Task>) {
   const requestedPath = resolve(requestedHome)
   const parent = statSync(
@@ -165,7 +164,7 @@ export function openFileStore<Titan, Task>({
     memory = loadFileMemory({
       home,
       reducers,
-      stateFiles,
+      snapshotFromStateFiles,
     })
   } catch (error) {
     openHomes.delete(home)
@@ -272,7 +271,7 @@ export function openFileStore<Titan, Task>({
       memory = loadFileMemory({
         home,
         reducers,
-        stateFiles,
+        snapshotFromStateFiles,
       })
     } catch (cause) {
       unavailable = new TitanError({

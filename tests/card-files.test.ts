@@ -349,15 +349,17 @@ test(
       ),
       { force: true },
     )
-    rmSync(
-      join(
-        home,
-        'tasks',
-        broken,
-        'state.json',
-      ),
-      { force: true },
+    const brokenDir = join(
+      home,
+      'tasks',
+      broken,
     )
+    const brokenState = join(
+      brokenDir,
+      'state.json',
+    )
+    const savedState = readFileSync(brokenState)
+    rmSync(brokenState)
     const trustedLog = join(
       home,
       'tasks',
@@ -368,29 +370,58 @@ test(
       trustedLog,
       'utf8',
     ).split('\n')
-    // The created line lies before the pointer: a start from the state file never reads it.
-    lines[0] = `${lines[0]!.slice(
-      0,
-      -3,
-    )}xx}`
+    const createdLineBytes = Buffer.byteLength(lines[0] ?? '')
+    lines[0] = '!'.repeat(createdLineBytes)
     writeFileSync(
       trustedLog,
       lines.join('\n'),
     )
-    type Load = { stateFiles?: typeof snapshotFromStateFiles }
-    const load = ({ stateFiles }: Load) => loadFileMemory({
+    type Recovery = { snapshotFromStateFiles?: typeof snapshotFromStateFiles }
+    const load = ({ snapshotFromStateFiles }: Recovery) => loadFileMemory({
       home: copy,
       reducers: {
         reduceTitan: reduceNative,
         reduceTask: reduceNative,
       },
-      stateFiles,
+      snapshotFromStateFiles,
     }).get(titan.id)!.tasks
 
-    const fromFiles = load({ stateFiles: snapshotFromStateFiles })
+    const fromFiles = load({ snapshotFromStateFiles })
     expect(fromFiles.get(trusted)?.issue).toBeUndefined()
     expect(fromFiles.get(trusted)?.value?.card?.title).toBe('From files')
     expect(fromFiles.get(broken)?.value?.card?.title).toBe('From log')
     expect(load({}).get(trusted)?.issue).toBeDefined()
+
+    writeFileSync(
+      brokenState,
+      savedState,
+    )
+    const brokenRuntime = join(
+      brokenDir,
+      'runtime.json',
+    )
+    const runtime = JSON.parse(read({
+      dir: brokenDir,
+      name: 'runtime.json',
+    }))
+    writeFileSync(
+      brokenRuntime,
+      JSON.stringify({
+        ...runtime,
+        worker: -1,
+      }),
+    )
+
+    const fromInvalidOffset = load({ snapshotFromStateFiles })
+    expect(fromInvalidOffset.get(trusted)?.value?.card?.title).toBe('From files')
+    expect(fromInvalidOffset.get(broken)?.worker).toBe(0)
+
+    rmSync(join(
+      home,
+      'state.json',
+    ))
+    const fromLogs = load({ snapshotFromStateFiles })
+    expect(fromLogs.get(trusted)?.issue).toBeDefined()
+    expect(fromLogs.get(broken)?.value?.card?.title).toBe('From log')
   },
 )
