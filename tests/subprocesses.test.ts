@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
@@ -375,6 +375,37 @@ test(
     } finally {
       process.env.PATH = originalPath
       pathClock.mockRestore()
+    }
+  },
+)
+
+test(
+  'cached subprocess reads use the working directory captured for each request',
+  async () => {
+    const first = fakeTool({ name: 'cwd-first' })
+    const second = fakeTool({ name: 'cwd-second' })
+    const cwd = vi.spyOn(
+      process,
+      'cwd',
+    ).mockReturnValue(first.folder)
+    const request = {
+      command: process.execPath,
+      args: [
+        '-p',
+        'require("node:fs").realpathSync(process.cwd())',
+      ],
+      options: {},
+      cacheMs: 1000,
+    }
+
+    try {
+      const firstResult = await runFile(request)
+      cwd.mockReturnValue(second.folder)
+      const secondResult = await runFile(request)
+      expect(firstResult.stdout.trim()).toBe(realpathSync(first.folder))
+      expect(secondResult.stdout.trim()).toBe(realpathSync(second.folder))
+    } finally {
+      cwd.mockRestore()
     }
   },
 )

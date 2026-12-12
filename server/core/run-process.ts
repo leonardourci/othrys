@@ -241,8 +241,10 @@ export function runFile({
   ].includes(basename(command)) || Boolean(process.env.OTHRYS_GH_AXI
     && resolve(command) === resolve(process.env.OTHRYS_GH_AXI))
   const environment = { ...options.env ?? process.env }
+  const cwd = typeof options.cwd === 'string' ? resolve(options.cwd) : options.cwd ?? process.cwd()
   const executionOptions = {
     ...options,
+    cwd,
     env: environment,
   }
   const key = cacheMs === undefined || options.signal ? undefined : JSON.stringify([
