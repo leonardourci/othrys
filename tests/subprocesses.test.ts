@@ -51,7 +51,7 @@ const end = Date.now() + 10000;
 const wait = setInterval(() => {
   if (fs.existsSync(${JSON.stringify(release)})) {
     clearInterval(wait);
-    console.log('README.md\\0');
+    process.stdout.write('README.md\\0');
   } else if (Date.now() >= end) {
     clearInterval(wait);
     process.exit(2);
