@@ -32,6 +32,7 @@ import { createPendingReplies } from '#workers/pending-replies.ts'
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
 const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
+const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
@@ -328,17 +329,32 @@ export function createStallChecks({
 
     const pending = card.links.flatMap<StallItem>(link => {
       if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
-        || pendingChecks({ checks: link.checks }) === 0
-        || now - Date.parse(link.pendingChecksSince) < PENDING_CHECKS_RECHECK_MS) {
+        || pendingChecks({ checks: link.checks }) === 0) {
+        return []
+      }
+
+      const workflows = link.pendingWorkflows?.length ? link.pendingWorkflows : [
+        {
+          id: link.checksHead ?? 'unknown',
+          status: 'not started',
+          since: link.pendingChecksSince,
+        },
+      ]
+      const overdue = workflows.map(run => ({
+        ...run,
+        threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : PENDING_CHECKS_RECHECK_MS,
+      })).find(run => now - Date.parse(run.since) >= run.threshold)
+
+      if (!overdue) {
         return []
       }
 
       return [
         {
-          id: `pending-checks:${card.id}:${link.url}:${link.pendingChecksSince}`,
+          id: `pending-checks:${card.id}:${link.url}:${overdue.id}:${overdue.status}:${overdue.since}`,
           card: card.id,
           kind: 'checks',
-          detail: `${link.url} checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). Inspect the workflow for a queued run or environment approval and nudge the worker.`,
+          detail: `${link.url} checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`,
           fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
           mainOnly: true,
         },
