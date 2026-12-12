@@ -100,7 +100,10 @@ function loadLines({
   }
 
   const content = readFileSync(path)
-  const prefix = content.subarray(0, prefixBytes)
+  const prefix = content.subarray(
+    0,
+    prefixBytes,
+  )
 
   if (prefixBytes !== undefined && (prefix.length !== prefixBytes
     || prefix.at(-1) !== 0x0a)) {
