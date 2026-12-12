@@ -1,6 +1,7 @@
 import { connect } from 'node:net'
 import { once } from 'node:events'
 import { listenWhileStarting } from '#core/startup/http.ts'
+import * as savedPages from '#core/startup/saved-page.ts'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
@@ -151,6 +152,40 @@ test.each([
       },
     )
     expect(await live.json()).toMatchObject({ starting: false })
+  },
+)
+
+test(
+  'a failed saved board read can recover on the next startup request',
+  async () => {
+    const early = await listenWhileStarting({
+      port: 0,
+      titanId: 'default',
+      pageServed: () => {},
+    })
+    const readSavedHome = vi.spyOn(savedPages, 'readSavedHome')
+      .mockRejectedValueOnce(new Error('saved board temporarily unavailable'))
+
+    try {
+      const port = (early.http.address() as { port: number }).port
+      const url = `http://127.0.0.1:${port}/api/startup`
+      const headers = { authorization: `Bearer ${localToken()}` }
+      const failed = await fetch(
+        url,
+        { headers },
+      )
+      expect(failed.status).toBe(500)
+      expect(await failed.json()).toMatchObject({ code: 'STARTING' })
+      const recovered = await fetch(
+        url,
+        { headers },
+      )
+      expect(recovered.status).toBe(200)
+      expect(await recovered.json()).toMatchObject({ starting: true })
+    } finally {
+      readSavedHome.mockRestore()
+      await early.close()
+    }
   },
 )
 

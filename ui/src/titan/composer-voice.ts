@@ -1,6 +1,5 @@
-import { useContext } from 'react'
+import { useContext, type RefObject } from 'react'
 import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
-import type { RefObject } from 'react'
 import { useVoiceInput } from '#web-voice/voice-input.ts'
 import { useVoiceShortcut } from '#web-voice/voice-shortcut.ts'
 import type { ComposerFieldHandle, DictationSpot } from './composer-field.tsx'

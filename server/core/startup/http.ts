@@ -112,7 +112,18 @@ export async function listenWhileStarting({
           saved = readSavedHome()
         }
 
-        const savedHome = await saved
+        const projection = saved
+        let savedHome: Awaited<typeof projection>
+
+        try {
+          savedHome = await projection
+        } catch (error) {
+          if (saved === projection) {
+            saved = undefined
+          }
+
+          throw error
+        }
 
         if (!starting) {
           return reply({
