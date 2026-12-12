@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { DEFAULT_VOICE } from '#voice/model.ts'
+import { DEFAULT_VOICE, type VoiceServerStatus } from '#voice/model.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
@@ -18,6 +18,7 @@ let capabilities = {
   warm: true,
 }
 let invalidStatus = false
+let program: VoiceServerStatus | undefined
 let engineUrl = ''
 const engine = createServer((
   req,
@@ -69,6 +70,7 @@ const engine = createServer((
     downloadedBytes,
     totalBytes: 2352361856,
     capabilities,
+    server: program,
   }))
 })
 beforeAll(async () => {
@@ -247,6 +249,50 @@ test(
       'combobox',
       { name: 'Unload idle voice model after' },
     ).innerText()).toContain('15 seconds')
+    const refresh = page.getByRole(
+      'button',
+      {
+        name: 'Refresh status',
+        exact: true,
+      },
+    )
+    program = {
+      installed: false,
+      available: true,
+      phase: 'downloading',
+      bytes: 100_000_000,
+      downloadedBytes: 50_000_000,
+    }
+    await refresh.click()
+    const models = page.getByRole(
+      'list',
+      { name: 'Voice models' },
+    )
+    await models.getByText(
+      'Installing the voice server…',
+      { exact: true },
+    ).waitFor()
+    const download = models.getByRole(
+      'button',
+      {
+        name: 'Download model',
+        exact: true,
+      },
+    )
+    expect(await download.isDisabled()).toBe(true)
+    expect(await download.innerText()).toBe('Downloading 2%')
+    program = {
+      ...program,
+      available: false,
+      phase: 'error',
+      error: 'No native server is available here.',
+    }
+    await refresh.click()
+    await models.getByRole('alert').filter({ hasText: 'No native server is available here.' })
+      .waitFor()
+    expect(await download.count()).toBe(0)
+    program = undefined
+    await refresh.click()
     capabilities = {
       download: false,
       delete: true,

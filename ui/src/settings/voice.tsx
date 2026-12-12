@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { VOICE_IDLE_OPTIONS, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
+import { downloadProgress, isUsable, type VoiceServer } from '#web-voice/voice-api.ts'
 import { Button, Select } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -122,6 +123,26 @@ function installedModelLabel({ status }: { status?: VoiceStatus }) {
   return status.model.installed ? `${model} installed` : `${model} is not downloaded`
 }
 
+function programStatus({ server }: { server?: VoiceServer }) {
+  if (server?.error) {
+    return server.error
+  }
+
+  if (server?.installed) {
+    return ''
+  }
+
+  if (server?.phase === 'downloading') {
+    return 'Installing the voice server…'
+  }
+
+  if (server?.phase === 'verifying') {
+    return 'Verifying the voice server…'
+  }
+
+  return ''
+}
+
 export function VoiceSettingsEditor({
   value,
   save,
@@ -149,14 +170,27 @@ export function VoiceSettingsEditor({
     refresh,
     setRefresh,
   ] = useState(0)
-  const busy = status?.phase === 'downloading' || status?.phase === 'verifying' || status?.phase === 'loading'
-  const canDownload = status?.capabilities?.download !== false
+  const programPhase = status?.server?.phase
+  const programBusy = programPhase === 'downloading' || programPhase === 'verifying'
+  const modelBusy = status ? [
+    'downloading',
+    'verifying',
+    'loading',
+  ].includes(status.phase) : false
+  const busy = programBusy || modelBusy
+  const available = status?.server?.available !== false
+  const canDownload = available && status?.capabilities?.download !== false
   const canDelete = status?.capabilities?.delete !== false
-  const percentage = status?.totalBytes
-    ? Math.floor(status.downloadedBytes / status.totalBytes * 100)
-    : 0
-  const phase = status?.phase === 'downloading' ? `Downloading ${percentage}%` : status?.phase
-  const installed = status?.model.installed
+  const progress = status ? downloadProgress({
+    status,
+    withProgram: true,
+  }) : undefined
+  const percentage = progress?.total ? Math.floor(progress.downloaded / progress.total * 100) : 0
+  const downloading = programBusy || status?.phase === 'downloading'
+  const phase = downloading ? `Downloading ${percentage}%` : status?.phase
+  const installed = status ? isUsable({ status }) : false
+  const programMessage = programStatus({ server: status?.server })
+  const statusError = status?.server?.error ? '' : status?.error
   const modelSize = status ? `${(status.model.bytes / 1_000_000_000).toFixed(2)} GB` : ''
   const modelLicense = status?.model.license ?? 'License not reported'
   const installedLabel = installedModelLabel({ status })
@@ -187,7 +221,7 @@ export function VoiceSettingsEditor({
 
           setStatus(next)
           setError('')
-          const active = next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
+          const active = next.server?.phase === 'downloading' || next.server?.phase === 'verifying' || next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
           timer = setTimeout(
             poll,
             active ? STATUS_POLL_MS : IDLE_POLL_MS,
@@ -256,6 +290,7 @@ export function VoiceSettingsEditor({
           <div className="min-w-0">
             <p className="m-0 text-ui font-medium">{status?.model.name ?? 'Cohere Transcribe 2 (Q8)'}</p>
             <p role="status" className="m-0 text-meta text-muted">{status ? `${modelSize} · ${modelLicense}` : 'Checking…'}</p>
+            {programMessage && <p role={status?.server?.error ? 'alert' : 'status'} className="m-0 text-meta text-muted">{programMessage}</p>}
           </div>
           {status && canDownload && !installed && (
             <Button
@@ -281,7 +316,7 @@ export function VoiceSettingsEditor({
           )}
         </li>
       </ul>
-      {status?.error && <p role="alert" className="px-5 text-meta text-red">{status.error}</p>}
+      {statusError && <p role="alert" className="px-5 text-meta text-red">{statusError}</p>}
       {error && <p role="alert" className="px-5 text-meta text-red">{error}</p>}
       <SettingRow icon="world" label="Spoken language" description="">
         <Select
