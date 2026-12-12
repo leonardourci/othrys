@@ -380,6 +380,49 @@ test(
 )
 
 test(
+  'a GitHub executable override does not reuse results from before it was managed',
+  async () => {
+    const fake = fakeTool({
+      name: 'cache-override',
+      tool: 'custom-github',
+    })
+    writeFileSync(
+      fake.release,
+      '',
+    )
+    const original = process.env.OTHRYS_GH_AXI
+    const request = {
+      command: fake.command,
+      args: ['read'],
+      options: { env: { ...process.env } },
+      cacheMs: 1000,
+    }
+    const clock = vi.spyOn(
+      performance,
+      'now',
+    ).mockReturnValue(performance.now())
+
+    try {
+      await runFile(request)
+      process.env.OTHRYS_GH_AXI = fake.command
+      await runFile(request)
+      expect(readFileSync(
+        fake.calls,
+        'utf8',
+      )).toBe('read\nread\n')
+    } finally {
+      clock.mockRestore()
+
+      if (original === undefined) {
+        delete process.env.OTHRYS_GH_AXI
+      } else {
+        process.env.OTHRYS_GH_AXI = original
+      }
+    }
+  },
+)
+
+test(
   'cached subprocess reads use the working directory captured for each request',
   async () => {
     const first = fakeTool({ name: 'cwd-first' })

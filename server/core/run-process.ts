@@ -246,9 +246,12 @@ export function runFile({
     ...options,
     cwd,
     env: environment,
+    timeout: managed ? options.timeout ?? PROCESS_TIMEOUT_MS : options.timeout,
+    killSignal: managed ? options.killSignal ?? 'SIGKILL' : options.killSignal,
   }
   const key = cacheMs === undefined || options.signal ? undefined : JSON.stringify([
     command,
+    managed,
     args,
     executionOptions,
     input,
@@ -278,11 +281,7 @@ export function runFile({
   const run = () => executeFile({
     command,
     args,
-    options: managed ? {
-      ...executionOptions,
-      timeout: options.timeout ?? PROCESS_TIMEOUT_MS,
-      killSignal: options.killSignal ?? 'SIGKILL',
-    } : executionOptions,
+    options: executionOptions,
     input,
   })
   const promise = managed ? limited({ run }) : run()
