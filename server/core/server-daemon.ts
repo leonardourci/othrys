@@ -267,7 +267,7 @@ export async function startServer({
     }
 
     summariesQueued = true
-    setImmediate(() => background({
+    background({
       name: 'Titan summaries',
       run: () => {
         summariesQueued = false
@@ -278,7 +278,7 @@ export async function startServer({
 
         publishHome()
       },
-    }))
+    })
   }
 
   // Clients that send no Origin are local programs, not pages; writes still need the token.
@@ -1490,7 +1490,7 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
-  setImmediate(() => background({
+  background({
     name: 'startup completion',
     run: async () => {
       if (!closed) {
@@ -1500,7 +1500,7 @@ export async function startServer({
       startup.finish({ status: 'ready' })
       startingTitans.clear()
     },
-  }))
+  })
 
   background({
     name: 'name Titans',
