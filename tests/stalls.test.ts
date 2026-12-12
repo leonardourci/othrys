@@ -1949,11 +1949,11 @@ test(
   'moving PR heads preserve saved checks and resume verification when stable',
   async () => {
     const { titan } = await watchedTitan()
-    const {
-      key,
-      file,
-    } = await stalledPullRequest({
+    const key = 'moving-heads'
+    const { worker } = await titan.startTask({ key })
+    const { file } = await stalledPullRequest({
       titan,
+      existingTask: key,
       number: 204,
       draft: false,
       checks: '1 passed, 1 total',
@@ -1990,6 +1990,11 @@ test(
     expect(moving.title).toBe('Updated while pushing')
     expect(moving.checksVerificationUnavailable).toBe(true)
     expect(readyForReview({ link: moving })).toBe(false)
+    await until({
+      what: 'comment updates to reach the worker while head verification is unavailable',
+      check: () => worker.received.some(text => text.includes('1 new review comment')),
+    })
+    expect(worker.received.some(text => text.includes('Checks failed on'))).toBe(false)
 
     writeFileSync(
       file,
