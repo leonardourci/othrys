@@ -174,7 +174,12 @@ export function createConnectionRequests({
     onChecking?(): void
     savedId?: string
   }): Promise<Receipt> {
-    if (connection.starting && savedId === undefined && name !== 'page' && name !== 'thread') {
+    const startupRead = name === 'models' || (name === 'rule' && [
+      'list',
+      'show',
+    ].includes(args[0] ?? ''))
+
+    if (connection.starting && savedId === undefined && name !== 'page' && name !== 'thread' && !startupRead) {
       return Promise.reject(new CommandFailure({
         message: 'Othrys is starting. Saved data is read-only.',
         code: 'STARTING',
