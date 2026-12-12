@@ -170,7 +170,7 @@ test.each([
           'const { installedVersion } =',
           "if (process.env.OTHRYS_TEST_DEPENDENCY) console.log((await import('upgrade-runtime-value')).default)\nconst { installedVersion } =",
         ).replace(
-          "await import('./main.js')",
+          /await import\(['"]\.\/main\.js['"]\)/,
           `if (process.argv.includes('serve')) writeRuntime()
 await import('./main.js')
 function writeRuntime() {
@@ -529,12 +529,6 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     }
 
     if (recovery === 'two-homes') {
-      const exited = once(
-        child,
-        'exit',
-      )
-      child.kill('SIGKILL')
-      await exited
       const secondHome = join(
         root,
         'second-home',
@@ -545,8 +539,11 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       ))
       lock.exec('BEGIN IMMEDIATE')
       const homes = [
-        home,
         secondHome,
+        join(
+          root,
+          'third-home',
+        ),
       ]
 
       try {
@@ -619,7 +616,8 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
               const url = `http://127.0.0.1:${current.port}`
               const health = await fetch(`${url}/health`)
 
-              const matchingServer = health.ok && (await health.json()).pid === children[index + 1].pid
+              const healthPid = health.ok ? (await health.json()).pid : undefined
+              const matchingServer = healthPid === children[index + 1].pid
 
               return matchingServer ? url : undefined
             } catch {
@@ -636,7 +634,12 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
           'utf8',
         )).toBe('new')
       }
-    } else if (recovery === 'clean' || recovery === 'failed-retry') {
+
+      expect(info()?.pid).toBe(initial.pid)
+      expect(await page()).toContain('Old runtime')
+    }
+
+    if (recovery === 'clean' || recovery === 'failed-retry' || recovery === 'two-homes') {
       await execute(
         process.execPath,
         [
