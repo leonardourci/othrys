@@ -1,4 +1,5 @@
 import { startupPhase } from '#diagnostics/startup.ts'
+import { isSavedStateOutput } from './card-files.ts'
 import { draftsDir, readDrafts } from '#titan/drafts/files.ts'
 import { discoverableTasks } from '#tasks/delivery/discover.ts'
 import { followWorkerLogs } from '#workers/worker-log.ts'
@@ -796,7 +797,11 @@ export async function mountOwnedTitan({
       }))
       watchers.push(watchPath({
         path: dir,
-        changed: kick,
+        changed: ({ filename }) => {
+          if (!isSavedStateOutput({ filename })) {
+            kick()
+          }
+        },
       }))
       watchers.push(watchPath({
         path: spoolDir({ dir }),

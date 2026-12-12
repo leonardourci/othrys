@@ -31,6 +31,7 @@ othrys task close-question <task> <question> [--reason <why>] [--evidence <what>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
+  --from-message cites saved owner approval for a pull request or branch.
 othrys task permission <task> <request> allow|deny [--reason <why>] [--answer <json>]
 othrys task project <task> --project <name|path>
 othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
@@ -47,6 +48,8 @@ othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
+  upgradeChannel selects stable or canary; stable can return an ahead checkout
+  when its commits are published and the release supports the home format.
 othrys serve [--port <n>]
 othrys export --out <file>
 othrys restore <file> [--apply]

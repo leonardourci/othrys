@@ -13,6 +13,7 @@ import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { writeTaskStates } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
+import { saveExistingEventNumbersOnce } from './numbers-file.ts'
 import { NativePositions } from './native-positions.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
@@ -301,6 +302,7 @@ export class NativeHome {
   readonly held = new Set<string>()
   private readonly activity = new Map<string, ActivityLog>()
   readonly writtenTaskStates = new Map<string, string>()
+  readonly writtenCardFiles = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
   readonly receipts = new Map<string, Map<string, {
@@ -435,6 +437,7 @@ export class NativeHome {
     }
 
     for (const titan of this.files.titans()) {
+      this.saveNumbers({ titan })
       rmSync(
         join(
           titanFiles({
@@ -465,6 +468,16 @@ export class NativeHome {
       },
       SNAPSHOT_MS,
     ).unref()
+  }
+
+  private saveNumbers({ titan }: { titan: string }): void {
+    saveExistingEventNumbersOnce({
+      dir: titanFiles({
+        home: this.path,
+        titan,
+      }),
+      positions: this.references({ titan }),
+    })
   }
 
   references({ titan }: { titan: string }): NativePositions {
@@ -604,6 +617,32 @@ export class NativeHome {
     return activity
   }
 
+  private activityLogForRead({ dir }: { dir: string }): ActivityLog {
+    return this.activity.get(activityPath({ dir })) ?? this.activityLog({ dir })
+  }
+
+  forgetMovedTaskTurnLogs({
+    from,
+    to,
+    task,
+  }: {
+    from: string
+    to: string
+    task: string
+  }): void {
+    for (const titan of [
+      from,
+      to,
+    ]) {
+      const dir = taskFiles({
+        home: this.path,
+        titan,
+        task,
+      })
+      this.activity.delete(activityPath({ dir }))
+    }
+  }
+
   turnLogs({ titan }: { titan: string }): {
     scope: string
     activity: ActivityLog
@@ -613,7 +652,7 @@ export class NativeHome {
     return [
       {
         scope: titan,
-        activity: this.activityLog({
+        activity: this.activityLogForRead({
           dir: titanFiles({
             home: this.path,
             titan,
@@ -624,7 +663,7 @@ export class NativeHome {
         , task,
       ]) => !task.issue).map(([task]) => ({
         scope: task,
-        activity: this.activityLog({
+        activity: this.activityLogForRead({
           dir: taskFiles({
             home: this.path,
             titan,

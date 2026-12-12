@@ -1,7 +1,10 @@
+import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
+import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { replaceFile } from '#store/storage.ts'
 import { gitVersion, readBuildVersion, RELEASE_TAG as RELEASE_VERSION_TAG } from '#cli/version.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
@@ -222,12 +225,14 @@ function pathList({ paths }: { paths: string[] }) {
   return shown.join('\n')
 }
 
-async function checkFastForwardAndLocalFiles({
+async function checkCheckoutAndLocalFiles({
   root,
   to,
+  backward,
 }: {
   root: string
   to: string
+  backward: boolean
 }) {
   const forward = await isAncestor({
     root,
@@ -235,7 +240,7 @@ async function checkFastForwardAndLocalFiles({
     ancestor: 'HEAD',
   })
 
-  if (!forward) {
+  if (!forward && !backward) {
     throw new Error('The Othrys folder has commits the update does not, so it cannot fast-forward. Nothing was changed.')
   }
 
@@ -486,6 +491,10 @@ export async function upgradeAvailable({
       return false
     }
 
+    if (channel === 'stable') {
+      return true
+    }
+
     const knownRemote = await unknownOnFailure({
       read: () => git({
         root,
@@ -518,6 +527,214 @@ async function unknownOnFailure<T>({ read }: { read(): Promise<T> }) {
     return await read()
   } catch {
     return undefined
+  }
+}
+
+async function checkStableReturn({
+  root,
+  from,
+  to,
+  signal,
+}: {
+  root: string
+  from: string
+  to: string
+  signal?: AbortSignal
+}) {
+  const published = (await remoteTarget({
+    root,
+    channel: 'canary',
+    signal,
+  }))?.commit
+
+  if (!published) {
+    throw new Error('origin has no main branch to verify the checkout against.')
+  }
+
+  await git({
+    root,
+    args: [
+      'fetch',
+      '--no-tags',
+      '--no-write-fetch-head',
+      '--refmap=',
+      'origin',
+      published,
+    ],
+    signal,
+  })
+  const publishedHead = await isAncestor({
+    root,
+    commit: published,
+    ancestor: from,
+  })
+
+  if (!publishedHead) {
+    throw new Error('The Othrys folder has local commits that are not on origin main. Publish or move them before switching back to stable. Nothing was changed.')
+  }
+
+  await checkTargetHomeFormat({
+    root,
+    to,
+  })
+}
+
+async function verifyCheckoutCommit({
+  root,
+  expected,
+}: {
+  root: string
+  expected: string
+}) {
+  const head = await git({
+    root,
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  })
+
+  if (head !== expected) {
+    throw new Error('HEAD changed outside the upgrade. The checkout was left alone.')
+  }
+}
+
+async function switchBack({
+  root,
+  from,
+  to,
+}: {
+  root: string
+  from: string
+  to: string
+}) {
+  const transaction = spawn(
+    'git',
+    [
+      'update-ref',
+      '-m',
+      'Othrys switch back to stable',
+      '--stdin',
+    ],
+    {
+      cwd: root,
+      timeout: BUILD_MS,
+    },
+  )
+  const responses = createInterface({ input: transaction.stdout })
+  const replies = responses[Symbol.asyncIterator]()
+  let failure = ''
+  transaction.stderr.setEncoding('utf8').on(
+    'data',
+    chunk => {
+      failure += chunk
+    },
+  )
+  transaction.stdin.on(
+    'error',
+    error => {
+      failure ||= error.message
+    },
+  )
+  transaction.on(
+    'error',
+    error => {
+      failure ||= error.message
+    },
+  )
+  const closed = new Promise<number | null>(done => transaction.once(
+    'close',
+    done,
+  ))
+
+  try {
+    transaction.stdin.write(`start\nupdate HEAD ${to} ${from}\nprepare\n`)
+    await replies.next()
+
+    if ((await replies.next()).value !== 'prepare: ok') {
+      transaction.stdin.end()
+      await closed
+      throw new Error(failure.trim() || 'Could not lock HEAD for the switch back to stable.')
+    }
+
+    await rewriteCheckout({
+      root,
+      args: [
+        'read-tree',
+        '-m',
+        '-u',
+        from,
+        to,
+      ],
+    })
+    transaction.stdin.end('commit\n')
+
+    if (await closed !== 0) {
+      throw new Error(failure.trim() || 'Could not finish the switch back to stable.')
+    }
+  } finally {
+    if (!transaction.stdin.writableEnded) {
+      transaction.stdin.end()
+    }
+
+    responses.close()
+    await closed
+  }
+}
+
+async function checkTargetHomeFormat({
+  root,
+  to,
+}: {
+  root: string
+  to: string
+}) {
+  const path = 'server/store/home-format.json'
+  const declaration = await git({
+    root,
+    args: [
+      'ls-tree',
+      to,
+      '--',
+      path,
+    ],
+  })
+
+  if (!declaration) {
+    throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support.')
+  }
+
+  const contents = await git({
+    root,
+    args: [
+      'show',
+      `${to}:${path}`,
+    ],
+  })
+  const version = readFormatVersion({ text: contents })
+  ensureHomeFormat({ supportedVersion: version })
+}
+
+async function checkResumedHomeFormat({
+  root,
+  from,
+  to,
+}: {
+  root: string
+  from: string
+  to: string
+}) {
+  const backward = await isAncestor({
+    root,
+    commit: from,
+    ancestor: to,
+  })
+
+  if (backward) {
+    await checkTargetHomeFormat({
+      root,
+      to,
+    })
   }
 }
 
@@ -787,18 +1004,24 @@ async function upgrade({
             throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
           }
 
+          await checkResumedHomeFormat({
+            root,
+            from,
+            to: head,
+          })
+
           to = head
 
           return
         }
 
-        const target = channel === 'stable' ? await remoteTarget({
+        const stableTarget = channel === 'stable' ? await remoteTarget({
           root,
           channel,
           signal,
-        }) : { ref: MAIN }
+        }) : undefined
 
-        if (!target) {
+        if (channel === 'stable' && !stableTarget) {
           throw new Error(NO_RELEASE)
         }
 
@@ -807,8 +1030,9 @@ async function upgrade({
           args: [
             'fetch',
             '--tags',
+            ...stableTarget ? ['--no-write-fetch-head'] : [],
             'origin',
-            target.ref,
+            stableTarget?.ref ?? MAIN,
           ],
           signal,
         })
@@ -816,7 +1040,7 @@ async function upgrade({
           root,
           args: [
             'rev-parse',
-            'FETCH_HEAD^{commit}',
+            `${stableTarget?.commit ?? 'FETCH_HEAD'}^{commit}`,
           ],
         })
 
@@ -829,22 +1053,44 @@ async function upgrade({
           checkoutMayHaveChanged = true
           saveAttempt()
 
+          await checkResumedHomeFormat({
+            root,
+            from,
+            to: head,
+          })
+
           return
         }
 
         const pulledAlready = await isAncestor({
           root,
-          commit: 'HEAD',
+          commit: head,
           ancestor: to,
         })
 
-        if (pulledAlready) {
+        const backward = channel === 'stable' && pulledAlready && head !== to
+
+        if (pulledAlready && !backward) {
           return
         }
 
-        await checkFastForwardAndLocalFiles({
+        if (backward) {
+          await checkStableReturn({
+            root,
+            from,
+            to,
+            signal,
+          })
+          await verifyCheckoutCommit({
+            root,
+            expected: from,
+          })
+        }
+
+        await checkCheckoutAndLocalFiles({
           root,
           to,
+          backward,
         })
         await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
@@ -865,6 +1111,17 @@ async function upgrade({
         signal?.throwIfAborted()
         mergeTarget = to
         saveAttempt()
+
+        if (backward) {
+          await switchBack({
+            root,
+            from,
+            to,
+          })
+
+          return
+        }
+
         await rewriteCheckout({
           root,
           args: [
@@ -877,12 +1134,10 @@ async function upgrade({
       },
     })
 
-    const pulled = await git({
+    const pulled = mergeTarget ?? from
+    await verifyCheckoutCommit({
       root,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
+      expected: pulled,
     })
 
     if (pulled === from) {
