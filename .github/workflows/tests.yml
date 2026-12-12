@@ -50,6 +50,7 @@ jobs:
             const tests = selected.checks.includes('Lint, build and tests') ? 'all' : 'none'
             const voice = paths.some(path =>
               ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
+              path === '.github/workflows/voice-build.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
             console.log('tests=' + tests)

@@ -1,21 +1,30 @@
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { createReadStream } from 'node:fs'
-import { copyFile, lstat, mkdir, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, lstat, mkdir, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { VOICE_API_VERSION, VOICE_ASSET_LIMIT, VOICE_TARGETS, voiceAssetFilename, voiceManifestFilename } from '#voice/asset-source.ts'
+import { VOICE_API_VERSION, VOICE_ASSET_LIMIT, VOICE_CANARY_MANIFEST, VOICE_TARGETS, voiceAssetFilename, voiceCanaryArtifactName, voiceManifestFilename } from '#voice/asset-source.ts'
 
 const [
   operation,
   directory,
-  version,
-  binary,
+  requestedVersion,
+  requestedBinary,
 ] = process.argv.slice(2)
+const version = requestedVersion ?? (operation === 'canary' ? createRequire(import.meta.url)('../../package.json').version as string : undefined)
+const executable = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
+const binary = requestedBinary ?? (operation === 'canary' ? join(
+  'voice-server/target/release',
+  executable,
+) : undefined)
 
 if (!directory || !version || ![
   'package',
   'manifest',
+  'canary',
 ].includes(operation)) {
-  throw new Error('Usage: assets.ts <package|manifest> <directory> <version> [binary]')
+  throw new Error('Usage: assets.ts <package|manifest|canary> <directory> [version] [binary]')
 }
 
 await mkdir(
@@ -23,54 +32,49 @@ await mkdir(
   { recursive: true },
 )
 
-if (operation === 'package') {
-  if (!binary) {
-    throw new Error('A compiled voice server is required')
+async function describe({
+  platform,
+  architecture,
+}: {
+  platform: string
+  architecture: string
+}) {
+  const file = voiceAssetFilename({
+    version: version!,
+    platform,
+    architecture,
+  })
+  const path = join(
+    directory!,
+    file,
+  )
+  const stat = await lstat(path)
+
+  if (!stat.isFile() || stat.size <= 0 || stat.size > VOICE_ASSET_LIMIT) {
+    throw new Error(`Invalid native voice asset: ${file}`)
   }
 
-  const target = voiceAssetFilename({
-    version,
-    platform: process.platform,
-    architecture: process.arch,
-  })
-  await copyFile(
-    binary,
-    join(
-      directory,
-      target,
-    ),
-  )
-} else {
+  const checksum = createHash('sha256')
+
+  for await (const chunk of createReadStream(path)) {
+    checksum.update(chunk)
+  }
+
+  return {
+    platform,
+    architecture,
+    version: version!,
+    file,
+    bytes: stat.size,
+    sha256: checksum.digest('hex'),
+  }
+}
+
+if (operation === 'manifest') {
   const assets = []
 
   for (const target of VOICE_TARGETS) {
-    const file = voiceAssetFilename({
-      version,
-      ...target,
-    })
-    const path = join(
-      directory,
-      file,
-    )
-    const stat = await lstat(path)
-
-    if (!stat.isFile() || stat.size <= 0 || stat.size > VOICE_ASSET_LIMIT) {
-      throw new Error(`Invalid native voice asset: ${file}`)
-    }
-
-    const checksum = createHash('sha256')
-
-    for await (const chunk of createReadStream(path)) {
-      checksum.update(chunk)
-    }
-
-    assets.push({
-      ...target,
-      version,
-      file,
-      bytes: stat.size,
-      sha256: checksum.digest('hex'),
-    })
+    assets.push(await describe(target))
   }
 
   await writeFile(
@@ -89,4 +93,58 @@ if (operation === 'package') {
       2,
     ),
   )
+} else {
+  if (!binary) {
+    throw new Error('A compiled voice server is required')
+  }
+
+  const target = {
+    platform: process.platform,
+    architecture: process.arch,
+  }
+  const file = voiceAssetFilename({
+    version,
+    ...target,
+  })
+  await copyFile(
+    binary,
+    join(
+      directory,
+      file,
+    ),
+  )
+
+  if (operation === 'canary') {
+    const commit = execFileSync(
+      'git',
+      [
+        'rev-parse',
+        'HEAD',
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    const asset = await describe(target)
+    await writeFile(
+      join(
+        directory,
+        VOICE_CANARY_MANIFEST,
+      ),
+      JSON.stringify({
+        v: 1,
+        apiVersion: VOICE_API_VERSION,
+        commit,
+        asset,
+      }),
+    )
+
+    if (process.env.GITHUB_OUTPUT) {
+      await appendFile(
+        process.env.GITHUB_OUTPUT,
+        `artifact=${voiceCanaryArtifactName({
+          commit,
+          ...target,
+        })}\nfile=${file}\nmanifest=${VOICE_CANARY_MANIFEST}\n`,
+      )
+    }
+  }
 }
