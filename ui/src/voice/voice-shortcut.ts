@@ -22,7 +22,8 @@ function targetFor({ active }: { active: Element | null }) {
     ?? all.find(control => control.scope === null)
 }
 
-function handleShortcut({ event }: { event: KeyboardEvent }) {
+// eslint-disable-next-line othrys/object-params -- The DOM passes the KeyboardEvent directly.
+function onKeyDown(event: KeyboardEvent) {
   if (event.isComposing) {
     return
   }
@@ -58,8 +59,6 @@ function handleShortcut({ event }: { event: KeyboardEvent }) {
 }
 
 export const VOICE_SHORTCUT_LABEL = APPLE ? '⌥T' : 'Alt+T'
-
-const onKeyDown: (event: KeyboardEvent) => void = event => handleShortcut({ event })
 
 export function useVoiceShortcut({
   voice,
