@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, onTestFinished, test } from 'vitest'
-import { activeBuildDirectory, activatePendingBuild } from '#upgrade/pending.ts'
+import { activeBuildDirectory, activatePendingBuild, pendingBuild, prepareActivation, reclaimInactiveBuilds } from '#upgrade/pending.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { until } from './setup/until.ts'
@@ -50,6 +50,10 @@ test.each([
   {
     prebuilt: true,
     recovery: 'two-homes',
+  },
+  {
+    prebuilt: true,
+    recovery: 'retention',
   },
   {
     prebuilt: true,
@@ -529,6 +533,66 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
     }
 
     if (recovery === 'two-homes') {
+      const incompatibleHome = join(
+        root,
+        'incompatible-home',
+      )
+      mkdirSync(incompatibleHome)
+      const format = JSON.stringify({ version: 2 })
+      writeFileSync(
+        join(
+          incompatibleHome,
+          'home-format.json',
+        ),
+        format,
+      )
+      // The launcher can serve this home, but the prepared runtime only supports format 1.
+      writeFileSync(
+        join(
+          folder.install,
+          'dist/store/home-format.json',
+        ),
+        format,
+      )
+      const pending = pendingBuild({ root: folder.install })
+      const ready = join(
+        pending,
+        'ready.json',
+      )
+      const before = readFileSync(
+        ready,
+        'utf8',
+      )
+      const refused = spawnSync(
+        process.execPath,
+        [
+          cli,
+          'serve',
+          '--json',
+        ],
+        {
+          env: {
+            ...env,
+            OTHRYS_HOME: incompatibleHome,
+          },
+          encoding: 'utf8',
+        },
+      )
+      expect(refused.status).toBe(1)
+      expect(JSON.parse(refused.stderr)).toMatchObject({ code: 'HOME_FORMAT_NEWER' })
+      expect(readdirSync(incompatibleHome)).toEqual(['home-format.json'])
+      expect(activeBuildDirectory({ root: folder.install })).toBeUndefined()
+      expect(readFileSync(
+        ready,
+        'utf8',
+      )).toBe(before)
+      expect(existsSync(join(
+        pending,
+        'dist/ui/index.html',
+      ))).toBe(true)
+      expect(info()?.pid).toBe(initial.pid)
+      expect(await page()).toContain('Old runtime')
+
       const secondHome = join(
         root,
         'second-home',
@@ -743,6 +807,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
           '0',
         ],
         {
+          cwd: folder.install,
           env,
           stdio: [
             'ignore',
@@ -817,6 +882,57 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         encoding: 'utf8',
       },
     ).trim()).toBe(`v0.3.1-canary.1+${commit}`)
+
+    if (recovery === 'retention') {
+      const checkout = folder.install
+      const serving = activeBuildDirectory({ root: checkout })!
+      const pending = pendingBuild({ root: checkout })
+
+      for (const digit of [
+        '1',
+        '2',
+      ]) {
+        const nextCommit = digit.repeat(40)
+        mkdirSync(
+          join(
+            pending,
+            'dist',
+          ),
+          { recursive: true },
+        )
+        writeFileSync(
+          join(
+            pending,
+            'dist/version.json',
+          ),
+          JSON.stringify({ commit: nextCommit }),
+        )
+        prepareActivation({
+          root: checkout,
+          commit: nextCommit,
+        })
+        activatePendingBuild({ root: checkout })
+      }
+
+      reclaimInactiveBuilds({ root: checkout })
+      expect(await page()).toContain('New runtime')
+      expect(readFileSync(
+        join(
+          serving,
+          'node_modules/upgrade-runtime-value/index.js',
+        ),
+        'utf8',
+      )).toContain('target dependency')
+      const server = children.at(-1)!
+      const stopped = once(
+        server,
+        'exit',
+      )
+      server.kill('SIGTERM')
+      await stopped
+      reclaimInactiveBuilds({ root: checkout })
+      expect(existsSync(serving)).toBe(false)
+    }
   },
 )
 

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { parse } from 'yaml'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { activeBuildDirectory } from '#upgrade/pending.ts'
@@ -611,6 +612,86 @@ test(
       `${release}othrys-server-v0.3.1.json`,
       `${release}othrys-server-v0.3.1.tar.gz`,
     ])
+  },
+)
+
+test(
+  'the workflow skips an older stable target and requires the publisher on main',
+  () => {
+    const workflow = parse(readFileSync(
+      join(
+        import.meta.dirname,
+        '../.github/workflows/build.yml',
+      ),
+      'utf8',
+    )) as { jobs: { build: { steps: { id?: string; run?: string }[] } } }
+    const guard = workflow.jobs.build.steps.find(step => step.id === 'publisher')!.run!
+    const target = join(
+      root,
+      'publisher-target',
+    )
+    mkdirSync(target)
+    const output = join(
+      target,
+      'output',
+    )
+    const summary = join(
+      target,
+      'summary',
+    )
+    const run = ({ stable }: { stable: boolean }) => execFileSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        guard,
+      ],
+      {
+        cwd: target,
+        env: {
+          ...process.env,
+          STABLE: String(stable),
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+        stdio: 'pipe',
+      },
+    )
+
+    writeFileSync(
+      output,
+      '',
+    )
+    run({ stable: true })
+    expect(readFileSync(
+      output,
+      'utf8',
+    )).toBe('')
+    expect(readFileSync(
+      summary,
+      'utf8',
+    )).toContain('Server assets skipped')
+    expect(() => run({ stable: false })).toThrow('missing scripts/build/package-artifact.ts')
+
+    mkdirSync(
+      join(
+        target,
+        'scripts/build',
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        target,
+        'scripts/build/package-artifact.ts',
+      ),
+      '',
+    )
+    run({ stable: true })
+    expect(readFileSync(
+      output,
+      'utf8',
+    )).toBe('available=true\n')
   },
 )
 

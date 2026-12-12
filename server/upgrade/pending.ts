@@ -122,6 +122,31 @@ export const activeBuildDirectory = ({ root }: { root: string }) => {
   ) : undefined
 }
 
+export function startupBuildDirectory({ root }: { root: string }) {
+  const pending = pendingBuild({ root })
+  const staging = existsSync(pending) ? pending : previousPendingBuild({ root })
+  const activation = readActivation({
+    path: join(
+      staging,
+      'ready.json',
+    ),
+  })
+
+  if (!activation) {
+    return activeBuildDirectory({ root })
+  }
+
+  const staged = join(
+    staging,
+    'dist',
+  )
+
+  return existsSync(staged) ? staged : join(
+    root,
+    activation.directory,
+  )
+}
+
 export function selectActiveBuild({ root }: { root: string }) {
   if (!hasPendingBuild({ root }) && !activeBuild({ root })) {
     return undefined
@@ -368,7 +393,7 @@ export function recoverPendingBuild({
   return withBuildActivationLock({
     root,
     fn: () => {
-      preflight?.({ directory: activeBuildDirectory({ root }) })
+      preflight?.({ directory: startupBuildDirectory({ root }) })
       activateBuild({ root })
 
       return activeBuildDirectory({ root })

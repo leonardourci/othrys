@@ -3,7 +3,7 @@ import { cliArguments } from './arguments.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { activeBuildDirectory, recoverPendingBuild, selectActiveBuild } from '#upgrade/pending.ts'
+import { recoverPendingBuild, selectActiveBuild, startupBuildDirectory } from '#upgrade/pending.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { TitanError } from '#store/errors.ts'
 
@@ -61,8 +61,8 @@ async function selectBuild() {
     return selectActiveBuild({ root })
   }
 
-  const selected = activeBuildDirectory({ root })
   const { claimServer } = await import('#core/server-state.ts')
+  const selected = startupBuildDirectory({ root })
   let active: string | undefined
 
   try {
@@ -115,6 +115,10 @@ async function launch() {
   }
 
   if (active) {
+    if (command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
+      process.chdir(active)
+    }
+
     await import(pathToFileURL(join(
       active,
       'cli/othrys.js',
