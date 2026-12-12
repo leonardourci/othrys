@@ -328,7 +328,9 @@ export function pullRequestRef({ url }: { url: string }): {
   } : undefined
 }
 
-export function pullRequestStatus({ url }: { url: string }): Promise<PullRequestStatus | undefined> {
+export function pullRequestStatus(
+  { url }: { url: string },
+): Promise<PullRequestStatus | undefined> {
   return readPullRequestStatus({
     url,
     retry: true,
@@ -421,8 +423,7 @@ async function readPullRequestStatus({
         log({
           level: 'warn',
           operation: 'follow.workflows',
-          url,
-          error,
+          error: new Error(`Could not read workflow timing for ${url}`, { cause: error }),
         })
       }
     }

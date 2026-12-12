@@ -1632,7 +1632,8 @@ test.each([
       key,
       checks: '0 passed, 1 total',
     })
-    expect(initial.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
+    const initialLink: Link = initial
+    expect(initialLink.pendingWorkflows?.map(run => run.id)).toEqual([`${number}:1`])
     await workerLine({
       titan,
       key,
