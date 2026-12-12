@@ -1,8 +1,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { followPullRequests } from '#tasks/delivery/follow.ts'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
@@ -1083,6 +1082,44 @@ test(
   },
 )
 
+const refreshPullRequest = async ({
+  titan,
+  key,
+  checks,
+  comments,
+}: {
+  titan: Titan
+  key: string
+  checks: string
+  comments?: number
+}) => {
+  await titan.owner({
+    args: [
+      'task',
+      'refresh-links',
+      key,
+    ],
+  })
+
+  return await until({
+    what: `${key}'s pull request observation to refresh`,
+    check: async () => {
+      const { task } = await titan.owner({
+        args: [
+          'task',
+          'show',
+          key,
+          '--full',
+        ],
+      })
+      const link = task.links[0]
+      const expectedComments = comments === undefined || link?.comments === comments
+
+      return link?.checks === checks && expectedComments ? link : undefined
+    },
+  })
+}
+
 const stalledPullRequest = async ({
   titan,
   number,
@@ -1118,7 +1155,11 @@ const stalledPullRequest = async ({
       `https://github.com/o/shop/pull/${number}`,
     ],
   })
-  await followPullRequests({ titanId: titan.id })
+  await refreshPullRequest({
+    titan,
+    key,
+    checks,
+  })
 
   return {
     key,
@@ -1221,6 +1262,10 @@ test(
       titan,
       main,
     } = await watchedTitan()
+    vi.setSystemTime(Date.now())
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const {
       key,
       file,
@@ -1237,7 +1282,7 @@ test(
     })
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) checks:`
-    stallClockOffsetMs += 19 * MINUTE
+    vi.setSystemTime(Date.now() + 19 * MINUTE)
     await observeStallPolls()
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
     writeFileSync(
@@ -1249,29 +1294,40 @@ test(
         comments: 1,
       }),
     )
-    await followPullRequests({
-      titanId: titan.id,
-      tell: async () => {},
-      now: () => Date.now() + stallClockOffsetMs,
+    await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 1 total',
+      comments: 1,
     })
     await othrys.restart({ restored: titan })
-    const heard = () => othrys.claude.sessions
+    const titanSessions = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
-      .flatMap(session => session.received)
-    stallClockOffsetMs += 2 * MINUTE
+    const heard = () => titanSessions().flatMap(session => session.received)
+    const finishAlert = () => until({
+      what: 'Titan to finish handling its pending-check alert',
+      check: () => {
+        const current = titanSessions().at(-1)
+
+        return Boolean(current && current.answered === current.received.length)
+      },
+    })
+    vi.setSystemTime(Date.now() + 2 * MINUTE)
     await until({
       what: 'pending checks to wake Titan after 20 minutes across a restart',
       check: () => heard().some(text => text.includes(alarm) && text.includes('still pending')),
     })
     const alarms = () => heard().filter(text => text.includes(alarm) && text.includes('still pending')).length
+    await finishAlert()
     const count = alarms()
     await observeStallPolls()
     expect(alarms()).toBe(count)
-    stallClockOffsetMs += 20 * MINUTE
+    vi.setSystemTime(Date.now() + 20 * MINUTE)
     await until({
       what: 'pending checks to be rechecked after another 20 minutes',
       check: () => alarms() === count + 1,
     })
+    await finishAlert()
     const repeated = alarms()
     writeFileSync(
       file,
@@ -1281,16 +1337,16 @@ test(
         checks: '1 passed, 1 total',
       }),
     )
-    await followPullRequests({
-      titanId: titan.id,
-      tell: async () => {},
-      now: () => Date.now() + stallClockOffsetMs,
+    const settled = await refreshPullRequest({
+      titan,
+      key,
+      checks: '1 passed, 1 total',
     })
-    stallClockOffsetMs += 21 * MINUTE
+    expect(settled.pendingChecksSince).toBeUndefined()
+    vi.setSystemTime(Date.now() + 21 * MINUTE)
     await observeStallPolls()
     expect(alarms()).toBe(repeated)
 
-    stallClockOffsetMs = 0
     writeFileSync(
       file,
       JSON.stringify({
@@ -1299,17 +1355,20 @@ test(
         checks: '0 passed, 1 total',
       }),
     )
-    await followPullRequests({
-      titanId: titan.id,
-      tell: async () => {},
+    const pending = await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 1 total',
     })
+    expect(pending.pendingChecksSince).toBe(new Date().toISOString())
     await observeStallPolls()
     expect(alarms()).toBe(repeated)
 
-    stallClockOffsetMs += 21 * MINUTE
+    vi.setSystemTime(Date.now() + 21 * MINUTE)
     await until({
       what: 'the new pending checks to wake Titan on their own deadline',
       check: () => alarms() === repeated + 1,
     })
+    await finishAlert()
   },
 )
