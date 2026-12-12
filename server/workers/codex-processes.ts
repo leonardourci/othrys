@@ -4,6 +4,7 @@ import { log } from '#core/diagnostics.ts'
 const PROCESS_TABLE_BYTES = 8 * 1024 * 1024
 const PROCESS_TABLE_TIMEOUT_MS = 10_000
 const PS_START_TIME_PRECISION_MS = 1000
+const PS_START_TIME_SKEW_MS = 1000
 // How `ps` prints a byte it cannot show: a newline as \012, a tab as \011, a byte above ASCII as M- and its low bits.
 const PRINTED_BYTE = /\\[0-7]{3}|M-./g
 const NOT_ALPHANUMERIC = /[^A-Za-z0-9]/g
@@ -174,7 +175,7 @@ async function captureForeground({
 }) {
   const table = await processes()
   const startSecond = Math.floor(startedAt / PS_START_TIME_PRECISION_MS)
-  const earliestStart = startSecond * PS_START_TIME_PRECISION_MS
+  const earliestStart = startSecond * PS_START_TIME_PRECISION_MS - PS_START_TIME_SKEW_MS
   const roots = [...table.values()].filter(process => {
     const born = Date.parse(`${process.start} UTC`)
 

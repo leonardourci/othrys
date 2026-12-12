@@ -3603,10 +3603,13 @@ const wait = setInterval(() => {
     'pids.json',
   ))};
   if (fs.existsSync(pidsFile)) {
-    const earlier = fs.readFileSync(pidsFile, 'utf8');
-    const pid = JSON.parse(earlier).earlier;
-    output = output.split('\\n').map(line => line.trim().startsWith(pid + ' ')
-      ? line.replace(/([A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]+ [0-9]{4})/, 'Wed Jan  1 00:00:00 2020') : line).join('\\n');
+    const pids = JSON.parse(fs.readFileSync(pidsFile, 'utf8'));
+    output = output.split('\\n').map(line => {
+      const pid = Number(line.trim().split(/\\s+/, 1)[0]);
+      const start = pid === pids.earlier ? 'Wed Jan  1 00:00:00 2020'
+        : [pids.foreground, pids.action].includes(pid) ? 'Thu Jan  1 00:00:00 2026' : undefined;
+      return start ? line.replace(/([A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]+ [0-9]{4})/, start) : line;
+    }).join('\\n');
   }
   process.stdout.write(output);
   process.stderr.write(result.stderr || '');
@@ -3637,6 +3640,18 @@ const wait = setInterval(() => {
       what: 'the deliberately slow process check starts',
       check: () => existsSync(psStarted),
     })
+    const turnClock = vi.spyOn(
+      Date,
+      'now',
+    ).mockReturnValue(Date.UTC(
+      2026,
+      0,
+      1,
+      0,
+      0,
+      1,
+    ))
+    onTestFinished(() => turnClock.mockRestore())
     const turnStarted = performance.now()
     const {
       input,
@@ -3661,6 +3676,7 @@ const wait = setInterval(() => {
         && events.some(event => typeof event === 'object' && event.type === 'tool'
           && event.id === 'background' && !event.running),
     })
+    turnClock.mockRestore()
     expect(performance.now() - turnStarted).toBeLessThan(1000)
     expect(existsSync(psGate)).toBe(false)
     writeFileSync(
