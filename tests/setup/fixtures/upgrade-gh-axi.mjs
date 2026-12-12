@@ -76,7 +76,8 @@ if (args[0] === 'api') {
   }
 
   cpSync(
-    config.artifactDirectories?.[args[args.indexOf('--name') + 1]] ?? config.assets,
+    config.artifactDirectoriesByRun?.[args[2]]?.[args[args.indexOf('--name') + 1]]
+      ?? config.artifactDirectories?.[args[args.indexOf('--name') + 1]] ?? config.assets,
     args[args.indexOf('--dir') + 1],
     { recursive: true },
   )

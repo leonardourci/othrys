@@ -31,6 +31,11 @@ interface WorkflowRun {
   conclusion: string
 }
 
+export interface CanaryArtifactSource {
+  run: number
+  commit: string
+}
+
 const command = ({
   command,
   args,
@@ -52,15 +57,19 @@ const command = ({
 export async function downloadCanaryArtifact({
   directory,
   commit,
+  run,
   name,
   requiredNames = [],
+  onSource,
   workflow = 'build.yml',
   signal,
 }: {
   directory: string
   commit?: string
+  run?: number
   name: string
   requiredNames?: string[]
+  onSource?({ source }: { source: CanaryArtifactSource }): void
   workflow?: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
@@ -68,8 +77,10 @@ export async function downloadCanaryArtifact({
     return await fetchCanary({
       directory,
       commit,
+      run,
       name,
       requiredNames,
+      onSource,
       workflow,
       signal,
     })
@@ -102,11 +113,13 @@ interface CanaryArtifact {
 
 async function canaryRuns({
   commit,
+  run,
   name,
   workflow,
   signal,
 }: {
   commit?: string
+  run?: number
   name: string
   workflow: string
   signal?: AbortSignal
@@ -114,6 +127,15 @@ async function canaryRuns({
   runs: WorkflowRun[]
   expired: boolean
 }> {
+  if (run !== undefined) {
+    const selected = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run}`] }) as WorkflowRun
+
+    return {
+      runs: [selected],
+      expired: false,
+    }
+  }
+
   if (commit) {
     const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`] }) as { workflow_runs: WorkflowRun[] }
 
@@ -158,20 +180,23 @@ async function canaryRuns({
 
 export async function findCanaryArtifacts({
   commit,
+  run: requestedRun,
   names,
   workflow = 'build.yml',
   signal,
 }: {
   commit?: string
+  run?: number
   names: string[]
   workflow?: string
   signal?: AbortSignal
-}): Promise<{
-  run: number
-  commit: string
-} | string> {
+}): Promise<CanaryArtifactSource | string> {
   if (!names.length) {
     throw new Error('A canary artifact name is required')
+  }
+
+  if (requestedRun !== undefined && (!Number.isSafeInteger(requestedRun) || requestedRun <= 0)) {
+    throw new Error('Invalid canary build run')
   }
 
   let found: Awaited<ReturnType<typeof canaryRuns>>
@@ -179,6 +204,7 @@ export async function findCanaryArtifacts({
   try {
     found = await canaryRuns({
       commit,
+      run: requestedRun,
       name: names[0],
       workflow,
       signal,
@@ -197,8 +223,9 @@ export async function findCanaryArtifacts({
 
   for (const run of found.runs) {
     signal?.throwIfAborted()
+    const runMatches = requestedRun === undefined || run.id === requestedRun
     const commitMatches = commit === undefined || run.head_sha === commit
-    const trusted = commitMatches && run.head_branch === 'main' && run.event === 'push' && run.path === `.github/workflows/${workflow}` && run.conclusion === 'success'
+    const trusted = runMatches && commitMatches && /^[a-f0-9]{40}$/.test(run.head_sha) && run.head_branch === 'main' && run.event === 'push' && run.path === `.github/workflows/${workflow}` && run.conclusion === 'success'
 
     if (!trusted) {
       continue
@@ -240,20 +267,25 @@ export async function findCanaryArtifacts({
 async function fetchCanary({
   directory,
   commit,
+  run,
   name,
   requiredNames,
+  onSource,
   workflow,
   signal,
 }: {
   directory: string
   commit?: string
+  run?: number
   name: string
   requiredNames: string[]
+  onSource?: ({ source }: { source: CanaryArtifactSource }) => void
   workflow: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
   const source = await findCanaryArtifacts({
     commit,
+    run,
     names: [
       name,
       ...requiredNames,
@@ -265,6 +297,8 @@ async function fetchCanary({
   if (typeof source === 'string') {
     return source
   }
+
+  onSource?.({ source })
 
   try {
     await command({
