@@ -327,15 +327,28 @@ test(
       },
     ).waitFor()
     expect(deletions).toBe(1)
-    expect(await page.getByRole(
+    const voiceSection = page.getByRole(
+      'region',
+      {
+        name: 'Voice',
+        exact: true,
+      },
+    )
+    expect(await voiceSection.getByRole(
       'combobox',
-      { name: 'Voice model' },
+      {
+        name: 'Voice model',
+        exact: true,
+      },
     ).count()).toBe(0)
-    expect(await page.getByRole(
+    expect(await voiceSection.getByRole(
       'textbox',
-      { name: 'Voice server URL' },
+      {
+        name: 'Voice server URL',
+        exact: true,
+      },
     ).count()).toBe(0)
-    expect(await page.getByRole(
+    expect(await voiceSection.getByRole(
       'button',
       {
         name: 'Save server',
