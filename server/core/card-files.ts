@@ -446,7 +446,10 @@ function appendNewAccepted({
     }
   }
 
-  const { ino, size } = statSync(path)
+  const {
+    ino,
+    size,
+  } = statSync(path)
   writtenAccepted.set(
     path,
     {
