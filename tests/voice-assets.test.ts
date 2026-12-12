@@ -60,7 +60,8 @@ test(
       version,
     })
     expect(manifest.assets).toHaveLength(5)
-    expect(manifest.assets.map((asset: { file: string }) => asset.file)).toEqual(expect.arrayContaining(filenames))
+    const packagedFilenames = manifest.assets.map((asset: { file: string }) => asset.file)
+    expect(packagedFilenames).toEqual(expect.arrayContaining(filenames))
 
     for (const asset of manifest.assets) {
       const bytes = readFileSync(join(
