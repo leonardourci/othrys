@@ -1,6 +1,6 @@
 import { TranscriptionError } from './transcription-error.ts'
 
-type VoicePhaseOnServer = 'loading' | 'ready' | 'missing'
+type VoicePhaseOnServer = 'loading' | 'ready' | 'missing' | 'unloaded'
 
 export type VoiceModel = {
   id: string
@@ -8,16 +8,45 @@ export type VoiceModel = {
   filename: string
   bytes: number
   installed: boolean
+  // False until the native program can inspect the shared cache, so `installed` may be a guess.
+  checked?: boolean
   license?: string
 }
 
+// The voice program itself, installed on first use before the model.
+export type VoiceServer = {
+  installed: boolean
+  available: boolean
+  phase: string
+  bytes: number
+  downloadedBytes: number
+  version?: string
+  license?: string
+  error?: string
+}
+
 export type VoiceStatus = {
-  phase: VoicePhaseOnServer | 'downloading' | 'error'
+  phase: VoicePhaseOnServer | 'downloading' | 'verifying' | 'error'
+  server?: VoiceServer
   model: VoiceModel
   models: VoiceModel[]
   downloadedBytes: number
   totalBytes: number
   error?: string
+}
+
+// First use needs the voice program and the model; either may already be there.
+export const isUsable = ({ status }: { status: VoiceStatus }) =>
+  status.model.installed && (status.server?.installed ?? true)
+
+// Bytes fetched and bytes to fetch across the program and the model, counting the program only while it is missing.
+export function downloadProgress({ status }: { status: VoiceStatus }) {
+  const program = status.server && !status.server.installed ? status.server : undefined
+
+  return {
+    downloaded: (program?.downloadedBytes ?? 0) + status.downloadedBytes,
+    total: (program?.bytes ?? 0) + status.totalBytes,
+  }
 }
 
 export type Warm = {

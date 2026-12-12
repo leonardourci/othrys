@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
+import type { VoiceStatus } from './voice-api.ts'
 import { canRetry, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
 
@@ -29,7 +30,20 @@ const BARS = [
   6,
 ]
 
-const megabytes = ({ bytes }: { bytes: number }) => `${(bytes / 1_000_000).toFixed(1)} MB`
+const byteSize = ({ bytes }: { bytes: number }) =>
+  bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
+
+// One consent for everything first use needs: the voice program when missing, and the model unless it is there.
+function offerText({ offer }: { offer: VoiceStatus | null }) {
+  const program = offer?.server && !offer.server.installed
+    ? `the voice program (${byteSize({ bytes: offer.server.bytes })}${offer.server.license ? `, ${offer.server.license}` : ''}) and `
+    : ''
+  const model = offer
+    ? `up to ${byteSize({ bytes: offer.model.bytes })} for the model, ${offer.model.name}${offer.model.license ? ` (${offer.model.license})` : ''}, reused when already present`
+    : 'a speech model'
+
+  return `Voice input needs a one-time download: ${program}${model}. It runs on this machine.`
+}
 
 function ModelOffer({ voice }: { voice: Voice }) {
   const { offer } = voice
@@ -39,9 +53,7 @@ function ModelOffer({ voice }: { voice: Voice }) {
       className="voice-failure absolute right-0 bottom-full z-6 mb-2 flex w-max max-w-64 flex-col gap-1.5 rounded-lg border border-line bg-surface p-2.5 text-meta text-ink shadow-actions"
       role="alert"
     >
-      <span>
-        Voice input needs a speech model{offer ? `: ${offer.name}, ${megabytes({ bytes: offer.bytes })}${offer.license ? `, ${offer.license} license` : ''}` : ''}. It downloads once and runs on this machine.
-      </span>
+      <span>{offerText({ offer })}</span>
       <span className="flex gap-1.5">
         <Button className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Not now</Button>
@@ -86,14 +98,14 @@ function Waveform() {
       {BARS.map(bar => (
         <i
           key={bar}
-          className="block h-full w-0.5 animate-voice-wave rounded-xs bg-current motion-reduce:animate-none"
+          className="block h-full w-0.5 animate-voice-wave rounded-xs bg-current motion-reduce:animate-none max-phone:[&:nth-child(n+5)]:hidden"
         />
       ))}
     </span>
   )
 }
 
-const PILL = 'voice-pill flex h-(--spacing-composer-control) items-center gap-2 rounded-full bg-gold-wash pl-3 pr-1'
+const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pl-3 pr-1 max-phone:gap-1.5 max-phone:pl-2'
 
 function FailureNote({
   voice,
@@ -123,27 +135,32 @@ export function VoiceControl({
   label = 'Dictate',
   className = '',
   chip = false,
+  small = false,
 }: {
   voice: Voice
   label?: string
   // Spell the shortcut out beside the idle mic, where neighbouring actions do the same.
   chip?: boolean
+  // For toolbars that are tighter than the composer.
+  small?: boolean
   className?: string
 }) {
   const { phase } = voice
   const downloaded = voice.progress && voice.progress.total > 0
     ? ` ${Math.round(100 * voice.progress.downloaded / voice.progress.total)}%`
     : ''
+  const size = small ? 'size-6.5 min-h-6.5' : 'size-(--spacing-composer-control) min-h-(--spacing-composer-control)'
+  const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
   const failure = FAILURES[phase]
 
   if (phase === 'recording') {
     return (
-      <span className={`voice-control ${PILL} ${className}`} data-voice={phase}>
+      <span className={`voice-control ${PILL} ${height} ${className}`} data-voice={phase}>
         <Waveform />
         <RecordingTimer />
         <Button
-          className="size-(--spacing-composer-control) min-h-0 justify-center rounded-full p-0 text-red"
+          className={`${size} justify-center rounded-full p-0 text-red`}
           aria-label="Stop recording"
           title={`Stop · ${VOICE_SHORTCUT_LABEL} · Esc discards`}
           onMouseDown={event => event.preventDefault()}
@@ -157,7 +174,7 @@ export function VoiceControl({
 
   if (isVoiceBusy({ phase })) {
     return (
-      <span className={`voice-control ${PILL} pr-3 text-meta text-gold ${className}`} data-voice={phase} role="status">
+      <span className={`voice-control ${PILL} ${height} pr-3 text-meta text-gold ${className}`} data-voice={phase} role="status">
         <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line border-t-gold motion-reduce:animate-none" aria-hidden="true" />
         <span className="max-phone:sr-only">{working}</span>
       </span>
@@ -171,7 +188,7 @@ export function VoiceControl({
       {phase === 'model-missing' && <ModelOffer voice={voice} />}
       {failure && <FailureNote voice={voice} message={failure} />}
       <Button
-        className={`size-(--spacing-composer-control) min-h-(--spacing-composer-control) justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
+        className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
         aria-label={label}
         title={`${label} · ${VOICE_SHORTCUT_LABEL}`}
         onMouseDown={event => event.preventDefault()}

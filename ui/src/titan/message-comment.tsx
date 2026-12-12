@@ -9,6 +9,7 @@ import { commentContext, quoteSnippet, type ChatComment } from './chat.ts'
 import { COMMENT_FOCUS } from './comment-motion.ts'
 import { draftView } from './draft.ts'
 import { CommentNumber } from './comment-number.tsx'
+import { useTouch } from '#web-shared/screen.ts'
 import { useFieldVoice } from './composer-voice.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 
@@ -67,6 +68,7 @@ export function MessageComment({
 }) {
   const field = useRef<ComposerFieldHandle>(null)
   const card = useRef<HTMLDivElement>(null)
+  const touch = useTouch()
   const voice = useFieldVoice({
     field,
     scope: card,
@@ -139,7 +141,12 @@ export function MessageComment({
             text,
           })}
         />
-        <VoiceControl voice={voice} label="Dictate comment" />
+        <VoiceControl
+          voice={voice}
+          label="Dictate comment"
+          chip={!touch}
+          small
+        />
         {show && (
           <IconButton
             size="small"
