@@ -469,9 +469,7 @@ function appendNewAccepted({
   }
 }
 
-// The hash covers the state and the positions and worker offset that say where its log resumes,
-// so a recovery value that does not belong to this state fails the pair and the card is replayed.
-function pairHash({
+function hashStateAndRecovery({
   text,
   recovery,
 }: {
@@ -538,7 +536,7 @@ function writeSavedStateFiles({
   const runtime = JSON.stringify({
     version: VERSION,
     ...recovery,
-    stateHash: pairHash({
+    stateHash: hashStateAndRecovery({
       text,
       recovery,
     }),
@@ -826,7 +824,7 @@ function segmentFromStateFiles({
       return undefined
     }
 
-    const stateHash = pairHash({
+    const stateHash = hashStateAndRecovery({
       text: text.trimEnd(),
       recovery: {
         positions: runtime.positions,

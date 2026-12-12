@@ -455,9 +455,17 @@ test(
 )
 
 test(
-  'a recovery position or worker offset that does not belong to its state file sends the card back to its log',
+  'a plausible worker offset that does not belong to its state file sends the card back to its log',
   async () => {
     const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Persist Titan state for recovery',
+      ],
+    })
     const task = (await titan.owner({
       args: [
         'task',
@@ -520,6 +528,17 @@ test(
       taskLog,
       lines.join('\n'),
     )
+    const load = () => loadFileMemory({
+      home: copy,
+      reducers: {
+        reduceTitan: reduceNative,
+        reduceTask: reduceNative,
+      },
+      snapshotFromStateFiles,
+    }).get(titan.id)?.tasks.get(task)
+
+    expect(load()?.value?.card?.title).toBe('Bound')
+
     writeFileSync(
       runtimePath,
       JSON.stringify({
@@ -528,15 +547,6 @@ test(
       }),
     )
 
-    const tasks = loadFileMemory({
-      home: copy,
-      reducers: {
-        reduceTitan: reduceNative,
-        reduceTask: reduceNative,
-      },
-      snapshotFromStateFiles,
-    }).get(titan.id)!.tasks
-
-    expect(tasks.get(task)?.issue).toBeDefined()
+    expect(load()?.issue).toBeDefined()
   },
 )
