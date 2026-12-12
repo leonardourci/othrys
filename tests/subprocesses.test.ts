@@ -192,10 +192,26 @@ test(
         fake.command,
         '#!/bin/sh\nexit 7\n',
       )
-      expect(await read()).toEqual([{ path: root, files: [] }])
-      writeFileSync(fake.command, executable)
-      writeFileSync(fake.release, '')
-      expect(await read()).toEqual([{ path: root, files: ['README.md'] }])
+      expect(await read()).toEqual([
+        {
+          path: root,
+          files: [],
+        },
+      ])
+      writeFileSync(
+        fake.command,
+        executable,
+      )
+      writeFileSync(
+        fake.release,
+        '',
+      )
+      expect(await read()).toEqual([
+        {
+          path: root,
+          files: ['README.md'],
+        },
+      ])
     } finally {
       process.env.PATH = originalPath
       index.close()
