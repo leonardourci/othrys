@@ -368,7 +368,8 @@ test(
     transcript = {}
     await composer.press('Alt+KeyT')
     await stop.click()
-    await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' }).waitFor()
+    await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+      .waitFor()
     expect(await composer.textContent()).toBe('hello from the service')
   },
 )
@@ -436,7 +437,8 @@ test(
       'button',
       { name: 'Download' },
     ).click()
-    await workspace.getByRole('status').filter({ hasText: 'Downloading speech model… 50%' }).waitFor()
+    await workspace.getByRole('status').filter({ hasText: 'Downloading speech model… 50%' })
+      .waitFor()
     ready = true
     await offer.waitFor({ state: 'detached' })
     await mic.waitFor()

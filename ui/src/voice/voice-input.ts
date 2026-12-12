@@ -260,6 +260,7 @@ export function useVoiceInput<Saved>({
 
         return
       }
+
       const chunks: Blob[] = []
       recording.current = {
         recorder,
