@@ -177,15 +177,14 @@ test(
       })
       expect(await form.locator('[data-voice]').getAttribute('data-voice')).toBe('idle')
 
+      const startupRefresh = Promise.withResolvers<Parameters<Parameters<typeof page.route>[1]>[0]>()
       await page.route(
         '**/api/startup?*',
-        route => route.abort(),
+        startupRefresh.resolve,
         { times: 1 },
       )
-      await page.waitForEvent(
-        'requestfailed',
-        request => new URL(request.url()).pathname === '/api/startup',
-      )
+      const refreshRoute = await startupRefresh.promise
+      await refreshRoute.abort()
       await nextFrames({
         page,
         count: 2,
