@@ -765,8 +765,9 @@ test.each([
     succeeds,
   }) => {
     const filesystem = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const dir = folder()
     const path = join(
-      folder(),
+      dir,
       'version.json',
     )
     writeFileSync(
@@ -776,11 +777,15 @@ test.each([
     const descriptor = Object.getOwnPropertyDescriptor(
       process,
       'platform',
-    )!
+    )
+
+    if (!descriptor) {
+      throw new Error('Missing process.platform descriptor')
+    }
+
     let fileSyncs = 0
 
-    // eslint-disable-next-line othrys/object-params -- Node owns this file descriptor signature.
-    const sync: typeof filesystem.fsyncSync = fd => {
+    vi.mocked(fsyncSync).mockImplementation(fd => {
       const directory = filesystem.fstatSync(fd).isDirectory()
 
       if (!directory) {
@@ -795,15 +800,13 @@ test.each([
       }
 
       filesystem.fsyncSync(fd)
-    }
-
-    vi.mocked(fsyncSync).mockImplementation(sync)
+    })
 
     try {
       Object.defineProperty(
         process,
         'platform',
-        {value: platform},
+        { value: platform },
       )
       const write = () => replaceFile({
         path,
@@ -835,6 +838,10 @@ test.each([
         descriptor,
       )
       vi.mocked(fsyncSync).mockImplementation(filesystem.fsyncSync)
+      rmSync(
+        dir,
+        { recursive: true, force: true },
+      )
     }
   },
 )
