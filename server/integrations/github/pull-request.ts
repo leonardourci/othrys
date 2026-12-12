@@ -512,13 +512,20 @@ async function pendingPullRequestWorkflows({
 
   return candidates
     .filter(run => pendingSuites.has(run.check_suite_id))
-    .map(run => ({
-      id: `${run.id}:${run.run_attempt}`,
-      status: run.status,
-      since: run.run_started_at && Number.isFinite(Date.parse(run.run_started_at))
-        ? run.run_started_at
-        : run.run_attempt === 1 ? run.created_at : undefined,
-    }))
+    .map(run => {
+      const workflow: PendingWorkflow = {
+        id: `${run.id}:${run.run_attempt}`,
+        status: run.status,
+      }
+
+      if (run.run_started_at && Number.isFinite(Date.parse(run.run_started_at))) {
+        workflow.since = run.run_started_at
+      } else if (run.run_attempt === 1) {
+        workflow.since = run.created_at
+      }
+
+      return workflow
+    })
     .sort((
       left,
       right,
