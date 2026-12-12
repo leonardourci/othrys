@@ -1,3 +1,4 @@
+import { startupPhase } from '#diagnostics/startup.ts'
 import { restoreSessionActivity } from '#workers/session-recovery.ts'
 import { handoffPending, recoverHandoffs } from '#workers/handoff-checkout.ts'
 import { applyDecision } from './decision.ts'
@@ -328,6 +329,11 @@ export function createHostRecovery({
     // Startup never waits on an agent reopening; each resumes on its own and a failure stays on its card.
     if (cutTitanTurn) {
       const resume = cutTitanTurn
+      const resumed = startupPhase({
+        name: 'session.resume',
+        titanId,
+        taskId: TITAN_CARD,
+      })
       background({
         name: 'Titan resume',
         context: {
@@ -339,12 +345,19 @@ export function createHostRecovery({
           id: resume.resumeAttemptId,
           text: resume.resumeMessage,
           actor: 'othrys',
-        }),
+        })
+          .finally(() => resumed()),
       })
     }
 
     // A worker the restart cut continues once; one that cannot stays interrupted for Titan or the owner.
     for (const cut of cutWorkerTurns) {
+      const resumed = startupPhase({
+        name: 'session.resume',
+        titanId,
+        taskId: cut.task,
+      })
+
       try {
         await send({
           card: cut.task,
@@ -376,6 +389,8 @@ export function createHostRecovery({
             }
           },
         })
+      } finally {
+        resumed()
       }
     }
 
