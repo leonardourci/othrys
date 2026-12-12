@@ -1594,6 +1594,12 @@ export function createHost({
 
       await syncCompactions({ state })
 
+      if (closing()) {
+        return
+      }
+
+      state = loadTitan({ titanId }).state
+
       if (heldInscribeCompact({ state })) {
         releaseCompact({ card: TITAN_CARD })
       }

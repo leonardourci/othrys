@@ -1,3 +1,4 @@
+import * as compactionControl from '#workers/compaction/control.ts'
 import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
@@ -1615,7 +1616,41 @@ test(
 test(
   'a worker\'s permission request waits on its card until the owner decides it once, and the worker gets that decision',
   async () => {
-    const titan = await othrys.titan()
+    const titanId = 'permission-reconciliation'
+    const held = Promise.withResolvers<void>()
+    let holdReconciliation = false
+    let entered = false
+    let reconciliationResumed = false
+    const create = compactionControl.createCompactionControl
+    const control = vi.spyOn(
+      compactionControl,
+      'createCompactionControl',
+    ).mockImplementation(({ ...options }) => {
+      const current = create(options)
+
+      if (options.titanId !== titanId) {
+        return current
+      }
+
+      return {
+        ...current,
+        syncCompactions: async ({ state }) => {
+          await current.syncCompactions({ state })
+
+          if (holdReconciliation) {
+            entered = true
+            await held.promise
+            reconciliationResumed = true
+          }
+        },
+      }
+    })
+    onTestFinished(() => {
+      holdReconciliation = false
+      held.resolve()
+      control.mockRestore()
+    })
+    const titan = await othrys.titan({ id: titanId })
     const { worker } = await titan.startTask({
       key: 'cleanup',
     })
@@ -1783,6 +1818,17 @@ test(
       ],
     })).task.attention).toBe('none')
 
+    holdReconciliation = true
+    await workerLine({
+      titan,
+      key: 'cleanup',
+      line: 'note: Hold the permission reconciliation snapshot',
+    })
+    await until({
+      what: 'reconciliation to pause with the previous permission state',
+      check: () => entered,
+    })
+
     const allowed = worker.useTool!({
       tool: 'Bash',
       input: { command: 'ls build' },
@@ -1798,6 +1844,13 @@ test(
         ],
       })).task.permissions.find((pending: { status: string }) => pending.status === 'pending'),
     })
+    holdReconciliation = false
+    held.resolve()
+    await until({
+      what: 'the held reconciliation to resume',
+      check: () => reconciliationResumed,
+    })
+
     expect((await asWorker.refused({
       args: [
         'task',
