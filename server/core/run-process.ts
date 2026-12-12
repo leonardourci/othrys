@@ -257,6 +257,7 @@ export function runFile({
     input,
     cacheMs,
   ])
+
   if (key !== undefined) {
     const known = reads.get(key)
 
