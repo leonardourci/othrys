@@ -80,7 +80,10 @@ export function pullRequestCanonicalizer({ cards }: {
   ])
   const answers = new Map<string, string>()
 
-  for (const [index, urls] of urlsByLink.entries()) {
+  for (const [
+    index,
+    urls,
+  ] of urlsByLink.entries()) {
     for (const url of urls) {
       const matchingLinks = linksByUrl.get(url)
 
