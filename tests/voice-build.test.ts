@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
@@ -39,30 +39,34 @@ test(
       )
     }
 
-    mkdirSync(
-      join(
+    for (const file of [
+      'server/cli/version.ts',
+      'server/core/run-process.ts',
+      'server/core/diagnostics.ts',
+      'server/core/log-line.ts',
+      'server/diagnostics/context.ts',
+      'server/diagnostics/log-failure.ts',
+      'server/diagnostics/repeated-lines.ts',
+      'server/store/paths.ts',
+      'server/store/storage.ts',
+    ]) {
+      const destination = join(
         root,
-        'server/cli',
-      ),
-      { recursive: true },
-    )
-    mkdirSync(
-      join(
-        root,
-        'server/store',
-      ),
-      { recursive: true },
-    )
-    cpSync(
-      join(
-        repository,
-        'server/cli/version.ts',
-      ),
-      join(
-        root,
-        'server/cli/version.ts',
-      ),
-    )
+        file,
+      )
+      mkdirSync(
+        dirname(destination),
+        { recursive: true },
+      )
+      cpSync(
+        join(
+          repository,
+          file,
+        ),
+        destination,
+      )
+    }
+
     const upgrade = join(
       root,
       'server/upgrade',
