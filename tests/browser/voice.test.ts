@@ -146,7 +146,8 @@ test(
     await stop.click()
     await mic.waitFor()
     await expect.poll(() => composer.textContent()).toBe(`hello ${MOCKED} world`)
-    expect(await workspace.locator('[data-message-block]').filter({ hasText: MOCKED }).count()).toBe(0)
+    expect(await workspace.locator('[data-message-block]').filter({ hasText: MOCKED })
+      .count()).toBe(0)
     expect(await workspace.getByText(/inserted/i).count()).toBe(0)
     expect(await workspace.getByRole(
       'button',
