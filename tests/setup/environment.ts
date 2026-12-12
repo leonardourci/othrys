@@ -157,8 +157,12 @@ const diagnosticClone = globalThis.structuredClone
 globalThis.structuredClone = new Proxy(
   diagnosticClone,
   {
-  apply(...call) {
-    const [target, receiver, args] = call
+    apply(...call) {
+      const [
+        target,
+        receiver,
+        args,
+      ] = call
 
       try {
         return Reflect.apply(
@@ -205,10 +209,10 @@ globalThis.structuredClone = new Proxy(
 
           const prototype = Object.getPrototypeOf(value)
 
-        const plain = prototype === Object.prototype || prototype === Array.prototype
+          const plain = prototype === Object.prototype || prototype === Array.prototype
           || prototype === null
 
-        if (!plain) {
+          if (!plain) {
             return {
               path,
               kind: prototype?.constructor?.name,
