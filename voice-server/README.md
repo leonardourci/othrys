@@ -1,6 +1,6 @@
 # Othrys voice server
 
-A separate local speech-to-text program using the same `transcribe-cpp` engine as Handy. Othrys starts it when voice input is used; a custom transcription server can replace it through Settings → Voice. The HTTP supervisor stays running while an isolated engine process loads and unloads the model.
+A separate local speech-to-text program using the same `transcribe-cpp` engine as Handy. Othrys starts it when voice input is used; a custom transcription server can replace it through `global.voice.serverUrl` in `settings.json`. The HTTP supervisor stays running while an isolated engine process loads and unloads the model.
 
 Cohere Transcribe 2 Q8 is the only bundled catalog entry. Its 2,352,361,856-byte GGUF downloads from Hugging Face on demand, after confirmation in the UI. Weights stay in the standard shared Hugging Face cache, honoring `HF_HUB_CACHE` and `HF_HOME`; the default is `~/.cache/huggingface/hub`. An existing Handy download is reused. Neither builds nor app bundles contain model weights.
 
@@ -15,15 +15,23 @@ pnpm voice:build
 voice-server/target/release/othrys-voice-server --port 8080
 ```
 
-The program binds to loopback and prints its listener URL as one JSON line. Othrys uses an ephemeral loopback port and proxies audio through its existing authenticated address; a phone needs no additional voice-server port. To run the program elsewhere, put its loopback listener behind the server's own authenticated reverse proxy and configure that base URL in Settings → Voice.
+The program binds to loopback and prints its listener URL as one JSON line. Othrys uses an ephemeral loopback port and proxies audio through its existing authenticated address; a phone needs no additional voice-server port. To run the program elsewhere, put its loopback listener behind the server's own authenticated reverse proxy and configure that base URL in `global.voice.serverUrl` in `settings.json`.
 
 Run `pnpm voice:test` for native tests. After building the native program, `pnpm build` copies it into the Othrys distribution; release app builds require it. Use an isolated `HF_HUB_CACHE` for experiments that change or delete models. Model deletion removes the shared copy, including the copy Handy uses; the UI asks for confirmation.
+
+## First-use program installation
+
+Desktop releases bundle the matching native executable. Generic Node/UI archives remain platform independent. If no bundled/development executable is present, status looks up the latest Othrys release's `othrys-voice-<version>.json` manifest; it does not download an executable or model until confirmation. One Download action installs the matching macOS arm64/x64, Linux arm64/x64 or Windows x64 program and then asks it to reuse or download Cohere Q8. An unsupported platform reports unavailable with a plain explanation.
+
+Program files live under `<OTHRYS_HOME>/voice/server/<platform>-<architecture>/<sha256>/`, separately from the shared Hugging Face model cache. Downloads resume from a private partial file, verify the release manifest's byte count and SHA256, and publish atomically. Installation metadata records its schema/API version and checksum; an invalid program is never selected for execution and can be replaced through Download. No compiler or Python environment is required for a published executable. Windows builds statically link the C runtime.
+
+The Othrys status extension adds optional `server` fields (`installed`, `available`, `phase`, `bytes`, `downloadedBytes`, `version`, `license`, `error`). `model.checked` is false until the program can inspect the model cache. Top-level `downloadedBytes`/`totalBytes` describe the model; `server` describes the program, so clients can sum progress without double counting. Settings keeps one model row, including program installation/error when relevant. Delete removes only the shared model, not the executable.
 
 ## Transcription API
 
 `POST /v1/audio/transcriptions` accepts multipart `file`, optional `model` (`cohere-transcribe-2.0`), and optional ISO language code. Omitting `language` uses the model's language detection. It returns `{ "text": "..." }`. Requests are limited to 64 MiB and decoded recordings to ten minutes. Othrys's `/api/voice/transcribe` also accepts its browser UI's `audio` field and normalizes it to `file` upstream.
 
-A custom server only needs the standard transcription endpoint; lifecycle and download extensions are optional. Set `global.voice` in `settings.json` or use Settings → Voice:
+A custom server only needs the standard transcription endpoint; lifecycle and download extensions are optional. Set `global.voice` in `settings.json`; Settings → Voice exposes model download/delete, language and idle unload:
 
 ```json
 {
