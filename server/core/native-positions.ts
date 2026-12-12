@@ -1,3 +1,5 @@
+import { generatedSeq } from '#store/ids.ts'
+
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
   readonly memoryOnly = new Set<string>()
@@ -101,4 +103,17 @@ export class NativePositions extends Map<string, number> {
       )
     }
   }
+}
+
+export function nextNativePosition({
+  after,
+  id,
+}: {
+  after: number
+  id: string
+}): number {
+  return Math.max(
+    after + 1,
+    generatedSeq({ id }),
+  )
 }

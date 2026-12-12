@@ -1,0 +1,198 @@
+import { titanThreadView } from '#titan/thread-view.ts'
+import { wireThread } from '#titan/thread-wire.ts'
+import { traces } from '#preferences/view.ts'
+import { snapshotFromStateFilesSteps } from '#core/card-files.ts'
+import { readSnapshot } from '#store/snapshot.ts'
+import { cachedMemory } from '#store/file-memory.ts'
+import { finishLoadingAsync } from '#store/loading.ts'
+import { titanIds, titanDir } from '#core/home-migration.ts'
+import { NativePositions, nextNativePosition } from '#core/native-positions.ts'
+import { assembleNative, nativeId, nativeReferences, type NativeState } from '#core/native-state.ts'
+import { pageState } from '#core/page-state.ts'
+import { summarize } from '#core/titan-summary.ts'
+import { readDrafts } from '#titan/drafts/files.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { readThread } from '#titan/transcripts-read.ts'
+import { pageSettings, readSettings, effectiveView } from '#settings/store.ts'
+import type { TitanState } from '#core/model.ts'
+import type { HomePage, StartingPage } from '#core/socket-state.ts'
+
+const SAVED_PAGE_YIELD_MS = 8
+
+export async function readSavedHome(): Promise<{
+  home: HomePage
+  states: Map<string, TitanState>
+}> {
+  const home: HomePage = {
+    titans: [],
+    settings: {
+      settings: pageSettings(),
+      revision: readSettings().revision,
+    },
+    upgrade: null,
+    memory: [],
+    scopes: {},
+  }
+  const states = new Map<string, TitanState>()
+
+  function* read() {
+    for (const id of titanIds()) {
+      yield
+      const dir = titanDir({ titanId: id })
+      let snapshot = readSnapshot({ dir })
+      let cached = snapshot && cachedMemory<NativeState, NativeState>({ snapshot })
+
+      if (!cached) {
+        snapshot = yield* snapshotFromStateFilesSteps({ dir })
+        cached = snapshot && cachedMemory<NativeState, NativeState>({ snapshot })
+      }
+
+      if (!snapshot || !cached) {
+        continue
+      }
+
+      const entries = [
+        ...cached.content.titan.accepted.map(entry => ({
+          ...entry,
+          scope: id,
+        })),
+        ...Object.entries(cached.content.tasks).flatMap(([
+          scope,
+          value,
+        ]) =>
+          value.accepted.map(entry => ({
+            ...entry,
+            scope,
+          }))),
+      ].sort((
+        a,
+        b,
+      ) => a.at.localeCompare(b.at) || a.n - b.n || a.id.localeCompare(b.id))
+      const positions = new NativePositions()
+      let sequence = 0
+
+      for (const entry of entries) {
+        sequence = nextNativePosition({
+          after: sequence,
+          id: entry.id,
+        })
+        positions.set(
+          nativeId({
+            scope: entry.scope,
+            id: entry.id,
+          }),
+          sequence,
+        )
+        yield
+      }
+
+      const tasks: [string, NativeState][] = []
+
+      for (const [
+        task,
+        value,
+      ] of Object.entries(cached.content.tasks)) {
+        tasks.push([
+          task,
+          nativeReferences({
+            value: value.value,
+            ids: positions,
+            restore: true,
+          }) as NativeState,
+        ])
+        yield
+      }
+
+      const state = assembleNative({
+        positions,
+        titan: nativeReferences({
+          value: cached.content.titan.value,
+          ids: positions,
+          restore: true,
+        }) as NativeState,
+        tasks,
+      })
+      states.set(
+        id,
+        state,
+      )
+      home.titans.push(summarize({
+        id,
+        state,
+        initial: null,
+      }))
+      home.scopes[id] = {
+        drafts: readDrafts({ titanId: id }),
+        queue: {
+          waiting: [],
+          reading: [],
+        },
+        state: pageState({
+          state,
+          interest: {
+            cards: Object.keys(state.cards),
+            hidden: false,
+          },
+        }),
+      }
+    }
+  }
+
+  await finishLoadingAsync({
+    steps: read(),
+    yieldAfterMs: SAVED_PAGE_YIELD_MS,
+  })
+
+  return {
+    home,
+    states,
+  }
+}
+
+export function savedPage({
+  saved,
+  scope,
+  cards,
+}: {
+  saved: Awaited<ReturnType<typeof readSavedHome>>
+  scope: string
+  cards: string[]
+}): StartingPage {
+  const state = saved.states.get(scope)
+  const pages = []
+
+  for (const id of [
+    TITAN_CARD,
+    ...cards,
+  ]) {
+    const card = state?.cards[state.keys[id] ?? id]
+
+    if (state && card) {
+      const visibility = traces({
+        view: effectiveView({ state }),
+        card: card.id,
+      })
+      const page = readThread({
+        titanId: scope,
+        state,
+        card,
+        saved: true,
+      })
+      const prepared = card.id === TITAN_CARD ? titanThreadView({
+        state,
+        page,
+        ...visibility,
+      }) : page
+      pages.push(wireThread({
+        page: prepared,
+        ...visibility,
+      }))
+    }
+  }
+
+  return {
+    starting: true,
+    home: saved.home,
+    threads: { [scope]: pages },
+  }
+}

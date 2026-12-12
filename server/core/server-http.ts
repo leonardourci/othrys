@@ -1,10 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, normalize, extname } from 'node:path'
 import { MAX_BODY, WEB_ROOT, MIME } from './server-transport.ts'
 import { TitanError } from '#store/errors.ts'
-import { titanIdentity } from './server-state.ts'
+import { localToken, titanIdentity } from './server-state.ts'
 import { runningVersion } from '#cli/version.ts'
 
 export function readBytes({
@@ -289,4 +289,17 @@ export function serveStatic({
       code: 'NOT_FOUND',
     },
   })
+}
+
+export const bearer = ({ req }: { req: IncomingMessage }) => {
+  const token = Buffer.from(localToken())
+  const given = Buffer.from(req.headers.authorization?.replace(
+    /^Bearer /,
+    '',
+  ) ?? '')
+
+  return given.length === token.length && timingSafeEqual(
+    given,
+    token,
+  )
 }

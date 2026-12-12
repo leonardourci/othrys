@@ -23,7 +23,7 @@ import { createSendTimings } from './send-timings.ts'
 import { createChatOpenTimings } from './chat-open-timings.ts'
 import { dropSnapshots, save } from './connection-storage.ts'
 import { createTitanCreation } from './titan-creation.ts'
-import { applyPageChanges, pageChanges, type HomePage } from '#core/socket-state.ts'
+import { applyPageChanges, pageChanges, type HomePage, type StartingPage } from '#core/socket-state.ts'
 import type { SocketCursor } from '#core/socket-history.ts'
 import { log, setLogMode, startPageLog, takeFrames } from './log.ts'
 import { pendingTitan } from './pending-state.ts'
@@ -87,6 +87,8 @@ export function createTitanConnection() {
   let home: HomePage | undefined
   let homeCursor: SocketCursor | undefined
   let homeReady = false
+  let receivedLiveHome = false
+  let starting = false
   let watchdog: ReturnType<typeof setInterval> | undefined
   let staleSince: number | undefined
 
@@ -121,6 +123,9 @@ export function createTitanConnection() {
     connection: {
       get socket() {
         return socket
+      },
+      get starting() {
+        return starting
       },
     },
     scopes,
@@ -215,6 +220,14 @@ export function createTitanConnection() {
       }) => {
         if (name === 'page') {
           scope.page = args
+
+          if (starting) {
+            void readStarting({
+              version: generation,
+              scopeId: scope.id,
+            })
+          }
+
           const cards = args.filter((
             _,
             index,
@@ -385,7 +398,7 @@ export function createTitanConnection() {
     return next.state
   }
 
-  const unreachable = () => offline && failures > 0
+  const unreachable = () => !starting && offline && failures > 0
 
   const visible = ({ scope = selection() }: { scope?: Scope } = {}) => {
     const resource = scope.resource.snapshot()
@@ -415,6 +428,7 @@ export function createTitanConnection() {
 
     return {
       recovery,
+      starting,
       state: scope.hasSnapshot ? liveView({
         scope,
         view: resource.view,
@@ -832,8 +846,11 @@ export function createTitanConnection() {
       } else if (message.type === 'home.ready' && homeCursor
         && homeCursor.epoch === message.cursor.epoch && homeCursor.seq === message.cursor.seq) {
         homeReady = true
+        receivedLiveHome = true
+        starting = false
         reconcileReads()
         publish()
+        flush()
 
         return
       } else {
@@ -1083,6 +1100,87 @@ export function createTitanConnection() {
     publish()
   }
 
+  async function readStarting({
+    version,
+    scopeId = selected,
+  }: {
+    version: number
+    scopeId?: string
+  }): Promise<void> {
+    const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
+
+    if (!token || receivedLiveHome || homeReady || physicalTitan) {
+      return
+    }
+
+    try {
+      const url = new URL(
+        '/api/startup',
+        location.href,
+      )
+      url.searchParams.set(
+        'scope',
+        scopeId,
+      )
+      url.searchParams.set(
+        'page',
+        JSON.stringify(scopes.get(scopeId)?.page ?? []),
+      )
+      const response = await fetch(
+        url,
+        {
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(TOKEN_REFRESH_TIMEOUT_MS),
+        },
+      )
+
+      if (!active || version !== generation || receivedLiveHome
+        || homeReady || physicalTitan || !response.ok) {
+        return
+      }
+
+      const page = await response.json() as StartingPage
+
+      if (!active || version !== generation || receivedLiveHome
+        || homeReady || physicalTitan || !page.starting) {
+        return
+      }
+
+      starting = true
+      receive({
+        message: {
+          type: 'home.snapshot',
+          cursor: {
+            epoch: 'starting',
+            seq: 0,
+          },
+          home: page.home,
+        },
+      })
+
+      for (const [
+        id,
+        threads,
+      ] of Object.entries(page.threads)) {
+        const scope = scopeFor({ id })
+
+        for (const thread of threads) {
+          scope.threads.receive({
+            message: {
+              type: 'thread',
+              thread,
+            },
+          })
+        }
+      }
+
+      publish()
+    } catch {
+      return
+    }
+  }
+
   const connect = () => {
     if (!active) {
       return
@@ -1098,6 +1196,7 @@ export function createTitanConnection() {
     }
 
     const version = ++generation
+    void readStarting({ version })
     const url = new URL(
       '/ws',
       location.href,

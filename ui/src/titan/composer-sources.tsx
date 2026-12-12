@@ -1,3 +1,4 @@
+import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import type { TitanState } from '#core/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -91,6 +92,7 @@ export function TitanComposerSources({
   state,
   command,
   connected,
+  readOnly = false,
   references,
   openTask,
   notify,
@@ -101,6 +103,7 @@ export function TitanComposerSources({
   state: TitanState
   command: Command
   connected: boolean
+  readOnly?: boolean
   references: Record<string, TaskReferenceData>
   openTask({ id }: { id: string }): void
   notify({ text }: { text: string }): void
@@ -225,5 +228,9 @@ export function TitanComposerSources({
     ],
   )
 
-  return <ComposerSourcesProvider sources={sources}>{children}</ComposerSourcesProvider>
+  return (
+    <ReadOnlyFields.Provider value={readOnly}>
+      <ComposerSourcesProvider sources={sources}>{children}</ComposerSourcesProvider>
+    </ReadOnlyFields.Provider>
+  )
 }

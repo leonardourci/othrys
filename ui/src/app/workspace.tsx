@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom'
 import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#titan/mentions.ts'
-import { viewFor } from '#preferences/view.ts'
+import { patchView, viewFor } from '#preferences/view.ts'
 import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { UPGRADE_COMMAND } from '#upgrade/model.ts'
@@ -87,6 +87,7 @@ export function TitanView({
     state,
     command,
     connected,
+    starting,
     offline,
     titanThread,
     titanQueue,
@@ -315,12 +316,23 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
-  const view = useKept({
-    value: viewFor({
-      state,
-      settings: shared && pickView({ view: shared }),
-    }),
+  const [
+    startingView,
+    setStartingView,
+  ] = useState<ReturnType<typeof viewFor>>()
+  useEffect(
+    () => {
+      if (!starting) {
+        setStartingView(undefined)
+      }
+    },
+    [starting],
+  )
+  const savedView = viewFor({
+    state,
+    settings: shared && pickView({ view: shared }),
   })
+  const view = useKept({ value: starting && startingView ? startingView : savedView })
   const references = useTaskReferences({
     state,
     actions,
@@ -348,11 +360,35 @@ export function TitanView({
   }
 
   const shownTitan = edits.titans.find(h => h.id === navigation.titanId)
-  const save = useSaveView({
+  const persistView = useSaveView({
     state,
     command,
     notify,
   })
+
+  const save = useCallback<ReturnType<typeof useSaveView>>(
+    async ({ patch }) => {
+      if (starting) {
+        setStartingView(current => patchView({
+          state: {
+            ...state,
+            view: current ?? view,
+          },
+          input: patch,
+        }))
+
+        return true
+      }
+
+      return persistView({ patch })
+    },
+    [
+      starting,
+      state,
+      view,
+      persistView,
+    ],
+  )
 
   const createTask = ({
     project,
@@ -1161,6 +1197,7 @@ export function TitanView({
   return (
 
     <TitanComposerSources
+      readOnly={starting}
       state={state}
       command={command}
       connected={connected}
@@ -1180,6 +1217,7 @@ export function TitanView({
         data-collapsed={titanFolded}
         data-seq={state.seq}
         data-connected={connected}
+        data-starting={starting || undefined}
         style={runtimeStyle(fontSizes)}
       >
         <Panel
@@ -1300,7 +1338,13 @@ export function TitanView({
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
         >
-          {(loading || !loaded || titan.offline) && (
+          {starting && active && createPortal(
+            <StatusMessage viewport role="status">
+              {loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'}
+            </StatusMessage>,
+            document.body,
+          )}
+          {!starting && (loading || !loaded || titan.offline) && (
             <StatusMessage role="status">
               {titan.offline && 'Connection lost. Reconnecting automatically.'}
               {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
@@ -1421,7 +1465,8 @@ export function TitanView({
                                           const key = `task:${draft.attempt}`
                                           setPageView(view => ({
                                             ...view,
-                                            selected: view.selected === key ? null : view.selected,
+                                            selected: view.selected === key
+                                              ? null : view.selected,
                                             expanded: view.expanded.filter(id => id !== key),
                                           }))
                                         }}

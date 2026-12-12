@@ -1,3 +1,4 @@
+import type { ThreadPage } from '#titan/transcripts-read.ts'
 import type { TitanSummary } from './server-titans.ts'
 import type { PageState } from './page-state.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
@@ -144,4 +145,10 @@ export function applyPageChanges<Value extends object>({
   }
 
   return next as Value
+}
+
+export type StartingPage = { starting: false } | {
+  starting: true
+  home: HomePage
+  threads: Record<string, ThreadPage[]>
 }

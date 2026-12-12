@@ -1,0 +1,213 @@
+import { connect } from 'node:net'
+import { once } from 'node:events'
+import { listenWhileStarting } from '#core/startup/http.ts'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { titanDir } from '#core/home-migration.ts'
+import { beforeAll, expect, test, vi } from 'vitest'
+import { nativeHome } from '#core/native-home.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { localToken } from '#core/server-state.ts'
+import { startOthrys } from './setup/othrys.ts'
+
+const gate = vi.hoisted(() => ({
+  armed: false,
+  entered: () => {},
+  wait: Promise.resolve(),
+}))
+
+vi.mock(
+  'node:timers/promises',
+  async () => {
+    const timers = await vi.importActual<typeof import('node:timers/promises')>('node:timers/promises')
+
+    return {
+      ...timers,
+      // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
+      setImmediate: async (...args: Parameters<typeof timers.setImmediate>) => {
+        if (gate.armed) {
+          gate.armed = false
+          gate.entered()
+          await gate.wait
+        }
+
+        return timers.setImmediate(...args)
+      },
+    }
+  },
+)
+
+let app: Awaited<ReturnType<typeof startOthrys>>
+beforeAll(async () => {
+  app = await startOthrys()
+})
+
+test.each([
+  { source: 'snapshot' },
+  { source: 'state files' },
+])(
+  'HTTP serves the saved board from $source read-only while native recovery is still starting',
+  async ({ source }) => {
+    const titan = await app.titan()
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Visible during startup',
+      ],
+    })
+    const id = created.card.id as string
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Saved startup conversation',
+      ],
+    })
+    const port = app.port()
+    await app.stop()
+
+    if (source === 'state files') {
+      rmSync(
+        join(
+          titanDir({ titanId: titan.id }),
+          'snapshot.json',
+        ),
+        { force: true },
+      )
+    }
+
+    let release = () => {}
+    gate.wait = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const paused = new Promise<string>(resolve => {
+      gate.entered = () => resolve('starting')
+    })
+    gate.armed = true
+    const starting = app.start()
+
+    try {
+      const phase = await Promise.race([
+        paused,
+        starting.then(() => 'ready'),
+      ])
+      expect(phase).toBe('starting')
+      const origin = `http://127.0.0.1:${port}`
+      const health = await fetch(`${origin}/health`)
+      expect(health.status).toBe(200)
+      expect(await health.json()).toMatchObject({ ready: false })
+      const html = await fetch(`${origin}/titan/${titan.id}/`)
+      expect(html.status).toBe(200)
+      expect(await html.text()).toContain('othrys-token')
+      expect((await fetch(
+        `${origin}/health`,
+        { headers: { origin: 'https://untrusted.invalid' } },
+      )).status).toBe(403)
+      const url = `${origin}/api/startup?scope=${titan.id}`
+      expect((await fetch(url)).status).toBe(401)
+      const headers = { authorization: `Bearer ${localToken()}` }
+      const saved = await fetch(
+        url,
+        { headers },
+      )
+      expect(saved.status).toBe(200)
+      const page = await saved.json()
+      expect(page.starting).toBe(true)
+      expect(JSON.stringify(page.threads[titan.id].find((thread: { card: string }) => thread.card === TITAN_CARD))).toContain('Saved startup conversation')
+      expect(page.home.scopes[titan.id].state.cards[id].title).toBe('Visible during startup')
+      const write = await fetch(
+        `${origin}/api/cli`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: 'task',
+            args: [
+              'rename',
+              id,
+              '--title',
+              'Must not land',
+            ],
+          }),
+        },
+      )
+      expect(write.status).toBe(503)
+      expect(await write.json()).toMatchObject({ code: 'STARTING' })
+    } finally {
+      gate.armed = false
+      release()
+      await starting
+    }
+
+    expect(nativeHome().read({ titan: titan.id }).state.cards[id]?.title).toBe('Visible during startup')
+    const live = await fetch(
+      `http://127.0.0.1:${app.port()}/api/startup?scope=${titan.id}`,
+      {
+        headers: { authorization: `Bearer ${localToken()}` },
+      },
+    )
+    expect(await live.json()).toMatchObject({ starting: false })
+  },
+)
+
+test.each([
+  {
+    kind: 'incomplete request',
+    request: 'GET /health HTTP/1.1\r\n',
+  },
+  {
+    kind: 'upgrade',
+    request: 'GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+  },
+])(
+  'the starting listener closes incomplete and upgraded requests so a failed startup can release its port: $kind',
+  async ({ request }) => {
+    const early = await listenWhileStarting({
+      port: 0,
+      titanId: 'default',
+      pageServed: () => {},
+    })
+    const port = (early.http.address() as { port: number }).port
+    const connection = once(
+      early.http,
+      'connection',
+    )
+    const client = connect({
+      port,
+      host: '127.0.0.1',
+      allowHalfOpen: true,
+    })
+    client.on(
+      'error',
+      () => {},
+    )
+    const [accepted] = await connection
+    const received = once(
+      accepted,
+      'data',
+    )
+    client.write(request)
+    await received
+
+    try {
+      await early.close()
+      const restarted = await listenWhileStarting({
+        port,
+        titanId: 'default',
+        pageServed: () => {},
+      })
+      await restarted.close()
+    } finally {
+      client.destroy()
+      accepted.destroy()
+
+      if (early.http.listening) {
+        await early.close()
+      }
+    }
+  },
+)

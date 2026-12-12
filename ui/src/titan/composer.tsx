@@ -4,10 +4,10 @@ import { commandBytes, MAX_MESSAGE_BYTES } from '#core/server-protocol.ts'
 import { readAttempt, saveAttempt } from './outbox.ts'
 import { revealComment } from './comment-reveal.ts'
 import { chatAround } from './composer-shortcut.ts'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { sendableRequest } from './project-request.ts'
-import { Button, NativeInput } from '#web-shared/ui/controls.tsx'
+import { Button, NativeInput, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
@@ -74,6 +74,7 @@ export function Composer({
   projectRequest?: boolean
   projectRequested?(): void
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const {
     setDraft,
     setComments,
@@ -209,7 +210,7 @@ export function Composer({
     })
     const text = request.text
 
-    if (unavailable || sending || !text.trim()) {
+    if (readOnly || unavailable || sending || !text.trim()) {
       return
     }
 
@@ -331,6 +332,12 @@ export function Composer({
       }}
       // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
       onDrop={event => {
+        if (readOnly) {
+          event.preventDefault(); event.stopPropagation()
+
+          return
+        }
+
         if (event.dataTransfer.files.length) {
           event.preventDefault(); field.current?.attach({ files: [...event.dataTransfer.files] })
         }
@@ -369,7 +376,12 @@ export function Composer({
         corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
       />
       <ComposerBar>
-        <Popover label="Add to message" className="composer-add [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap" trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}>
+        <Popover
+          disabled={readOnly}
+          label="Add to message"
+          className="composer-add [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap"
+          trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}
+        >
           {({ close }) => (
             <>
               <Button
@@ -468,6 +480,7 @@ export function Composer({
         {stop && (
           <ComposerAction
             kind="stop"
+            disabled={readOnly}
             aria-label={compacting ? 'Cancel compaction' : stopLabel}
             title={compacting ? 'Cancel compaction' : stopTitle}
             onClick={() => void stop()}
@@ -482,7 +495,7 @@ export function Composer({
           variant="primary"
           aria-label={sendLabel}
           title={sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`}
-          disabled={unavailable || sending || disabled}
+          disabled={readOnly || unavailable || sending || disabled}
         >
           <Icon name="send" size={ICON_SIZE.toolbar} />
         </ComposerAction>
