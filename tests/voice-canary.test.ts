@@ -58,17 +58,18 @@ const asset = {
 let service: ReturnType<typeof createVoiceService> | undefined
 const network = fetch
 
-const localFetch: typeof fetch = function () {
-  const input: unknown = arguments[0]
-
+// eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
+const localFetch: typeof fetch = (
+  input,
+  options,
+) => {
   if (new URL(String(input)).hostname !== '127.0.0.1') {
     throw new Error('Unexpected network request in canary fixture')
   }
 
-  return Reflect.apply(
-    network,
-    undefined,
-    arguments,
+  return network(
+    input,
+    options,
   )
 }
 
