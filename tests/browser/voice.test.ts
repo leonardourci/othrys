@@ -31,17 +31,28 @@ const stubMicrophone = ({
   denied = false,
   mock = true,
   silent = false,
+  userAgent,
 }: {
   denied?: boolean
   mock?: boolean
   silent?: boolean
+  userAgent?: string
 } = {}) => async ({ page }: { page: Page }) => {
   await page.addInitScript(
     ({
       blocked,
       mocked,
       quiet,
+      agent,
     }) => {
+      if (agent) {
+        Object.defineProperty(
+          navigator,
+          'userAgent',
+          { value: agent },
+        )
+      }
+
       if (mocked) {
         localStorage.setItem(
           'othrys-voice',
@@ -84,6 +95,7 @@ const stubMicrophone = ({
       blocked: denied,
       mocked: mock,
       quiet: silent,
+      agent: userAgent,
     },
   )
 }
@@ -92,6 +104,7 @@ async function openChat({
   denied,
   mock,
   silent,
+  userAgent,
   viewport = WIDE,
   touch = false,
   reply,
@@ -100,6 +113,7 @@ async function openChat({
   denied?: boolean
   mock?: boolean
   silent?: boolean
+  userAgent?: string
   viewport?: typeof WIDE
   touch?: boolean
   reply?: string
@@ -142,6 +156,7 @@ async function openChat({
       denied,
       mock,
       silent,
+      userAgent,
     }),
   })
   const workspace = page.locator('[data-titan-workspace][data-active=true]')
@@ -345,13 +360,45 @@ test(
   },
 )
 
-test(
-  'a blocked microphone is explained at the mic, keeps the draft and can be dismissed',
-  async () => {
+test.each([
+  {
+    platform: 'Mac browser',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/145.0',
+    hint: 'browser’s site settings',
+  },
+  {
+    platform: 'desktop',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Electron/45.6.1',
+    hint: 'System Settings → Privacy & Security → Microphone, then restart Othrys.',
+  },
+  {
+    platform: 'Linux desktop',
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Electron/45.6.1',
+    hint: 'system’s microphone permissions',
+  },
+  {
+    platform: 'Android browser',
+    userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/145.0',
+    hint: 'browser’s site settings',
+  },
+  {
+    platform: 'Android app',
+    userAgent: 'Mozilla/5.0 (Linux; Android 16; device; wv) Chrome/145.0',
+    hint: 'Settings → Apps → Othrys → Permissions',
+  },
+])(
+  '$platform: a blocked microphone is explained at the mic, keeps the draft and can be dismissed',
+  async ({
+    userAgent,
+    hint,
+  }) => {
     const {
       workspace,
       composer,
-    } = await openChat({ denied: true })
+    } = await openChat({
+      denied: true,
+      userAgent,
+    })
     await composer.fill('keep this')
     await workspace.getByRole(
       'button',
@@ -362,7 +409,7 @@ test(
     ).click()
     const alert = workspace.getByRole('alert').filter({ hasText: 'Microphone access is blocked' })
     await alert.waitFor()
-    expect(await alert.textContent()).toContain('your device’s settings for Othrys')
+    expect(await alert.textContent()).toContain(hint)
     expect(await alert.getByRole(
       'button',
       { name: 'Retry' },
@@ -1064,3 +1111,78 @@ test(
     expect(reads).toBe(0)
   },
 )
+
+for (const width of [
+  320,
+  390,
+  1280,
+]) {
+  test(
+    `${width}px: microphone errors wrap and stay on screen in the composer and selection toolbar`,
+    async () => {
+      const sentence = 'Dictate a comment on this sentence.'
+      const {
+        page,
+        workspace,
+      } = await openChat({
+        denied: true,
+        viewport: {
+          width,
+          height: 800,
+        },
+        touch: width < 1280,
+        reply: sentence,
+      })
+      const alert = workspace.getByRole('alert').filter({ hasText: 'Microphone access is blocked' })
+
+      const fits = async () => {
+        await alert.waitFor()
+        await expect.poll(() => alert.evaluate(element => {
+          const rect = element.getBoundingClientRect()
+
+          const horizontal = rect.left >= 0 && rect.right <= innerWidth
+          const vertical = rect.top >= 0 && rect.bottom <= innerHeight
+          const wrapped = element.scrollWidth <= element.clientWidth
+
+          return horizontal && vertical && wrapped
+        })).toBe(true)
+        await alert.getByRole(
+          'button',
+          { name: 'Dismiss' },
+        ).click()
+        await alert.waitFor({ state: 'detached' })
+      }
+
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      ).click()
+      await fits()
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate comment on selection',
+          exact: true,
+        },
+      ).click()
+      await fits()
+      await page.close()
+    },
+  )
+}
