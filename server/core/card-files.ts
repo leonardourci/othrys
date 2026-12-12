@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
 import type { LogPosition } from '#store/log.ts'
@@ -8,8 +8,8 @@ import type { NativeHome } from './native-home.ts'
 import type { NativeState } from './native-state.ts'
 import { NUMBERS_FILE } from './numbers-file.ts'
 
-export const CARD_STATE_FILE = 'state.json'
-export const CARD_RUNTIME_FILE = 'runtime.json'
+const CARD_STATE_FILE = 'state.json'
+const CARD_RUNTIME_FILE = 'runtime.json'
 const VERSION = 1
 
 type Open = ({ item }: { item: Record<string, unknown> }) => boolean
@@ -77,40 +77,90 @@ const TITAN_HISTORIES: Rule[] = [
 interface Pointer {
   count: number
   file: string
+  // How much of the file this state describes; later lines belong to a newer state.
+  bytes: number
 }
 
 const knownLines = new Map<string, Map<string, string>>()
 
-function loadLines({ path }: { path: string }): Map<string, string> {
+function loadLines({
+  path,
+  bytes,
+}: {
+  path: string
+  bytes?: number
+}): Map<string, string> {
   const lines = new Map<string, string>()
 
-  if (existsSync(path)) {
-    for (const line of readFileSync(
-      path,
-      'utf8',
-    ).split('\n')) {
-      if (line) {
-        const [
-          key,
-          item,
-        ] = JSON.parse(line) as [string | number, unknown]
+  if (!existsSync(path)) {
+    return lines
+  }
+
+  const content = readFileSync(path)
+
+  for (const line of content.subarray(
+    0,
+    bytes,
+  ).toString('utf8')
+    .split('\n')) {
+    try {
+      const [
+        key,
+        item,
+      ] = JSON.parse(line) as [string | number, unknown?]
+
+      if (item === undefined) {
+        lines.delete(String(key))
+      } else {
         lines.set(
           String(key),
           JSON.stringify(item),
         )
       }
+    } catch {
+      // A line cut short by a crash is skipped; its item is appended again by the next write.
     }
   }
 
   return lines
 }
 
+function endsCleanly({ path }: { path: string }): boolean {
+  const size = existsSync(path) ? statSync(path).size : 0
+
+  if (!size) {
+    return true
+  }
+
+  const fd = openSync(
+    path,
+    'r',
+  )
+  const last = Buffer.alloc(1)
+
+  try {
+    readSync(
+      fd,
+      last,
+      0,
+      1,
+      size - 1,
+    )
+  } finally {
+    closeSync(fd)
+  }
+
+  return last[0] === 0x0a
+}
+
 function appendChangedHistory({
   path,
   entries,
+  list,
 }: {
   path: string
   entries: [string | number, unknown][]
+  list: boolean
 }): void {
   let known = knownLines.get(path)
 
@@ -143,13 +193,24 @@ function appendChangedHistory({
     }
   }
 
+  const present = new Set(entries.map(([key]) => String(key)))
+  const removed = list ? [] : [...known.keys()].filter(key => !present.has(key))
+
+  for (const key of removed) {
+    text += `${JSON.stringify([key])}\n`
+  }
+
   if (text) {
     knownLines.delete(path)
     appendFileSync(
       path,
-      text,
+      `${endsCleanly({ path }) ? '' : '\n'}${text}`,
       { mode: 0o600 },
     )
+
+    for (const key of removed) {
+      known.delete(key)
+    }
 
     for (const [
       key,
@@ -240,10 +301,15 @@ function separateHistory({
         file,
       ),
       entries,
+      list,
     })
     histories[name] = {
       count: entries.length,
       file,
+      bytes: statSync(join(
+        dir,
+        file,
+      )).size,
     }
     const retained = list
       ? (value as Record<string, unknown>[]).filter(item => keepInState?.({ item }))
@@ -458,6 +524,7 @@ export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState
     {
       count,
       file,
+      bytes,
     },
   ] of Object.entries<Pointer>(state.histories)) {
     const lines = loadLines({
@@ -465,6 +532,7 @@ export function readSavedStateWithHistory({ dir }: { dir: string }): NativeState
         dir,
         file,
       ),
+      bytes,
     })
     const path = name.split('.')
     const parent = parentOf({
