@@ -154,91 +154,93 @@ afterAll(async () => {
 })
 
 const diagnosticClone = globalThis.structuredClone
-// Temporary diagnostic: print types and paths only, never field values.
-// eslint-disable-next-line othrys/object-params -- structuredClone owns its positional signature.
-globalThis.structuredClone = ((
-  value,
-  options,
-) => {
-  try {
-    return diagnosticClone(
-      value,
-      options,
-    )
-  } catch (error) {
-    const seen = new Set<object>()
-
-    const scan = ({
-      value,
-      path,
-    }: {
-      value: unknown
-      path: string
-    }): unknown => {
-      if (typeof value === 'function' || typeof value === 'symbol') {
-        return {
-          path,
-          kind: typeof value,
-        }
-      }
-
-      if (value === null || typeof value !== 'object' || seen.has(value)) {
-        return undefined
-      }
-
-      seen.add(value)
-
-      if (types.isProxy(value)) {
-        return {
-          path,
-          kind: 'proxy',
-        }
-      }
-
-      if (types.isPromise(value)) {
-        return {
-          path,
-          kind: 'promise',
-        }
-      }
-
-      const prototype = Object.getPrototypeOf(value)
-
-      if (prototype !== Object.prototype && prototype !== Array.prototype && prototype !== null) {
-        return {
-          path,
-          kind: prototype?.constructor?.name,
-        }
-      }
-
-      for (const [
-        key,
-        child,
-      ] of Object.entries(value)) {
-        const found = scan({
-          value: child,
-          path: path + '.' + key,
-        })
-
-        if (found) {
-          return found
-        }
-      }
-    }
-
+globalThis.structuredClone = new Proxy(diagnosticClone, {
+  apply(
+    target,
+    receiver,
+    args: Parameters<typeof structuredClone>,
+  ) {
     try {
-      console.error(
-        'CLONE_DIAGNOSTIC',
-        JSON.stringify(scan({
-          value,
-          path: '$',
-        })),
-        new Error().stack,
+      return Reflect.apply(
+        target,
+        receiver,
+        args,
       )
-    } catch {
-      console.error('CLONE_DIAGNOSTIC_UNAVAILABLE')
-    }
+    } catch (error) {
+      const seen = new Set<object>()
 
-    throw error
-  }
-}) as typeof structuredClone
+      const scan = ({
+        value,
+        path,
+      }: {
+        value: unknown
+        path: string
+      }): unknown => {
+        if (typeof value === 'function' || typeof value === 'symbol') {
+          return {
+            path,
+            kind: typeof value,
+          }
+        }
+
+        if (value === null || typeof value !== 'object' || seen.has(value)) {
+          return undefined
+        }
+
+        seen.add(value)
+
+        if (types.isProxy(value)) {
+          return {
+            path,
+            kind: 'proxy',
+          }
+        }
+
+        if (types.isPromise(value)) {
+          return {
+            path,
+            kind: 'promise',
+          }
+        }
+
+        const prototype = Object.getPrototypeOf(value)
+
+        if (prototype !== Object.prototype && prototype !== Array.prototype && prototype !== null) {
+          return {
+            path,
+            kind: prototype?.constructor?.name,
+          }
+        }
+
+        for (const [
+          key,
+          child,
+        ] of Object.entries(value)) {
+          const found = scan({
+            value: child,
+            path: path + '.' + key,
+          })
+
+          if (found) {
+            return found
+          }
+        }
+      }
+
+      try {
+        console.error(
+          'CLONE_DIAGNOSTIC',
+          JSON.stringify(scan({
+            value: args[0],
+            path: '$',
+          })),
+          new Error().stack,
+        )
+      } catch {
+        console.error('CLONE_DIAGNOSTIC_UNAVAILABLE')
+      }
+
+      throw error
+    }
+  },
+})

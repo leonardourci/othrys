@@ -26,6 +26,7 @@ const git = async ({
     command: 'git',
     args,
     options: { cwd: root },
+    cacheMs: 0,
   })
 
   return stdout.trim()

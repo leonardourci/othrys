@@ -202,6 +202,7 @@ function landingFromDetails({ details }: {
 }
 
 export async function githubApi({ args }: { args: string[] }): Promise<unknown> {
+  const readOnly = args.length === 1 && args[0]?.startsWith('/')
   const { stdout } = await runFile({
     command: ghAxi(),
     args: [
@@ -211,7 +212,7 @@ export async function githubApi({ args }: { args: string[] }): Promise<unknown> 
       '{payload: tojson}',
       '--full',
     ],
-    cacheMs: args[0]?.startsWith('/') ? 0 : undefined,
+    cacheMs: readOnly ? 0 : undefined,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
