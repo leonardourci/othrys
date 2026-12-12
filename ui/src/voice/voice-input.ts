@@ -6,13 +6,13 @@ export type VoicePhase =
   | 'idle' | 'opening' | 'recording' | 'stopping' | 'transcribing' | 'starting'
   | 'downloading' | 'denied' | 'no-microphone' | 'unavailable' | 'model-missing' | 'failed'
 
-export const VOICE_ERRORS = [
+const VOICE_ERRORS = [
   'denied',
   'no-microphone',
   'unavailable',
   'failed',
 ] as const
-export const VOICE_BUSY = [
+const VOICE_BUSY = [
   'opening',
   'stopping',
   'transcribing',

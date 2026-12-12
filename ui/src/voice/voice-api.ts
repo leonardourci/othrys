@@ -1,6 +1,6 @@
 import { TranscriptionError } from './transcription-error.ts'
 
-export type VoicePhaseOnServer = 'loading' | 'ready' | 'missing'
+type VoicePhaseOnServer = 'loading' | 'ready' | 'missing'
 
 export type VoiceModel = {
   id: string
