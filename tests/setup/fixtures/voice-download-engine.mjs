@@ -57,6 +57,7 @@ const server = createServer((
     ? { text: 'Real proxy response' }
     : {
       phase: state.installed ? 'unloaded' : 'missing',
+      verificationCalls: state.verifications,
       model,
       models: [model],
       downloadedBytes: 0,

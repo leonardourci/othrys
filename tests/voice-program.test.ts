@@ -277,13 +277,7 @@ test(
     })
     await until({
       what: 'cached model verification',
-      check: () => JSON.parse(readFileSync(
-        join(
-          process.env.OTHRYS_HOME!,
-          'fixture-voice-model.json',
-        ),
-        'utf8',
-      )).verifications === 3,
+      check: async () => (await call()).body.verificationCalls === 3,
     })
     expect(JSON.parse(readFileSync(
       join(
