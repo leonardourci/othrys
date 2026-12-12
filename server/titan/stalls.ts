@@ -588,15 +588,20 @@ export function createStallChecks({
       return []
     }
 
+    const reviewDue = now - Date.parse(latest.at) >= recheck
+
+    if (!reviewDue) {
+      return []
+    }
+
     const openPullRequests = card.links.filter(link =>
       link.kind === 'github_pr' && link.state === 'open')
-    const readyPullRequests = openPullRequests.length > 0 && openPullRequests.every(link =>
+    const allOpenPullRequestsReady = openPullRequests.length > 0 && openPullRequests.every(link =>
       readyForReview({ link })
       && ranChecks({ checks: link.checks }) && failedChecks({ checks: link.checks }) === 0
       && pendingChecks({ checks: link.checks }) === 0)
-    const reviewDue = now - Date.parse(latest.at) >= recheck
 
-    if (readyPullRequests || !reviewDue) {
+    if (allOpenPullRequestsReady) {
       return []
     }
 

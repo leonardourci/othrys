@@ -5,6 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import type { Link } from '#tasks/delivery/model.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
@@ -1112,10 +1113,8 @@ const refreshPullRequest = async ({
           '--full',
         ],
       })
-      const link = task.links[0]
-      const expectedComments = comments === undefined || link?.comments === comments
-
-      return link?.checks === checks && expectedComments ? link : undefined
+      return task.links.find((link: Link) =>
+        link.checks === checks && (comments === undefined || link.comments === comments))
     },
   })
 }
@@ -1125,13 +1124,15 @@ const stalledPullRequest = async ({
   number,
   draft,
   checks,
+  existingTask,
 }: {
   titan: Titan
   number: number
   draft: boolean
   checks: string
+  existingTask?: string
 }) => {
-  const key = `pr-${number}`
+  const key = existingTask ?? `pr-${number}`
   const file = join(
     github,
     'o',
@@ -1146,7 +1147,9 @@ const stalledPullRequest = async ({
       checks,
     }),
   )
-  await titan.startTask({ key })
+  if (existingTask === undefined) {
+    await titan.startTask({ key })
+  }
   await titan.owner({
     args: [
       'link',
@@ -1199,6 +1202,13 @@ test.each([
     checks: '0 total',
     recheck: true,
   },
+  {
+    number: 107,
+    draft: false,
+    checks: '2 passed, 2 total',
+    failingNumber: 108,
+    recheck: true,
+  },
 ])(
   'a done line with PR $number is rechecked only when its delivery is unfinished',
   async ({
@@ -1207,6 +1217,7 @@ test.each([
     checks,
     recheck,
     checksPending,
+    failingNumber,
   }) => {
     const {
       titan,
@@ -1218,6 +1229,17 @@ test.each([
       draft,
       checks,
     })
+
+    if (failingNumber !== undefined) {
+      await stalledPullRequest({
+        titan,
+        existingTask: key,
+        number: failingNumber,
+        draft: false,
+        checks: '1 failed, 1 total',
+      })
+    }
+
     await workerLine({
       titan,
       key,
