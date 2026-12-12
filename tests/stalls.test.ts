@@ -1256,7 +1256,7 @@ test(
     })
     await othrys.restart({ restored: titan })
     const heard = () => othrys.claude.sessions
-      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
       .flatMap(session => session.received)
     stallClockOffsetMs += 2 * MINUTE
     await until({
@@ -1290,6 +1290,7 @@ test(
     await observeStallPolls()
     expect(alarms()).toBe(repeated)
 
+    stallClockOffsetMs = 0
     writeFileSync(
       file,
       JSON.stringify({
@@ -1301,7 +1302,6 @@ test(
     await followPullRequests({
       titanId: titan.id,
       tell: async () => {},
-      now: () => Date.now() + stallClockOffsetMs,
     })
     await observeStallPolls()
     expect(alarms()).toBe(repeated)
