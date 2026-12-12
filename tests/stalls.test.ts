@@ -1948,9 +1948,15 @@ test.each([
 test(
   'approval waits use the PR-associated attempt clock before a pending job exists',
   async () => {
-    const { titan, main } = await watchedTitan()
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
     const number = 205
-    const { key, file } = await stalledPullRequest({
+    const {
+      key,
+      file,
+    } = await stalledPullRequest({
       titan,
       number,
       draft: true,
@@ -1979,18 +1985,20 @@ test(
         checks: '0 passed, 1 total',
         head,
         timingChecks: [],
-        runs: [{
-          id: number,
-          check_suite_id: number,
-          head_branch: 'feature',
-          head_repository: { full_name: 'o/shop' },
-          pull_requests: [{ number }],
-          run_attempt: 1,
-          head_sha: head,
-          status: 'waiting',
-          created_at: started,
-          run_started_at: started,
-        }],
+        runs: [
+          {
+            id: number,
+            check_suite_id: number,
+            head_branch: 'feature',
+            head_repository: { full_name: 'o/shop' },
+            pull_requests: [{ number }],
+            run_attempt: 1,
+            head_sha: head,
+            status: 'waiting',
+            created_at: started,
+            run_started_at: started,
+          },
+        ],
       }),
     )
     await refreshPullRequest({
