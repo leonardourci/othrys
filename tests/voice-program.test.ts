@@ -13,6 +13,7 @@ const file = voiceAssetFilename({
   platform: process.platform,
   architecture: process.arch,
 })
+// shortcut: this fixture needs the POSIX harness; use a native fixture when that harness supports Windows.
 const payload = readFileSync(join(
   import.meta.dirname,
   'setup/fixtures/voice-download-engine.mjs',
@@ -290,7 +291,7 @@ test(
         'voice/server',
         `${process.platform}-${process.arch}`,
         record.sha256,
-        'othrys-voice-server',
+        process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server',
       )
 
       if (damage === 'corrupt') {
