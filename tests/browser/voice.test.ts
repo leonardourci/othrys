@@ -7,6 +7,8 @@ import { openTitan } from './page.ts'
 type MicrophoneTestWindow = Window & {
   voiceGain?: GainNode
   voiceCloses?: number
+  resumeWaveform?: () => void
+  waveformReads?: number
 }
 
 const MOCKED = 'This is a mocked transcription of what you said.'
@@ -991,5 +993,73 @@ test(
     await page.keyboard.press('Escape')
     await mic.waitFor()
     await expect.poll(closed).toBe(3)
+  },
+)
+
+test(
+  'discarding while waveform audio resumes never restarts its analyser',
+  async () => {
+    const {
+      page,
+      workspace,
+      stop,
+    } = await openChat({
+      silent: true,
+      viewport: PHONE,
+    })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(() => {
+      const state = window as MicrophoneTestWindow
+      state.waveformReads = 0
+      AudioContext.prototype.resume = () => new Promise<void>(resolve => {
+        state.resumeWaveform = resolve
+      })
+      const read = AnalyserNode.prototype.getFloatTimeDomainData
+
+      AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+        state.waveformReads = (state.waveformReads ?? 0) + 1
+        read.call(
+          this,
+          samples,
+        )
+      }
+    })
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    await mic.click()
+    await stop.waitFor()
+    await expect.poll(() => page.evaluate(() => {
+      const state = window as MicrophoneTestWindow
+
+      return typeof state.resumeWaveform
+    })).toBe('function')
+    await page.keyboard.press('Escape')
+    await mic.waitFor()
+    await expect.poll(() => page.evaluate(() => {
+      const state = window as MicrophoneTestWindow
+
+      return state.voiceCloses
+    })).toBe(1)
+    const reads = await page.evaluate(async () => {
+      const state = window as MicrophoneTestWindow
+
+      if (!state.resumeWaveform) {
+        throw new Error('The waveform did not wait for audio resume.')
+      }
+
+      state.resumeWaveform()
+
+      for (let frame = 0; frame < 8; frame++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      }
+
+      return state.waveformReads
+    })
+    expect(reads).toBe(0)
   },
 )
