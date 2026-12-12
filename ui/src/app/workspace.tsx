@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom'
 import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#titan/mentions.ts'
-import { viewFor } from '#preferences/view.ts'
+import { patchView, viewFor } from '#preferences/view.ts'
 import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { UPGRADE_COMMAND } from '#upgrade/model.ts'
@@ -316,12 +316,23 @@ export function TitanView({
     seq: state.seq,
   })
   const shared = useSharedSettings()
-  const view = useKept({
-    value: viewFor({
-      state,
-      settings: shared && pickView({ view: shared }),
-    }),
+  const [
+    startingView,
+    setStartingView,
+  ] = useState<ReturnType<typeof viewFor>>()
+  useEffect(
+    () => {
+      if (!starting) {
+        setStartingView(undefined)
+      }
+    },
+    [starting],
+  )
+  const savedView = viewFor({
+    state,
+    settings: shared && pickView({ view: shared }),
   })
+  const view = useKept({ value: starting && startingView ? startingView : savedView })
   const references = useTaskReferences({
     state,
     actions,
@@ -349,11 +360,35 @@ export function TitanView({
   }
 
   const shownTitan = edits.titans.find(h => h.id === navigation.titanId)
-  const save = useSaveView({
+  const persistView = useSaveView({
     state,
     command,
     notify,
   })
+
+  const save = useCallback<ReturnType<typeof useSaveView>>(
+    async ({ patch }) => {
+      if (starting) {
+        setStartingView(current => patchView({
+          state: {
+            ...state,
+            view: current ?? view,
+          },
+          input: patch,
+        }))
+
+        return true
+      }
+
+      return persistView({ patch })
+    },
+    [
+      starting,
+      state,
+      view,
+      persistView,
+    ],
+  )
 
   const createTask = ({
     project,
