@@ -1,7 +1,7 @@
 import { desktopProfile } from './profile.ts'
 import { limitPermissions } from './permissions.ts'
 import { desktopUpdates } from './updates.ts'
-import { autoUpdater, app, BrowserWindow, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
+import { autoUpdater, app, BrowserWindow, systemPreferences, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -260,6 +260,9 @@ async function createWindow() {
   limitPermissions({
     session: contents.session,
     origin: () => server ? new URL(server).origin : undefined,
+    requestMicrophone: () => process.platform === 'darwin'
+      ? systemPreferences.askForMediaAccess('microphone')
+      : Promise.resolve(true),
   })
 
   // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.

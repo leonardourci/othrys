@@ -166,9 +166,10 @@ test.each([
 
 test(
   'the desktop permission policy allows only audio capture from the current Othrys origin',
-  () => {
+  async () => {
     const setPermissionRequestHandler = vi.fn<Session['setPermissionRequestHandler']>()
     const setPermissionCheckHandler = vi.fn<Session['setPermissionCheckHandler']>()
+    const requestMicrophone = vi.fn(async () => true)
     let origin = 'http://localhost:4747'
     limitPermissions({
       session: {
@@ -176,6 +177,7 @@ test(
         setPermissionCheckHandler,
       },
       origin: () => origin,
+      requestMicrophone,
     })
     const request = setPermissionRequestHandler.mock.lastCall![0]!
     const check = setPermissionCheckHandler.mock.lastCall![0]!
@@ -252,8 +254,11 @@ test(
           ...('mediaTypes' in item ? { mediaTypes: item.mediaTypes } : {}),
         } as PermissionRequest,
       )
+      await Promise.resolve()
       expect(answer).toHaveBeenCalledExactlyOnceWith(item.allowed)
     }
+
+    expect(requestMicrophone).toHaveBeenCalledOnce()
 
     for (const item of [
       {
@@ -318,5 +323,65 @@ test(
         mediaType: 'audio',
       },
     )).toBe(true)
+  },
+)
+
+test.each([
+  {
+    consent: true,
+    changeOrigin: false,
+    allowed: true,
+  },
+  {
+    consent: false,
+    changeOrigin: false,
+    allowed: false,
+  },
+  {
+    consent: true,
+    changeOrigin: true,
+    allowed: false,
+  },
+])(
+  'desktop microphone capture waits for native consent ($consent, server changed: $changeOrigin)',
+  async ({
+    consent,
+    changeOrigin,
+    allowed,
+  }) => {
+    const setPermissionRequestHandler = vi.fn<Session['setPermissionRequestHandler']>()
+    const setPermissionCheckHandler = vi.fn<Session['setPermissionCheckHandler']>()
+    const prompt = Promise.withResolvers<boolean>()
+    const requestMicrophone = vi.fn(() => prompt.promise)
+    let origin = 'https://othrys.test'
+    limitPermissions({
+      session: {
+        setPermissionRequestHandler,
+        setPermissionCheckHandler,
+      },
+      origin: () => origin,
+      requestMicrophone,
+    })
+    const request = setPermissionRequestHandler.mock.lastCall![0]!
+    const answer = vi.fn()
+    request(
+      {} as WebContents,
+      'media',
+      answer,
+      {
+        requestingUrl: origin,
+        mediaTypes: ['audio'],
+      } as PermissionRequest,
+    )
+    expect(requestMicrophone).toHaveBeenCalledOnce()
+    expect(answer).not.toHaveBeenCalled()
+
+    if (changeOrigin) {
+      origin = 'https://new-server.test'
+    }
+
+    prompt.resolve(consent)
+    await Promise.resolve()
+    expect(answer).toHaveBeenCalledExactlyOnceWith(allowed)
   },
 )
