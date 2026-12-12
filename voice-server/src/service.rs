@@ -699,7 +699,14 @@ mod tests {
             .warm(json!({"lease":warm["lease"],"release":true,"discard":true}))
             .await;
         fs::remove_file(hold).unwrap();
-        running.phase("unloaded").await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while running.service.loading.load(Ordering::SeqCst) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(running.status().await["phase"], "unloaded");
         assert!(running.service.engine.lock().await.is_none());
         #[cfg(unix)]
         running.worker_exited().await;
