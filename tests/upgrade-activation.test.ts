@@ -16,42 +16,30 @@ import { git, upgradeFolder } from './setup/upgrade.ts'
 const processScan = vi.hoisted(() => ({ pids: undefined as number[] | undefined }))
 
 vi.mock(
-  'node:child_process',
+  '#core/run-process.ts',
   async () => {
-    const real = await vi.importActual<typeof import('node:child_process')>('node:child_process')
+    const real = await vi.importActual<typeof import('#core/run-process.ts')>('#core/run-process.ts')
 
     return {
       ...real,
-      // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
-      execFileSync: (...invocation: unknown[]) => {
-        const [
+      runFile: async ({
+        command,
+        args,
+        ...request
+      }: Parameters<typeof real.runFile>[0]) => {
+        const pids = command === '/bin/ps' && args[0] === '-axww' ? processScan.pids : undefined
+        const result = await real.runFile({
+          ...request,
           command,
-          args,
-          options,
-        ] = invocation
+          args: pids ? [
+            '-ww',
+            '-p',
+            pids.join(','),
+            ...args.slice(1),
+          ] : args,
+        })
 
-        if (!processScan.pids || !Array.isArray(args) || args[0] !== '-axww') {
-          return Reflect.apply(
-            real.execFileSync,
-            undefined,
-            invocation,
-          )
-        }
-
-        return Reflect.apply(
-          real.execFileSync,
-          undefined,
-          [
-            command,
-            [
-              '-ww',
-              '-p',
-              processScan.pids.join(','),
-              ...args.slice(1),
-            ],
-            options,
-          ],
-        )
+        return result
       },
     }
   },
@@ -966,7 +954,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         activatePendingBuild({ root: checkout })
       }
 
-      reclaimInactiveBuilds({ root: checkout })
+      await reclaimInactiveBuilds({ root: checkout })
       expect(await page()).toContain('New runtime')
       expect(readFileSync(
         join(
@@ -983,7 +971,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       server.kill('SIGTERM')
       await stopped
       processScan.pids = [process.pid]
-      reclaimInactiveBuilds({ root: checkout })
+      await reclaimInactiveBuilds({ root: checkout })
       expect(existsSync(serving)).toBe(false)
     }
   },

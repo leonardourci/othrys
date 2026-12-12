@@ -371,7 +371,7 @@ export async function restartOthrys() {
   }
 
   if (activeBuildDirectory({ root: OTHRYS_ROOT }) !== activeBefore) {
-    reclaimInactiveBuilds({ root: OTHRYS_ROOT })
+    await reclaimInactiveBuilds({ root: OTHRYS_ROOT })
   }
 
   return {
