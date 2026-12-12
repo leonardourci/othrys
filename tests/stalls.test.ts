@@ -5,7 +5,9 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
 import type { Link } from '#tasks/delivery/model.ts'
+import { ownerGates } from '#tasks/owner-gates.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
@@ -1277,6 +1279,94 @@ test.each([
       await observeStallPolls()
       expect(main.received.some(text => text.includes(alarm))).toBe(false)
     }
+  },
+)
+
+test.each([
+  {
+    gate: 'owner question',
+    number: 109,
+  },
+  {
+    gate: 'permission request',
+    number: 110,
+  },
+])(
+  'pending PR checks wake Titan while an unrelated $gate pauses worker rechecks',
+  async ({
+    gate,
+    number,
+  }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const { key } = await stalledPullRequest({
+      titan,
+      number,
+      draft: false,
+      checks: '0 passed, 1 total',
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: A separate investigation until 10',
+    })
+    const { id } = await titan.task({ key })
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        const card = writer.state.cards[id]!
+        const event = {
+          v: 1 as const,
+          seq: writer.state.seq + 1,
+          id: `unrelated-gate:${id}`,
+          at: new Date().toISOString(),
+          actor: 'titan',
+          cardId: id,
+        }
+
+        if (gate === 'owner question') {
+          writer.append({
+            event: {
+              ...event,
+              type: 'task.asked',
+              data: {
+                id: 'unrelated',
+                audience: 'owner',
+                question: 'Which example should the worker use?',
+              },
+            },
+          })
+        } else {
+          writer.append({
+            event: {
+              ...event,
+              type: 'task.permission',
+              data: {
+                id: 'unrelated',
+                session: card.sessionIds![0]!,
+                tool: 'Bash',
+                input: { command: 'pwd' },
+                status: 'pending',
+              },
+            },
+          })
+        }
+      },
+    })
+
+    const gates = () => ownerGates({ card: loadTitan({ titanId: titan.id }).state.cards[id]! })
+    const expectedGate = gate === 'owner question' ? 'ask:unrelated' : 'permission:unrelated'
+    expect(gates()).toContain(expectedGate)
+
+    stallClockOffsetMs += 21 * MINUTE
+    await until({
+      what: 'pending checks to reach Titan while the gate is open',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${id}) checks:`)),
+    })
+    expect(gates()).toContain(expectedGate)
+    expect(main.received.some(text => text.includes(`(othrys-task:${id}) wait recheck:`))).toBe(false)
   },
 )
 

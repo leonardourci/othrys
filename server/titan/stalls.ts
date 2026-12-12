@@ -326,31 +326,6 @@ export function createStallChecks({
       return []
     }
 
-    const requests = pendingPermissions({ card })
-
-    if (requests.length) {
-      return requests.flatMap(p => {
-        const waited = p.at ? now - Date.parse(p.at) : 0
-
-        if (waited < stallDelay) {
-          return []
-        }
-
-        return [
-          {
-            id: `stall:${p.id}`,
-            card: card.id,
-            kind: 'permission',
-            detail: `${p.tool} has waited ${Math.round(waited / 1000)} s for an answer`,
-          },
-        ]
-      })
-    }
-
-    if (ownerGates({ card }).length > 0) {
-      return []
-    }
-
     const pending = card.links.flatMap<StallItem>(link => {
       if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
         || pendingChecks({ checks: link.checks }) === 0
@@ -392,6 +367,31 @@ export function createStallChecks({
     now: number
     recheck: number
   }): StallItem[] => {
+    const requests = pendingPermissions({ card })
+
+    if (requests.length) {
+      return requests.flatMap(p => {
+        const waited = p.at ? now - Date.parse(p.at) : 0
+
+        if (waited < stallDelay) {
+          return []
+        }
+
+        return [
+          {
+            id: `stall:${p.id}`,
+            card: card.id,
+            kind: 'permission',
+            detail: `${p.tool} has waited ${Math.round(waited / 1000)} s for an answer`,
+          },
+        ]
+      })
+    }
+
+    if (ownerGates({ card }).length > 0) {
+      return []
+    }
+
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
