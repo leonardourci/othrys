@@ -300,9 +300,9 @@ test(
       'utf8',
     ).trim()
       .split('\n')).toHaveLength(1)
-    const now = Date.now()
+    const now = performance.now()
     const clock = vi.spyOn(
-      Date,
+      performance,
       'now',
     ).mockReturnValue(now + 1001)
 
@@ -339,9 +339,9 @@ test(
     }
     const originalPath = process.env.PATH
     const pathClock = vi.spyOn(
-      Date,
+      performance,
       'now',
-    ).mockReturnValue(Date.now())
+    ).mockReturnValue(performance.now())
 
     try {
       process.env.PATH = `${fake.folder}:${originalPath}`

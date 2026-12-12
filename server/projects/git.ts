@@ -13,6 +13,8 @@ const READ_COMMANDS = new Set([
   'show',
   'show-ref',
   'merge-base',
+  'for-each-ref',
+  'ls-remote',
 ])
 
 export const COPY_TIMEOUT_MS = 120_000

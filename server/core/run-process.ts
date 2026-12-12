@@ -262,7 +262,7 @@ export function runFile({
   if (key !== undefined) {
     const known = reads.get(key)
 
-    if (known && known.expires > Date.now()) {
+    if (known && known.expires > performance.now()) {
       reads.delete(key)
       reads.set(
         key,
@@ -305,7 +305,7 @@ export function runFile({
             key,
             {
               output,
-              expires: Date.now() + cacheMs,
+              expires: performance.now() + cacheMs,
             },
           )
 
