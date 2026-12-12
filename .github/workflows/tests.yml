@@ -50,6 +50,7 @@ jobs:
             const tests = selected.checks.includes('Lint, build and tests') ? 'all' : 'none'
             const voice = paths.some(path =>
               ((path.startsWith('voice-server/') || path.startsWith('scripts/voice/')) && !path.endsWith('.md')) ||
+              ['server/store/storage.ts', 'server/cli/version.ts', 'server/cli/voice-inputs.ts', 'server/core/run-process.ts', 'server/voice/protocol.ts'].includes(path) ||
               path === '.github/workflows/voice-build.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
@@ -142,12 +143,30 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
     environment: ci
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Install artifact lookup CLI
+        run: npm install --prefix "${{ runner.temp }}/voice-tools" --no-save --ignore-scripts gh-axi@0.1.53
+      - name: Record voice build inputs
+        run: node --conditions=source scripts/voice/prepare.ts prepare
+      - name: Check voice program reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHRYS_GH_AXI: ${{ runner.temp }}/voice-tools/node_modules/gh-axi/dist/bin/gh-axi.js
+        run: node --conditions=source scripts/voice/prepare.ts reuse
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
