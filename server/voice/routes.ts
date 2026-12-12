@@ -80,7 +80,10 @@ export async function voiceRoute({
   service: ReturnType<typeof createVoiceService>
 }): Promise<void> {
   const name = path.slice('/api/voice/'.length)
-  const route = Object.hasOwn(ROUTES, name) ? ROUTES[name] : undefined
+  const route = Object.hasOwn(
+    ROUTES,
+    name,
+  ) ? ROUTES[name] : undefined
 
   if (!route) {
     return reply({
