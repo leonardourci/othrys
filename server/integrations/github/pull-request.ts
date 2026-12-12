@@ -234,9 +234,9 @@ export async function githubApiPages({
   key?: string
 }): Promise<unknown[]> {
   const result: unknown[] = []
+  const separator = path.includes('?') ? '&' : '?'
 
   for (let page = 1; ; page++) {
-    const separator = path.includes('?') ? '&' : '?'
     const pagePath = `${path}${separator}per_page=${API_PAGE_SIZE}&page=${page}`
     const value = await githubApi({ args: [pagePath] })
     let items: unknown = value
