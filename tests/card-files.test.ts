@@ -310,6 +310,14 @@ test(
   'without snapshot.json the state files start a card and a card with a broken pair is rebuilt from its log',
   async () => {
     const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Persist Titan state for recovery',
+      ],
+    })
     const make = async ({ title }: { title: string }) => (await titan.owner({
       args: [
         'task',
