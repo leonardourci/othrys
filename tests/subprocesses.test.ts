@@ -7,6 +7,7 @@ import { runFile, runProcess } from '#core/run-process.ts'
 import { createFileIndex } from '#projects/file-index.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
+import { quietNativeWatch } from './setup/watch.ts'
 
 let othrys: Othrys
 
@@ -182,6 +183,7 @@ test(
     )
     mkdirSync(root)
     const originalPath = process.env.PATH
+    quietNativeWatch({ root })
     const index = createFileIndex()
     const read = () => index.projectFiles({ roots: [root] })
     const executable = readFileSync(fake.command)
