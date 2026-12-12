@@ -9,6 +9,7 @@ import { openTitan } from './page.ts'
 
 let othrys: Othrys
 let installed = false
+let downloading = false
 let downloads = 0
 let deletions = 0
 let capabilities = {
@@ -23,7 +24,7 @@ const engine = createServer((
   res,
 ) => {
   if (req.method === 'POST' && req.url === '/voice/download') {
-    installed = true
+    downloading = true
     downloads += 1
   }
 
@@ -47,14 +48,25 @@ const engine = createServer((
     license: 'Apache-2.0',
     installed: second ? false : installed,
   }
+  let phase = 'missing'
+  let downloadedBytes = 0
+
+  if (downloading) {
+    phase = 'downloading'; downloadedBytes = 1176180928
+  }
+
+  if (model.installed) {
+    phase = 'ready'; downloadedBytes = 2352361856
+  }
+
   res.writeHead(
     200,
     { 'content-type': 'application/json' },
   ).end(JSON.stringify({
-    phase: installed ? 'ready' : 'missing',
+    phase,
     model,
     models: [model],
-    downloadedBytes: installed ? 2352361856 : 0,
+    downloadedBytes,
     totalBytes: 2352361856,
     capabilities,
   }))
@@ -134,6 +146,17 @@ test(
         exact: true,
       },
     ).click()
+    await page.getByRole('status').filter({ hasText: 'Downloading 50%' })
+      .waitFor()
+    expect(await page.getByRole(
+      'button',
+      {
+        name: 'Download model',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
+    downloading = false
+    installed = true
     await page.getByRole(
       'listitem',
       {
