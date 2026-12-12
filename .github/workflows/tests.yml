@@ -143,8 +143,6 @@ jobs:
     environment: ci
     runs-on: windows-2025
     timeout-minutes: 20
-    env:
-      RUSTFLAGS: '-C target-feature=+crt-static'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -154,7 +152,7 @@ jobs:
           components: clippy
       - name: Set portable voice build options
         shell: bash
-        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+        run: cat scripts/voice/portable.env scripts/voice/windows.env >> "$GITHUB_ENV"
       - name: Native checks
         run: cargo clippy --locked --manifest-path voice-server/Cargo.toml --all-targets -- -D warnings
       - name: Native HTTP API
