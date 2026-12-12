@@ -280,6 +280,8 @@ test(
       })
       pid = undefined
     } finally {
+      await server.stop()
+
       if (pid) {
         killFixture({ pid })
       }
