@@ -416,8 +416,14 @@ test.skipIf(process.platform !== 'darwin')(
   async () => {
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
-    const refreshed = join(directory, 'refreshed.txt')
-    const disabledRefresh = join(directory, 'disabled-refresh.txt')
+    const refreshed = join(
+      directory,
+      'refreshed.txt',
+    )
+    const disabledRefresh = join(
+      directory,
+      'disabled-refresh.txt',
+    )
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
@@ -473,8 +479,14 @@ test.skipIf(process.platform !== 'darwin')(
   async () => {
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
-    const refreshing = join(directory, 'refreshing.txt')
-    const refreshReleased = join(directory, 'refresh-released.txt')
+    const refreshing = join(
+      directory,
+      'refreshing.txt',
+    )
+    const refreshReleased = join(
+      directory,
+      'refresh-released.txt',
+    )
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
