@@ -33,19 +33,23 @@ await mkdir(
 )
 
 async function describe({
+  directory,
+  version,
   platform,
   architecture,
 }: {
+  directory: string
+  version: string
   platform: string
   architecture: string
 }) {
   const file = voiceAssetFilename({
-    version: version!,
+    version,
     platform,
     architecture,
   })
   const path = join(
-    directory!,
+    directory,
     file,
   )
   const stat = await lstat(path)
@@ -63,7 +67,7 @@ async function describe({
   return {
     platform,
     architecture,
-    version: version!,
+    version,
     file,
     bytes: stat.size,
     sha256: checksum.digest('hex'),
@@ -74,7 +78,11 @@ if (operation === 'manifest') {
   const assets = []
 
   for (const target of VOICE_TARGETS) {
-    assets.push(await describe(target))
+    assets.push(await describe({
+      directory,
+      version,
+      ...target,
+    }))
   }
 
   await writeFile(
@@ -123,7 +131,11 @@ if (operation === 'manifest') {
       ],
       { encoding: 'utf8' },
     ).trim()
-    const asset = await describe(target)
+    const asset = await describe({
+      directory,
+      version,
+      ...target,
+    })
     await writeFile(
       join(
         directory,

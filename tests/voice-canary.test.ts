@@ -58,19 +58,14 @@ const asset = {
 let service: ReturnType<typeof createVoiceService> | undefined
 const network = fetch
 
-// eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
-const localFetch: typeof fetch = (
-  input,
-  options,
-) => {
+const localFetch: typeof fetch = (...args: Parameters<typeof fetch>) => {
+  const [input] = args
+
   if (new URL(String(input)).hostname !== '127.0.0.1') {
     throw new Error('Unexpected network request in canary fixture')
   }
 
-  return network(
-    input,
-    options,
-  )
+  return network(...args)
 }
 
 const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {}) => writeFileSync(
