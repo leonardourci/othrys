@@ -4,6 +4,11 @@ import type { Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
+type MicrophoneTestWindow = Window & {
+  voiceGain?: GainNode
+  voiceCloses?: number
+}
+
 const MOCKED = 'This is a mocked transcription of what you said.'
 const WIDE = {
   width: 1440,
@@ -23,20 +28,33 @@ beforeAll(async () => {
 const stubMicrophone = ({
   denied = false,
   mock = true,
+  silent = false,
 }: {
   denied?: boolean
   mock?: boolean
+  silent?: boolean
 } = {}) => async ({ page }: { page: Page }) => {
   await page.addInitScript(
     ({
       blocked,
       mocked,
+      quiet,
     }) => {
       if (mocked) {
         localStorage.setItem(
           'othrys-voice',
           'mock',
         )
+      }
+
+      const state = window as MicrophoneTestWindow
+      state.voiceCloses = 0
+      const close = AudioContext.prototype.close
+
+      AudioContext.prototype.close = function () {
+        state.voiceCloses = (state.voiceCloses ?? 0) + 1
+
+        return close.call(this)
       }
 
       navigator.mediaDevices.getUserMedia = async () => {
@@ -50,7 +68,11 @@ const stubMicrophone = ({
         const context = new AudioContext()
         const destination = context.createMediaStreamDestination()
         const tone = context.createOscillator()
-        tone.connect(destination)
+        const gain = context.createGain()
+        gain.gain.value = quiet ? 0 : 1
+        state.voiceGain = gain
+        tone.connect(gain)
+        gain.connect(destination)
         tone.start()
 
         return destination.stream
@@ -59,6 +81,7 @@ const stubMicrophone = ({
     {
       blocked: denied,
       mocked: mock,
+      quiet: silent,
     },
   )
 }
@@ -66,6 +89,7 @@ const stubMicrophone = ({
 async function openChat({
   denied,
   mock,
+  silent,
   viewport = WIDE,
   touch = false,
   reply,
@@ -73,6 +97,7 @@ async function openChat({
 }: {
   denied?: boolean
   mock?: boolean
+  silent?: boolean
   viewport?: typeof WIDE
   touch?: boolean
   reply?: string
@@ -114,6 +139,7 @@ async function openChat({
     beforeLoad: stubMicrophone({
       denied,
       mock,
+      silent,
     }),
   })
   const workspace = page.locator('[data-titan-workspace][data-active=true]')
@@ -834,5 +860,96 @@ test(
       'group',
       { name: /^Comment \d+$/ },
     ).count()).toBe(0)
+  },
+)
+
+test(
+  'the recording waveform stays flat in silence and follows real sound with motion and lifecycle cleanup',
+  async () => {
+    const {
+      page,
+      workspace,
+    } = await openChat({
+      silent: true,
+      viewport: PHONE,
+    })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Stop recording',
+        exact: true,
+      },
+    ).waitFor()
+    const levels = () => page.evaluate(() => Array.from(
+      document.querySelectorAll('.voice-wave i'),
+    ).filter(bar => bar.getClientRects().length)
+      .map(
+        bar => new DOMMatrixReadOnly(getComputedStyle(bar).transform).d,
+      ))
+    const silence = await page.evaluate(async () => {
+      const samples: number[] = []
+
+      for (let frame = 0; frame < 8; frame++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+
+        for (const bar of document.querySelectorAll('.voice-wave i')) {
+          if (bar.getClientRects().length) {
+            samples.push(new DOMMatrixReadOnly(getComputedStyle(bar).transform).d)
+          }
+        }
+      }
+
+      return samples
+    })
+    expect(silence.length).toBeGreaterThan(0)
+    expect(Math.max(...silence)).toBeCloseTo(
+      0.1,
+      3,
+    )
+    expect(Math.min(...silence)).toBeCloseTo(
+      0.1,
+      3,
+    )
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0.2
+    })
+    await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0.002
+    })
+    await expect.poll(async () => Math.max(...await levels())).toBeCloseTo(
+      0.1,
+      3,
+    )
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0.2
+    })
+    await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(async () => Math.max(...await levels())).toBeCloseTo(
+      0.1,
+      3,
+    )
+    const closed = () => page.evaluate(() => (window as MicrophoneTestWindow).voiceCloses)
+    await expect.poll(closed).toBe(1)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Stop recording',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => workspace.locator('.voice-wave').count()).toBe(0)
+    await expect.poll(closed).toBe(2)
   },
 )
