@@ -1289,5 +1289,27 @@ test(
     stallClockOffsetMs += 21 * MINUTE
     await observeStallPolls()
     expect(alarms()).toBe(repeated)
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: true,
+        checks: '0 passed, 1 total',
+      }),
+    )
+    await followPullRequests({
+      titanId: titan.id,
+      tell: async () => {},
+      now: () => Date.now() + stallClockOffsetMs,
+    })
+    await observeStallPolls()
+    expect(alarms()).toBe(repeated)
+
+    stallClockOffsetMs += 21 * MINUTE
+    await until({
+      what: 'the new pending checks to wake Titan on their own deadline',
+      check: () => alarms() === repeated + 1,
+    })
   },
 )

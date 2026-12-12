@@ -363,7 +363,7 @@ export function createStallChecks({
           id: `pending-checks:${card.id}:${link.url}:${link.pendingChecksSince}`,
           card: card.id,
           kind: 'checks',
-          detail: `${link.url} checks are still pending after 20 minutes (${link.checks}); inspect the workflow for a queued run or environment approval and nudge the worker`,
+          detail: `${link.url} checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). Inspect the workflow for a queued run or environment approval and nudge the worker.`,
           fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
           mainOnly: true,
         },
