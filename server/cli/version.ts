@@ -1,5 +1,6 @@
 import { runFile } from '#core/run-process.ts'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { replaceFile } from '#store/storage.ts'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
@@ -44,13 +45,19 @@ const canary = ({
   commits: string
 }) => `v${major}.${minor}.${patch}-canary.${commits}`
 
-async function sinceRelease({ root }: { root: string }): Promise<OthrysVersion | undefined> {
+async function sinceRelease({
+  root,
+  commit,
+}: {
+  root: string
+  commit: string
+}): Promise<string | undefined> {
   const releaseTags = (await git({
     root,
     args: [
       'tag',
       '--merged',
-      'HEAD',
+      commit,
     ],
   })).split('\n')
     .filter(tag => RELEASE_TAG.test(tag))
@@ -69,7 +76,7 @@ async function sinceRelease({ root }: { root: string }): Promise<OthrysVersion |
       '--always',
       `--abbrev=${COMMIT_LENGTH}`,
       ...releaseTags.map(tag => `--match=${tag}`),
-      'HEAD',
+      commit,
     ],
   }))
 
@@ -82,16 +89,12 @@ async function sinceRelease({ root }: { root: string }): Promise<OthrysVersion |
     minor,
     patch,
     distance,
-    commit,
   ] = described
 
   const release = `v${major}.${minor}.${patch}`
 
   if (distance === '0') {
-    return {
-      label: release,
-      commit,
-    }
+    return release
   }
 
   const merges = await git({
@@ -101,19 +104,16 @@ async function sinceRelease({ root }: { root: string }): Promise<OthrysVersion |
       '--count',
       '--first-parent',
       '--merges',
-      `refs/tags/${release}..HEAD`,
+      `refs/tags/${release}..${commit}`,
     ],
   })
 
-  return {
-    label: canary({
-      major,
-      minor,
-      patch: BigInt(patch) + 1n,
-      commits: merges,
-    }),
-    commit,
-  }
+  return canary({
+    major,
+    minor,
+    patch: BigInt(patch) + 1n,
+    commits: merges,
+  })
 }
 
 export async function gitVersion({ root }: { root: string }): Promise<OthrysVersion | undefined> {
@@ -130,8 +130,19 @@ export async function gitVersion({ root }: { root: string }): Promise<OthrysVers
       return undefined
     }
 
-    return await sinceRelease({ root }) ?? {
-      label: canary({
+    const commit = await git({
+      root,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+
+    return {
+      label: await sinceRelease({
+        root,
+        commit,
+      }) ?? canary({
         major: '0',
         minor: '0',
         patch: 1n,
@@ -141,18 +152,11 @@ export async function gitVersion({ root }: { root: string }): Promise<OthrysVers
             'rev-list',
             '--count',
             '--first-parent',
-            'HEAD',
+            commit,
           ],
         }),
       }),
-      commit: await git({
-        root,
-        args: [
-          'rev-parse',
-          `--short=${COMMIT_LENGTH}`,
-          'HEAD',
-        ],
-      }),
+      commit,
     }
   } catch {
     return undefined
@@ -168,13 +172,13 @@ export const writeBuildVersion = ({
 }: {
   out: string
   version: OthrysVersion
-}) => writeFileSync(
-  join(
+}) => replaceFile({
+  path: join(
     out,
     VERSION_FILE,
   ),
-  JSON.stringify(version),
-)
+  text: JSON.stringify(version),
+})
 
 const OTHRYS_ROOT = join(
   import.meta.dirname,
@@ -232,9 +236,73 @@ const versionFolder = join(
   import.meta.dirname,
   '..',
 )
+
+async function installedBuildVersion(): Promise<OthrysVersion> {
+  const saved = readBuildVersion({ out: versionFolder })
+
+  if (!saved) {
+    return packageVersion()
+  }
+
+  if (!saved.commit || saved.commit.length >= 40) {
+    return saved
+  }
+
+  let commit: string
+
+  try {
+    const matchingObjects = await git({
+      root: OTHRYS_ROOT,
+      args: [
+        'rev-parse',
+        `--disambiguate=${saved.commit}`,
+      ],
+    })
+
+    if (!matchingObjects || matchingObjects.includes('\n')) {
+      return saved
+    }
+
+    commit = await git({
+      root: OTHRYS_ROOT,
+      args: [
+        'rev-parse',
+        '--verify',
+        `${matchingObjects}^{commit}`,
+      ],
+    })
+
+    if (commit !== matchingObjects) {
+      return saved
+    }
+  } catch {
+    return saved
+  }
+
+  const recovered = {
+    ...saved,
+    commit,
+  }
+
+  try {
+    writeBuildVersion({
+      out: versionFolder,
+      version: recovered,
+    })
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+
+    if (code !== 'EACCES' && code !== 'EPERM' && code !== 'EROFS') {
+      throw error
+    }
+  }
+
+  return recovered
+}
+
 export const runningVersion = import.meta.url.endsWith('.ts')
   ? await buildVersion({ root: OTHRYS_ROOT })
-  : readBuildVersion({ out: versionFolder }) ?? packageVersion()
+  : await installedBuildVersion()
 
 export function installedVersion(): string {
   const {
@@ -242,5 +310,8 @@ export function installedVersion(): string {
     commit,
   } = runningVersion
 
-  return commit ? `${label}+${commit}` : label
+  return commit ? `${label}+${commit.slice(
+    0,
+    COMMIT_LENGTH,
+  )}` : label
 }

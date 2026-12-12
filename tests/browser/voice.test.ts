@@ -362,6 +362,7 @@ test(
     ).click()
     const alert = workspace.getByRole('alert').filter({ hasText: 'Microphone access is blocked' })
     await alert.waitFor()
+    expect(await alert.textContent()).toContain('your device’s settings for Othrys')
     expect(await alert.getByRole(
       'button',
       { name: 'Retry' },
