@@ -309,7 +309,7 @@ export function createConnectionRequests({
         return
       }
 
-      const retry = optimistic || !!creation || retryable({
+      const retry = optimistic || !!creation || (connection.starting && startupRead) || retryable({
         name,
         args,
       })
