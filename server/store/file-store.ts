@@ -1,11 +1,13 @@
+import type { SnapshotReader } from './file-home.ts'
+import { finishLoading, finishLoadingAsync } from './loading.ts'
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
 import { createTitanFiles, createTaskFiles, titanFiles, moveTaskFiles, taskFiles } from './file-home.ts'
 import { appendLog, plainJson, type LogFact, type LogPosition } from './log.ts'
-import { writeSnapshot, type FileSnapshot } from './snapshot.ts'
+import { writeSnapshot } from './snapshot.ts'
 import { privateDir } from './storage.ts'
-import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
+import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, loadFileMemorySteps, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
 
 const GROUP_COMMIT_MS = 5
 const openHomes = new Set<string>()
@@ -102,14 +104,14 @@ function copyAccepted({ accepted }: {
   ]))
 }
 
-export function openFileStore<Titan, Task>({
+function* openFileStoreSteps<Titan, Task>({
   home: requestedHome,
   reduceTitan,
   reduceTask,
   snapshotFromStateFiles,
 }: {
   home: string
-  snapshotFromStateFiles?: ({ dir }: { dir: string }) => FileSnapshot | undefined
+  snapshotFromStateFiles?: SnapshotReader
 } & FileReducers<Titan, Task>) {
   const requestedPath = resolve(requestedHome)
   const parent = statSync(
@@ -161,7 +163,7 @@ export function openFileStore<Titan, Task>({
 
   try {
     privateDir({ dir: home })
-    memory = loadFileMemory({
+    memory = yield* loadFileMemorySteps({
       home,
       reducers,
       snapshotFromStateFiles,
@@ -353,7 +355,9 @@ export function openFileStore<Titan, Task>({
       return failure
     }
 
-    function stageWrite({ job }: { job: Pick<Write<Titan, Task>, 'scope' | 'create' | 'decide'> }): Receipt[] {
+    function stageWrite({
+      job,
+    }: { job: Pick<Write<Titan, Task>, 'scope' | 'create' | 'decide'> }): Receipt[] {
       const { scope } = job
       const parent = working.get(scope.titan)
 
@@ -990,4 +994,16 @@ export function openFileStore<Titan, Task>({
       return closing
     },
   }
+}
+
+export function openFileStore<Titan, Task>({
+  ...options
+}: Parameters<typeof openFileStoreSteps<Titan, Task>>[0]) {
+  return finishLoading({ steps: openFileStoreSteps(options) })
+}
+
+export function openFileStoreAsync<Titan, Task>({
+  ...options
+}: Parameters<typeof openFileStoreSteps<Titan, Task>>[0]) {
+  return finishLoadingAsync({ steps: openFileStoreSteps(options) })
 }
