@@ -1,6 +1,7 @@
+import { finishLoading } from '#store/loading.ts'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
-import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
+import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { projectSession, sessionId } from '#workers/session-attachments.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
@@ -91,7 +92,7 @@ export function turnFact({
   }
 }
 
-export function readActivity({
+export function* readActivitySteps({
   path,
   readOnly,
   cached,
@@ -99,7 +100,7 @@ export function readActivity({
   path: string
   readOnly: boolean
   cached?: ActivityLog
-}): ActivityLog {
+}): Generator<void, ActivityLog> {
   if (cached?.unreadable) {
     return cached
   }
@@ -118,7 +119,7 @@ export function readActivity({
       }
     }
 
-    const position = readLog({
+    const position = yield* readLogSteps({
       path,
       readOnly,
       accept: ({ entry }) => {
@@ -156,6 +157,10 @@ export function readActivity({
       unreadable: true,
     }
   }
+}
+
+export function readActivity({ ...options }: Parameters<typeof readActivitySteps>[0]): ActivityLog {
+  return finishLoading({ steps: readActivitySteps(options) })
 }
 
 export function appendActivity({

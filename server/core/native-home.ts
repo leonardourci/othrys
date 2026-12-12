@@ -1,25 +1,25 @@
+import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from './command-meta.ts'
 import { existsSync, linkSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { openFileStore } from '#store/file-store.ts'
+import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 import { canonical, othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { privateDir, writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
-import { generatedSeq } from '#store/ids.ts'
 import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
-import { writeTaskStates } from '#tasks/state-file.ts'
+import { writeTaskStates, writeTaskStateSteps } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
-import { snapshotFromStateFiles } from './card-files.ts'
+import { snapshotFromStateFiles, snapshotFromStateFilesSteps } from './card-files.ts'
 import { saveExistingEventNumbersOnce } from './numbers-file.ts'
-import { NativePositions } from './native-positions.ts'
+import { NativePositions, nextNativePosition } from './native-positions.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
-import { activityPath, readActivity, restoreTurns, type ActivityEntry, type ActivityLog } from './activity-log.ts'
+import { activityPath, readActivity, readActivitySteps, restoreTurns, type ActivityEntry, type ActivityLog } from './activity-log.ts'
 import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
@@ -62,19 +62,6 @@ type NativeView = NonNullable<ReturnType<NativeFiles['read']>>
 
 const homes = new Map<string, NativeHome>()
 
-function nextPosition({
-  after,
-  id,
-}: {
-  after: number
-  id: string
-}): number {
-  return Math.max(
-    after + 1,
-    generatedSeq({ id }),
-  )
-}
-
 function errorCard({
   id,
   issue,
@@ -116,7 +103,7 @@ function errorCard({
   }
 }
 
-function loadedState({
+function* loadedStateSteps({
   view,
   positions,
   turns,
@@ -124,9 +111,29 @@ function loadedState({
   view: NativeView
   positions: NativePositions
   turns: ActivityEntry[]
-}): TitanState {
+}): Generator<void, TitanState> {
   if (view.issue) {
     throw view.issue
+  }
+
+  const tasks: [string, NativeState][] = []
+
+  for (const [
+    id,
+    value,
+  ] of view.tasks) {
+    if (value.state) {
+      tasks.push([
+        id,
+        nativeReferences({
+          value: value.state,
+          ids: positions,
+          restore: true,
+        }) as NativeState,
+      ])
+    }
+
+    yield
   }
 
   const state = assembleNative({
@@ -136,19 +143,7 @@ function loadedState({
       ids: positions,
       restore: true,
     }) as NativeState,
-    tasks: [...view.tasks].flatMap(([
-      id,
-      value,
-    ]) => value.state ? [
-      [
-        id,
-        nativeReferences({
-          value: value.state,
-          ids: positions,
-          restore: true,
-        }) as NativeState,
-      ] as [string, NativeState],
-    ] : []),
+    tasks,
   })
 
   for (const [
@@ -314,18 +309,34 @@ export class NativeHome {
 
   private tail: Promise<unknown> = Promise.resolve()
   private closing?: Promise<void>
-  private snapshotTimer: ReturnType<typeof setInterval>
+  private snapshotTimer?: ReturnType<typeof setInterval>
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
 
-  constructor({ path }: { path: string }) {
+  constructor({
+    path,
+    files,
+    initialize = true,
+  }: {
+    path: string
+    files?: NativeFiles
+    initialize?: boolean
+  }) {
     this.path = path
-    this.files = openFileStore({
+    this.files = files ?? openFileStore({
       home: path,
       reduceTitan: reduceNative,
       reduceTask: reduceNative,
       snapshotFromStateFiles,
     })
+
+    if (initialize) {
+      finishLoading({ steps: this.initializeSteps() })
+    }
+  }
+
+  *initializeSteps(): Generator<void> {
+    const path = this.path
     const indexed = startupPhase({ name: 'home.references' })
     const timelines = new Map<string, {
       scope: string
@@ -367,7 +378,36 @@ export class NativeHome {
         entries: [...view.accepted.values()],
       })
 
+      const activityDirs = [
+        titanFiles({
+          home: path,
+          titan,
+        }),
+        ...[...view.tasks].filter(([
+          , task,
+        ]) => !task.issue).map(([task]) => taskFiles({
+          home: path,
+          titan,
+          task,
+        })),
+      ]
+
+      for (const dir of activityDirs) {
+        const activityFile = activityPath({ dir })
+        const activity = yield* readActivitySteps({
+          path: activityFile,
+          readOnly: false,
+          cached: this.activity.get(activityFile),
+        })
+        this.activity.set(
+          activityFile,
+          activity,
+        )
+        yield
+      }
+
       for (const turns of this.turnLogs({ titan })) {
+        yield
         add({
           titan,
           scope: turns.scope,
@@ -392,6 +432,7 @@ export class NativeHome {
         task,
         stored,
       ] of view.tasks) {
+        yield
         const accepted = [...stored.accepted.values()].sort((
           a,
           b,
@@ -432,6 +473,7 @@ export class NativeHome {
       ) => a.at.localeCompare(b.at) || a.n - b.n || a.id.localeCompare(b.id))
 
       for (const entry of entries) {
+        yield
         this.position({
           titan,
           scope: entry.scope,
@@ -518,7 +560,7 @@ export class NativeHome {
     })
     const known = positions.get(key)
     const clock = this.clocks.get(titan) ?? 0
-    const position = seq ?? known ?? nextPosition({
+    const position = seq ?? known ?? nextNativePosition({
       after: clock,
       id,
     })
@@ -558,7 +600,7 @@ export class NativeHome {
 
     for (const [key] of source) {
       if (!destination.has(key)) {
-        through = nextPosition({
+        through = nextNativePosition({
           after: through,
           id: nativeEventId({ key }),
         })
@@ -698,6 +740,10 @@ export class NativeHome {
   }
 
   read({ titan }: { titan: string }): NativeHeld {
+    return finishLoading({ steps: this.readSteps({ titan }) })
+  }
+
+  *readSteps({ titan }: { titan: string }): Generator<void, NativeHeld> {
     const current = this.records.get(titan)
 
     if (current && !current.stale) {
@@ -712,7 +758,7 @@ export class NativeHome {
       titanId: titan,
     })
     const view = this.files.read({ titan })
-    const state = view ? loadedState({
+    const state = view ? yield* loadedStateSteps({
       view,
       positions: this.references({ titan }),
       turns: this.turnsInSequence({ titan }),
@@ -728,6 +774,7 @@ export class NativeHome {
     ]
 
     for (const scope of scopes) {
+      yield
       const restored = nativeReferences({
         value: scope,
         ids: this.references({ titan }),
@@ -907,6 +954,10 @@ export class NativeHome {
   }
 
   restoreMoves(): void {
+    finishLoading({ steps: this.restoreMoveSteps() })
+  }
+
+  *restoreMoveSteps(): Generator<void> {
     for (const owner of this.files.titans()) {
       const view = this.files.read({ titan: owner })
 
@@ -914,6 +965,7 @@ export class NativeHome {
         task,
         stored,
       ] of view?.tasks ?? []) {
+        yield
         const moves = stored.state?.moves ?? []
         let ownerAt = moves[0]?.from ?? owner
 
@@ -1021,4 +1073,63 @@ export function nativeHome(): NativeHome {
   }
 
   return home
+}
+
+export async function openNativeHome(): Promise<NativeHome> {
+  const requested = resolve(othrysHome())
+  privateDir({ dir: dirname(requested) })
+  privateDir({ dir: requested })
+  const path = canonical({ path: requested })!
+  const known = homes.get(path)
+
+  if (known) {
+    return known
+  }
+
+  const files = await openFileStoreAsync({
+    home: path,
+    reduceTitan: reduceNative,
+    reduceTask: reduceNative,
+    snapshotFromStateFiles: snapshotFromStateFilesSteps,
+  })
+  const home = new NativeHome({
+    path,
+    files,
+    initialize: false,
+  })
+
+  try {
+    await finishLoadingAsync({ steps: home.initializeSteps() })
+
+    for (const titan of files.titans()) {
+      if (!files.positions({ titan })?.issue) {
+        await finishLoadingAsync({ steps: home.readSteps({ titan }) })
+      }
+    }
+
+    await finishLoadingAsync({ steps: home.restoreMoveSteps() })
+
+    for (const titan of files.titans()) {
+      if (!files.positions({ titan })?.issue) {
+        await finishLoadingAsync({
+          steps: writeTaskStateSteps({
+            home: path,
+            titan,
+            state: home.read({ titan }).state,
+            written: home.writtenTaskStates,
+          }),
+        })
+      }
+    }
+
+    homes.set(
+      path,
+      home,
+    )
+
+    return home
+  } catch (error) {
+    await home.close()
+    throw error
+  }
 }
