@@ -228,6 +228,7 @@ export function voiceAssetCache({
           const unavailable = await downloadCanaryArtifact({
             directory: staged,
             commit: asset.commit,
+            run: asset.artifactRun,
             workflow: VOICE_CANARY_WORKFLOW,
             name: voiceCanaryArtifactName({
               ...asset,

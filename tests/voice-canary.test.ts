@@ -242,6 +242,7 @@ test(
     expect(record).toMatchObject({
       commit,
       fingerprint,
+      artifactRun: 123,
       sha256: asset.sha256,
     })
     expect(calls().some(args => args[0] === 'run' && args[args.indexOf('--name') + 1] === name)).toBe(true)
@@ -382,6 +383,7 @@ test(
 test.each([
   { fingerprint: 'b'.repeat(64) },
   { apiVersion: 999 },
+  { commit: 'd'.repeat(40) },
 ])(
   'rejects a canary manifest for other voice inputs or API ($fingerprint, $apiVersion)',
   async ({ ...changes }) => {
@@ -407,5 +409,70 @@ test.each([
     })
     expect(calls().filter(args => args[0] === 'run')
       .map(args => args[args.indexOf('--name') + 1])).toEqual([`${name}-manifest`])
+  },
+)
+
+test(
+  'canary downloads keep the manifest and program on the same verified run',
+  async () => {
+    const other = join(
+      directory,
+      'other-run',
+    )
+    mkdirSync(other)
+    writeFileSync(
+      join(
+        other,
+        asset.file,
+      ),
+      Buffer.alloc(
+        payload.length,
+        'x',
+      ),
+    )
+    const run = {
+      head_sha: commit,
+      head_branch: 'main',
+      event: 'push',
+      path: '.github/workflows/voice-build.yml',
+      conclusion: 'success',
+    }
+    configure({
+      changes: {
+        runs: [
+          {
+            ...run,
+            id: 999,
+          },
+          {
+            ...run,
+            id: 123,
+          },
+        ],
+        artifactDirectoriesByRun: { '999': { [name]: other } },
+      },
+    })
+    await call()
+    await call({
+      path: 'download',
+      method: 'POST',
+    })
+    await until({
+      what: 'program verification from the manifest run',
+      check: async () => {
+        const status = (await call()).body as VoiceStatus
+
+        return status.model.installed || status.server?.phase === 'error'
+      },
+    })
+    expect((await call()).body).toMatchObject({
+      server: { installed: true },
+      model: { installed: true },
+    })
+    expect(calls().filter(args => args[0] === 'run')
+      .map(args => args[2])).toEqual([
+      '123',
+      '123',
+    ])
   },
 )
