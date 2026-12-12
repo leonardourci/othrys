@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readSavedStateWithHistory } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
-import { reduceNative } from '#core/native-state.ts'
+import { reduceNative, type NativeState } from '#core/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 
@@ -67,9 +67,28 @@ test(
       name: 'state.json',
     })
 
-    const restored = readSavedStateWithHistory({ dir })
+    const {
+      accepted,
+      ...restored
+    } = readSavedStateWithHistory({ dir }) as NativeState & { accepted: Record<string, number[]> }
     expect(restored.card?.title).toBe('Files two')
     expect(restored).toEqual(JSON.parse(JSON.stringify(saved)))
+    expect(accepted).toEqual(Object.fromEntries([
+      ...home.files.saved({
+        titan: titan.id,
+        task: id,
+      })!.accepted,
+    ].map(([
+      entry,
+      fact,
+    ]) => [
+      entry,
+      [
+        fact.n,
+        fact.at,
+        fact.digest,
+      ],
+    ])))
     expect(runtime.stateHash).toBe(createHash('sha1').update(text.trimEnd())
       .digest('hex'))
     expect(runtime.positions.task.n).toBeGreaterThan(1)
@@ -107,7 +126,7 @@ test(
       },
     }).get(titan.id)!.tasks.get(id)!.value
 
-    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(readSavedStateWithHistory({ dir }))
+    expect(JSON.parse(JSON.stringify(rebuilt))).toEqual(restored)
   },
 )
 
