@@ -2,15 +2,16 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
+import type { AcceptedFact } from '#store/file-memory.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
-import type { AcceptedFact } from '#store/file-memory.ts'
 import type { NativeHome } from './native-home.ts'
 import type { NativeState } from './native-state.ts'
 import { NUMBERS_FILE } from './numbers-file.ts'
 
 const CARD_STATE_FILE = 'state.json'
 const CARD_RUNTIME_FILE = 'runtime.json'
+const ACCEPTED_FILE = 'accepted.jsonl'
 const VERSION = 1
 
 type Open = ({ item }: { item: Record<string, unknown> }) => boolean
@@ -163,6 +164,17 @@ function endsCleanly({ path }: { path: string }): boolean {
   return last[0] === 0x0a
 }
 
+function repairHistoryTail({ path }: { path: string }): void {
+  if (!endsCleanly({ path })) {
+    knownLines.delete(path)
+    const content = readFileSync(path)
+    truncateSync(
+      path,
+      content.lastIndexOf(0x0a) + 1,
+    )
+  }
+}
+
 function appendChangedHistory({
   path,
   entries,
@@ -172,15 +184,7 @@ function appendChangedHistory({
   entries: [string | number, unknown][]
   list: boolean
 }): void {
-  if (!endsCleanly({ path })) {
-    knownLines.delete(path)
-    const content = readFileSync(path)
-    truncateSync(
-      path,
-      content.lastIndexOf(0x0a) + 1,
-    )
-  }
-
+  repairHistoryTail({ path })
   let known = knownLines.get(path)
 
   if (!known) {
@@ -373,28 +377,40 @@ function replaceDerivedFileWithoutSync({
   }
 }
 
-const ACCEPTED_FILE = 'accepted.jsonl'
+const writtenAccepted = new Map<string, {
+  inode: number
+  size: number
+  ids: Set<string>
+}>()
 
-// Ids a log has accepted never change, so each is written once; this file is what duplicate checks need at start.
 function appendNewAccepted({
   dir,
   accepted,
 }: {
   dir: string
-  accepted: ReadonlyMap<string, AcceptedFact>
+  accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
 }): Record<string, Pointer> {
+  if (!accepted.size) {
+    return {}
+  }
+
   const path = join(
     dir,
     ACCEPTED_FILE,
   )
-  let known = knownLines.get(path)
+  const file = statSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+  const cached = writtenAccepted.get(path)
+  let ids: Set<string>
 
-  if (!known) {
-    known = loadLines({ path })
-    knownLines.set(
-      path,
-      known,
-    )
+  if (cached && file && cached.inode === file.ino && cached.size === file.size) {
+    ids = cached.ids
+  } else {
+    writtenAccepted.delete(path)
+    repairHistoryTail({ path })
+    ids = new Set(loadLines({ path }).keys())
   }
 
   let text = ''
@@ -404,7 +420,7 @@ function appendNewAccepted({
     id,
     fact,
   ] of accepted) {
-    if (!known.has(id)) {
+    if (!ids.has(id)) {
       added.push(id)
       text += `${JSON.stringify([
         id,
@@ -418,29 +434,35 @@ function appendNewAccepted({
   }
 
   if (text) {
+    writtenAccepted.delete(path)
     appendFileSync(
       path,
-      `${endsCleanly({ path }) ? '' : '\n'}${text}`,
+      text,
       { mode: 0o600 },
     )
 
     for (const id of added) {
-      known.set(
-        id,
-        '',
-      )
+      ids.add(id)
     }
   }
 
-  return accepted.size
-    ? {
-      accepted: {
-        count: accepted.size,
-        file: ACCEPTED_FILE,
-        prefixBytes: statSync(path).size,
-      },
-    }
-    : {}
+  const { ino, size } = statSync(path)
+  writtenAccepted.set(
+    path,
+    {
+      inode: ino,
+      size,
+      ids,
+    },
+  )
+
+  return {
+    accepted: {
+      count: accepted.size,
+      file: ACCEPTED_FILE,
+      prefixBytes: size,
+    },
+  }
 }
 
 function writeSavedStateFiles({
@@ -454,7 +476,7 @@ function writeSavedStateFiles({
 }: {
   dir: string
   savedState: NativeState
-  accepted: ReadonlyMap<string, AcceptedFact>
+  accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
   rules: Rule[]
   positions: Record<string, LogPosition>
   key: string

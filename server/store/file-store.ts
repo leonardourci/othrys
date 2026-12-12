@@ -689,14 +689,19 @@ export function openFileStore<Titan, Task>({
     }: {
       titan: string
       task?: string
-    }) => {
+    }): {
+      readonly value: Readonly<Titan | Task> | undefined
+      readonly position: Readonly<LogPosition>
+      readonly accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
+      readonly issue?: TitanError
+    } | undefined => {
       const current = memory.get(titan)
       const segment = task === undefined ? current?.titan : current?.tasks.get(task)
 
       return segment ? {
         value: segment.value,
         position: segment.position,
-        accepted: segment.accepted as ReadonlyMap<string, AcceptedFact>,
+        accepted: segment.accepted,
         issue: segment.issue,
       } : undefined
     },
