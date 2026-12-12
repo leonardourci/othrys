@@ -97,6 +97,13 @@ test(
     writeFileSync(
       join(
         root,
+        'server/store/fixture.ts',
+      ),
+      'export const fixture = true\n',
+    )
+    writeFileSync(
+      join(
+        root,
         'server/store/home-format.json',
       ),
       '{}',
