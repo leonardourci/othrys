@@ -9,7 +9,7 @@ export interface CellMark {
   invalid?: boolean
 }
 
-type Look = Pick<ComponentProps<typeof Select>, 'defaultValue' | 'onDefault' | 'iconSize'> & { mark?: CellMark }
+type Look = Pick<ComponentProps<typeof Select>, 'defaultValue' | 'onDefault' | 'fallbackIcon' | 'iconSize'> & { mark?: CellMark }
 
 export function PickerField({
   label,
