@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readSavedStateWithHistory } from '#core/card-files.ts'
+import { readSavedStateWithHistory, snapshotFromStateFiles } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative, type NativeState } from '#core/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
@@ -303,5 +303,94 @@ test(
       file,
       'utf8',
     )).not.toContain('cut sho')
+  },
+)
+
+test(
+  'without snapshot.json the state files start a card and a card with a broken pair is rebuilt from its log',
+  async () => {
+    const titan = await app.titan()
+    const make = async ({ title }: { title: string }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+      ],
+    })).card.id as string
+    const trusted = await make({ title: 'From files' })
+    const broken = await make({ title: 'From log' })
+    const copy = mkdtempSync(join(
+      tmpdir(),
+      'card-files-',
+    ))
+    onTestFinished(() => rmSync(
+      copy,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    cpSync(
+      process.env.OTHRYS_HOME!,
+      copy,
+      { recursive: true },
+    )
+    const home = join(
+      copy,
+      'titans',
+      titan.id,
+    )
+    rmSync(
+      join(
+        home,
+        'snapshot.json',
+      ),
+      { force: true },
+    )
+    rmSync(
+      join(
+        home,
+        'tasks',
+        broken,
+        'state.json',
+      ),
+      { force: true },
+    )
+    const trustedLog = join(
+      home,
+      'tasks',
+      trusted,
+      'task.log',
+    )
+    const lines = readFileSync(
+      trustedLog,
+      'utf8',
+    ).split('\n')
+    // The created line lies before the pointer: a start from the state file never reads it.
+    lines[0] = `${lines[0]!.slice(
+      0,
+      -3,
+    )}xx}`
+    writeFileSync(
+      trustedLog,
+      lines.join('\n'),
+    )
+    type Load = { stateFiles?: typeof snapshotFromStateFiles }
+    const load = ({ stateFiles }: Load) => loadFileMemory({
+      home: copy,
+      reducers: {
+        reduceTitan: reduceNative,
+        reduceTask: reduceNative,
+      },
+      stateFiles,
+    }).get(titan.id)!.tasks
+
+    const fromFiles = load({ stateFiles: snapshotFromStateFiles })
+    expect(fromFiles.get(trusted)?.issue).toBeUndefined()
+    expect(fromFiles.get(trusted)?.value?.card?.title).toBe('From files')
+    expect(fromFiles.get(broken)?.value?.card?.title).toBe('From log')
+    expect(load({}).get(trusted)?.issue).toBeDefined()
   },
 )
