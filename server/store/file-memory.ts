@@ -403,13 +403,16 @@ function loadTitanMemory<Titan, Task>({
 export function loadFileMemory<Titan, Task>({
   home,
   reducers,
+  stateFiles,
 }: {
   home: string
   reducers: FileReducers<Titan, Task>
+  stateFiles?: ({ dir }: { dir: string }) => FileSnapshot | undefined
 }): Map<string, TitanMemory<Titan, Task>> {
   const caches = new WeakMap<FileSnapshot, CachedMemory<Titan, Task>>()
   const files = readHomeFiles({
     home,
+    stateFiles,
     checkSnapshot: ({ snapshot }) => {
       const cache = cachedMemory<Titan, Task>({ snapshot })
 

@@ -5,6 +5,7 @@ import { createTitanFiles, createTaskFiles, titanFiles, moveTaskFiles, taskFiles
 import { appendLog, plainJson, type LogFact, type LogPosition } from './log.ts'
 import { writeSnapshot } from './snapshot.ts'
 import { privateDir } from './storage.ts'
+import type { FileSnapshot } from './snapshot.ts'
 import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
 
 const GROUP_COMMIT_MS = 5
@@ -106,8 +107,10 @@ export function openFileStore<Titan, Task>({
   home: requestedHome,
   reduceTitan,
   reduceTask,
+  stateFiles,
 }: {
   home: string
+  stateFiles?: ({ dir }: { dir: string }) => FileSnapshot | undefined
 } & FileReducers<Titan, Task>) {
   const requestedPath = resolve(requestedHome)
   const parent = statSync(
@@ -162,6 +165,7 @@ export function openFileStore<Titan, Task>({
     memory = loadFileMemory({
       home,
       reducers,
+      stateFiles,
     })
   } catch (error) {
     openHomes.delete(home)
@@ -268,6 +272,7 @@ export function openFileStore<Titan, Task>({
       memory = loadFileMemory({
         home,
         reducers,
+        stateFiles,
       })
     } catch (cause) {
       unavailable = new TitanError({
@@ -692,6 +697,8 @@ export function openFileStore<Titan, Task>({
     }): {
       readonly value: Readonly<Titan | Task> | undefined
       readonly position: Readonly<LogPosition>
+      readonly worker: number
+      readonly workerIdentity?: string
       readonly accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
       readonly issue?: TitanError
     } | undefined => {
@@ -701,6 +708,8 @@ export function openFileStore<Titan, Task>({
       return segment ? {
         value: segment.value,
         position: segment.position,
+        worker: segment.worker,
+        workerIdentity: segment.workerIdentity,
         accepted: segment.accepted,
         issue: segment.issue,
       } : undefined
