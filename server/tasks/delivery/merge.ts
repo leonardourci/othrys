@@ -278,7 +278,7 @@ export async function mergeCommand({
           }
         }
 
-        if (currentCard && !owner && (currentRule?.merge ?? 'owner') === 'owner' && approved) {
+        if (currentCard && !owner && approved) {
           const currentApproved = approvedMerge({
             state: writer.state,
             card: currentCard,

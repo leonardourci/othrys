@@ -1362,14 +1362,20 @@ test.each([
     source: 'message',
     withdrawal: 'reopen',
   },
+  {
+    source: 'message',
+    withdrawal: 'Hold',
+    changeMergeRule: true,
+  },
 ])(
-  'a merge approval from a $source withdrawn by $withdrawal while reading evidence refuses before GitHub merges',
+  'a merge approval withdrawn by $withdrawal while reading evidence refuses before GitHub merges ($source, case %#)',
   async ({
     source,
     withdrawal,
+    changeMergeRule,
   }) => {
     const titan = await othrys.titan()
-    await createProject({
+    const project = await createProject({
       titan,
       landing: 'pr',
     })
@@ -1468,6 +1474,18 @@ test.each([
               ask.id,
               '--choice',
               'Hold',
+            ],
+          })
+        }
+
+        if (changeMergeRule) {
+          await titan.owner({
+            args: [
+              'project',
+              'set',
+              project,
+              '--merge',
+              'titan',
             ],
           })
         }
