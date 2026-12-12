@@ -1,0 +1,68 @@
+name: Server build
+
+on:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      stable:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build server and UI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the release main commit
+        if: inputs.stable
+        run: git checkout --detach HEAD^2
+      - name: Check server publisher availability
+        id: publisher
+        env:
+          STABLE: ${{ inputs.stable }}
+        run: |
+          if [ -f scripts/build/package-artifact.ts ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [ "$STABLE" = "true" ]; then
+            echo "Server assets skipped because the release target predates the server publisher." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::The main commit is missing scripts/build/package-artifact.ts."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.publisher.outputs.available == 'true'
+        with:
+          node-version: 24
+      - run: corepack enable
+        if: steps.publisher.outputs.available == 'true'
+      - run: pnpm install --frozen-lockfile
+        if: steps.publisher.outputs.available == 'true'
+      - run: pnpm run build
+        if: steps.publisher.outputs.available == 'true'
+      - name: Package server and checksum
+        if: steps.publisher.outputs.available == 'true'
+        id: package
+        env:
+          STABLE: ${{ inputs.stable }}
+        run: |
+          if [ "$STABLE" = "true" ]; then
+            node --conditions=source scripts/build/package-artifact.ts --stable
+          else
+            node --conditions=source scripts/build/package-artifact.ts
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.publisher.outputs.available == 'true'
+        with:
+          name: othrys-build-${{ steps.package.outputs.commit }}
+          path: server-build/*
+          retention-days: 90
+          if-no-files-found: error
