@@ -1,3 +1,4 @@
+import { activatePendingBuild } from '#upgrade/pending.ts'
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
@@ -1381,7 +1382,14 @@ export async function startServer({
       })
       await flushLogs()
       serverLogs.close()
-      releaseClaim()
+
+      try {
+        if (options.upgradeRoot) {
+          activatePendingBuild({ root: options.upgradeRoot })
+        }
+      } finally {
+        releaseClaim()
+      }
     }
   }
 

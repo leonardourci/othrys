@@ -1,10 +1,14 @@
-import { runFile } from './run-process.ts'
+import { sqlite } from '#store/sqlite.ts'
+import { ensureHomeFormat } from '#store/home-format.ts'
+import { processStart } from '#store/process-identity.ts'
+
+export { processStart } from '#store/process-identity.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanDir } from './home-migration.ts'
-import { othrysHome, withRegistryLock, writeDurably } from '#store/storage.ts'
+import { othrysHome, privateDir, writeDurably } from '#store/storage.ts'
 
 // A fixed default keeps every Titan at one address, so an open tab finds a restarted server again.
 export const DEFAULT_PORT = 4747
@@ -225,43 +229,6 @@ export function titanIdentity({ titanId }: { titanId: string }): string {
     )
 }
 
-// The agent host of earlier builds recorded its start in local time (see stopOldHost); everything else uses UTC.
-export async function processStart({
-  pid,
-  localTime = false,
-}: {
-  pid: number
-  localTime?: boolean
-}): Promise<string | null> {
-  try {
-    const { stdout } = await runFile({
-      command: '/bin/ps',
-      args: [
-        '-o',
-        'lstart=',
-        '-p',
-        String(pid),
-      ],
-      options: {
-        timeout: 2000,
-        env: {
-          ...process.env,
-          ...localTime ? {} : { TZ: 'UTC' },
-          LC_ALL: 'C',
-        },
-      },
-    })
-
-    return stdout.trim() || null
-  } catch (error) {
-    if ((error as { code?: number }).code === 1) {
-      return null
-    }
-
-    throw error
-  }
-}
-
 let startup: {
   pid: number
   processStart: string
@@ -328,7 +295,14 @@ export async function startupRevision(): Promise<string | undefined> {
 }
 
 // One server per Othrys home; a second start while the first is alive is refused.
-export async function claimServer(): Promise<() => void> {
+export async function claimServer({
+  prepare,
+  supportedVersion,
+}: {
+  prepare?(): void
+  supportedVersion?: number
+} = {}): Promise<() => void> {
+  ensureHomeFormat({ supportedVersion })
   const path = join(
     othrysHome(),
     'server.lock',
@@ -346,7 +320,8 @@ export async function claimServer(): Promise<() => void> {
     pid: process.pid,
     processStart: started,
   })
-  await withRegistryLock({
+  await withStartupLock({
+    claim: path,
     fn: async () => {
       let previous: {
         pid?: unknown
@@ -378,6 +353,16 @@ export async function claimServer(): Promise<() => void> {
         owner,
         { mode: 0o600 },
       )
+
+      try {
+        prepare?.()
+      } catch (error) {
+        rmSync(
+          path,
+          { force: true },
+        )
+        throw error
+      }
     },
   })
 
@@ -400,7 +385,7 @@ export async function claimServer(): Promise<() => void> {
   }
 
   // A live owner cannot be replaced; releasing its claim does not write Titan state.
-  return () => {
+  const releaseClaim = () => {
     startup = undefined
     rmSync(
       startupPath(),
@@ -416,5 +401,61 @@ export async function claimServer(): Promise<() => void> {
         { force: true },
       )
     }
+  }
+
+  return releaseClaim
+}
+
+async function withStartupLock({
+  claim,
+  fn,
+}: {
+  claim: string
+  fn(): void | Promise<void>
+}) {
+  privateDir({ dir: othrysHome() })
+  const db = new (sqlite().DatabaseSync)(join(
+    othrysHome(),
+    'server-startup.sqlite',
+  ))
+
+  try {
+    db.exec('PRAGMA busy_timeout=5000')
+
+    try {
+      db.exec('BEGIN IMMEDIATE')
+    } catch (error) {
+      if ((error as { errcode?: number }).errcode !== 5) {
+        throw error
+      }
+
+      let owner = 'another Othrys startup process'
+
+      try {
+        const saved = JSON.parse(readFileSync(
+          claim,
+          'utf8',
+        )) as { pid?: unknown }
+
+        if (typeof saved.pid === 'number' && Number.isInteger(saved.pid) && saved.pid > 0) {
+          owner = `Othrys process ${saved.pid}`
+        }
+      } catch (readError) {
+        if (!(readError instanceof SyntaxError) && (readError as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw readError
+        }
+      }
+
+      throw new TitanError({
+        code: 'SERVER_STARTING',
+        message: `${owner} is holding the server startup lock. Wait for it to finish, then try again.`,
+        cause: error,
+      })
+    }
+
+    await fn()
+    db.exec('COMMIT')
+  } finally {
+    db.close()
   }
 }
