@@ -8,7 +8,7 @@ import {
   IconCircleArrowUp, IconClipboardList, IconClock, IconCode,
   IconCopy, IconCpu, IconCube, IconDeviceDesktop, IconDots, IconExclamationCircle, IconEye,
   IconEyeCheck, IconFileText, IconFold, IconFolder, IconGauge, IconGitFork, IconGitPullRequest,
-  IconHammer, IconTrash,
+  IconHammer, IconTrash, IconDownload,
   IconHourglass, IconLink, IconMicrophone, IconList, IconListCheck, IconLock, IconLockOpen, IconMap,
   IconMaximize,
   IconMessage, IconMessagePlus, IconMessageQuestion, IconMinus, IconPaperclip, IconPencil,
@@ -27,6 +27,7 @@ import {
 // Interface icons: every Othrys control and status that is not an identity icon draws from Tabler.
 export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   search: IconSearch,
+  download: IconDownload,
 
   restart: IconRotateClockwise,
   upgrade: IconCircleArrowUp,
