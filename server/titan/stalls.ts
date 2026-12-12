@@ -345,7 +345,7 @@ export function createStallChecks({
       }
 
       const observation = overdue
-        ? `${overdue.id}:${overdue.status}:${overdue.since}`
+        ? `workflow:${link.checksHead ?? 'unknown'}:${overdue.id}`
         : `no-active-workflow:${link.checksHead ?? 'unknown'}:${link.pendingChecksSince}`
       const detail = overdue
         ? `checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`
