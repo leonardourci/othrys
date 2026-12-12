@@ -1266,7 +1266,8 @@ test(
         '--',
         'server/store/home-format.json',
       ],
-    }).split('\n').at(-1)!
+    }).split('\n')
+      .at(-1)!
     const origin = join(
       root,
       'stable-origin.git',
@@ -1348,6 +1349,7 @@ test(
       { recursive: true },
     )
     const pending = pendingBuild({ root: checkout })
+
     const stage = () => {
       const output = join(
         pending,
@@ -1374,6 +1376,7 @@ test(
         commit: current,
       })
     }
+
     stage()
     activatePendingBuild({ root: checkout })
     const cli = join(

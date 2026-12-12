@@ -431,7 +431,10 @@ esac
     authorCheckout: author,
     install,
     first,
-    publish({ files, ...options }: Parameters<typeof publish>[0]): ReturnType<typeof publish> {
+    publish({
+      files,
+      ...options
+    }: Parameters<typeof publish>[0]): ReturnType<typeof publish> {
       mkdirSync(
         join(
           this.authorCheckout,
