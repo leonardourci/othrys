@@ -126,7 +126,6 @@ export async function mountOwnedTitan({
     const identity = titanIdentity({ titanId })
     dropCopyLeases({ titanId })
     let { state } = loadTitan({ titanId })
-    // Reject corrupt logs before the Titan is admitted and background readers begin.
     readChanges({
       titanId,
       after: state.seq,
