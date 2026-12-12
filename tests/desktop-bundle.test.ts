@@ -21,12 +21,13 @@ test(
       'bin',
     )
     mkdirSync(bin)
+    const voiceProgram = 'f'.repeat(64)
     writeFileSync(
       join(
         bin,
         'pnpm',
       ),
-      '#!/bin/sh\nmkdir -p dist\necho built > dist/server.js\necho \'{"label":"v0.1.1-canary.3","commit":"abcdef0","voiceProgram":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}\' > dist/version.json\n',
+      `#!/bin/sh\nmkdir -p dist\necho built > dist/server.js\necho '{"label":"v0.1.1-canary.3","commit":"abcdef0","voiceProgram":"${voiceProgram}"}' > dist/version.json\n`,
       { mode: 0o755 },
     )
 
@@ -231,7 +232,7 @@ test(
     ))).toEqual({
       label: 'v1.2.3',
       commit: 'abcdef0',
-      voiceProgram: 'f'.repeat(64),
+      voiceProgram,
     })
     expect(JSON.parse(readFileSync(
       join(
@@ -242,7 +243,7 @@ test(
     ))).toEqual({
       label: 'v0.1.1-canary.3',
       commit: 'abcdef0',
-      voiceProgram: 'f'.repeat(64),
+      voiceProgram,
     })
     expect(() => bundle({
       architecture: 'arm64',
