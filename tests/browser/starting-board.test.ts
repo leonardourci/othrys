@@ -104,13 +104,22 @@ test(
           exact: true,
         },
       )
-      expect(await workspace.getByRole(
+      const fold = workspace.getByRole(
         'button',
         {
-          name: 'New task in Ideas',
+          name: 'Fold chat',
           exact: true,
         },
-      ).isDisabled()).toBe(true)
+      )
+      expect(await fold.isEnabled()).toBe(true)
+      await fold.click()
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Unfold chat',
+          exact: true,
+        },
+      ).click()
       expect(await reply.isEditable()).toBe(false)
       release()
       await starting

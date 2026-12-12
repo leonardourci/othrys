@@ -1185,341 +1185,339 @@ export function TitanView({
         data-starting={starting || undefined}
         style={runtimeStyle(fontSizes)}
       >
-        <fieldset disabled={starting} className="contents">
-          <Panel
-            shown={active}
-            phone={phone}
-            hidden={nav.hidden}
-            reveal={nav.toggle}
-            titan={shownTitan}
-            waiting={titanAsks}
-            sheet={navSheet}
-            connected={connected}
-            offline={offline}
-            upgrade={upgrade}
-            startUpgrade={startUpgrade}
-            page={page}
-            navigate={({ page }) => {
-              setSettingsQuery(''); setPage({ page })
-            }}
-            oracle={(
-              <ProfileSurface name="oracle" titanId={navigation.titanId}>
-                <Oracle
-                  state={state}
-                  workspaces={oracleWorkspaces}
-                  searchCommand={searchCommand}
-                  cardActions={actions}
-                  view={view}
-                  command={command}
-                  connected={connected}
-                  titan={oracleTitan}
-                  projects={shownTitan?.projects ?? []}
-                  layer={layer}
-                  save={save}
-                  notify={notify}
-                  upgrade={upgrade}
-                  startUpgrade={startUpgrade}
-                  openTask={oracleTarget}
-                  answerTask={({
-                    id,
-                    titan,
-                  }) => oracleTarget({
-                    id,
-                    titan,
-                    answer: true,
-                  })}
-                  selectProject={oracleTarget}
-                  openSettings={openSettings}
-                  createTask={({ column: group }) => {
-                    const projectColumn = columns.find(column => column.id === group)
-                    const singleRepository = projectColumn?.repositories.length === 1
-                    createTask({
-                      group,
-                      project: singleRepository ? projectColumn.repositories[0] : undefined,
-                    })
-                  }}
-                  createColumn={requestProject}
-                  titans={askTargets}
-                  send={askTitan}
-                  openChat={openChat}
-                />
-              </ProfileSurface>
-            )}
-          >
-            <TitanChips
-              titans={edits.titans}
-              current={navigation.titanId}
-              connected={connected}
-              navigate={navigate}
-              menu={titanMenu}
-              openProject={async ({
-                titan,
-                path,
-              }) => {
-                try {
-                  await oracleTarget({
-                    titan,
-                    path,
+        <Panel
+          shown={active}
+          phone={phone}
+          hidden={nav.hidden}
+          reveal={nav.toggle}
+          titan={shownTitan}
+          waiting={titanAsks}
+          sheet={navSheet}
+          connected={connected}
+          offline={offline}
+          upgrade={upgrade}
+          startUpgrade={startUpgrade}
+          page={page}
+          navigate={({ page }) => {
+            setSettingsQuery(''); setPage({ page })
+          }}
+          oracle={(
+            <ProfileSurface name="oracle" titanId={navigation.titanId}>
+              <Oracle
+                state={state}
+                workspaces={oracleWorkspaces}
+                searchCommand={searchCommand}
+                cardActions={actions}
+                view={view}
+                command={command}
+                connected={connected}
+                titan={oracleTitan}
+                projects={shownTitan?.projects ?? []}
+                layer={layer}
+                save={save}
+                notify={notify}
+                upgrade={upgrade}
+                startUpgrade={startUpgrade}
+                openTask={oracleTarget}
+                answerTask={({
+                  id,
+                  titan,
+                }) => oracleTarget({
+                  id,
+                  titan,
+                  answer: true,
+                })}
+                selectProject={oracleTarget}
+                openSettings={openSettings}
+                createTask={({ column: group }) => {
+                  const projectColumn = columns.find(column => column.id === group)
+                  const singleRepository = projectColumn?.repositories.length === 1
+                  createTask({
+                    group,
+                    project: singleRepository ? projectColumn.repositories[0] : undefined,
                   })
-                } catch (error) {
-                  notify({ text: error instanceof Error ? error.message : String(error) })
-                }
-              }}
-              addProject={async ({ titan }) => {
-                try {
-                  await oracleTarget({
-                    titan,
-                    addProject: true,
-                  })
-                } catch (error) {
-                  notify({ text: error instanceof Error ? error.message : String(error) })
-                }
-              }}
-              createTitan={async () => {
-                try {
-                  await titan.createTitan(pickName({
-                    taken: edits.titans.map(item => item.name),
-                  }))
-                } catch (error) {
-                  notify({ text: error instanceof Error ? error.message : String(error) })
-                }
-              }}
-            />
-          </Panel>
-          {titanFolded && (
-            <Button
-              className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"
-              aria-label="Unfold Titan"
-              onClick={toggleTitan}
-            >
-              <ProjectCounts asks={titanAsks} running={titanRunning} />
-              <TitanLabel name={shownTitan?.name ?? ''} icon={shownTitan?.icon} size={ICON_SIZE.heading} />
-            </Button>
+                }}
+                createColumn={requestProject}
+                titans={askTargets}
+                send={askTitan}
+                openChat={openChat}
+              />
+            </ProfileSurface>
           )}
-          <FoldContent
-            as="main"
-            open={!titanFolded}
-            className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0"
-            aria-busy={!!loading || !loaded}
-            data-titan={navigation.titanId}
-            data-provisional={titan.creating || undefined}
+        >
+          <TitanChips
+            titans={edits.titans}
+            current={navigation.titanId}
+            connected={connected}
+            navigate={navigate}
+            menu={titanMenu}
+            openProject={async ({
+              titan,
+              path,
+            }) => {
+              try {
+                await oracleTarget({
+                  titan,
+                  path,
+                })
+              } catch (error) {
+                notify({ text: error instanceof Error ? error.message : String(error) })
+              }
+            }}
+            addProject={async ({ titan }) => {
+              try {
+                await oracleTarget({
+                  titan,
+                  addProject: true,
+                })
+              } catch (error) {
+                notify({ text: error instanceof Error ? error.message : String(error) })
+              }
+            }}
+            createTitan={async () => {
+              try {
+                await titan.createTitan(pickName({
+                  taken: edits.titans.map(item => item.name),
+                }))
+              } catch (error) {
+                notify({ text: error instanceof Error ? error.message : String(error) })
+              }
+            }}
+          />
+        </Panel>
+        {titanFolded && (
+          <Button
+            className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"
+            aria-label="Unfold Titan"
+            onClick={toggleTitan}
           >
-            {(loading || !loaded || titan.offline) && (
-              <StatusMessage role="status">
-                {starting && (loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.')}
-                {!starting && titan.offline && 'Connection lost. Reconnecting automatically.'}
-                {!starting && !titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
-              </StatusMessage>
-            )}
-            {error && <ErrorBanner role="alert">{error} <Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
-            {titan.recovery && (
-              <ErrorBanner role="alert">
-                {titan.recovery.message}
-                {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
-                {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
-              </ErrorBanner>
-            )}
-            {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
-            <PendingStatus
-              intents={[
-                ...titan.intents,
-                ...installationPending,
-                ...projectPending,
-              ]}
-            />
-            {showWorkspace && (
-              <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible">
-                <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex grow'}`}>
-                  <IconButton
-                    className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
-                    label={chatFolded ? 'Unfold chat' : 'Fold chat'}
-                    onClick={toggleChat}
-                    icon={chatFolded ? 'chevron_right' : 'chevron_left'}
-                  />
-                  <FoldContent open={!chatFolded} className="chat-content flex h-full grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
-                    <ProfileSurface name="chat" titanId={navigation.titanId}>
-                      <TitanChat
-                        titanId={navigation.titanId}
-                        identity={chatIdentity}
-                        editTitan={chatActions.editTitan}
-                        storageIdentity={titan.storageTitan}
-                        projectRequest={projectRequest}
-                        projectRequested={chatActions.projectRequested}
-                        state={state}
-                        liveThread={titanThread}
-                        action={actions[TITAN_CARD]}
-                        pendingTurn={titan.pendingTurns[TITAN_CARD]}
-                        taskActions={actions}
-                        selectedTask={selectedRef}
-                        queue={titanQueue}
-                        command={command}
-                        connected={connected}
-                        openTask={chatActions.openTask}
-                        notify={notify}
-                        view={view}
-                        save={save}
-                        drafts={chatDrafts}
-                      />
-                    </ProfileSurface>
-                  </FoldContent>
-                </div>
+            <ProjectCounts asks={titanAsks} running={titanRunning} />
+            <TitanLabel name={shownTitan?.name ?? ''} icon={shownTitan?.icon} size={ICON_SIZE.heading} />
+          </Button>
+        )}
+        <FoldContent
+          as="main"
+          open={!titanFolded}
+          className="shell flex min-h-0 flex-1 flex-col gap-2 overflow-visible p-0"
+          aria-busy={!!loading || !loaded}
+          data-titan={navigation.titanId}
+          data-provisional={titan.creating || undefined}
+        >
+          {(loading || !loaded || titan.offline) && (
+            <StatusMessage role="status">
+              {starting && (loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.')}
+              {!starting && titan.offline && 'Connection lost. Reconnecting automatically.'}
+              {!starting && !titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
+            </StatusMessage>
+          )}
+          {error && <ErrorBanner role="alert">{error} <Button onClick={titan.dismissError}>Dismiss</Button></ErrorBanner>}
+          {titan.recovery && (
+            <ErrorBanner role="alert">
+              {titan.recovery.message}
+              {titan.recovery.action === 'retry' && <Button onClick={titan.retryTitan}>{retryLabel}</Button>}
+              {titan.recovery.action === 'reload' && <Button onClick={() => location.reload()}>Reload page</Button>}
+            </ErrorBanner>
+          )}
+          {checking && <StatusMessage className="save-checking" role="status">Checking whether your changes were saved. Retrying automatically.</StatusMessage>}
+          <PendingStatus
+            intents={[
+              ...titan.intents,
+              ...installationPending,
+              ...projectPending,
+            ]}
+          />
+          {showWorkspace && (
+            <div className="titan-page flex h-full min-h-0 flex-row gap-2.5 overflow-visible">
+              <div data-ui-surface="chat" className={`workspace-chat relative z-1 h-full ${chatFolded ? 'collapsed w-10 flex-none rounded-card border border-line [&>.chat-fold]:inset-x-1.25' : 'flex grow'}`}>
+                <IconButton
+                  className="chat-fold absolute top-3 right-1.75 z-4 p-1 max-phone:hidden"
+                  label={chatFolded ? 'Unfold chat' : 'Fold chat'}
+                  onClick={toggleChat}
+                  icon={chatFolded ? 'chevron_right' : 'chevron_left'}
+                />
+                <FoldContent open={!chatFolded} className="chat-content flex h-full grow [&_.titan-head]:pr-12 [&_.titan-title_.titan-label]:truncate [&>.titan-chat]:h-full [&>.titan-chat]:max-h-none [&>.titan-chat]:min-w-75 [&>.titan-chat]:shrink-0 [&>.titan-chat]:rounded-xl [&>.titan-chat]:border [&>.titan-chat]:border-line max-phone:[&>.titan-chat]:min-w-0 max-phone:[&>.titan-chat]:rounded-none max-phone:[&>.titan-chat]:border-0">
+                  <ProfileSurface name="chat" titanId={navigation.titanId}>
+                    <TitanChat
+                      titanId={navigation.titanId}
+                      identity={chatIdentity}
+                      editTitan={chatActions.editTitan}
+                      storageIdentity={titan.storageTitan}
+                      projectRequest={projectRequest}
+                      projectRequested={chatActions.projectRequested}
+                      state={state}
+                      liveThread={titanThread}
+                      action={actions[TITAN_CARD]}
+                      pendingTurn={titan.pendingTurns[TITAN_CARD]}
+                      taskActions={actions}
+                      selectedTask={selectedRef}
+                      queue={titanQueue}
+                      command={command}
+                      connected={connected}
+                      openTask={chatActions.openTask}
+                      notify={notify}
+                      view={view}
+                      save={save}
+                      drafts={chatDrafts}
+                    />
+                  </ProfileSurface>
+                </FoldContent>
+              </div>
 
-                <TaskReferencesProvider references={references} openTask={revealTask}>
-                  <div className={`titan-main flex min-h-0 flex-col ${allProjectsFolded && !phone ? 'flex-none' : 'grow'}`}>
-                    <div className="work-area relative inline h-full min-h-0 min-w-0 flex-1 overflow-visible">
-                      <div className="titan-space flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-visible">
-                        <div
-                          ref={setKanban}
-                          data-sort-surface={`project-columns:${navigation.titanId}`}
-                          className="kanban flex h-full min-h-0 flex-1 gap-2.5 overflow-visible p-0"
-                          aria-label="Work columns"
-                        >
-                          <SortGroup id={`project-columns:${navigation.titanId}`} items={columns.map(column => column.id)}>
-                            {columns.map(c => {
-                              const items = c.cards
-                              const expandedWidth = expandedProjectWidths.get(c.id) ?? 0
+              <TaskReferencesProvider references={references} openTask={revealTask}>
+                <div className={`titan-main flex min-h-0 flex-col ${allProjectsFolded && !phone ? 'flex-none' : 'grow'}`}>
+                  <div className="work-area relative inline h-full min-h-0 min-w-0 flex-1 overflow-visible">
+                    <div className="titan-space flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-visible">
+                      <div
+                        ref={setKanban}
+                        data-sort-surface={`project-columns:${navigation.titanId}`}
+                        className="kanban flex h-full min-h-0 flex-1 gap-2.5 overflow-visible p-0"
+                        aria-label="Work columns"
+                      >
+                        <SortGroup id={`project-columns:${navigation.titanId}`} items={columns.map(column => column.id)}>
+                          {columns.map(c => {
+                            const items = c.cards
+                            const expandedWidth = expandedProjectWidths.get(c.id) ?? 0
 
-                              return (
-                                <ProjectColumn
-                                  key={c.id}
-                                  column={c}
-                                  titanId={navigation.titanId}
-                                  view={view}
-                                  save={save}
-                                  expandedWidth={expandedWidth}
-                                  create={() => createTask({
-                                    project: c.repositories.length === 1
-                                      ? c.repositories[0] : undefined,
-                                    group: c.id,
-                                  })}
-                                >{() => (
-                                    <>
-                                      {creatingTask?.group === c.id && (
-                                        <TaskCreate
-                                          titanId={navigation.titanId}
-                                          storageIdentity={titan.storageTitan}
-                                          key={`${c.id}:${creatingTask.parent ?? ''}`}
-                                          {...creatingTask}
-                                          repositories={c.repositories.length
-                                            ? repositoryOptions.filter(option =>
-                                              c.repositories.includes(option.value))
-                                            : repositoryOptions}
-                                          before={items[0] && {
-                                            task: items[0].id,
-                                            repositories: c.repositories,
-                                          }}
-                                          command={command}
-                                          connected={connected}
-                                          notify={notify}
-                                          cancel={() => setCreatingTask(null)}
-                                          recover={({ draft }) => {
-                                            const current = taskFormVersion.current
+                            return (
+                              <ProjectColumn
+                                key={c.id}
+                                column={c}
+                                titanId={navigation.titanId}
+                                view={view}
+                                save={save}
+                                expandedWidth={expandedWidth}
+                                create={() => createTask({
+                                  project: c.repositories.length === 1
+                                    ? c.repositories[0] : undefined,
+                                  group: c.id,
+                                })}
+                              >{() => (
+                                  <>
+                                    {creatingTask?.group === c.id && (
+                                      <TaskCreate
+                                        titanId={navigation.titanId}
+                                        storageIdentity={titan.storageTitan}
+                                        key={`${c.id}:${creatingTask.parent ?? ''}`}
+                                        {...creatingTask}
+                                        repositories={c.repositories.length
+                                          ? repositoryOptions.filter(option =>
+                                            c.repositories.includes(option.value))
+                                          : repositoryOptions}
+                                        before={items[0] && {
+                                          task: items[0].id,
+                                          repositories: c.repositories,
+                                        }}
+                                        command={command}
+                                        connected={connected}
+                                        notify={notify}
+                                        cancel={() => setCreatingTask(null)}
+                                        recover={({ draft }) => {
+                                          const current = taskFormVersion.current
                                                 === creatingTask.version
 
-                                            if (current) {
-                                              setCreatingTask({
-                                                ...creatingTask,
-                                                draft,
-                                              })
-                                            }
+                                          if (current) {
+                                            setCreatingTask({
+                                              ...creatingTask,
+                                              draft,
+                                            })
+                                          }
 
-                                            const key = `task:${draft.attempt}`
-                                            setPageView(view => ({
-                                              ...view,
-                                              selected: view.selected === key
-                                                ? null : view.selected,
-                                              expanded: view.expanded.filter(id => id !== key),
-                                            }))
-                                          }}
-                                          submitted={() => {
-                                            focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
-                                            setCreatingTask(null)
-                                          }}
-                                        />
-                                      )}
-                                      <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
-                                        <ProjectTasks
-                                          items={items}
-                                          render={({ card: item }) => (
-                                            <TaskFamily
-                                              card={item}
-                                              titanId={navigation.titanId}
-                                              state={state}
-                                              actions={actions}
-                                              selected={expandedIds}
-                                              preview={preview}
-                                              renderCard={({ ...family }) => renderCard({
-                                                ...family,
-                                                column: c,
-                                              })}
-                                            />
-                                          )}
-                                        />
-                                      </SortGroup>
-                                    </>
-                                  )}
-                                </ProjectColumn>
-                              )
-                            })}
-                          </SortGroup>
-                        </div>
+                                          const key = `task:${draft.attempt}`
+                                          setPageView(view => ({
+                                            ...view,
+                                            selected: view.selected === key
+                                              ? null : view.selected,
+                                            expanded: view.expanded.filter(id => id !== key),
+                                          }))
+                                        }}
+                                        submitted={() => {
+                                          focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
+                                          setCreatingTask(null)
+                                        }}
+                                      />
+                                    )}
+                                    <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
+                                      <ProjectTasks
+                                        items={items}
+                                        render={({ card: item }) => (
+                                          <TaskFamily
+                                            card={item}
+                                            titanId={navigation.titanId}
+                                            state={state}
+                                            actions={actions}
+                                            selected={expandedIds}
+                                            preview={preview}
+                                            renderCard={({ ...family }) => renderCard({
+                                              ...family,
+                                              column: c,
+                                            })}
+                                          />
+                                        )}
+                                      />
+                                    </SortGroup>
+                                  </>
+                                )}
+                              </ProjectColumn>
+                            )
+                          })}
+                        </SortGroup>
                       </div>
                     </div>
                   </div>
-                </TaskReferencesProvider>
-              </div>
-            )}
-            {active && page === 'settings' && createPortal(
-              <div
-                className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0 [&[hidden]]:hidden"
-                data-ui-surface="settings"
-                data-settings-titan={navigation.titanId}
-                hidden={!active || page !== 'settings'}
-                style={runtimeStyle(fontSizes)}
-              >
-                <ProfileSurface name="settings" titanId={navigation.titanId}>
-                  <SettingsPage
-                    titans={navigation.titans}
-                    commandFor={titan.commandFor}
-                    key={settingsQuery}
-                    initialQuery={settingsQuery}
-                    accountSetup={accountSetup}
-                    hidden={page !== 'settings'}
-                    state={state}
-                    connected={connected}
-                    view={view}
-                    save={save}
-                    command={command}
-                    notify={notify}
-                    upgrade={upgrade}
-                    startUpgrade={startUpgrade}
-                  />
-                </ProfileSurface>
-              </div>,
-              document.body,
-            )}
-            {active && page === 'memory' && createPortal(
-              <div
-                className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0"
-                style={runtimeStyle(fontSizes)}
-              >
-                <MemoryPage files={memory} command={command} connected={connected} />
-              </div>,
-              document.body,
-            )}
-          </FoldContent>
-          {notice && createPortal(
-            <StatusNotice role="status">
-              <span>{notice.text}</span>
-              <IconButton
-                label="Dismiss notification"
-                onClick={() => setNotice(null)}
-                icon="close"
-              />
-            </StatusNotice>,
+                </div>
+              </TaskReferencesProvider>
+            </div>
+          )}
+          {active && page === 'settings' && createPortal(
+            <div
+              className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0 [&[hidden]]:hidden"
+              data-ui-surface="settings"
+              data-settings-titan={navigation.titanId}
+              hidden={!active || page !== 'settings'}
+              style={runtimeStyle(fontSizes)}
+            >
+              <ProfileSurface name="settings" titanId={navigation.titanId}>
+                <SettingsPage
+                  titans={navigation.titans}
+                  commandFor={titan.commandFor}
+                  key={settingsQuery}
+                  initialQuery={settingsQuery}
+                  accountSetup={accountSetup}
+                  hidden={page !== 'settings'}
+                  state={state}
+                  connected={connected}
+                  view={view}
+                  save={save}
+                  command={command}
+                  notify={notify}
+                  upgrade={upgrade}
+                  startUpgrade={startUpgrade}
+                />
+              </ProfileSurface>
+            </div>,
             document.body,
           )}
-        </fieldset>
+          {active && page === 'memory' && createPortal(
+            <div
+              className="settings-route fixed inset-x-0 top-topbar-height bottom-0 z-65 flex bg-background [&>.settings-page]:w-full [&>.settings-page]:min-w-0"
+              style={runtimeStyle(fontSizes)}
+            >
+              <MemoryPage files={memory} command={command} connected={connected} />
+            </div>,
+            document.body,
+          )}
+        </FoldContent>
+        {notice && createPortal(
+          <StatusNotice role="status">
+            <span>{notice.text}</span>
+            <IconButton
+              label="Dismiss notification"
+              onClick={() => setNotice(null)}
+              icon="close"
+            />
+          </StatusNotice>,
+          document.body,
+        )}
       </div>
     </TitanComposerSources>
 

@@ -1,3 +1,4 @@
+import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import type { TitanState } from '#core/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -19,7 +20,6 @@ import { slashRows,type SlashItem } from './slash-menu.tsx'
 
 // What every composer field offers to mention, open and invoke; the app provides it once.
 export interface ComposerSources {
-  readOnly: boolean
   projects: TitanProject[]
   mentionRows: PreparedRow<MentionItem>[]
   fileRows: PreparedRow<MentionItem>[]
@@ -200,7 +200,6 @@ export function TitanComposerSources({
   )
   const sources = useMemo(
     () => ({
-      readOnly,
       projects: projects ?? [],
       mentionRows,
       fileRows: projectFileRows,
@@ -215,7 +214,6 @@ export function TitanComposerSources({
       otherProjects: folders,
     }),
     [
-      readOnly,
       projects,
       mentionRows,
       projectFileRows,
@@ -230,5 +228,9 @@ export function TitanComposerSources({
     ],
   )
 
-  return <ComposerSourcesProvider sources={sources}>{children}</ComposerSourcesProvider>
+  return (
+    <ReadOnlyFields.Provider value={readOnly}>
+      <ComposerSourcesProvider sources={sources}>{children}</ComposerSourcesProvider>
+    </ReadOnlyFields.Provider>
+  )
 }

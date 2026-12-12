@@ -3,9 +3,11 @@ import { runtimeStyle } from './runtime-style.ts'
 import { composing } from '#web-shared/ime.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { sliderValue } from './slider-value.ts'
 import { MenuOption } from './menu-option.tsx'
+
+export const ReadOnlyFields = createContext(false)
 
 export function Button({
   className = '',
@@ -13,6 +15,8 @@ export function Button({
   title,
   ...props
 }: ComponentProps<'button'> & { variant?: 'quiet' | 'primary' | 'surface' | 'menu-choice' }) {
+  const readOnly = useContext(ReadOnlyFields)
+  const changesValue = props.role === 'switch' || props.role === 'checkbox' || props.role === 'combobox'
   const appearance = {
     'menu-choice': 'min-h-9 min-w-0 flex-1 justify-start gap-2 border-transparent bg-transparent p-1.75 text-left text-ui [&>span]:min-w-0 [&>span]:flex-1 [&>span]:wrap-anywhere [&>svg]:shrink-0',
     quiet: 'enabled:hover:bg-hover [:where(&)]:border-transparent [:where(&)]:bg-transparent',
@@ -20,7 +24,14 @@ export function Button({
     primary: 'border-gold-fill bg-gold-fill text-gold-ink enabled:hover:bg-hover enabled:hover:brightness-108',
   }[variant]
 
-  const button = <button type="button" className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`} {...props} />
+  const button = (
+    <button
+      type="button"
+      className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`}
+      {...props}
+      disabled={props.disabled || (readOnly && changesValue)}
+    />
+  )
 
   return title ? <Tooltip asChild content={title}>{button}</Tooltip> : button
 }
@@ -37,7 +48,9 @@ function blurOnEnter({
 }
 
 export function NativeInput({ ...props }: ComponentProps<'input'>) {
-  return <input {...props} className={`${INPUT_CLASSES} [:where(&)]:bg-surface ${props.className ?? ''}`} />
+  const readOnly = useContext(ReadOnlyFields)
+
+  return <input {...props} disabled={props.disabled || readOnly} className={`${INPUT_CLASSES} [:where(&)]:bg-surface ${props.className ?? ''}`} />
 }
 
 const lineBreaks = /[\r\n]/g
@@ -263,7 +276,9 @@ export function InlineButton({
 }
 
 export function Textarea({ ...props }: ComponentProps<'textarea'>) {
-  return <textarea {...props} className={`${INPUT_CLASSES} textarea field-sizing-content wrap-anywhere [:where(&)]:min-h-12 [:where(&)]:w-full [:where(&)]:resize-none [:where(&)]:overflow-hidden [:where(&)]:bg-background ${props.className ?? ''}`} />
+  const readOnly = useContext(ReadOnlyFields)
+
+  return <textarea {...props} readOnly={props.readOnly || readOnly} className={`${INPUT_CLASSES} textarea field-sizing-content wrap-anywhere [:where(&)]:min-h-12 [:where(&)]:w-full [:where(&)]:resize-none [:where(&)]:overflow-hidden [:where(&)]:bg-background ${props.className ?? ''}`} />
 }
 
 export function useBusy(): [boolean, ({ save }: { save: () => unknown }) => void] {
@@ -582,6 +597,8 @@ export function NumberField({
   onChange({ value }: { value: number }): unknown
   onSlide?({ value }: { value?: number }): void
 }) {
+  const readOnly = useContext(ReadOnlyFields)
+
   if (slider) {
     return (
       <NumberSlider
@@ -620,7 +637,7 @@ export function NumberField({
       <span className="number-control inline-flex shrink-0 items-center gap-0.75 [&>.button]:px-1.5 [&>.button]:py-1 [&>.button]:text-pane [&>.input]:w-12 [&>.input]:text-center [&>.input]:text-ui [&>span]:text-ui [&>span]:text-muted">
         <Button
           aria-label={`Decrease ${label}`}
-          disabled={value <= min}
+          disabled={readOnly || value <= min}
           onClick={() => onChange({
             next: Math.max(
               min,
@@ -647,7 +664,7 @@ export function NumberField({
         <span>px</span>
         <Button
           aria-label={`Increase ${label}`}
-          disabled={value >= max}
+          disabled={readOnly || value >= max}
           onClick={() => onChange({
             next: Math.min(
               max,
@@ -688,6 +705,7 @@ function NumberSlider({
   // The value under the thumb while it moves, then undefined once it is let go.
   onSlide?({ value }: { value?: number }): void
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const id = useId()
   const [
     busy,
@@ -739,6 +757,7 @@ function NumberSlider({
         <input
           className="m-0 h-5.5 w-full cursor-pointer appearance-none bg-transparent focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-line [&::-moz-range-progress]:h-1 [&::-moz-range-progress]:rounded-sm [&::-moz-range-progress]:bg-gold-fill [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-gold [&::-moz-range-thumb]:bg-surface [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-sm [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-sm [&::-webkit-slider-runnable-track]:bg-slider-fill [&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-gold [&::-webkit-slider-thumb]:bg-surface [&::-webkit-slider-thumb]:shadow-range"
           type="range"
+          disabled={readOnly}
           aria-label={label}
           aria-valuetext={format?.({ value: shown })}
           min={min}
