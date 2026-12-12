@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { parse } from 'yaml'
@@ -755,6 +755,21 @@ test.each([
       ),
       JSON.stringify({ version: '0.3.1' }),
     )
+    const native = join(
+      author,
+      'dist/voice-server',
+    )
+    mkdirSync(
+      native,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        native,
+        'othrys-voice-server',
+      ),
+      'foreign platform executable',
+    )
     execFileSync(
       process.execPath,
       [
@@ -812,6 +827,10 @@ test.each([
       ),
       'utf8',
     )).toContain('Prebuilt UI')
+    expect(existsSync(join(
+      unpacked,
+      'dist/voice-server',
+    ))).toBe(false)
     const version = JSON.parse(readFileSync(
       join(
         unpacked,

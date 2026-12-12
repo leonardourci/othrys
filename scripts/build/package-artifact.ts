@@ -68,6 +68,7 @@ execFileSync(
   [
     '-czf',
     archive,
+    '--exclude=dist/voice-server',
     '-C',
     root,
     'dist',
