@@ -624,7 +624,16 @@ test(
         '../.github/workflows/build.yml',
       ),
       'utf8',
-    )) as { jobs: { build: { steps: { id?: string; run?: string }[] } } }
+    )) as {
+      jobs: {
+        build: {
+          steps: {
+            id?: string
+            run?: string
+          }[]
+        }
+      }
+    }
     const guard = workflow.jobs.build.steps.find(step => step.id === 'publisher')!.run!
     const target = join(
       root,
