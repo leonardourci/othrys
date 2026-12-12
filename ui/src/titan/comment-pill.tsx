@@ -15,9 +15,13 @@ export function CommentPill({
   quote(): void
   voice: Voice
 }) {
+  // While dictating, the toolbar drops its labels and key chips so the recording controls fit down to 320 px.
+  const compact = voice.phase !== 'idle'
+  const hidden = compact ? 'sr-only' : ''
+
   return (
     <div
-      className="comment-pill absolute z-5 mt-1.5 flex items-center gap-0.5 p-0.75 border border-gold-line rounded-lg bg-surface shadow-comment-pill whitespace-nowrap [&_.button]:min-h-6.5 [&_.button]:py-0.5 [&_.button]:px-2 [&_.button]:gap-1.25 [&_.button]:text-meta [&_.button:first-child]:text-gold [&_kbd]:py-0 [&_kbd]:px-1"
+      className="comment-pill absolute z-5 mt-1.5 flex items-center gap-0.5 p-0.75 border border-gold-line rounded-lg bg-surface shadow-comment-pill whitespace-nowrap [&>.button]:min-h-6.5 [&>.button]:py-0.5 [&>.button]:px-2 [&>.button]:gap-1.25 [&>.button]:text-meta [&>.button:first-child]:text-gold [&_kbd]:py-0 [&_kbd]:px-1"
       ref={ref}
       role="group"
       aria-label="Actions by selected text"
@@ -28,8 +32,8 @@ export function CommentPill({
         act={comment}
       >
         <Icon name="comment" size={ICON_SIZE.inline} />
-        Comment
-        <kbd>↵</kbd>
+        <span className={hidden}>Comment</span>
+        <kbd className={compact ? 'hidden' : ''}>↵</kbd>
       </SelectionActionButton>
       <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
       <SelectionActionButton
@@ -38,15 +42,16 @@ export function CommentPill({
         act={quote}
       >
         <Icon name="quote" size={ICON_SIZE.inline} />
-        Quote
-        <kbd>⇧↵</kbd>
+        <span className={hidden}>Quote</span>
+        <kbd className={compact ? 'hidden' : ''}>⇧↵</kbd>
       </SelectionActionButton>
       <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
       <VoiceControl
         chip
+        small
         voice={voice}
         label="Dictate comment on selection"
-        className="[&_.button]:size-6.5! [&_.button]:min-h-6.5!"
+        className="[&>.button]:size-6.5! [&>.button]:min-h-6.5!"
       />
     </div>
   )
