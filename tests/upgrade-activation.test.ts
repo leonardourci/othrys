@@ -22,13 +22,13 @@ vi.mock(
 
     return {
       ...real,
-      runFile: async ({
+      runFile: ({
         command,
         args,
         ...request
       }: Parameters<typeof real.runFile>[0]) => {
         const pids = command === '/bin/ps' && args[0] === '-axww' ? processScan.pids : undefined
-        const result = await real.runFile({
+        return real.runFile({
           ...request,
           command,
           args: pids ? [
@@ -38,8 +38,6 @@ vi.mock(
             ...args.slice(1),
           ] : args,
         })
-
-        return result
       },
     }
   },

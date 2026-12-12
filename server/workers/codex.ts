@@ -1181,7 +1181,6 @@ export function codexProvider({
         cwd,
         env,
       })
-
       spawned?.({ child })
 
       const processes = codexProcesses({ pid: child.pid })
