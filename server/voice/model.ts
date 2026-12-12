@@ -25,7 +25,7 @@ export const DEFAULT_VOICE: VoiceSettings = {
   idleUnload: 'min5',
 }
 
-export interface VoiceModel {
+interface VoiceModel {
   id: string
   name: string
   filename: string
@@ -47,4 +47,71 @@ export interface VoiceStatus {
     download: boolean
     delete: boolean
   }
+}
+
+function record({ value }: { value: unknown }): Record<string, unknown> | undefined {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+
+  return undefined
+}
+
+function voiceModel({ value }: { value: unknown }): boolean {
+  const model = record({ value })
+
+  if (!model) {
+    return false
+  }
+
+  const names = typeof model.id === 'string' && typeof model.name === 'string' && typeof model.filename === 'string'
+
+  const license = model.license === undefined || typeof model.license === 'string'
+
+  return names && license && typeof model.bytes === 'number' && Number.isFinite(model.bytes) && typeof model.installed === 'boolean'
+}
+
+export function isVoiceStatus({ value }: { value: unknown }): boolean {
+  const status = record({ value })
+
+  if (!status || !voiceModel({ value: status.model }) || !Array.isArray(status.models)) {
+    return false
+  }
+
+  if (!status.models.every(model => voiceModel({ value: model }))) {
+    return false
+  }
+
+  const phases = [
+    'missing',
+    'downloading',
+    'verifying',
+    'loading',
+    'ready',
+    'unloaded',
+    'error',
+  ]
+  const counts = typeof status.downloadedBytes === 'number' && typeof status.totalBytes === 'number'
+
+  if (typeof status.phase !== 'string' || !phases.includes(status.phase) || !counts) {
+    return false
+  }
+
+  if (status.capabilities !== undefined) {
+    const capabilities = record({ value: status.capabilities })
+
+    if (!capabilities) {
+      return false
+    }
+
+    const warm = typeof capabilities.warm === 'boolean'
+    const download = typeof capabilities.download === 'boolean'
+    const remove = typeof capabilities.delete === 'boolean'
+
+    if (!warm || !download || !remove) {
+      return false
+    }
+  }
+
+  return status.error === undefined || typeof status.error === 'string'
 }

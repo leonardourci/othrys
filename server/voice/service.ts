@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { observeVoiceLine } from './observability.ts'
 import { TitanError } from '#store/errors.ts'
 
 const START_TIMEOUT_MS = 20_000
@@ -51,8 +52,32 @@ export function createVoiceService() {
           stdio: [
             'pipe',
             'pipe',
-            'ignore',
+            'pipe',
           ],
+        },
+      )
+      let events = ''
+      launched.stderr.on(
+        'data',
+        (bytes: Buffer) => {
+          events += bytes.toString()
+          let newline = events.indexOf('\n')
+
+          while (newline >= 0) {
+            observeVoiceLine({
+              pid: launched.pid,
+              line: events.slice(
+                0,
+                newline,
+              ),
+            })
+            events = events.slice(newline + 1)
+            newline = events.indexOf('\n')
+          }
+
+          if (events.length > MAX_READY_BYTES) {
+            events = ''
+          }
         },
       )
       child = launched

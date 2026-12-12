@@ -1,5 +1,7 @@
 import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { flushLogs, logMode } from '#core/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { DEFAULT_VOICE } from '#voice/model.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { createServer, request } from 'node:http'
@@ -42,12 +44,13 @@ test(
 test(
   'a custom transcription server receives the selected model and language and returns its real text through Othrys',
   async () => {
+    let statusResponse: string | undefined
     const engine = createServer(async (
       req,
       res,
     ) => {
       if (req.url !== '/v1/audio/transcriptions') {
-        res.writeHead(404).end('{}')
+        res.writeHead(statusResponse === undefined ? 404 : 200).end(statusResponse ?? '{}')
 
         return
       }
@@ -125,6 +128,18 @@ test(
       },
       model: { installed: true },
     })
+
+    for (const invalid of [
+      'not-json',
+      '{}',
+    ]) {
+      statusResponse = invalid
+      const invalidStatus = await fetch(
+        `http://127.0.0.1:${server.port()}/api/voice/status`,
+        { headers: { authorization: `Bearer ${localToken()}` } },
+      )
+      expect(invalidStatus.status).toBe(502)
+    }
   },
 )
 
@@ -184,6 +199,15 @@ test(
       what: 'managed voice settings',
       check: () => server.home().settings.settings.voice.serverUrl === '',
     })
+    editSettings({
+      change: ({ document }) => {
+        document.global.logs = 'on'
+      },
+    })
+    await until({
+      what: 'voice event logging enabled',
+      check: () => logMode() === 'on',
+    })
     let pid: number | undefined
 
     try {
@@ -196,10 +220,47 @@ test(
         phase: 'missing',
         model: { name: 'Fixture voice server' },
       })
+      await until({
+        what: 'native voice events reach existing logs',
+        check: async () => {
+          await flushLogs()
+
+          return logFiles().some(file => readFileSync(
+            file.path,
+            'utf8',
+          ).includes('voice.transcription'))
+        },
+      })
+      const logged = logFiles().flatMap(file => readFileSync(
+        file.path,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .filter(Boolean)
+        .map(line => JSON.parse(line)))
+      expect(logged).toContainEqual(expect.objectContaining({
+        operation: 'voice.model.load.end',
+        ms: 125,
+      }))
+      expect(logged).toContainEqual(expect.objectContaining({
+        operation: 'voice.transcription',
+        audioSeconds: 10,
+        decodeMs: 20,
+        inferenceMs: 40,
+      }))
+      expect(logged).toContainEqual(expect.objectContaining({
+        operation: 'voice.model.unload',
+        action: 'discard',
+      }))
+      expect(JSON.stringify(logged)).not.toContain('PRIVATE_')
       pid = Number(readFileSync(
         record,
         'utf8',
       ))
+      expect(logged).toContainEqual(expect.objectContaining({
+        operation: 'voice.transcription',
+        pid,
+      }))
       await server.stop()
       await until({
         what: 'the managed voice program to exit',

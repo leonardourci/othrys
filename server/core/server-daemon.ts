@@ -258,8 +258,8 @@ export async function startServer({
     }))
   }
 
-  // Clients that send no Origin are local programs, not pages; writes still need the token.
   const voice = createVoiceService()
+  // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
   const origins = new Set<string>()
   let allowedHosts = readSettings().settings.allowedHosts

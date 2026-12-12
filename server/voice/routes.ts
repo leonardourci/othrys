@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { log } from '#core/diagnostics.ts'
 import { readBytes, reply } from '#core/server-http.ts'
 import { readSettings } from '#settings/store.ts'
+import { isVoiceStatus } from './model.ts'
 import type { createVoiceService } from './service.ts'
 
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024
@@ -243,6 +245,17 @@ export async function voiceRoute({
       })
     }
 
+    if (!path.endsWith('/transcribe') && result.status === 200 && !isVoiceStatus({ value: result.body })) {
+      return reply({
+        res,
+        status: 502,
+        body: {
+          error: 'The voice server returned an invalid status.',
+          code: 'VOICE_UNAVAILABLE',
+        },
+      })
+    }
+
     if (path.endsWith('/transcribe') && result.status === 200 && typeof (result.body as { text?: unknown })?.text !== 'string') {
       return reply({
         res,
@@ -259,6 +272,16 @@ export async function voiceRoute({
       ...result,
     })
   } catch (error) {
+    if (!(error instanceof VoiceInputError)) {
+      log({
+        operation: 'voice.request.error',
+        action: route.upstream,
+        level: 'error',
+        error,
+        code: 'VOICE_UNAVAILABLE',
+      })
+    }
+
     if (!res.destroyed && !res.writableEnded) {
       reply({
         res,

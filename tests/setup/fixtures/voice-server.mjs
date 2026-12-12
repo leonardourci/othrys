@@ -33,6 +33,40 @@ server.listen(
       process.env.VOICE_FIXTURE_PID,
       String(process.pid),
     )
+
+    for (const event of [
+      {
+        operation: 'voice.model.load.start',
+        text: 'PRIVATE_TRANSCRIPT_MUST_NOT_APPEAR',
+      },
+      {
+        operation: 'voice.model.load.end',
+        ms: 125,
+      },
+      {
+        operation: 'voice.transcription',
+        audioSeconds: 10,
+        decodeMs: 20,
+        inferenceMs: 40,
+        audio: 'PRIVATE_AUDIO_MUST_NOT_APPEAR',
+      },
+      {
+        operation: 'voice.model.unload',
+        action: 'discard',
+      },
+      {
+        operation: 'voice.error',
+        action: 'transcribe',
+        message: 'PRIVATE_ERROR_MUST_NOT_APPEAR',
+      },
+      {
+        operation: 'voice.error',
+        action: 'PRIVATE_STAGE_MUST_NOT_APPEAR',
+      },
+    ]) {
+      console.error(JSON.stringify(event))
+    }
+
     console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}` }))
   },
 )
