@@ -187,25 +187,50 @@ impl Cache {
     }
 
     pub async fn download(&self, progress: impl Fn(u64, &str) + Send + Sync) -> Result<PathBuf> {
+        let url = format!("https://huggingface.co/{REPO}/resolve/{REVISION}/{FILE}");
+        self.download_from(&url, progress).await
+    }
+
+    async fn download_from(
+        &self,
+        url: &str,
+        progress: impl Fn(u64, &str) + Send + Sync,
+    ) -> Result<PathBuf> {
         let cache = self.clone();
         let _lock = tokio::task::spawn_blocking(move || cache.lock()).await??;
-        if let Some(path) = self.path()? {
+        let blob = self.blob();
+        let present = match blob.metadata() {
+            Ok(metadata) if metadata.is_file() => true,
+            Ok(_) => bail!("pinned model blob is not a file"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error.into()),
+        };
+        if present {
+            progress(self.bytes, "verifying");
+            let cache = self.clone();
+            let matches = tokio::task::spawn_blocking(move || {
+                artifact_matches(&cache.blob(), cache.bytes, cache.checksum)
+            })
+            .await??;
+            if matches {
+                return Ok(blob);
+            }
+        } else if let Some(path) = self.path()? {
             progress(self.bytes, "verifying");
             self.verify(path.clone()).await?;
             return Ok(path);
         }
         fs::create_dir_all(self.repo().join("blobs"))?;
         let partial = self.partial();
-        let url = format!("https://huggingface.co/{REPO}/resolve/{REVISION}/{FILE}");
         download_partial(Download {
-            url: &url,
+            url,
             path: &partial,
             bytes: self.bytes,
             checksum: self.checksum,
             progress: &progress,
         })
         .await?;
-        fs::rename(partial, self.blob())?;
+        fs::rename(partial, &blob)?;
         let snapshot = self.repo().join("snapshots").join(REVISION);
         fs::create_dir_all(&snapshot)?;
         let link = snapshot.join(FILE);
@@ -217,9 +242,9 @@ impl Cache {
             #[cfg(unix)]
             std::os::unix::fs::symlink(format!("../../blobs/{SHA256}"), &link)?;
             #[cfg(not(unix))]
-            fs::hard_link(self.blob(), &link)?;
+            fs::hard_link(&blob, &link)?;
         }
-        Ok(self.blob())
+        Ok(blob)
     }
 
     pub async fn delete(&self) -> Result<()> {
@@ -444,6 +469,32 @@ mod download_tests {
             progress: &|_, _| {},
         })
         .await
+    }
+
+    #[tokio::test]
+    async fn explicit_download_repairs_the_corrupt_pinned_blob() {
+        let folder = tempfile::tempdir().unwrap();
+        let cache = Cache::fixture(folder.path().to_owned());
+        fs::write(cache.blob(), b"world").unwrap();
+        let unrelated_snapshot = cache.repo().join("snapshots/unrelated").join(FILE);
+        fs::create_dir_all(unrelated_snapshot.parent().unwrap()).unwrap();
+        fs::write(&unrelated_snapshot, b"other").unwrap();
+        let unrelated_blob = cache.repo().join("blobs/other");
+        fs::write(&unrelated_blob, b"other").unwrap();
+
+        let url = host("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", None).await;
+        let repaired = cache.download_from(&url, |_, _| {}).await.unwrap();
+
+        assert_eq!(repaired, cache.blob());
+        assert_eq!(fs::read(repaired).unwrap(), b"hello");
+        assert_eq!(fs::read(unrelated_snapshot).unwrap(), b"other");
+        assert_eq!(fs::read(unrelated_blob).unwrap(), b"other");
+        assert!(!cache.partial().exists());
+        let reused = cache
+            .download_from("http://127.0.0.1:1/not-needed", |_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(reused, cache.blob());
     }
 
     #[tokio::test]

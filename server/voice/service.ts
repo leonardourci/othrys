@@ -281,22 +281,13 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
 
         program.download({
           ready: async ({ signal }) => {
-            const status = await upstream({
+            const downloading = await upstream({
               ...input,
-              path: '/voice/status',
-              method: 'GET',
               signal,
             })
 
-            if (!(status.body as VoiceStatus)?.model?.installed) {
-              const downloading = await upstream({
-                ...input,
-                signal,
-              })
-
-              if (downloading.status !== 200) {
-                throw new Error('Model download could not start')
-              }
+            if (downloading.status !== 200) {
+              throw new Error('Model download could not start')
             }
           },
         })

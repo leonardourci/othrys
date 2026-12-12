@@ -18,7 +18,7 @@ const server = createServer((
   req,
   res,
 ) => {
-  if (req.url === '/voice/download') {
+  if (req.url === '/voice/download' && !state.installed) {
     state.installed = true
     state.downloads++
     writeFileSync(
