@@ -423,6 +423,23 @@ test(
     expect(fromInvalidOffset.get(trusted)?.value?.card?.title).toBe('From files')
     expect(fromInvalidOffset.get(broken)?.worker).toBe(0)
 
+    writeFileSync(
+      brokenRuntime,
+      JSON.stringify({
+        ...runtime,
+        positions: {
+          ...runtime.positions,
+          task: {
+            ...runtime.positions.task,
+            n: runtime.positions.task.n + 1,
+          },
+        },
+      }),
+    )
+
+    const fromInvalidPosition = load({ snapshotFromStateFiles })
+    expect(fromInvalidPosition.get(broken)?.position.n).toBe(fromFiles.get(broken)?.position.n)
+
     rmSync(join(
       home,
       'state.json',
