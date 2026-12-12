@@ -70,12 +70,14 @@ async function openChat({
   viewport = WIDE,
   touch = false,
   reply,
+  draft,
 }: {
   denied?: boolean
   mock?: boolean
   viewport?: typeof WIDE
   touch?: boolean
   reply?: string
+  draft?: string
 }) {
   const titan = await othrys.titan()
 
@@ -86,6 +88,23 @@ async function openChat({
       reply,
     })
     await titan.chat({ text: reply })
+  }
+
+  if (draft) {
+    const socket = await titan.page()
+    await socket.send({
+      name: 'draft',
+      args: [
+        '$titan',
+        JSON.stringify({
+          text: draft,
+          comments: [],
+          edited: Date.now(),
+          id: crypto.randomUUID(),
+        }),
+      ],
+    })
+    socket.close()
   }
 
   const page = await openTitan({
@@ -160,6 +179,83 @@ test(
     await expect.poll(() => composer.textContent()).toContain(`${MOCKED} ${MOCKED}`)
   },
 )
+
+for (const touch of [
+  false,
+  true,
+]) {
+  test(
+    `${touch ? 'touch' : 'pointer'}: a composer mic appends to its own draft when the caret is elsewhere`,
+    async () => {
+      const sentence = 'Selected outside the composer.'
+      const {
+        workspace,
+        composer,
+        stop,
+      } = await openChat({
+        reply: sentence,
+        draft: 'Existing draft.',
+        touch,
+        viewport: touch ? PHONE : WIDE,
+      })
+      await expect.poll(() => composer.textContent()).toBe('Existing draft.')
+      await composer.click()
+      await composer.press('Home')
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: touch ? 'Comment' : 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      const comment = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Comment on selected text',
+          exact: true,
+        },
+      )
+      await comment.fill('Other field stays here.')
+      const mic = workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      )
+
+      if (touch) {
+        await mic.tap()
+      } else {
+        await mic.click()
+      }
+
+      await stop.waitFor()
+
+      if (touch) {
+        await stop.tap()
+      } else {
+        await stop.click()
+      }
+
+      await expect.poll(() => composer.textContent()).toBe(`Existing draft. ${MOCKED}`)
+      expect(await comment.textContent()).toBe('Other field stays here.')
+    },
+  )
+}
 
 test(
   'Escape while recording discards the clip and keeps the draft',
@@ -283,7 +379,7 @@ for (const layout of [
       ).count()).toBe(0)
       expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
         .count())
-        .toBe(layout.chip ? 1 : 0)
+        .toBe(0)
     },
   )
 }

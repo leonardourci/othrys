@@ -17,7 +17,7 @@ import { filterRows,prepareRow } from '#titan/suggestion-matches.ts'
 import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerChip } from './composer-chip.tsx'
-import { hasSelection,paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
+import { paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
 import { emptyHistory,record,step,type Snapshot } from './composer-history.ts'
 import { useComposerSources } from './composer-sources.tsx'
 import { useComposerUploads } from './composer-uploads.ts'
@@ -947,13 +947,12 @@ export function ComposerField({
     return edit.text
   }
 
-  // The selection the field has, or kept when focus left it; the end of the draft if it never had one.
   const caret = (): DictationSpot => {
     const field = input.current
     const text = current.current
     const length = draftView({ text }).display.length
 
-    if (!field || !hasSelection({ field })) {
+    if (!field || !readField({ field }).inside) {
       return {
         start: length,
         end: length,

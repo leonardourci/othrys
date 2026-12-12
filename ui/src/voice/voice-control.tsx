@@ -163,7 +163,7 @@ export function VoiceControl({
           className={`${size} justify-center rounded-full p-0 text-red`}
           aria-label="Stop recording"
           title={`Stop · ${VOICE_SHORTCUT_LABEL} · Esc discards`}
-          onMouseDown={event => event.preventDefault()}
+          onPointerDown={event => event.preventDefault()}
           onClick={voice.stop}
         >
           <span className="block size-2.5 rounded-xs bg-current" />
@@ -191,7 +191,7 @@ export function VoiceControl({
         className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
         aria-label={label}
         title={`${label} · ${VOICE_SHORTCUT_LABEL}`}
-        onMouseDown={event => event.preventDefault()}
+        onPointerDown={event => event.preventDefault()}
         onClick={() => {
           if (failed) {
             voice.discard()
