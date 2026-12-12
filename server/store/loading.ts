@@ -12,11 +12,20 @@ export function finishLoading<Value>({ steps }: { steps: Generator<void, Value> 
 
 export async function finishLoadingAsync<Value>({
   steps,
-}: { steps: Generator<void, Value> }): Promise<Value> {
+  yieldAfterMs = 0,
+}: {
+  steps: Generator<void, Value>
+  yieldAfterMs?: number
+}): Promise<Value> {
   let step = steps.next()
+  let nextYield = performance.now() + yieldAfterMs
 
   while (!step.done) {
-    await setImmediate()
+    if (performance.now() >= nextYield) {
+      await setImmediate()
+      nextYield = performance.now() + yieldAfterMs
+    }
+
     step = steps.next()
   }
 
