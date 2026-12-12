@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
+import type { AcceptedFact } from '#store/file-memory.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
 import type { NativeHome } from './native-home.ts'
@@ -10,6 +11,7 @@ import { NUMBERS_FILE } from './numbers-file.ts'
 
 const CARD_STATE_FILE = 'state.json'
 const CARD_RUNTIME_FILE = 'runtime.json'
+const ACCEPTED_FILE = 'accepted.jsonl'
 const VERSION = 1
 
 type Open = ({ item }: { item: Record<string, unknown> }) => boolean
@@ -162,6 +164,17 @@ function endsCleanly({ path }: { path: string }): boolean {
   return last[0] === 0x0a
 }
 
+function repairHistoryTail({ path }: { path: string }): void {
+  if (!endsCleanly({ path })) {
+    knownLines.delete(path)
+    const content = readFileSync(path)
+    truncateSync(
+      path,
+      content.lastIndexOf(0x0a) + 1,
+    )
+  }
+}
+
 function appendChangedHistory({
   path,
   entries,
@@ -171,15 +184,7 @@ function appendChangedHistory({
   entries: [string | number, unknown][]
   list: boolean
 }): void {
-  if (!endsCleanly({ path })) {
-    knownLines.delete(path)
-    const content = readFileSync(path)
-    truncateSync(
-      path,
-      content.lastIndexOf(0x0a) + 1,
-    )
-  }
-
+  repairHistoryTail({ path })
   let known = knownLines.get(path)
 
   if (!known) {
@@ -372,9 +377,101 @@ function replaceDerivedFileWithoutSync({
   }
 }
 
+const writtenAccepted = new Map<string, {
+  inode: number
+  size: number
+  ids: Set<string>
+}>()
+
+function appendNewAccepted({
+  dir,
+  accepted,
+}: {
+  dir: string
+  accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
+}): Record<string, Pointer> {
+  if (!accepted.size) {
+    return {}
+  }
+
+  const path = join(
+    dir,
+    ACCEPTED_FILE,
+  )
+  const file = statSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+  const cached = writtenAccepted.get(path)
+  let ids: Set<string>
+
+  if (cached && file && cached.inode === file.ino && cached.size === file.size) {
+    ids = cached.ids
+  } else {
+    writtenAccepted.delete(path)
+    repairHistoryTail({ path })
+    ids = new Set(loadLines({ path }).keys())
+  }
+
+  let text = ''
+  const added: string[] = []
+
+  for (const [
+    id,
+    fact,
+  ] of accepted) {
+    if (!ids.has(id)) {
+      added.push(id)
+      text += `${JSON.stringify([
+        id,
+        [
+          fact.n,
+          fact.at,
+          fact.digest,
+        ],
+      ])}\n`
+    }
+  }
+
+  if (text) {
+    writtenAccepted.delete(path)
+    appendFileSync(
+      path,
+      text,
+      { mode: 0o600 },
+    )
+
+    for (const id of added) {
+      ids.add(id)
+    }
+  }
+
+  const {
+    ino,
+    size,
+  } = statSync(path)
+  writtenAccepted.set(
+    path,
+    {
+      inode: ino,
+      size,
+      ids,
+    },
+  )
+
+  return {
+    accepted: {
+      count: accepted.size,
+      file: ACCEPTED_FILE,
+      prefixBytes: size,
+    },
+  }
+}
+
 function writeSavedStateFiles({
   dir,
   savedState,
+  accepted,
   rules,
   positions,
   key,
@@ -382,16 +479,27 @@ function writeSavedStateFiles({
 }: {
   dir: string
   savedState: NativeState
+  accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
   rules: Rule[]
   positions: Record<string, LogPosition>
   key: string
   written: Map<string, string>
 }): void {
-  const text = JSON.stringify(separateHistory({
+  const separated = separateHistory({
     state: { ...savedState },
     rules,
     dir,
-  }))
+  })
+  const text = JSON.stringify({
+    ...separated,
+    histories: {
+      ...separated.histories as Record<string, Pointer>,
+      ...appendNewAccepted({
+        dir,
+        accepted,
+      }),
+    },
+  })
   const runtime = JSON.stringify({
     version: VERSION,
     positions: Object.fromEntries(Object.entries(positions).map(([
@@ -451,22 +559,22 @@ export function writeCardFiles({
   }
 
   try {
-    const saved = home.files.value({
+    const saved = home.files.saved({
       titan: located.titan,
       task,
     })
-    const position = home.files.positions({ titan: located.titan })?.tasks.get(task)?.position
 
-    if (!saved?.state || saved.issue || !position) {
+    if (!saved?.value || saved.issue) {
       return
     }
 
     writeSavedStateFiles({
       dir: located.dir,
-      savedState: saved.state,
+      savedState: saved.value,
+      accepted: saved.accepted,
       rules: CARD_HISTORIES,
       positions: {
-        task: position,
+        task: saved.position,
         activity: home.activityLog({ dir: located.dir }).position,
       },
       key: task,
@@ -499,19 +607,19 @@ export function writeTitanFiles({
   })
 
   try {
-    const saved = home.files.value({ titan })
-    const position = home.files.positions({ titan })?.position
+    const saved = home.files.saved({ titan })
 
-    if (!saved?.state || saved.issue || !position) {
+    if (!saved?.value || saved.issue) {
       return
     }
 
     writeSavedStateFiles({
       dir,
-      savedState: saved.state,
+      savedState: saved.value,
+      accepted: saved.accepted,
       rules: TITAN_HISTORIES,
       positions: {
-        titan: position,
+        titan: saved.position,
         activity: home.activityLog({ dir }).position,
       },
       key: titan,
@@ -608,6 +716,7 @@ const DERIVED_FILES = new Set([
   CARD_RUNTIME_FILE,
   NUMBERS_FILE,
   `${NUMBERS_FILE}.next`,
+  ACCEPTED_FILE,
   ...[
     ...CARD_HISTORIES,
     ...TITAN_HISTORIES,
