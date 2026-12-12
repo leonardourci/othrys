@@ -1,4 +1,5 @@
 import { beforeAll, expect, test, vi } from 'vitest'
+import type { Route } from 'playwright-core'
 import { startOthrys, until } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
@@ -177,14 +178,22 @@ test(
       })
       expect(await form.locator('[data-voice]').getAttribute('data-voice')).toBe('idle')
 
-      const startupRefresh = Promise.withResolvers<Parameters<Parameters<typeof page.route>[1]>[0]>()
+      const startupRefresh = Promise.withResolvers<Route>()
       await page.route(
         '**/api/startup?*',
         startupRefresh.resolve,
         { times: 1 },
       )
+      await fold.click()
       const refreshRoute = await startupRefresh.promise
       await refreshRoute.abort()
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Unfold chat',
+          exact: true,
+        },
+      ).click()
       await nextFrames({
         page,
         count: 2,
