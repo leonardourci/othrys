@@ -26,64 +26,74 @@ public class MicrophoneTest {
         SharedPreferences preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
         String previousServer = preferences.getString("server", null);
         preferences.edit().remove("server").commit();
-        MainActivity activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
-            WebView view = activity.getBridge().getWebView();
-            long pageEnd = android.os.SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
-            AtomicReference<String> ready = new AtomicReference<>();
-            while (android.os.SystemClock.uptimeMillis() < pageEnd) {
-                CountDownLatch checked = new CountDownLatch(1);
-                instrumentation.runOnMainSync(() -> view.evaluateJavascript(
-                        "location.href.startsWith('https://localhost/') && document.readyState === 'complete'", value -> {
-                    ready.set(value);
-                    checked.countDown();
-                }));
-                assertTrue("Connection page callback", checked.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-                if ("true".equals(ready.get())) break;
-                android.os.SystemClock.sleep(50);
+            MainActivity activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            try {
+                assertMicrophoneRecording(activity.getBridge().getWebView());
+            } finally {
+                instrumentation.runOnMainSync(activity::finish);
             }
-            assertEquals("Connection page loaded", "true", ready.get());
-            AtomicReference<String> result = new AtomicReference<>();
-            instrumentation.runOnMainSync(() -> view.evaluateJavascript("""
-                (async () => {
-                  try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    const recorder = new MediaRecorder(stream);
-                    recorder.ondataavailable = event => {
-                      if (event.data.size > 0 && !window.microphoneTest) {
-                        window.microphoneTest = { bytes: event.data.size, bridge: typeof androidBridge };
-                        recorder.stop();
-                        stream.getTracks().forEach(track => track.stop());
-                      }
-                    };
-                    recorder.start(100);
-                  } catch (error) {
-                    window.microphoneTest = { error: error.name };
-                  }
-                })();
-                """, null));
-            long end = android.os.SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
-            while (android.os.SystemClock.uptimeMillis() < end) {
-                CountDownLatch evaluated = new CountDownLatch(1);
-                instrumentation.runOnMainSync(() -> view.evaluateJavascript("window.microphoneTest || null", value -> {
-                    if (!"null".equals(value)) result.set(value);
-                    evaluated.countDown();
-                }));
-                assertTrue("Microphone result callback", evaluated.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-                if (result.get() != null) break;
-                android.os.SystemClock.sleep(50);
-            }
-            assertNotNull("Recording did not complete", result.get());
-            org.json.JSONObject audio = new org.json.JSONObject(result.get());
-            assertFalse("Audio capture failed: " + audio, audio.has("error"));
-            assertTrue("The recorder produced audio bytes", audio.getInt("bytes") > 0);
-            assertEquals("undefined", audio.getString("bridge"));
         } finally {
-            instrumentation.runOnMainSync(activity::finish);
             SharedPreferences.Editor edit = preferences.edit();
-            if (previousServer == null) edit.remove("server"); else edit.putString("server", previousServer);
+            if (previousServer == null) {
+                edit.remove("server");
+            } else {
+                edit.putString("server", previousServer);
+            }
             edit.commit();
         }
+    }
+
+    private void assertMicrophoneRecording(WebView view) throws Exception {
+        long pageEnd = android.os.SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
+        AtomicReference<String> ready = new AtomicReference<>();
+        while (android.os.SystemClock.uptimeMillis() < pageEnd) {
+            CountDownLatch checked = new CountDownLatch(1);
+            instrumentation.runOnMainSync(() -> view.evaluateJavascript(
+                    "location.href.startsWith('https://localhost/') && document.readyState === 'complete'", value -> {
+                ready.set(value);
+                checked.countDown();
+            }));
+            assertTrue("Connection page callback", checked.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            if ("true".equals(ready.get())) break;
+            android.os.SystemClock.sleep(50);
+        }
+        assertEquals("Connection page loaded", "true", ready.get());
+        AtomicReference<String> result = new AtomicReference<>();
+        instrumentation.runOnMainSync(() -> view.evaluateJavascript("""
+            (async () => {
+              try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const recorder = new MediaRecorder(stream);
+                recorder.ondataavailable = event => {
+                  if (event.data.size > 0 && !window.microphoneTest) {
+                    window.microphoneTest = { bytes: event.data.size, bridge: typeof androidBridge };
+                    recorder.stop();
+                    stream.getTracks().forEach(track => track.stop());
+                  }
+                };
+                recorder.start(100);
+              } catch (error) {
+                window.microphoneTest = { error: error.name };
+              }
+            })();
+            """, null));
+        long end = android.os.SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
+        while (android.os.SystemClock.uptimeMillis() < end) {
+            CountDownLatch evaluated = new CountDownLatch(1);
+            instrumentation.runOnMainSync(() -> view.evaluateJavascript("window.microphoneTest || null", value -> {
+                if (!"null".equals(value)) result.set(value);
+                evaluated.countDown();
+            }));
+            assertTrue("Microphone result callback", evaluated.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            if (result.get() != null) break;
+            android.os.SystemClock.sleep(50);
+        }
+        assertNotNull("Recording did not complete", result.get());
+        org.json.JSONObject audio = new org.json.JSONObject(result.get());
+        assertFalse("Audio capture failed: " + audio, audio.has("error"));
+        assertTrue("The recorder produced audio bytes", audio.getInt("bytes") > 0);
+        assertEquals("undefined", audio.getString("bridge"));
     }
 }

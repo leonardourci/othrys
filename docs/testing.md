@@ -87,7 +87,7 @@ Rules:
 
 `setup/fixtures/gh-axi.mjs` stands in for `gh-axi`: set `OTHRYS_GH_AXI` to it and `OTHRYS_FAKE_GITHUB` to a folder holding `<owner>/<repo>/<number>.json` pull requests (`state`, `checks`, `head`, `draft`, `unreadable`, which fails `pr view` as a lost login does, `conflicts`, `reviews` as `{ user, state, at }` and `mergeBehavior`, `merged` or `queued`). It answers merge requests too and logs every call in `calls.jsonl`. The quota fake reports a login folder holding a file named `exhausted` as out of quota, and a missing folder as signed out. `setup/upgrade.ts` makes a throwaway Othrys folder with its own origin, whose commits decide whether install or build fails and whose release tags the stable channel follows.
 
-## Android image paste
+## Android microphone and image paste
 
 On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> shells/mobile/android/gradlew -p shells/mobile/android :app:connectedDebugAndroidTest`. `MicrophoneTest` grants Android microphone permission and verifies WebView audio recording and the absence of `androidBridge` on the bundled connection page. For the first-use prompt and denial guidance, clear the scratch app’s data, connect to a scratch server, tap the composer mic and test both Deny and Allow.
 
