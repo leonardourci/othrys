@@ -1,3 +1,4 @@
+import { listenWhileStarting } from '#core/startup/http.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
@@ -9,12 +10,12 @@ import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
-import { nativeHome, openedNativeHome } from './native-home.ts'
+import { openNativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from './confirmations.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import { mkdirSync, rmSync } from 'node:fs'
@@ -31,7 +32,7 @@ import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { listTitans, nameUnnamedTitans } from './server-titans.ts'
-import { reply, serveStatic, buildId, parseMessage } from './server-http.ts'
+import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
 import { serviceFile } from '#setup/service.ts'
@@ -54,20 +55,6 @@ import { titanExists, loadTitan } from './store.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
-
-// Only the named and default Titans must load; any other Titan that fails is skipped and reported.
-const bearer = ({ req }: { req: IncomingMessage }) => {
-  const token = Buffer.from(localToken())
-  const given = Buffer.from(req.headers.authorization?.replace(
-    /^Bearer /,
-    '',
-  ) ?? '')
-
-  return given.length === token.length && timingSafeEqual(
-    given,
-    token,
-  )
-}
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -124,6 +111,7 @@ export async function startServer({
   const releaseClaim = await claimServer()
   const startup = startStartup()
   const settingsLoaded = startup.phase({ name: 'settings.load' })
+  let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
   let epoch: string
   let logs: ReturnType<typeof startServerLogs> | undefined
 
@@ -150,10 +138,22 @@ export async function startServer({
       processLineMs: options.processLineMs,
     })
     startup.publish()
+    const listening = startup.phase({ name: 'http.listen' })
+
+    try {
+      early = await listenWhileStarting({
+        port,
+        titanId,
+        pageServed: () => startup.milestone({ name: 'page.first' }),
+      })
+    } finally {
+      listening()
+    }
+
     const homeLoaded = startup.phase({ name: 'home.load' })
 
     try {
-      epoch = await startup.during({ run: async () => nativeHome().epoch })
+      epoch = await startup.during({ run: async () => (await openNativeHome()).epoch })
     } finally {
       homeLoaded()
     }
@@ -177,12 +177,14 @@ export async function startServer({
       status: 'failed',
       error,
     })
+    await early?.close()
     logs?.close()
     releaseClaim()
     throw error
   }
 
   const serverLogs = logs
+  const http = early.http
 
   const wss = new WebSocketServer({
     noServer: true,
@@ -321,6 +323,25 @@ export async function startServer({
       pathname: path,
       search,
     } = requestUrl({ url: req.url })
+
+    if (path === '/api/startup') {
+      if (!bearer({ req })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return reply({
+        res,
+        status: 200,
+        body: { starting: false },
+      })
+    }
 
     const [
       , id,
@@ -576,68 +597,70 @@ export async function startServer({
     })
   }
 
-  const listening = startup.phase({ name: 'http.listen' })
-  const http = createServer(async (
-    req,
-    res,
-  ) => {
-    const started = performance.now()
-    const requestId = randomUUID()
-    // Paths can contain user input; retain only a known route family.
-    const route = /^\/(api|health)(?:[/?]|$)/.exec(req.url ?? '')?.[1] ?? 'static'
-    res.once(
-      'close',
-      () => log({
-        operation: 'http.request',
-        requestId,
-        name: route,
-        status: res.writableFinished ? String(res.statusCode) : 'aborted',
-        ms: performance.now() - started,
-        detailed: res.writableFinished && res.statusCode < 400,
-      }),
-    )
-
-    try {
-      await withLogRequest({
-        requestId,
-        response: res,
-        run: () => request({
-          req,
-          res,
+  early.activate({
+    // eslint-disable-next-line othrys/object-params -- Node owns the request listener signature.
+    request: async (
+      req,
+      res,
+    ) => {
+      const started = performance.now()
+      const requestId = randomUUID()
+      // Paths can contain user input; retain only a known route family.
+      const route = /^\/(api|health)(?:[/?]|$)/.exec(req.url ?? '')?.[1] ?? 'static'
+      res.once(
+        'close',
+        () => log({
+          operation: 'http.request',
+          requestId,
+          name: route,
+          status: res.writableFinished ? String(res.statusCode) : 'aborted',
+          ms: performance.now() - started,
+          detailed: res.writableFinished && res.statusCode < 400,
         }),
-      })
-    } catch (error) {
-      log({
-        level: 'error',
-        operation: 'http.request',
-        requestId,
-        name: route,
-        error,
-      })
-
-      if (res.destroyed || res.writableEnded) {
-        return
-      }
-
-      if (res.headersSent) {
-        res.destroy()
-
-        return
-      }
+      )
 
       try {
-        reply({
-          res,
-          status: 500,
-          body: {
-            error: 'request failed',
-            code: 'INTERNAL_ERROR',
-          },
+        await withLogRequest({
+          requestId,
+          response: res,
+          run: () => request({
+            req,
+            res,
+          }),
         })
-      } catch {
-        res.destroy()
+      } catch (error) {
+        log({
+          level: 'error',
+          operation: 'http.request',
+          requestId,
+          name: route,
+          error,
+        })
+
+        if (res.destroyed || res.writableEnded) {
+          return
+        }
+
+        if (res.headersSent) {
+          res.destroy()
+
+          return
+        }
+
+        try {
+          reply({
+            res,
+            status: 500,
+            body: {
+              error: 'request failed',
+              code: 'INTERNAL_ERROR',
+            },
+          })
+        } catch {
+          res.destroy()
+        }
       }
-    }
+    },
   })
 
   http.on(
@@ -948,33 +971,6 @@ export async function startServer({
     },
   )
 
-  try {
-    await new Promise<void>((
-      resolve,
-      reject,
-    ) => {
-      http.once(
-        'error',
-        reject,
-      )
-      http.listen(
-        port,
-        '127.0.0.1',
-        () => resolve(),
-      )
-    })
-  } catch (error) {
-    listening()
-    startup.finish({
-      status: 'failed',
-      error,
-    })
-    serverLogs.close()
-    releaseClaim()
-    throw error
-  }
-
-  listening()
   const bound = (http.address() as { port: number }).port
   const serverUrl = `http://127.0.0.1:${bound}/`
 

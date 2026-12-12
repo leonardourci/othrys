@@ -53,9 +53,11 @@ const createdAt = ({ event }: { event: TitanEvent | null }) => Date.parse(event?
 export function summarize({
   id,
   state,
+  initial,
 }: {
   id: string
   state: TitanState
+  initial?: TitanEvent | null
 }): TitanSummary {
   try {
     const config = titanConfig({
@@ -81,17 +83,17 @@ export function summarize({
         }
       })
 
-    const initial = firstEvent({ titanId: id })
+    const first = initial === undefined ? firstEvent({ titanId: id }) : initial
 
     return {
       asks: groups.length,
       id,
       polis: ownerPolis({ state }),
       identity: titanIdentity({ titanId: id }),
-      creationAttempt: creationAttempt({ event: initial }),
+      creationAttempt: creationAttempt({ event: first }),
       name: config.name,
       icon: config.icon,
-      order: config.position ?? createdAt({ event: initial }),
+      order: config.position ?? createdAt({ event: first }),
       titan: config.titan.name,
       working: titanWorking({ state }),
       projects,
