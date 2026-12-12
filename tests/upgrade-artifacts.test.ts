@@ -755,6 +755,19 @@ test.each([
       ),
       JSON.stringify({ version: '0.3.1' }),
     )
+    writeFileSync(
+      join(
+        author,
+        'dist/version.json',
+      ),
+      JSON.stringify({
+        label: 'v0.3.1-canary.1',
+        commit: commit.slice(
+          0,
+          7,
+        ),
+      }),
+    )
     const native = join(
       author,
       'dist/voice-server',

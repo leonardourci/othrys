@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildArtifactFiles, RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
-import { writeBuildVersion } from '#cli/version.ts'
+import { readBuildVersion, writeBuildVersion } from '#cli/version.ts'
 
 const root = process.cwd()
 const commit = execFileSync(
@@ -26,17 +26,25 @@ if (process.argv.includes('--stable')) {
     'utf8',
   )) as { version: string }
   tag = `v${version}`
-  writeBuildVersion({
-    out: join(
-      root,
-      'dist',
-    ),
-    version: {
-      label: tag,
-      commit,
-    },
-  })
 }
+
+const out = join(
+  root,
+  'dist',
+)
+const version = readBuildVersion({ out })
+
+if (!version) {
+  throw new Error('The server build has no version metadata.')
+}
+
+writeBuildVersion({
+  out,
+  version: {
+    label: tag ?? version.label,
+    commit,
+  },
+})
 
 const directory = join(
   root,
