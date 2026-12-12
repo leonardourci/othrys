@@ -44,7 +44,6 @@ public class MicrophoneTest {
                 android.os.SystemClock.sleep(50);
             }
             assertEquals("Connection page loaded", "true", ready.get());
-            CountDownLatch recorded = new CountDownLatch(1);
             AtomicReference<String> result = new AtomicReference<>();
             instrumentation.runOnMainSync(() -> view.evaluateJavascript("""
                 (async () => {
@@ -67,20 +66,16 @@ public class MicrophoneTest {
             long end = android.os.SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
             while (android.os.SystemClock.uptimeMillis() < end) {
                 CountDownLatch evaluated = new CountDownLatch(1);
-                instrumentation.runOnMainSync(() -> view.evaluateJavascript("JSON.stringify(window.microphoneTest || null)", value -> {
-                    result.set(value);
+                instrumentation.runOnMainSync(() -> view.evaluateJavascript("window.microphoneTest || null", value -> {
+                    if (!"null".equals(value)) result.set(value);
                     evaluated.countDown();
                 }));
                 assertTrue("Microphone result callback", evaluated.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-                if (!"\"null\"".equals(result.get())) {
-                    recorded.countDown();
-                    break;
-                }
+                if (result.get() != null) break;
                 android.os.SystemClock.sleep(50);
             }
-            assertEquals("Recording completed: " + result.get(), 0, recorded.getCount());
-            String json = new org.json.JSONTokener(result.get()).nextValue().toString();
-            org.json.JSONObject audio = new org.json.JSONObject(json);
+            assertNotNull("Recording did not complete", result.get());
+            org.json.JSONObject audio = new org.json.JSONObject(result.get());
             assertFalse("Audio capture failed: " + audio, audio.has("error"));
             assertTrue("The recorder produced audio bytes", audio.getInt("bytes") > 0);
             assertEquals("undefined", audio.getString("bridge"));

@@ -45,13 +45,19 @@ const canary = ({
   commits: string
 }) => `v${major}.${minor}.${patch}-canary.${commits}`
 
-async function sinceRelease({ root }: { root: string }): Promise<string | undefined> {
+async function sinceRelease({
+  root,
+  commit,
+}: {
+  root: string
+  commit: string
+}): Promise<string | undefined> {
   const releaseTags = (await git({
     root,
     args: [
       'tag',
       '--merged',
-      'HEAD',
+      commit,
     ],
   })).split('\n')
     .filter(tag => RELEASE_TAG.test(tag))
@@ -70,7 +76,7 @@ async function sinceRelease({ root }: { root: string }): Promise<string | undefi
       '--always',
       `--abbrev=${COMMIT_LENGTH}`,
       ...releaseTags.map(tag => `--match=${tag}`),
-      'HEAD',
+      commit,
     ],
   }))
 
@@ -98,7 +104,7 @@ async function sinceRelease({ root }: { root: string }): Promise<string | undefi
       '--count',
       '--first-parent',
       '--merges',
-      `refs/tags/${release}..HEAD`,
+      `refs/tags/${release}..${commit}`,
     ],
   })
 
@@ -124,8 +130,16 @@ export async function gitVersion({ root }: { root: string }): Promise<OthrysVers
       return undefined
     }
 
+    const commit = await git({
+      root,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+
     return {
-      label: await sinceRelease({ root }) ?? canary({
+      label: await sinceRelease({ root, commit }) ?? canary({
         major: '0',
         minor: '0',
         patch: 1n,
@@ -135,17 +149,11 @@ export async function gitVersion({ root }: { root: string }): Promise<OthrysVers
             'rev-list',
             '--count',
             '--first-parent',
-            'HEAD',
+            commit,
           ],
         }),
       }),
-      commit: await git({
-        root,
-        args: [
-          'rev-parse',
-          'HEAD',
-        ],
-      }),
+      commit,
     }
   } catch {
     return undefined
