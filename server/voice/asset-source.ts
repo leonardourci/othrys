@@ -224,14 +224,10 @@ async function readCanaryAsset({
       asset?: unknown
     } | null
     const compatible = manifest?.v === 1 && manifest.apiVersion === VOICE_API_VERSION
-    const commit = manifest?.commit
-    const producer = typeof commit === 'string' && /^[a-f0-9]{40}$/.test(commit)
+    const producerMatches = manifest?.commit === source.commit
+    const fingerprintMatches = manifest?.fingerprint === fingerprint
 
-    const inputsMatch = compatible && producer
-      && commit === source.commit
-      && manifest?.fingerprint === fingerprint
-
-    if (!inputsMatch) {
+    if (!compatible || !producerMatches || !fingerprintMatches) {
       throw new Error('The voice program manifest does not match these voice inputs.')
     }
 
@@ -244,7 +240,7 @@ async function readCanaryAsset({
     return {
       ...asset,
       fingerprint,
-      commit,
+      commit: source.commit,
       artifactRun: source.run,
       url: '',
     }

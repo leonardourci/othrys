@@ -33,6 +33,18 @@ test.each([
     available: true,
   },
   {
+    scenario: 'a producer disappears after artifact discovery',
+    artifacts: [
+      ...artifacts,
+      {
+        ...artifacts[0],
+        workflow_run: { id: 999 },
+      },
+    ],
+    run,
+    available: true,
+  },
+  {
     scenario: 'missing manifest',
     artifacts: artifacts.slice(
       0,

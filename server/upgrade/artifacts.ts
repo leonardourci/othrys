@@ -164,12 +164,20 @@ async function canaryRuns({
 
     const id = artifact.workflow_run?.id
 
-    if (!id || !Number.isSafeInteger(id) || seen.has(id)) {
+    if (id === undefined || !Number.isSafeInteger(id) || id <= 0 || seen.has(id)) {
       continue
     }
 
     seen.add(id)
-    runs.push(await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${id}`] }) as WorkflowRun)
+    try {
+      runs.push(await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${id}`] }) as WorkflowRun)
+    } catch (error) {
+      signal?.throwIfAborted()
+
+      if (ghAxiErrorCode({ error }) !== 'NOT_FOUND') {
+        throw error
+      }
+    }
   }
 
   return {
