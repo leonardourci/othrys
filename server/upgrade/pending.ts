@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { runFile } from '#core/run-process.ts'
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
@@ -440,18 +440,18 @@ const PROCESS_SCAN_OPTIONS = {
   maxBuffer: 16 * 1024 * 1024,
 }
 
-function processPaths(): string[] {
-  const commands = execFileSync(
-    '/bin/ps',
-    [
+async function processPaths(): Promise<string[]> {
+  const { stdout: commands } = await runFile({
+    command: '/bin/ps',
+    args: [
       '-axww',
       '-o',
       'pid=',
       '-o',
       'command=',
     ],
-    PROCESS_SCAN_OPTIONS,
-  )
+    options: PROCESS_SCAN_OPTIONS,
+  })
   const pids = commands.trimEnd().split('\n')
     .flatMap(line => /^\s*(\d+)\s/.exec(line)?.[1] ?? [])
 
@@ -460,17 +460,18 @@ function processPaths(): string[] {
   }
 
   if (process.platform === 'darwin') {
-    const workingDirectories = execFileSync(
-      '/usr/sbin/lsof',
-      [
+    const { stdout: directories } = await runFile({
+      command: '/usr/sbin/lsof',
+      args: [
         '-nP',
         '-a',
         '-d',
         'cwd',
         '-Fpn',
       ],
-      PROCESS_SCAN_OPTIONS,
-    ).split('\n')
+      options: PROCESS_SCAN_OPTIONS,
+    })
+    const workingDirectories = directories.split('\n')
 
     if (!workingDirectories.includes(`p${process.pid}`)) {
       throw new Error('The working directory listing did not include Othrys.')
@@ -506,7 +507,7 @@ function processPaths(): string[] {
   ]
 }
 
-export function reclaimInactiveBuilds({ root }: { root: string }) {
+export async function reclaimInactiveBuilds({ root }: { root: string }) {
   try {
     // New runtimes must not enter a directory list based on an older activation record.
     const entries = readdirSync(
@@ -519,12 +520,11 @@ export function reclaimInactiveBuilds({ root }: { root: string }) {
       return
     }
 
-    const next = readActivation({
-      path: join(
-        pendingBuild({ root }),
-        'ready.json',
-      ),
-    })
+    const readyPath = join(
+      pendingBuild({ root }),
+      'ready.json',
+    )
+    const next = readActivation({ path: readyPath })
     const observed = activeBuild({ root })
 
     if (observed?.directory !== active.directory || observed?.previous !== active.previous) {
@@ -540,7 +540,14 @@ export function reclaimInactiveBuilds({ root }: { root: string }) {
       return
     }
 
-    const paths = processPaths()
+    const paths = await processPaths()
+    const afterScan = activeBuild({ root })
+    const pendingAfterScan = readActivation({ path: readyPath })
+
+    if (afterScan?.directory !== active.directory || afterScan?.previous !== active.previous
+      || pendingAfterScan?.directory !== next?.directory) {
+      return
+    }
 
     for (const { name } of inactive) {
       if (paths.some(path => path.includes(name))) {

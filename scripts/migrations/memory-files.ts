@@ -534,7 +534,7 @@ async function projectNames({ titans }: {
   return names
 }
 
-const release = claimServer()
+const release = await claimServer()
 
 try {
   const backup = join(

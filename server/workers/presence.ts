@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { runFile } from '#core/run-process.ts'
 import { statSync } from 'node:fs'
 import { uptime } from 'node:os'
 import type { TitanState } from '#core/model.ts'
@@ -26,34 +26,27 @@ export function seenAt({ session }: { session: AgentSession }): number {
   )
 }
 
-export function terminalPresence({
+export async function terminalPresence({
   session,
   verifyProcess = false,
   bootedAt = Date.now() - uptime() * 1000,
-  run = ({ pid }) => execFileSync(
-    'ps',
-    [
+  run = async ({ pid }) => (await runFile({
+    command: 'ps',
+    args: [
       '-o',
       'tty=',
       '-p',
       pid,
     ],
-    {
-      encoding: 'utf8',
-      timeout: 2000,
-      stdio: [
-        'ignore',
-        'pipe',
-        'ignore',
-      ],
-    },
-  ),
+    options: { timeout: 2000 },
+    cacheMs: 0,
+  })).stdout,
 }: {
   session: AgentSession
   verifyProcess?: boolean
   bootedAt?: number
-  run?({ pid }: { pid: string }): string
-}): Presence {
+  run?({ pid }: { pid: string }): string | Promise<string>
+}): Promise<Presence> {
   const ended = session.activity === 'ended' || session.sessionActivity === 'ended'
 
   if (ended && (!verifyProcess || !session.terminal?.pid)) {
@@ -83,7 +76,7 @@ export function terminalPresence({
   }
 
   try {
-    const current = run({ pid }).trim()
+    const current = (await run({ pid })).trim()
 
     if (verifyProcess && `/dev/${current}` !== tty) {
       return {
@@ -102,7 +95,7 @@ export function terminalPresence({
         detail: 'The recorded process no longer owns its terminal.',
       }
   } catch (error) {
-    return (error as { status?: number }).status === 1
+    return (error as { code?: number }).code === 1
       ? {
         state: 'gone',
         detail: 'The recorded process has exited.',

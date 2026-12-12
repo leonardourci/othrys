@@ -1,3 +1,4 @@
+import type { TitanState } from './model.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { isSavedStateOutput } from './card-files.ts'
 import { draftsDir, readDrafts } from '#titan/drafts/files.ts'
@@ -125,6 +126,10 @@ export async function mountOwnedTitan({
     const identity = titanIdentity({ titanId })
     dropCopyLeases({ titanId })
     let { state } = loadTitan({ titanId })
+    readChanges({
+      titanId,
+      after: state.seq,
+    })
     let handledThrough = state.seq
     const catalogIndex = createCatalogIndex({ locations: catalogLocations })
     const fileIndex = createFileIndex()
@@ -172,22 +177,68 @@ export async function mountOwnedTitan({
       spend,
     } = tabs
 
+    const queueReconcile = ({
+      name,
+      run,
+    }: {
+      name: string
+      run({ state }: { state: TitanState }): unknown
+    }) => {
+      let pending = false
+
+      const schedule = () => {
+        if (closed || pending) {
+          return
+        }
+
+        pending = true
+        background({
+          name,
+          run: async () => {
+            const observed = state
+
+            try {
+              if (!closed) {
+                await run({ state: observed })
+              }
+            } finally {
+              pending = false
+
+              if (observed !== state) {
+                schedule()
+              }
+            }
+          },
+        })
+      }
+
+      return schedule
+    }
+
+    const reconcileAgents = queueReconcile({
+      name: 'reconcile agents',
+      run: ({ state }) => recovered ? agents.reconcile({ state }) : undefined,
+    })
+    const reconcileRefs = queueReconcile({
+      name: 'follow git refs',
+      run: ({ state }) => gitFollow.reconcile({ state }),
+    })
+    const reconcileReports = queueReconcile({
+      name: 'follow worker logs',
+      run: ({ state }) => workerLogs.reconcile({ state }),
+    })
+
+    const reconcileWatchers = () => {
+      reconcileAgents()
+      reconcileRefs()
+      reconcileReports()
+    }
+
     const reload = () => {
       ({ state } = loadTitan({ titanId }))
       handledThrough = state.seq
 
-      if (recovered) {
-        background({
-          name: 'reconcile agents',
-          run: async () => await agents.reconcile({ state }),
-        })
-      }
-
-      background({
-        name: 'follow git refs',
-        run: () => gitFollow.reconcile({ state }),
-      })
-      workerLogs.reconcile({ state })
+      reconcileWatchers()
 
       for (const ws of clients) {
         sendLatest({ ws })
@@ -314,18 +365,7 @@ export async function mountOwnedTitan({
 
       titansChanged()
 
-      if (recovered) {
-        background({
-          name: 'reconcile agents',
-          run: async () => await agents.reconcile({ state }),
-        })
-      }
-
-      background({
-        name: 'follow git refs',
-        run: () => gitFollow.reconcile({ state }),
-      })
-      workerLogs.reconcile({ state })
+      reconcileWatchers()
     }
 
     const {
@@ -358,14 +398,9 @@ export async function mountOwnedTitan({
       changed: tick.kick,
     })
     const gitFollow = followGit({ changed: tick.refreshLinks })
-    background({
-      name: 'follow git refs',
-      run: () => gitFollow.reconcile({ state }),
-    })
-
     const { kick } = tick
     notifyChange = kick
-    workerLogs.reconcile({ state })
+    reconcileWatchers()
 
     const agents = createHost({
       titanId,

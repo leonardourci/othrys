@@ -44,7 +44,7 @@ export function pollPath({
         if (users.has(id)) {
           background({
             name: `stat watch ${path}`,
-            run: () => changed({}),
+            run: () => users.has(id) ? changed({}) : undefined,
           })
         }
       }
@@ -121,7 +121,7 @@ function follow({
         if (users.has(id)) {
           background({
             name: `watch ${path}`,
-            run: () => changed({ filename }),
+            run: () => users.has(id) ? changed({ filename }) : undefined,
             retry: () => {
               notificationFailed = true
               poll()
@@ -164,6 +164,10 @@ function follow({
   }
 
   const pollChanged = () => {
+    if (closed) {
+      return
+    }
+
     const stat = readStat({ target: path })
     let current = fingerprint({ stat })
 
@@ -195,7 +199,7 @@ function follow({
       }
     }
 
-    const changed = notificationFailed || (previous !== undefined && current !== previous)
+    const changed = notificationFailed || current !== previous
     notificationFailed = false
     previous = current
 

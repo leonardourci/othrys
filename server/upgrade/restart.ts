@@ -40,7 +40,7 @@ type Running = {
   start: string
 }
 
-function running(): Running | undefined {
+async function running(): Promise<Running | undefined> {
   let info: ServerInfo
 
   try {
@@ -63,7 +63,7 @@ function running(): Running | undefined {
     })
   }
 
-  const start = processStart({ pid: info.pid })
+  const start = await processStart({ pid: info.pid })
 
   if (!start) {
     return undefined
@@ -109,7 +109,7 @@ async function waitFor({
 }: {
   check(): boolean | Promise<boolean>
   timeout: number
-  progress?(): string | undefined
+  progress?(): string | undefined | Promise<string | undefined>
 }) {
   let lastProgress: string | undefined
   let deadline = Date.now() + timeout
@@ -119,7 +119,7 @@ async function waitFor({
       return true
     }
 
-    const revision = progress?.()
+    const revision = await progress?.()
 
     if (revision !== undefined && revision !== lastProgress) {
       deadline = Date.now() + timeout
@@ -256,7 +256,7 @@ export function requestRestart({ root = OTHRYS_ROOT }: { root?: string } = {}) {
 
 export async function restartOthrys() {
   const activeBefore = activeBuildDirectory({ root: OTHRYS_ROOT })
-  const found = running()
+  const found = await running()
   const unique = found ? [found] : []
   const target = found
   const installed = existsSync(serviceFile().path)
@@ -264,7 +264,7 @@ export async function restartOthrys() {
   const managed = target ? target.info.service ?? installed : installed
 
   for (const item of unique) {
-    if (processStart({ pid: item.info.pid }) === item.start) {
+    if (await processStart({ pid: item.info.pid }) === item.start) {
       process.kill(
         item.info.pid,
         RESTART_SIGNAL,
@@ -272,14 +272,22 @@ export async function restartOthrys() {
     }
   }
 
-  const stopped = () => unique.every(item => processStart({ pid: item.info.pid }) !== item.start)
+  const stopped = async () => {
+    for (const item of unique) {
+      if (await processStart({ pid: item.info.pid }) === item.start) {
+        return false
+      }
+    }
+
+    return true
+  }
 
   if (!await waitFor({
     check: stopped,
     timeout: STOP_MS,
   })) {
     for (const item of unique) {
-      if (processStart({ pid: item.info.pid }) === item.start) {
+      if (await processStart({ pid: item.info.pid }) === item.start) {
         process.kill(
           item.info.pid,
           'SIGKILL',
@@ -302,7 +310,7 @@ export async function restartOthrys() {
     let candidate: Running | undefined
 
     try {
-      candidate = running()
+      candidate = await running()
     } catch {
       return false
     }
@@ -363,7 +371,7 @@ export async function restartOthrys() {
   }
 
   if (activeBuildDirectory({ root: OTHRYS_ROOT }) !== activeBefore) {
-    reclaimInactiveBuilds({ root: OTHRYS_ROOT })
+    await reclaimInactiveBuilds({ root: OTHRYS_ROOT })
   }
 
   return {

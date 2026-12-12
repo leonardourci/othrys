@@ -1,5 +1,5 @@
-import { execFile, spawn, type ExecFileOptions } from 'node:child_process'
-import { basename } from 'node:path'
+import { execFile, type ExecFileOptions } from 'node:child_process'
+import { basename, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { log } from './diagnostics.ts'
 
@@ -58,122 +58,116 @@ export type ProcessResult = {
   error?: NodeJS.ErrnoException
 }
 
-// spawnSync's answer without blocking the server: other clients keep being served while git, gh or a terminal works.
-export function runProcess({
-  command,
-  args,
-  cwd,
-  env,
-  input,
-  timeout,
-}: {
+type ProcessInput = {
   command: string
   args: string[]
   cwd?: string
   env?: NodeJS.ProcessEnv
   input?: string
   timeout?: number
-}): Promise<ProcessResult> {
-  return new Promise(resolve => {
-    let stdout = '', stderr = '', settled = false
+  cacheMs?: number
+}
 
-    const started = performance.now()
-
-    const done = ({
-      status,
-      error,
-    }: Pick<ProcessResult, 'status' | 'error'>) => {
-      if (settled) {
-        return
-      }
-
-      settled = true
-      log({
-        operation: 'exec',
-        detailed: status === 0 && !error && quietGit({
-          command,
-          args,
-        }),
-        name: runName({
-          command,
-          args,
-        }),
-        exitCode: status ?? undefined,
-        code: error?.code,
-        ms: performance.now() - started,
-      })
-      const result: ProcessResult = {
-        status,
-        stdout,
-        stderr,
-      }
-
-      if (error) {
-        result.error = error
-      }
-
-      resolve(result)
-    }
-
-    const child = spawn(
+export async function runProcess({
+  command,
+  args,
+  cwd,
+  env,
+  input,
+  timeout,
+  cacheMs,
+}: ProcessInput): Promise<ProcessResult> {
+  try {
+    const output = await runFile({
       command,
       args,
-      {
+      input,
+      cacheMs,
+      options: {
         cwd,
         env,
         timeout,
+        maxBuffer: PROCESS_BUFFER,
       },
-    )
-    child.stdout.setEncoding('utf8').on(
-      'data',
-      (chunk: string) => {
-        stdout += chunk
-      },
-    )
-    child.stderr.setEncoding('utf8').on(
-      'data',
-      (chunk: string) => {
-        stderr += chunk
-      },
-    )
-    child.on(
-      'error',
-      error => done({
-        status: null,
-        error,
-      }),
-    )
-    child.on(
-      'close',
-      status => done({ status }),
-    )
-    child.stdin.on(
-      'error',
-      () => {},
-    )
-    child.stdin.end(input)
-  })
+    })
+
+    return {
+      status: 0,
+      ...output,
+    }
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException & {
+      stdout?: string
+      stderr?: string
+    }
+
+    const result: ProcessResult = {
+      status: typeof failure.code === 'number' ? failure.code : null,
+      stdout: failure.stdout ?? '',
+      stderr: failure.stderr ?? '',
+    }
+
+    if (typeof failure.code === 'string') {
+      result.error = failure
+    }
+
+    return result
+  }
 }
 
-// execFile's promise, which rejects on a failed exit, with the same log line as runProcess.
-export async function runFile({
+const PROCESS_LIMIT = 4
+const PROCESS_TIMEOUT_MS = 30_000
+const PROCESS_BUFFER = 64 * 1024 * 1024
+const CACHE_LIMIT = 256
+let active = 0
+const queue: (() => void)[] = []
+type Output = {
+  stdout: string
+  stderr: string
+}
+const pendingReads = new Map<string, Promise<Output>>()
+const reads = new Map<string, {
+  output: Output
+  expires: number
+}>()
+
+async function limited<T>({ run }: { run(): Promise<T> }): Promise<T> {
+  if (active >= PROCESS_LIMIT) {
+    await new Promise<void>(resolve => queue.push(resolve))
+  } else {
+    active++
+  }
+
+  try {
+    return await run()
+  } finally {
+    const next = queue.shift()
+
+    if (next) {
+      next()
+    } else {
+      active--
+    }
+  }
+}
+
+async function executeFile({
   command,
   args,
   options,
+  input,
 }: {
   command: string
   args: string[]
   options: ExecFileOptions
-}): Promise<{
-  stdout: string
-  stderr: string
-}> {
+  input?: string
+}): Promise<Output> {
   const started = performance.now()
   let exitCode = 0
   let code: string | undefined
 
   try {
-    return await execFileAsync(
+    const pending = execFileAsync(
       command,
       args,
       {
@@ -181,8 +175,14 @@ export async function runFile({
         encoding: 'utf8',
       },
     )
+    pending.child?.stdin?.on(
+      'error',
+      () => {},
+    )
+    pending.child?.stdin?.end(input)
+
+    return await pending
   } catch (error) {
-    // A failed exit carries its status as a number; a child that never started, an error name.
     const reason = error instanceof Error && 'code' in error ? error.code : undefined
     exitCode = typeof reason === 'number' ? reason : 1
     code = typeof reason === 'string' ? reason : undefined
@@ -218,4 +218,106 @@ function quietGit({
     'symbolic-ref',
     'remote',
   ].includes(args[0] ?? '')
+}
+
+export function runFile({
+  command,
+  args,
+  options,
+  input,
+  cacheMs,
+}: {
+  command: string
+  args: string[]
+  options: ExecFileOptions
+  input?: string
+  cacheMs?: number
+}): Promise<Output> {
+  const managed = [
+    'git',
+    'gh',
+    'gh-axi',
+    'ps',
+  ].includes(basename(command)) || Boolean(process.env.OTHRYS_GH_AXI
+    && resolve(command) === resolve(process.env.OTHRYS_GH_AXI))
+  const environment = { ...options.env ?? process.env }
+  const cwd = typeof options.cwd === 'string' ? resolve(options.cwd) : options.cwd ?? process.cwd()
+  const executionOptions = {
+    ...options,
+    cwd,
+    env: environment,
+    timeout: managed ? options.timeout ?? PROCESS_TIMEOUT_MS : options.timeout,
+    killSignal: managed ? options.killSignal ?? 'SIGKILL' : options.killSignal,
+  }
+  const key = cacheMs === undefined || options.signal ? undefined : JSON.stringify([
+    command,
+    managed,
+    args,
+    executionOptions,
+    input,
+    cacheMs,
+  ])
+
+  if (key !== undefined) {
+    const known = reads.get(key)
+
+    if (known && known.expires > performance.now()) {
+      reads.delete(key)
+      reads.set(
+        key,
+        known,
+      )
+
+      return Promise.resolve(known.output)
+    }
+
+    const pending = pendingReads.get(key)
+
+    if (pending) {
+      return pending
+    }
+  }
+
+  const run = () => executeFile({
+    command,
+    args,
+    options: executionOptions,
+    input,
+  })
+  const promise = managed ? limited({ run }) : run()
+
+  if (key !== undefined && cacheMs !== undefined) {
+    pendingReads.set(
+      key,
+      promise,
+    )
+    void promise.then(
+      output => {
+        pendingReads.delete(key)
+
+        if (cacheMs > 0) {
+          reads.set(
+            key,
+            {
+              output,
+              expires: performance.now() + cacheMs,
+            },
+          )
+
+          if (reads.size > CACHE_LIMIT) {
+            const oldest = reads.keys().next()
+
+            if (!oldest.done) {
+              reads.delete(oldest.value)
+            }
+          }
+        }
+      },
+      () => {
+        pendingReads.delete(key)
+      },
+    )
+  }
+
+  return promise
 }

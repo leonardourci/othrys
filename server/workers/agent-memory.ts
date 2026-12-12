@@ -1,12 +1,12 @@
-import { execFile, type ChildProcess } from 'node:child_process'
-import { promisify } from 'node:util'
+import type { ChildProcess } from 'node:child_process'
+import { runFile } from '#core/run-process.ts'
 import { log, logMode } from '#core/diagnostics.ts'
 import { logged } from '#core/log-line.ts'
 
-const run = promisify(execFile)
 const KB = 1024
 // A listing that takes longer is stopped, so a stuck ps never piles up one more process each sample.
 const LISTING_TIMEOUT_MS = 10_000
+const MEMORY_CACHE_MS = 1000
 // Every process's id, parent and resident memory in kilobytes, without a header, on macOS and Linux alike.
 const LISTING = [
   '-A',
@@ -143,14 +143,15 @@ export async function logAgentMemory({
   }
 
   const started = performance.now()
-  const { stdout } = await run(
-    'ps',
-    LISTING,
-    {
+  const { stdout } = await runFile({
+    command: 'ps',
+    args: LISTING,
+    options: {
       encoding: 'utf8',
       timeout: LISTING_TIMEOUT_MS,
     },
-  )
+    cacheMs: MEMORY_CACHE_MS,
+  })
 
   if (signal?.aborted) {
     return

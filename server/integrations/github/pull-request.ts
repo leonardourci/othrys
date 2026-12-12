@@ -117,6 +117,7 @@ export async function pullRequestNote({ url }: { url: string }): Promise<SourceN
       `${owner}/${repo}`,
       '--full',
     ],
+    cacheMs: 0,
     timeout: VIEW_TIMEOUT_MS,
   })
 
@@ -201,6 +202,7 @@ function landingFromDetails({ details }: {
 }
 
 export async function githubApi({ args }: { args: string[] }): Promise<unknown> {
+  const readOnly = args.length === 1 && args[0]?.startsWith('/')
   const { stdout } = await runFile({
     command: ghAxi(),
     args: [
@@ -210,6 +212,7 @@ export async function githubApi({ args }: { args: string[] }): Promise<unknown> 
       '{payload: tojson}',
       '--full',
     ],
+    cacheMs: readOnly ? 0 : undefined,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
@@ -340,6 +343,7 @@ export async function pullRequestStatus(
       '--repo',
       pr.repo,
     ],
+    cacheMs: 0,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const state = field({

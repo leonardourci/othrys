@@ -66,7 +66,7 @@ async function selectBuild() {
   let active: string | undefined
 
   try {
-    const releasePreparationClaim = claimServer({
+    const releasePreparationClaim = await claimServer({
       supportedVersion: selected ? supportedHomeFormat({ directory: selected }) : undefined,
       prepare: () => {
         active = recoverPendingBuild({

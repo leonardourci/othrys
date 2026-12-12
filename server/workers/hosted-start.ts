@@ -53,7 +53,7 @@ export function createWorkerStarts({
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   changed(): void
-  presence({ session }: { session: AgentSession }): Presence
+  presence({ session }: { session: AgentSession }): Presence | Promise<Presence>
   providerOf({
     provider,
     taskId,
@@ -133,16 +133,46 @@ export function createWorkerStarts({
     }
   }
 
+  const presenceIdentity = ({ session }: { session: AgentSession }) => JSON.stringify([
+    session.id,
+    session.terminal,
+    session.activity,
+    session.sessionActivity,
+    session.lastSeen,
+  ])
+
+  const probeSession = async ({ session }: { session?: AgentSession }) => {
+    if (!session || session.agent.host) {
+      return undefined
+    }
+
+    const identity = presenceIdentity({ session })
+    const current = await presence({ session })
+
+    return ({ session }: { session: AgentSession }) => {
+      if (presenceIdentity({ session }) !== identity) {
+        throw new TitanError({
+          message: 'the session changed while checking its process; retry the action',
+          code: 'SESSION_CONFLICT',
+        })
+      }
+
+      return current
+    }
+  }
+
   const startTarget = ({
     writer,
     ref,
     replacement,
     inputId,
+    checkedPresence,
   }: {
     writer: Writer
     ref: string
     replacement?: string
     inputId?: string
+    checkedPresence?: Awaited<ReturnType<typeof probeSession>>
   }): Card => {
     const target = findCard({
       state: writer.state,
@@ -199,7 +229,14 @@ export function createWorkerStarts({
       })
     }
 
-    noticeOutsidePresence({ current: presence({ session: previous }) })
+    if (!checkedPresence) {
+      throw new TitanError({
+        message: 'the session changed; retry the start',
+        code: 'SESSION_CONFLICT',
+      })
+    }
+
+    noticeOutsidePresence({ current: checkedPresence({ session: previous }) })
 
     return card
   }
@@ -217,6 +254,9 @@ export function createWorkerStarts({
     dispatch,
     tools,
   }) => {
+    let checkedPresence = await probeSession({
+      session: replacement ? loadTitan({ titanId }).state.sessions?.[replacement] : undefined,
+    })
     const {
       target,
       duplicate,
@@ -234,6 +274,7 @@ export function createWorkerStarts({
             ref: task,
             replacement,
             inputId,
+            checkedPresence,
           })
         }
 
@@ -369,6 +410,7 @@ export function createWorkerStarts({
           ref: task,
           replacement,
           inputId,
+          checkedPresence,
         })
 
         if ((folder ?? card.folder) !== requestedFolder) {
@@ -569,6 +611,9 @@ export function createWorkerStarts({
         }
       }
 
+      checkedPresence = await probeSession({
+        session: replacement ? loadTitan({ titanId }).state.sessions?.[replacement] : undefined,
+      })
       const claimed = transaction ? await withWriter({
         titanId,
         transaction,
@@ -647,97 +692,115 @@ export function createWorkerStarts({
     actor,
     reason,
     check,
-  }) => await write({
-    fn: ({ writer }) => {
-      const card = findCard({
-        state: writer.state,
-        ref: task,
-      })
+  }) => {
+    const state = loadTitan({ titanId }).state
+    const before = findCard({
+      state,
+      ref: task,
+    })
+    const checkedPresence = await probeSession({
+      session: before.agent ? state.sessions?.[sessionId({ agent: before.agent })] : undefined,
+    })
 
-      requireUnheld({ card })
-
-      if (!check && `${id}:continue` in writer.state.eventIds) {
-        return {
-          task: card.id,
-          event: 'none: duplicate',
-        }
-      }
-
-      const session = outsideSession({
-        writer,
-        card,
-      })
-      const agent = session.agent
-
-      const current = presence({ session })
-
-      if (check) {
-        return {
-          task: card.id,
-          canContinue: current.state !== 'unknown',
-          folderMissing: !agent.cwd || !isFolder({ path: agent.cwd }),
-          ...current,
-        }
-      }
-
-      noticeOutsidePresence({ current })
-
-      const cwd = folderOf({
-        card: {
-          ...card,
-          agent,
-        },
-      })
-      const meta = {
-        at: at(),
-        actor,
-        ...(reason ? { reason } : {}),
-      }
-      applyDecision({
-        writer,
-        decision: decidePush({
+    return await write({
+      fn: ({ writer }) => {
+        const card = findCard({
           state: writer.state,
-          key: card.key,
-          input: {
-            agent: {
-              ...agent,
-              host: 'othrys',
-              resume: true,
-              ...(agent.provider === PROVIDERS.claude.provider && !agent.transcriptPath ? {
-                transcriptPath: transcriptPath({
-                  cwd,
-                  session: agent.sessionId,
-                }),
-              } : {}),
-            },
-            terminal: {},
-            activity: 'finished',
-            source: {
-              adapter: 'othrys',
-              objectId: agent.sessionId,
-              observedAt: at(),
-            },
-            attention: card.attention.filter(a => !a.key.startsWith('hook:')),
-          },
-          meta: {
-            ...meta,
-            id: `${id}:continue`,
-          },
-        }),
-      })
+          ref: task,
+        })
 
-      return {
-        task: card.id,
-        agent: {
-          harness: harnessOf({ provider: agent.provider }),
-          session: agent.sessionId,
-          folder: agent.cwd,
-          host: 'othrys',
-        },
-        help: [`Send a message with \`othrys send --task ${card.id} --text <text>\` to resume the session in Othrys`],
-      }
-    },
-  })
+        requireUnheld({ card })
+
+        if (!check && `${id}:continue` in writer.state.eventIds) {
+          return {
+            task: card.id,
+            event: 'none: duplicate',
+          }
+        }
+
+        const session = outsideSession({
+          writer,
+          card,
+        })
+        const agent = session.agent
+
+        if (!checkedPresence) {
+          throw new TitanError({
+            message: 'the session changed; retry the continuation',
+            code: 'SESSION_CONFLICT',
+          })
+        }
+
+        const current = checkedPresence({ session })
+
+        if (check) {
+          return {
+            task: card.id,
+            canContinue: current.state !== 'unknown',
+            folderMissing: !agent.cwd || !isFolder({ path: agent.cwd }),
+            ...current,
+          }
+        }
+
+        noticeOutsidePresence({ current })
+
+        const cwd = folderOf({
+          card: {
+            ...card,
+            agent,
+          },
+        })
+        const meta = {
+          at: at(),
+          actor,
+          ...(reason ? { reason } : {}),
+        }
+        applyDecision({
+          writer,
+          decision: decidePush({
+            state: writer.state,
+            key: card.key,
+            input: {
+              agent: {
+                ...agent,
+                host: 'othrys',
+                resume: true,
+                ...(agent.provider === PROVIDERS.claude.provider && !agent.transcriptPath ? {
+                  transcriptPath: transcriptPath({
+                    cwd,
+                    session: agent.sessionId,
+                  }),
+                } : {}),
+              },
+              terminal: {},
+              activity: 'finished',
+              source: {
+                adapter: 'othrys',
+                objectId: agent.sessionId,
+                observedAt: at(),
+              },
+              attention: card.attention.filter(a => !a.key.startsWith('hook:')),
+            },
+            meta: {
+              ...meta,
+              id: `${id}:continue`,
+            },
+          }),
+        })
+
+        return {
+          task: card.id,
+          agent: {
+            harness: harnessOf({ provider: agent.provider }),
+            session: agent.sessionId,
+            folder: agent.cwd,
+            host: 'othrys',
+          },
+          help: [`Send a message with \`othrys send --task ${card.id} --text <text>\` to resume the session in Othrys`],
+        }
+      },
+    })
+  }
 
   return {
     start,
