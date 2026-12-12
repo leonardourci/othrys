@@ -33,7 +33,6 @@ async function processes(): Promise<ProcessTable> {
         LC_ALL: 'C',
       },
     },
-    cacheMs: 0,
   })
   const found: ProcessTable = new Map()
 
@@ -174,8 +173,7 @@ async function captureForeground({
   keys: string[]
 }) {
   const table = await processes()
-  const startSecond = Math.floor(startedAt / PS_START_TIME_PRECISION_MS)
-  const earliestStart = startSecond * PS_START_TIME_PRECISION_MS
+  const earliestStart = Math.floor(startedAt / PS_START_TIME_PRECISION_MS) * PS_START_TIME_PRECISION_MS
   const roots = [...table.values()].filter(process => {
     const born = Date.parse(`${process.start} UTC`)
 

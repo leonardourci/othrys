@@ -279,6 +279,29 @@ test(
       'utf8',
     ).trim()
       .split('\n')).toHaveLength(4)
+
+    const other = fakeTool({ name: 'cached-other-path' })
+    writeFileSync(
+      other.release,
+      '',
+    )
+    const byPath = { ...request, command: 'git' }
+    const originalPath = process.env.PATH
+    const pathClock = vi.spyOn(
+      Date,
+      'now',
+    ).mockReturnValue(Date.now())
+
+    try {
+      process.env.PATH = `${fake.folder}:${originalPath}`
+      await runFile(byPath)
+      process.env.PATH = `${other.folder}:${originalPath}`
+      await runFile(byPath)
+      expect(existsSync(other.calls)).toBe(true)
+    } finally {
+      process.env.PATH = originalPath
+      pathClock.mockRestore()
+    }
   },
 )
 

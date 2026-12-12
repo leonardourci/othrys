@@ -236,7 +236,6 @@ export async function processStart({
   try {
     const { stdout } = await runFile({
       command: '/bin/ps',
-      cacheMs: 0,
       args: [
         '-o',
         'lstart=',

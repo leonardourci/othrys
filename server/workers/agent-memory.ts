@@ -6,6 +6,7 @@ import { logged } from '#core/log-line.ts'
 const KB = 1024
 // A listing that takes longer is stopped, so a stuck ps never piles up one more process each sample.
 const LISTING_TIMEOUT_MS = 10_000
+const MEMORY_CACHE_MS = 1000
 // Every process's id, parent and resident memory in kilobytes, without a header, on macOS and Linux alike.
 const LISTING = [
   '-A',
@@ -149,7 +150,7 @@ export async function logAgentMemory({
       encoding: 'utf8',
       timeout: LISTING_TIMEOUT_MS,
     },
-    cacheMs: 1000,
+    cacheMs: MEMORY_CACHE_MS,
   })
 
   if (signal?.aborted) {

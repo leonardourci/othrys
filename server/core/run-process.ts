@@ -248,10 +248,15 @@ export function runFile({
     'ps',
   ].includes(basename(command)) || Boolean(process.env.OTHRYS_GH_AXI
     && resolve(command) === resolve(process.env.OTHRYS_GH_AXI))
+  const environment = { ...options.env ?? process.env }
+  const executionOptions = {
+    ...options,
+    env: environment,
+  }
   const key = cacheMs === undefined || options.signal ? undefined : JSON.stringify([
     command,
     args,
-    options,
+    executionOptions,
     input,
     cacheMs,
   ])
@@ -280,10 +285,10 @@ export function runFile({
     command,
     args,
     options: managed ? {
-      ...options,
+      ...executionOptions,
       timeout: options.timeout ?? PROCESS_TIMEOUT_MS,
       killSignal: options.killSignal ?? 'SIGKILL',
-    } : options,
+    } : executionOptions,
     input,
   })
   const promise = managed ? limited({ run }) : run()
