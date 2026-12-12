@@ -104,10 +104,12 @@ export function pullRequestCanonicalizer({ cards }: {
     }
 
     const canonical = links.find(link => sharesUrl({ link }))?.url ?? url
-    answers.set(
-      url,
-      canonical,
-    )
+    for (const knownUrl of knownUrls) {
+      answers.set(
+        knownUrl,
+        canonical,
+      )
+    }
 
     return canonical
   }

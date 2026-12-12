@@ -45,7 +45,7 @@ test(
     })
 
     expect(found?.ask.id).toBe('a7')
-    // One pass to find aliases and one for the observed time; per-question rescans would read CARDS * CARDS times.
-    expect(reads).toBeLessThanOrEqual(CARDS * 2)
+    const maximumLinkReadsPerCard = 2
+    expect(reads).toBeLessThanOrEqual(CARDS * maximumLinkReadsPerCard)
   },
 )

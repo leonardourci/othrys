@@ -16,7 +16,6 @@ interface TurnSend {
 
 export interface PendingTurn {
   error?: string
-  // True once the server has accepted the send; until then no agent has been asked anything.
   accepted?: boolean
 }
 
