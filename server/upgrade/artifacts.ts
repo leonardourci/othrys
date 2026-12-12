@@ -57,7 +57,7 @@ export async function downloadCanaryArtifact({
   signal,
 }: {
   directory: string
-  commit: string
+  commit?: string
   name: string
   workflow?: string
   signal?: AbortSignal
@@ -91,24 +91,95 @@ export async function downloadCanaryArtifact({
   }
 }
 
-async function fetchCanary({
-  directory,
+interface CanaryArtifact {
+  name: string
+  expired: boolean
+  workflow_run?: { id: number }
+}
+
+async function canaryRuns({
   commit,
   name,
   workflow,
   signal,
 }: {
-  directory: string
-  commit: string
+  commit?: string
   name: string
   workflow: string
   signal?: AbortSignal
-}): Promise<string | undefined> {
-  let runs: WorkflowRun[]
+}): Promise<{
+  runs: WorkflowRun[]
+  expired: boolean
+}> {
+  if (commit) {
+    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`] }) as { workflow_runs: WorkflowRun[] }
+
+    return {
+      runs: response.workflow_runs,
+      expired: false,
+    }
+  }
+
+  const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`] }) as { artifacts: CanaryArtifact[] }
+  const runs: WorkflowRun[] = []
+  const seen = new Set<number>()
+  let expired = false
+
+  for (const artifact of response.artifacts) {
+    signal?.throwIfAborted()
+
+    if (artifact.name !== name) {
+      continue
+    }
+
+    if (artifact.expired) {
+      expired = true
+      continue
+    }
+
+    const id = artifact.workflow_run?.id
+
+    if (!id || !Number.isSafeInteger(id) || seen.has(id)) {
+      continue
+    }
+
+    seen.add(id)
+    runs.push(await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${id}`] }) as WorkflowRun)
+  }
+
+  return {
+    runs,
+    expired,
+  }
+}
+
+export async function findCanaryArtifacts({
+  commit,
+  names,
+  workflow = 'build.yml',
+  signal,
+}: {
+  commit?: string
+  names: string[]
+  workflow?: string
+  signal?: AbortSignal
+}): Promise<{
+  run: number
+  commit: string
+} | string> {
+  if (!names.length) {
+    throw new Error('A canary artifact name is required')
+  }
+
+  let found: Awaited<ReturnType<typeof canaryRuns>>
 
   try {
-    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`] }) as { workflow_runs: WorkflowRun[] }
-    runs = response.workflow_runs
+    found = await canaryRuns({
+      commit,
+      name: names[0],
+      workflow,
+      signal,
+    })
   } catch (error) {
     signal?.throwIfAborted()
 
@@ -119,11 +190,12 @@ async function fetchCanary({
     throw error
   }
 
-  let expired = false
+  let expired = found.expired
 
-  for (const run of runs) {
+  for (const run of found.runs) {
     signal?.throwIfAborted()
-    const trusted = run.head_sha === commit && run.head_branch === 'main' && run.event === 'push' && run.path === `.github/workflows/${workflow}` && run.conclusion === 'success'
+    const commitMatches = commit === undefined || run.head_sha === commit
+    const trusted = commitMatches && run.head_branch === 'main' && run.event === 'push' && run.path === `.github/workflows/${workflow}` && run.conclusion === 'success'
 
     if (!trusted) {
       continue
@@ -137,62 +209,91 @@ async function fetchCanary({
       }
 
       throw error
-    }) as {
-      artifacts: {
-        name: string
-        expired: boolean
-      }[]
-    }
-    const artifact = response.artifacts.find(artifact => artifact.name === name)
+    }) as { artifacts: CanaryArtifact[] }
+    const selected = names.map(name => response.artifacts.find(artifact => artifact.name === name))
 
-    if (!artifact) {
+    if (selected.some(artifact => !artifact)) {
       continue
     }
 
-    if (artifact.expired) {
+    if (selected.some(artifact => artifact?.expired)) {
       expired = true
       continue
     }
 
-    try {
-      await command({
-        command: ghAxi(),
-        args: [
-          'run',
-          'download',
-          String(run.id),
-          '--repo',
-          REPOSITORY,
-          '--name',
-          name,
-          '--dir',
-          directory,
-        ],
-        signal,
-      })
-    } catch (error) {
-      signal?.throwIfAborted()
-      const failed = error as {
-        stdout?: string
-        stderr?: string
-      }
-      const output = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`
-
-      if (/\bHTTP 410\b|\bartifact has expired\b/i.test(output)) {
-        return 'The CI build artifact has expired.'
-      }
-
-      if (/\bno artifacts (?:found|match)\b/i.test(output)) {
-        return 'No CI build is available for this commit.'
-      }
-
-      throw error
+    return {
+      run: run.id,
+      commit: run.head_sha,
     }
-
-    return undefined
   }
 
-  return expired ? 'The CI build artifact has expired.' : 'No CI build is available for this commit.'
+  if (expired) {
+    return 'The CI build artifact has expired.'
+  }
+
+  return commit ? 'No CI build is available for this commit.' : 'No CI build is available for this artifact.'
+}
+
+async function fetchCanary({
+  directory,
+  commit,
+  name,
+  workflow,
+  signal,
+}: {
+  directory: string
+  commit?: string
+  name: string
+  workflow: string
+  signal?: AbortSignal
+}): Promise<string | undefined> {
+  const source = await findCanaryArtifacts({
+    commit,
+    names: [name],
+    workflow,
+    signal,
+  })
+
+  if (typeof source === 'string') {
+    return source
+  }
+
+  try {
+    await command({
+      command: ghAxi(),
+      args: [
+        'run',
+        'download',
+        String(source.run),
+        '--repo',
+        REPOSITORY,
+        '--name',
+        name,
+        '--dir',
+        directory,
+      ],
+      signal,
+    })
+  } catch (error) {
+    signal?.throwIfAborted()
+    const failed = error as {
+      stdout?: string
+      stderr?: string
+    }
+    const output = `${failed.stdout ?? ''}\n${failed.stderr ?? ''}`
+
+    if (/\bHTTP 410\b|\bartifact has expired\b/i.test(output)) {
+      return 'The CI build artifact has expired.'
+    }
+
+    if (/\bno artifacts (?:found|match)\b/i.test(output)) {
+      return 'No CI build is available for this commit.'
+    }
+
+    throw error
+  }
+
+  return undefined
 }
 
 async function downloadStable({

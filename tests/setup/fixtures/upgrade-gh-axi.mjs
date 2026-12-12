@@ -38,6 +38,18 @@ if (args[0] === 'api') {
         ],
       },
     })
+  } else if (args[1].includes('/actions/artifacts?')) {
+    payload({
+      value: {
+        artifacts: (config.artifacts ?? []).map(artifact => ({
+          ...artifact,
+          workflow_run: artifact.workflow_run ?? { id: 123 },
+        })),
+      },
+    })
+  } else if (/\/actions\/runs\/\d+$/.test(args[1])) {
+    const id = Number(args[1].split('/').pop())
+    payload({ value: config.runs?.find(run => run.id === id) ?? {} })
   } else if (args[1].endsWith('/artifacts')) {
     if (config.listError) {
       fail({ code: config.listError })
