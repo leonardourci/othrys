@@ -582,21 +582,20 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         'incompatible-home',
       )
       mkdirSync(incompatibleHome)
-      const format = JSON.stringify({ version: 2 })
+      const launcherOnlyFormat = JSON.stringify({ version: 2 })
       writeFileSync(
         join(
           incompatibleHome,
           'home-format.json',
         ),
-        format,
+        launcherOnlyFormat,
       )
-      // The launcher can serve this home, but the prepared runtime only supports format 1.
       writeFileSync(
         join(
           folder.install,
           'dist/store/home-format.json',
         ),
-        format,
+        launcherOnlyFormat,
       )
       const pending = pendingBuild({ root: folder.install })
       const ready = join(

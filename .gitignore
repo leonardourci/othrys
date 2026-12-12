@@ -16,10 +16,8 @@ shells/desktop/build/
 .agents/settings.local.json
 .agents/worktrees/
 
-.othrys-upgrade/
-.othrys-download-*/
-server-build/
-
 .othrys-build-*/
-
+.othrys-download-*/
+.othrys-upgrade/
 dist.build.*/
+server-build/
