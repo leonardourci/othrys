@@ -74,6 +74,7 @@ function workerNews({
   const repo = pr ? ` --repo ${pr.repo}` : ''
   const number = pr ? pr.number : observed.url
   const news: string[] = []
+  const checks = status.checks
 
   if (base && newlyConflicting({
     before: link,
@@ -91,8 +92,8 @@ function workerNews({
     news.push(`Changes requested by ${requested.join(', ')} on ${observed.url}. Read the review with \`gh-axi pr view ${number}${repo} --reviews\`, address it on your branch and push.`)
   }
 
-  if (status.checks && status.checks.failed > failedChecks({ checks: link.checks })) {
-    news.push(`Checks failed on ${observed.url}: ${status.checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
+  if (checks && checks.failed > failedChecks({ checks: link.checks })) {
+    news.push(`Checks failed on ${observed.url}: ${checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
   }
 
   if (link.comments !== undefined && status.comments > link.comments) {
@@ -100,12 +101,12 @@ function workerNews({
     news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, append \`needs-you: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`.`)
   }
 
-  const finished = status.checks && link.checks !== undefined
-    && link.checks !== status.checks.summary
-    && status.checks.pending === 0 && status.checks.failed === 0
+  const finished = checks && link.checks !== undefined
+    && link.checks !== checks.summary
+    && checks.pending === 0 && checks.failed === 0
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
-    news.push(`Checks finished on ${observed.url}: ${status.checks.summary}.`)
+    news.push(`Checks finished on ${observed.url}: ${checks.summary}.`)
   }
 
   return news.length ? news.join('\n\n') : undefined
