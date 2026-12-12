@@ -48,7 +48,7 @@ An empty `serverUrl` selects the managed server. Custom addresses are base URLs,
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. Othrys sends the saved `idleUnload` policy to its managed server on this request. A policy change applies to the loaded model without a recording lease. |
+| `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. Othrys sends the saved policy in the `X-Othrys-Idle-Unload` header to its managed server; ordinary status reads never change it. A policy change applies to the loaded model without a recording lease. |
 | `POST /voice/warm` | `{}` starts loading in the background and returns a recording lease with status. Renew with `{ "lease": "..." }` while recording. |
 | `POST /voice/warm` | `{ "lease": "...", "release": true }` ends recording; add `discard: true` for cancellation. |
 | `POST /voice/download` | Starts or resumes the pinned model download, verifies its size/SHA256 and loads it; status reaches `ready` on success. |
