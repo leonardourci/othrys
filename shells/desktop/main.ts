@@ -330,7 +330,8 @@ async function createWindow() {
       return
     }
 
-    const sameServer = isWebAddress({ address: destination }) && destination.origin === connectedServerOrigin()
+    const sameServer = isWebAddress({ address: destination })
+      && destination.origin === connectedServerOrigin()
 
     if (!sameServer) {
       event.preventDefault()

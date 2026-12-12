@@ -1,5 +1,8 @@
 import type { Session } from 'electron'
 
+type PermissionRequestHandler = NonNullable<Parameters<Session['setPermissionRequestHandler']>[0]>
+type PermissionCheckHandler = NonNullable<Parameters<Session['setPermissionCheckHandler']>[0]>
+
 export function limitPermissions({
   session,
   origin,
@@ -17,12 +20,13 @@ export function limitPermissions({
     }
   }
 
-  session.setPermissionRequestHandler((...[
-    _contents,
-    permission,
-    answer,
-    details,
-  ]) => {
+  session.setPermissionRequestHandler(function () {
+    const [
+      ,
+      permission,
+      answer,
+      details,
+    ] = arguments as IArguments & Parameters<PermissionRequestHandler>
     const audioOnly = 'mediaTypes' in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio'
     const microphone = permission === 'media' && audioOnly && trusted({ url: details.requestingUrl })
 
@@ -43,11 +47,16 @@ export function limitPermissions({
       },
     )
   })
-  session.setPermissionCheckHandler((...[
-    _contents,
-    permission,
-    requestingOrigin,
-    details,
-  ]) =>
-    permission === 'media' && details.mediaType === 'audio' && trusted({ url: requestingOrigin }))
+  session.setPermissionCheckHandler(function () {
+    const [
+      ,
+      permission,
+      requestingOrigin,
+      details,
+    ] = arguments as IArguments & Parameters<PermissionCheckHandler>
+
+    return permission === 'media'
+      && details.mediaType === 'audio'
+      && trusted({ url: requestingOrigin })
+  })
 }
