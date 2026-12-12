@@ -203,7 +203,13 @@ function landingFromDetails({ details }: {
   return landing
 }
 
-export async function githubApi({ args }: { args: string[] }): Promise<unknown> {
+export async function githubApi({
+  args,
+  fresh = false,
+}: {
+  args: string[]
+  fresh?: boolean
+}): Promise<unknown> {
   const readOnly = args.length === 1 && args[0]?.startsWith('/')
   const { stdout } = await runFile({
     command: ghAxi(),
@@ -214,7 +220,7 @@ export async function githubApi({ args }: { args: string[] }): Promise<unknown> 
       '{payload: tojson}',
       '--full',
     ],
-    cacheMs: readOnly ? 0 : undefined,
+    cacheMs: readOnly && !fresh ? 0 : undefined,
     options: { timeout: VIEW_TIMEOUT_MS },
   })
   const encoded = /^payload: (.+)$/m.exec(stdout)?.[1]
@@ -279,7 +285,12 @@ export async function pullRequestDetails({ url }: { url: string }): Promise<Pull
     throw new Error(`not a GitHub pull request: ${url}`)
   }
 
-  return parsePullRequestDetails({ input: await githubApi({ args: [`/repos/${pr.repo}/pulls/${pr.number}`] }) })
+  return parsePullRequestDetails({
+    input: await githubApi({
+      args: [`/repos/${pr.repo}/pulls/${pr.number}`],
+      fresh: true,
+    }),
+  })
 }
 
 function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDetails {
@@ -410,7 +421,10 @@ async function readPullRequestStatus({
   }
 
   const route = `/repos/${pr.repo}/pulls/${pr.number}`
-  const before = await githubApi({ args: [route] }) as PullRequestTimingDetails | null
+  const before = await githubApi({
+    args: [route],
+    fresh: true,
+  }) as PullRequestTimingDetails | null
   const { stdout } = await runFile({
     command: ghAxi(),
     args: [
@@ -442,7 +456,10 @@ async function readPullRequestStatus({
   }
 
   const reviewCount = fieldCount({ key: 'review_count' })
-  const details = await githubApi({ args: [route] }) as PullRequestTimingDetails | null
+  const details = await githubApi({
+    args: [route],
+    fresh: true,
+  }) as PullRequestTimingDetails | null
   const canonicalUrl = details?.html_url
 
   if (typeof canonicalUrl !== 'string' || !pullRequestRef({ url: canonicalUrl })) {
