@@ -275,7 +275,8 @@ export function trackChildren({
       const left: Recorded[] = []
 
       for (const child of read({ path })) {
-        const stillOwned = await verified(child) || !child.preserveTools && await retained({ child })
+        const stillOwned = await verified(child)
+          || (!child.preserveTools && await retained({ child }))
 
         if (!stillOwned) {
           continue
