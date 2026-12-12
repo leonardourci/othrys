@@ -226,14 +226,19 @@ globalThis.structuredClone = ((
       }
     }
 
-    console.error(
-      'CLONE_DIAGNOSTIC',
-      JSON.stringify(scan({
-        value,
-        path: '$',
-      })),
-      new Error().stack,
-    )
+    try {
+      console.error(
+        'CLONE_DIAGNOSTIC',
+        JSON.stringify(scan({
+          value,
+          path: '$',
+        })),
+        new Error().stack,
+      )
+    } catch {
+      console.error('CLONE_DIAGNOSTIC_UNAVAILABLE')
+    }
+
     throw error
   }
 }) as typeof structuredClone
