@@ -763,6 +763,7 @@ test.each([
       JSON.stringify({
         label: 'v0.3.1-canary.1',
         commit,
+        voiceProgram: 'f'.repeat(64),
       }),
     )
     const native = join(
@@ -858,6 +859,7 @@ test.each([
       ),
       'utf8',
     ))
+    expect(version.voiceProgram).toBe('f'.repeat(64))
     expect(version.commit).toBe(commit)
     expect(version.label).toBe(stable ? 'v0.3.1' : 'v0.3.1-canary.1')
   },
