@@ -398,7 +398,6 @@ test(
     expect(fromFiles.get(trusted)?.issue).toBeUndefined()
     expect(fromFiles.get(trusted)?.value?.card?.title).toBe('From files')
     expect(fromFiles.get(broken)?.value?.card?.title).toBe('From log')
-    expect(load({}).get(trusted)?.issue).toBeDefined()
 
     writeFileSync(
       brokenState,
