@@ -134,6 +134,7 @@ export function createFileIndex() {
     }
 
     const entry = entryFor({ root })
+
     if (entry.files) {
       return entry.files
     }
