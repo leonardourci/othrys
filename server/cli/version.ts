@@ -240,14 +240,30 @@ async function installedBuildVersion(): Promise<OthrysVersion> {
   let commit: string
 
   try {
+    const matchingObjects = await git({
+      root: OTHRYS_ROOT,
+      args: [
+        'rev-parse',
+        `--disambiguate=${saved.commit}`,
+      ],
+    })
+
+    if (!matchingObjects || matchingObjects.includes('\n')) {
+      return saved
+    }
+
     commit = await git({
       root: OTHRYS_ROOT,
       args: [
         'rev-parse',
         '--verify',
-        `${saved.commit}^{commit}`,
+        `${matchingObjects}^{commit}`,
       ],
     })
+
+    if (commit !== matchingObjects) {
+      return saved
+    }
   } catch {
     return saved
   }
@@ -256,10 +272,19 @@ async function installedBuildVersion(): Promise<OthrysVersion> {
     ...saved,
     commit,
   }
-  writeBuildVersion({
-    out: versionFolder,
-    version: recovered,
-  })
+
+  try {
+    writeBuildVersion({
+      out: versionFolder,
+      version: recovered,
+    })
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+
+    if (code !== 'EACCES' && code !== 'EPERM' && code !== 'EROFS') {
+      throw error
+    }
+  }
 
   return recovered
 }

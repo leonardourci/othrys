@@ -170,6 +170,15 @@ test(
         7,
       )}`,
     }
+    const misleadingTag = `refs/tags/${version.commit}`
+    git({
+      cwd: root,
+      args: [
+        'update-ref',
+        misleadingTag,
+        'HEAD',
+      ],
+    })
     expect(inspect()).toEqual(expected)
     expect(JSON.parse(readFileSync(
       join(
