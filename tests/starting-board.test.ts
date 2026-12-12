@@ -163,7 +163,10 @@ test(
       titanId: 'default',
       pageServed: () => {},
     })
-    const readSavedHome = vi.spyOn(savedPages, 'readSavedHome')
+    const readSavedHome = vi.spyOn(
+      savedPages,
+      'readSavedHome',
+    )
       .mockRejectedValueOnce(new Error('saved board temporarily unavailable'))
 
     try {
