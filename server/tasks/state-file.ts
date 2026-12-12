@@ -1,3 +1,4 @@
+import { finishLoading } from '#store/loading.ts'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
@@ -50,7 +51,7 @@ function matchesTaskState({
   }
 }
 
-export function writeTaskStates({
+export function* writeTaskStateSteps({
   home,
   titan,
   state,
@@ -60,7 +61,7 @@ export function writeTaskStates({
   titan: string
   state: TitanState
   written: Map<string, string>
-}): void {
+}): Generator<void> {
   const cards = Object.values(state.cards)
   const queued = {
     ...state,
@@ -72,6 +73,8 @@ export function writeTaskStates({
   const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
 
   for (const card of cards) {
+    yield
+
     if (card.id === TITAN_CARD) {
       continue
     }
@@ -136,4 +139,8 @@ export function writeTaskStates({
       })
     }
   }
+}
+
+export function writeTaskStates({ ...options }: Parameters<typeof writeTaskStateSteps>[0]): void {
+  finishLoading({ steps: writeTaskStateSteps(options) })
 }

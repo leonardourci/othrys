@@ -945,6 +945,7 @@ type ThreadRead = {
   before?: string
   selectedSession?: boolean
   allTraces?: boolean
+  saved?: boolean
 }
 
 // A conversation page from the task's transcript and saved events, with a log line for how long the read took.
@@ -955,6 +956,7 @@ export function readThread({
   before,
   selectedSession,
   allTraces,
+  saved,
 }: ThreadRead): ThreadPage {
   const started = performance.now()
   const page = readThreadPage({
@@ -964,6 +966,7 @@ export function readThread({
     before,
     selectedSession,
     allTraces,
+    saved,
   })
   log({
     operation: 'history.read',
@@ -985,6 +988,7 @@ function readThreadPage(
     before,
     selectedSession,
     allTraces,
+    saved,
   }: ThreadRead,
 ): ThreadPage {
   const found = replyRoute({ card })
@@ -1016,9 +1020,9 @@ function readThreadPage(
     titanId,
     state,
     card,
-    selectedSession,
+    selectedSession: saved || selectedSession,
   })
-  const logged = threadEvents({
+  const logged = saved ? [] : threadEvents({
     titanId,
     card,
   })
@@ -1257,7 +1261,7 @@ function readThreadPage(
   const firstReply = page.find(candidate => candidate.reply)?.reply
   result.entries = page.filter(candidate => !candidate.message).map(candidate => candidate.item)
 
-  if (card.id === TITAN_CARD) {
+  if (card.id === TITAN_CARD && !saved) {
     const firstAt = page[0]?.item.at
     const beforeAt = excludedAt.toSorted()[0]
     const events = firstAt === undefined ? [] : readEvents({

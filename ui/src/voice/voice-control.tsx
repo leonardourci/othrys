@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { platform } from '#web-core/platform.ts'
 import { FloatingPanel } from '#web-shared/ui/floating-panel.tsx'
 import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import type { VoiceStatus } from './voice-api.ts'
 import { canRetry, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
@@ -79,14 +79,20 @@ function offerText({ offer }: { offer: VoiceStatus | null }) {
   return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
 }
 
-function ModelOffer({ voice }: { voice: Voice }) {
+function ModelOffer({
+  voice,
+  disabled,
+}: {
+  voice: Voice
+  disabled: boolean
+}) {
   const { offer } = voice
 
   return (
     <>
       <span>{offerText({ offer })}</span>
       <span className="flex gap-1.5">
-        <Button className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
+        <Button disabled={disabled} className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Not now</Button>
       </span>
     </>
@@ -126,17 +132,19 @@ function RecordingTimer() {
 const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pl-3 pr-1 max-phone:gap-1.5 max-phone:pl-2'
 
 function FailureNote({
+  disabled,
   voice,
   message,
 }: {
   voice: Voice
   message: string
+  disabled: boolean
 }) {
   return (
     <>
       <span className="text-red">{message}</span>
       <span className="flex gap-1.5">
-        {canRetry({ phase: voice.phase }) && voice.retryable && <Button className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
+        {canRetry({ phase: voice.phase }) && voice.retryable && <Button disabled={disabled} className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Dismiss</Button>
       </span>
     </>
@@ -156,6 +164,7 @@ export function VoiceControl({
   small?: boolean
   className?: string
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const { phase } = voice
@@ -225,12 +234,13 @@ export function VoiceControl({
     <span ref={anchor} className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
       {noticeOpen && (
         <VoiceNotice panel={panel}>
-          {phase === 'model-missing' && <ModelOffer voice={voice} />}
-          {failure && <FailureNote voice={voice} message={failure} />}
+          {phase === 'model-missing' && <ModelOffer voice={voice} disabled={readOnly} />}
+          {failure && <FailureNote voice={voice} message={failure} disabled={readOnly} />}
         </VoiceNotice>
       )}
       <Button
         className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
+        disabled={readOnly}
         aria-label={label}
         title={title}
         onPointerDown={event => event.preventDefault()}
