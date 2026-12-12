@@ -38,7 +38,7 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 
 The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
 
-The desktop window lets the page write to the clipboard, which the copy buttons need, and denies every other permission request.
+The desktop window permits sanitized clipboard writes for copy buttons and audio-only capture from its connected Othrys server. Other permission requests are denied.
 
 ## Android
 
