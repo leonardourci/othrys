@@ -642,3 +642,43 @@ test(
     ).count()).toBe(0)
   },
 )
+
+test(
+  'a second mic cannot start while another field is recording',
+  async () => {
+    const sentence = 'Only one recording at a time.'
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ reply: sentence })
+    await composer.click()
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
+      })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate comment on selection',
+        exact: true,
+      },
+    ).click()
+    expect(await stop.count()).toBe(1)
+    expect(await workspace.getByRole(
+      'group',
+      { name: /^Comment \d+$/ },
+    ).count()).toBe(0)
+  },
+)

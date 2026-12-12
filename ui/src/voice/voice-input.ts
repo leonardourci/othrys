@@ -33,6 +33,7 @@ const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
     ? 'denied'
     : 'no-microphone'
 
+const working = new Set<object>()
 const LEASE_RENEWAL_MS = 20_000
 const DOWNLOAD_POLL_MS = 1000
 const DOWNLOAD_STALL_MS = 60_000
@@ -60,6 +61,7 @@ export function useVoiceInput<Saved>({
     setPhase,
   ] = useState<VoicePhase>('idle')
   const phaseRef = useRef<VoicePhase>('idle')
+  const [owner] = useState(() => ({}))
   const attempt = useRef(0)
   const recording = useRef<Recording | null>(null)
   const lease = useRef<{
@@ -97,8 +99,14 @@ export function useVoiceInput<Saved>({
     ({ to }: { to: VoicePhase }) => {
       phaseRef.current = to
       setPhase(to)
+
+      if (to === 'idle' || isVoiceError({ phase: to })) {
+        working.delete(owner)
+      } else {
+        working.add(owner)
+      }
     },
-    [],
+    [owner],
   )
 
   const letGo = useCallback(
@@ -182,7 +190,8 @@ export function useVoiceInput<Saved>({
 
   const start = useCallback(
     async () => {
-      if (phaseRef.current !== 'idle') {
+      // One clip at a time across the page, so Escape and the shortcut always reach the one that is recording.
+      if (phaseRef.current !== 'idle' || working.size > 0) {
         return
       }
 
