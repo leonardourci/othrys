@@ -384,6 +384,16 @@ export function writeLine({
 // Writes the line when the level allows it: a detailed line only under Detailed, a warning or error always.
 // eslint-disable-next-line othrys/object-params -- the line passes on whole, so nothing is copied before the level check.
 export function log(line: LogLine): void {
+  logAt({ line })
+}
+
+export function logAt({
+  line,
+  at,
+}: {
+  line: LogLine
+  at?: string
+}): void {
   // Outside the server only warnings and errors are printed, so other lines stop before they are built.
   const printed = toFiles || line.level !== undefined
 
@@ -397,5 +407,6 @@ export function log(line: LogLine): void {
   writeLine({
     line,
     source: 'server',
+    at,
   })
 }

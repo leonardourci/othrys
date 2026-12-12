@@ -1,3 +1,4 @@
+import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from './command-meta.ts'
 import { existsSync, linkSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -323,6 +324,7 @@ export class NativeHome {
       reduceTitan: reduceNative,
       reduceTask: reduceNative,
     })
+    const indexed = startupPhase({ name: 'home.references' })
     const timelines = new Map<string, {
       scope: string
       id: string
@@ -450,6 +452,7 @@ export class NativeHome {
       )
     }
 
+    indexed()
     this.snapshotTimer = setInterval(
       () => {
         if (this.dirty) {
@@ -702,6 +705,10 @@ export class NativeHome {
       })
     }
 
+    const assembled = startupPhase({
+      name: 'state.assemble',
+      titanId: titan,
+    })
     const view = this.files.read({ titan })
     const state = view ? loadedState({
       view,
@@ -740,6 +747,7 @@ export class NativeHome {
       titan,
       receipts,
     )
+    assembled()
     const record: NativeHeld = {
       dir: titanFiles({
         home: this.path,
