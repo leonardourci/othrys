@@ -726,7 +726,7 @@ mod tests {
         assert!(!running.service.recording());
     }
     #[tokio::test]
-    async fn deletion_waiting_on_the_shared_cache_cannot_grant_a_recording_lease() {
+    async fn deletion_waiting_on_the_shared_cache_blocks_recording_and_download() {
         let running = Running::new().await;
         let lock = running.service.cache.hold_lock();
         let deleting = running
@@ -752,6 +752,15 @@ mod tests {
             .unwrap();
         let mut acquiring = Box::pin(router(running.service.clone()).oneshot(request));
         assert!(futures_util::poll!(acquiring.as_mut()).is_pending());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/voice/download")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let mut downloading = Box::pin(router(running.service.clone()).oneshot(request));
+        assert!(futures_util::poll!(downloading.as_mut()).is_pending());
+        assert!(!running.service.downloading.load(Ordering::SeqCst));
+        drop(downloading);
         drop(lock);
         assert_eq!(deleting.await.unwrap().unwrap().status(), 200);
         let response = acquiring.await.unwrap();
