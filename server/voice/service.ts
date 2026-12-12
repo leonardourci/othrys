@@ -132,19 +132,24 @@ export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
         (bytes: Buffer) => {
           text += bytes.toString()
 
-          if (text.length > MAX_READY_BYTES) {
+          const newline = text.indexOf('\n')
+          const readyBytes = newline < 0 ? text.length : newline
+
+          if (readyBytes > MAX_READY_BYTES) {
             launched.kill()
             reject(new Error('invalid voice server startup response'))
 
             return
           }
 
-          const line = text.split('\n')[0]
-
-          if (!text.includes('\n')) {
+          if (newline < 0) {
             return
           }
 
+          const line = text.slice(
+            0,
+            newline,
+          )
           launched.stdout.removeAllListeners('data')
           launched.stdout.resume()
 

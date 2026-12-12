@@ -4,10 +4,12 @@ use futures_util::StreamExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
     io::Read,
     path::{Path, PathBuf},
-    time::Duration,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime},
 };
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
@@ -25,6 +27,12 @@ pub struct Cache {
     root: PathBuf,
     bytes: u64,
     checksum: &'static str,
+    checked_snapshots: Arc<Mutex<HashMap<PathBuf, SnapshotCheck>>>,
+}
+
+struct SnapshotCheck {
+    modified: SystemTime,
+    matches: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -43,6 +51,7 @@ impl Cache {
             root,
             bytes: MODEL_BYTES,
             checksum: SHA256,
+            checked_snapshots: Arc::default(),
         }
     }
 
@@ -56,6 +65,7 @@ impl Cache {
             root,
             bytes: 5,
             checksum: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            checked_snapshots: Arc::default(),
         };
         fs::create_dir_all(cache.repo().join("blobs")).unwrap();
         fs::write(cache.blob(), b"hello").unwrap();
@@ -93,6 +103,32 @@ impl Cache {
             .join(format!("{SHA256}.incomplete"))
     }
 
+    fn matches_snapshot(&self, file: &Path) -> Result<bool> {
+        let metadata = match file.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        if !metadata.is_file() || metadata.len() != self.bytes {
+            return Ok(false);
+        }
+        let target = file.canonicalize()?;
+        if self.blob().canonicalize().is_ok_and(|blob| blob == target) {
+            return Ok(true);
+        }
+        let modified = metadata.modified()?;
+        let mut checked = self.checked_snapshots.lock().unwrap();
+        if let Some(previous) = checked
+            .get(&target)
+            .filter(|entry| entry.modified == modified)
+        {
+            return Ok(previous.matches);
+        }
+        let matches = artifact_matches(&target, self.bytes, self.checksum)?;
+        checked.insert(target, SnapshotCheck { modified, matches });
+        Ok(matches)
+    }
+
     pub fn path(&self) -> Result<Option<PathBuf>> {
         let blob = self.blob();
         if blob.is_file() && blob.metadata()?.len() == self.bytes {
@@ -103,8 +139,12 @@ impl Cache {
             return Ok(None);
         }
         for entry in fs::read_dir(snapshots)? {
-            let file = entry?.path().join(FILE);
-            if file.is_file() && file.metadata()?.len() == self.bytes {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            let file = entry.path().join(FILE);
+            if self.matches_snapshot(&file)? {
                 return Ok(Some(file));
             }
         }
@@ -150,7 +190,7 @@ impl Cache {
         let cache = self.clone();
         let _lock = tokio::task::spawn_blocking(move || cache.lock()).await??;
         if let Some(path) = self.path()? {
-            progress(MODEL_BYTES, "verifying");
+            progress(self.bytes, "verifying");
             self.verify(path.clone()).await?;
             return Ok(path);
         }
@@ -169,7 +209,11 @@ impl Cache {
         let snapshot = self.repo().join("snapshots").join(REVISION);
         fs::create_dir_all(&snapshot)?;
         let link = snapshot.join(FILE);
-        if !link.exists() {
+        let missing_link = matches!(
+            link.symlink_metadata(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound
+        );
+        if missing_link {
             #[cfg(unix)]
             std::os::unix::fs::symlink(format!("../../blobs/{SHA256}"), &link)?;
             #[cfg(not(unix))]
@@ -184,8 +228,12 @@ impl Cache {
         let snapshots = self.repo().join("snapshots");
         if snapshots.exists() {
             for entry in fs::read_dir(snapshots)? {
-                let file = entry?.path().join(FILE);
-                if file.symlink_metadata().is_ok() {
+                let entry = entry?;
+                if !entry.file_type()?.is_dir() {
+                    continue;
+                }
+                let file = entry.path().join(FILE);
+                if self.matches_snapshot(&file)? {
                     fs::remove_file(file)?;
                 }
             }
@@ -204,9 +252,16 @@ async fn verify_artifact(path: PathBuf, bytes: u64, checksum: String) -> Result<
 }
 
 fn verify(path: &Path, bytes: u64, checksum: &str) -> Result<()> {
+    if !artifact_matches(path, bytes, checksum)? {
+        bail!("model size or checksum does not match the manifest; delete and download it again")
+    }
+    Ok(())
+}
+
+fn artifact_matches(path: &Path, bytes: u64, checksum: &str) -> Result<bool> {
     let mut file = fs::File::open(path)?;
     if file.metadata()?.len() != bytes {
-        bail!("model size does not match the manifest")
+        return Ok(false);
     }
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 1024 * 1024];
@@ -217,10 +272,7 @@ fn verify(path: &Path, bytes: u64, checksum: &str) -> Result<()> {
         }
         hash.update(&buffer[..count]);
     }
-    if hex::encode(hash.finalize()) != checksum {
-        bail!("model checksum does not match the manifest; delete and download it again")
-    }
-    Ok(())
+    Ok(hex::encode(hash.finalize()) == checksum)
 }
 
 #[cfg(test)]
@@ -239,17 +291,24 @@ mod tests {
     #[tokio::test]
     async fn deleting_the_selected_model_preserves_other_shared_cache_models() {
         let folder = tempfile::tempdir().unwrap();
-        let cache = Cache::new(folder.path().to_owned());
+        let cache = Cache::fixture(folder.path().to_owned());
         let snapshot = cache.repo().join("snapshots/revision");
         fs::create_dir_all(&snapshot).unwrap();
         fs::create_dir_all(cache.repo().join("blobs")).unwrap();
-        fs::write(cache.blob(), b"selected").unwrap();
-        fs::write(snapshot.join(FILE), b"selected").unwrap();
+        fs::remove_file(cache.blob()).unwrap();
+        let unrelated = cache.repo().join("snapshots/unrelated");
+        fs::create_dir_all(&unrelated).unwrap();
+        fs::write(unrelated.join(FILE), b"world").unwrap();
+        assert!(!cache.info().unwrap().installed);
+        fs::write(snapshot.join(FILE), b"hello").unwrap();
+        assert!(cache.info().unwrap().installed);
+        fs::write(cache.blob(), b"hello").unwrap();
         let other = cache.repo().join("blobs/other");
         fs::write(&other, b"keep").unwrap();
         cache.delete().await.unwrap();
         assert!(!cache.blob().exists());
         assert!(!snapshot.join(FILE).exists());
+        assert_eq!(fs::read(unrelated.join(FILE)).unwrap(), b"world");
         assert_eq!(fs::read(other).unwrap(), b"keep");
     }
 }

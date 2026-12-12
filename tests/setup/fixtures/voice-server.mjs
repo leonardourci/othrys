@@ -11,16 +11,22 @@ const model = {
   license: 'Apache-2.0',
 }
 const server = createServer((
-  _req,
+  req,
   res,
 ) => {
+  const policy = new URL(req.url, 'http://localhost').searchParams.get('idleUnload')
+  const phase = policy === 'never' ? 'ready' : policy === 'immediately' ? 'unloaded' : 'missing'
+  const selected = {
+    ...model,
+    installed: phase !== 'missing',
+  }
   res.writeHead(
     200,
     { 'content-type': 'application/json' },
   ).end(JSON.stringify({
-    phase: 'missing',
-    model,
-    models: [model],
+    phase,
+    model: selected,
+    models: [selected],
     downloadedBytes: 0,
     totalBytes: model.bytes,
   }))
@@ -67,7 +73,8 @@ server.listen(
       console.error(JSON.stringify(event))
     }
 
-    console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}` }))
+    const ready = JSON.stringify({ url: `http://127.0.0.1:${server.address().port}` })
+    process.stdout.write(`${ready}\n${'PRIVATE_STDOUT '.repeat(512)}\n`)
   },
 )
 

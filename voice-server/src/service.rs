@@ -7,7 +7,7 @@ use crate::{
 use anyhow::{Context, Result};
 use axum::{
     extract::Request,
-    extract::{DefaultBodyLimit, Multipart, State},
+    extract::{DefaultBodyLimit, Multipart, Query, State},
     http::StatusCode,
     middleware::{self, Next},
     response::IntoResponse,
@@ -190,10 +190,10 @@ impl Service {
         Engine::load(path).await
     }
     async fn unload_if_idle(&self, discard: bool) {
+        self.unload_for_policy(discard, false).await;
+    }
+    async fn unload_for_policy(&self, discard: bool, changed: bool) {
         let recording = self.recording();
-        if recording {
-            self.touch();
-        }
         let milliseconds = self.idle_ms.load(Ordering::Relaxed);
         let limit = if milliseconds == NEVER {
             None
@@ -201,7 +201,7 @@ impl Service {
             Some(Duration::from_millis(milliseconds))
         };
         let elapsed = self.last_activity.lock().unwrap().elapsed();
-        if milliseconds == 0 && !discard && elapsed < Duration::from_secs(LEASE_SECONDS) {
+        if milliseconds == 0 && !discard && !changed && elapsed < Duration::from_secs(LEASE_SECONDS) {
             return;
         }
         if !idle_expired(elapsed, limit, recording) {
@@ -231,6 +231,9 @@ pub fn router(service: Arc<Service>) -> Router {
             let Some(service) = watcher.upgrade() else {
                 break;
             };
+            if service.recording() {
+                service.touch();
+            }
             service
                 .unload_if_idle(service.discarded.load(Ordering::SeqCst))
                 .await;
@@ -259,8 +262,45 @@ pub fn router(service: Arc<Service>) -> Router {
         .with_state(service)
 }
 
-async fn status(State(service): State<Arc<Service>>) -> Result<Json<Status>, Failure> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusQuery {
+    idle_unload: Option<String>,
+}
+
+async fn status(
+    State(service): State<Arc<Service>>,
+    Query(query): Query<StatusQuery>,
+) -> Result<Json<Status>, Failure> {
+    if let Some(policy) = query.idle_unload {
+        let _control = service.controls.lock().await;
+        let milliseconds = idle_milliseconds(&policy)?;
+        if service.idle_ms.swap(milliseconds, Ordering::Relaxed) != milliseconds {
+            service.unload_for_policy(false, true).await;
+        }
+    }
     status_with_lease(&service, None)
+}
+
+fn idle_milliseconds(policy: &str) -> Result<u64, Failure> {
+    let seconds = match policy {
+        "never" => return Ok(NEVER),
+        "immediately" => 0,
+        "sec15" => 15,
+        "min2" => 120,
+        "min5" => 300,
+        "min10" => 600,
+        "min15" => 900,
+        "hour1" => 3600,
+        _ => {
+            return Err(failure(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Unknown idle unload policy.",
+            ))
+        }
+    };
+    Ok(seconds * 1000)
 }
 
 #[derive(Deserialize)]
@@ -278,31 +318,9 @@ async fn warm(
 ) -> Result<Json<serde_json::Value>, Failure> {
     let _control = service.controls.lock().await;
     if let Some(policy) = input.idle_unload {
-        let seconds = match policy.as_str() {
-            "never" => NEVER,
-            "immediately" => 0,
-            "sec15" => 15,
-            "min2" => 120,
-            "min5" => 300,
-            "min10" => 600,
-            "min15" => 900,
-            "hour1" => 3600,
-            _ => {
-                return Err(failure(
-                    StatusCode::BAD_REQUEST,
-                    "VALIDATION_ERROR",
-                    "Unknown idle unload policy.",
-                ))
-            }
-        };
-        service.idle_ms.store(
-            if seconds == NEVER {
-                NEVER
-            } else {
-                seconds * 1000
-            },
-            Ordering::Relaxed,
-        );
+        service
+            .idle_ms
+            .store(idle_milliseconds(&policy)?, Ordering::Relaxed);
     }
     service.touch();
     service
@@ -682,6 +700,31 @@ mod tests {
             .await
             .unwrap();
         }
+    }
+    #[tokio::test]
+    async fn a_changed_idle_policy_unloads_a_ready_model_without_a_recording() {
+        let running = Running::new().await;
+        let warm = running.warm(json!({"idleUnload":"never"})).await;
+        running.phase("ready").await;
+        running
+            .warm(json!({"lease":warm["lease"],"release":true}))
+            .await;
+        assert_eq!(running.status().await["phase"], "ready");
+        let status: Value = running
+            .client
+            .get(format!("{}/voice/status?idleUnload=immediately", running.url))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(status["phase"], "unloaded");
+        assert_eq!(status["model"]["installed"], true);
+        assert!(status.get("lease").is_none());
+        assert_eq!(running.status().await["phase"], "unloaded");
     }
     #[tokio::test]
     async fn discarding_while_the_native_worker_loads_applies_immediate_unload_after_loading() {

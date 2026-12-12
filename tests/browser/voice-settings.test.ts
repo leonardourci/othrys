@@ -473,6 +473,7 @@ test(
       check: () => othrys.home().settings.settings.voice.serverUrl === engineUrl && othrys.home().settings.settings.voice.model === 'custom-model',
     })
     invalidStatus = true
+    await page.clock.install()
     await page.reload()
     await page.getByRole(
       'textbox',
@@ -484,7 +485,7 @@ test(
     invalidStatus = false
     installed = false
     downloading = true
-    await refresh.click()
+    await page.clock.fastForward(10_000)
     await page.getByRole(
       'progressbar',
       { name: 'Downloading voice model' },

@@ -13,7 +13,7 @@ const file = voiceAssetFilename({
   platform: process.platform,
   architecture: process.arch,
 })
-// shortcut: this fixture needs the POSIX harness; use a native fixture when that harness supports Windows.
+// The downloaded Node shebang fixture requires the POSIX test harness.
 const payload = readFileSync(join(
   import.meta.dirname,
   'setup/fixtures/voice-download-engine.mjs',

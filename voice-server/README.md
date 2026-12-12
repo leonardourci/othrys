@@ -15,7 +15,7 @@ pnpm voice:build
 voice-server/target/release/othrys-voice-server --port 8080
 ```
 
-The program binds to loopback and prints its listener URL as one JSON line. Othrys uses an ephemeral loopback port and proxies audio through its existing authenticated address; a phone needs no additional voice-server port. To run the program elsewhere, put its loopback listener behind the server's own authenticated reverse proxy and configure that base URL in `global.voice.serverUrl` in `settings.json`.
+The program binds to loopback and prints its listener URL as one JSON line. Othrys uses an ephemeral loopback port and forwards recordings through its authenticated address. For a remote program, expose its loopback listener through a reverse proxy restricted to the Othrys host at the network level, for example through Tailscale access controls. Set `global.voice.serverUrl` in `settings.json` to that private base URL. Othrys sends no upstream authorization header. Phones connect only to Othrys.
 
 Run `pnpm voice:test` for native tests. After building the native program, `pnpm build` copies it into the Othrys distribution; release app builds require it. Use an isolated `HF_HUB_CACHE` for experiments that change or delete models. Model deletion removes the shared copy, including the copy Handy uses; the UI asks for confirmation.
 
@@ -48,7 +48,7 @@ An empty `serverUrl` selects the managed server. Custom addresses are base URLs,
 
 | Method and path | Behavior |
 | --- | --- |
-| `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. |
+| `GET /voice/status` | Model information (including Apache-2.0 license), installed flag, phase and download byte progress. Othrys sends the saved `idleUnload` policy to its managed server on this request. A policy change applies to the loaded model without a recording lease. |
 | `POST /voice/warm` | `{}` starts loading in the background and returns a recording lease with status. Renew with `{ "lease": "..." }` while recording. |
 | `POST /voice/warm` | `{ "lease": "...", "release": true }` ends recording; add `discard: true` for cancellation. |
 | `POST /voice/download` | Starts or resumes the pinned model download, verifies its size/SHA256 and loads it; status reaches `ready` on success. |

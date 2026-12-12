@@ -45,11 +45,17 @@ test(
   'a custom transcription server receives the selected model and language and returns its real text through Othrys',
   async () => {
     let statusResponse: string | undefined
+    let failStatus = false
     const engine = createServer(async (
       req,
       res,
     ) => {
       if (req.url !== '/v1/audio/transcriptions') {
+        if (failStatus) {
+          res.writeHead(500).end(JSON.stringify({ error: 'PRIVATE_UPSTREAM_ERROR' }))
+
+          return
+        }
         res.writeHead(statusResponse === undefined ? 404 : 200).end(statusResponse ?? '{}')
 
         return
@@ -141,6 +147,19 @@ test(
       )
       expect(invalidStatus.status).toBe(502)
     }
+
+    failStatus = true
+    const failed = await fetch(
+      `http://127.0.0.1:${server.port()}/api/voice/status`,
+      { headers: { authorization: `Bearer ${localToken()}` } },
+    )
+    expect(failed.status).toBe(500)
+    await failed.json()
+    await flushLogs()
+    expect(logFiles().some(file => readFileSync(
+      file.path,
+      'utf8',
+    ).includes('PRIVATE_UPSTREAM_ERROR'))).toBe(false)
   },
 )
 
@@ -221,6 +240,30 @@ test(
         phase: 'missing',
         model: { name: 'Fixture voice server' },
       })
+      const status = async () => {
+        const response = await fetch(
+          `http://127.0.0.1:${server.port()}/api/voice/status`,
+          { headers: { authorization: `Bearer ${localToken()}` } },
+        )
+        expect(response.status).toBe(200)
+
+        return response.json()
+      }
+      for (const [idleUnload, phase] of [
+        ['never', 'ready'],
+        ['immediately', 'unloaded'],
+      ] as const) {
+        editSettings({
+          change: ({ document }) => {
+            document.global.voice.idleUnload = idleUnload
+          },
+        })
+        await until({
+          what: 'the saved idle policy',
+          check: () => server.home().settings.settings.voice.idleUnload === idleUnload,
+        })
+        expect(await status()).toMatchObject({ phase })
+      }
       await until({
         what: 'native voice events reach existing logs',
         check: async () => {

@@ -196,6 +196,7 @@ export function VoiceSettingsEditor({
     },
     [
       value.serverUrl,
+      value.idleUnload,
       refresh,
     ],
   )
