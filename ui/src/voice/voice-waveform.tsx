@@ -43,7 +43,10 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         disposed = true
         cancelAnimationFrame(frame)
         source?.disconnect()
-        context?.close().catch(error => console.warn('Could not close the recording waveform audio context.', error))
+        context?.close().catch(error => console.warn(
+          'Could not close the recording waveform audio context.',
+          error,
+        ))
 
         for (const bar of bars) {
           applyRuntimeStyle({
@@ -99,14 +102,21 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
           if (!disposed) {
             frame = requestAnimationFrame(draw)
           }
-        }).catch(error => {
-          if (!disposed) {
-            console.warn('Could not start the recording waveform.', error)
-            dispose()
-          }
         })
+          .catch(error => {
+            if (!disposed) {
+              console.warn(
+                'Could not start the recording waveform.',
+                error,
+              )
+              dispose()
+            }
+          })
       } catch (error) {
-        console.warn('Could not set up the recording waveform.', error)
+        console.warn(
+          'Could not set up the recording waveform.',
+          error,
+        )
         dispose()
 
         return

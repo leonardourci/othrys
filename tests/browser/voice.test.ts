@@ -950,15 +950,18 @@ test(
       0.1,
       3,
     )
-    const setMicrophoneGain = ({ gain }: { gain: number }) => page.evaluate(value => {
-      const microphone = (window as MicrophoneTestWindow).voiceGain
+    const setMicrophoneGain = ({ gain }: { gain: number }) => page.evaluate(
+      value => {
+        const microphone = (window as MicrophoneTestWindow).voiceGain
 
-      if (!microphone) {
-        throw new Error('The recording did not open the test microphone.')
-      }
+        if (!microphone) {
+          throw new Error('The recording did not open the test microphone.')
+        }
 
-      microphone.gain.value = value
-    }, gain)
+        microphone.gain.value = value
+      },
+      gain,
+    )
     await setMicrophoneGain({ gain: 0.2 })
     await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
     await setMicrophoneGain({ gain: 0.002 })
