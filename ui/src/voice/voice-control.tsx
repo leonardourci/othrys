@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { VoiceStatus } from './voice-api.ts'
 import { canRetry, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
@@ -146,9 +147,9 @@ export function VoiceControl({
   className?: string
 }) {
   const { phase } = voice
-  const downloaded = voice.progress && voice.progress.total > 0
-    ? ` ${Math.round(100 * voice.progress.downloaded / voice.progress.total)}%`
-    : ''
+  const progress = voice.progress
+  const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
+  const downloaded = progress?.total ? ` ${Math.round(percentage)}%` : ''
   const size = small ? 'size-6.5 min-h-6.5' : 'size-(--spacing-composer-control) min-h-(--spacing-composer-control)'
   const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
@@ -168,6 +169,23 @@ export function VoiceControl({
         >
           <span className="block size-2.5 rounded-xs bg-current" />
         </Button>
+      </span>
+    )
+  }
+
+  if (phase === 'downloading') {
+    return (
+      <span className={`voice-control ${className}`} data-voice={phase}>
+        <ProgressRing value={percentage} label="Downloading voice input">
+          <Button
+            className={`${size} justify-center rounded-full p-0 text-muted`}
+            aria-label={label}
+            title={working}
+            disabled
+          >
+            <Icon name="mic" size={ICON_SIZE.toolbar} />
+          </Button>
+        </ProgressRing>
       </span>
     )
   }

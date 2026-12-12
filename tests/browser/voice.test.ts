@@ -470,7 +470,7 @@ test(
       page,
       workspace,
     } = await openChat({ mock: false })
-    let polls = 0
+    let ready = false
     await page.route(
       '**/api/voice/warm',
       route => route.fulfill({
@@ -491,10 +491,20 @@ test(
     await page.route(
       '**/api/voice/status',
       route => route.fulfill({
-        json: status({
-          phase: ++polls > 1 ? 'ready' : 'downloading',
-          installed: polls > 1,
-        }),
+        json: {
+          ...status({
+            phase: ready ? 'ready' : 'downloading',
+            installed: ready,
+          }),
+          downloadedBytes: 132_000_000,
+          server: {
+            installed: ready,
+            available: true,
+            phase: ready ? 'ready' : 'downloading',
+            bytes: 30_000_000,
+            downloadedBytes: 15_000_000,
+          },
+        },
       }),
     )
     const mic = workspace.getByRole(
@@ -515,7 +525,16 @@ test(
       { name: 'Download' },
     ).click()
     await offer.waitFor({ state: 'detached' })
-    await mic.waitFor()
+    const ring = workspace.getByRole(
+      'progressbar',
+      { name: 'Downloading voice input' },
+    )
+    await ring.waitFor()
+    expect(await ring.getAttribute('aria-valuenow')).toBe('50')
+    expect(await mic.isDisabled()).toBe(true)
+    ready = true
+    await ring.waitFor({ state: 'detached' })
+    expect(await mic.isEnabled()).toBe(true)
   },
 )
 
