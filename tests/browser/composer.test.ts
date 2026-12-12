@@ -1,6 +1,6 @@
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { settingsPath } from '#settings/file.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import type { Page } from 'playwright-core'
@@ -48,25 +48,27 @@ const skill = ({
 test(
   'an account-free composer keeps its effort and permissions icons before a model is available',
   async () => {
+    const settings = settingsPath()
+    const scratchHome = dirname(settings)
     const original = readFileSync(
-      settingsPath(),
+      settings,
       'utf8',
     )
     onTestFinished(() => writeFileSync(
-      settingsPath(),
+      settings,
       original,
     ))
     vi.stubEnv(
       'CLAUDE_CONFIG_DIR',
       join(
-        process.env.TMPDIR!,
+        scratchHome,
         'unconfigured-claude',
       ),
     )
     vi.stubEnv(
       'CODEX_HOME',
       join(
-        process.env.TMPDIR!,
+        scratchHome,
         'unconfigured-codex',
       ),
     )
