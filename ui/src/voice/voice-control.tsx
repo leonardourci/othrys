@@ -26,7 +26,7 @@ const FAILURES: Partial<Record<VoicePhase, string>> = {
 
 function microphoneBlocked() {
   switch (platform()) {
-    case 'mac-desktop': return 'Microphone access is blocked. Allow Othrys in System Settings → Privacy & Security → Microphone, then try again.'
+    case 'mac-desktop': return 'Microphone access is blocked. Allow Othrys in System Settings → Privacy & Security → Microphone, then restart Othrys.'
     case 'android': return 'Microphone access is blocked. Allow the microphone in Settings → Apps → Othrys → Permissions, then try again.'
     case 'desktop': return 'Microphone access is blocked. Allow Othrys in your system’s microphone permissions, then try again.'
     default: return 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.'

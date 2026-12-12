@@ -10,7 +10,7 @@ Open Othrys.app. If it is outside Applications, it installs itself in `~/Applica
 
 When this computer already runs Othrys, the app opens that installation without changing its service or installing a command. Existing dev installations keep their own canary upgrades through `othrys titan upgrade`.
 
-The app allows microphone capture only for its connected Othrys server and never grants camera access. macOS asks for microphone access when recording first starts. If access is blocked, allow Othrys in System Settings → Privacy & Security → Microphone, then try again.
+The app allows microphone capture only for its connected Othrys server and never grants camera access. macOS asks for microphone access when recording first starts. If access is blocked, allow Othrys in System Settings → Privacy & Security → Microphone, then restart Othrys.
 
 The server loads native state and mounts the named and default Titans before publishing readiness. The remaining Titan hosts restore in the background. A command for one of them waits up to a minute for its restore. If the wait expires, the command returns `NOT_RUNNING` without running. Startup reuses unchanged task summaries and regenerates stale, missing or unreadable summaries. The launcher pauses for half a second between readiness probes, with up to two minutes of pauses. The probes also count toward the three-minute command timeout.
 

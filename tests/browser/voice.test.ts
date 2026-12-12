@@ -369,7 +369,7 @@ test.each([
   {
     platform: 'desktop',
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Electron/45.6.1',
-    hint: 'System Settings → Privacy & Security → Microphone',
+    hint: 'System Settings → Privacy & Security → Microphone, then restart Othrys.',
   },
   {
     platform: 'Linux desktop',
