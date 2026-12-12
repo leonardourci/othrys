@@ -18,7 +18,7 @@ if (!existsSync(keystore)) {
   throw new Error('Android signing key is missing. Restore the original keystore before building.')
 }
 
-const version = buildVersion({ root: process.cwd() })
+const version = await buildVersion({ root: process.cwd() })
 const versionCode = androidVersionCode({ label: version.label })
 const versionName = version.label.slice(1)
 const apk = 'shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk'

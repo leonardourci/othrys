@@ -157,7 +157,7 @@ async function handleCoveredReports({ titanId }: { titanId: string }): Promise<n
   })
 }
 
-const release = claimServer()
+const release = await claimServer()
 
 try {
   const backup = join(

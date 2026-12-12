@@ -1,38 +1,34 @@
-import { execFileSync } from 'node:child_process'
+import { runFile } from '#core/run-process.ts'
 
-export function processStart({
+export async function processStart({
   pid,
   localTime: legacyAgentHostTime = false,
 }: {
   pid: number
   localTime?: boolean
-}): string | null {
+}): Promise<string | null> {
   try {
-    return execFileSync(
-      '/bin/ps',
-      [
+    const { stdout } = await runFile({
+      command: '/bin/ps',
+      args: [
         '-o',
         'lstart=',
         '-p',
         String(pid),
       ],
-      {
-        encoding: 'utf8',
+      options: {
         timeout: 2000,
-        stdio: [
-          'ignore',
-          'pipe',
-          'ignore',
-        ],
         env: {
           ...process.env,
-          ...legacyAgentHostTime ? {} : { TZ: 'UTC' },
+          TZ: legacyAgentHostTime ? process.env.TZ : 'UTC',
           LC_ALL: 'C',
         },
       },
-    ).trim() || null
+    })
+
+    return stdout.trim() || null
   } catch (error) {
-    if ((error as { status?: number }).status === 1) {
+    if ((error as { code?: number }).code === 1) {
       return null
     }
 

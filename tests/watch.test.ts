@@ -61,6 +61,31 @@ test(
 )
 
 test(
+  'closing a watcher cancels notifications already queued for its subscriber',
+  async () => {
+    const path = join(
+      process.env.TMPDIR!,
+      'closed-watcher',
+    )
+    writeFileSync(
+      path,
+      '',
+    )
+    let notifications = 0
+    const watcher = watchPath({
+      path,
+      changed: () => {
+        notifications += 1
+      },
+    })
+    watcher.reconcile()
+    watcher.close()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    expect(notifications).toBe(0)
+  },
+)
+
+test(
   'a done or cancelled task is no longer polled fast, while a task whose turn just ended still is',
   () => {
     const card = {

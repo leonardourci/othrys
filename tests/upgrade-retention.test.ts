@@ -8,47 +8,40 @@ import { activatePendingBuild, activeBuildDirectory, pendingBuild, prepareActiva
 const scan = vi.hoisted(() => ({
   pids: [] as number[],
   afterPointerRead: undefined as (() => void) | undefined,
+  afterProcessScan: undefined as (() => void) | undefined,
 }))
 
 vi.mock(
-  'node:child_process',
+  '#core/run-process.ts',
   async () => {
-    const real = await vi.importActual<typeof import('node:child_process')>('node:child_process')
+    const real = await vi.importActual<typeof import('#core/run-process.ts')>('#core/run-process.ts')
 
     return {
       ...real,
-      // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
-      execFileSync: (...invocation: unknown[]) => {
-        const [
+      runFile: async ({
+        command,
+        args,
+        ...request
+      }: Parameters<typeof real.runFile>[0]) => {
+        const pids = command === '/bin/ps' && args[0] === '-axww' ? scan.pids : undefined
+        const result = await real.runFile({
+          ...request,
           command,
-          args,
-          options,
-        ] = invocation
+          args: pids ? [
+            '-ww',
+            '-p',
+            pids.join(','),
+            ...args.slice(1),
+          ] : args,
+        })
 
-        if (!Array.isArray(args) || args[0] !== '-axww') {
-          return Reflect.apply(
-            real.execFileSync,
-            undefined,
-            invocation,
-          )
+        if (pids) {
+          const after = scan.afterProcessScan
+          scan.afterProcessScan = undefined
+          after?.()
         }
 
-        const processArgs = [
-          '-ww',
-          '-p',
-          scan.pids.join(','),
-          ...args.slice(1),
-        ]
-
-        return Reflect.apply(
-          real.execFileSync,
-          undefined,
-          [
-            command,
-            processArgs,
-            options,
-          ],
-        )
+        return result
       },
     }
   },
@@ -223,7 +216,7 @@ test(
       byCommand.pid,
       byDirectory.pid,
     ]
-    reclaimInactiveBuilds({ root })
+    await reclaimInactiveBuilds({ root })
     expect(existsSync(unused.directory)).toBe(false)
 
     for (const { directory } of [
@@ -244,7 +237,7 @@ test(
     ])
     scan.pids = [process.pid]
     const next = activate({ digit: '6' })
-    reclaimInactiveBuilds({ root })
+    await reclaimInactiveBuilds({ root })
     expect(existsSync(command.directory)).toBe(false)
     expect(existsSync(cwd.directory)).toBe(false)
     expect(existsSync(previous.directory)).toBe(false)
@@ -256,13 +249,24 @@ test(
       concurrentlyActivated = activate({ digit: '7' }).directory
     }
 
-    reclaimInactiveBuilds({ root })
+    await reclaimInactiveBuilds({ root })
     expect(activeBuildDirectory({ root })).toBe(concurrentlyActivated)
     expect(existsSync(concurrentlyActivated)).toBe(true)
     expect(existsSync(next.directory)).toBe(true)
     const final = activate({ digit: '8' })
-    reclaimInactiveBuilds({ root })
+    await reclaimInactiveBuilds({ root })
     expect(existsSync(next.directory)).toBe(false)
+    expect(existsSync(concurrentlyActivated)).toBe(true)
+    expect(existsSync(final.directory)).toBe(true)
+    activate({ digit: '9' })
+    let activatedDuringScan = ''
+
+    scan.afterProcessScan = () => {
+      activatedDuringScan = activate({ digit: 'a' }).directory
+    }
+
+    await reclaimInactiveBuilds({ root })
+    expect(activeBuildDirectory({ root })).toBe(activatedDuringScan)
     expect(existsSync(concurrentlyActivated)).toBe(true)
     expect(existsSync(final.directory)).toBe(true)
   },

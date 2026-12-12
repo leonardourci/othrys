@@ -29,7 +29,7 @@ function launch({ command }) {
   return child
 }
 
-const earlier = launch({ command: 'sleep 121' })
+const earlier = launch({ command: 'exec sleep 121' })
 
 createInterface({ input: process.stdin }).on(
   'line',
@@ -106,6 +106,21 @@ createInterface({ input: process.stdin }).on(
     }
 
     if (request.method === 'turn/interrupt') {
+      send({
+        message: {
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: {
+              id: 'earlier',
+              type: 'commandExecution',
+              command: 'sleep 121',
+            },
+          },
+        },
+      })
+
       send({
         message: {
           method: 'item/started',

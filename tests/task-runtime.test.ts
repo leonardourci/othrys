@@ -114,7 +114,7 @@ test(
       titanId: titan.id,
       task: task.id,
     })
-    children.spawned({ child: leader })
+    await children.spawned({ child: leader })
     children.associate({
       pid: leader.pid!,
       task: task.id,
@@ -132,9 +132,9 @@ test(
     )
     leader.stdin.end('exit')
     await exited
-    expect(processStart({ pid: tool })).not.toBeNull()
+    expect(await processStart({ pid: tool })).not.toBeNull()
     await othrys.restart()
-    expect(processStart({ pid: tool })).not.toBeNull()
+    expect(await processStart({ pid: tool })).not.toBeNull()
     await until({
       what: 'only the target Titan is mounted before permanent removal',
       check: () => {
@@ -152,7 +152,7 @@ test(
     })
     await until({
       what: 'Titan removal stops the recovered background tool',
-      check: () => processStart({ pid: tool }) === null,
+      check: async () => await processStart({ pid: tool }) === null,
     })
   },
 )

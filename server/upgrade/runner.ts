@@ -1378,7 +1378,7 @@ async function upgrade({
         source,
         'dist',
       ),
-    }) ?? gitVersion({ root }))?.label
+    }) ?? await gitVersion({ root }))?.label
 
     if (destination) {
       renameSync(

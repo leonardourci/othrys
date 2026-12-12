@@ -121,7 +121,7 @@ export async function startServer({
 }): Promise<RunningServer> {
   const starting = performance.now()
   ensureHomeFormat()
-  const releaseClaim = claimServer()
+  const releaseClaim = await claimServer()
   const startup = startStartup()
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let epoch: string
@@ -272,7 +272,7 @@ export async function startServer({
     }
 
     summariesQueued = true
-    setImmediate(() => background({
+    background({
       name: 'Titan summaries',
       run: () => {
         summariesQueued = false
@@ -283,7 +283,7 @@ export async function startServer({
 
         publishHome()
       },
-    }))
+    })
   }
 
   const voice = createVoiceService(options.voice)
@@ -1524,7 +1524,7 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
-  setImmediate(() => background({
+  background({
     name: 'startup completion',
     run: async () => {
       if (!closed) {
@@ -1534,7 +1534,7 @@ export async function startServer({
       startup.finish({ status: 'ready' })
       startingTitans.clear()
     },
-  }))
+  })
 
   background({
     name: 'name Titans',

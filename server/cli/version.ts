@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { runFile } from '#core/run-process.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -15,25 +15,22 @@ const VERSION_LABEL = /^v\d+\.\d+\.\d+(?:-canary\.\d+)?$/
 const SHORT_COMMIT = /^[0-9a-f]{7,64}$/
 const VERSION_FILE = 'version.json'
 
-const git = ({
+const git = async ({
   root,
   args,
 }: {
   root: string
   args: string[]
-}) => execFileSync(
-  'git',
-  args,
-  {
-    cwd: root,
-    encoding: 'utf8',
-    stdio: [
-      'ignore',
-      'pipe',
-      'ignore',
-    ],
-  },
-).trim()
+}) => {
+  const { stdout } = await runFile({
+    command: 'git',
+    args,
+    options: { cwd: root },
+    cacheMs: 0,
+  })
+
+  return stdout.trim()
+}
 
 const canary = ({
   major,
@@ -47,22 +44,22 @@ const canary = ({
   commits: string
 }) => `v${major}.${minor}.${patch}-canary.${commits}`
 
-function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
-  const releaseTags = git({
+async function sinceRelease({ root }: { root: string }): Promise<OthrysVersion | undefined> {
+  const releaseTags = (await git({
     root,
     args: [
       'tag',
       '--merged',
       'HEAD',
     ],
-  }).split('\n')
+  })).split('\n')
     .filter(tag => RELEASE_TAG.test(tag))
 
   if (!releaseTags.length) {
     return undefined
   }
 
-  const described = DESCRIBED.exec(git({
+  const described = DESCRIBED.exec(await git({
     root,
     args: [
       'describe',
@@ -97,7 +94,7 @@ function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
     }
   }
 
-  const merges = git({
+  const merges = await git({
     root,
     args: [
       'rev-list',
@@ -119,9 +116,9 @@ function sinceRelease({ root }: { root: string }): OthrysVersion | undefined {
   }
 }
 
-export function gitVersion({ root }: { root: string }): OthrysVersion | undefined {
+export async function gitVersion({ root }: { root: string }): Promise<OthrysVersion | undefined> {
   try {
-    const checkoutPrefix = git({
+    const checkoutPrefix = await git({
       root,
       args: [
         'rev-parse',
@@ -133,12 +130,12 @@ export function gitVersion({ root }: { root: string }): OthrysVersion | undefine
       return undefined
     }
 
-    return sinceRelease({ root }) ?? {
+    return await sinceRelease({ root }) ?? {
       label: canary({
         major: '0',
         minor: '0',
         patch: 1n,
-        commits: git({
+        commits: await git({
           root,
           args: [
             'rev-list',
@@ -148,7 +145,7 @@ export function gitVersion({ root }: { root: string }): OthrysVersion | undefine
           ],
         }),
       }),
-      commit: git({
+      commit: await git({
         root,
         args: [
           'rev-parse',
@@ -162,7 +159,8 @@ export function gitVersion({ root }: { root: string }): OthrysVersion | undefine
   }
 }
 
-export const buildVersion = ({ root }: { root: string }) => gitVersion({ root }) ?? packageVersion()
+export const buildVersion = async ({ root }: { root: string }) =>
+  await gitVersion({ root }) ?? packageVersion()
 
 export const writeBuildVersion = ({
   out,
@@ -235,7 +233,7 @@ const versionFolder = join(
   '..',
 )
 export const runningVersion = import.meta.url.endsWith('.ts')
-  ? buildVersion({ root: OTHRYS_ROOT })
+  ? await buildVersion({ root: OTHRYS_ROOT })
   : readBuildVersion({ out: versionFolder }) ?? packageVersion()
 
 export function installedVersion(): string {

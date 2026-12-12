@@ -275,6 +275,13 @@ if (args[0] === 'api') {
   }
 
   if (pr.unreadable) {
+    appendFileSync(
+      join(
+        root,
+        'failed-reads.jsonl',
+      ),
+      JSON.stringify(args) + '\n',
+    )
     console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
     process.exit(1)
   }
