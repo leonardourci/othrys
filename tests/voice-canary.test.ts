@@ -294,10 +294,12 @@ test.each([
   },
   {
     changes: {
-      artifacts: [{
-        name: `${name}-manifest`,
-        expired: false,
-      }],
+      artifacts: [
+        {
+          name: `${name}-manifest`,
+          expired: false,
+        },
+      ],
     },
     reason: 'No CI build is available',
   },
