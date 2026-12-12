@@ -227,42 +227,6 @@ function pointToBuild({
     stagedPointer,
     pointer,
   )
-  const ui = join(
-    root,
-    'dist/ui',
-  )
-  const target = `../${activation.directory}/ui`
-  const current = lstatSync(
-    ui,
-    { throwIfNoEntry: false },
-  )
-
-  if (current?.isSymbolicLink() && readlinkSync(ui) === target) {
-    return
-  }
-
-  const stagedLink = `${ui}.next`
-  rmSync(
-    stagedLink,
-    { force: true },
-  )
-  symlinkSync(
-    target,
-    stagedLink,
-    'dir',
-  )
-
-  if (current && !current.isSymbolicLink()) {
-    rmSync(
-      ui,
-      { recursive: true },
-    )
-  }
-
-  renameSync(
-    stagedLink,
-    ui,
-  )
 }
 
 export function activatePendingBuild({ root }: { root: string }): boolean {
