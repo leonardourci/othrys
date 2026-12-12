@@ -170,12 +170,11 @@ export function trackChildren({
     const owned: Recorded[] = []
 
     for (const child of recorded) {
-      if (await retained({ child })) {
-        owned.push(child)
+      if (!await retained({ child })) {
+        continue
       }
-    }
 
-    for (const child of owned) {
+      owned.push(child)
       signalTree({
         pid: child.pid,
         signal: 'SIGTERM',
@@ -276,12 +275,14 @@ export function trackChildren({
       const left: Recorded[] = []
 
       for (const child of read({ path })) {
-        if (await verified(child) || !child.preserveTools && await retained({ child })) {
-          left.push(child)
-        }
-      }
+        const stillOwned = await verified(child) || !child.preserveTools && await retained({ child })
 
-      for (const child of left) {
+        if (!stillOwned) {
+          continue
+        }
+
+        left.push(child)
+
         if (!child.preserveTools) {
           signalTree({
             pid: child.pid,

@@ -222,22 +222,35 @@ test(
 )
 
 test(
-  'git fan-out is capped globally across both process APIs',
+  'Git, GitHub and ps share one child limit across both process APIs',
   async () => {
     const fake = fakeTool({ name: 'capped' })
-    const pending = Array.from(
-      { length: 8 },
+    const commands = ['git', 'gh', 'gh-axi', 'ps'].map(tool => join(
+      fake.folder,
+      tool,
+    ))
+    const executable = readFileSync(fake.command)
+
+    for (const command of commands.slice(1)) {
+      writeFileSync(
+        command,
+        executable,
+        { mode: 0o755 },
+      )
+    }
+
+    const pending = commands.concat(commands).map(
       (
-        _,
+        command,
         index,
       ) => index % 2
         ? runFile({
-          command: fake.command,
+          command,
           args: [String(index)],
           options: {},
         })
         : runProcess({
-          command: fake.command,
+          command,
           args: [String(index)],
         }),
     )
@@ -258,7 +271,7 @@ test(
         Number(line.trim().split(
           /\s+/,
           1,
-        )[0]) === process.pid && line.includes(fake.command))
+        )[0]) === process.pid && line.includes(`${fake.folder}/`))
       expect(children).toHaveLength(4)
     } finally {
       writeFileSync(
