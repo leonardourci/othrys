@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
+import { createFileIndex } from '#projects/file-index.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'
 
@@ -167,6 +168,37 @@ test(
       } finally {
         page.close()
       }
+    }
+  },
+)
+
+test(
+  'file search retries a failed Git listing without a project change',
+  async () => {
+    const fake = fakeTool({ name: 'file-list-retry' })
+    const root = join(
+      fake.folder,
+      'project',
+    )
+    mkdirSync(root)
+    const originalPath = process.env.PATH
+    const index = createFileIndex()
+    const read = () => index.projectFiles({ roots: [root] })
+    const executable = readFileSync(fake.command)
+    process.env.PATH = `${fake.folder}:${originalPath}`
+
+    try {
+      writeFileSync(
+        fake.command,
+        '#!/bin/sh\nexit 7\n',
+      )
+      expect(await read()).toEqual([{ path: root, files: [] }])
+      writeFileSync(fake.command, executable)
+      writeFileSync(fake.release, '')
+      expect(await read()).toEqual([{ path: root, files: ['README.md'] }])
+    } finally {
+      process.env.PATH = originalPath
+      index.close()
     }
   },
 )

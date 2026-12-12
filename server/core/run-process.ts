@@ -151,7 +151,6 @@ async function limited<T>({ run }: { run(): Promise<T> }): Promise<T> {
   }
 }
 
-// execFile's promise, which rejects on a failed exit, with the same log line as runProcess.
 async function executeFile({
   command,
   args,
@@ -187,7 +186,6 @@ async function executeFile({
 
     return await pending
   } catch (error) {
-    // A failed exit carries its status as a number; a child that never started, an error name.
     const reason = error instanceof Error && 'code' in error ? error.code : undefined
     exitCode = typeof reason === 'number' ? reason : 1
     code = typeof reason === 'string' ? reason : undefined
