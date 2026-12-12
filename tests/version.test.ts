@@ -188,3 +188,77 @@ test(
     expect(inspect()).toEqual(expected)
   },
 )
+
+test(
+  'packaging uses the recorded build commit even after the checkout moves',
+  () => {
+    const root = checkout()
+    const commit = git({
+      cwd: root,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    const out = join(
+      root,
+      'dist',
+    )
+    cpSync(
+      join(
+        repository,
+        'dist',
+      ),
+      out,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        out,
+        'version.json',
+      ),
+      JSON.stringify({
+        label: 'v0.3.1-canary.68',
+        commit,
+      }),
+    )
+    git({
+      cwd: root,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Checkout moved ahead',
+      ],
+    })
+    execFileSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          repository,
+          'scripts/build/package-artifact.ts',
+        ),
+      ],
+      {
+        cwd: root,
+        stdio: 'pipe',
+      },
+    )
+    expect(JSON.parse(readFileSync(
+      join(
+        out,
+        'version.json',
+      ),
+      'utf8',
+    )).commit).toBe(commit)
+    expect(JSON.parse(readFileSync(
+      join(
+        root,
+        'server-build/othrys-server.json',
+      ),
+      'utf8',
+    )).commit).toBe(commit)
+  },
+)

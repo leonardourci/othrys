@@ -762,10 +762,7 @@ test.each([
       ),
       JSON.stringify({
         label: 'v0.3.1-canary.1',
-        commit: commit.slice(
-          0,
-          7,
-        ),
+        commit,
       }),
     )
     const native = join(
