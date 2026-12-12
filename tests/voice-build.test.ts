@@ -148,6 +148,8 @@ test(
           target: 'ESNext',
           module: 'NodeNext',
           moduleResolution: 'NodeNext',
+          customConditions: ['source'],
+          rewriteRelativeImportExtensions: true,
           rootDir: 'server',
           outDir: 'dist',
           types: ['node'],
