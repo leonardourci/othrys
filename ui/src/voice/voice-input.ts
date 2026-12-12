@@ -81,6 +81,8 @@ export function useVoiceInput<Saved>({
     downloaded: number
     total: number
   } | null>(null)
+  const offerRef = useRef<VoiceStatus | null>(null)
+  offerRef.current = offer
   const kept = useRef<{
     audio: Blob
     saved: Saved
@@ -210,7 +212,8 @@ export function useVoiceInput<Saved>({
             discard: true,
           }).catch(() => undefined)
           setOffer(warmed.status)
-          move({ to: 'model-missing' })
+          // A voice program that cannot be installed here is a failure to show, not a download to offer.
+          move({ to: warmed.status.server?.available === false ? 'unavailable' : 'model-missing' })
 
           return
         }
@@ -321,6 +324,7 @@ export function useVoiceInput<Saved>({
     async () => {
       attempt.current += 1
       const id = attempt.current
+      const withProgram = offerRef.current?.server?.installed === false
       move({ to: 'downloading' })
 
       try {
@@ -346,7 +350,10 @@ export function useVoiceInput<Saved>({
             break
           }
 
-          const fetched = downloadProgress({ status })
+          const fetched = downloadProgress({
+            status,
+            withProgram,
+          })
 
           if (fetched.downloaded > furthest) {
             furthest = fetched.downloaded
@@ -434,6 +441,7 @@ export function useVoiceInput<Saved>({
     retry,
     offer,
     progress,
+    retryable: kept.current !== null,
     download: downloadModel,
   }
 }
