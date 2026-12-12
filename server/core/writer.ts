@@ -660,7 +660,9 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             })
           }
 
-          const logSaved = stateSaved || stage.outgoing.size > 0 || stagesWithSavedTurns.has(stage.id)
+          const logSaved = stateSaved
+            || stage.outgoing.size > 0
+            || stagesWithSavedTurns.has(stage.id)
 
           if (logSaved) {
             home.writeTaskStatesNow({ titan: stage.id })
