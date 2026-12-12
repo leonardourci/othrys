@@ -13,14 +13,20 @@ const state = existsSync(record) ? JSON.parse(readFileSync(
 )) : {
   installed: false,
   downloads: 0,
+  verifications: 0,
 }
 const server = createServer((
   req,
   res,
 ) => {
-  if (req.url === '/voice/download' && !state.installed) {
-    state.installed = true
-    state.downloads++
+  if (req.url === '/voice/download') {
+    state.verifications++
+
+    if (!state.installed) {
+      state.installed = true
+      state.downloads++
+    }
+
     writeFileSync(
       record,
       JSON.stringify(state),

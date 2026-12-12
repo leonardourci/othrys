@@ -276,8 +276,14 @@ test(
       method: 'POST',
     })
     await until({
-      what: 'cached model reuse',
-      check: async () => (await call()).body.model.installed,
+      what: 'cached model verification',
+      check: () => JSON.parse(readFileSync(
+        join(
+          process.env.OTHRYS_HOME!,
+          'fixture-voice-model.json',
+        ),
+        'utf8',
+      )).verifications === 3,
     })
     expect(JSON.parse(readFileSync(
       join(
