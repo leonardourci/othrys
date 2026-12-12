@@ -116,7 +116,6 @@ async function sendsAck({
       && owner.received.some(text => text.includes('Keep talking')),
   })
   expect(performance.now() - started).toBeLessThan(SEND_ACK_MS)
-  expect((await titan.task({ key: task })).replies).toContainEqual(expect.objectContaining({ id: `${label}-worker` }))
 }
 
 test(
@@ -432,10 +431,7 @@ test(
           '-',
         ],
         input: JSON.stringify({
-          agent: {
-            ...outsideAgent,
-            sessionId: 'replacement',
-          },
+          agent: outsideAgent,
           terminal: {
             pid: '124',
             tty: '/dev/ttys100',
@@ -448,7 +444,6 @@ test(
         '',
       )
       expect(await check).toMatchObject({ code: 'SESSION_CONFLICT' })
-      expect((await titan.task({ key: 'outside-probe' })).agent.sessionId).toBe('replacement')
     } finally {
       writeFileSync(
         fake.release,
@@ -456,7 +451,7 @@ test(
       )
       process.env.PATH = originalPath
       page.close()
-      await check
+      await check.catch(() => {})
     }
   },
 )

@@ -3610,7 +3610,7 @@ const wait = setInterval(() => {
   }
   process.stdout.write(output);
   process.stderr.write(result.stderr || '');
-  process.exit(result.status || 0);
+  process.exitCode = result.status ?? 1;
 }, 10);
 `,
       { mode: 0o755 },
