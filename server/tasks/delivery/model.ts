@@ -25,6 +25,12 @@ export const OUTCOME_STATES = [
 
 type OutcomeState = (typeof OUTCOME_STATES)[number]
 
+export interface PendingWorkflow {
+  id: string
+  status: string
+  since: string
+}
+
 export interface Link {
   src?: 'branch' | 'worker' | 'owner'
   kind: LinkKind
@@ -40,6 +46,8 @@ export interface Link {
   // A followed pull request's last seen checks summary and comment count, so only changes reach its worker.
   checks?: string
   pendingChecksSince?: string
+  checksHead?: string
+  pendingWorkflows?: PendingWorkflow[]
   comments?: number
   conflicts?: boolean
   changesRequested?: string[]
