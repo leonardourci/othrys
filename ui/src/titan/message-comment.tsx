@@ -9,6 +9,9 @@ import { commentContext, quoteSnippet, type ChatComment } from './chat.ts'
 import { COMMENT_FOCUS } from './comment-motion.ts'
 import { draftView } from './draft.ts'
 import { CommentNumber } from './comment-number.tsx'
+import { useTouch } from '#web-shared/screen.ts'
+import { useFieldVoice } from './composer-voice.ts'
+import { VoiceControl } from '#web-voice/voice-control.tsx'
 
 const FOLDED_CONTEXT_LENGTH = 40
 
@@ -64,6 +67,12 @@ export function MessageComment({
   show?(): void
 }) {
   const field = useRef<ComposerFieldHandle>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const touch = useTouch()
+  const voice = useFieldVoice({
+    field,
+    scope: card,
+  })
   const read = () => drafts.read().comments.find(item => item.id === comment.id)?.text
     ?? comment.text
   useEffect(
@@ -86,6 +95,7 @@ export function MessageComment({
 
   return (
     <div
+      ref={card}
       className="comment-card [transition:var(--transition-comment-card)] relative flex flex-col gap-0.75 mt-1.5 mx-0 mb-2.5 py-1.5 pr-1.5 pl-2.5 border border-line border-l-2 border-l-gold rounded-lg bg-raised text-ui select-none data-emphasis:bg-comment-card-emphasis data-emphasis:border-gold data-emphasis:shadow-comment-emphasis focus-within:border-gold-line focus-within:border-l-gold data-jump:after:content-[''] data-jump:after:absolute data-jump:after:inset-0 data-jump:after:rounded-[inherit] data-jump:after:pointer-events-none data-jump:after:bg-(--comment-jump-highlight) data-jump:after:shadow-comment-jump data-jump:after:animate-comment-jump motion-reduce:data-jump:after:animate-none motion-reduce:data-jump:after:opacity-50 motion-reduce:transition-none in-[.comments-dialog]:my-1"
       data-comment-id={inline ? comment.id : undefined}
       data-comment-number={number}
@@ -130,6 +140,12 @@ export function MessageComment({
             id: comment.id,
             text,
           })}
+        />
+        <VoiceControl
+          voice={voice}
+          label="Dictate comment"
+          chip={!touch}
+          small
         />
         {show && (
           <IconButton

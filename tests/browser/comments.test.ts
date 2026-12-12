@@ -313,7 +313,10 @@ for (const engine of [
         const absent = layout.touch ? pill : bar
         const comment = actions.getByRole(
           'button',
-          { name: layout.touch ? 'Comment' : 'Comment on selection' },
+          {
+            name: layout.touch ? 'Comment' : 'Comment on selection',
+            exact: true,
+          },
         )
         const quote = actions.getByRole(
           'button',

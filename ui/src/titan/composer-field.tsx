@@ -17,7 +17,7 @@ import { filterRows,prepareRow } from '#titan/suggestion-matches.ts'
 import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerChip } from './composer-chip.tsx'
-import { paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
+import { hasSelection,paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
 import { emptyHistory,record,step,type Snapshot } from './composer-history.ts'
 import { useComposerSources } from './composer-sources.tsx'
 import { useComposerUploads } from './composer-uploads.ts'
@@ -39,6 +39,12 @@ const GOAL_ROWS = filterRows({
   query: '',
 })
 
+export type DictationSpot = {
+  start: number
+  end: number
+  text: string
+}
+
 export interface ComposerFieldHandle {
   input: HTMLDivElement | null
   read(): string
@@ -51,6 +57,14 @@ export interface ComposerFieldHandle {
   }): void
   attach({ files }: { files: File[] }): void
   insertBlock({ block }: { block: string }): string
+  caret(): DictationSpot
+  insertText({
+    text,
+    spot,
+  }: {
+    text: string
+    spot: DictationSpot
+  }): void
   mention(): void
   closePickers(): void
 }
@@ -932,6 +946,59 @@ export function ComposerField({
     return edit.text
   }
 
+  const caret = (): DictationSpot => {
+    const field = input.current
+    const text = current.current
+    const length = draftView({ text }).display.length
+
+    if (!field || !hasSelection({ field })) {
+      return {
+        start: length,
+        end: length,
+        text,
+      }
+    }
+
+    return {
+      ...selectionRange({ field }),
+      text,
+    }
+  }
+
+  const insertText = ({
+    text,
+    spot,
+  }: {
+    text: string
+    spot: DictationSpot
+  }) => {
+    const target = spot.text === current.current ? spot : caret()
+    const shown = draftView({ text: current.current }).display
+    const start = Math.min(
+      target.start,
+      shown.length,
+    )
+    const end = Math.min(
+      target.end,
+      shown.length,
+    )
+    const before = shown.slice(
+      0,
+      start,
+    )
+    const after = shown.slice(end)
+    const leadingSpace = /\S$/.test(before) ? ' ' : ''
+    const trailingSpace = /^\S/.test(after) ? ' ' : ''
+    const spaced = `${leadingSpace}${text.trim()}${trailingSpace}`
+    write(replaceDisplay({
+      text: current.current,
+      from: start,
+      to: end,
+      insert: spaced,
+    }))
+    input.current?.focus()
+  }
+
   const {
     attach,
     settleAfterComposition,
@@ -1055,6 +1122,8 @@ export function ComposerField({
       write,
       attach,
       insertBlock,
+      caret,
+      insertText,
       mention: startMention,
       closePickers,
     }),
@@ -1066,6 +1135,10 @@ export function ComposerField({
       data-standalone={standalone}
       // Focus moving to the field's own chips stays inside it; only leaving the whole field counts as a blur.
       onBlur={event => {
+        if (input.current) {
+          selectionEnds({ field: input.current })
+        }
+
         if (!event.currentTarget.contains(event.relatedTarget)) {
           onBlur?.()
         }

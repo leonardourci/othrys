@@ -28,6 +28,8 @@ import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
 import { CommentDock } from './comment-dock.tsx'
 import { CommentPill } from './comment-pill.tsx'
+import { useVoiceInput } from '#web-voice/voice-input.ts'
+import { useVoiceShortcut } from '#web-voice/voice-shortcut.ts'
 import { useCommentDrafts } from './comment-drafts.ts'
 import { focusChatComposer } from './composer-shortcut.ts'
 import { HIGHLIGHT_SUPPORTED,clearHighlights,commentRanges,paintCommentRanges } from './comment-highlight.ts'
@@ -546,6 +548,32 @@ export function Messages({
     clearSelection: () => setSelection(null),
   })
 
+  const dictated = useRef<CommentPassage | null>(null)
+  const selectionVoice = useVoiceInput<CommentPassage | null>({
+    save: () => {
+      dictated.current = selection
+
+      return selection
+    },
+    deliver: ({
+      text,
+      saved,
+    }) => {
+      if (saved) {
+        addComment({
+          quote: saved,
+          text,
+        })
+      }
+    },
+  })
+  useVoiceShortcut({
+    voice: selectionVoice,
+    scope: null,
+    enabled: selection !== null,
+  })
+  const toolbarPassage = selection ?? (selectionVoice.phase === 'idle' ? null : dictated.current)
+
   const removeAndKeepFocus = ({ id }: { id: string }) => {
     remove({ id })
     root.current?.focus({ preventScroll: true })
@@ -951,15 +979,21 @@ export function Messages({
           )
         })}
         <CommentAnnotations host={root} comments={ordered} highlight={highlight} />
-        {selection && !touch && (
-          <CommentPill ref={pill} comment={commentSelected} quote={quoteSelected} />
-        )}
-        {selection && touch && chatViewport && (
-          <CommentDock
-            host={chatViewport}
-            passage={selection.quote}
+        {toolbarPassage && !touch && (
+          <CommentPill
+            ref={pill}
             comment={commentSelected}
             quote={quoteSelected}
+            voice={selectionVoice}
+          />
+        )}
+        {toolbarPassage && touch && chatViewport && (
+          <CommentDock
+            host={chatViewport}
+            passage={toolbarPassage.quote}
+            comment={commentSelected}
+            quote={quoteSelected}
+            voice={selectionVoice}
           />
         )}
       </div>

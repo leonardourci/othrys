@@ -222,6 +222,9 @@ export function selectionEnds({ field }: { field: HTMLElement }) {
   }
 }
 
+export const hasSelection = ({ field }: { field: HTMLElement }) =>
+  liveEnds({ field }) !== undefined || rememberedSelections.has(field)
+
 export function selectionRange({ field }: { field: HTMLElement }) {
   const {
     anchor,

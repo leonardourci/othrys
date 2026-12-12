@@ -20,6 +20,8 @@ import { draftView, hasPendingImage } from './draft.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ComposerExpand } from './composer-expand.tsx'
 import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
+import { useFieldVoice } from './composer-voice.ts'
+import { VoiceControl } from '#web-voice/voice-control.tsx'
 
 export function Composer({
   titanId,
@@ -87,6 +89,10 @@ export function Composer({
   const touch = useTouch()
   const field = useRef<ComposerFieldHandle>(null)
   const form = useRef<HTMLFormElement>(null), files = useRef<HTMLInputElement>(null)
+  const voice = useFieldVoice({
+    field,
+    scope: form,
+  })
 
   const write = ({
     text,
@@ -469,6 +475,7 @@ export function Composer({
             <Icon name="stop" size={ICON_SIZE.badge} />
           </ComposerAction>
         )}
+        <VoiceControl voice={voice} label="Dictate reply" className="ml-auto [&~.composer-send]:ml-0" />
         <ComposerAction
           kind="send"
           type="submit"
