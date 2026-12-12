@@ -26,7 +26,7 @@ test(
         bin,
         'pnpm',
       ),
-      '#!/bin/sh\nmkdir -p dist\necho built > dist/server.js\necho \'{"label":"v0.1.1-canary.3","commit":"abcdef0"}\' > dist/version.json\n',
+      '#!/bin/sh\nmkdir -p dist\necho built > dist/server.js\necho \'{"label":"v0.1.1-canary.3","commit":"abcdef0","voiceProgram":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}\' > dist/version.json\n',
       { mode: 0o755 },
     )
 
@@ -231,6 +231,7 @@ test(
     ))).toEqual({
       label: 'v1.2.3',
       commit: 'abcdef0',
+      voiceProgram: 'f'.repeat(64),
     })
     expect(JSON.parse(readFileSync(
       join(
@@ -241,6 +242,7 @@ test(
     ))).toEqual({
       label: 'v0.1.1-canary.3',
       commit: 'abcdef0',
+      voiceProgram: 'f'.repeat(64),
     })
     expect(() => bundle({
       architecture: 'arm64',
@@ -309,6 +311,7 @@ test(
       JSON.stringify({
         label: 'v0.2.0',
         commit: '1234567',
+        voiceProgram: 'a'.repeat(64),
       }),
     )
     writeFileSync(
@@ -341,6 +344,17 @@ test(
       ),
       'utf8',
     )).toBe('prepared')
+    expect(JSON.parse(readFileSync(
+      join(
+        refreshed,
+        'dist/version.json',
+      ),
+      'utf8',
+    ))).toEqual({
+      label: 'v0.2.0',
+      commit: '1234567',
+      voiceProgram: 'a'.repeat(64),
+    })
     expect(readFileSync(
       join(
         root,
