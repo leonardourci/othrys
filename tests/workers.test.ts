@@ -2912,7 +2912,10 @@ test.each([
         && session.received.some(text => text.includes('Othrys restarted'))),
     })
     expect(resumed.id).toBe(worker.id)
-    expect(resumed.received.filter(text => text.includes('Othrys restarted'))).toHaveLength(1)
+    const restartMessages = resumed.received.filter(text => text.includes('Othrys restarted'))
+    expect(restartMessages).toHaveLength(1)
+    expect(restartMessages[0]).toContain('Restart foreground listeners')
+    expect(restartMessages[0]).toContain('re-check any tmux jobs')
     await until({
       what: 'the resumed turn to finish',
       check: () => {
