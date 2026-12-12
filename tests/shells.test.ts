@@ -254,8 +254,7 @@ test(
           ...('mediaTypes' in item ? { mediaTypes: item.mediaTypes } : {}),
         } as PermissionRequest,
       )
-      await Promise.resolve()
-      expect(answer).toHaveBeenCalledExactlyOnceWith(item.allowed)
+      await expect.poll(() => answer.mock.calls).toEqual([[item.allowed]])
     }
 
     expect(requestMicrophone).toHaveBeenCalledOnce()
@@ -382,7 +381,6 @@ test.each([
     }
 
     prompt.resolve(consent)
-    await Promise.resolve()
-    expect(answer).toHaveBeenCalledExactlyOnceWith(allowed)
+    await expect.poll(() => answer.mock.calls).toEqual([[allowed]])
   },
 )
