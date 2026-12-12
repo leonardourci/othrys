@@ -81,6 +81,7 @@ const preferences = () => join(
 )
 let window: BrowserWindow | undefined
 let server: string | undefined
+const connectedServerOrigin = () => server ? new URL(server).origin : undefined
 let savingServer = false
 const TOP_BAR_HEIGHT = 49
 const systemBackground = () => nativeTheme.shouldUseDarkColors ? '#0e0f11' : '#ffffff'
@@ -259,7 +260,7 @@ async function createWindow() {
   const contents = window.webContents
   limitPermissions({
     session: contents.session,
-    origin: () => server ? new URL(server).origin : undefined,
+    origin: connectedServerOrigin,
     requestMicrophone: () => process.platform === 'darwin'
       ? systemPreferences.askForMediaAccess('microphone')
       : Promise.resolve(true),
@@ -329,8 +330,7 @@ async function createWindow() {
       return
     }
 
-    const serverOrigin = server ? new URL(server).origin : undefined
-    const sameServer = isWebAddress({ address: destination }) && destination.origin === serverOrigin
+    const sameServer = isWebAddress({ address: destination }) && destination.origin === connectedServerOrigin()
 
     if (!sameServer) {
       event.preventDefault()

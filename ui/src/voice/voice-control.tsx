@@ -46,18 +46,12 @@ function failureMessage({ voice }: { voice: Voice }) {
 }
 
 function VoiceNotice({
-  anchor,
+  panel,
   children,
 }: {
-  anchor: RefObject<HTMLElement | null>
+  panel: RefObject<HTMLDivElement | null>
   children: ReactNode
 }) {
-  const panel = useRef<HTMLDivElement>(null)
-  useAnchoredPanel({
-    anchor,
-    panel,
-  })
-
   return (
     <FloatingPanel
       ref={panel}
@@ -83,23 +77,17 @@ function offerText({ offer }: { offer: VoiceStatus | null }) {
   return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
 }
 
-function ModelOffer({
-  voice,
-  anchor,
-}: {
-  voice: Voice
-  anchor: RefObject<HTMLElement | null>
-}) {
+function ModelOffer({ voice }: { voice: Voice }) {
   const { offer } = voice
 
   return (
-    <VoiceNotice anchor={anchor}>
+    <>
       <span>{offerText({ offer })}</span>
       <span className="flex gap-1.5">
         <Button className="min-h-6.5 px-2 text-meta" onClick={() => void voice.download()}>Download</Button>
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Not now</Button>
       </span>
-    </VoiceNotice>
+    </>
   )
 }
 
@@ -138,20 +126,18 @@ const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-w
 function FailureNote({
   voice,
   message,
-  anchor,
 }: {
   voice: Voice
   message: string
-  anchor: RefObject<HTMLElement | null>
 }) {
   return (
-    <VoiceNotice anchor={anchor}>
+    <>
       <span className="text-red">{message}</span>
       <span className="flex gap-1.5">
         {canRetry({ phase: voice.phase }) && voice.retryable && <Button className="min-h-6.5 px-2 text-meta" onClick={voice.retry}>Retry</Button>}
         <Button className="min-h-6.5 px-2 text-meta" onClick={voice.discard}>Dismiss</Button>
       </span>
-    </VoiceNotice>
+    </>
   )
 }
 
@@ -169,6 +155,7 @@ export function VoiceControl({
   className?: string
 }) {
   const anchor = useRef<HTMLSpanElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const { phase } = voice
   const progress = voice.progress
   const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
@@ -177,6 +164,13 @@ export function VoiceControl({
   const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
   const failure = failureMessage({ voice })
+  const noticeOpen = Boolean(failure) || phase === 'model-missing'
+
+  useAnchoredPanel({
+    anchor,
+    panel,
+    open: noticeOpen,
+  })
 
   if (phase === 'recording') {
     return (
@@ -223,13 +217,16 @@ export function VoiceControl({
   }
 
   const failed = isVoiceError({ phase })
-  const noticeOpen = Boolean(failure) || phase === 'model-missing'
   const title = noticeOpen ? undefined : `${label} · ${VOICE_SHORTCUT_LABEL}`
 
   return (
     <span ref={anchor} className={`voice-control relative flex items-center gap-1.25 ${className}`} data-voice={phase}>
-      {phase === 'model-missing' && <ModelOffer voice={voice} anchor={anchor} />}
-      {failure && <FailureNote voice={voice} message={failure} anchor={anchor} />}
+      {noticeOpen && (
+        <VoiceNotice panel={panel}>
+          {phase === 'model-missing' && <ModelOffer voice={voice} />}
+          {failure && <FailureNote voice={voice} message={failure} />}
+        </VoiceNotice>
+      )}
       <Button
         className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
         aria-label={label}
