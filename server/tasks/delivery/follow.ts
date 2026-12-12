@@ -429,16 +429,15 @@ export async function followPullRequests({
     const reviewedReviewCount = reviewedChangeRequests === undefined
       ? link.reviewedReviewCount
       : status.reviewCount
-    const pendingChecksSince = status.state === 'open' && status.checks.pending > 0
-      ? link.pendingChecksSince ?? new Date(clock()).toISOString()
-      : undefined
+    const checksPending = status.state === 'open' && status.checks.pending > 0
+    const pendingStateUnchanged = checksPending === (link.pendingChecksSince !== undefined)
     const sameUrl = status.url === undefined || link.url === status.url
     const known = sameUrl && link.state === observedState && link.checks === status.checks.summary
       && link.comments === status.comments && link.draft === status.draft
       && link.conflicts === conflicts && link.changesRequested?.join() === changesRequested?.join()
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
-      && sameOutcome && !link.unread && link.pendingChecksSince === pendingChecksSince
+      && sameOutcome && !link.unread && pendingStateUnchanged
 
     if (known) {
       continue
@@ -462,7 +461,7 @@ export async function followPullRequests({
           url: status.url ?? current.url,
           state: observedState,
           checks: status.checks.summary,
-          pendingChecksSince,
+          pendingChecksSince: checksPending ? current.pendingChecksSince ?? at : undefined,
           comments: status.comments,
           draft: status.draft,
           checkedAt: at,

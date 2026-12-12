@@ -351,7 +351,7 @@ export function createStallChecks({
       return []
     }
 
-    const pending = card.links.flatMap(link => {
+    const pending = card.links.flatMap<StallItem>(link => {
       if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
         || pendingChecks({ checks: link.checks }) === 0
         || now - Date.parse(link.pendingChecksSince) < PENDING_CHECKS_RECHECK_MS) {
@@ -362,7 +362,7 @@ export function createStallChecks({
         {
           id: `pending-checks:${card.id}:${link.url}:${link.pendingChecksSince}`,
           card: card.id,
-          kind: 'checks' as const,
+          kind: 'checks',
           detail: `${link.url} checks are still pending after 20 minutes (${link.checks}); inspect the workflow for a queued run or environment approval and nudge the worker`,
           fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
           mainOnly: true,
@@ -370,10 +370,28 @@ export function createStallChecks({
       ]
     })
 
-    if (pending.length) {
-      return pending
-    }
+    return [
+      ...pending,
+      ...workerProgressStalls({
+        state,
+        card,
+        now,
+        recheck,
+      }),
+    ]
+  }
 
+  const workerProgressStalls = ({
+    state,
+    card,
+    now,
+    recheck,
+  }: {
+    state: TitanState
+    card: Card & { agent: AgentRef }
+    now: number
+    recheck: number
+  }): StallItem[] => {
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {

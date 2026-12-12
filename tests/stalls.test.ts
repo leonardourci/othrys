@@ -1138,6 +1138,7 @@ test.each([
     draft: false,
     checks: '0 passed, 1 total',
     recheck: true,
+    checksPending: true,
   },
   {
     number: 103,
@@ -1164,6 +1165,7 @@ test.each([
     draft,
     checks,
     recheck,
+    checksPending,
   }) => {
     const {
       titan,
@@ -1189,9 +1191,16 @@ test.each([
       what: 'the done report to reach Titan',
       check: () => main.received.some(text => text.includes('declared: done: Side investigation finished')),
     })
-    stallClockOffsetMs += 2 * MINUTE
+    stallClockOffsetMs += (checksPending ? 21 : 2) * MINUTE
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) no outcome:`
+
+    if (checksPending) {
+      await until({
+        what: 'long-pending checks to reach Titan alongside the done recheck',
+        check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) checks:`)),
+      })
+    }
 
     if (recheck) {
       await until({
