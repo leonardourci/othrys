@@ -220,12 +220,14 @@ for (const layout of [
     viewport: WIDE,
     touch: false,
     toolbar: 'Dictate comment on selection',
+    chip: true,
   },
   {
     name: 'phone on a touch screen',
     viewport: PHONE,
     touch: true,
     toolbar: 'Dictate comment on selection',
+    chip: false,
   },
 ]) {
   test(
@@ -266,6 +268,9 @@ for (const layout of [
         },
       )
       await mic.waitFor()
+      expect(await workspace.locator('.comment-pill kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
+        .count())
+        .toBe(layout.chip ? 1 : 0)
       await mic.click()
       await stop.waitFor()
       expect(await comments.count()).toBe(0)

@@ -42,7 +42,12 @@ export function CommentPill({
         <kbd>⇧↵</kbd>
       </SelectionActionButton>
       <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
-      <VoiceControl voice={voice} label="Dictate comment on selection" className="[&_.button]:size-6.5! [&_.button]:min-h-6.5!" />
+      <VoiceControl
+        chip
+        voice={voice}
+        label="Dictate comment on selection"
+        className="[&_.button]:size-6.5! [&_.button]:min-h-6.5!"
+      />
     </div>
   )
 }
