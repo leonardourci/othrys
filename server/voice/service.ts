@@ -1,33 +1,41 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { observeVoiceLine } from './observability.ts'
 import { TitanError } from '#store/errors.ts'
+import { voiceProgram, type VoiceProgramOptions } from './program.ts'
+import { VOICE_MODEL, type VoiceStatus } from './model.ts'
 
 const START_TIMEOUT_MS = 20_000
 const REQUEST_TIMEOUT_MS = 120_000
 const MAX_REPLY_BYTES = 1024 * 1024
 const MAX_READY_BYTES = 4096
 
-function binaryPath() {
-  if (process.env.OTHRYS_VOICE_SERVER) {
-    return process.env.OTHRYS_VOICE_SERVER
+function missingStatus(): VoiceStatus {
+  const model = {
+    id: VOICE_MODEL,
+    name: 'Cohere Transcribe 2 (Q8)',
+    filename: 'cohere-transcribe-2.0-Q8_0.gguf',
+    bytes: 2352361856,
+    license: 'Apache-2.0',
+    installed: false,
+    checked: false,
   }
 
-  const name = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
-  const bundled = fileURLToPath(new URL(
-    `../voice-server/${name}`,
-    import.meta.url,
-  ))
-  const development = fileURLToPath(new URL(
-    `../../voice-server/target/release/${name}`,
-    import.meta.url,
-  ))
-
-  return existsSync(bundled) ? bundled : development
+  return {
+    phase: 'missing',
+    model,
+    models: [model],
+    downloadedBytes: 0,
+    totalBytes: model.bytes,
+    capabilities: {
+      warm: true,
+      download: true,
+      delete: false,
+    },
+  }
 }
 
-export function createVoiceService() {
+export function createVoiceService({ ...options }: VoiceProgramOptions = {}) {
+  const program = voiceProgram(options)
   let child: ChildProcess | undefined
   let starting: Promise<string> | undefined
   let stopped = false
@@ -37,18 +45,33 @@ export function createVoiceService() {
       return starting
     }
 
+    const binary = program.path()
+
+    if (stopped) {
+      throw new Error('Voice server is stopped')
+    }
+
+    if (!binary) {
+      throw new Error('Voice server is not installed')
+    }
+
+    if (starting) {
+      return starting
+    }
+
     starting = new Promise<string>((
       resolve,
       reject,
     ) => {
       const launched = spawn(
-        binaryPath(),
+        binary,
         [
           '--port',
           '0',
           '--parent-stdin',
         ],
         {
+          windowsHide: true,
           stdio: [
             'pipe',
             'pipe',
@@ -153,78 +176,202 @@ export function createVoiceService() {
     return starting
   }
 
+  const upstream = async ({
+    serverUrl,
+    path,
+    method,
+    body,
+    signal,
+  }: {
+    serverUrl: string
+    path: string
+    method: string
+    body?: FormData | string
+    signal: AbortSignal
+  }) => {
+    if (stopped) {
+      throw new Error('voice server is stopped')
+    }
+
+    const base = serverUrl || await managedUrl()
+    const response = await fetch(
+      `${base.replace(
+        /\/$/,
+        '',
+      )}${path}`,
+      {
+        method,
+        body,
+        headers: typeof body === 'string' ? { 'content-type': 'application/json' } : undefined,
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        ]),
+      },
+    )
+    const chunks: Uint8Array[] = []
+    let size = 0
+
+    if (response.body) {
+      for await (const chunk of response.body) {
+        size += chunk.byteLength
+
+        if (size > MAX_REPLY_BYTES) {
+          throw new TitanError({
+            code: 'VALIDATION_ERROR',
+            message: 'voice server response is too large',
+          })
+        }
+
+        chunks.push(chunk)
+      }
+    }
+
+    let result: unknown
+
+    try {
+      result = JSON.parse(Buffer.concat(chunks).toString())
+    } catch {
+      result = {
+        error: 'voice server returned an invalid response',
+        code: 'VOICE_UNAVAILABLE',
+      }
+    }
+
+    return {
+      status: response.status,
+      body: result,
+    }
+  }
+
   return {
-    async request({
-      serverUrl,
-      path,
-      method,
-      body,
-      signal,
-    }: {
-      serverUrl: string
-      path: string
-      method: string
-      body?: FormData | string
-      signal: AbortSignal
-    }) {
+    async request({ ...input }: Parameters<typeof upstream>[0]) {
       if (stopped) {
-        throw new Error('voice server is stopped')
+        throw new Error('Voice server is stopped')
       }
 
-      const base = serverUrl || await managedUrl()
-      const response = await fetch(
-        `${base.replace(
-          /\/$/,
-          '',
-        )}${path}`,
-        {
-          method,
-          body,
-          headers: typeof body === 'string' ? { 'content-type': 'application/json' } : undefined,
-          signal: AbortSignal.any([
-            signal,
-            AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-          ]),
-        },
-      )
-      const chunks: Uint8Array[] = []
-      let size = 0
+      if (input.serverUrl) {
+        return upstream(input)
+      }
 
-      if (response.body) {
-        for await (const chunk of response.body) {
-          size += chunk.byteLength
+      const server = await program.status()
 
-          if (size > MAX_REPLY_BYTES) {
-            throw new TitanError({
-              code: 'VALIDATION_ERROR',
-              message: 'voice server response is too large',
+      if (input.path === '/voice/download') {
+        if (!server.installed && child) {
+          child.kill()
+          child = undefined
+          starting = undefined
+        }
+
+        program.download({
+          ready: async ({ signal }) => {
+            const status = await upstream({
+              ...input,
+              path: '/voice/status',
+              method: 'GET',
+              signal,
             })
+
+            if (!(status.body as VoiceStatus)?.model?.installed) {
+              const downloading = await upstream({
+                ...input,
+                signal,
+              })
+
+              if (downloading.status !== 200) {
+                throw new Error('Model download could not start')
+              }
+            }
+          },
+        })
+      }
+
+      if (!server.installed) {
+        const phase = server.phase === 'downloading' || server.phase === 'verifying' || server.phase === 'error' ? server.phase : 'missing'
+        const status = {
+          ...missingStatus(),
+          phase,
+          server,
+          error: server.error,
+          capabilities: {
+            warm: false,
+            download: server.available,
+            delete: false,
+          },
+        }
+
+        if (input.path === '/v1/audio/transcriptions') {
+          return {
+            status: server.available ? 409 : 503,
+            body: {
+              ...status,
+              error: server.error ?? 'Download the voice model first.',
+              code: server.available ? 'MODEL_MISSING' : 'VOICE_UNAVAILABLE',
+            },
           }
+        }
 
-          chunks.push(chunk)
+        if (input.path === '/voice/warm') {
+          return {
+            status: 200,
+            body: {
+              ...status,
+              phase: 'missing',
+              status,
+            },
+          }
+        }
+
+        return {
+          status: 200,
+          body: status,
         }
       }
 
-      let result: unknown
+      const result = await upstream(input.path === '/voice/download' ? {
+        ...input,
+        path: '/voice/status',
+        method: 'GET',
+        body: undefined,
+      } : input)
 
-      try {
-        result = JSON.parse(Buffer.concat(chunks).toString())
-      } catch {
-        result = {
-          error: 'voice server returned an invalid response',
-          code: 'VOICE_UNAVAILABLE',
+      if (result.status === 200 && input.path !== '/v1/audio/transcriptions') {
+        const status = result.body as VoiceStatus
+        const decorated = {
+          ...status,
+          server,
+          model: {
+            ...status.model,
+            checked: true,
+          },
+        }
+
+        if (input.path === '/voice/warm') {
+          return {
+            ...result,
+            body: {
+              ...decorated,
+              status: {
+                ...(status as VoiceStatus & { status: VoiceStatus }).status,
+                server,
+              },
+            },
+          }
+        }
+
+        return {
+          ...result,
+          body: decorated,
         }
       }
 
-      return {
-        status: response.status,
-        body: result,
-      }
+      return result
     },
-    close() {
+    async close() {
       stopped = true
       child?.stdin?.end()
       child?.kill()
+      await program.close()
     },
   }
 }

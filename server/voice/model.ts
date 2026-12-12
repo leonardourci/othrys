@@ -31,11 +31,24 @@ interface VoiceModel {
   filename: string
   bytes: number
   installed: boolean
+  checked?: boolean
   license?: string
+}
+
+export interface VoiceServerStatus {
+  installed: boolean
+  available: boolean
+  phase: string
+  bytes: number
+  downloadedBytes: number
+  version?: string
+  license?: string
+  error?: string
 }
 
 export interface VoiceStatus {
   phase: 'missing' | 'downloading' | 'verifying' | 'loading' | 'ready' | 'unloaded' | 'error'
+  server?: VoiceServerStatus
   model: VoiceModel
   models: VoiceModel[]
   downloadedBytes: number
@@ -68,7 +81,9 @@ function voiceModel({ value }: { value: unknown }): boolean {
 
   const license = model.license === undefined || typeof model.license === 'string'
 
-  return names && license && typeof model.bytes === 'number' && Number.isFinite(model.bytes) && typeof model.installed === 'boolean'
+  const checked = model.checked === undefined || typeof model.checked === 'boolean'
+
+  return names && license && checked && typeof model.bytes === 'number' && Number.isFinite(model.bytes) && typeof model.installed === 'boolean'
 }
 
 export function isVoiceStatus({ value }: { value: unknown }): boolean {
@@ -95,6 +110,26 @@ export function isVoiceStatus({ value }: { value: unknown }): boolean {
 
   if (typeof status.phase !== 'string' || !phases.includes(status.phase) || !counts) {
     return false
+  }
+
+  if (status.server !== undefined) {
+    const server = record({ value: status.server })
+
+    if (!server || typeof server.installed !== 'boolean' || typeof server.available !== 'boolean' || typeof server.phase !== 'string') {
+      return false
+    }
+
+    if (typeof server.bytes !== 'number' || !Number.isFinite(server.bytes) || typeof server.downloadedBytes !== 'number' || !Number.isFinite(server.downloadedBytes)) {
+      return false
+    }
+
+    if ([
+      'version',
+      'license',
+      'error',
+    ].some(field => server[field] !== undefined && typeof server[field] !== 'string')) {
+      return false
+    }
   }
 
   if (status.capabilities !== undefined) {
