@@ -154,9 +154,18 @@ test.each([
   },
 )
 
-test(
-  'the starting listener closes incomplete requests so a failed startup can release its port',
-  async () => {
+test.each([
+  {
+    kind: 'incomplete request',
+    request: 'GET /health HTTP/1.1\r\n',
+  },
+  {
+    kind: 'upgrade',
+    request: 'GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+  },
+])(
+  'the starting listener closes incomplete and upgraded requests so a failed startup can release its port: $kind',
+  async ({ request }) => {
     const early = await listenWhileStarting({
       port: 0,
       titanId: 'default',
@@ -170,6 +179,7 @@ test(
     const client = connect({
       port,
       host: '127.0.0.1',
+      allowHalfOpen: true,
     })
     client.on(
       'error',
@@ -180,7 +190,7 @@ test(
       accepted,
       'data',
     )
-    client.write('GET /health HTTP/1.1\r\n')
+    client.write(request)
     await received
 
     try {
