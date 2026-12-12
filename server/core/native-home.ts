@@ -21,6 +21,7 @@ import { activityPath, readActivity, restoreTurns, type ActivityEntry, type Acti
 import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
+const TASK_STATES_DELAY_MS = 1000
 
 export interface NativeHeld {
   dir: string
@@ -292,8 +293,6 @@ export function bindNativeTask({
     ),
   })
 }
-
-const TASK_STATES_DELAY_MS = 1000
 
 export class NativeHome {
   readonly epoch = randomUUID()
@@ -847,7 +846,6 @@ export class NativeHome {
     })
   }
 
-  // Commits that save nothing only change what workers are doing now, so one pass after a quiet moment covers a burst.
   scheduleTaskStates({ titan }: { titan: string }): void {
     if (this.taskStateTimers.has(titan) || this.closing) {
       return
@@ -856,7 +854,18 @@ export class NativeHome {
     this.taskStateTimers.set(
       titan,
       setTimeout(
-        () => this.writeTaskStatesNow({ titan }),
+        () => {
+          try {
+            this.writeTaskStatesNow({ titan })
+          } catch (error) {
+            log({
+              level: 'error',
+              operation: 'native.task-states',
+              titanId: titan,
+              error,
+            })
+          }
+        },
         TASK_STATES_DELAY_MS,
       ).unref(),
     )
