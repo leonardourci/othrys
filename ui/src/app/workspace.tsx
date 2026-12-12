@@ -1338,8 +1338,8 @@ export function TitanView({
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
         >
-          {(loading || !loaded || titan.offline) && (
-            <StatusMessage role="status">
+          {(starting || loading || !loaded || titan.offline) && (
+            <StatusMessage role="status" className="pointer-events-none">
               {starting && (loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.')}
               {!starting && titan.offline && 'Connection lost. Reconnecting automatically.'}
               {!starting && !titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
