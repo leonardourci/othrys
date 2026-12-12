@@ -9,6 +9,7 @@ import { withWriter } from '#core/writer.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { ownerGates } from '#tasks/owner-gates.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
+import { pullRequestStatus } from '#integrations/github/pull-request.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
 
@@ -1550,6 +1551,10 @@ test.each([
       40,
       'a',
     )
+    const nextHead = String(number).padEnd(
+      40,
+      'b',
+    )
     const started = Date.now() - 10 * MINUTE
 
     const writeRun = ({
@@ -1617,6 +1622,20 @@ test.each([
           ],
         }),
       )
+    }
+
+    if (status === 'waiting') {
+      writeRun({
+        sha: head,
+        since: started,
+        pushAfterView: {
+          head: nextHead,
+          checks: '2 passed, 2 total',
+        },
+      })
+      const pushed = await pullRequestStatus({ url: prUrl })
+      expect(pushed?.head).toBe(nextHead)
+      expect(pushed?.checks.summary).toBe('2 passed, 2 total')
     }
 
     writeRun({
@@ -1711,10 +1730,6 @@ test.each([
     await finishTurn()
 
     stallClockOffsetMs = 0
-    const nextHead = String(number).padEnd(
-      40,
-      'b',
-    )
     writeRun({
       sha: nextHead,
       since: Date.now(),
@@ -1837,20 +1852,6 @@ test.each([
 
     if (status === 'waiting') {
       stallClockOffsetMs = 0
-      writeRun({
-        sha: head,
-        since: started,
-        pushAfterView: {
-          head: nextHead,
-          checks: '2 passed, 2 total',
-        },
-      })
-      await refreshPullRequest({
-        titan,
-        key,
-        checks: '2 passed, 2 total',
-        head: nextHead,
-      })
       writeFileSync(
         file,
         JSON.stringify({
