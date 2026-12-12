@@ -57,6 +57,9 @@ export function voiceAssetCache({
     path: string
     size: number
     mtime: number
+    ctime: number
+    inode: number
+    device: number
   } | undefined
   const paths = ({ asset }: { asset: Pick<VoiceAsset, 'sha256'> }) => ({
     binary: join(
@@ -97,6 +100,9 @@ export function voiceAssetCache({
       path,
       size: size.size,
       mtime: size.mtimeMs,
+      ctime: size.ctimeMs,
+      inode: size.ino,
+      device: size.dev,
     }
   }
 
@@ -151,8 +157,11 @@ export function voiceAssetCache({
       try {
         const size = await lstat(path)
 
-        const sameFile = verified?.path === path && verified.size === size.size
-        const unchanged = sameFile && verified?.mtime === size.mtimeMs
+        const previous = verified
+        const sameFile = previous?.path === path && previous.inode === size.ino && previous.device === size.dev
+        const sameSize = size.size === asset.bytes && previous?.size === size.size
+        const sameTimes = previous?.mtime === size.mtimeMs && previous.ctime === size.ctimeMs
+        const unchanged = size.isFile() && sameFile && sameSize && sameTimes
 
         if (!unchanged) {
           verified = await checksum({
@@ -280,7 +289,7 @@ export function voiceAssetCache({
           asset,
         })
       } catch (error) {
-        if (received === asset.bytes) {
+        if (error instanceof VoiceProgramIntegrityError && received === asset.bytes) {
           await rm(
             partial,
             { force: true },

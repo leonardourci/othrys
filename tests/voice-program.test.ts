@@ -222,16 +222,35 @@ test(
     })
     expect(binaryRequests).toBe(3)
     expect(resumedAt).toBe(halfway)
-    expect(readFileSync(
-      join(
-        process.env.OTHRYS_HOME!,
-        'voice/server',
-        `${process.platform}-${process.arch}`,
-        'install.json',
-      ),
+    const installRecord = join(
+      process.env.OTHRYS_HOME!,
+      'voice/server',
+      `${process.platform}-${process.arch}`,
+      'install.json',
+    )
+    const savedInstall = readFileSync(
+      installRecord,
       'utf8',
-    )).toContain(createHash('sha256').update(payload)
+    )
+    expect(savedInstall).toContain(createHash('sha256').update(payload)
       .digest('hex'))
+    writeFileSync(
+      installRecord,
+      JSON.stringify({
+        ...JSON.parse(savedInstall),
+        bytes: payload.length + 1,
+      }),
+    )
+
+    try {
+      expect((await call()).body.server.installed).toBe(false)
+    } finally {
+      writeFileSync(
+        installRecord,
+        savedInstall,
+      )
+    }
+
     await call({
       path: 'model',
       method: 'DELETE',

@@ -418,9 +418,15 @@ async fn download_partial(input: Download<'_>) -> Result<()> {
     if received != bytes {
         bail!("model download interrupted; retry to resume")
     }
-    if let Err(error) = verify_artifact(path.to_path_buf(), bytes, checksum.to_owned()).await {
+    let downloaded = path.to_path_buf();
+    let checksum = checksum.to_owned();
+    let matches = tokio::task::spawn_blocking(move || {
+        artifact_matches(&downloaded, bytes, &checksum)
+    })
+    .await??;
+    if !matches {
         fs::remove_file(path)?;
-        return Err(error);
+        bail!("downloaded model size or checksum does not match the manifest");
     }
     Ok(())
 }
