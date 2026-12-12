@@ -16,6 +16,8 @@ interface TurnSend {
 
 export interface PendingTurn {
   error?: string
+  // True once the server has accepted the send; until then no agent has been asked anything.
+  accepted?: boolean
 }
 
 const observedTurn = ({
@@ -142,7 +144,10 @@ export function pendingTurns({
       continue
     }
 
-    pending[intent.patch.card] = { error: intent.stage === 'refused' ? intent.error?.message : undefined }
+    pending[intent.patch.card] = {
+      error: intent.stage === 'refused' ? intent.error?.message : undefined,
+      accepted: intent.stage === 'accepted',
+    }
   }
 
   return pending
