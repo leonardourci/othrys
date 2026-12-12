@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { runFile, runProcess } from '#core/run-process.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { createProject } from './setup/projects.ts'
 
 let othrys: Othrys
 
@@ -74,11 +75,13 @@ async function sendsAck({
   page,
   task,
   label,
+  agent,
 }: {
   titan: Titan
   page: Awaited<ReturnType<Titan['page']>>
   task: string
   label: string
+  agent: Awaited<ReturnType<Titan['startTask']>>['worker']
 }) {
   const started = performance.now()
   expect(await page.send({
@@ -106,8 +109,69 @@ async function sendsAck({
     reply: `${label}-worker`,
   })
   expect(performance.now() - started).toBeLessThan(SEND_ACK_MS)
+  const owner = await titan.agent({ titan: true })
+  await until({
+    what: 'both agents receive their messages while the watcher stays held',
+    check: () => agent.received.some(text => text.includes('Keep working'))
+      && owner.received.some(text => text.includes('Keep talking')),
+  })
+  expect(performance.now() - started).toBeLessThan(SEND_ACK_MS)
   expect((await titan.task({ key: task })).replies).toContainEqual(expect.objectContaining({ id: `${label}-worker` }))
 }
+
+test(
+  'slow git leaves Titan and worker send acknowledgements and unrelated page requests responsive',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const { worker: agent } = await titan.startTask({ key: 'ack-worker' })
+    const worker = await titan.task({ key: 'ack-worker' })
+    const fake = fakeTool({ name: 'responsive' })
+    const originalPath = process.env.PATH
+    const page = await titan.page()
+    process.env.PATH = `${fake.folder}:${originalPath}`
+    let finished = false
+    const listing = page.send({
+      name: 'files',
+      args: [],
+    }).finally(() => finished = true)
+
+    try {
+      await until({
+        what: 'git starts its blocked listing',
+        check: () => existsSync(fake.calls),
+      })
+      await sendsAck({
+        titan,
+        page,
+        task: worker.id,
+        label: 'git',
+        agent,
+      })
+      const started = performance.now()
+      const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+      expect(health.ok).toBe(true)
+      expect(finished).toBe(false)
+      // The child stays blocked until this request completes; no load or timing race is needed.
+      expect(performance.now() - started).toBeLessThan(10_000)
+    } finally {
+      writeFileSync(
+        fake.release,
+        '',
+      )
+      process.env.PATH = originalPath
+
+      try {
+        await listing
+      } finally {
+        page.close()
+      }
+    }
+  },
+)
 
 test(
   'git fan-out is capped globally across both process APIs',
@@ -305,7 +369,7 @@ test(
         'Outside work',
       ],
     })
-    const agent = {
+    const outsideAgent = {
       provider: 'codex',
       sessionId: 'outside-probe',
       cwd: titan.folder({ name: 'outside' }),
@@ -319,7 +383,7 @@ test(
         '-',
       ],
       input: JSON.stringify({
-        agent,
+        agent: outsideAgent,
         terminal: {
           pid: '123',
           tty: '/dev/ttys099',
@@ -327,17 +391,8 @@ test(
         activity: 'working',
       }),
     })
-    const worker = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'ps-ack-worker',
-        '--title',
-        'Keep talking',
-      ],
-    })
+    const { worker: agent } = await titan.startTask({ key: 'ps-ack-worker' })
+    const worker = await titan.task({ key: 'ps-ack-worker' })
     const page = await titan.page()
     const fake = fakeTool({
       name: 'presence',
@@ -362,8 +417,9 @@ test(
       await sendsAck({
         titan,
         page,
-        task: worker.card.id,
+        task: worker.id,
         label: 'ps',
+        agent,
       })
       const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
       expect(health.ok).toBe(true)
@@ -377,7 +433,7 @@ test(
         ],
         input: JSON.stringify({
           agent: {
-            ...agent,
+            ...outsideAgent,
             sessionId: 'replacement',
           },
           terminal: {
@@ -405,3 +461,60 @@ test(
   },
 )
 
+test(
+  'a slow pull-request follow leaves Titan and worker send acknowledgements responsive',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker: agent } = await titan.startTask({ key: 'gh-ack-worker' })
+    const worker = await titan.task({ key: 'gh-ack-worker' })
+    const page = await titan.page()
+    const fake = fakeTool({
+      name: 'github-follow',
+      tool: 'gh-axi',
+    })
+    const originalTool = process.env.OTHRYS_GH_AXI
+    process.env.OTHRYS_GH_AXI = fake.command
+
+    try {
+      await titan.owner({
+        args: [
+          'link',
+          worker.id,
+          '--url',
+          'https://github.com/fixture/repo/pull/17',
+        ],
+      })
+      await until({
+        what: 'the pull-request follow starts',
+        check: () => existsSync(fake.calls),
+      })
+      await sendsAck({
+        titan,
+        page,
+        task: worker.id,
+        label: 'gh',
+        agent,
+      })
+    } finally {
+      writeFileSync(
+        fake.release,
+        '',
+      )
+
+      if (originalTool === undefined) {
+        delete process.env.OTHRYS_GH_AXI
+      } else {
+        process.env.OTHRYS_GH_AXI = originalTool
+      }
+
+      page.close()
+      await titan.owner({
+        args: [
+          'task',
+          'hide',
+          worker.id,
+        ],
+      })
+    }
+  },
+)
