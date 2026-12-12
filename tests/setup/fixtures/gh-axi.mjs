@@ -37,6 +37,21 @@ const readPullRequests = ({ folder }) => readdirSync(folder)
       file,
     ),
   }))
+
+const apiPage = ({
+  items,
+  route,
+}) => {
+  const query = new URLSearchParams(route.split('?')[1])
+  const size = Number(query.get('per_page') ?? 100)
+  const first = (Number(query.get('page') ?? 1) - 1) * size
+
+  return items.slice(
+    first,
+    first + size,
+  )
+}
+
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const DISCOVERY_GATE_BOUND_MS = 20_000
@@ -173,16 +188,33 @@ if (args[0] === 'api') {
     }
 
     const runs = requests.flatMap(pr => (pr.runs ?? []).filter(run => run.head_sha === sha))
-    payload({ value: { workflow_runs: runs } })
+    payload({
+      value: {
+        workflow_runs: apiPage({
+          items: runs,
+          route,
+        }),
+      },
+    })
   } else if (route?.includes('/check-runs?filter=latest')) {
     const sha = route.split('/').at(-2)
     const folder = join(
       root,
       repo,
     )
-    const checkRuns = readPullRequests({ folder })
-      .flatMap(pr => pr.head === sha ? pr.timingChecks ?? [] : [])
-    payload({ value: { check_runs: checkRuns } })
+    const timing = readPullRequests({ folder })
+      .filter(pr => pr.head === sha && pr.timingChecks !== undefined)
+    const checkRuns = timing.length
+      ? timing.flatMap(pr => pr.timingChecks)
+      : evidence.checkRuns ?? []
+    payload({
+      value: {
+        check_runs: apiPage({
+          items: checkRuns,
+          route,
+        }),
+      },
+    })
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {

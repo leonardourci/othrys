@@ -1577,6 +1577,24 @@ test.each([
       actionsError?: boolean
       createdAt?: string
     }) => {
+      const completed = status === 'in_progress' ? Array.from(
+        { length: 100 },
+        (
+          _,
+          index,
+        ) => ({
+          id: number + 2000 + index,
+          check_suite_id: number + 2000 + index,
+          head_branch: 'feature',
+          head_repository: { full_name: 'o/shop' },
+          pull_requests: [{ number }],
+          run_attempt: 1,
+          head_sha: sha,
+          status: 'completed',
+          created_at: new Date(started).toISOString(),
+          run_started_at: new Date(started).toISOString(),
+        }),
+      ) : []
       writeFileSync(
         file,
         JSON.stringify({
@@ -1587,6 +1605,10 @@ test.each([
           pushAfterView,
           actionsError,
           timingChecks: [
+            ...completed.map(run => ({
+              status: run.status,
+              check_suite: { id: run.check_suite_id },
+            })),
             {
               status: state,
               check_suite: { id: number },
@@ -1597,6 +1619,7 @@ test.each([
             },
           ],
           runs: [
+            ...completed,
             {
               id: number,
               check_suite_id: number,
