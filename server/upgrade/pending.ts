@@ -395,7 +395,7 @@ export function recoverPendingBuild({
   preflight,
 }: {
   root: string
-  preflight?(selection: { directory: string | undefined }): void
+  preflight?({ directory }: { directory: string | undefined }): void
 }) {
   if (!hasPendingBuild({ root }) && !activeBuild({ root })) {
     return undefined

@@ -619,7 +619,9 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
               const url = `http://127.0.0.1:${current.port}`
               const health = await fetch(`${url}/health`)
 
-              return health.ok && (await health.json()).pid === children[index + 1].pid ? url : undefined
+              const matchingServer = health.ok && (await health.json()).pid === children[index + 1].pid
+
+              return matchingServer ? url : undefined
             } catch {
               return undefined
             }
