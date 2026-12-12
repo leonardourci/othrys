@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -78,7 +78,7 @@ test(
 )
 
 test(
-  'canary packaging binds native bytes and artifact names to the full source commit',
+  'canary packaging uses the saved voice fingerprint and producer commit',
   () => {
     const directory = join(
       process.env.TMPDIR!,
@@ -97,6 +97,27 @@ test(
       binary,
       payload,
     )
+    const commit = 'a'.repeat(40)
+    const fingerprint = 'f'.repeat(64)
+    const buildRecord = join(
+      process.env.TMPDIR!,
+      'voice-build-record',
+    )
+    mkdirSync(
+      buildRecord,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        buildRecord,
+        'version.json',
+      ),
+      JSON.stringify({
+        label: 'v0.3.1-canary.1',
+        commit,
+        voiceProgram: fingerprint,
+      }),
+    )
     const result = spawnSync(
       process.execPath,
       [
@@ -106,6 +127,7 @@ test(
         directory,
         '0.3.0',
         binary,
+        buildRecord,
       ],
       {
         encoding: 'utf8',
@@ -117,14 +139,6 @@ test(
     )
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
-    const commit = execFileSync(
-      'git',
-      [
-        'rev-parse',
-        'HEAD',
-      ],
-      { encoding: 'utf8' },
-    ).trim()
     const manifest = JSON.parse(readFileSync(
       join(
         directory,
@@ -135,6 +149,7 @@ test(
     expect(manifest).toMatchObject({
       v: 1,
       apiVersion: 1,
+      fingerprint,
       commit,
       asset: {
         platform: process.platform,
@@ -152,7 +167,7 @@ test(
     expect(readFileSync(
       output,
       'utf8',
-    )).toBe(`artifact=othrys-voice-${commit}-${process.platform}-${process.arch}\nfile=${manifest.asset.file}\nmanifest=voice-program.json\n`)
+    )).toBe(`artifact=othrys-voice-${fingerprint}-${process.platform}-${process.arch}\nfile=${manifest.asset.file}\nmanifest=voice-program.json\n`)
   },
 )
 

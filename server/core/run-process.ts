@@ -1,5 +1,5 @@
 import { execFile, type ExecFileOptions } from 'node:child_process'
-import { basename, resolve } from 'node:path'
+import { basename, extname, isAbsolute, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { log } from './diagnostics.ts'
 
@@ -167,9 +167,17 @@ async function executeFile({
   let code: string | undefined
 
   try {
+    const nodeScript = isAbsolute(command) && [
+      '.js',
+      '.mjs',
+      '.cjs',
+    ].includes(extname(command))
     const pending = execFileAsync(
-      command,
-      args,
+      nodeScript ? process.execPath : command,
+      nodeScript ? [
+        command,
+        ...args,
+      ] : args,
       {
         ...options,
         encoding: 'utf8',

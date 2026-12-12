@@ -1,16 +1,18 @@
+import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { readBuildVersion } from '#cli/version.ts'
 import { createReadStream } from 'node:fs'
 import { appendFile, copyFile, lstat, mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { VOICE_API_VERSION, VOICE_ASSET_LIMIT, VOICE_CANARY_MANIFEST, VOICE_TARGETS, voiceAssetFilename, voiceCanaryArtifactName, voiceManifestFilename } from '#voice/asset-source.ts'
+import { VOICE_ASSET_LIMIT, VOICE_CANARY_MANIFEST, VOICE_TARGETS, voiceAssetFilename, voiceCanaryArtifactName, voiceManifestFilename } from '#voice/asset-source.ts'
 
 const [
   operation,
   directory,
   requestedVersion,
   requestedBinary,
+  buildDirectory = 'voice-server/target/othrys-build',
 ] = process.argv.slice(2)
 const version = requestedVersion ?? (operation === 'canary' ? createRequire(import.meta.url)('../../package.json').version as string : undefined)
 const executable = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
@@ -24,7 +26,7 @@ if (!directory || !version || ![
   'manifest',
   'canary',
 ].includes(operation)) {
-  throw new Error('Usage: assets.ts <package|manifest|canary> <directory> [version] [binary]')
+  throw new Error('Usage: assets.ts <package|manifest|canary> <directory> [version] [binary] [build record directory]')
 }
 
 await mkdir(
@@ -123,14 +125,14 @@ if (operation === 'manifest') {
   )
 
   if (operation === 'canary') {
-    const commit = execFileSync(
-      'git',
-      [
-        'rev-parse',
-        'HEAD',
-      ],
-      { encoding: 'utf8' },
-    ).trim()
+    const build = readBuildVersion({ out: buildDirectory })
+
+    if (!build?.commit || !build.voiceProgram) {
+      throw new Error('Prepare the exact voice build record before packaging')
+    }
+
+    const commit = build.commit
+    const fingerprint = build.voiceProgram
     const asset = await describe({
       directory,
       version,
@@ -144,6 +146,7 @@ if (operation === 'manifest') {
       JSON.stringify({
         v: 1,
         apiVersion: VOICE_API_VERSION,
+        fingerprint,
         commit,
         asset,
       }),
@@ -153,7 +156,7 @@ if (operation === 'manifest') {
       await appendFile(
         process.env.GITHUB_OUTPUT,
         `artifact=${voiceCanaryArtifactName({
-          commit,
+          fingerprint,
           ...target,
         })}\nfile=${file}\nmanifest=${VOICE_CANARY_MANIFEST}\n`,
       )

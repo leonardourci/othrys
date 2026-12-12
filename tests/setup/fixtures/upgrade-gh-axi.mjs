@@ -38,6 +38,24 @@ if (args[0] === 'api') {
         ],
       },
     })
+  } else if (args[1].includes('/actions/artifacts?')) {
+    payload({
+      value: {
+        artifacts: (config.artifacts ?? []).map(artifact => ({
+          ...artifact,
+          workflow_run: artifact.workflow_run ?? { id: 123 },
+        })),
+      },
+    })
+  } else if (/\/actions\/runs\/\d+$/.test(args[1])) {
+    const id = Number(args[1].split('/').pop())
+    const run = config.runs?.find(run => run.id === id)
+
+    if (!run) {
+      fail({ code: 'NOT_FOUND' })
+    }
+
+    payload({ value: run })
   } else if (args[1].endsWith('/artifacts')) {
     if (config.listError) {
       fail({ code: config.listError })
@@ -63,8 +81,12 @@ if (args[0] === 'api') {
     fail({ code: config.downloadError === true ? 'UNKNOWN' : config.downloadError })
   }
 
+  const name = args[args.indexOf('--name') + 1]
+  const runDirectories = config.artifactDirectoriesByRun?.[args[2]]
+  const source = runDirectories?.[name] ?? config.artifactDirectories?.[name] ?? config.assets
+
   cpSync(
-    config.artifactDirectories?.[args[args.indexOf('--name') + 1]] ?? config.assets,
+    source,
     args[args.indexOf('--dir') + 1],
     { recursive: true },
   )

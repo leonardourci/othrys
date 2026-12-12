@@ -1,16 +1,19 @@
+import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { VoiceStatus } from '#voice/model.ts'
 import { createVoiceService } from '#voice/service.ts'
-import { VOICE_API_VERSION, VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
+import { VOICE_CANARY_MANIFEST, voiceAssetFilename, voiceCanaryArtifactName } from '#voice/asset-source.ts'
 import { until } from './setup/othrys.ts'
 
 const commit = 'a'.repeat(40)
+const fingerprint = 'f'.repeat(64)
 const version = {
   label: 'v0.3.1-canary.1',
-  commit,
+  commit: 'b'.repeat(40),
+  voiceProgram: fingerprint,
 }
 const directory = join(
   process.env.TMPDIR!,
@@ -37,7 +40,7 @@ const target = {
   architecture: process.arch,
 }
 const name = voiceCanaryArtifactName({
-  commit,
+  fingerprint,
   ...target,
 })
 const payload = readFileSync(join(
@@ -167,6 +170,7 @@ beforeEach(() => {
     JSON.stringify({
       v: 1,
       apiVersion: VOICE_API_VERSION,
+      fingerprint,
       commit,
       asset,
     }),
@@ -206,7 +210,7 @@ afterEach(async () => {
 })
 
 test(
-  'canary consent installs the exact main commit program through gh and reuses its verified cache offline',
+  'canary consent installs by voice inputs and reuses the verified cache across app commits offline',
   async () => {
     const status = await call()
     expect(status.body).toMatchObject({
@@ -237,6 +241,8 @@ test(
     ))
     expect(record).toMatchObject({
       commit,
+      fingerprint,
+      artifactRun: 123,
       sha256: asset.sha256,
     })
     expect(calls().some(args => args[0] === 'run' && args[args.indexOf('--name') + 1] === name)).toBe(true)
@@ -257,7 +263,20 @@ test(
       programPaths: [],
       version: {
         ...version,
-        commit: 'b'.repeat(40),
+        commit: 'c'.repeat(40),
+      },
+    })
+    expect((await call()).body).toMatchObject({
+      server: { installed: true },
+      model: { installed: true },
+    })
+    expect(calls().length).toBe(before)
+    await service.close()
+    service = createVoiceService({
+      programPaths: [],
+      version: {
+        ...version,
+        voiceProgram: 'e'.repeat(64),
       },
     })
     expect((await call()).body).toMatchObject({
@@ -272,6 +291,17 @@ test(
 test.each([
   {
     changes: { artifacts: [] },
+    reason: 'No CI build is available',
+  },
+  {
+    changes: {
+      artifacts: [
+        {
+          name: `${name}-manifest`,
+          expired: false,
+        },
+      ],
+    },
     reason: 'No CI build is available',
   },
   {
@@ -351,10 +381,11 @@ test(
 )
 
 test.each([
-  { commit: 'b'.repeat(40) },
+  { fingerprint: 'b'.repeat(64) },
   { apiVersion: 999 },
+  { commit: 'd'.repeat(40) },
 ])(
-  'rejects a canary manifest for another commit or API ($commit, $apiVersion)',
+  'rejects a canary manifest for other voice inputs or API ($fingerprint, $apiVersion)',
   async ({ ...changes }) => {
     writeFileSync(
       join(
@@ -364,6 +395,7 @@ test.each([
       JSON.stringify({
         v: 1,
         apiVersion: VOICE_API_VERSION,
+        fingerprint,
         commit,
         asset,
         ...changes,
@@ -377,5 +409,70 @@ test.each([
     })
     expect(calls().filter(args => args[0] === 'run')
       .map(args => args[args.indexOf('--name') + 1])).toEqual([`${name}-manifest`])
+  },
+)
+
+test(
+  'canary downloads keep the manifest and program on the same verified run',
+  async () => {
+    const other = join(
+      directory,
+      'other-run',
+    )
+    mkdirSync(other)
+    writeFileSync(
+      join(
+        other,
+        asset.file,
+      ),
+      Buffer.alloc(
+        payload.length,
+        'x',
+      ),
+    )
+    const run = {
+      head_sha: commit,
+      head_branch: 'main',
+      event: 'push',
+      path: '.github/workflows/voice-build.yml',
+      conclusion: 'success',
+    }
+    configure({
+      changes: {
+        runs: [
+          {
+            ...run,
+            id: 999,
+          },
+          {
+            ...run,
+            id: 123,
+          },
+        ],
+        artifactDirectoriesByRun: { '999': { [name]: other } },
+      },
+    })
+    await call()
+    await call({
+      path: 'download',
+      method: 'POST',
+    })
+    await until({
+      what: 'program verification from the manifest run',
+      check: async () => {
+        const status = (await call()).body as VoiceStatus
+
+        return status.model.installed || status.server?.phase === 'error'
+      },
+    })
+    expect((await call()).body).toMatchObject({
+      server: { installed: true },
+      model: { installed: true },
+    })
+    expect(calls().filter(args => args[0] === 'run')
+      .map(args => args[2])).toEqual([
+      '123',
+      '123',
+    ])
   },
 )
