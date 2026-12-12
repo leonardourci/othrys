@@ -17,6 +17,8 @@ import { pageSettings, readSettings, effectiveView } from '#settings/store.ts'
 import type { TitanState } from '#core/model.ts'
 import type { HomePage, StartingPage } from '#core/socket-state.ts'
 
+const SAVED_PAGE_YIELD_MS = 8
+
 export async function readSavedHome(): Promise<{
   home: HomePage
   states: Map<string, TitanState>
@@ -136,7 +138,10 @@ export async function readSavedHome(): Promise<{
     }
   }
 
-  await finishLoadingAsync({ steps: read() })
+  await finishLoadingAsync({
+    steps: read(),
+    yieldAfterMs: SAVED_PAGE_YIELD_MS,
+  })
 
   return {
     home,
