@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { VOICE_IDLE_OPTIONS, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
 import { downloadProgress, isUsable, type VoiceServer } from '#web-voice/voice-api.ts'
-import { Button, Select } from '#web-shared/ui/controls.tsx'
+import { Button, NumberField } from '#web-shared/ui/controls.tsx'
+import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
+import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { SettingRow, SettingStack } from '#web-shared/ui/setting-row.tsx'
@@ -20,68 +22,6 @@ const IDLE_LABELS: Record<VoiceIdle, string> = {
   min15: '15 minutes',
   hour1: '1 hour',
 }
-const LANGUAGES = [
-  {
-    value: 'auto',
-    label: 'Detect automatically',
-  },
-  {
-    value: 'en',
-    label: 'English',
-  },
-  {
-    value: 'pt',
-    label: 'Portuguese',
-  },
-  {
-    value: 'ar',
-    label: 'Arabic',
-  },
-  {
-    value: 'zh',
-    label: 'Chinese',
-  },
-  {
-    value: 'nl',
-    label: 'Dutch',
-  },
-  {
-    value: 'fr',
-    label: 'French',
-  },
-  {
-    value: 'de',
-    label: 'German',
-  },
-  {
-    value: 'el',
-    label: 'Greek',
-  },
-  {
-    value: 'it',
-    label: 'Italian',
-  },
-  {
-    value: 'ja',
-    label: 'Japanese',
-  },
-  {
-    value: 'ko',
-    label: 'Korean',
-  },
-  {
-    value: 'pl',
-    label: 'Polish',
-  },
-  {
-    value: 'es',
-    label: 'Spanish',
-  },
-  {
-    value: 'vi',
-    label: 'Vietnamese',
-  },
-]
 
 async function request({
   action,
@@ -181,13 +121,15 @@ export function VoiceSettingsEditor({
   const available = status?.server?.available !== false
   const canDownload = available && status?.capabilities?.download !== false
   const canDelete = status?.capabilities?.delete !== false
+  const [
+    includeProgram,
+    setIncludeProgram,
+  ] = useState(false)
   const progress = status ? downloadProgress({
     status,
-    withProgram: true,
+    withProgram: includeProgram || status.server?.installed === false,
   }) : undefined
-  const percentage = progress?.total ? Math.floor(progress.downloaded / progress.total * 100) : 0
-  const downloading = programBusy || status?.phase === 'downloading'
-  const phase = downloading ? `Downloading ${percentage}%` : status?.phase
+  const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
   const installed = status ? isUsable({ status }) : false
   const programMessage = programStatus({ server: status?.server })
   const statusError = status?.server?.error ? '' : status?.error
@@ -220,6 +162,11 @@ export function VoiceSettingsEditor({
           }
 
           setStatus(next)
+
+          if (next.server?.installed === false) {
+            setIncludeProgram(true)
+          }
+
           setError('')
           const active = next.server?.phase === 'downloading' || next.server?.phase === 'verifying' || next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
           timer = setTimeout(
@@ -256,6 +203,10 @@ export function VoiceSettingsEditor({
     action: string
     method: string
   }) => {
+    if (action === 'download') {
+      setIncludeProgram(status?.server?.installed === false)
+    }
+
     setPending(true)
     setError('')
 
@@ -264,6 +215,7 @@ export function VoiceSettingsEditor({
         action,
         method,
       }))
+
       setRefresh(current => current + 1)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The voice request failed.')
@@ -277,12 +229,14 @@ export function VoiceSettingsEditor({
     <SettingStack className="voice-settings w-full [&>.setting-row]:self-stretch">
       <div className="flex w-full items-center justify-between gap-3 px-5 pt-4">
         <h3 className="m-0 text-ui font-semibold">Voice input</h3>
-        <IconButton
-          icon="reset"
+        <RefreshButton
           label="Refresh status"
           title="Refresh status"
           disabled={pending}
-          onClick={() => setRefresh(current => current + 1)}
+          refresh={() => act({
+            action: 'status',
+            method: 'GET',
+          })}
         />
       </div>
       <ul aria-label="Voice models" className="m-0 w-full list-none px-5 py-0">
@@ -293,17 +247,18 @@ export function VoiceSettingsEditor({
             {programMessage && <p role={status?.server?.error ? 'alert' : 'status'} className="m-0 text-meta text-muted">{programMessage}</p>}
           </div>
           {status && canDownload && !installed && (
-            <Button
-              aria-label="Download model"
-              variant="surface"
-              disabled={pending || busy}
-              onClick={() => act({
-                action: 'download',
-                method: 'POST',
-              })}
-            >
-              <span role={busy ? 'status' : undefined}>{busy ? phase : 'Download'}</span>
-            </Button>
+            <ProgressRing value={busy ? percentage : undefined} label="Downloading voice model">
+              <IconButton
+                icon="download"
+                label="Download model"
+                title="Download model"
+                disabled={pending || busy}
+                onClick={() => act({
+                  action: 'download',
+                  method: 'POST',
+                })}
+              />
+            </ProgressRing>
           )}
           {canDelete && installed && (
             <IconButton
@@ -318,24 +273,20 @@ export function VoiceSettingsEditor({
       </ul>
       {statusError && <p role="alert" className="px-5 text-meta text-red">{statusError}</p>}
       {error && <p role="alert" className="px-5 text-meta text-red">{error}</p>}
-      <SettingRow icon="world" label="Spoken language" description="">
-        <Select
-          label="Spoken language"
-          value={value.language}
-          options={LANGUAGES}
-          onChange={({ value: language }) => change({ patch: { language } })}
-        />
-      </SettingRow>
-      <SettingRow icon="waiting" label="Unload model after" description="">
-        <Select
-          label="Unload idle voice model after"
-          value={value.idleUnload}
-          options={VOICE_IDLE_OPTIONS.map(value => ({
-            value,
-            label: IDLE_LABELS[value],
-          }))}
-          onChange={({ value: idleUnload }) => change({
-            patch: { idleUnload: idleUnload as VoiceIdle },
+      <SettingRow icon="waiting" label="Unload model after" description="Frees memory when you haven't dictated for a while; the next recording loads it again.">
+        <NumberField
+          label="Unload model after"
+          value={VOICE_IDLE_OPTIONS.indexOf(value.idleUnload)}
+          min={0}
+          max={VOICE_IDLE_OPTIONS.length - 1}
+          step={1}
+          slider={{
+            max: VOICE_IDLE_OPTIONS.length - 1,
+            initial: VOICE_IDLE_OPTIONS.indexOf('min5'),
+            format: ({ value: index }) => IDLE_LABELS[VOICE_IDLE_OPTIONS[index]],
+          }}
+          onChange={({ value: index }) => change({
+            patch: { idleUnload: VOICE_IDLE_OPTIONS[index] },
           })}
         />
       </SettingRow>

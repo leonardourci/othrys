@@ -19,11 +19,17 @@ let capabilities = {
 }
 let invalidStatus = false
 let program: VoiceServerStatus | undefined
+let holdStatus = false
+const statusWaiters: (() => void)[] = []
 let engineUrl = ''
-const engine = createServer((
+const engine = createServer(async (
   req,
   res,
 ) => {
+  if (holdStatus && req.method === 'GET') {
+    await new Promise<void>(resolve => statusWaiters.push(resolve))
+  }
+
   if (req.method === 'POST' && req.url === '/voice/download') {
     downloading = true
     downloads += 1
@@ -110,7 +116,7 @@ afterAll(async () => {
 })
 
 test(
-  'Voice settings install and delete the model with confirmation and persist language and idle unload',
+  'Voice settings show ring progress, refresh safely, and persist every idle slider stop',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -124,16 +130,10 @@ test(
       { name: 'Search settings' },
     ).fill('Voice')
 
-    for (const label of [
-      'Spoken language',
+    await page.getByText(
       'Unload model after',
-    ]) {
-      await page.getByText(
-        label,
-        { exact: true },
-      ).waitFor()
-    }
-
+      { exact: true },
+    ).waitFor()
     await page.getByRole(
       'listitem',
       {
@@ -148,8 +148,11 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByRole('status').filter({ hasText: 'Downloading 50%' })
-      .waitFor()
+    await page.getByRole(
+      'progressbar',
+      { name: 'Downloading voice model' },
+    ).waitFor()
+    expect(await page.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50')
     expect(await page.getByRole(
       'button',
       {
@@ -210,45 +213,81 @@ test(
       },
     ).waitFor()
     expect(deletions).toBe(1)
-    await page.getByRole(
-      'combobox',
-      { name: 'Spoken language' },
-    ).click()
-    await page.getByRole(
-      'option',
+    const idle = page.getByRole(
+      'slider',
       {
-        name: 'Portuguese',
+        name: 'Unload model after',
         exact: true,
       },
-    ).click()
-    await page.getByRole(
+    )
+    expect(await page.getByRole(
       'combobox',
-      { name: 'Unload idle voice model after' },
-    ).click()
-    await page.getByRole(
-      'option',
       {
-        name: '15 seconds',
+        name: 'Spoken language',
         exact: true,
       },
-    ).click()
+    ).count()).toBe(0)
+    expect(await idle.getAttribute('aria-valuetext')).toBe('5 minutes')
+    const policies = [
+      'immediately',
+      'sec15',
+      'min2',
+      'min5',
+      'min10',
+      'min15',
+      'hour1',
+      'never',
+    ]
+    await idle.press('Home')
+
+    for (const [
+      index,
+      policy,
+    ] of policies.entries()) {
+      if (index) {
+        await idle.press('ArrowRight')
+      }
+
+      await until({
+        what: 'idle policy saved',
+        check: () => othrys.home().settings.settings.voice.idleUnload === policy,
+      })
+      await expect.poll(() => idle.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+    }
+
+    await idle.press('Home')
     await until({
-      what: 'voice preferences saved',
-      check: () => othrys.home().settings.settings.voice.language === 'pt' && othrys.home().settings.settings.voice.idleUnload === 'sec15',
+      what: 'immediate unload saved',
+      check: () => othrys.home().settings.settings.voice.idleUnload === 'immediately',
+    })
+    await expect.poll(() => idle.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+    await idle.press('ArrowRight')
+    await until({
+      what: '15-second unload saved',
+      check: () => othrys.home().settings.settings.voice.idleUnload === 'sec15',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice.language = 'pt'
+      },
+    })
+    await until({
+      what: 'language override from settings.json',
+      check: () => othrys.home().settings.settings.voice.language === 'pt',
     })
     await page.reload()
     await page.getByRole(
       'textbox',
       { name: 'Search settings' },
     ).fill('Voice')
+    expect(await idle.getAttribute('aria-valuetext')).toBe('15 seconds')
     expect(await page.getByRole(
       'combobox',
-      { name: 'Spoken language' },
-    ).innerText()).toContain('Portuguese')
-    expect(await page.getByRole(
-      'combobox',
-      { name: 'Unload idle voice model after' },
-    ).innerText()).toContain('15 seconds')
+      {
+        name: 'Spoken language',
+        exact: true,
+      },
+    ).count()).toBe(0)
     const refresh = page.getByRole(
       'button',
       {
@@ -256,6 +295,26 @@ test(
         exact: true,
       },
     )
+    holdStatus = true
+    await refresh.click()
+    await until({
+      what: 'status refresh in flight',
+      check: () => statusWaiters.length > 0,
+    })
+
+    try {
+      expect(await refresh.getAttribute('aria-busy')).toBe('true')
+      expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).not.toBe('none')
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).toBe('none')
+    } finally {
+      holdStatus = false
+      statusWaiters.splice(0).forEach(release => release())
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
+
+    await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
+    expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).toBe('none')
     program = {
       installed: false,
       available: true,
@@ -280,7 +339,7 @@ test(
       },
     )
     expect(await download.isDisabled()).toBe(true)
-    expect(await download.innerText()).toBe('Downloading 2%')
+    expect(await models.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2')
     program = {
       ...program,
       available: false,
@@ -411,26 +470,32 @@ test(
       what: 'custom server settings applied from settings.json',
       check: () => othrys.home().settings.settings.voice.serverUrl === engineUrl && othrys.home().settings.settings.voice.model === 'custom-model',
     })
+    invalidStatus = true
     await page.reload()
     await page.getByRole(
       'textbox',
       { name: 'Search settings' },
     ).fill('Voice')
-    invalidStatus = true
+    await page.getByRole('alert').filter({ hasText: 'invalid status' })
+      .waitFor()
+    expect(await idle.isVisible()).toBe(true)
+    invalidStatus = false
+    installed = false
+    downloading = true
+    await refresh.click()
+    await page.getByRole(
+      'progressbar',
+      { name: 'Downloading voice model' },
+    ).waitFor()
+    installed = true
+    downloading = false
     await page.getByRole(
       'button',
       {
-        name: 'Refresh status',
+        name: 'Delete model',
         exact: true,
       },
-    ).click()
-    await page.getByRole('alert').filter({ hasText: 'invalid status' })
-      .waitFor()
-    expect(await page.getByRole(
-      'combobox',
-      { name: 'Spoken language' },
-    ).isVisible()).toBe(true)
-    invalidStatus = false
+    ).waitFor()
     editSettings({
       change: ({ document }) => {
         document.global.voice = {
