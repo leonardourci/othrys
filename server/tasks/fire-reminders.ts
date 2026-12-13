@@ -1,16 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { TitanState } from '#core/model.ts'
 import { titanConfig } from '#titan/config.ts'
-import { titanEvent, othrysRunsTitan } from '#titan/titan.ts'
+import { titanEvent } from '#titan/titan.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { base } from '#core/command-meta.ts'
-import { readSettings } from '#settings/store.ts'
-import { dueQuestionReminders } from './question-reminders.ts'
-import { deferredQuestions } from './ask-state.ts'
-import { reminderDeadline, reminderMessage, reminderTaskMention } from './reminders.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
+import { reminderDeadline, reminderMessage } from './reminders.ts'
 
 export async function fireReminders({
   titanId,
@@ -22,23 +18,10 @@ export async function fireReminders({
   state?: TitanState
 }): Promise<number> {
   const time = Date.parse(at)
-  const questionsEnabled = readSettings({ titanId }).settings.reviewMinutes > 0
-
-  const questions = ({ state }: { state: TitanState }) => {
-    if (!questionsEnabled || !othrysRunsTitan({ state })) {
-      return []
-    }
-
-    return dueQuestionReminders({
-      state,
-      now: time,
-    })
-  }
-
   const deadline = reminderDeadline({ state })
   const scheduled = deadline !== undefined && deadline <= time
 
-  if (!scheduled && !questions({ state }).length) {
+  if (!scheduled) {
     return 0
   }
 
@@ -52,31 +35,6 @@ export async function fireReminders({
       digest,
     },
     fn: ({ writer }) => {
-      for (const {
-        card,
-        ask,
-      } of deferredQuestions({ state: writer.state }).filter(question => question.at <= time)) {
-        const resumed = titanEvent({
-          state: writer.state,
-          cardId: card.id,
-          meta: {
-            at,
-            actor: 'othrys',
-          },
-          change: {
-            type: 'task.ask.deferred',
-            data: {
-              ask: ask.id,
-              until: null,
-            },
-          },
-        })
-
-        if ('event' in resumed) {
-          writer.append({ event: resumed.event })
-        }
-      }
-
       const recordReceipt = ({ fired }: { fired: number }) => {
         writer.append({
           event: {
@@ -101,13 +59,10 @@ export async function fireReminders({
       const dueCards = Object.values(writer.state.cards).filter(card => {
         const reminder = card.reminder
 
-        const question = card.asks?.find(ask => ask.id === reminder?.repeat?.question)
-
         const pending = reminder && (!reminder.dueAt || reminder.repeat)
 
-        return pending && !question?.deferredUntil && Date.parse(reminder.at) <= time
+        return pending && Date.parse(reminder.at) <= time
       })
-      const pendingQuestions = questions({ state: writer.state })
       const lines: string[] = []
       const taskIds = new Set<string>()
 
@@ -157,21 +112,8 @@ export async function fireReminders({
           writer.append({ event: decision.event })
           taskIds.add(card.id)
 
-          if (!pendingQuestions.some(question => question.task === card.id)) {
-            lines.push(text)
-          }
+          lines.push(text)
         }
-      }
-
-      for (const question of pendingQuestions) {
-        taskIds.add(question.task)
-      }
-
-      if (pendingQuestions.length) {
-        const tasks = [...new Set(pendingQuestions.map(question => question.task))]
-        const cards = tasks.map(id => id === TITAN_CARD ? 'Titan' : reminderTaskMention({ card: writer.state.cards[id] }))
-        const label = pendingQuestions.length === 1 ? 'question' : 'questions'
-        lines.push(`${pendingQuestions.length} ${label} waiting on you: ${cards.join(' · ')}`)
       }
 
       if (!lines.length) {
@@ -186,10 +128,6 @@ export async function fireReminders({
 
       if (taskIds.size === 1) {
         message.task = [...taskIds][0]
-      }
-
-      if (pendingQuestions.length) {
-        message.reminderQuestions = pendingQuestions.map(question => question.key)
       }
 
       const posted = titanEvent({
@@ -209,7 +147,7 @@ export async function fireReminders({
         writer.append({ event: posted.event })
       }
 
-      return recordReceipt({ fired: dueCards.length + pendingQuestions.length })
+      return recordReceipt({ fired: dueCards.length })
     },
   })
 

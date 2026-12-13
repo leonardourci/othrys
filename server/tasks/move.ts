@@ -294,7 +294,7 @@ export async function releaseWorker({
 
 // A move cut between its two lines leaves the card on both Titans. Running it again replaces the target's
 // untouched copy with the source's current card; a copy edited on both sides since is left for the owner.
-// Every session the card has had, and when its owner questions were last reminded, as the source holds them.
+// Carry every session the card has had, including detached sessions in its history.
 function carried({
   titanId,
   state,
@@ -308,17 +308,10 @@ function carried({
     titanId,
     ids: new Set([card.id]),
   })
-  const prefix = `${card.id}:`
-  const reminded = {
-    ...state.titanReview?.reminders,
-    ...state.questionReminders,
-  }
 
   return {
     sessions: Object.values(state.sessions ?? {}).filter(s => members.has(s.id))
       .map(s => structuredClone(s)),
-    reminders: Object.fromEntries(Object.entries(reminded)
-      .filter(([key]) => key.startsWith(prefix))),
   }
 }
 

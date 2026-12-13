@@ -6,11 +6,25 @@ import { TITAN_ACTOR, ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from './model.ts'
-import { askAnswer } from './ask-decide.ts'
-import { openAsks } from './ask-state.ts'
 import { isManagedTask } from './select.ts'
-import { clarificationMessage } from './question-actions.ts'
-import { holdBlocker } from './owner-gates.ts'
+
+export interface Blocker {
+  reason: string
+  clear: string
+}
+
+export function holdBlocker({
+  task,
+  reason,
+}: {
+  task: string
+  reason: string
+}): Blocker {
+  return {
+    reason: `held for discussion: ${reason}`,
+    clear: `Discuss task ${task} in chat and release its hold when ready`,
+  }
+}
 
 export function requireUnheld({ card }: { card: Card }): void {
   if (card.hold) {
@@ -94,21 +108,6 @@ export function decideHold({
     return { skipped: 'unchanged' as const }
   }
 
-  const question = openAsks({ card }).find(ask => ask.kind === 'go' && ask.hold?.id === card.hold?.id)
-  const askedAt = question?.reaskedAt ?? question?.escalated?.at ?? question?.at
-  const ownerGo = source?.action === 'send' && ownerActor({ actor: source.actor })
-    && Date.parse(source.at) > Date.parse(card.hold.at)
-    && (askedAt === undefined || Date.parse(source.at) > Date.parse(askedAt))
-    && !clarificationMessage({ message: source })
-
-  if (!ownerGo) {
-    inform({
-      task: card.id,
-      reason: 'Discussion hold released without an owner go message',
-      clear: `Review whether task ${card.id} should remain held in the UI.`,
-    })
-  }
-
   const recorded = source ? {
     id: source.id,
     text: source.text,
@@ -119,17 +118,6 @@ export function decideHold({
     at: meta.at,
   }
 
-  if (question) {
-    askAnswer({
-      state,
-      card,
-      id: question.id,
-      actor: TITAN_ACTOR,
-      choice: 'Go',
-      ...(ownerGo ? { fromMessage: source.id } : {}),
-    })
-  }
-
   return titanEvent({
     state,
     meta,
@@ -138,9 +126,8 @@ export function decideHold({
       type: 'task.released',
       data: {
         hold: card.hold.id,
-        answers: question?.id,
         message: recorded,
-        ...(!ownerGo ? { direct: true as const } : {}),
+        direct: true,
       },
     },
   })

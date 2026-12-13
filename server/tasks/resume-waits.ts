@@ -7,8 +7,6 @@ import { activeCompaction } from '#workers/compaction/state.ts'
 import { steeringClaim, steeringHeld } from '#workers/steering.ts'
 import { notifySteering } from '#workers/inbox-delivery.ts'
 import { loadTitan } from '#core/store.ts'
-import { openAsks } from './ask-state.ts'
-import { ownerGates } from './owner-gates.ts'
 import { liveTask } from './select.ts'
 import { taskReadiness } from './dependencies.ts'
 import { waitReadiness } from './waits.ts'
@@ -27,7 +25,7 @@ function unnotifiedResumes({
 }) {
   const pending = Object.values(state.cards).flatMap(card => {
     if (!liveTask({ card }) || !steeringClaim({ card }) || steeringHeld({ card })
-      || activeCompaction({ card }) || ownerGates({ card }).length) {
+      || activeCompaction({ card }) || card.needsYou) {
       return []
     }
 
@@ -104,7 +102,7 @@ function resumable({
 }): boolean {
   if (!card.wait || !liveTask({ card })
     || steeringHeld({ card }) || activeCompaction({ card })
-    || ownerGates({ card }).length || openAsks({ card }).length) {
+    || card.needsYou || card.needsYou) {
     return false
   }
 

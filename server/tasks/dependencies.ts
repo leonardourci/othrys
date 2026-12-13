@@ -1,5 +1,4 @@
-import { openAsks } from './ask-state.ts'
-import { holdBlocker, ownerGates, questionBlockers, type Blocker } from './owner-gates.ts'
+import { holdBlocker, type Blocker } from './holds.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from './model.ts'
@@ -84,14 +83,6 @@ export function completionGaps({
 
   if (card.hold) {
     gaps.push(`held for discussion: ${card.hold.reason}`)
-  }
-
-  if (ownerGates({ card }).length) {
-    gaps.push('waiting for the owner')
-  }
-
-  if (openAsks({ card }).length && !ownerGates({ card }).length) {
-    gaps.push('waiting for an answer')
   }
 
   if (!completedOutcome({ outcome: card.outcome })) {
@@ -196,8 +187,6 @@ function readinessBlockers({
       reason: card.hold.reason,
     }))
   }
-
-  blockers.push(...questionBlockers({ card }))
 
   return blockers
 }

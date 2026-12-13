@@ -82,17 +82,14 @@ export function applyTask({
         event,
       })
 
-      if (latest.code === 'needs-you' && !card.asks?.some(ask => ask.id === event.id)) {
-        card.asks = [
-          ...(card.asks ?? []),
-          {
-            id: event.id,
-            at: event.at,
-            actor: event.actor,
-            audience: 'titan',
-            question: latest.text,
-          },
-        ]
+      if (latest.code === 'needs-you') {
+        card.needsYou = {
+          id: event.id,
+          at: event.at,
+          actor: event.actor,
+          audience: 'titan',
+          text: latest.text,
+        }
       }
 
       touch({

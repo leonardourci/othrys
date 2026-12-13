@@ -37,20 +37,4 @@ export function applyOutcome({
       message.stopped = true
     }
   }
-
-  const closes = new Set(event.data.closes)
-
-  if (!closes.size) {
-    return
-  }
-
-  card.asks = card.asks?.map(ask => closes.has(ask.id) && !ask.closed ? {
-    ...ask,
-    closed: {
-      id: event.id,
-      at: event.at,
-      reason: `task marked ${after.state}`,
-      evidence: event.id,
-    },
-  } : ask)
 }

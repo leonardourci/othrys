@@ -157,13 +157,6 @@ function moveIn({
     'report',
   )
 
-  for (const ask of card.asks ?? []) {
-    Reflect.deleteProperty(
-      ask,
-      'origin',
-    )
-  }
-
   const arriving = new Set(event.data.moving?.tasks ?? [])
 
   if (card.parentId && !state.cards[card.parentId]
@@ -198,11 +191,6 @@ function moveIn({
   state.cards[card.id] = card
   state.keys[card.key] = card.id
   delete state.movedOut?.[card.id]
-  state.questionReminders = {
-    ...state.questionReminders,
-    ...event.data.reminders,
-  }
-
   const attached = new Set(card.sessionIds ?? [])
   const sessions = state.sessions ?? {}
   state.sessions = sessions

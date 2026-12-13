@@ -7,7 +7,6 @@ import { taskDone } from './select.ts'
 import { TitanError } from '#store/errors.ts'
 import { reminderInterval } from './time.ts'
 import { cloneValue } from '#core/json-copy.ts'
-import { deferredQuestions } from './ask-state.ts'
 
 const REMINDER_WORD_LIMIT = 30
 const TITLE_WORD_LIMIT = 10
@@ -28,7 +27,7 @@ function reminderExcerpt({
   return words.length > limit ? `${text}…` : text
 }
 
-export function reminderTaskMention({ card }: { card: Pick<Card, 'id' | 'title'> }): string {
+function reminderTaskMention({ card }: { card: Pick<Card, 'id' | 'title'> }): string {
   return taskMention({
     id: card.id,
     title: reminderExcerpt({
@@ -80,15 +79,13 @@ export function reminderRepeat({
   when,
   every,
   until,
-  question,
 }: {
   card: Card
   when: string
   every?: string
   until?: string
-  question?: string
 }): ReminderRepeat | undefined {
-  if (every === undefined && until === undefined && question === undefined) {
+  if (every === undefined && until === undefined) {
     return undefined
   }
 
@@ -108,10 +105,10 @@ export function reminderRepeat({
 
   const everyMs = reminderInterval({ text: every })
 
-  if (until !== 'worker-started' && until !== 'question-answered' && until !== 'task-done') {
+  if (until !== 'worker-started' && until !== 'task-done') {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: 'Choose --until worker-started|question-answered|task-done',
+      message: 'Choose --until worker-started|task-done',
     })
   }
 
@@ -126,32 +123,6 @@ export function reminderRepeat({
   const repeat: ReminderRepeat = {
     everyMs,
     until,
-  }
-
-  if (until === 'question-answered') {
-    const ask = card.asks?.find(ask => ask.id === question)
-
-    if (!ask) {
-      throw new TitanError({
-        code: 'VALIDATION_ERROR',
-        message: 'Choose an open owner question with --question <id>',
-      })
-    }
-
-    if (ask.answered || ask.closed || ask.audience !== 'owner') {
-      inform({
-        task: card.id,
-        reason: 'Question is answered, closed or directed to Titan; recurrence uses its recorded answer state',
-        clear: `Review the reminder on task ${card.id} in the UI.`,
-      })
-    }
-
-    repeat.question = ask.id
-  } else if (question !== undefined) {
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: '--question goes with --until question-answered',
-    })
   }
 
   return repeat
@@ -178,10 +149,8 @@ export function stopReminders({
     const workerStarted = (event.type === 'task.launched' && event.cardId === card.id)
       || (event.type === 'task.session' && event.data.after === card.id && (event.data.working || event.data.handoff))
 
-    const question = card.asks?.find(ask => ask.id === repeat.question)
-    const answered = repeat.until === 'question-answered' && (!question || question.answered || question.closed)
     const done = repeat.until === 'task-done' && taskDone({ card })
-    const stopped = done || answered || (repeat.until === 'worker-started' && workerStarted)
+    const stopped = done || (repeat.until === 'worker-started' && workerStarted)
 
     if (stopped) {
       clearReminder({ card })
@@ -194,19 +163,13 @@ export function stopReminders({
 }
 
 export function reminderDeadline({ state }: { state: TitanState }): number | undefined {
-  const deadlines = deferredQuestions({ state }).map(question => question.at)
-    .filter(Number.isFinite)
+  const deadlines: number[] = []
 
   for (const card of Object.values(state.cards)) {
     const reminder = card.reminder
 
     if (reminder && (!reminder.dueAt || reminder.repeat)) {
-      const question = card.asks?.find(ask => ask.id === reminder.repeat?.question)
-      const activeAt = question?.deferredUntil ?? reminder.at
-      const deadline = Math.max(
-        Date.parse(reminder.at),
-        Date.parse(activeAt),
-      )
+      const deadline = Date.parse(reminder.at)
 
       if (Number.isFinite(deadline)) {
         deadlines.push(deadline)

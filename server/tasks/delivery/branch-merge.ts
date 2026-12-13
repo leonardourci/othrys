@@ -9,7 +9,6 @@ import type { TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
-import type { LandingRule } from './model.ts'
 import { taskLanding } from './rule.ts'
 
 const pendingLandings = new Map<string, Promise<Output>>()
@@ -31,17 +30,9 @@ function refuse({
 }
 
 function requireLander({
-  state,
-  card,
-  rule,
   meta,
-  fromMessage,
 }: {
-  state: TitanState
-  card: Card
-  rule: LandingRule
   meta: Meta
-  fromMessage?: string
 }): void {
   if (ownerActor({ actor: meta.actor })) {
     return
@@ -51,27 +42,6 @@ function requireLander({
     refuse({
       message: 'only the owner or Titan lands a task branch; report the work in worker.log instead',
       code: 'FORBIDDEN',
-    })
-  }
-
-  if (rule.merge === 'titan') {
-    return
-  }
-
-  const source = state.titanMessages?.find(message => message.id === fromMessage)
-
-  if (fromMessage && !source) {
-    refuse({
-      message: 'Owner message not found',
-      code: 'NOT_FOUND',
-    })
-  }
-
-  if (source?.action !== 'send' || !ownerActor({ actor: source.actor })) {
-    refuse({
-      message: `the owner lands the branch of task ${card.id}`,
-      code: 'FORBIDDEN',
-      help: ['Pass --from-message <id> with the owner\'s message that asks for it'],
     })
   }
 }
@@ -95,12 +65,10 @@ export async function mergeBranch({
   titanId,
   card,
   meta,
-  fromMessage,
 }: {
   titanId: string
   card: Card
   meta: Meta
-  fromMessage?: string
 }): Promise<Output> {
   const project = card.copy?.project ?? card.project ?? card.id
   const pending = pendingLandings.get(project)
@@ -129,9 +97,7 @@ export async function mergeBranch({
       titanId,
       state,
       card: current,
-      rule,
       meta,
-      fromMessage,
     })
   })()
 
@@ -153,23 +119,15 @@ async function landBranch({
   titanId,
   state,
   card,
-  rule,
   meta,
-  fromMessage,
 }: {
   titanId: string
   state: TitanState
   card: Card
-  rule: LandingRule
   meta: Meta
-  fromMessage?: string
 }): Promise<Output> {
   requireLander({
-    state,
-    card,
-    rule,
     meta,
-    fromMessage,
   })
   const intent = {
     type: 'task.copy' as const,
@@ -329,11 +287,7 @@ async function landBranch({
   }
 
   requireLander({
-    state: latest,
-    card: latestCard,
-    rule: latestRule,
     meta,
-    fromMessage,
   })
 
   if (meta.id !== undefined && Object.hasOwn(
@@ -344,9 +298,7 @@ async function landBranch({
       titanId,
       state: latest,
       card: latestCard,
-      rule: latestRule,
       meta,
-      fromMessage,
     })
   }
 
