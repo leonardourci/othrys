@@ -1,4 +1,3 @@
-import { applyReplyLine } from '#workers/steering.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
@@ -77,12 +76,12 @@ export function applyTask({
         latest,
         status: changesStatus ? latest : card.workerLog?.status,
       }
-      applyReplyLine({
-        card,
-        event,
-      })
 
-      if (latest.code === 'needs-you') {
+      if (card.needsYou?.audience === 'titan') {
+        card.needsYou = null
+      }
+
+      if (latest.code === 'needs-you' && card.needsYou?.audience !== 'owner') {
         card.needsYou = {
           id: event.id,
           at: event.at,
