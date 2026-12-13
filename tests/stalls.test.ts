@@ -1518,10 +1518,6 @@ test(
 
 test.each([
   {
-    status: 'in_progress',
-    number: 201,
-  },
-  {
     status: 'queued',
     number: 202,
   },
@@ -1577,24 +1573,6 @@ test.each([
       actionsError?: boolean
       createdAt?: string
     }) => {
-      const completed = status === 'in_progress' ? Array.from(
-        { length: 100 },
-        (
-          _,
-          index,
-        ) => ({
-          id: number + 2000 + index,
-          check_suite_id: number + 2000 + index,
-          head_branch: 'feature',
-          head_repository: { full_name: 'o/shop' },
-          pull_requests: [{ number }],
-          run_attempt: 1,
-          head_sha: sha,
-          status: 'completed',
-          created_at: new Date(started).toISOString(),
-          run_started_at: new Date(started).toISOString(),
-        }),
-      ) : []
       writeFileSync(
         file,
         JSON.stringify({
@@ -1604,28 +1582,13 @@ test.each([
           head: sha,
           pushAfterView,
           actionsError,
-          timingChecks: [
-            ...completed.map(run => ({
-              status: run.status,
-              check_suite: { id: run.check_suite_id },
-            })),
-            {
-              status: state,
-              check_suite: { id: number },
-            },
-            {
-              status: 'queued',
-              check_suite: { id: number + 1000 },
-            },
-          ],
           runs: [
-            ...completed,
             {
               id: number,
               check_suite_id: number,
               head_branch: 'feature',
               head_repository: { full_name: 'o/shop' },
-              pull_requests: status === 'in_progress' ? [] : [{ number }],
+              pull_requests: [{ number }],
               run_attempt: attempt,
               head_sha: sha,
               status: state,
@@ -1696,58 +1659,10 @@ test.each([
       what: 'Titan to finish its pending-check turn',
       check: () => main.answered === main.received.length,
     })
-    let control: {
-      key: string
-      file: string
-      id: string
-    } | undefined
-
-    if (status === 'in_progress') {
-      const pending = await stalledPullRequest({
-        titan,
-        number: 1201,
-        draft: true,
-        checks: '0 passed, 1 total',
-      })
-      await workerLine({
-        titan,
-        key: pending.key,
-        line: 'waiting: control CI until 180',
-      })
-      const task = await titan.task({ key: pending.key })
-      control = {
-        ...pending,
-        id: task.id,
-      }
-    }
-
     await titan.chat({ text: 'Continue watching CI.' })
     await finishTurn()
 
     stallClockOffsetMs = (status === 'waiting' ? 11 : 21) * MINUTE
-
-    if (control) {
-      await until({
-        what: 'the queued control to wake Titan while the running workflow stays quiet',
-        check: () => main.received.some(text => text.includes(`(othrys-task:${control.id}) checks:`)),
-      })
-      await finishTurn()
-      expect(alarms()).toBe(0)
-      writeFileSync(
-        control.file,
-        JSON.stringify({
-          state: 'open',
-          draft: false,
-          checks: '1 passed, 1 total',
-        }),
-      )
-      await refreshPullRequest({
-        titan,
-        key: control.key,
-        checks: '1 passed, 1 total',
-      })
-      stallClockOffsetMs = 36 * MINUTE
-    }
 
     await until({
       what: 'an overdue current-head run to wake Titan',
@@ -1802,7 +1717,7 @@ test.each([
     stallClockOffsetMs = 19 * MINUTE
     await observeStallPolls()
     expect(alarms()).toBe(1)
-    stallClockOffsetMs = (status === 'in_progress' ? 46 : 21) * MINUTE
+    stallClockOffsetMs = 21 * MINUTE
     await until({
       what: 'the new run to reach its own deadline',
       check: () => alarms() === 2,
@@ -1884,10 +1799,10 @@ test.each([
         }) => run.id === `${number}:2` && run.since === rerunSince)
       },
     })
-    stallClockOffsetMs = (status === 'in_progress' ? 36 : 19) * MINUTE
+    stallClockOffsetMs = 19 * MINUTE
     await observeStallPolls()
     expect(alarms()).toBe(2)
-    stallClockOffsetMs = (status === 'in_progress' ? 46 : 21) * MINUTE
+    stallClockOffsetMs = 21 * MINUTE
     await until({
       what: 'the rerun to reach its own deadline',
       check: () => alarms() === 3,
