@@ -173,6 +173,8 @@ export function VoiceControl({
   const downloaded = progress?.total ? ` ${Math.round(percentage)}%` : ''
   const size = small ? 'size-6.5 min-h-6.5' : 'size-(--spacing-composer-control) min-h-(--spacing-composer-control)'
   const height = small ? 'h-6.5' : 'h-(--spacing-composer-control)'
+  const buttonSize = chip ? `${height} min-h-6.5 gap-1.25 rounded-md px-2 py-0.5 text-meta` : `${size} rounded-full p-0`
+  const microphone = <Icon name="mic" size={ICON_SIZE.toolbar} />
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
   const failure = failureMessage({ voice })
   const noticeOpen = Boolean(failure) || phase === 'model-missing'
@@ -204,16 +206,17 @@ export function VoiceControl({
   if (phase === 'downloading') {
     return (
       <span className={`voice-control ${className}`} data-voice={phase}>
-        <ProgressRing value={percentage} label="Downloading voice input">
-          <Button
-            className={`${size} justify-center rounded-full p-0 text-muted`}
-            aria-label={label}
-            title={working}
-            disabled
-          >
-            <Icon name="mic" size={ICON_SIZE.toolbar} />
-          </Button>
-        </ProgressRing>
+        <Button
+          className={`${buttonSize} justify-center text-muted`}
+          aria-label={label}
+          title={working}
+          disabled
+        >
+          <ProgressRing value={percentage} label="Downloading voice input">
+            {microphone}
+          </ProgressRing>
+          {chip && <kbd>{VOICE_SHORTCUT_LABEL}</kbd>}
+        </Button>
       </span>
     )
   }
@@ -239,7 +242,7 @@ export function VoiceControl({
         </VoiceNotice>
       )}
       <Button
-        className={`${size} justify-center rounded-full p-0 ${failed ? 'text-red' : 'text-muted'}`}
+        className={`${buttonSize} justify-center ${failed ? 'text-red' : 'text-muted'}`}
         disabled={readOnly}
         aria-label={label}
         title={title}
@@ -252,9 +255,9 @@ export function VoiceControl({
           voice.toggle()
         }}
       >
-        <Icon name="mic" size={ICON_SIZE.toolbar} />
+        {microphone}
+        {chip && !failed && <kbd>{VOICE_SHORTCUT_LABEL}</kbd>}
       </Button>
-      {chip && !failed && <kbd>{VOICE_SHORTCUT_LABEL}</kbd>}
     </span>
   )
 }
