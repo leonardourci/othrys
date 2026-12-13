@@ -381,7 +381,7 @@ export function titanConversation({
         },
       })
 
-      if (!row || row.kind === 'titan' || row.kind === 'decision') {
+      if (!row || row.kind === 'titan') {
         continue
       }
 

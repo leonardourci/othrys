@@ -9,19 +9,17 @@ import { TITAN_CARD } from './identity.ts'
 import { contextReportStatus, isUpdate } from './context-notes.ts'
 import { INTERRUPTED, sessionId } from '#workers/session-attachments.ts'
 import { QUIET_REPLY, hostedTitan } from './titan.ts'
-import { REPLY_RULES, sealed, decisionsText, wakeCursor } from './wakes.ts'
+import { REPLY_RULES, sealed, wakeCursor } from './wakes.ts'
 import { background } from '#core/background.ts'
 import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { ownerGates } from '#tasks/owner-gates.ts'
 import { reasonLine } from './wake-reasons.ts'
 import { seenAt } from '#workers/presence.ts'
 import { wakeHandled } from '#routine-helper/state.ts'
 import type { Live } from '#core/host-types.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { pendingPermissions } from '#workers/permission-rules.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
@@ -386,27 +384,6 @@ export function createStallChecks({
     now: number
     recheck: number
   }): StallItem[] => {
-    const requests = pendingPermissions({ card })
-
-    if (requests.length) {
-      return requests.flatMap(p => {
-        const waited = p.at ? now - Date.parse(p.at) : 0
-
-        if (waited < stallDelay) {
-          return []
-        }
-
-        return [
-          {
-            id: `stall:${p.id}`,
-            card: card.id,
-            kind: 'permission',
-            detail: `${p.tool} has waited ${Math.round(waited / 1000)} s for an answer`,
-          },
-        ]
-      })
-    }
-
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
@@ -438,7 +415,10 @@ export function createStallChecks({
       ] : []
     }
 
-    if (ownerGates({ card }).length > 0) {
+    const waitingForOwner = card.needsYou?.audience === 'owner'
+      || card.attention.some(item => item.key !== INTERRUPTED && item.blocking && !item.answered)
+
+    if (waitingForOwner) {
       return []
     }
 
@@ -778,10 +758,8 @@ export function createStallChecks({
     })
     const stallText = ({
       items,
-      helper: picked = false,
     }: {
       items: StallItem[]
-      helper?: boolean
     }) => `<othrys-wake>Why you are woken:\n${items.map(item => sealed({
       text: reasonLine({
         state,
@@ -789,14 +767,7 @@ export function createStallChecks({
         kind: item.kind,
         detail: alarm({ stall: item }),
       }),
-    })).join('\n')}\n${recordContext({ titanId })} Its requests and agents show what waits. If it waits on the owner, tell them in one line of reply text unless an earlier reply or its question card already did. Otherwise answer what unambiguously fulfills the owner's accepted ask, escalate an unsettled choice, or nudge the worker. Reply only ${QUIET_REPLY} when it has already cleared or the owner was already told.\n${decisionsText({
-      state,
-      now,
-      pick: picked ? {
-        tasks: items.map(item => item.card),
-        asks: [],
-      } : undefined,
-    })}\n${REPLY_RULES}</othrys-wake>`
+    })).join('\n')}\n${recordContext({ titanId })} Its requests and agents show what waits. If it waits on the owner, tell them in one line of reply text unless an earlier reply or its task message already did. Otherwise answer what unambiguously fulfills the owner's accepted ask, escalate an unsettled choice, or nudge the worker. Reply only ${QUIET_REPLY} when it has already cleared or the owner was already told.\n${REPLY_RULES}</othrys-wake>`
     const mainOnly = new Set([
       ...routeUpdates({
         state,
@@ -818,11 +789,9 @@ export function createStallChecks({
       ) => ({
         task: item.card,
         seq: index,
-        question: false,
       })),
       prompt: ({ seqs }) => stallText({
         items: seqs.map(index => routine[index]!),
-        helper: true,
       }),
     }) : undefined
     const offered = batch?.seqs.map(index => routine[index]!) ?? []

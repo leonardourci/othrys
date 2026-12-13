@@ -1,6 +1,5 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
-import { askWording } from '#tasks/ask-state.ts'
-import { ownerActor, reportActor } from '#core/actors.ts'
+import { reportActor } from '#core/actors.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
@@ -12,15 +11,12 @@ const CONTEXT_NOTE_CHARS = 400
 const OUTCOME_CHARS = 600
 const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
-const QUESTION_CHARS = 90
-const ANSWER_CHARS = 180
 
 export interface ContextNote {
   id: string
   seq: number
   text: string
   task?: string
-  ownerAnswer?: boolean
   report?: boolean
   handled?: boolean
   from?: string
@@ -36,10 +32,6 @@ export const isUpdate = ({ note }: { note: ContextNote }) => note.report === tru
 export function unshownHelperUpdates({ state }: { state: TitanState }): ContextNote[] {
   return (state.contextNotes ?? []).filter(note => note.helper && !note.shown && isUpdate({ note }))
 }
-
-// Older snapshots recorded owner answers without metadata.
-const isOwnerAnswer = ({ note }: { note: ContextNote }) => note.ownerAnswer === true
-  || (!note.report && note.text.startsWith('Owner answered '))
 
 function line({
   text,
@@ -121,7 +113,6 @@ export function applyContextNotes({
     id = event.id,
     text,
     task = event.type === 'titan.message' ? event.data.task : event.cardId,
-    ownerAnswer = false,
     report = false,
     helper = false,
     routine: routineWork = false,
@@ -131,7 +122,6 @@ export function applyContextNotes({
     id?: string
     text: string
     task?: string
-    ownerAnswer?: boolean
     report?: boolean
     helper?: boolean
     routine?: boolean
@@ -145,7 +135,7 @@ export function applyContextNotes({
     }
 
     const retained = notes.filter(note => {
-      return report || ownerAnswer || note.report || isOwnerAnswer({ note }) || note.task !== task
+      return report || note.report || note.task !== task
     })
     const next: ContextNote = {
       id,
@@ -168,10 +158,6 @@ export function applyContextNotes({
       next.from = event.actor
     }
 
-    if (ownerAnswer) {
-      next.ownerAnswer = true
-    }
-
     if (report) {
       next.report = true
     }
@@ -180,9 +166,9 @@ export function applyContextNotes({
       ...retained,
       next,
     ]
-    const routine = pending.filter(note => !note.report && !isOwnerAnswer({ note }))
+    const routine = pending.filter(note => !note.report)
       .slice(-CONTEXT_NOTE_LIMIT)
-    state.contextNotes = pending.filter(note => note.report || isOwnerAnswer({ note })
+    state.contextNotes = pending.filter(note => note.report
       || routine.includes(note))
   }
 
@@ -212,57 +198,7 @@ export function applyContextNotes({
     })
   }
 
-  const answered = ({
-    id,
-    task = event.cardId,
-    title,
-    question,
-    answer,
-  }: {
-    id?: string
-    task?: string
-    title: string
-    question: string
-    answer: string
-  }) => add({
-    id,
-    task,
-    ownerAnswer: true,
-    text: `Owner answered ${line({
-      text: title,
-      limit: QUESTION_CHARS,
-    })}, "${line({
-      text: question,
-      limit: QUESTION_CHARS,
-    })}": ${line({
-      text: answer,
-      limit: ANSWER_CHARS,
-    })}`,
-  })
-
   const card = state.cards[event.cardId]
-
-  if (event.type === 'task.permission' && card && card.id !== TITAN_CARD
-    && event.data.status === 'allow' && ownerActor({ actor: event.actor })) {
-    const pending = card.permissions?.find(request => request.id === event.data.id
-      && request.session === event.data.session && request.status === 'pending')
-
-    for (const [
-      index,
-      answer,
-    ] of (event.data.answers ?? []).entries()) {
-      const question = pending?.questions?.[index]
-
-      if (question) {
-        answered({
-          id: `${event.id}:${index}`,
-          title: card.title,
-          question: question.question,
-          answer: answer.join('; '),
-        })
-      }
-    }
-  }
 
   if (event.type === 'task.wait-resumed' && card?.wait?.id === event.data.wait) {
     add({ text: `${card.title}: worker resume queued. ${event.data.message.text}` })
@@ -323,49 +259,6 @@ export function applyContextNotes({
       }
     }
   }
-
-  let task = event.cardId
-  let question: string | undefined
-  let answer: string | undefined
-  let ownerAnswered = ownerActor({ actor: event.actor })
-
-  if (event.type === 'card.replied' && event.data.state === 'queued' && event.data.decision) {
-    if (card?.replies?.some(reply => reply.id === event.data.reply)) {
-      return
-    }
-
-    question = event.data.answers
-    answer = event.data.decision?.answer
-    const source = event.data.decision.fromMessage
-
-    const ownerMessage = source && state.titanMessages?.some(message => message.id === source.id
-      && ownerActor({ actor: message.actor }))
-
-    if (ownerMessage) {
-      ownerAnswered = true
-    }
-  } else if (event.type === 'titan.message' && event.data.task) {
-    task = event.data.task
-    question = event.data.answers
-    answer = event.data.text
-  } else if (event.type === 'task.released') {
-    question = event.data.answers
-    answer = event.data.message.text
-  }
-
-  const target = state.cards[task]
-  const ask = target?.asks?.find(ask => ask.id === question && !ask.answered)
-
-  if (!ownerAnswered || task === TITAN_CARD || !target || !ask || answer === undefined) {
-    return
-  }
-
-  answered({
-    task,
-    title: target.title,
-    question: askWording({ ask }).question,
-    answer,
-  })
 }
 
 export function contextReportStatus({

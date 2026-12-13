@@ -192,8 +192,8 @@ export function titanMessages({
   }
 
   for (const message of messages) {
-    const report = reportActor({ actor: message.actor })
-    const role = message.actor === TITAN_ACTOR ? 'assistant' : message.actor === 'othrys' ? 'Othrys' : 'user'
+    const report = !message.toOwner && reportActor({ actor: message.actor })
+    const role = message.actor === TITAN_ACTOR ? 'assistant' : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
     const copies = deliveredWords({ message })
     const entered = message.enteredText ?? message.text
     const shown = message.details ? `${entered}\n\n${message.details}` : entered
@@ -246,7 +246,7 @@ export function titanMessages({
         final: message.actor === TITAN_ACTOR ? true : undefined,
         text: shown,
         at: message.at,
-        hidden: boundaries && message.kind !== 'divider' && (message.actor === 'othrys' || !!message.fromMessage || message.id.endsWith(':line')),
+        hidden: boundaries && message.kind !== 'divider' && (message.actor === 'othrys' || message.id.endsWith(':line')),
         ...(message.task ? { task: message.task } : {}),
         commit: message.commit,
       }
@@ -259,23 +259,6 @@ export function titanMessages({
           copies,
         })
       }
-    }
-  }
-
-  for (const {
-    message,
-    entry,
-  } of owned) {
-    if (message.answers) {
-      entry.answers = message.answers
-    }
-
-    if (message.discusses) {
-      entry.discusses = message.discusses
-    }
-
-    if (message.choice) {
-      entry.choice = message.choice
     }
   }
 

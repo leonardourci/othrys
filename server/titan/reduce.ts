@@ -240,16 +240,6 @@ export function applyTitan({
   }
 
   if (event.type === 'titan.message') {
-    if (event.data.reminderQuestions) {
-      const reminders = { ...state.questionReminders }
-
-      for (const key of event.data.reminderQuestions) {
-        reminders[key] = event.at
-      }
-
-      state.questionReminders = reminders
-    }
-
     const message = {
       ...event.data,
       id: event.id,
@@ -263,7 +253,19 @@ export function applyTitan({
     const card = event.data.task ? state.cards[event.data.task] : undefined
 
     if (card) {
-      if (ownerActor({ actor: event.actor })) {
+      if (event.data.toOwner) {
+        card.needsYou = {
+          id: event.id,
+          at: event.at,
+          actor: event.actor,
+          text: event.data.text,
+          audience: 'owner',
+        }
+      } else if (ownerActor({ actor: event.actor })) {
+        card.needsYou = null
+      }
+
+      if (!event.data.toOwner && ownerActor({ actor: event.actor })) {
         card.ask = [
           ...(card.ask ?? []),
           {

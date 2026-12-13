@@ -31,12 +31,9 @@ import { checkSettings, readSettings, saveSettings, settingsReceipt } from '#set
 import { defaultTitanSettings, readSettingsFile, TITAN_IDENTITY_FIELDS, updateSettingsFile, type TitanSettings } from '#settings/file.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { SETTING_FLAGS, sharedSettingFlags } from '#settings/cli.ts'
-import { titanActor } from '#core/request-context.ts'
-import { raisesPermission } from '#workers/permission-level.ts'
 import { requireStopAuthority } from '#core/stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { titanInscribe } from './inscribe-cli.ts'
-import { titanQuestion } from './questions-cli.ts'
 import type { UpgradeOperation } from '#upgrade/model.ts'
 import { randomUUID } from 'node:crypto'
 
@@ -291,19 +288,6 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         }),
       }) : undefined
 
-      const titanRequest = titanActor({ actor: m.actor })
-
-      if (titanRequest && session && raisesPermission({
-        harness: session.agent.provider === 'codex' ? 'codex' : 'claude',
-        before: state.cards[TITAN_CARD]?.settings?.mode,
-        after: session.settings?.mode,
-      })) {
-        inform({
-          reason: 'Titan permission level increased through its session',
-          clear: 'Review the Titan session in the UI.',
-        })
-      }
-
       const titan: TitanIdentity = {
         name: 'Titan',
         ...kept,
@@ -479,10 +463,6 @@ export const TITAN_OPTIONS: Options = {
 async function titanCommand({ args }: { args: string[] }): Promise<Output> {
   if (args[0] === 'remove') {
     return removeTitanCommand({ args })
-  }
-
-  if (args[0] === 'ask') {
-    return await titanQuestion({ args: args.slice(1) })
   }
 
   if (args[0] === 'processed') {

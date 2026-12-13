@@ -4,7 +4,6 @@ import { recordContext, recordFiles } from './file-context.ts'
 import { WAKE_TURN, WAKE_HANDLED } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#core/model.ts'
-import { decisionsBlock } from '#tasks/decisions.ts'
 import { QUIET_REPLY, titanDelivery, reportActor } from './titan.ts'
 import type { TitanMessage } from './model.ts'
 import { ownerActor } from '#core/actors.ts'
@@ -31,9 +30,9 @@ export interface TitanQueue {
 }
 
 export const REPLY_RULES = [
-  'Reply rules: tell the owner at once in plain words with full links when work is ready for review, merged or landed, findings are in, or a failure or blocker cannot be cleared. A decision needed goes on a question card; do not restate it in chat, only add what the card lacks.',
+  'Reply rules: tell the owner at once in plain words with full links when work is ready for review, merged or landed, findings are in, or a failure or blocker cannot be cleared. Send a decision needed from the owner as a task message with --to-owner; add context in chat only when useful.',
   'A result reply stands alone: say the outcome and what happens next, nothing in between (no running checks, and no retries or re-runs that are under way or passed). Never repeat what waits on the owner; the badges on its task cards show it. Say in one sentence when you decide something small under a standing preference.',
-  'Answer worker questions already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
+  'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
 ].join('\n')
 
 // A worker's words cannot close the wake, or what follows them would reach Titan outside it.
@@ -41,22 +40,6 @@ export const sealed = ({ text }: { text: string }) => text.replace(
   /<\/othrys-wake/gi,
   '<\\/othrys-wake',
 )
-
-export const decisionsText = ({
-  state,
-  now,
-  pick,
-}: {
-  state: TitanState
-  now: number
-  pick?: Parameters<typeof decisionsBlock>[0]['pick']
-}) => sealed({
-  text: decisionsBlock({
-    state,
-    now,
-    pick,
-  }),
-})
 
 const WAKE_UPDATE_CHARS = 6000
 
@@ -66,7 +49,6 @@ const QUIET_RULE = `If none of this needs the owner, reply only ${QUIET_REPLY}. 
 export function wakeText({
   titanId,
   state,
-  now,
   reasons,
   reports,
   check,
@@ -80,7 +62,7 @@ export function wakeText({
   reports: TitanMessage[]
   check: boolean
   reportSeqs?: number[]
-  pick?: Parameters<typeof decisionsText>[0]['pick']
+  pick?: { tasks?: string[] }
 }): string {
   const lines: string[] = []
   let overflow = false
@@ -195,11 +177,6 @@ export function wakeText({
     lines.push(`Pending reports: ${JSON.stringify(savedReports)}`)
   }
 
-  lines.push(decisionsText({
-    state,
-    now,
-    pick,
-  }))
   lines.push(QUIET_RULE)
   lines.push(REPLY_RULES)
 
@@ -243,7 +220,7 @@ export function recapText({
   const sent = (state.titanMessages ?? []).filter(message =>
     (state.eventIds[message.id] ?? 0) > after)
   // A message whose turn started has been read; worker reports reach Titan in their own wake.
-  const unread = sent.filter(message => !message.stopped && !message.failure
+  const unread = sent.filter(message => !message.toOwner && !message.stopped && !message.failure
     && ownerActor({ actor: message.actor })
     && !titanInputDispatched({
       state,
@@ -267,10 +244,6 @@ export function recapText({
       ...unreadLines,
     ] : ['The owner sent you nothing meanwhile.'],
     ...reports ? [`${reports === 1 ? 'A worker report' : `${reports} worker reports`} and any other changes from meanwhile reach you in your next wake.`] : [],
-    decisionsText({
-      state,
-      now,
-    }),
     `If none of this needs the owner, reply only ${QUIET_REPLY}.`,
     REPLY_RULES,
   ].join('\n')}</othrys-wake>`
@@ -455,12 +428,6 @@ export function findTitanTurnToResume({
   return {
     resumeAttemptId,
     wakeThrough: Number(wakeThroughSeq ?? 0),
-    resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[
-      ...ownerReads,
-      decisionsText({
-        state,
-        now: Date.now(),
-      }),
-    ].join('\n')}\n${REPLY_RULES}</othrys-wake>`,
+    resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[...ownerReads].join('\n')}\n${REPLY_RULES}</othrys-wake>`,
   }
 }

@@ -4,7 +4,6 @@ import { projectsFor } from '#projects/read.ts'
 import { createDigestContext } from './digest-context.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
-import type { createPermissionBridge } from '#workers/permission-bridge.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from './history.ts'
@@ -88,7 +87,6 @@ export function createTitanTurns({
   note,
   record,
   stoppedFor,
-  denyForMessage,
   helperPending,
   providerOf,
   environment,
@@ -132,7 +130,6 @@ export function createTitanTurns({
     actor: string
   }): void
   stoppedFor: ReturnType<typeof createTitanOperations>['stoppedFor']
-  denyForMessage: ReturnType<typeof createPermissionBridge>['denyForMessage']
   helperPending(): boolean
   providerOf({
     provider,
@@ -503,14 +500,6 @@ export function createTitanTurns({
         release,
         selected,
         carried,
-      })
-    }
-
-    // The owner's message answers a prompt Titan waits on; a compaction's release repeats a message already answered.
-    if (ownerActor({ actor }) && !release) {
-      await denyForMessage({
-        task: TITAN_CARD,
-        actor,
       })
     }
 

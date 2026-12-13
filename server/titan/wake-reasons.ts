@@ -1,7 +1,5 @@
-import { agentActivity } from '#workers/activity.ts'
 import { projectedAttention, sessionTask } from '#workers/session-attachments.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
-import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
 import { clip } from './digest.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { agentActor, hostedTitan, othrysRunsTitan, reportActor } from './titan.ts'
@@ -11,7 +9,6 @@ import { log } from '#core/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
 import {
-  canonicalPullRequestUrl,
   cardLanding,
   failedChecks,
   newChangeRequests,
@@ -25,10 +22,10 @@ import { taskMention } from './mentions.ts'
 import { doneCheckText } from '#tasks/delivery/done-check.ts'
 import { answeredRequestId } from '#workers/steering.ts'
 
-export type WakeKind = 'declared' | 'asked' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
+export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
-  | 'approved merge is green' | 'quiet' | 'stopped' | 'wait recheck' | 'not confirmed' | 'reminder due' | 'queue released'
-  | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'permission' | 'slot free'
+  | 'quiet' | 'stopped' | 'wait recheck' | 'not confirmed' | 'reminder due' | 'queue released'
+  | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'slot free'
   | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'unanswered'
 
 export interface WakeReason {
@@ -38,7 +35,7 @@ export interface WakeReason {
   pullRequestUrl?: string
 }
 
-type QuietReason = 'titan action' | 'titan merge' | 'merge requested' | 'settled'
+type QuietReason = 'titan action' | 'titan merge'
 
 const QUOTE_CHARS = 200
 
@@ -57,11 +54,6 @@ export function reasonLine({
 
   return `- ${ref}${kind}${detail ? `: ${detail}` : ''}`
 }
-
-export const quote = ({ text }: { text: string }) => `"${clip({
-  text,
-  size: QUOTE_CHARS,
-})}"`
 
 // Every check on an open, ready pull request has finished, and the result or the readiness is new.
 function checksSettled({
@@ -124,39 +116,6 @@ function slotFree({ state }: { state: TitanState }): WakeReason[] {
   ]
 }
 
-export function mergeApproved({
-  state,
-  card,
-  url,
-}: {
-  state: TitanState
-  card: Card
-  url?: string
-}): boolean {
-  if (agentActivity({
-    card,
-    cards: state.cards,
-    sessions: state.sessions,
-  }) === 'working') {
-    return false
-  }
-
-  if (url !== undefined && mergeApproval({
-    state,
-    card,
-    url,
-  })) {
-    return true
-  }
-
-  const rule = cardLanding({
-    card,
-    projects: state.projects ?? [],
-  })
-
-  return rule?.merge === 'titan'
-}
-
 const checksDetail = ({ link }: { link: Link }) =>
   `${link.url} ${failedChecks({ checks: link.checks }) ? 'red' : 'green'} (${link.checks})`
 
@@ -217,24 +176,11 @@ function linkReasons({
     before,
     after,
   }) && !othrysMerges) {
-    if (!failed && mergeApproved({
-      state,
-      card,
-      url: after.url,
-    })) {
-      reasons.push({
-        kind: 'approved merge is green',
-        card: card.id,
-        detail: `${after.url} (${after.checks})`,
-        pullRequestUrl: after.url,
-      })
-    } else {
-      reasons.push({
-        kind: 'checks',
-        card: card.id,
-        detail: checksDetail({ link: after }),
-      })
-    }
+    reasons.push({
+      kind: 'checks',
+      card: card.id,
+      detail: checksDetail({ link: after }),
+    })
   } else if (unwatched && failed > failedChecks({ checks: before?.checks })) {
     reasons.push({
       kind: 'checks',
@@ -280,7 +226,7 @@ function linkReasons({
   return reasons
 }
 
-// A worker's new question, a working turn it ended without saying why, or a session that ended with its pull request unwatched.
+// A session that ended with its pull request unwatched.
 function pushReasons({
   card,
   event,
@@ -288,23 +234,8 @@ function pushReasons({
   card: Card
   event: PushedEvent
 }): WakeReason[] {
-  const {
-    before,
-    attention,
-    activity,
-  } = event.data
-  const open = ({ list }: { list?: Card['attention'] }) => (list ?? []).filter(a => a.blocking && !a.answered)
-  const asked = open({ list: before?.attention }).map(a => a.key)
-  const pending = new Set(open({ list: card.attention }).map(a => a.key))
-  // A push that first reports attention has nothing earlier to compare against.
-  const questions = before?.attention
-    ? open({ list: attention }).filter(a => !asked.includes(a.key) && pending.has(a.key))
-    : []
-  const reasons: WakeReason[] = questions.map(a => ({
-    kind: 'asked',
-    card: card.id,
-    detail: `${a.key}: ${quote({ text: a.text ?? a.questions?.map(q => q.question).join(' ') ?? a.kind })}`,
-  }))
+  const { activity } = event.data
+  const reasons: WakeReason[] = []
   const unwatched = unwatchedPullRequests({ card })
 
   if (activity === 'ended' && unwatched.length) {
@@ -349,53 +280,14 @@ function ordinaryReasons({
   }
 
   if (event.type === 'titan.message') {
-    const {
-      task,
-      ask,
-      text,
-    } = event.data
-
-    const card = task ? state.cards[task] : undefined
-    const approved = card?.asks?.find(a => a.id === ask || a.id === event.data.answers)
-    const approvedUrl = approved?.url ? canonicalPullRequestUrl({
-      cards: Object.values(state.cards),
-      url: approved.url,
-    }) : undefined
-    const link = card?.links.find(l => l.url === approvedUrl)
-
-    const runsHere = othrysRunsTitan({ state })
-
-    if (runsHere && card && link && approved?.answered === event.id && mergeApproval({
-      state,
-      card,
-      url: link.url,
-    })
-      && link.state === 'open' && link.draft === false && ranChecks({ checks: link.checks })
-      && !failedChecks({ checks: link.checks }) && !pendingChecks({ checks: link.checks })) {
-      return [
-        {
-          kind: 'approved merge is green',
-          card: card.id,
-          detail: `${link.url} (${link.checks})`,
-          pullRequestUrl: link.url,
-        },
-      ]
-    }
-
     if (!reportActor({ actor: event.actor }) || !othrysRunsTitan({ state })) {
       return []
     }
 
-    const question = task ? state.cards[task]?.asks?.find(a => a.id === ask)?.question : undefined
-
     return [
-      ask ? {
-        kind: 'asked',
-        card: task,
-        detail: `${ask}: ${quote({ text: question ?? text })}`,
-      } : {
+      {
         kind: 'report',
-        card: task,
+        card: event.data.task,
         detail: `from ${event.actor}, in the since-last-turn report lines`,
       },
     ]
@@ -439,10 +331,6 @@ function ordinaryReasons({
         text,
       } = event.data
 
-      const question = code === 'needs-you'
-        ? ` Answer with \`othrys answer ${card.id} ${event.id} --text "<answer>"\`.`
-        : ''
-
       if (event.data.checkCopy) {
         return []
       }
@@ -455,7 +343,7 @@ function ordinaryReasons({
           {
             kind: code === 'reply' ? 'reply' : 'declared',
             card: card.id,
-            detail: `${code}: ${text}${question}`,
+            detail: `${code}: ${text}`,
           },
         ] : []
     }
@@ -475,14 +363,6 @@ function ordinaryReasons({
           detail: `done: ${event.data.text}. Git: ${doneCheckText({ check: event.data })}`,
         },
       ]
-    case 'task.permission':
-      return event.data.status === 'pending' ? [
-        {
-          kind: 'permission',
-          card: card.id,
-          detail: `${event.data.tool} waits for an answer`,
-        },
-      ] : []
     case 'task.reminder-due':
       return event.data.grouped ? [] : [
         {
@@ -542,28 +422,8 @@ function changesReadiness({
       return Boolean(event.data.before) !== Boolean(event.data.after)
         || event.data.before?.state !== event.data.after?.state
     case 'card.outcome':
-      return Boolean(event.undoes || event.data.closes?.length)
+      return Boolean(event.undoes)
         || event.data.before?.state !== event.data.after?.state
-    case 'task.edited': {
-      if (!event.data.attention) {
-        return false
-      }
-
-      const blocking = ({ attention }: { attention?: Card['attention'] }) => (attention ?? [])
-        .filter(item => item.blocking && !item.answered).map(item => item.key)
-        .sort()
-        .join(',')
-
-      const beforeBlocking = blocking({ attention: event.data.before?.attention })
-      const afterBlocking = blocking({ attention: event.data.attention })
-
-      return beforeBlocking !== afterBlocking
-    }
-    case 'titan.message':
-      return Boolean(event.data.answers)
-    case 'card.replied':
-      return event.data.accepted === true
-        || (event.data.state === 'delivered' && Boolean(event.data.answers || event.data.decision))
     case 'task.dependencies':
     case 'task.held':
     case 'task.released':
@@ -572,11 +432,6 @@ function changesReadiness({
     case 'task.report-reviewed':
     case 'task.landing':
     case 'task.project':
-    case 'task.asked':
-    case 'task.ask.closed':
-    case 'task.ask.deferred':
-    case 'task.ask.reopened':
-    case 'task.permission':
       return true
     default:
       return false
@@ -715,11 +570,9 @@ function allReasons({
 }
 
 function quietBecause({
-  state,
   event,
   reason,
 }: {
-  state: TitanState
   event: TitanEvent
   reason: WakeReason
 }): QuietReason | undefined {
@@ -736,17 +589,6 @@ function quietBecause({
 
   if (event.actor === TITAN_ACTOR && reason.card !== undefined && reason.card === changedCard) {
     return 'titan action'
-  }
-
-  if (reason.kind === 'approved merge is green') {
-    const link = event.type === 'card.linked' ? event.data.after : pullRequestForFact({
-      state,
-      reason,
-    })
-
-    if (link?.mergeAttempt && link.state === 'open') {
-      return 'merge requested'
-    }
   }
 
   return undefined
@@ -770,7 +612,6 @@ function triageEvent({
     event,
   })) {
     const why = quietBecause({
-      state,
       event,
       reason,
     })
@@ -802,7 +643,7 @@ export const eventReasons = ({
   event,
 }).wake
 
-export function logQuiet({
+function logQuiet({
   titanId,
   seq,
   reason,
@@ -821,50 +662,6 @@ export function logQuiet({
     name: reason.kind,
     status: why,
   })
-}
-
-function pullRequestForFact({
-  state,
-  reason,
-}: {
-  state: TitanState
-  reason: WakeReason
-}): Link | undefined {
-  if (!reason.card || !reason.pullRequestUrl) {
-    return undefined
-  }
-
-  const url = canonicalPullRequestUrl({
-    cards: Object.values(state.cards),
-    url: reason.pullRequestUrl,
-  })
-
-  return state.cards[reason.card]?.links.find(link => link.url === url)
-}
-
-export function mergeFactSettled({
-  state,
-  reason,
-}: {
-  state: TitanState
-  reason: WakeReason
-}): boolean {
-  if (reason.kind !== 'approved merge is green') {
-    return false
-  }
-
-  const link = pullRequestForFact({
-    state,
-    reason,
-  })
-
-  if (link?.state !== 'open' || link.draft || link.mergeAttempt) {
-    return true
-  }
-
-  const { checks } = link
-
-  return !ranChecks({ checks }) || failedChecks({ checks }) > 0 || pendingChecks({ checks }) > 0
 }
 
 export function wakeReasons({

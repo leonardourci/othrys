@@ -11,7 +11,7 @@ import { INTERRUPTED } from '#workers/session-attachments.ts'
 import { othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { unshownHelperUpdates } from './context-notes.ts'
-import { logQuiet, reasonLine, mergeFactSettled, type WakeReason } from './wake-reasons.ts'
+import { reasonLine, type WakeReason } from './wake-reasons.ts'
 import { wakeCursor, wakeText, type QueuedUpdate } from './wakes.ts'
 import { wakeId, WAKE_ID } from './wake-ids.ts'
 
@@ -92,61 +92,6 @@ export function createWakeQueue({
       }))),
   ]
 
-  const pruneSettledFacts = ({ state }: { state: TitanState }) => {
-    const dropped = new Set<number>()
-
-    for (const { seq } of updates) {
-      const reasons = reasonsBySequence.get(seq)
-
-      const alreadyRead = seq <= readThrough && !parked.has(seq)
-
-      if (!reasons?.length || alreadyRead || readingParked.includes(seq)) {
-        continue
-      }
-
-      const pending = reasons.filter(reason => {
-        if (!mergeFactSettled({
-          state,
-          reason,
-        })) {
-          return true
-        }
-
-        logQuiet({
-          titanId,
-          seq,
-          reason,
-          why: 'settled',
-        })
-
-        return false
-      })
-
-      if (pending.length === reasons.length) {
-        continue
-      }
-
-      if (pending.length) {
-        reasonsBySequence.set(
-          seq,
-          pending,
-        )
-        continue
-      }
-
-      reasonsBySequence.delete(seq)
-      parked.delete(seq)
-      dropped.add(seq)
-    }
-
-    if (!dropped.size) {
-      return
-    }
-
-    updates = updates.filter(update => !dropped.has(update.seq))
-    queued()
-  }
-
   // One check turn at a time; a busy Titan is woken when its turn finishes.
   const armWake = () => {
     if (!closing() && !wakeTimer && (wakeThrough || helperPending())) {
@@ -186,7 +131,6 @@ export function createWakeQueue({
       reportSeqs: seqs,
       pick: {
         tasks: updates.filter(update => chosen.has(update.seq)).map(update => update.card),
-        asks: reports.flatMap(message => message.ask ?? []),
       },
     })
   }
@@ -217,7 +161,6 @@ export function createWakeQueue({
             event.seq,
             {
               task,
-              question: event.type === 'titan.message' && !!event.data.ask,
             },
           ],
         ] as const : []
@@ -258,7 +201,6 @@ export function createWakeQueue({
       return
     }
 
-    pruneSettledFacts({ state })
     const batch = helperBatch({
       items: routeUpdates({
         state,
@@ -330,7 +272,6 @@ export function createWakeQueue({
       return
     }
 
-    pruneSettledFacts({ state })
     const open = helperOpen({ state })
     // Updates the helper can take wait for its next batch rather than riding along with main's.
     const helperSeqs = new Set(open ? routeUpdates({
@@ -373,7 +314,7 @@ export function createWakeQueue({
     const reports = (state.titanMessages ?? []).filter(message => {
       const seq = state.eventIds[message.id]
 
-      if (seq === undefined || !reportActor({ actor: message.actor })) {
+      if (message.toOwner || seq === undefined || !reportActor({ actor: message.actor })) {
         return false
       }
 
