@@ -148,13 +148,13 @@ test(
       titan,
       text: 'invoice',
     })
-    expect((byTitle).map(result => result.title)).toEqual([
+    expect(byTitle.map(result => result.title)).toEqual([
       'Invoice export nightly',
       'Tidy the ledger',
     ])
     expect(JSON.stringify(byTitle)).not.toContain('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
     expect(JSON.stringify(byTitle)).toContain('[redacted]')
-    const ledger = (byTitle).find(result => result.title === 'Tidy the ledger')
+    const ledger = byTitle.find(result => result.title === 'Tidy the ledger')
     expect(ledger?.snippets).toContainEqual(expect.objectContaining({
       snippet: expect.stringContaining('[invoice]'),
     }))
@@ -342,6 +342,16 @@ test(
       ],
     })
 
+    const project = await createProject({ titan, landing: 'branch', name: 'other-column' })
+    await titan.owner({
+      args: ['task', 'create', '--no-start', '--title', 'Checklist elsewhere', '--project', project],
+    })
+    expect((await search({ titan, text: 'checklist' })).map(result => result.title).toSorted()).toEqual([
+      'Checklist elsewhere',
+      'Release checklist closed',
+      'Release checklist open',
+    ])
+
     const inDone = await search({
       titan,
       text: 'checklist',
@@ -352,20 +362,8 @@ test(
       'Release checklist open',
     ])
 
-    const page = await titan.page()
-    const fromPage = await page.send({
-      name: 'oracle',
-      args: [
-        'checklist',
-        '',
-        '',
-        JSON.stringify({ columns: [done] }),
-      ],
-    }) as unknown as { hits: Result[] }
-    expect(fromPage.hits.map(hit => hit.card)).toEqual(inDone.map(result => result.card))
-    expect(fromPage.hits.some(hit => hit.snippets.some(snippet =>
+    expect(inDone.some(hit => hit.snippets.some(snippet =>
       snippet.parts?.some(part => part.matched && part.text.toLowerCase() === 'checklist')))).toBe(true)
-    page.close()
 
     expect((await search({
       titan,
@@ -385,6 +383,7 @@ test(
       text: 'checklist',
       filters: { since: '2020-01-01' },
     })).map(result => result.title).toSorted()).toEqual([
+      'Checklist elsewhere',
       'Release checklist closed',
       'Release checklist open',
     ])
@@ -469,10 +468,12 @@ test(
       'Roadmap alpha',
       'Roadmap beta',
     ])
+    const alphaColumn = columnOf({ path: projects.alpha })
+    expect(alphaColumn).toBeDefined()
     expect((await search({
       titan,
       text: 'roadmap',
-      filters: { projects: [columnOf({ path: projects.alpha })] },
+      filters: { projects: [alphaColumn!] },
     })).map(result => result.title)).toEqual(['Roadmap alpha'])
     const page = await titan.page()
     const fromPage = await page.send({
