@@ -222,7 +222,7 @@ function updateRow({
       data: data as RepliedEvent['data'],
       actor: event.actor,
     })
-  // KEEP: The queued reply already represents this message in Activity.
+      // KEEP: The queued reply already represents this message in Activity.
     case 'titan.message': {
       if (data.toOwner) {
         return {

@@ -2,7 +2,13 @@ import type { AnswerMessage, Card } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
 
 type AskAudience = 'titan' | 'owner'
-const LEGACY_PROMPTS = new Set(['permission', 'question', 'form', 'plan', 'input'])
+const LEGACY_PROMPTS = new Set([
+  'permission',
+  'question',
+  'form',
+  'plan',
+  'input',
+])
 
 export interface Ask {
   id: string
