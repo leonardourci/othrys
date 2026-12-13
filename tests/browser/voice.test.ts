@@ -1464,8 +1464,8 @@ test(
         samples.fill(state.waveformLevel ?? 0)
       }
     })
-    await page.clock.install()
-    await page.clock.pauseAt(new Date())
+    await page.clock.install({ time: new Date('2024-12-10T08:00:00Z') })
+    await page.clock.pauseAt(new Date('2024-12-10T08:00:01Z'))
     await page.keyboard.press('Alt+KeyT')
     await stop.waitFor()
     await page.clock.runFor(200)
