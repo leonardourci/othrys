@@ -35,10 +35,6 @@ export function agentActivity({
   const observed = session?.sessionActivity ?? session?.activity
   const activity = observed ?? card.sessionActivity ?? card.activity
 
-  if (activity === 'ended' || activity === 'interrupted') {
-    return 'stopped'
-  }
-
   // The page has only shown cards, so it reads the server's answer instead.
   const childSeen = () => Object.values(cards ?? {}).some(child =>
     child.agent?.agentId && child.agent.provider === agent.provider
@@ -52,6 +48,10 @@ export function agentActivity({
 
   if (activity === 'working' || childWorking) {
     return 'working'
+  }
+
+  if (activity === 'ended' || activity === 'interrupted') {
+    return 'stopped'
   }
 
   return activity === 'finished' ? 'finished' : undefined
