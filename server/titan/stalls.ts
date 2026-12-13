@@ -710,22 +710,20 @@ export function createStallChecks({
       ...stalls,
       ...unconfirmed,
       ...uncovered,
-    ]
+    ].map(item => ({
+      ...item,
+      count: (lastDelivery({ stall: item })?.count ?? 0) + 1,
+      reset: state.cards[item.card]?.workerAlarmReset ?? '',
+    }))
 
     if (!fired.length) {
       return
     }
 
-    const deliveries = new Map(fired.map(item => [
-      item,
-      {
-        count: (lastDelivery({ stall: item })?.count ?? 0) + 1,
-        reset: state.cards[item.card]?.workerAlarmReset ?? '',
-      },
-    ]))
+    type Delivery = (typeof fired)[number]
 
-    const alarm = ({ stall }: { stall: StallItem }) => {
-      const count = deliveries.get(stall)!.count
+    const alarm = ({ stall }: { stall: Delivery }) => {
+      const { count } = stall
 
       if (count === 1 && stall.kind !== 'stopped') {
         return stall.detail
@@ -738,12 +736,11 @@ export function createStallChecks({
       return `${stall.detail} (alarm ${count}${deep})`
     }
 
-    const delivered = async ({ items }: { items: StallItem[] }) => {
+    const delivered = async ({ items }: { items: Delivery[] }) => {
       const at = clock()
 
       for (const item of items) {
-        const delivery = deliveries.get(item)!
-        const count = delivery.count
+        const { count } = item
 
         if (item.kind === 'stopped' || item.kind === 'wait recheck') {
           const kind = item.kind === 'stopped' ? 'stopped' : 'wait-lapsed'
@@ -755,7 +752,7 @@ export function createStallChecks({
           }
 
           if (item.kind === 'stopped' && !item.id.startsWith(REFUSED_ALARM_PREFIX)) {
-            data.reset = delivery.reset
+            data.reset = item.reset
           }
 
           // A crash between delivery and this write may repeat the alarm.
@@ -793,7 +790,7 @@ export function createStallChecks({
     const stallText = ({
       items,
     }: {
-      items: StallItem[]
+      items: Delivery[]
     }) => `<othrys-wake>Why you are woken:\n${items.map(item => sealed({
       text: reasonLine({
         state,
