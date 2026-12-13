@@ -3,8 +3,10 @@ import type { Voice } from './voice-input.ts'
 import { isVoiceBusy, isVoiceError } from './voice-input.ts'
 
 type Control = {
-  scope: RefObject<HTMLElement | null> | null
+  scope: RefObject<HTMLElement | null>
   enabled: boolean
+  fallback: boolean
+  selection: boolean
   voice: Voice
 }
 
@@ -15,11 +17,19 @@ const canDiscard = ({ voice }: Control) =>
   voice.phase === 'recording' || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
 
 function targetFor({ active }: { active: Element | null }) {
-  const all = [...controls].filter(control => control.enabled)
+  const all = [...controls].filter(control => control.enabled
+    && !control.scope.current?.closest('[data-titan-workspace][data-active=false]'))
+  const editing = active instanceof HTMLElement && active.isContentEditable
+  const selected = window.getSelection()
+  const passage = selected && !selected.isCollapsed
+    ? all.find(control => control.selection && control.scope.current?.contains(selected.anchorNode)
+      && control.scope.current.contains(selected.focusNode))
+    : undefined
 
   return [...controls].find(control => control.voice.phase === 'recording')
-    ?? all.find(control => control.scope?.current?.contains(active))
-    ?? all.find(control => control.scope === null)
+    ?? passage
+    ?? all.find(control => editing && !control.selection && control.scope.current?.contains(active))
+    ?? all.find(control => control.fallback && control.scope.current?.closest('[data-titan-workspace]')?.getAttribute('data-active') === 'true')
 }
 
 // eslint-disable-next-line othrys/object-params -- Event listener signature.
@@ -66,16 +76,24 @@ export function useVoiceShortcut({
   voice,
   scope,
   enabled = true,
+  fallback = false,
+  selection = false,
 }: {
   voice: Voice
   enabled?: boolean
-  scope: RefObject<HTMLElement | null> | null
+  fallback?: boolean
+  selection?: boolean
+  scope: RefObject<HTMLElement | null>
 }) {
   const control = useRef<Control>({
     scope,
     enabled,
+    fallback,
+    selection,
     voice,
   })
+  control.current.selection = selection
+  control.current.fallback = fallback
   control.current.enabled = enabled
   control.current.scope = scope
   control.current.voice = voice

@@ -1,3 +1,4 @@
+import { TITAN_CARD } from '#titan/identity.ts'
 import { ComposerAction, ComposerBar, ComposerFrame } from './composer-ui.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { commandBytes, MAX_MESSAGE_BYTES } from '#core/server-protocol.ts'
@@ -93,6 +94,7 @@ export function Composer({
   const voice = useFieldVoice({
     field,
     scope: form,
+    fallback: card === TITAN_CARD,
   })
 
   const write = ({

@@ -569,7 +569,8 @@ export function Messages({
   })
   useVoiceShortcut({
     voice: selectionVoice,
-    scope: null,
+    scope: root,
+    selection: true,
     enabled: selection !== null,
   })
   const toolbarPassage = selection ?? (selectionVoice.phase === 'idle' ? null : dictated.current)

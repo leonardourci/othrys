@@ -206,7 +206,13 @@ const liveEnds = ({ field }: { field: HTMLElement }) => {
   } : undefined
 }
 
-export function selectionEnds({ field }: { field: HTMLElement }) {
+export function selectionEnds({
+  field,
+  fallback = 0,
+}: {
+  field: HTMLElement
+  fallback?: number
+}) {
   const live = liveEnds({ field })
 
   if (live) {
@@ -217,16 +223,25 @@ export function selectionEnds({ field }: { field: HTMLElement }) {
   }
 
   return live ?? rememberedSelections.get(field) ?? {
-    anchor: 0,
-    focus: 0,
+    anchor: fallback,
+    focus: fallback,
   }
 }
 
-export function selectionRange({ field }: { field: HTMLElement }) {
+export function selectionRange({
+  field,
+  fallback = 0,
+}: {
+  field: HTMLElement
+  fallback?: number
+}) {
   const {
     anchor,
     focus,
-  } = selectionEnds({ field })
+  } = selectionEnds({
+    field,
+    fallback,
+  })
 
   return {
     start: Math.min(
