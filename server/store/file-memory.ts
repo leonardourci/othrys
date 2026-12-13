@@ -8,6 +8,8 @@ import { readHomeFilesSteps, type FileLog, type TitanFiles } from './file-home.t
 import { plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import type { FileSnapshot } from './snapshot.ts'
 
+export const STATE_CACHE_VERSION = 2
+
 export interface AcceptedFact {
   id: string
   n: number
@@ -51,7 +53,7 @@ interface CachedSegment<Value> {
 }
 
 interface CachedMemory<Titan, Task> {
-  v: 1
+  v: typeof STATE_CACHE_VERSION
   content: {
     titan: CachedSegment<Titan> & { worker: number }
     tasks: Record<string, CachedSegment<Task>>
@@ -264,7 +266,8 @@ export function cachedMemory<Titan, Task>({
 }): CachedMemory<Titan, Task> | undefined {
   const cache = snapshot.state as Partial<CachedMemory<Titan, Task>> | null
 
-  if (!cache || cache.v !== 1 || !cache.content || !cachedSegment({ value: cache.content.titan })
+  if (!cache || cache.v !== STATE_CACHE_VERSION || !cache.content
+    || !cachedSegment({ value: cache.content.titan })
     || !Number.isSafeInteger(cache.content.titan.worker) || cache.content.titan.worker < 0
     || !cache.content.tasks || typeof cache.content.tasks !== 'object' || Array.isArray(cache.content.tasks)
     || !Object.values(cache.content.tasks).every(value => cachedSegment({ value }))
@@ -539,7 +542,7 @@ export function fileMemorySnapshot<Titan, Task>({
     at,
     ...positions,
     state: {
-      v: 1,
+      v: STATE_CACHE_VERSION,
       content,
       digest: cacheDigest({
         snapshot: positions,

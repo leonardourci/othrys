@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { COMPONENT, titanFiles } from '#store/file-home.ts'
-import { fileMemorySnapshot, type AcceptedFact, type FileSegment } from '#store/file-memory.ts'
+import { fileMemorySnapshot, STATE_CACHE_VERSION, type AcceptedFact, type FileSegment } from '#store/file-memory.ts'
 import type { FileSnapshot } from '#store/snapshot.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
@@ -14,7 +14,6 @@ import { NUMBERS_FILE } from './numbers-file.ts'
 const CARD_STATE_FILE = 'state.json'
 const CARD_RUNTIME_FILE = 'runtime.json'
 const ACCEPTED_FILE = 'accepted.jsonl'
-const VERSION = 1
 
 type Open = ({ item }: { item: Record<string, unknown> }) => boolean
 
@@ -528,7 +527,7 @@ function writeSavedStateFiles({
     workerIdentity,
   }
   const runtime = JSON.stringify({
-    version: VERSION,
+    version: STATE_CACHE_VERSION,
     ...recovery,
     stateHash: hashStateAndRecovery({
       text,
@@ -807,7 +806,7 @@ function segmentFromStateFiles({
     )
     const position = runtime.positions?.[logName]
 
-    if (runtime.version !== VERSION || !position
+    if (runtime.version !== STATE_CACHE_VERSION || !position
       || !Number.isSafeInteger(position.n) || position.n <= 0
       || !Number.isSafeInteger(position.bytes) || position.bytes <= 0) {
       return undefined

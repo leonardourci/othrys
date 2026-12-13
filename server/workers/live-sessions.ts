@@ -1,3 +1,4 @@
+import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { taskChildren, taskController, trackTaskSession, untrackTaskSession, type TaskSessionOwner } from '#core/task-runtime.ts'
@@ -726,6 +727,39 @@ export function createLiveSessions({
             taskId: card.id,
             sessionId: key,
             correlationId: receipt.inputId,
+          })
+        }
+
+        if (receipt && card.id !== TITAN_CARD && (refused && !receipt.stopped || confirmed)) {
+          await note({
+            fn: ({ writer }) => {
+              const previous = writer.state.sessions?.[key]?.attention ?? []
+              const attention = previous.filter(item => !item.key.startsWith(REFUSED_TURN))
+
+              if (!refused && attention.length === previous.length) {
+                return
+              }
+
+              const input: SessionObservation = { attention }
+
+              if (refused) {
+                input.activity = 'finished'
+                attention.push({
+                  key: `${REFUSED_TURN}${receipt.inputId}`,
+                  kind: 'error',
+                  blocking: false,
+                  text: receipt.error ?? 'The harness refused this input',
+                })
+              }
+
+              record({
+                writer,
+                agent: card.agent,
+                input,
+                actor: 'othrys',
+                eventId: `native:${receipt.inputId}:${refused ? 'refused' : 'accepted'}`,
+              })
+            },
           })
         }
 

@@ -6,7 +6,8 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readSavedStateWithHistory, snapshotFromStateFiles } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative, type NativeState } from '#core/native-state.ts'
-import { loadFileMemory } from '#store/file-memory.ts'
+import { fileMemorySnapshot, loadFileMemory } from '#store/file-memory.ts'
+import { writeSnapshot } from '#store/snapshot.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 
 const read = ({
@@ -496,5 +497,138 @@ test(
     )
 
     expect(load()?.issue).toBeDefined()
+  },
+)
+
+test.each([
+  {
+    cache: 'snapshot',
+    snapshot: true,
+  },
+  {
+    cache: 'card files',
+    snapshot: false,
+  },
+])(
+  'old $cache rebuild an owner wait from unchanged logs',
+  async ({ snapshot }) => {
+    const titan = await app.titan()
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Old owner wait',
+      ],
+    })
+    const task = created.card.id as string
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose a result',
+      ],
+    })
+    const home = process.env.OTHRYS_HOME!
+    const dir = join(
+      home,
+      'titans',
+      titan.id,
+    )
+    const taskDir = join(
+      dir,
+      'tasks',
+      task,
+    )
+    const before = read({
+      dir: taskDir,
+      name: 'task.log',
+    })
+    await app.restart({
+      whileStopped: () => {
+        const memory = loadFileMemory<NativeState, NativeState>({
+          home,
+          reducers: {
+            reduceTitan: reduceNative,
+            reduceTask: reduceNative,
+          },
+          snapshotFromStateFiles,
+        }).get(titan.id)!
+        memory.tasks.get(task)!.value!.card!.needsYou = null
+        const saved = fileMemorySnapshot({
+          memory,
+          at: new Date().toISOString(),
+        })
+        ;(saved.state as { v: number }).v = 1
+        writeSnapshot({
+          dir,
+          snapshot: saved,
+        })
+
+        const state = JSON.parse(read({
+          dir: taskDir,
+          name: 'state.json',
+        }))
+        state.card.needsYou = null
+        const text = JSON.stringify(state)
+        const runtime = JSON.parse(read({
+          dir: taskDir,
+          name: 'runtime.json',
+        }))
+        const recovery = {
+          positions: runtime.positions,
+          worker: runtime.worker,
+          workerIdentity: runtime.workerIdentity,
+        }
+        writeFileSync(
+          join(
+            taskDir,
+            'state.json',
+          ),
+          text,
+        )
+        writeFileSync(
+          join(
+            taskDir,
+            'runtime.json',
+          ),
+          JSON.stringify({
+            ...runtime,
+            version: 1,
+            stateHash: createHash('sha1').update(`${text}\n${JSON.stringify(recovery)}`)
+              .digest('hex'),
+          }),
+        )
+
+        if (!snapshot) {
+          rmSync(join(
+            dir,
+            'snapshot.json',
+          ))
+        }
+      },
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task,
+        '--full',
+      ],
+    })
+    expect(shown.task.needsYou).toMatchObject({
+      audience: 'owner',
+      text: 'Choose a result',
+    })
+    expect(read({
+      dir: taskDir,
+      name: 'task.log',
+    })).toBe(before)
   },
 )

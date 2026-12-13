@@ -119,6 +119,17 @@ export interface DoneCheck {
   facts: string[]
 }
 
+export const REFUSED_ALARM_PREFIX = 'refused:'
+
+export interface WorkerAlarm {
+  reset?: string
+  alarm: string
+  kind: 'stopped' | 'wait-lapsed'
+  count: number
+  detail: string
+  at: string
+}
+
 interface WorkerLog {
   rechecked?: {
     at: string
@@ -136,6 +147,9 @@ export interface Card {
   }[]
   workerLogDir?: string
   workerLog?: WorkerLog
+  workerAlarm?: WorkerAlarm
+  workerAlarmReset?: string
+  workerRefusalAlarm?: WorkerAlarm
   tools?: string[]
   toolsRevision?: string
   toolsApplied?: string

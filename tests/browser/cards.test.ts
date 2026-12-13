@@ -2381,9 +2381,10 @@ test(
 )
 
 test(
-  'an unanswered card message shows its text and clears after a follow-up',
+  'an owner message survives worker instructions and clears after the owner replies',
   async () => {
     const titan = await othrys.titan()
+    const main = await titan.chat({ text: 'Review the export decision' })
     await titan.startTask({ key: 'needs-you-message' })
     const task = await titan.task({ key: 'needs-you-message' })
     await titan.owner({
@@ -2428,8 +2429,29 @@ test(
         '--task',
         task.id,
         '--text',
-        'Use the CSV export',
+        'Continue independent investigation',
+        '--actor',
+        'titan',
       ],
+    })
+    await card.locator('.task-chat').getByText(
+      'Continue independent investigation',
+      { exact: true },
+    )
+      .first()
+      .waitFor()
+    expect(await card.getByRole(
+      'heading',
+      {
+        name: 'Needs you',
+        exact: true,
+      },
+    ).isVisible()).toBe(true)
+    await card.locator('.task-chat .composer-text').fill('Use the CSV export')
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'Titan to receive the owner reply',
+      check: () => main.received.some(text => text.includes('Use the CSV export')),
     })
     await card.getByRole(
       'heading',

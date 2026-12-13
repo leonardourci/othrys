@@ -2,6 +2,8 @@ import type { AgentSession } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { rootSessionId } from './session-attachments.ts'
 
+export const REFUSED_TURN = 'hook:turn-refused:'
+
 export function findSessionsWithWorkingChild({
   sessions,
 }: {

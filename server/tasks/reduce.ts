@@ -1,3 +1,4 @@
+import { REFUSED_ALARM_PREFIX } from './model.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
@@ -44,6 +45,26 @@ export function applyTask({
     return true
   }
 
+  if (event.type === 'task.worker-alarm') {
+    const card = state.cards[event.cardId]
+
+    if (card) {
+      const alarm = {
+        ...event.data,
+        at: event.at,
+      }
+
+      if (alarm.alarm.startsWith(REFUSED_ALARM_PREFIX)) {
+        card.workerRefusalAlarm = alarm
+      } else if (alarm.kind === 'wait-lapsed' || alarm.reset === undefined
+        || alarm.reset === (card.workerAlarmReset ?? '')) {
+        card.workerAlarm = alarm
+      }
+    }
+
+    return true
+  }
+
   if (event.type === 'task.wait-rechecked') {
     const workerLog = state.cards[event.cardId]?.workerLog
     const latest = workerLog?.latest
@@ -75,6 +96,11 @@ export function applyTask({
       card.workerLog = {
         latest,
         status: changesStatus ? latest : card.workerLog?.status,
+      }
+
+      if (changesStatus || latest.code === 'waiting') {
+        card.workerAlarmReset = event.id
+        delete card.workerAlarm
       }
 
       if (card.needsYou?.audience === 'titan') {
@@ -155,6 +181,12 @@ export function applyTask({
 
     if (card) {
       if (event.type === 'task.held') {
+        card.workerAlarmReset = event.id
+
+        if (card.workerAlarm?.kind === 'stopped') {
+          delete card.workerAlarm
+        }
+
         card.hold = {
           id: event.id,
           at: event.at,

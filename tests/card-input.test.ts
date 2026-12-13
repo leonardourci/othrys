@@ -562,6 +562,16 @@ test(
       '--event-id',
       'restart-switch',
     ]
+    const task = await titan.task({ key: 'restart-switch' })
+    const log = prepareWorkerLogFile({ taskId: task.id })
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Continue on Codex after restart'),
+      beforeStop: () => appendFileSync(
+        log,
+        'waiting: Waiting for the next owner instruction\n',
+      ),
+    })
     await titan.owner({ args })
     await until({
       what: 'the switch to finish before restart',

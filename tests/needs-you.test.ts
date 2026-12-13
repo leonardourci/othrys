@@ -71,7 +71,7 @@ test(
 )
 
 test(
-  'Titan messages to the owner need a reply until the owner replies on the card or Titan follows up',
+  'Titan messages to the owner survive worker instructions until an owner reply',
   async () => {
     const titan = await app.titan()
     const { worker } = await titan.startTask({ key: 'owner-status' })
@@ -108,6 +108,12 @@ test(
       line: 'needs-you: Which source should I use?',
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: Worker answered a separate follow-up',
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
     await app.restart({})
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
     await titan.owner({
@@ -133,8 +139,30 @@ test(
         'titan',
       ],
     })
-    const state = loadTitan({ titanId: titan.id }).state
-    expect(state.cards[task.id]?.needsYou).toBeFalsy()
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
+    await app.restart({})
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Worker instruction from the owner',
+      ],
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Keep investigating?')
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Yes, keep investigating',
+      ],
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
     const refused = await caller.refused({
       args: [
         'send',

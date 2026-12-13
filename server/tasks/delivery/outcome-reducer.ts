@@ -26,6 +26,7 @@ export function applyOutcome({
 
   const sameOutcome = card.outcome?.state === after.state
   card.outcome = after
+  card.needsYou = null
 
   if (!sameOutcome || !card.doneAt) {
     card.doneAt = event.at
