@@ -4,7 +4,10 @@ import { applyRuntimeStyle, runtimeStyle } from '#web-shared/ui/runtime-style.ts
 
 const NOISE_FLOOR = 0.01
 const GAIN = 8
-const SMOOTHING = 0.35
+const ATTACK = 0.3
+const RELEASE = 0.18
+const UPDATE_INTERVAL_MS = 50
+const SETTLED_LEVEL = 0.005
 const BASELINE_SCALE = 0.1
 const BASELINE_STYLE = { transform: `scaleY(${BASELINE_SCALE})` }
 const SAMPLE_SIZE = 1024
@@ -64,8 +67,17 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         source.connect(analyser)
         const samples = new Float32Array(SAMPLE_SIZE)
         let level = 0
+        let sampledAt = -UPDATE_INTERVAL_MS
 
         const draw = () => {
+          const now = performance.now()
+          frame = requestAnimationFrame(draw)
+
+          if (now - sampledAt < UPDATE_INTERVAL_MS) {
+            return
+          }
+
+          sampledAt = now
           analyser.getFloatTimeDomainData(samples)
           let energy = 0
 
@@ -78,7 +90,12 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
             1,
             rootMeanSquare * GAIN,
           ) : 0
-          level = target === 0 ? 0 : level + (target - level) * SMOOTHING
+          const smoothing = target > level ? ATTACK : RELEASE
+          level += (target - level) * smoothing
+
+          if (target === 0 && level < SETTLED_LEVEL) {
+            level = 0
+          }
 
           for (const [
             index,
@@ -94,8 +111,6 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
               })
             }
           }
-
-          frame = requestAnimationFrame(draw)
         }
 
         context.resume().then(() => {
