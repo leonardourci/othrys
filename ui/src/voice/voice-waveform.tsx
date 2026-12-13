@@ -67,6 +67,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         source.connect(analyser)
         const samples = new Float32Array(SAMPLE_SIZE)
         let level = 0
+
         const draw = () => {
           analyser.getFloatTimeDomainData(samples)
           let energy = 0

@@ -24,7 +24,10 @@ function targetFor({ active }: { active: Element | null }) {
     return recording
   }
 
-  const available = registered.filter(({ enabled, scope }) =>
+  const available = registered.filter(({
+    enabled,
+    scope,
+  }) =>
     enabled && scope.current && !scope.current.closest('[data-titan-workspace][data-active=false]'))
   const editing = active instanceof HTMLElement && active.isContentEditable
 
