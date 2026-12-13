@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { recordContext } from './file-context.ts'
 import { log } from '#core/diagnostics.ts'
 import type { AgentRef } from '#workers/model.ts'
-import type { Card, WorkerLine } from '#tasks/model.ts'
+import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from './identity.ts'
 import { contextReportStatus, isUpdate } from './context-notes.ts'
@@ -274,7 +274,8 @@ export function createStallChecks({
     }
 
     const card = loadTitan({ titanId }).state.cards[stall.card]
-    const alarm = card?.workerAlarm
+    const alarm = stall.id.startsWith(REFUSED_ALARM_PREFIX)
+      ? card?.workerRefusalAlarm : card?.workerAlarm
 
     if (alarm?.alarm === stall.id) {
       return {
@@ -398,7 +399,7 @@ export function createStallChecks({
     if (refusal && card.needsYou?.audience !== 'owner') {
       return [
         {
-          id: `refused:${card.id}:${refusal.key}`,
+          id: `${REFUSED_ALARM_PREFIX}${card.id}:${refusal.key}`,
           card: card.id,
           kind: 'stopped',
           detail: `the harness refused the turn: ${refusal.text}`,

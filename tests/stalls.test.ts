@@ -495,12 +495,49 @@ test(
     await workerLine({
       titan,
       key: task.id,
+      line: 'waiting: Separate investigation until 0',
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose an investigation',
+      ],
+    })
+    await until({
+      what: 'the independent wait recheck to be delivered',
+      check: () => alarms().some(event => event.type === 'task.worker-alarm' && event.data.kind === 'wait-lapsed'),
+    })
+    expect(alarms()).toHaveLength(2)
+    await othrys.restart()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Use the saved investigation',
+      ],
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
+    await titan.chat({ text: 'Read the refused worker status after the owner answer.' })
+    await observeStallPolls()
+    expect(alarms()).toHaveLength(2)
+    await workerLine({
+      titan,
+      key: task.id,
       line: 'blocked: The refused turn needs investigation',
     })
     await observeStallPolls()
     await titan.chat({ text: 'Read the refused worker status after its report.' })
     await observeStallPolls()
-    expect(alarms()).toHaveLength(1)
+    expect(alarms()).toHaveLength(2)
     await titan.owner({
       args: [
         'task',
@@ -520,12 +557,12 @@ test(
     await observeStallPolls()
     await titan.chat({ text: 'Read the refused worker status after discussion.' })
     await observeStallPolls()
-    expect(alarms()).toHaveLength(1)
+    expect(alarms()).toHaveLength(2)
     stallClockOffsetMs += 30 * MINUTE
     await othrys.restart()
     await observeStallPolls()
     await titan.chat({ text: 'Read the refused worker status.' })
-    expect(alarms()).toHaveLength(1)
+    expect(alarms()).toHaveLength(2)
     await titan.owner({
       args: [
         'send',
@@ -537,7 +574,7 @@ test(
     })
     await until({
       what: 'a real turn without a status to resume ordinary alarms',
-      check: () => alarms().length >= 2,
+      check: () => alarms().length >= 3,
     })
     expect(alarms().at(-1)?.data).toMatchObject({
       kind: 'stopped',
