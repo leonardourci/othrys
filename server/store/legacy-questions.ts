@@ -79,6 +79,15 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
         ask.escalated?.question ?? ask.question,
         ask.escalated?.context ?? ask.context,
         ask.details,
+        ...(ask.options ?? []).map((
+          option,
+          index,
+        ) => {
+          const recommended = ask.recommended === index + 1 ? ' (recommended)' : ''
+          const description = option.description ? `: ${option.description}` : ''
+
+          return `${option.label}${recommended}${description}`
+        }),
       ].filter(Boolean).join('\n\n'),
       at: ask.reaskedAt ?? ask.escalated?.at ?? ask.at,
       actor: ask.escalated?.actor ?? ask.actor,
