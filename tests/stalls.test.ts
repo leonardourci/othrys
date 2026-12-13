@@ -128,9 +128,9 @@ test(
     })).toBe(1)
     expect(worker.stopReminders).toHaveLength(1)
 
-    stallClockOffsetMs += MINUTE
+    stallClockOffsetMs += 10 * MINUTE
     await until({
-      what: 'the recheck a minute later',
+      what: 'the recheck ten minutes later',
       check: () => main.received.some(message => message.includes(`${stopped} (alarm 2)`)),
     })
 
@@ -149,6 +149,295 @@ test(
       received: main.received,
       text: stopped,
     })).toBe(2)
+  },
+)
+
+test(
+  'idle observations and transcript writes do not postpone the turn-end alarm',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    stallClockOffsetMs = -10 * MINUTE
+    const { worker } = await titan.startTask({ key: 'idle-observations' })
+    const task = await titan.task({ key: 'idle-observations' })
+    await until({
+      what: 'the worker turn to finish',
+      check: () => worker.answered === 1,
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })
+    const agent = shown.task.agent
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        task.id,
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        agent,
+        activity: 'finished',
+      }),
+    })
+    const changedAt = new Date(Date.now() + 10 * MINUTE)
+    utimesSync(
+      agent.transcriptPath,
+      changedAt,
+      changedAt,
+    )
+    stallClockOffsetMs = 2 * STALL_MS
+    await until({
+      what: 'the original turn-end alarm despite later observations',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
+    })
+  },
+)
+
+test.each([
+  { line: 'note: Background progress' },
+  { line: 'link: https://example.com result\nreply: Published' },
+])(
+  'a later $line ends an idle worker wait and repeated alarms demand inspection',
+  async ({ line }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const { worker } = await titan.startTask({ key: 'watcher-ended-wait' })
+    const task = await titan.task({ key: 'watcher-ended-wait' })
+    await until({
+      what: 'the worker to stop',
+      check: () => worker.answered === 1,
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: Background job until 180',
+    })
+    stallClockOffsetMs += 2 * STALL_MS
+    await observeStallPolls()
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose the export format',
+      ],
+    })
+    const before = main.received.length
+    await workerLine({
+      titan,
+      key: task.id,
+      line,
+    })
+    await until({
+      what: 'the watcher line to expose the unexplained stop',
+      check: () => main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 1')),
+    })
+    stallClockOffsetMs += 9 * MINUTE
+    await observeStallPolls()
+    expect(main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 2'))).toBe(false)
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'note: More background progress',
+    })
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the second alarm',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 2')),
+    })
+    stallClockOffsetMs += 10 * MINUTE
+    await until({
+      what: 'deep inspection on the third alarm',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 3; read its transcript and check its processes')),
+    })
+  },
+)
+
+test.each([
+  { activity: 'unknown' },
+  { activity: 'interrupted' },
+])(
+  'a working child explains a $activity parent, but idle observations alone do not',
+  async ({ activity }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    stallClockOffsetMs = -10 * MINUTE
+    const { worker } = await titan.startTask({ key: 'child-progress' })
+    const task = await titan.task({ key: 'child-progress' })
+    await until({
+      what: 'the parent turn to finish',
+      check: () => worker.answered === 1,
+    })
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })
+    const agent = shown.task.agent
+    const child = {
+      ...agent,
+      agentId: 'active-child',
+      host: undefined,
+    }
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        'active-child',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        agent: child,
+        activity: 'working',
+      }),
+    })
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        task.id,
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        agent,
+        activity,
+      }),
+    })
+    const before = main.received.length
+    stallClockOffsetMs = 2 * STALL_MS
+    await observeStallPolls()
+    expect(main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
+    await titan.owner({
+      args: [
+        'push',
+        '--key',
+        'active-child',
+        '--file',
+        '-',
+      ],
+      input: JSON.stringify({
+        agent: child,
+        activity: 'finished',
+      }),
+    })
+    await until({
+      what: 'the unknown idle parent to be surfaced',
+      check: () => main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
+    })
+  },
+)
+
+test(
+  'a waiting line from before the latest turn does not excuse its missing report',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'old-wait',
+    })
+    const task = await titan.task({ key: 'old-wait' })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: Earlier job until 180',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        task.id,
+      ],
+    })
+    await until({
+      what: 'the old wait to trigger a stopped alarm',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
+    })
+  },
+)
+
+test(
+  'unanswered owner messages appear on wakes and are rechecked every four hours until replied',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'owner-decision',
+    })
+    const task = await titan.task({ key: 'owner-decision' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose the export format',
+      ],
+    })
+    stallClockOffsetMs += FOUR_HOURS
+    await until({
+      what: 'the unanswered message reminder',
+      check: () => main.received.some(text => text.includes('owner wait:') && text.includes('Waiting on the owner (1):') && text.includes('Choose the export format')),
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: Progress from another path',
+    })
+    await until({
+      what: 'an ordinary reply wake to include owner waiting messages',
+      check: () => main.received.some(text => text.includes('reply: Progress from another path') && text.includes('Waiting on the owner (1):')),
+    })
+    const count = main.received.filter(text => text.includes('owner wait:')).length
+    stallClockOffsetMs += FOUR_HOURS
+    await until({
+      what: 'the repeated unanswered message reminder',
+      check: () => main.received.filter(text => text.includes('owner wait:')).length > count,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Use CSV',
+      ],
+    })
+    const after = main.received.length
+    stallClockOffsetMs += FOUR_HOURS
+    await observeStallPolls()
+    expect(main.received.slice(after).some(text => text.includes('owner wait:') || text.includes('Waiting on the owner (1):'))).toBe(false)
   },
 )
 
@@ -564,6 +853,8 @@ test(
 test.each([
   { line: 'done: Export written' },
   { line: 'waiting: CI' },
+  { line: 'needs-you: Choose a format' },
+  { line: 'blocked: Missing input' },
 ])(
   'a worker that writes "$line" just before it stops is not sent back',
   async ({ line }) => {
@@ -598,7 +889,7 @@ test.each([
 )
 
 test(
-  'a turn the owner started in the worker chat ends without a reminder',
+  'a turn the owner started also needs a final status line',
   async () => {
     const { titan } = await watchedTitan()
     const { worker } = await titan.startTask({ key: 'chatted' })
@@ -616,7 +907,7 @@ test(
       what: 'the worker to answer the owner',
       check: () => worker.answered === 2,
     })
-    expect(worker.stopReminders).toHaveLength(1)
+    expect(worker.stopReminders).toHaveLength(2)
   },
 )
 

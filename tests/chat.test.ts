@@ -693,6 +693,19 @@ test(
       what: 'the worker\'s first turn',
       check: () => worker.answered === 1,
     })
+    const audit = await titan.task({ key: 'audit' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        audit.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Which vendor list should I export?',
+      ],
+    })
     othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Vendors audited'),
@@ -710,6 +723,10 @@ test(
         && queue({ titanId: titan.id })?.working === true,
     })
 
+    const reportWake = session.received.find(text => text.includes('Vendors audited'))!
+    expect(reportWake).toContain('Waiting on the owner (1):')
+    expect(reportWake).toContain(`- ${audit.id}: Which vendor list should I export?`)
+
     await othrys.restart()
 
     const resumed = await until({
@@ -721,6 +738,8 @@ test(
       check: () => resumed.received.find(text => text.includes('restart cut your last turn')),
     })
     expect(cut).not.toContain('Read owner message')
+    expect(cut).toContain('Waiting on the owner (1):')
+    expect(cut).toContain(`- ${audit.id}: Which vendor list should I export?`)
   },
 )
 

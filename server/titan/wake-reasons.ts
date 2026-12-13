@@ -20,13 +20,12 @@ import {
 import { rankOf, taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
 import { doneCheckText } from '#tasks/delivery/done-check.ts'
-import { answeredRequestId } from '#workers/steering.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
   | 'quiet' | 'stopped' | 'wait recheck' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'slot free'
-  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'unanswered'
+  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'owner wait'
 
 export interface WakeReason {
   kind: WakeKind
@@ -338,7 +337,8 @@ function ordinaryReasons({
         'needs-you',
         'blocked',
         'done',
-      ].includes(code) || (code === 'reply' && answeredRequestId({ text: event.data.text }) !== undefined) ? [
+        'reply',
+      ].includes(code) ? [
           {
             kind: code === 'reply' ? 'reply' : 'declared',
             card: card.id,
@@ -346,14 +346,6 @@ function ordinaryReasons({
           },
         ] : []
     }
-    case 'task.steering.unanswered':
-      return [
-        {
-          kind: 'unanswered',
-          card: card.id,
-          detail: `request ${event.data.message} got no reply; ${event.data.detail}`,
-        },
-      ]
     case 'task.done-checked':
       return [
         {

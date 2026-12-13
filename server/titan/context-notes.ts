@@ -3,7 +3,6 @@ import { reportActor } from '#core/actors.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
-import { answeredRequestId } from '#workers/steering.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -180,7 +179,7 @@ export function applyContextNotes({
       })
     } else if (event.type === 'task.worker-line' && (
       event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'
-      || (event.data.code === 'reply' && answeredRequestId({ text: event.data.text }) !== undefined)
+      || event.data.code === 'reply'
     )) {
       add({
         text: `${event.data.code}: ${event.data.text}`,
@@ -188,14 +187,6 @@ export function applyContextNotes({
         report: true,
       })
     }
-  }
-
-  if (event.type === 'task.steering.unanswered') {
-    add({
-      text: `unanswered: request ${event.data.message} got no reply; ${event.data.detail}`,
-      report: true,
-      mainOnly: true,
-    })
   }
 
   const card = state.cards[event.cardId]

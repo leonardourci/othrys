@@ -46,6 +46,21 @@ const WAKE_UPDATE_CHARS = 6000
 // Every change wake ends on this, so Titan never mistakes a result for nothing to say.
 const QUIET_RULE = `If none of this needs the owner, reply only ${QUIET_REPLY}. A result (ready for review, merged, findings, or a failure or blocker you cannot clear, including a failed retry the owner must act on) always gets a reply.`
 
+export function ownerWaitingText({ state }: { state: TitanState }): string {
+  const waiting = Object.values(state.cards).filter(card => card.needsYou?.audience === 'owner')
+
+  return waiting.length ? `Waiting on the owner (${waiting.length}):\n${waiting.slice(
+    0,
+    20,
+  ).map(card => `- ${card.id}: ${sealed({
+    text: card.needsYou!.text.slice(
+      0,
+      180,
+    ),
+  })}`)
+    .join('\n')}` : ''
+}
+
 export function wakeText({
   titanId,
   state,
@@ -179,6 +194,7 @@ export function wakeText({
 
   lines.push(QUIET_RULE)
   lines.push(REPLY_RULES)
+  lines.push(ownerWaitingText({ state }))
 
   return `<othrys-wake>${lines.join('\n')}</othrys-wake>`
 }
@@ -246,6 +262,7 @@ export function recapText({
     ...reports ? [`${reports === 1 ? 'A worker report' : `${reports} worker reports`} and any other changes from meanwhile reach you in your next wake.`] : [],
     `If none of this needs the owner, reply only ${QUIET_REPLY}.`,
     REPLY_RULES,
+    ownerWaitingText({ state }),
   ].join('\n')}</othrys-wake>`
 
   return {
@@ -428,6 +445,6 @@ export function findTitanTurnToResume({
   return {
     resumeAttemptId,
     wakeThrough: Number(wakeThroughSeq ?? 0),
-    resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[...ownerReads].join('\n')}\n${REPLY_RULES}</othrys-wake>`,
+    resumeMessage: `<othrys-wake>An Othrys server restart cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and tell the owner in one line that the restart cut your reply.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
 }
