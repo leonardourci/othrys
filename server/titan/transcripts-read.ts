@@ -1213,6 +1213,7 @@ function readThreadPage(
       provider: card.agent?.provider,
       boundaries: card.id === TITAN_CARD,
       titanRole: card.id === TITAN_CARD ? 'assistant' : 'Titan',
+      receipts: card.id === TITAN_CARD,
     }).map(item => ({
       ...originals.get(item.id),
       item,
