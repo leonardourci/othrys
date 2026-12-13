@@ -194,6 +194,9 @@ test(
       check: () => alarms().length === 3,
     })
     expect(main.received.some(text => text.includes(`othrys-task:${a.id}`) && text.includes(`othrys-task:${b.id}`) && text.includes(`othrys-task:${wait.id}`))).toBe(true)
+    expect(main.received.filter(text => text.includes(`(othrys-task:${a.id}) stopped:`))).toHaveLength(1)
+    expect(main.received.filter(text => text.includes(`(othrys-task:${b.id}) stopped:`))).toHaveLength(1)
+    expect(main.received.filter(text => text.includes(`(othrys-task:${wait.id}) wait recheck:`))).toHaveLength(1)
     expect(alarms()).toEqual(expect.arrayContaining([
       expect.objectContaining({
         cardId: a.id,
