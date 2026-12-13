@@ -410,15 +410,15 @@ export function createStallChecks({
     const latest = card.workerLog?.latest
     const current = currentWorkerLine({ card })
 
-    if (latest && current?.code === 'waiting') {
-      const id = `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`
+    if (current?.code === 'waiting') {
+      const id = `wait:${card.id}:${current.at}:${current.gen}:${current.off}`
 
-      return now >= declaredWaitDeadline({ line: latest }) ? [
+      return now >= declaredWaitDeadline({ line: current }) ? [
         {
           id,
           card: card.id,
           kind: 'wait recheck',
-          detail: `the worker said "waiting: ${latest.text}" and has written nothing since. If it is idle, check whether foreground listeners stopped; nudge it to restore any that should still run even when owner feedback is pending.`,
+          detail: `the worker said "waiting: ${current.text}" and has written nothing since. If it is idle, check whether foreground listeners stopped; nudge it to restore any that should still run even when owner feedback is pending.`,
           fixedRepeatMs: WAIT_RECHECK_MS,
         },
       ] : []
