@@ -193,6 +193,8 @@ export async function provesLanding({
     return false
   }
 
+  const pullRef = `refs/othrys/pull/${pr[2]}/head`
+
   // GitHub keeps the PR head ref after deleting the source branch.
   if (!(await git({
     cwd: copy.path,
@@ -207,15 +209,16 @@ export async function provesLanding({
       args: [
         'fetch',
         '--quiet',
+        '--no-write-fetch-head',
         'origin',
-        `refs/pull/${pr[2]}/head`,
+        `+refs/pull/${pr[2]}/head:${pullRef}`,
       ],
     })).ok
       || (await git({
         cwd: copy.path,
         args: [
           'rev-parse',
-          'FETCH_HEAD',
+          pullRef,
         ],
       })).out !== landing.head) {
       return false
