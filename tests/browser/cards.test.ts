@@ -2486,6 +2486,7 @@ test(
     ).waitFor()
     await card.locator('.task-chat .composer-text').fill('Use the CSV export')
     await page.keyboard.press('Enter')
+
     await until({
       what: 'Titan to receive the decision reply',
       check: () => session.received.some(text => text.includes('Use the CSV export')),
@@ -2497,6 +2498,22 @@ test(
         exact: true,
       },
     ).waitFor({ state: 'hidden' })
+    await page.reload()
+    const title = card.locator('.card-open')
+
+    if (await title.getAttribute('aria-expanded') !== 'true') {
+      await title.click()
+    }
+
+    const conversation = card.locator('.task-chat')
+    await conversation.getByText(
+      'Which export format should I use?',
+      { exact: true },
+    ).waitFor()
+    await conversation.getByText(
+      'Use the CSV export',
+      { exact: true },
+    ).waitFor()
     const answered = await titan.task({ key: 'export-decision' })
     expect(answered.agent).toBeUndefined()
     expect(answered.launch).toBeUndefined()

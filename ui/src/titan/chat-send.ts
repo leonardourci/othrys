@@ -10,7 +10,7 @@ export function sendChatMessage({
   id,
   agent = { harness: DEFAULT_HARNESS },
   outside = false,
-  taskMessage = false,
+  toTitan = false,
   onChecking,
 }: {
   command: Command
@@ -19,7 +19,7 @@ export function sendChatMessage({
   id: string
   agent?: AgentConfig
   outside?: boolean
-  taskMessage?: boolean
+  toTitan?: boolean
   onChecking?(): void
 }) {
   if (card === TITAN_CARD) {
@@ -35,12 +35,15 @@ export function sendChatMessage({
     })
   }
 
-  if (taskMessage) {
+  if (toTitan) {
     return command({
-      name: 'task-message',
+      name: 'titan',
       args: [
+        'send',
+        '--task',
         card,
-        text,
+        `--text=${text}`,
+        '--event-id',
         id,
       ],
       onChecking,

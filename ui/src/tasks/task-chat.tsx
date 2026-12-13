@@ -32,7 +32,7 @@ import { CommandFailure, createPendingResource } from '#web-shared/pending-inten
 
 type WorkerMessage = ChatEntry & {
   targetAgent?: AgentConfig
-  taskMessage?: boolean
+  toTitan?: boolean
 }
 
 type ReplyResource = ReturnType<typeof createPendingResource<WorkerMessage[], WorkerMessage>>
@@ -125,7 +125,7 @@ export function TaskChat({
       id: string
       text: string
       targetAgent?: AgentConfig
-      taskMessage?: boolean
+      toTitan?: boolean
       error?: string
     }[]>({
       key: `${key}:pending`,
@@ -144,7 +144,7 @@ export function TaskChat({
           kind: 'message',
           text: message.text,
           targetAgent: message.targetAgent,
-          taskMessage: message.taskMessage,
+          toTitan: message.toTitan,
           sending: true,
         },
       })
@@ -175,7 +175,7 @@ export function TaskChat({
           id: intent.id,
           text: intent.patch.text,
           targetAgent: intent.patch.targetAgent,
-          taskMessage: intent.patch.taskMessage,
+          toTitan: intent.patch.toTitan,
           error: intent.stage === 'refused' ? intent.error?.message : undefined,
         })),
     }))
@@ -260,7 +260,7 @@ export function TaskChat({
     targetAgent?: AgentConfig
   }) => {
     const existing = resource.snapshot().intents.find(intent => intent.id === id)
-    const taskMessage = existing ? existing.patch.taskMessage === true : answeringTitan
+    const toTitan = existing ? existing.patch.toTitan === true : answeringTitan
 
     if (existing && existing.stage !== 'confirmed') {
       resource.retry({ id })
@@ -276,8 +276,8 @@ export function TaskChat({
           kind: 'message',
           text,
           receipt: 'queued',
-          targetAgent: taskMessage ? undefined : targetAgent,
-          taskMessage,
+          targetAgent: toTitan ? undefined : targetAgent,
+          toTitan,
           at: new Date().toISOString(),
           sending: true,
         },
@@ -293,7 +293,7 @@ export function TaskChat({
         id,
         agent: targetAgent,
         outside,
-        taskMessage,
+        toTitan,
         onChecking: () => resource.unknown({
           id,
           error: new CommandFailure({
