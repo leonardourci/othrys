@@ -220,9 +220,11 @@ export function selectionEnds({
       field,
       live,
     )
+
+    return live
   }
 
-  return live ?? rememberedSelections.get(field) ?? {
+  return rememberedSelections.get(field) ?? {
     anchor: fallback,
     focus: fallback,
   }

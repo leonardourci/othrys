@@ -636,8 +636,16 @@ for (const viewport of [
       }
 
       const quote = card.locator('.comment-quote')
+      const mic = card.getByRole(
+        'button',
+        {
+          name: 'Dictate comment',
+          exact: true,
+        },
+      )
       const idleQuote = await quote.boundingBox()
       const idle = await editor.boundingBox()
+      const idleMic = await mic.boundingBox()
       const close = await card.getByRole(
         'button',
         {
@@ -645,7 +653,12 @@ for (const viewport of [
           exact: true,
         },
       ).boundingBox()
-      expect(close!.y + close!.height).toBeLessThanOrEqual(idle!.y)
+      if (!idleQuote || !idle || !idleMic || !close) {
+        throw new Error('The idle comment editor, quote and controls must be visible')
+      }
+
+      expect(idleMic.y + idleMic.height).toBeLessThanOrEqual(idle.y)
+      expect(close.y + close.height).toBeLessThanOrEqual(idle.y)
       await editor.press('Alt+KeyT')
       const stop = card.getByRole(
         'button',
@@ -657,21 +670,21 @@ for (const viewport of [
       await stop.waitFor()
       const recording = await editor.boundingBox()
       const controls = await stop.boundingBox()
-      expect(recording!.width).toBe(idle!.width)
-      expect(controls!.y + controls!.height).toBeLessThanOrEqual(recording!.y)
-      expect((await quote.boundingBox())!.width).toBeLessThan(idleQuote!.width)
+      const recordingQuote = await quote.boundingBox()
+
+      if (!recording || !controls || !recordingQuote) {
+        throw new Error('The recording comment editor, stop control and quote must be visible')
+      }
+
+      expect(recording.width).toBe(idle.width)
+      expect(controls.y + controls.height).toBeLessThanOrEqual(recording.y)
+      expect(recordingQuote.width).toBeLessThan(idleQuote.width)
       await expect.poll(() => card.locator('.voice-wave').count()).toBe(1)
       await editor.press('Home')
       await page.keyboard.press('Alt+KeyT')
       await expect.poll(() => editor.textContent()).toBe(`one two ${MOCKED}`)
-      await card.getByRole(
-        'button',
-        {
-          name: 'Dictate comment',
-          exact: true,
-        },
-      ).waitFor()
-      expect((await quote.boundingBox())!.width).toBe(idleQuote!.width)
+      await mic.waitFor()
+      expect((await quote.boundingBox())?.width).toBe(idleQuote.width)
     },
   )
 }
