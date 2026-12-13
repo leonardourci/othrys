@@ -56,7 +56,8 @@ Task creation starts its worker. Use --harness, --account, --model, --effort,
 --fast or --rule to choose its settings. With neither --project nor
 --folder, the worker starts in scratch. Attach a repository or plain folder later
 with task project <task> --project <name|path>.
-Send addresses Titan unless --task names a worker. --file <path|-> reads message text.
+Send addresses Titan unless --task names a worker. Add --to-owner to send a task
+message that needs the owner's reply. --file <path|-> reads message text.
 Read titan.log, tasks/<task>/task.log, worker.log and snapshot.json directly.
 Add --json when a script reads an action receipt or the Titan.
 Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
