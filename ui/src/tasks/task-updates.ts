@@ -1,5 +1,5 @@
 import type { Card } from '#tasks/model.ts'
-import { relevantUpdate, type TaskEvent, type TaskUpdate, type UpdateDecision } from '#tasks/updates.ts'
+import { relevantUpdate, type TaskEvent, type TaskUpdate } from '#tasks/updates.ts'
 import { mentionId, TASK_MENTION } from '#titan/mentions.ts'
 
 const OWN_CHIP = new RegExp(`^${TASK_MENTION.source}\\s*`)
@@ -17,28 +17,6 @@ const withoutOwnChip = ({
   return lead && mentionId({ href: lead[2]! }) === cardId ? text.slice(lead[0].length) : text
 }
 
-const mergeDecisions = ({
-  prior,
-  next,
-}: {
-  prior: UpdateDecision
-  next: UpdateDecision
-}): UpdateDecision => ({
-  ...prior,
-  question: prior.question || next.question,
-  // The first answer recorded is the one that settled it.
-  answer: prior.answer || next.answer,
-  actor: prior.answer ? prior.actor : next.actor,
-  reason: prior.reason ?? next.reason,
-  ...(!prior.answer && next.choice ? { choice: next.choice } : {}),
-  ...(prior.ask || next.ask ? {
-    ask: {
-      ...prior.ask,
-      ...next.ask,
-    },
-  } : {}),
-})
-
 export function taskTimeline({
   card,
   events,
@@ -47,17 +25,12 @@ export function taskTimeline({
   events: TaskEvent[]
 }): TaskUpdate[] {
   const updates = new Map<string, TaskUpdate>()
-  const reasked = new Set<string>()
   let latestStatusOrMove = ''
 
   for (const event of events.toSorted((
     a,
     b,
   ) => a.seq - b.seq)) {
-    if (event.type === 'task.ask.reopened' && event.data?.reask) {
-      reasked.add(String(event.data.ask))
-    }
-
     const row = relevantUpdate({
       event,
     })
@@ -67,23 +40,10 @@ export function taskTimeline({
     }
 
     const update: TaskUpdate = {
-      id: row.decision?.questionId || event.id,
+      id: event.id,
       at: event.at,
       seq: event.seq,
       ...row,
-    }
-
-    const followsReask = reasked.has(row.decision?.questionId ?? '')
-
-    if (row.decision && (row.decision.liftsHold || (followsReask && row.decision.answer))) {
-      const original = updates.get(row.decision.questionId ?? '')?.decision
-      const answerId = event.type === 'card.replied' ? event.data?.reply : event.id
-      update.id = `${row.decision.questionId}:answer:${answerId}`
-      update.decision = {
-        ...original,
-        ...row.decision,
-        question: original?.question ?? row.decision.question,
-      }
     }
 
     if (row.kind === 'ask') {
@@ -101,25 +61,10 @@ export function taskTimeline({
       latestStatusOrMove = update.note
     }
 
-    const prior = updates.get(update.id)
-
-    if (prior?.decision && update.decision) {
-      updates.set(
-        update.id,
-        {
-          ...prior,
-          decision: mergeDecisions({
-            prior: prior.decision,
-            next: update.decision,
-          }),
-        },
-      )
-    } else if (!prior?.decision) {
-      updates.set(
-        update.id,
-        update,
-      )
-    }
+    updates.set(
+      update.id,
+      update,
+    )
   }
 
   return closings({ updates: [...updates.values()] }).sort((
@@ -156,7 +101,7 @@ function closings({ updates }: { updates: TaskUpdate[] }): TaskUpdate[] {
   ]
 }
 
-type UpdateGroupType = 'single' | 'workers' | 'changes' | 'moment' | 'decisions' | 'exchange'
+type UpdateGroupType = 'single' | 'workers' | 'changes' | 'moment' | 'exchange'
 
 export interface UpdateGroup {
   type: UpdateGroupType
@@ -190,13 +135,12 @@ export function groupUpdates({ updates }: { updates: TaskUpdate[] }): UpdateGrou
         })
       }
     } else if (last && prev?.at === update.at && !spoken({ update }) && !spoken({ update: prev })
-      && (update.kind === 'decision') === (prev.kind === 'decision') && [
-      'single',
-      'moment',
-      'decisions',
-    ].includes(last.type)) {
+      && [
+        'single',
+        'moment',
+      ].includes(last.type)) {
       last.updates.push(update)
-      last.type = last.updates.every(item => item.kind === 'decision') ? 'decisions' : 'moment'
+      last.type = 'moment'
     } else if ((update.kind === 'titan' || update.kind === 'told') && last?.type === 'single' && prev?.kind === 'ask'
       && Date.parse(update.at) - Date.parse(prev.at) <= EXCHANGE_MS) {
       last.type = 'exchange'

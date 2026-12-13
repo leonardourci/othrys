@@ -19,14 +19,12 @@ import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './c
 import { TaskEditor, type TaskDraft } from './task-editor.tsx'
 import type { ObservedStatus } from './observed-status.ts'
 import { clickTogglesCard } from './card-click.ts'
-import { Button } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-app/connection.ts'
 import { cardState } from './view.ts'
-import { currentState, waitingQuestions } from '#tasks/card-status.ts'
+import { currentState } from '#tasks/card-status.ts'
 import { Tabs, panelId, tabId } from '#web-shared/ui/tabs.tsx'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
-import { TaskQuestion } from './task-question.tsx'
 import { harnessName } from '#web-workers/view.ts'
 
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
@@ -44,62 +42,6 @@ const STATE_SOURCE = {
   reminder: 'Scheduled reminder',
   review: 'Pull request update',
   note: "Worker's status note",
-}
-
-// With questions open, Intent and Current state sit below them; this row jumps there.
-function ContextIndex({
-  questions,
-  intent,
-  state,
-}: {
-  questions: number
-  intent: boolean
-  state: boolean
-}) {
-  const jump = ({
-    event,
-    section,
-  }: {
-    event: MouseEvent<HTMLButtonElement>
-    section: string
-  }) => {
-    event.stopPropagation()
-    const panel = event.currentTarget.closest('.card-panel')
-    const target = panel?.querySelector(section)
-
-    if (!panel || !target) {
-      return
-    }
-
-    // Only the panel scrolls; scrollIntoView would also move the column and the Titan.
-    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top
-  }
-
-  return (
-    <nav className="card-index flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted [&_.button]:min-h-0 [&_.button]:px-1 [&_.button]:py-0 [&_.button]:text-meta" aria-label="On this card">
-      <span>{questions === 1 ? '1 question' : `${questions} questions`}</span>
-      {intent && (
-        <Button
-          className="quiet"
-          onClick={event => jump({
-            event,
-            section: '.card-intent',
-          })}
-        >Intent
-        </Button>
-      )}
-      {state && (
-        <Button
-          className="quiet"
-          onClick={event => jump({
-            event,
-            section: '.card-current-state',
-          })}
-        >Current state
-        </Button>
-      )}
-    </nav>
-  )
 }
 
 const CHAT_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:border-l-0'
@@ -164,7 +106,6 @@ export const TitanCard = memo(function TitanCard({
   command,
   connected,
   children,
-  answer,
   doneAfterHours,
   notify,
   action,
@@ -204,7 +145,6 @@ export const TitanCard = memo(function TitanCard({
   command: Command
   connected: boolean
   children?: ReactNode
-  answer({ card }: { card: CardData }): void
 }) {
   const inlineElement = useRef<HTMLElement>(null)
   const modalElement = useRef<HTMLElement>(null)
@@ -406,7 +346,6 @@ export const TitanCard = memo(function TitanCard({
     at: said.at,
   } : undefined
 
-  const waiting = waitingQuestions({ card })
   const canStop = connected && card.agent?.host === 'othrys'
     && (card.sessionActivity ?? card.activity) === 'working'
 
@@ -852,13 +791,6 @@ export const TitanCard = memo(function TitanCard({
                     notify={notify}
                   />
                 )}
-                {waiting.length > 0 && (card.intent || factual) && (
-                  <ContextIndex
-                    questions={waiting.length}
-                    intent={!!card.intent}
-                    state={!!factual}
-                  />
-                )}
                 {editing && (
                   <TaskEditor
                     titanId={titanId}
@@ -886,19 +818,17 @@ export const TitanCard = memo(function TitanCard({
                 <TaskTotals card={card} now={now} />
                 <CardLinks links={card.links} expanded />
                 {!editing && card.brief?.trim() && <CardSection heading="Description"><RichText text={card.brief} /></CardSection>}
-                <TaskQuestion
-                  card={card}
-                  connected={connected}
-                  command={command}
-                  notify={notify}
-                  answer={answer}
-                />
+                {card.needsYou && (
+                  <CardSection heading="Needs you">
+                    <RichText text={card.needsYou.text} />
+                  </CardSection>
+                )}
                 {card.intent && (
                   <CardSection heading="Intent" className="card-intent">
                     <RichText text={card.intent} />
                   </CardSection>
                 )}
-                {factual && (
+                {factual && !card.needsYou && (
                   <CardSection heading="Latest update" className="card-current-state">
                     <RichText text={factual.text} />
                     <p className="muted small">{stateSource}, {relativeTime({

@@ -40,8 +40,6 @@ import {
 } from './message-selection.ts'
 import type { OthrysLookup } from './othrys-action.ts'
 import { MessageText } from './streaming.tsx'
-import { AnswerLeadHead, openFoldedQuestion } from './answer-lead.tsx'
-import type { AnswerLead } from './answer-leads.ts'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
@@ -99,16 +97,6 @@ function MessageTask({ entry }: { entry: ChatEntry }) {
       <TaskReference id={task} />
     </span>
   ) : null
-}
-
-function MessageLead({
-  entry,
-  lead,
-}: {
-  entry: ChatEntry
-  lead?: AnswerLead
-}) {
-  return lead ? <AnswerLeadHead lead={lead} /> : <MessageTask entry={entry} />
 }
 
 function ChatMessageText({
@@ -187,7 +175,6 @@ const MessageRow = memo(function MessageRow({
   timing,
   inline,
   hasInline,
-  lead,
   hasTaskReferences,
   catalog,
   labelColors,
@@ -211,7 +198,6 @@ const MessageRow = memo(function MessageRow({
   timing?: TurnTiming
   inline?: ReactNode
   hasInline: boolean
-  lead?: AnswerLead
   hasTaskReferences: boolean
   catalog?: Catalog | null
   labelColors?: SavedLabelColor[]
@@ -282,16 +268,9 @@ const MessageRow = memo(function MessageRow({
         data-sending={entry.sending || undefined}
         data-unsent={entry.unsent !== undefined || undefined}
         data-othrys={entry.role === 'Othrys' || undefined}
-        onClick={lead ? ({
-          target,
-          currentTarget,
-        }) => openFoldedQuestion({
-          target,
-          bubble: currentTarget,
-        }) : undefined}
       >
         {hasTaskReferences && !hasInline && (
-          <MessageLead entry={entry} lead={lead} />
+          <MessageTask entry={entry} />
         )}
         {inline ?? (
           <ChatMessageText
@@ -433,7 +412,6 @@ export function Messages({
   catalog,
   labelColors,
   retry,
-  answerLeads,
 }: {
   retry?({
     id,
@@ -442,8 +420,6 @@ export function Messages({
     replyId,
     targetAgent,
   }: ChatEntry): void
-  // The question each answering owner message carries, by message id.
-  answerLeads?: Map<string, AnswerLead>
   catalog?: Catalog | null
   labelColors?: SavedLabelColor[]
   timings: Map<string, TurnTiming>
@@ -959,7 +935,6 @@ export function Messages({
                 timing={timings.get(entry.id)}
                 inline={inline?.get(entry.id)}
                 hasInline={inline?.has(entry.id) ?? false}
-                lead={entry.reference ? answerLeads?.get(entry.reference) : undefined}
                 hasTaskReferences={taskReferences !== undefined}
                 catalog={catalog}
                 labelColors={labelColors}

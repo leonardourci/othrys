@@ -8,7 +8,6 @@ export const TITAN_RULE = 'titan'
 const CANDIDATE_FIELDS = [
   'model',
   'effort',
-  'mode',
   'fast',
 ] as const
 

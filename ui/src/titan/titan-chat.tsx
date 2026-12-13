@@ -11,25 +11,18 @@ import type { ThreadPage } from '#titan/transcripts-read.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { VIEW_SIZE_LIMITS, traces } from '#preferences/view.ts'
-import { knownCards } from '#tasks/select.ts'
 import type { Command } from '#web-app/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
 import { Resize } from '#web-shared/ui/resize.tsx'
-import { InlineQuestions } from '#web-tasks/questions.tsx'
-import { AnsweredQuestions } from '#web-tasks/answered-questions.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
 import { restartNowCommand } from '#upgrade/model.ts'
 import { CompactionRow,CompactionRun } from '#web-workers/compaction.tsx'
 import { DispatchProposals } from '#web-workers/dispatch-proposals.tsx'
-import { InlinePermissions } from '#web-workers/permissions.tsx'
 import { UsageRing } from '#web-workers/usage-ring.tsx'
-import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
+import { memo,useCallback,useEffect,useLayoutEffect,useRef,useState } from 'react'
 import { ActionBubble } from './action-bubble.tsx'
-import { answerLeads } from './answer-leads.ts'
-import { ChatDecisionCard } from './chat-decisions.tsx'
-import { chatDecisions } from './chat-questions.ts'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
 import { useChatScroll } from './chat-scroll.ts'
 import { useChatThread } from './chat-thread.ts'
@@ -104,7 +97,6 @@ export const TitanChat = memo(function TitanChat({
   openTask,
   action,
   taskActions,
-  selectedTask,
   pendingTurn,
 }: {
   titanId: string
@@ -123,7 +115,6 @@ export const TitanChat = memo(function TitanChat({
   projectRequested?(): void
   action?: CurrentAction
   pendingTurn?: PendingTurn
-  selectedTask?: string | null
   taskActions?: Record<string, CurrentAction>
   liveThread: ThreadPage | null
   queue: TitanQueue
@@ -137,7 +128,6 @@ export const TitanChat = memo(function TitanChat({
   drafts: ChatDrafts
 }) {
   const {
-    text: draft,
     comments,
   } = useDraftSnapshot({ drafts })
   const { setDraft } = drafts
@@ -332,26 +322,7 @@ export const TitanChat = memo(function TitanChat({
     timings: new Map(Object.entries(conversation?.timings ?? {})),
     trailing: new Map(Object.entries(conversation?.trailing ?? {})),
   }
-  const decisions = chatDecisions({
-    state,
-    selectedTask,
-    draft,
-  })
-  const shownDecisions = noticesInTimeline({
-    notices: decisions,
-    at: ({ notice }) => notice.at,
-    rows: chat.entries,
-    older: olderCursor !== undefined,
-  })
-  const inline = new Map(shownDecisions.map(decision => [
-    decision.id,
-    <ChatDecisionCard
-      key={decision.id}
-      decision={decision}
-      command={command}
-      notify={notify}
-    />,
-  ]))
+  const inline = new Map<string, React.ReactNode>()
 
   const loadedCompactions = noticesInTimeline({
     notices: compactOperations,
@@ -418,14 +389,6 @@ export const TitanChat = memo(function TitanChat({
         role: 'Othrys',
         text: '',
         at: operation.startedAt ?? operation.queuedAt,
-      })),
-      ...shownDecisions.map(decision => ({
-        id: decision.id,
-        kind: 'message' as const,
-        role: 'Titan question',
-        task: decision.card.id,
-        text: '',
-        at: decision.at,
       })),
       ...pending.map(s => ({
         id: s.id,
@@ -595,24 +558,6 @@ export const TitanChat = memo(function TitanChat({
     actions: taskActions,
     connected,
   })
-  const previousLeads = useRef<ReturnType<typeof answerLeads> | undefined>(undefined)
-  const leadCards = knownCards({ state })
-  const leads = useMemo(
-    () => {
-      const next = answerLeads({
-        entries: conversation?.entries,
-        cards: leadCards,
-        previous: previousLeads.current,
-      })
-      previousLeads.current = next
-
-      return next
-    },
-    [
-      leadCards,
-      conversation?.entries,
-    ],
-  )
   const canStop = ((working || compacting) && card?.agent?.host === 'othrys') || upgradeRunning
   const down = titanDown({ status: state.titanStatus })
   const showsTools = traces({
@@ -677,7 +622,6 @@ export const TitanChat = memo(function TitanChat({
             notify={notify}
             openTask={openTask}
             taskReferences={references}
-            answerLeads={leads}
             comments={comments}
             drafts={drafts}
             quote={({ text }) => setDraft({
@@ -701,24 +645,6 @@ export const TitanChat = memo(function TitanChat({
             <p className="titan-empty mt-3 text-muted text-ui">
               What are we working on?
             </p>
-          )}
-          {card && <AnsweredQuestions card={card} command={command} notify={notify} />}
-          {card && (
-            <InlinePermissions
-              card={{
-                ...card,
-                permissions: card.permissions?.filter(p => p.status === 'pending' || p.delivery === 'needs_reentry' || p.delivery === 'unknown'),
-              }}
-              command={command}
-              notify={notify}
-            />
-          )}
-          {card && (
-            <InlineQuestions
-              card={card}
-              command={command}
-              notify={notify}
-            />
           )}
         </Chat>
       </TraceTexts.Provider>
