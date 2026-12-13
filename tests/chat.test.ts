@@ -1,6 +1,8 @@
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#core/store.ts'
+import { agentsMidTurn } from '#core/host.ts'
+import { nativeHome } from '#core/native-home.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
@@ -1305,6 +1307,82 @@ test.each([
 )
 
 test(
+  'Titan stays busy until the outcome it read is durably recorded as delivered',
+  async () => {
+    await until({
+      what: 'earlier agent turns to finish',
+      check: () => !agentsMidTurn(),
+    })
+    const titan = await othrys.titan()
+    const initial = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Hold the delivery setup',
+      hold: true,
+    })
+    const session = await titan.chat({ text: 'Hold the delivery setup' })
+    const report = 'The delivery ordering result is ready'
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--actor',
+        'worker:delivery',
+        '--text',
+        report,
+      ],
+    })
+    let resultReady = false
+    const outcome = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(report),
+      hold: true,
+      beforeStop: () => {
+        resultReady = true
+      },
+    })
+    onTestFinished(() => {
+      initial.release()
+      outcome.release()
+    })
+    initial.release()
+    await until({
+      what: 'Titan to read the worker result',
+      check: () => session.received.some(text => text.includes(report)),
+    })
+    const held = Promise.withResolvers<void>()
+    let saving = false
+    const pending = nativeHome().run({
+      fn: async () => {
+        saving = true
+        await held.promise
+      },
+    })
+    onTestFinished(async () => {
+      held.resolve()
+      await pending
+    })
+    await until({
+      what: 'the writer queue to be held',
+      check: () => saving,
+    })
+    outcome.release()
+    await until({
+      what: 'the provider to finish its result',
+      check: () => resultReady,
+    })
+    expect(agentsMidTurn()).toBe(true)
+    held.resolve()
+    await until({
+      what: 'Titan to become idle after saving the delivery',
+      check: () => !agentsMidTurn() && !queue({ titanId: titan.id })?.working,
+    })
+    const { contextNotes } = loadTitan({ titanId: titan.id }).state
+    const delivered = contextNotes?.find(note => note.text === report)
+    expect(delivered?.shown).toBe(true)
+  },
+)
+
+test(
   'a helper owner outcome reaches Titan on every turn, across restarts, until Titan processes it',
   async () => {
     const titan = await othrys.titan()
@@ -1495,125 +1573,6 @@ test(
       what: 'Titan to be shown the outcome after the restart',
       check: () => shown({ text: blocked }).length > 0,
     })
-  },
-)
-
-test(
-  'after two helper failures in a row Titan takes every update until the cool-down ends',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--helper',
-        'auto',
-      ],
-    })
-    const main = await titan.chat({ text: 'Keep the invoice export moving' })
-    await until({
-      what: 'Titan to accept the export',
-      check: () => main.answered === 1,
-    })
-    const folder = titan.folder({ name: 'cooldown' })
-    await titan.as({ session: main }).run({
-      args: [
-        'task',
-        'create',
-        '--key',
-        'cooldown',
-        '--title',
-        'Export invoices',
-        '--folder',
-        folder,
-      ],
-    })
-    await titan.agent({ cwd: folder })
-    const got = ({
-      text,
-      helper,
-    }: {
-      text: string
-      helper: boolean
-    }) => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
-      && !!session.env.OTHRYS_ACTOR?.startsWith('helper:') === helper
-      && session.received.some(received => received.includes(text)))
-    const helperGot = ({ text }: { text: string }) => got({
-      text,
-      helper: true,
-    })
-    const mainGot = ({ text }: { text: string }) => got({
-      text,
-      helper: false,
-    })
-
-    for (const report of [
-      'Invoice rows counted',
-      'Invoice totals checked',
-    ]) {
-      othrys.claude.plan({
-        titan: titan.id,
-        match: ({ text }) => text.includes('Granted tasks:') && text.includes(report),
-        reply: 'not JSON',
-      })
-      await titan.owner({
-        args: [
-          'titan',
-          'send',
-          '--task',
-          'cooldown',
-          '--actor',
-          `worker:${(await titan.task({ key: 'cooldown' })).id}`,
-          '--text',
-          report,
-        ],
-      })
-      await until({
-        what: `Titan to take back the batch with "${report}"`,
-        check: () => helperGot({ text: report }) && mainGot({ text: report })
-          && queue({ titanId: titan.id })?.working === false,
-      })
-    }
-
-    const health = await titan.owner({
-      args: [
-        'debug',
-        'health',
-      ],
-    })
-    expect(health.helper.cooldown).toMatchObject({
-      failures: 2,
-      ms: 300_000,
-      active: true,
-    })
-    const unheldTask = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'cooldown-other',
-        '--title',
-        'Export credit notes',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--task',
-        'cooldown-other',
-        '--actor',
-        `worker:${unheldTask.card.id}`,
-        '--text',
-        'Invoice export rerun',
-      ],
-    })
-    await until({
-      what: 'Titan to get the update itself',
-      check: () => mainGot({ text: 'Invoice export rerun' }) && queue({ titanId: titan.id })?.working === false,
-    })
-    expect(helperGot({ text: 'Invoice export rerun' })).toBe(false)
   },
 )
 

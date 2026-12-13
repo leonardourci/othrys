@@ -146,7 +146,7 @@ function HowPicked() {
       <ol>
         <li><strong><Icon name="dispatch" size={ICON_SIZE.inline} />1 · Rule</strong>Titan picks the rule whose “when” fits the task, or you name one with <code>task start --rule</code>. Tasks without one use default.</li>
         <li><strong><Icon name="you" size={ICON_SIZE.inline} />2 · Account per candidate</strong>A named account stays fixed. Otherwise the candidate takes the first usable account in its harness’s configured order.</li>
-        <li><strong><Icon name="effort" size={ICON_SIZE.inline} />3 · Quota decides</strong>quota-axi scores those accounts; the highest score starts the task, and on a tie or unknown quota the first listed candidate starts.</li>
+        <li><strong><Icon name="quota" size={ICON_SIZE.inline} />3 · Quota decides</strong>quota-axi scores those accounts; the highest score starts the task, and on a tie or unknown quota the first listed candidate starts.</li>
       </ol>
       <DispatchDescription>
         Fast on in a Titan’s composer puts every worker that Titan starts on Fast, whatever its

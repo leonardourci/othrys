@@ -1,10 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs'
+import * as processIdentity from '#store/process-identity.ts'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { pathToFileURL } from 'node:url'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { infoPath } from '#core/server-state.ts'
+import { claimServer, infoPath } from '#core/server-state.ts'
 import { startServer } from '#core/server-daemon.ts'
-import { othrys, parsed, startOthrys } from './setup/othrys.ts'
+import { othrys, parsed, startOthrys, until } from './setup/othrys.ts'
 
 const EARLY_ANSWER_WINDOW_MS = 1000
 
@@ -210,6 +214,142 @@ test(
       mount.blocked = false
       release.resolve()
       await server.close()
+    }
+  },
+)
+
+test(
+  'the startup lock names a blocking process and recovers when it crashes',
+  async () => {
+    const module = pathToFileURL(join(
+      import.meta.dirname,
+      '../dist/core/server-state.js',
+    )).href
+    const holder = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { claimServer } from ${JSON.stringify(module)}
+import { readSync } from 'node:fs'
+const release = await claimServer({ prepare: () => {
+  process.stdout.write('locked\\n')
+  readSync(0, Buffer.alloc(1), 0, 1, null)
+}})
+release()
+`,
+      ],
+      {
+        env: { ...process.env },
+        stdio: [
+          'pipe',
+          'pipe',
+          'pipe',
+        ],
+      },
+    )
+    onTestFinished(() => {
+      holder.kill('SIGKILL')
+    })
+    await Promise.race([
+      once(
+        holder.stdout!,
+        'data',
+      ),
+      once(
+        holder,
+        'exit',
+      ).then(() => {
+        throw new Error('Startup lock holder exited before acquiring the lock')
+      }),
+    ])
+    await expect(claimServer()).rejects.toThrowError(expect.objectContaining({
+      code: 'SERVER_STARTING',
+      message: expect.stringContaining(`Othrys process ${holder.pid}`),
+    }))
+    const refused = spawnSync(
+      process.execPath,
+      [
+        join(
+          import.meta.dirname,
+          '../dist/cli/othrys.js',
+        ),
+        'serve',
+        '--json',
+      ],
+      { encoding: 'utf8' },
+    )
+    expect(refused.status).toBe(1)
+    expect(refused.stdout).toBe('')
+    expect(JSON.parse(refused.stderr)).toMatchObject({
+      code: 'SERVER_STARTING',
+      error: expect.stringContaining(`Othrys process ${holder.pid}`),
+    })
+    const stopped = once(
+      holder,
+      'exit',
+    )
+    holder.kill('SIGKILL')
+    await stopped
+    const release = await claimServer()
+    release()
+  },
+)
+
+test(
+  'concurrent claims in one process wait for the pending process check without a SQLite refusal',
+  async () => {
+    const currentIdentity = 'current process identity'
+    const gate = Promise.withResolvers<string>()
+    let held = false
+    const identity = vi.spyOn(
+      processIdentity,
+      'processStart',
+    )
+      .mockResolvedValue(currentIdentity)
+      .mockImplementationOnce(async () => currentIdentity)
+      .mockImplementationOnce(() => {
+        held = true
+
+        return gate.promise
+      })
+    writeFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'server.lock',
+      ),
+      JSON.stringify({
+        pid: process.pid,
+        processStart: 'stale process identity',
+      }),
+    )
+    const first = claimServer()
+    const claims = [first]
+    void first.catch(() => {})
+
+    try {
+      await until({
+        what: 'the first claim to hold its asynchronous identity check',
+        check: () => held,
+      })
+      claims.push(claimServer())
+      setImmediate(() => gate.resolve(currentIdentity))
+      const results = await Promise.allSettled(claims)
+      expect(results[0]?.status).toBe('fulfilled')
+      expect(results[1]).toMatchObject({
+        status: 'rejected',
+        reason: { code: 'ALREADY_RUNNING' },
+      })
+    } finally {
+      gate.resolve(currentIdentity)
+
+      for (const result of await Promise.allSettled(claims)) {
+        if (result.status === 'fulfilled') {
+          result.value()
+        }
+      }
+
+      identity.mockRestore()
     }
   },
 )

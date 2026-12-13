@@ -11,6 +11,7 @@ import { log } from '#core/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
 import {
+  canonicalPullRequestUrl,
   cardLanding,
   failedChecks,
   newChangeRequests,
@@ -356,7 +357,11 @@ function ordinaryReasons({
 
     const card = task ? state.cards[task] : undefined
     const approved = card?.asks?.find(a => a.id === ask || a.id === event.data.answers)
-    const link = card?.links.find(l => l.url === approved?.url)
+    const approvedUrl = approved?.url ? canonicalPullRequestUrl({
+      cards: Object.values(state.cards),
+      url: approved.url,
+    }) : undefined
+    const link = card?.links.find(l => l.url === approvedUrl)
 
     const runsHere = othrysRunsTitan({ state })
 
@@ -829,7 +834,12 @@ function pullRequestForFact({
     return undefined
   }
 
-  return state.cards[reason.card]?.links.find(link => link.url === reason.pullRequestUrl)
+  const url = canonicalPullRequestUrl({
+    cards: Object.values(state.cards),
+    url: reason.pullRequestUrl,
+  })
+
+  return state.cards[reason.card]?.links.find(link => link.url === url)
 }
 
 export function mergeFactSettled({

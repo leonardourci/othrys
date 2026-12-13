@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { writeFileSync } from 'node:fs'
+import { writeRecord } from './write-record.ts'
 
 const children = []
 const threadId = 'synthetic-stop-thread'
@@ -29,7 +29,7 @@ function launch({ command }) {
   return child
 }
 
-const earlier = launch({ command: 'sleep 121' })
+const earlier = launch({ command: 'exec sleep 121' })
 
 createInterface({ input: process.stdin }).on(
   'line',
@@ -65,15 +65,15 @@ createInterface({ input: process.stdin }).on(
       const background = launch({ command: 'sleep 122' })
       const foreground = launch({ command: foregroundCommand })
       const action = launch({ command: actionCommand })
-      writeFileSync(
-        'pids.json',
-        JSON.stringify({
+      writeRecord({
+        file: 'pids.json',
+        content: JSON.stringify({
           earlier: earlier.pid,
           background: background.pid,
           foreground: foreground.pid,
           action: action.pid,
         }),
-      )
+      })
       send({
         message: {
           method: 'item/started',
@@ -106,6 +106,21 @@ createInterface({ input: process.stdin }).on(
     }
 
     if (request.method === 'turn/interrupt') {
+      send({
+        message: {
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: {
+              id: 'earlier',
+              type: 'commandExecution',
+              command: 'sleep 121',
+            },
+          },
+        },
+      })
+
       send({
         message: {
           method: 'item/started',

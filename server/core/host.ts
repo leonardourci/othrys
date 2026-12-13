@@ -138,7 +138,7 @@ export function createHost({
   titanId: string
   query?: QueryFn
   spawnCodex?: SpawnCodex
-  presence?({ session }: { session: AgentSession }): Presence
+  presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
     session,
@@ -621,23 +621,38 @@ export function createHost({
 
         // Without the caller's hook a provider starts its process itself, and nothing is tracked.
         const tracked: typeof spawned = spawned === undefined ? undefined : ({ child }) => {
-          spawned({ child })
-
-          if (child.pid !== undefined && taskId) {
-            const trackedChildren = taskId === TITAN_CARD ? children : taskChildren({
-              titanId,
-              task: taskId,
-            })
-            trackedChildren.associate({
-              pid: child.pid,
-              task: taskId,
-            })
-          }
-
           watchAgent({
             child,
             ids,
           })
+
+          const register = async () => {
+            try {
+              await spawned({ child })
+
+              if (child.pid !== undefined && taskId) {
+                const trackedChildren = taskId === TITAN_CARD ? children : taskChildren({
+                  titanId,
+                  task: taskId,
+                })
+                trackedChildren.associate({
+                  pid: child.pid,
+                  task: taskId,
+                })
+              }
+            } catch (error) {
+              child.kill()
+              log({
+                level: 'error',
+                operation: 'track agent process',
+                titanId,
+                taskId,
+                error,
+              })
+            }
+          }
+
+          void register()
         }
 
         const toolOwner = taskId ? loadTitan({ titanId }).state.cards[taskId] : undefined
@@ -1578,6 +1593,12 @@ export function createHost({
       }
 
       await syncCompactions({ state })
+
+      if (closing()) {
+        return
+      }
+
+      state = loadTitan({ titanId }).state
 
       if (heldInscribeCompact({ state })) {
         releaseCompact({ card: TITAN_CARD })

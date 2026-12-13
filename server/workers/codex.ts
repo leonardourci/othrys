@@ -1424,8 +1424,6 @@ export function codexProvider({
               }
 
               let result: ObjectValue
-              // Codex starts this turn's commands only after this request, so none of them is in the baseline Stop compares against.
-              await processes.ready()
 
               try {
                 result = await rpc.request({
@@ -2153,6 +2151,10 @@ export const readCodexTranscript: TranscriptReader = ({ record }) => {
       parsed.activity = 'working'
     } else if (payload.type === 'task_complete' || payload.type === 'turn_aborted') {
       parsed.activity = 'finished'
+
+      if (payload.type === 'turn_aborted') {
+        parsed.interrupted = true
+      }
     }
   }
 

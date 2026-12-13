@@ -1,19 +1,27 @@
 import type { Ref } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
+import { VoiceControl } from '#web-voice/voice-control.tsx'
+import type { Voice } from '#web-voice/voice-input.ts'
 
 export function CommentPill({
   ref,
   comment,
   quote,
+  voice,
 }: {
   ref: Ref<HTMLDivElement>
   comment(): void
   quote(): void
+  voice: Voice
 }) {
+  const compact = voice.phase !== 'idle'
+  const actionLabelClass = compact ? 'sr-only' : ''
+  const shortcutClass = compact ? 'hidden' : ''
+
   return (
     <div
-      className="comment-pill absolute z-5 mt-1.5 flex items-center gap-0.5 p-0.75 border border-gold-line rounded-lg bg-surface shadow-comment-pill whitespace-nowrap [&_.button]:min-h-6.5 [&_.button]:py-0.5 [&_.button]:px-2 [&_.button]:gap-1.25 [&_.button]:text-meta [&_.button:first-child]:text-gold [&_kbd]:py-0 [&_kbd]:px-1"
+      className="comment-pill absolute z-5 mt-1.5 flex items-center gap-0.5 p-0.75 border border-gold-line rounded-lg bg-surface shadow-comment-pill whitespace-nowrap [&>.button]:min-h-6.5 [&>.button]:py-0.5 [&>.button]:px-2 [&>.button]:gap-1.25 [&>.button]:text-meta [&>.button:first-child]:text-gold [&_kbd]:py-0 [&_kbd]:px-1"
       ref={ref}
       role="group"
       aria-label="Actions by selected text"
@@ -24,8 +32,8 @@ export function CommentPill({
         act={comment}
       >
         <Icon name="comment" size={ICON_SIZE.inline} />
-        Comment
-        <kbd>↵</kbd>
+        <span className={actionLabelClass}>Comment</span>
+        <kbd className={shortcutClass}>↵</kbd>
       </SelectionActionButton>
       <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
       <SelectionActionButton
@@ -34,9 +42,16 @@ export function CommentPill({
         act={quote}
       >
         <Icon name="quote" size={ICON_SIZE.inline} />
-        Quote
-        <kbd>⇧↵</kbd>
+        <span className={actionLabelClass}>Quote</span>
+        <kbd className={shortcutClass}>⇧↵</kbd>
       </SelectionActionButton>
+      <span className="comment-pill-divider w-px self-stretch my-1 mx-px bg-line" />
+      <VoiceControl
+        chip
+        small
+        voice={voice}
+        label="Dictate comment on selection"
+      />
     </div>
   )
 }

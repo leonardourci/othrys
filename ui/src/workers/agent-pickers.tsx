@@ -9,7 +9,7 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { PickerField, PickerShell, useModels, type CellMark } from './agent-picker.tsx'
 import { modelOptions } from './model-options.ts'
 import { AccountModelPicker, type Selection } from './account-model-picker.tsx'
-import { AgentSettingsMenu, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
+import { AgentSettingsMenu, choiceIcon, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
 import { resolvedAccount, useTitanDispatch } from './heads-dispatch.ts'
 import { saveSharedSettings, useSharedSettings } from '#web-settings/shared-settings.ts'
 
@@ -274,6 +274,7 @@ export function AgentPickers({
       {choices.map(choice => (
         <PickerField
           key={choice.field}
+          fallbackIcon={choiceIcon({ choice })}
           iconSize={ICON_SIZE.toolbar}
           label={choice.field === 'mode' ? 'Permissions' : 'Effort'}
           value={choice.value}

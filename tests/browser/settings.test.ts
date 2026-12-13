@@ -234,3 +234,84 @@ test(
       .waitFor()
   },
 )
+
+test(
+  'numeric settings sliders keep their tracks fixed as text sizes change',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Appearance',
+        exact: true,
+      },
+    )
+      .click()
+    await page.evaluate(() => document.fonts.ready)
+
+    for (const width of [
+      390,
+      1280,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 900,
+      })
+
+      for (const name of [
+        'Interface text size',
+        'Chat text size',
+      ]) {
+        const slider = page.getByRole(
+          'slider',
+          {
+            name,
+            exact: true,
+          },
+        )
+        const field = page.getByRole(
+          'textbox',
+          {
+            name: `${name} value`,
+            exact: true,
+          },
+        )
+        const initial = await field.inputValue()
+        const before = await slider.boundingBox()
+        expect(before).not.toBeNull()
+
+        try {
+          for (const key of [
+            'Home',
+            'End',
+          ]) {
+            await slider.press(key)
+            await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+            const after = await slider.boundingBox()
+            expect(after).not.toBeNull()
+            expect(after!.x).toBeCloseTo(
+              before!.x,
+              1,
+            )
+            expect(after!.width).toBeCloseTo(
+              before!.width,
+              1,
+            )
+          }
+        } finally {
+          await field.fill(initial)
+          await field.press('Tab')
+          await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+        }
+      }
+    }
+  },
+)

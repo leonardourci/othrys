@@ -22,11 +22,15 @@ export { MAX_BODY } from './server-protocol.ts'
 
 export { CLI_COMMANDS } from './command-registry.ts'
 
-export const WEB_ROOT = join(
+export const WEB_ROOT = import.meta.filename.endsWith('.ts') ? join(
   import.meta.dirname,
   '..',
   '..',
   'dist',
+  'ui',
+) : join(
+  import.meta.dirname,
+  '..',
   'ui',
 )
 

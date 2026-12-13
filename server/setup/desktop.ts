@@ -1,3 +1,4 @@
+import { ensureHomeFormat } from '#store/home-format.ts'
 import { installedVersion } from '#cli/version.ts'
 import { execFileSync } from 'node:child_process'
 import { readSettingsFile } from '#settings/file.ts'
@@ -147,6 +148,7 @@ export async function startDesktop({
   port?: number
   platform?: NodeJS.Platform
 }) {
+  ensureHomeFormat()
   const existing = await readHomeServer()
   const owned = ownedService({
     userHome,

@@ -8,7 +8,7 @@ import { withWriter, type Writer } from '#core/writer.ts'
 import { privateDir } from '#store/storage.ts'
 import { watchPath } from '#core/watch.ts'
 import type { TitanState } from '#core/model.ts'
-import type { WorkerCode, WorkerLine } from '#tasks/model.ts'
+import type { Card, WorkerCode, WorkerLine } from '#tasks/model.ts'
 import { parseLink, decideLink } from '#tasks/delivery/links.ts'
 import { applyDecision } from '#core/decision.ts'
 import { TitanError } from '#store/errors.ts'
@@ -16,6 +16,8 @@ import { log } from '#core/diagnostics.ts'
 import { background } from '#core/background.ts'
 import { fileIdentity } from '#store/file-identity.ts'
 import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
+import { agentActivity, findSessionsWithWorkingChild } from './activity.ts'
+import { completedOutcome } from '#tasks/delivery/model.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -471,6 +473,30 @@ export function foldWorkerLog({
   }
 }
 
+const WORKING_POLL_MS = 500
+const QUIET_POLL_MS = 5_000
+
+export function workerLogPollMs({
+  card,
+  sessions,
+  sessionsWithWorkingChild,
+}: {
+  card: Card
+  sessions: TitanState['sessions']
+  sessionsWithWorkingChild?: ReadonlySet<string>
+}): number {
+  const activity = agentActivity({
+    card,
+    sessions,
+    sessionsWithWorkingChild,
+  })
+  const taskIsOpen = !completedOutcome({ outcome: card.outcome })
+  const openTaskBetweenTurns = taskIsOpen && activity === 'finished'
+  const pollFast = activity === 'working' || openTaskBetweenTurns
+
+  return pollFast ? WORKING_POLL_MS : QUIET_POLL_MS
+}
+
 export function followWorkerLogs({
   titanId,
   changed,
@@ -478,7 +504,7 @@ export function followWorkerLogs({
   titanId: string
   changed(): void
 }) {
-  const watches = new Map<string, ReturnType<typeof watchPath>>()
+  const watches = new Map<string, ReturnType<typeof watchPath> & { interval: number }>()
   let closed = false
 
   const reconcile = ({ state }: { state: TitanState }) => {
@@ -496,9 +522,24 @@ export function followWorkerLogs({
       }
     }
 
+    const sessions = state.sessions ?? {}
+    const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions })
+
     for (const card of Object.values(state.cards)) {
-      if (watches.has(card.id)) {
+      const interval = workerLogPollMs({
+        card,
+        sessions,
+        sessionsWithWorkingChild,
+      })
+      const followed = watches.get(card.id)
+
+      if (followed?.interval === interval) {
         continue
+      }
+
+      if (followed) {
+        followed.close()
+        watches.delete(card.id)
       }
 
       let reading = false
@@ -572,11 +613,15 @@ export function followWorkerLogs({
             'worker.log',
           ),
           changed: read,
-          poll: true,
+          pollingOnly: true,
+          interval,
         })
         watches.set(
           card.id,
-          watcher,
+          {
+            ...watcher,
+            interval,
+          },
         )
         watcher.reconcile()
       } catch (error) {

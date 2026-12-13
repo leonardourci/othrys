@@ -62,7 +62,7 @@ export function SettingRow({
           {changed && <span className="setting-changed rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">changed</span>}
           {action && <span className="setting-action ml-auto inline-flex items-center">{action}</span>}
         </div>
-        <p className="setting-description mx-0 mt-0.75 mb-2.5 text-ui text-muted"><Highlight text={description} terms={terms} /></p>
+        {description && <p className="setting-description mx-0 mt-0.75 mb-2.5 text-ui text-muted"><Highlight text={description} terms={terms} /></p>}
         {children && <div className="setting-control min-w-0">{children}</div>}
         {changed && reset && (
           <Button className="setting-reset mt-1.5 min-h-0 gap-1 bg-transparent p-0 text-meta text-gold enabled:hover:bg-transparent enabled:hover:underline" onClick={reset}>

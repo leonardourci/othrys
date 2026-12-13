@@ -1,9 +1,11 @@
+import { bundleVoice } from '#voice-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
-import { stagedBuild } from './staged.ts'
+import { stagedBuild } from '#upgrade/staged-build.ts'
+import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
 const EXECUTABLE_MODE = 0o755
 
@@ -65,10 +67,10 @@ const saveBrotliCopies = ({ web }: { web: string }) => {
 }
 
 try {
+  const version = await buildVersion({ root })
   stagedBuild({
     root,
     build: ({ out }) => {
-      const version = buildVersion({ root })
       run({
         command: 'tsc',
         args: [
@@ -78,6 +80,16 @@ try {
           out,
         ],
       })
+      copyFileSync(
+        join(
+          root,
+          'server/store/home-format.json',
+        ),
+        join(
+          out,
+          'store/home-format.json',
+        ),
+      )
       chmodSync(
         join(
           out,
@@ -89,6 +101,13 @@ try {
         out,
         version,
       })
+      writeFileSync(
+        join(
+          out,
+          'runtime-layout',
+        ),
+        RUNTIME_LAYOUT,
+      )
 
       const alias = join(
         out,
@@ -102,6 +121,15 @@ try {
         alias,
         EXECUTABLE_MODE,
       )
+
+      const voiceBundled = bundleVoice({
+        root,
+        out,
+      })
+
+      if (process.env.OTHRYS_REQUIRE_VOICE === '1' && !voiceBundled) {
+        throw new Error('Build the voice server with pnpm voice:build before packaging a release')
+      }
 
       const web = join(
         out,

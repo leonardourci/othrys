@@ -17,6 +17,11 @@ const root = () => mkdtemp(join(
   'distribution-',
 ))
 
+const shellPath = ({ path }: { path: string }) => `'${path.replaceAll(
+  "'",
+  "'\\''",
+)}'`
+
 test(
   'app refresh replaces an existing app with its symlinks and leaves a missing installation absent',
   async () => {
@@ -411,10 +416,18 @@ test.skipIf(process.platform !== 'darwin')(
   async () => {
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
+    const refreshed = join(
+      directory,
+      'refreshed.txt',
+    )
+    const disabledRefresh = join(
+      directory,
+      'disabled-refresh.txt',
+    )
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': 'test -f built.txt || exit 1\ncp built.txt refreshed.txt\n',
+        'shell:refresh.sh': `test -f built.txt || exit 1\ncp built.txt ${shellPath({ path: refreshed })}\n`,
       },
       message: 'update',
     })
@@ -425,10 +438,7 @@ test.skipIf(process.platform !== 'darwin')(
     })
     expect(result.state).toBe('upgraded')
     expect(await readFile(
-      join(
-        folder.install,
-        'refreshed.txt',
-      ),
+      refreshed,
       'utf8',
     )).toBe('two\n')
 
@@ -446,18 +456,12 @@ test.skipIf(process.platform !== 'darwin')(
     })
     expect(refreshFailed.state).toBe('upgraded')
     expect(refreshFailed.reasons?.join('\n')).toContain('Applications is read-only')
-    expect(await readFile(
-      join(
-        folder.install,
-        'built.txt',
-      ),
-      'utf8',
-    )).toBe('three\n')
+    expect(folder.built()).toBe('three')
 
     folder.publish({
       files: {
         'build.sh': building({ version: 'four' }),
-        'shell:refresh.sh': 'touch disabled-refresh.txt\n',
+        'shell:refresh.sh': `touch ${shellPath({ path: disabledRefresh })}\n`,
       },
       message: 'update with app refresh disabled',
     })
@@ -466,10 +470,7 @@ test.skipIf(process.platform !== 'darwin')(
       channel: 'canary',
     })
     expect(refreshDisabled.state).toBe('upgraded')
-    expect(existsSync(join(
-      folder.install,
-      'disabled-refresh.txt',
-    ))).toBe(false)
+    expect(existsSync(disabledRefresh)).toBe(false)
   },
 )
 
@@ -478,10 +479,18 @@ test.skipIf(process.platform !== 'darwin')(
   async () => {
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
+    const refreshing = join(
+      directory,
+      'refreshing.txt',
+    )
+    const refreshReleased = join(
+      directory,
+      'refresh-released.txt',
+    )
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': 'touch refreshing.txt\nwhile [ ! -f refresh-released.txt ]; do sleep 0.05; done\n',
+        'shell:refresh.sh': `touch ${shellPath({ path: refreshing })}\nwhile [ ! -f ${shellPath({ path: refreshReleased })} ]; do sleep 0.05; done\n`,
       },
       message: 'refresh after build',
     })
@@ -495,30 +504,18 @@ test.skipIf(process.platform !== 'darwin')(
     onTestFinished(async () => {
       controller.abort()
       await writeFile(
-        join(
-          folder.install,
-          'refresh-released.txt',
-        ),
+        refreshReleased,
         '',
       )
       await upgrade
     })
     await until({
       what: 'app refresh started',
-      check: () => existsSync(join(
-        folder.install,
-        'refreshing.txt',
-      )),
+      check: () => existsSync(refreshing),
     })
     controller.abort()
     expect((await upgrade).state).toBe('stopped')
-    expect(await readFile(
-      join(
-        folder.install,
-        'built.txt',
-      ),
-      'utf8',
-    )).toBe('one\n')
+    expect(folder.built()).toBe('one')
   },
 )
 

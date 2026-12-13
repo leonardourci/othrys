@@ -1,3 +1,4 @@
+import { startupPhase } from '#diagnostics/startup.ts'
 import { join } from 'node:path'
 import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
@@ -270,6 +271,10 @@ function refreshEventIndex({
   titanId: string
   cardId?: string
 }): EventIndex {
+  const finished = startupPhase({
+    name: 'events.index',
+    titanId,
+  })
   const home = nativeHome()
   const cache = homes.get(home) ?? {
     logs: new Map<string, CachedLog>(),
@@ -349,6 +354,8 @@ function refreshEventIndex({
   }
 
   index.revision = references.revision
+
+  finished()
 
   return index
 }

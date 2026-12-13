@@ -28,16 +28,25 @@ export async function bundleServer({
     throw new Error('OTHRYS_DESKTOP_VERSION must be a release or canary version')
   }
 
-  execFileSync(
-    'pnpm',
-    [
-      'run',
-      'build',
-    ],
-    { stdio: 'inherit' },
-  )
+  const prepared = process.env.OTHRYS_BUILD_DIRECTORY
+  const sourceDirectory = prepared || '.'
+
+  if (!prepared) {
+    execFileSync(
+      'pnpm',
+      [
+        'run',
+        'build',
+      ],
+      { stdio: 'inherit' },
+    )
+  }
+
   const root = JSON.parse(await readFile(
-    'package.json',
+    join(
+      sourceDirectory,
+      'package.json',
+    ),
     'utf8',
   ))
   await mkdir(
@@ -45,7 +54,10 @@ export async function bundleServer({
     { recursive: true },
   )
   await cp(
-    'dist',
+    join(
+      sourceDirectory,
+      'dist',
+    ),
     join(
       output,
       'dist',
@@ -72,7 +84,10 @@ export async function bundleServer({
   }
 
   await cp(
-    'skills',
+    join(
+      sourceDirectory,
+      'skills',
+    ),
     join(
       output,
       'skills',
@@ -80,7 +95,10 @@ export async function bundleServer({
     { recursive: true },
   )
   await cp(
-    'setup',
+    join(
+      sourceDirectory,
+      'setup',
+    ),
     join(
       output,
       'setup',
@@ -88,7 +106,10 @@ export async function bundleServer({
     { recursive: true },
   )
   await cp(
-    'package.json',
+    join(
+      sourceDirectory,
+      'package.json',
+    ),
     join(
       output,
       'package.json',
@@ -192,7 +213,10 @@ export async function bundleServer({
   for (const name of Object.keys(root.dependencies)) {
     await dependency({
       name,
-      parent: 'node_modules',
+      parent: join(
+        sourceDirectory,
+        'node_modules',
+      ),
     })
   }
 }

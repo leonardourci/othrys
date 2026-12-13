@@ -1,3 +1,5 @@
+import * as compactionControl from '#workers/compaction/control.ts'
+import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
 import { localToken } from '#core/server-state.ts'
@@ -1229,7 +1231,7 @@ test(
       titanId: source.id,
       task: task.id,
     })
-    children.spawned({ child })
+    await children.spawned({ child })
     children.associate({
       pid: child.pid!,
       task: task.id,
@@ -1614,7 +1616,41 @@ test(
 test(
   'a worker\'s permission request waits on its card until the owner decides it once, and the worker gets that decision',
   async () => {
-    const titan = await othrys.titan()
+    const titanId = 'permission-reconciliation'
+    const held = Promise.withResolvers<void>()
+    let holdReconciliation = false
+    let entered = false
+    let reconciliationResumed = false
+    const create = compactionControl.createCompactionControl
+    const control = vi.spyOn(
+      compactionControl,
+      'createCompactionControl',
+    ).mockImplementation(({ ...options }) => {
+      const current = create(options)
+
+      if (options.titanId !== titanId) {
+        return current
+      }
+
+      return {
+        ...current,
+        syncCompactions: async ({ state }) => {
+          await current.syncCompactions({ state })
+
+          if (holdReconciliation) {
+            entered = true
+            await held.promise
+            reconciliationResumed = true
+          }
+        },
+      }
+    })
+    onTestFinished(() => {
+      holdReconciliation = false
+      held.resolve()
+      control.mockRestore()
+    })
+    const titan = await othrys.titan({ id: titanId })
     const { worker } = await titan.startTask({
       key: 'cleanup',
     })
@@ -1782,6 +1818,17 @@ test(
       ],
     })).task.attention).toBe('none')
 
+    holdReconciliation = true
+    await workerLine({
+      titan,
+      key: 'cleanup',
+      line: 'note: Hold the permission reconciliation snapshot',
+    })
+    await until({
+      what: 'reconciliation to pause with the previous permission state',
+      check: () => entered,
+    })
+
     const allowed = worker.useTool!({
       tool: 'Bash',
       input: { command: 'ls build' },
@@ -1797,6 +1844,13 @@ test(
         ],
       })).task.permissions.find((pending: { status: string }) => pending.status === 'pending'),
     })
+    holdReconciliation = false
+    held.resolve()
+    await until({
+      what: 'the held reconciliation to resume',
+      check: () => reconciliationResumed,
+    })
+
     expect((await asWorker.refused({
       args: [
         'task',
@@ -2802,6 +2856,113 @@ test(
   },
 )
 
+test.each([
+  { harness: 'claude' },
+  { harness: 'codex' },
+] as const)(
+  'a server restart resumes a busy $harness worker without another message',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+    const provider = harness === 'codex' ? othrys.codex : othrys.claude
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({
+      key: 'restart-busy',
+      harness,
+    })
+    const held = provider.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep the listener running'),
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'reply',
+        'restart-busy',
+        '--text',
+        'Keep the listener running',
+      ],
+    })
+    await until({
+      what: 'the worker to start its held turn',
+      check: () => worker.received.some(text => text.includes('Keep the listener running')),
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    const task = state.cards[state.keys['restart-busy']!]!
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        if (harness === 'codex') {
+          appendFileSync(
+            task.agent!.transcriptPath!,
+            `${JSON.stringify({
+              type: 'event_msg',
+              timestamp: new Date().toISOString(),
+              payload: { type: 'turn_aborted' },
+            })}\n`,
+          )
+        }
+      },
+    })
+    const resumed = await until({
+      what: 'the interrupted worker to resume on its own',
+      check: () => provider.sessions.find(session => session.cwd === folder && session.resumed
+        && session.received.some(text => text.includes('Othrys restarted'))),
+    })
+    expect(resumed.id).toBe(worker.id)
+    const restartMessages = resumed.received.filter(text => text.includes('Othrys restarted'))
+    expect(restartMessages).toHaveLength(1)
+    expect(restartMessages[0]).toContain('Restart foreground listeners')
+    expect(restartMessages[0]).toContain('re-check any tmux jobs')
+    await until({
+      what: 'the resumed turn to finish',
+      check: () => {
+        const current = loadTitan({ titanId: titan.id }).state.cards[task.id]!
+
+        return (current.sessionActivity ?? current.activity) === 'finished'
+      },
+    })
+    await othrys.restart({ restored: titan })
+    const resumeMessages = provider.sessions.filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+      .filter(text => text.includes('Othrys restarted'))
+    expect(resumeMessages).toHaveLength(1)
+
+    const stopped = provider.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Stop this turn explicitly'),
+      hold: true,
+    })
+    onTestFinished(() => stopped.release())
+    await titan.owner({
+      args: [
+        'reply',
+        'restart-busy',
+        '--text',
+        'Stop this turn explicitly',
+      ],
+    })
+    await until({
+      what: 'the next turn to start before the explicit Stop',
+      check: () => provider.sessions.some(session => session.cwd === folder
+        && session.received.some(text => text.includes('Stop this turn explicitly'))),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'restart-busy',
+      ],
+    })
+    const stoppedSessions = provider.sessions.filter(session => session.cwd === folder).length
+    await othrys.restart({ restored: titan })
+    const afterStop = provider.sessions.filter(session => session.cwd === folder)
+    expect(afterStop).toHaveLength(stoppedSessions)
+  },
+)
+
 test(
   'a Codex worker gets each owner message once, shows it delivered in its task chat, and resumes the same thread after a restart',
   async () => {
@@ -3566,6 +3727,92 @@ test(
       env: {},
       signal: new AbortController().signal,
     })
+    const psGate = join(
+      root,
+      'release-ps',
+    )
+    const psStarted = join(
+      root,
+      'ps-started',
+    )
+    const psBin = join(
+      root,
+      'bin',
+    )
+    mkdirSync(psBin)
+    writeFileSync(
+      join(
+        psBin,
+        'ps',
+      ),
+      `#!${process.execPath}
+const fs = require('node:fs');
+const cp = require('node:child_process');
+fs.writeFileSync(${JSON.stringify(psStarted)}, '');
+const end = Date.now() + 10000;
+const wait = setInterval(() => {
+  if (!fs.existsSync(${JSON.stringify(psGate)})) {
+    if (Date.now() >= end) process.exit(2);
+    return;
+  }
+  clearInterval(wait);
+  const result = cp.spawnSync('/bin/ps', process.argv.slice(2), { encoding: 'utf8' });
+  let output = result.stdout || '';
+  const pidsFile = ${JSON.stringify(join(
+    root,
+    'pids.json',
+  ))};
+  if (fs.existsSync(pidsFile)) {
+    const pids = JSON.parse(fs.readFileSync(pidsFile, 'utf8'));
+    output = output.split('\\n').map(line => {
+      const pid = Number(line.trim().split(/\\s+/, 1)[0]);
+      const start = pid === pids.earlier ? 'Wed Jan  1 00:00:00 2020'
+        : [pids.foreground, pids.action].includes(pid) ? 'Thu Jan  1 00:00:00 2026' : undefined;
+      return start ? line.replace(/([A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]+ [0-9]{4})/, start) : line;
+    }).join('\\n');
+  }
+  process.stdout.write(output);
+  process.stderr.write(result.stderr || '');
+  process.exitCode = result.status ?? 1;
+}, 10);
+`,
+      { mode: 0o755 },
+    )
+    const originalPath = process.env.PATH
+    process.env.PATH = `${psBin}:${originalPath}`
+    const slowPs = runFile({
+      command: 'ps',
+      args: [
+        '-p',
+        String(process.pid),
+      ],
+      options: { timeout: 10000 },
+    })
+    onTestFinished(async () => {
+      writeFileSync(
+        psGate,
+        '',
+      )
+      process.env.PATH = originalPath
+      await slowPs
+    })
+    await until({
+      what: 'the deliberately slow process check starts',
+      check: () => existsSync(psStarted),
+    })
+    const turnClock = vi.spyOn(
+      Date,
+      'now',
+    ).mockReturnValue(Date.UTC(
+      2026,
+      0,
+      1,
+      0,
+      0,
+      1,
+    ))
+    onTestFinished(() => turnClock.mockRestore())
+    const turnStarted = performance.now()
     const {
       input,
       events,
@@ -3589,6 +3836,14 @@ test(
         && events.some(event => typeof event === 'object' && event.type === 'tool'
           && event.id === 'background' && !event.running),
     })
+    turnClock.mockRestore()
+    expect(performance.now() - turnStarted).toBeLessThan(1000)
+    expect(existsSync(psGate)).toBe(false)
+    writeFileSync(
+      psGate,
+      '',
+    )
+    await slowPs
     const pids = JSON.parse(readFileSync(
       join(
         root,
@@ -3680,28 +3935,12 @@ test(
     // A table that cannot be read when Stop captures the commands.
     const stopping = codexProcesses({ pid: process.pid })
     stopping.begin()
-    await stopping.ready()
     stopping.command({
       id: 'foreground',
       commands: ['sleep 120'],
       completed: false,
     })
     expect(await (await unreadable({ run: () => stopping.capture() }))()).toEqual([])
-
-    // A baseline that could not be read: nothing can be told apart, so nothing is ended even once ps works again.
-    const unbased = codexProcesses({ pid: process.pid })
-    await unreadable({
-      run: async () => {
-        unbased.begin()
-        await unbased.ready()
-      },
-    })
-    unbased.command({
-      id: 'foreground',
-      commands: ['sleep 120'],
-      completed: false,
-    })
-    expect(await (await unbased.capture())()).toEqual([])
   },
 )
 
@@ -5593,5 +5832,70 @@ test(
     })
     expect((await target.task({ key: task })).worker).toBe(`codex:${worker.id}`)
     expect(worker.closed).toBe(false)
+  },
+)
+
+test(
+  'othrys task hide stops the running worker, and othrys task unhide returns the card without starting work, even after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'shelved' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Shelved work',
+        '--key',
+        'shelved',
+        '--folder',
+        folder,
+      ],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      reply: 'Shelved work finished.',
+      partial: 'Shelved',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'shelved',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+
+    const cli = async ({ action }: { action: string }) => {
+      const run = await runOthrys({
+        args: [
+          'task',
+          action,
+          'shelved',
+          '--titan',
+          titan.id,
+        ],
+        env: { ...process.env },
+      })
+      expect(run.stderr).toBe('')
+      expect(run.status).toBe(0)
+    }
+
+    await cli({ action: 'hide' })
+    const { id } = await titan.task({ key: 'shelved' })
+    const hidden = () => loadTitan({ titanId: titan.id }).state.cards[id]?.hidden
+    expect(hidden()).toBe(true)
+    await until({
+      what: 'the hidden task\'s worker to close',
+      check: () => worker.closed,
+    })
+
+    await cli({ action: 'unhide' })
+    expect(hidden()).toBe(false)
+    await othrys.restart({ restored: titan })
+    expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toEqual([worker])
   },
 )

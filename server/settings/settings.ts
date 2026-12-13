@@ -1,3 +1,4 @@
+import { DEFAULT_VOICE } from '#voice/model.ts'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
 import { DEFAULT_DONE_HOURS } from '#tasks/retention-rules.ts'
 import { SHARED_VIEW_KEYS, type Settings, type SharedView } from './model.ts'
@@ -13,6 +14,7 @@ export const HOST_HEADER = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*
 
 export const DEFAULT_SETTINGS: Settings = {
   ...pickView({ view: DEFAULT_VIEW }),
+  voice: DEFAULT_VOICE,
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,
   helper: 'auto',

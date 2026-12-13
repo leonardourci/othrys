@@ -1,4 +1,5 @@
 import { collectingNotices, commandNotices, inform } from './command-notices.ts'
+import { recycleSavedEventIds, takeWritableEventIds } from './event-id-spares.ts'
 import { applyObservation, type SourceObservation } from '#tasks/observations.ts'
 import type { Output } from './cli-support.ts'
 import { transactionReceipt } from './transactions.ts'
@@ -10,6 +11,7 @@ import { nativeHome, bindNativeTask, type NativeHeld } from './native-home.ts'
 import { nativeChanges, nativeDecision, nativeFact, nativeInscribe, nativeSessionSource, nativeJson, nativeReferences, nativeId, projectNative, reduceNative, type NativeFact, type NativeState } from './native-state.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { writeTaskStates } from '#tasks/state-file.ts'
+import { writeCardFiles, writeTitanFiles } from './card-files.ts'
 import { agentActor } from '#titan/titan.ts'
 import { isHelper, guardTaskLease, deliveringMessage } from '#routine-helper/leases.ts'
 import { helperGrant } from '#routine-helper/route.ts'
@@ -547,7 +549,11 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                 },
               }),
             },
-          })
+          }).finally(() => home.forgetMovedTaskTurnLogs({
+            from: event.data.from,
+            to: stage.id,
+            task: event.cardId,
+          }))
           home.writtenTaskStates.delete(event.cardId)
           const remaining = stage.facts.get(event.cardId)
 
@@ -559,6 +565,8 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             })
           }
         }
+
+        const stagesWithSavedTurns = new Set<string>()
 
         for (const stage of stages) {
           for (const [
@@ -574,6 +582,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                 activity: home.activityLog({ dir }),
                 facts,
               })
+              stagesWithSavedTurns.add(stage.id)
             }
           }
         }
@@ -620,11 +629,12 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
         for (const stage of stages) {
           const state = stage.writer.state
           const receiptChanged = transaction !== undefined && stage.id === titanId
+          const stateSaved = stage.facts.size > 0 || stage.incoming.size > 0 || receiptChanged
           home.remember({
             titan: stage.id,
             state,
             events: stage.pending,
-            dirty: stage.facts.size > 0 || stage.incoming.size > 0 || receiptChanged,
+            dirty: stateSaved,
           })
           const observations = stage.pending.filter(event => !durableEvent({ event }))
           stage.held.changes = stage.held.changes.concat(observations).slice(-RECENT_CHANGES)
@@ -650,12 +660,37 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             })
           }
 
-          writeTaskStates({
-            home: home.path,
-            titan: stage.id,
-            state,
-            written: home.writtenTaskStates,
-          })
+          const logSaved = stateSaved
+            || stage.outgoing.size > 0
+            || stagesWithSavedTurns.has(stage.id)
+
+          if (logSaved) {
+            home.writeTaskStatesNow({ titan: stage.id })
+          } else {
+            home.scheduleTaskStates({ titan: stage.id })
+          }
+
+          if (receiptChanged || stage.facts.has(TITAN_CARD) || stage.turns.has(TITAN_CARD)) {
+            writeTitanFiles({
+              home,
+              titan: stage.id,
+              written: home.writtenCardFiles,
+            })
+          }
+
+          for (const task of new Set([
+            ...stage.facts.keys(),
+            ...stage.incoming.keys(),
+            ...stage.turns.keys(),
+          ])) {
+            if (task !== TITAN_CARD) {
+              writeCardFiles({
+                home,
+                task,
+                written: home.writtenCardFiles,
+              })
+            }
+          }
         }
       } catch (error) {
         for (const stage of stages) {
@@ -710,6 +745,14 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
         }
 
         throw error
+      }
+
+      for (const stage of stages) {
+        recycleSavedEventIds({
+          previousSavedIds: stage.initial.eventIds,
+          savedIds: stage.writer.state.eventIds,
+          appendedIds: stage.pending.map(event => event.id),
+        })
       }
 
       for (const stage of stages) {
@@ -982,7 +1025,7 @@ export function eventWriter({
       const before = state
 
       if (!ownedIds) {
-        ownedIds = { ...state.eventIds }
+        ownedIds = takeWritableEventIds({ savedIds: state.eventIds })
       }
 
       const previousId = Object.getOwnPropertyDescriptor(

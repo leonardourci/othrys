@@ -1,7 +1,7 @@
 import { chmodSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { createRequire } from 'node:module'
+import { sqlite } from '#store/sqlite.ts'
 import type { TitanEvent } from '#core/model.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { nativeEvent } from '#core/native-state.ts'
@@ -14,20 +14,6 @@ import type { Document, SearchSnapshot } from './model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { chunk, eventText, redact } from './text.ts'
 import { fold, inflection, matches, tokens, type Term } from './query.ts'
-
-const require = createRequire(import.meta.url)
-
-function sqlite(): typeof import('node:sqlite') {
-  const warning = process.emitWarning
-  // Node 22 warns when its built-in SQLite module loads; CLI output stays structured.
-  process.emitWarning = () => {}
-
-  try {
-    return require('node:sqlite') as typeof import('node:sqlite')
-  } finally {
-    process.emitWarning = warning
-  }
-}
 
 // Bump when the schema, stored text, visibility or tokenization changes.
 const INDEX_VERSION = 10

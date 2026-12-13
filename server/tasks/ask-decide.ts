@@ -1,3 +1,4 @@
+import { canonicalPullRequestUrl } from '#tasks/delivery/model.ts'
 import { inform } from '#core/command-notices.ts'
 import { TITAN_ACTOR, ownerActor } from '#core/actors.ts'
 import type { TitanState, Decision } from '#core/model.ts'
@@ -796,8 +797,13 @@ export function decideAskClosure({
     })
   }
 
+  const askUrl = ask.url ? canonicalPullRequestUrl({
+    cards: Object.values(state.cards),
+    url: ask.url,
+  }) : undefined
+
   if (ask.kind === 'merge' && !card.links.some(link =>
-    link.url === ask.url && (link.state === 'merged' || link.state === 'closed'))) {
+    link.url === askUrl && (link.state === 'merged' || link.state === 'closed'))) {
     inform({
       task: card.id,
       reason: 'Merge question closed while its pull request remains open',

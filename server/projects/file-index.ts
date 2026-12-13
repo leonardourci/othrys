@@ -1,10 +1,8 @@
-import { execFile } from 'node:child_process'
+import { runFile } from '#core/run-process.ts'
 import { watch, type FSWatcher } from 'node:fs'
 import { basename } from 'node:path'
-import { promisify } from 'node:util'
 import { log } from '#core/diagnostics.ts'
 
-const run = promisify(execFile)
 const FILES_PER_PROJECT = 20_000
 const LIST_BUFFER = 64 * 1024 * 1024
 
@@ -37,9 +35,9 @@ const nestedRepository = ({ path }: { path: string }) => path.endsWith('/')
 
 async function listFiles({ root }: { root: string }): Promise<string[]> {
   try {
-    const { stdout } = await run(
-      'git',
-      [
+    const { stdout } = await runFile({
+      command: 'git',
+      args: [
         '-C',
         root,
         'ls-files',
@@ -48,8 +46,8 @@ async function listFiles({ root }: { root: string }): Promise<string[]> {
         '--others',
         '--exclude-standard',
       ],
-      { maxBuffer: LIST_BUFFER },
-    )
+      options: { maxBuffer: LIST_BUFFER },
+    })
     const listed = stdout.split('\0')
     const files = new Set(listed.filter(path => path !== '' && !nestedRepository({ path })))
 
@@ -68,7 +66,7 @@ async function listFiles({ root }: { root: string }): Promise<string[]> {
       })
     }
 
-    return []
+    throw error
   }
 }
 
@@ -136,7 +134,18 @@ export function createFileIndex() {
     }
 
     const entry = entryFor({ root })
-    const listing = entry.files ?? listFiles({ root })
+
+    if (entry.files) {
+      return entry.files
+    }
+
+    const listing = listFiles({ root }).catch(() => {
+      if (entry.files === listing) {
+        entry.files = undefined
+      }
+
+      return []
+    })
     entry.files = entry.watcher ? listing : undefined
 
     return listing

@@ -1,4 +1,8 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { settingsPath } from '#settings/file.ts'
+import { editSettings } from '../setup/settings-file.ts'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
@@ -40,6 +44,83 @@ const skill = ({
   name,
   project,
 }))})`
+
+test(
+  'an account-free composer keeps its effort and permissions icons before a model is available',
+  async () => {
+    const settings = settingsPath()
+    const scratchHome = dirname(settings)
+    const original = readFileSync(
+      settings,
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      settings,
+      original,
+    ))
+    vi.stubEnv(
+      'CLAUDE_CONFIG_DIR',
+      join(
+        scratchHome,
+        'unconfigured-claude',
+      ),
+    )
+    vi.stubEnv(
+      'CODEX_HOME',
+      join(
+        scratchHome,
+        'unconfigured-codex',
+      ),
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {}
+        document.global.titanDefaults = {}
+        document.dispatch = {
+          rules: {},
+          default: [{ harness: 'claude' }],
+          workers: {},
+          projects: {},
+        }
+      },
+    })
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const effort = workspace.getByRole(
+      'combobox',
+      {
+        name: 'Effort',
+        exact: true,
+      },
+    )
+    const permissions = workspace.getByRole(
+      'combobox',
+      {
+        name: 'Permissions',
+        exact: true,
+      },
+    )
+    await workspace.getByText(
+      'No account',
+      { exact: true },
+    ).waitFor()
+    await effort.waitFor()
+    expect(await effort.isDisabled()).toBe(true)
+    expect(await effort.textContent()).toBe('Effort')
+    expect(await effort.locator('[data-icon="effort-high"]').isVisible()).toBe(true)
+    expect(await permissions.locator('svg.tabler-icon-lock-open').isVisible()).toBe(true)
+    const sessions = othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+    expect(sessions).toHaveLength(0)
+  },
+)
 
 test(
   'the caret is drawn right after the last character typed when chips come before it, wide and at phone size',
@@ -689,6 +770,14 @@ test(
         await composer.fill('')
         await composer.blur()
         await composer.locator('..').locator('.composer-hint')
+          .waitFor()
+        await composer.locator('xpath=ancestor::form').getByRole(
+          'button',
+          {
+            name: 'Comments · 1',
+            exact: true,
+          },
+        )
           .waitFor()
         const anchored = await composer.evaluate(field => {
           const hint = field.parentElement?.querySelector('.composer-hint')

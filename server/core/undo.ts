@@ -258,6 +258,11 @@ export function decideUndo({
     throw notUndoable({ message: `${target.id} records a merge, which cannot be undone` })
   }
 
+  if (target.type === 'card.linked' && target.data.before && target.data.after
+    && target.data.before.url !== target.data.after.url) {
+    throw notUndoable({ message: `${target.id} records GitHub's canonical pull request URL and cannot be undone` })
+  }
+
   // Each undo can itself be undone, so follow the chain to the latest one.
   const chain: string[] = []
 

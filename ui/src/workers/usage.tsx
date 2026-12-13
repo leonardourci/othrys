@@ -1,6 +1,6 @@
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
 import type { AgentUsage } from '#workers/provider.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { UsageRow, UsageStack, UsageText, UsageSection, USAGE_TONE } from './usage-ui.tsx'
@@ -168,17 +168,15 @@ export function Usage({
       </UsageSection>
       <UsageSection divided className="shared-plan">
         <UsageRow variant="header" className="shared-header">
-          <UsageRow variant="icon" className="usage-icon-line"><Icon name="effort" size={ICON_SIZE.inline} /><strong>Plan limits</strong></UsageRow>
+          <UsageRow variant="icon" className="usage-icon-line"><Icon name="quota" size={ICON_SIZE.inline} /><strong>Plan limits</strong></UsageRow>
           {refresh && (
-            <IconButton
-              icon="reset"
+            <RefreshButton
               size="usage"
               iconSize={ICON_SIZE.inline}
               className="plan-refresh"
               label="Refresh plan limits"
-              aria-disabled={refreshing}
-              aria-busy={refreshing}
-              onClick={refreshing ? undefined : refresh}
+              refreshing={refreshing}
+              refresh={refresh}
             />
           )}
         </UsageRow>

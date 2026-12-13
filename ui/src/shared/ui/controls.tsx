@@ -3,9 +3,11 @@ import { runtimeStyle } from './runtime-style.ts'
 import { composing } from '#web-shared/ime.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { sliderValue } from './slider-value.ts'
 import { MenuOption } from './menu-option.tsx'
+
+export const ReadOnlyFields = createContext(false)
 
 export function Button({
   className = '',
@@ -13,6 +15,8 @@ export function Button({
   title,
   ...props
 }: ComponentProps<'button'> & { variant?: 'quiet' | 'primary' | 'surface' | 'menu-choice' }) {
+  const readOnly = useContext(ReadOnlyFields)
+  const changesValue = props.role === 'switch' || props.role === 'checkbox' || props.role === 'combobox'
   const appearance = {
     'menu-choice': 'min-h-9 min-w-0 flex-1 justify-start gap-2 border-transparent bg-transparent p-1.75 text-left text-ui [&>span]:min-w-0 [&>span]:flex-1 [&>span]:wrap-anywhere [&>svg]:shrink-0',
     quiet: 'enabled:hover:bg-hover [:where(&)]:border-transparent [:where(&)]:bg-transparent',
@@ -20,7 +24,14 @@ export function Button({
     primary: 'border-gold-fill bg-gold-fill text-gold-ink enabled:hover:bg-hover enabled:hover:brightness-108',
   }[variant]
 
-  const button = <button type="button" className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`} {...props} />
+  const button = (
+    <button
+      type="button"
+      className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`}
+      {...props}
+      disabled={props.disabled || (readOnly && changesValue)}
+    />
+  )
 
   return title ? <Tooltip asChild content={title}>{button}</Tooltip> : button
 }
@@ -37,7 +48,9 @@ function blurOnEnter({
 }
 
 export function NativeInput({ ...props }: ComponentProps<'input'>) {
-  return <input {...props} className={`${INPUT_CLASSES} [:where(&)]:bg-surface ${props.className ?? ''}`} />
+  const readOnly = useContext(ReadOnlyFields)
+
+  return <input {...props} disabled={props.disabled || readOnly} className={`${INPUT_CLASSES} [:where(&)]:bg-surface ${props.className ?? ''}`} />
 }
 
 const lineBreaks = /[\r\n]/g
@@ -263,7 +276,9 @@ export function InlineButton({
 }
 
 export function Textarea({ ...props }: ComponentProps<'textarea'>) {
-  return <textarea {...props} className={`${INPUT_CLASSES} textarea field-sizing-content wrap-anywhere [:where(&)]:min-h-12 [:where(&)]:w-full [:where(&)]:resize-none [:where(&)]:overflow-hidden [:where(&)]:bg-background ${props.className ?? ''}`} />
+  const readOnly = useContext(ReadOnlyFields)
+
+  return <textarea {...props} readOnly={props.readOnly || readOnly} className={`${INPUT_CLASSES} textarea field-sizing-content wrap-anywhere [:where(&)]:min-h-12 [:where(&)]:w-full [:where(&)]:resize-none [:where(&)]:overflow-hidden [:where(&)]:bg-background ${props.className ?? ''}`} />
 }
 
 export function useBusy(): [boolean, ({ save }: { save: () => unknown }) => void] {
@@ -348,6 +363,7 @@ export function Select({
   title,
   defaultValue,
   onDefault,
+  fallbackIcon,
   iconSize = ICON_SIZE.inline,
 }: {
   label: string
@@ -360,6 +376,7 @@ export function Select({
   // Mod+click or a long press on an option picks it and makes it the default.
   defaultValue?: string
   onDefault?({ value }: { value: string }): void
+  fallbackIcon?: string
   iconSize?: number
 }) {
   const [
@@ -375,6 +392,7 @@ export function Select({
     done: boolean
   }>({ done: false })
   const chosen = options.find(o => o.value === value)
+  const triggerIcon = chosen?.icon ?? fallbackIcon
   useEffect(
     () => {
       if (!open) {
@@ -476,7 +494,7 @@ export function Select({
         }}
         aria-activedescendant={open ? `${id}-${active}` : undefined}
       >
-        {chosen?.icon && <Icon name={chosen.icon} size={iconSize} />}
+        {triggerIcon && <Icon name={triggerIcon} size={iconSize} />}
         {display ?? chosen?.label ?? label}
         <DisclosureChevron expanded={open} />
       </Button>
@@ -577,10 +595,13 @@ export function NumberField({
     // The default, marked with a tick on the slider.
     initial?: number
     unit?: string
+    format?({ value }: { value: number }): string
   }
   onChange({ value }: { value: number }): unknown
   onSlide?({ value }: { value?: number }): void
 }) {
+  const readOnly = useContext(ReadOnlyFields)
+
   if (slider) {
     return (
       <NumberSlider
@@ -592,6 +613,7 @@ export function NumberField({
         sliderMax={slider.max}
         step={step}
         unit={slider.unit}
+        format={slider.format}
         initial={slider.initial}
         onChange={save}
       />
@@ -618,7 +640,7 @@ export function NumberField({
       <span className="number-control inline-flex shrink-0 items-center gap-0.75 [&>.button]:px-1.5 [&>.button]:py-1 [&>.button]:text-pane [&>.input]:w-12 [&>.input]:text-center [&>.input]:text-ui [&>span]:text-ui [&>span]:text-muted">
         <Button
           aria-label={`Decrease ${label}`}
-          disabled={value <= min}
+          disabled={readOnly || value <= min}
           onClick={() => onChange({
             next: Math.max(
               min,
@@ -645,7 +667,7 @@ export function NumberField({
         <span>px</span>
         <Button
           aria-label={`Increase ${label}`}
-          disabled={value >= max}
+          disabled={readOnly || value >= max}
           onClick={() => onChange({
             next: Math.min(
               max,
@@ -667,6 +689,7 @@ function NumberSlider({
   sliderMax = max,
   step = 1,
   unit,
+  format,
   initial,
   onChange: save,
   onSlide,
@@ -678,12 +701,14 @@ function NumberSlider({
   sliderMax?: number
   step?: number
   unit?: string
+  format?({ value }: { value: number }): string
   // The default, marked with a tick on the slider.
   initial?: number
   onChange({ value }: { value: number }): unknown
   // The value under the thumb while it moves, then undefined once it is let go.
   onSlide?({ value }: { value?: number }): void
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const id = useId()
   const [
     busy,
@@ -735,7 +760,9 @@ function NumberSlider({
         <input
           className="m-0 h-5.5 w-full cursor-pointer appearance-none bg-transparent focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-line [&::-moz-range-progress]:h-1 [&::-moz-range-progress]:rounded-sm [&::-moz-range-progress]:bg-gold-fill [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-gold [&::-moz-range-thumb]:bg-surface [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-sm [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-sm [&::-webkit-slider-runnable-track]:bg-slider-fill [&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-gold [&::-webkit-slider-thumb]:bg-surface [&::-webkit-slider-thumb]:shadow-range"
           type="range"
+          disabled={readOnly}
           aria-label={label}
+          aria-valuetext={format?.({ value: shown })}
           min={min}
           max={sliderMax}
           step={step}
@@ -750,22 +777,24 @@ function NumberSlider({
         />
         {tick && <span className="slider-tick pointer-events-none absolute top-3.75 h-1.5 w-px -translate-x-1/2 bg-muted after:absolute after:top-1.25 after:left-1/2 after:-translate-x-1/2 after:text-meta after:whitespace-nowrap after:text-muted after:content-label" style={runtimeStyle({ left: tick })} data-l="default" />}
       </span>
-      <span className="slider-box flex items-center rounded-md border border-line bg-surface focus-within:border-gold-line">
-        <NativeInput
-          id={id}
-          className="slider-number h-7 w-16 border-0 bg-transparent px-1.5 py-1 text-right text-ui tabular-nums shadow-none"
-          aria-label={`${label} value`}
-          inputMode="numeric"
-          value={sliding === undefined ? draft : String(sliding)}
-          onChange={({ target }) => setDraft(target.value)}
-          onBlur={() => {
-            commit({ text: draft })
-            setDraft(String(value))
-          }}
-          onKeyDown={blurOnEnter}
-        />
-        {unit && <label htmlFor={id} className="slider-unit pr-1.75 text-meta text-muted">{unit}</label>}
-      </span>
+      {format ? <output aria-label={`${label} value`} className="w-28 shrink-0 text-right text-ui tabular-nums">{format({ value: shown })}</output> : (
+        <span className="slider-box flex w-24 shrink-0 items-center rounded-md border border-line bg-surface focus-within:border-gold-line">
+          <NativeInput
+            id={id}
+            className="slider-number h-7 min-w-0 flex-1 border-0 bg-transparent px-1.5 py-1 text-right text-ui tabular-nums shadow-none"
+            aria-label={`${label} value`}
+            inputMode="numeric"
+            value={sliding === undefined ? draft : String(sliding)}
+            onChange={({ target }) => setDraft(target.value)}
+            onBlur={() => {
+              commit({ text: draft })
+              setDraft(String(value))
+            }}
+            onKeyDown={blurOnEnter}
+          />
+          {unit && <label htmlFor={id} className="slider-unit pr-1.75 text-meta text-muted">{unit}</label>}
+        </span>
+      )}
     </div>
   )
 }

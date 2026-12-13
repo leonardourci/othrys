@@ -25,10 +25,18 @@ export const OUTCOME_STATES = [
 
 type OutcomeState = (typeof OUTCOME_STATES)[number]
 
+export interface PendingWorkflow {
+  id: string
+  status: string
+  since?: string
+}
+
 export interface Link {
   src?: 'branch' | 'worker' | 'owner'
   kind: LinkKind
   url: string
+  aliases?: string[]
+  canonicalUrlObservedAt?: string
   number?: number
   title?: string
   state?: LinkState
@@ -37,6 +45,11 @@ export interface Link {
   draft?: boolean
   // A followed pull request's last seen checks summary and comment count, so only changes reach its worker.
   checks?: string
+  pendingChecksSince?: string
+  checksHead?: string
+  checksVerificationUnavailable?: boolean
+  pendingWorkflows?: PendingWorkflow[]
+  workflowTimingUnavailable?: boolean
   comments?: number
   conflicts?: boolean
   changesRequested?: string[]
@@ -61,8 +74,94 @@ export interface Link {
   }
 }
 
+export function pullRequestCanonicalizer({ cards }: {
+  cards: Card[]
+}): ({ url }: { url: string }) => string {
+  const links = cards.flatMap(card => card.links)
+    .filter(link => link.kind === 'github_pr' && link.aliases?.length)
+    .toSorted((
+      a,
+      b,
+    ) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? '')
+      || a.url.localeCompare(b.url))
+  const linksByUrl = new Map<string, number[]>()
+  const urlsByLink = links.map(link => [
+    link.url,
+    ...(link.aliases ?? []),
+  ])
+  const answers = new Map<string, string>()
+
+  for (const [
+    index,
+    urls,
+  ] of urlsByLink.entries()) {
+    for (const url of urls) {
+      const matchingLinks = linksByUrl.get(url)
+
+      if (matchingLinks) {
+        matchingLinks.push(index)
+      } else {
+        linksByUrl.set(
+          url,
+          [index],
+        )
+      }
+    }
+  }
+
+  return ({ url }) => {
+    const known = answers.get(url)
+
+    if (known !== undefined) {
+      return known
+    }
+
+    const knownUrls = new Set([url])
+    const visitedLinks = new Set<number>()
+    let firstLink = links.length
+
+    for (const knownUrl of knownUrls) {
+      for (const index of linksByUrl.get(knownUrl) ?? []) {
+        if (visitedLinks.has(index)) {
+          continue
+        }
+
+        visitedLinks.add(index)
+        firstLink = Math.min(
+          firstLink,
+          index,
+        )
+
+        for (const linkedUrl of urlsByLink[index] ?? []) {
+          knownUrls.add(linkedUrl)
+        }
+      }
+    }
+
+    const canonical = links[firstLink]?.url ?? url
+
+    for (const knownUrl of knownUrls) {
+      answers.set(
+        knownUrl,
+        canonical,
+      )
+    }
+
+    return canonical
+  }
+}
+
+export const canonicalPullRequestUrl = ({
+  cards,
+  url,
+}: {
+  cards: Card[]
+  url: string
+}): string => pullRequestCanonicalizer({ cards })({ url })
+
 export function readyForReview({ link }: { link: Link }): boolean {
   return link.kind === 'github_pr' && link.state === 'open' && link.draft === false
+    && !link.checksVerificationUnavailable
 }
 
 export function newlyConflicting({

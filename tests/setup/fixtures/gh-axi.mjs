@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // gh-axi for tests: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync, watch, unlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
 const root = process.env.OTHRYS_FAKE_GITHUB
@@ -28,9 +29,64 @@ const read = ({ file }) => JSON.parse(readFileSync(
   file,
   'utf8',
 ))
+const readPullRequests = ({ folder }) => readdirSync(folder)
+  .filter(file => /^\d+\.json$/.test(file))
+  .map(file => read({
+    file: join(
+      folder,
+      file,
+    ),
+  }))
+
+const apiPage = ({
+  items,
+  route,
+}) => {
+  const query = new URLSearchParams(route.split('?')[1])
+  const size = Number(query.get('per_page') ?? 100)
+  const first = (Number(query.get('page') ?? 1) - 1) * size
+
+  return items.slice(
+    first,
+    first + size,
+  )
+}
+
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
-const DISCOVERY_GATE_BOUND_MS = 20_000
+const READ_GATE_BOUND_MS = 20_000
+
+const waitForGate = async ({
+  gate,
+  value,
+}) => new Promise((
+  resolve,
+  reject,
+) => {
+  const timer = setTimeout(
+    () => {
+      watcher.close()
+      unlinkSync(`${gate}.ready`)
+      reject(new Error('GitHub read gate was not released'))
+    },
+    READ_GATE_BOUND_MS,
+  )
+  const watcher = watch(
+    gate,
+    () => {
+      if (!existsSync(gate)) {
+        watcher.close()
+        clearTimeout(timer)
+        unlinkSync(`${gate}.ready`)
+        resolve()
+      }
+    },
+  )
+  writeRecord({
+    file: `${gate}.ready`,
+    content: value,
+  })
+})
 
 if (args[0] === 'api') {
   const query = args.find(arg => arg.startsWith('query=')) ?? ''
@@ -98,10 +154,10 @@ if (args[0] === 'api') {
         pr.state = 'merged'
       }
 
-      writeFileSync(
+      writeRecord({
         file,
-        JSON.stringify(pr),
-      )
+        content: JSON.stringify(pr),
+      })
       payload({
         value: {
           merged: pr.state === 'merged',
@@ -109,12 +165,26 @@ if (args[0] === 'api') {
         },
       })
     } else {
+      const gate = join(
+        root,
+        'pull-read-gate.json',
+      )
+
+      if (existsSync(gate) && read({ file: gate }).route === route && !existsSync(`${gate}.ready`)) {
+        await waitForGate({
+          gate,
+          value: route,
+        })
+      }
+
       const merged = pr.state === 'merged'
       payload({
         value: {
+          html_url: pr.url ?? `https://github.com/${pulls[1]}/pull/${pulls[2]}`,
           head: {
             sha: head,
             ref: pr.branch ?? 'feature',
+            repo: { full_name: pulls[1] },
           },
           base: { ref: 'main' },
           user: { login: 'author' },
@@ -128,7 +198,10 @@ if (args[0] === 'api') {
       })
     }
   } else if (args.includes('graphql') && queued) {
-    const [repo] = [...readdirRepos()]
+    if (!repo) {
+      notFound({ number: queued[1] })
+    }
+
     const file = join(
       root,
       repo,
@@ -146,6 +219,51 @@ if (args[0] === 'api') {
     }
 
     payload({ value: evidence.rules ?? [] })
+  } else if (route?.includes('/actions/runs?')) {
+    const sha = new URLSearchParams(route.split('?')[1]).get('head_sha')
+    const folder = join(
+      root,
+      repo,
+    )
+    const requests = readPullRequests({ folder })
+
+    if (requests.some(pr => pr.head === sha && pr.actionsError)) {
+      notFound({ number: sha })
+    }
+
+    const runs = requests.flatMap(pr => (pr.runs ?? []).filter(run => run.head_sha === sha))
+    payload({
+      value: {
+        workflow_runs: apiPage({
+          items: runs,
+          route,
+        }),
+      },
+    })
+  } else if (route?.includes('/check-runs?filter=latest')) {
+    const sha = route.split('/').at(-2)
+    const folder = join(
+      root,
+      repo,
+    )
+    const timing = readPullRequests({ folder })
+      .filter(pr => pr.head === sha && pr.timingChecks !== undefined)
+
+    if (timing.some(pr => pr.timingChecksError)) {
+      notFound({ number: sha })
+    }
+
+    const checkRuns = timing.length
+      ? timing.flatMap(pr => pr.timingChecks)
+      : evidence.checkRuns ?? []
+    payload({
+      value: {
+        check_runs: apiPage({
+          items: checkRuns,
+          route,
+        }),
+      },
+    })
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {
@@ -165,33 +283,9 @@ if (args[0] === 'api') {
     )
 
     if (existsSync(gate) && read({ file: gate }).branch === branch) {
-      await new Promise((
-        resolve,
-        reject,
-      ) => {
-        const timer = setTimeout(
-          () => {
-            watcher.close()
-            unlinkSync(`${gate}.ready`)
-            reject(new Error('discovery gate was not released'))
-          },
-          DISCOVERY_GATE_BOUND_MS,
-        )
-        const watcher = watch(
-          gate,
-          () => {
-            if (!existsSync(gate)) {
-              watcher.close()
-              clearTimeout(timer)
-              unlinkSync(`${gate}.ready`)
-              resolve()
-            }
-          },
-        )
-        writeFileSync(
-          `${gate}.ready`,
-          branch,
-        )
+      await waitForGate({
+        gate,
+        value: branch,
       })
     }
 
@@ -205,10 +299,10 @@ if (args[0] === 'api') {
     )
 
     if (existsSync(malformed) && read({ file: malformed }).branch === branch) {
-      writeFileSync(
-        `${malformed}.read`,
-        branch,
-      )
+      writeRecord({
+        file: `${malformed}.read`,
+        content: branch,
+      })
       discoveryPayload({ value: [null] })
       process.exit(0)
     }
@@ -270,8 +364,31 @@ if (args[0] === 'api') {
   }
 
   if (pr.unreadable) {
+    appendFileSync(
+      join(
+        root,
+        'failed-reads.jsonl',
+      ),
+      JSON.stringify(args) + '\n',
+    )
     console.log('error: "gh is not authenticated"\ncode: AUTH_REQUIRED')
     process.exit(1)
+  }
+
+  if (pr.pushAfterView) {
+    writeRecord({
+      file,
+      content: JSON.stringify({
+        ...pr,
+        ...pr.pushAfterView,
+        pushAfterView: pr.pushAfterView.repeat
+          ? {
+            head: pr.head,
+            repeat: true,
+          }
+          : undefined,
+      }),
+    })
   }
 
   console.log(`pull_request:
@@ -282,26 +399,4 @@ if (args[0] === 'api') {
   checks: ${JSON.stringify(pr.checks ?? '0 passed, 0 failed')}
   comment_count: ${pr.comments ?? 0}
   review_count: ${pr.reviews?.length ?? 0}`)
-}
-
-// The one repository folder the test wrote pull requests into, for a call that names only a number.
-function readdirRepos() {
-  const repos = []
-
-  for (const owner of readdirSync(
-    root,
-    { withFileTypes: true },
-  ).filter(entry => entry.isDirectory())) {
-    for (const repo of readdirSync(
-      join(
-        root,
-        owner.name,
-      ),
-      { withFileTypes: true },
-    ).filter(entry => entry.isDirectory())) {
-      repos.push(`${owner.name}/${repo.name}`)
-    }
-  }
-
-  return repos
 }

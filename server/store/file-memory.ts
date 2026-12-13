@@ -1,7 +1,10 @@
+import type { SnapshotReader } from './file-home.ts'
+import { finishLoading } from './loading.ts'
+import { startupFile, startupPhase } from '#diagnostics/startup.ts'
 import { hash } from 'node:crypto'
 import { join } from 'node:path'
 import { TitanError } from './errors.ts'
-import { readHomeFiles, type FileLog, type TitanFiles } from './file-home.ts'
+import { readHomeFilesSteps, type FileLog, type TitanFiles } from './file-home.ts'
 import { plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import type { FileSnapshot } from './snapshot.ts'
 
@@ -254,7 +257,7 @@ function cachedSegment({ value }: { value: unknown }): boolean {
       && typeof receipt.digest === 'string'))
 }
 
-function cachedMemory<Titan, Task>({
+export function cachedMemory<Titan, Task>({
   snapshot,
 }: {
   snapshot: FileSnapshot
@@ -275,7 +278,7 @@ function cachedMemory<Titan, Task>({
   return cache as CachedMemory<Titan, Task>
 }
 
-function replayFile<Value>({
+function* replayFileSteps<Value>({
   log,
   cached,
   worker = 0,
@@ -289,7 +292,7 @@ function replayFile<Value>({
   reduce: FileFold<Value>
   id: string
   path: string
-}): FileSegment<Value> {
+}): Generator<void, FileSegment<Value>> {
   if (log.issue) {
     return {
       ...emptyFileSegment<Value>(),
@@ -297,6 +300,11 @@ function replayFile<Value>({
     }
   }
 
+  const finished = startupFile({
+    name: 'log.replay',
+    path,
+  })
+  let replayed = 0
   const accepted = cached && !log.fromStart ? new Map(cached.accepted.map(receipt => [
     receipt.id,
     receipt,
@@ -335,6 +343,8 @@ function replayFile<Value>({
         entry,
         segment: cursor,
       })
+      replayed += 1
+      yield
     }
 
     return {
@@ -352,10 +362,15 @@ function replayFile<Value>({
         cause,
       }),
     }
+  } finally {
+    finished({
+      bytes: log.position.bytes,
+      count: replayed,
+    })
   }
 }
 
-function loadTitanMemory<Titan, Task>({
+function* loadTitanMemorySteps<Titan, Task>({
   titan,
   files,
   reducers,
@@ -365,25 +380,28 @@ function loadTitanMemory<Titan, Task>({
   files: TitanFiles
   reducers: FileReducers<Titan, Task>
   cache?: CachedMemory<Titan, Task>
-}): TitanMemory<Titan, Task> {
-  return {
-    titan: replayFile({
-      log: files.titan,
-      cached: cache?.content.titan,
-      worker: cache?.content.titan.worker,
-      reduce: reducers.reduceTitan,
-      id: titan,
-      path: join(
-        files.dir,
-        'titan.log',
-      ),
-    }),
-    tasks: new Map(Object.entries(files.tasks).map(([
+}): Generator<void, TitanMemory<Titan, Task>> {
+  const loaded = yield* replayFileSteps({
+    log: files.titan,
+    cached: cache?.content.titan,
+    worker: cache?.content.titan.worker,
+    reduce: reducers.reduceTitan,
+    id: titan,
+    path: join(
+      files.dir,
+      'titan.log',
+    ),
+  })
+  yield
+  const tasks = new Map<string, FileSegment<Task>>()
+
+  for (const [
+    id,
+    log,
+  ] of Object.entries(files.tasks)) {
+    tasks.set(
       id,
-      log,
-    ]) => [
-      id,
-      replayFile({
+      yield* replayFileSteps({
         log,
         cached: cache?.content.tasks[id],
         worker: files.snapshot?.tasks[id]?.worker,
@@ -396,22 +414,33 @@ function loadTitanMemory<Titan, Task>({
           'task.log',
         ),
       }),
-    ])),
+    )
+    yield
+  }
+
+  return {
+    titan: loaded,
+    tasks,
   }
 }
 
-export function loadFileMemory<Titan, Task>({
+export function* loadFileMemorySteps<Titan, Task>({
   home,
   reducers,
+  snapshotFromStateFiles,
 }: {
   home: string
   reducers: FileReducers<Titan, Task>
-}): Map<string, TitanMemory<Titan, Task>> {
+  snapshotFromStateFiles?: SnapshotReader
+}): Generator<void, Map<string, TitanMemory<Titan, Task>>> {
   const caches = new WeakMap<FileSnapshot, CachedMemory<Titan, Task>>()
-  const files = readHomeFiles({
+  const files = yield* readHomeFilesSteps({
     home,
+    snapshotFromStateFiles,
     checkSnapshot: ({ snapshot }) => {
+      const validated = startupPhase({ name: 'snapshot.validate' })
       const cache = cachedMemory<Titan, Task>({ snapshot })
+      validated()
 
       if (!cache) {
         return false
@@ -424,33 +453,43 @@ export function loadFileMemory<Titan, Task>({
 
       return true
     },
-    checkMove: ({
+    *checkMove({
       task,
       log,
       path,
       snapshot,
-    }) => replayFile({
-      log,
-      cached: snapshot ? caches.get(snapshot)?.content.tasks[task] : undefined,
-      worker: snapshot?.tasks[task]?.worker,
-      reduce: reducers.reduceTask,
-      id: task,
-      path,
-    }).issue,
+    }) {
+      const moved = yield* replayFileSteps({
+        log,
+        cached: snapshot ? caches.get(snapshot)?.content.tasks[task] : undefined,
+        worker: snapshot?.tasks[task]?.worker,
+        reduce: reducers.reduceTask,
+        id: task,
+        path,
+      })
+
+      return moved.issue
+    },
   })
 
-  return new Map([...files].map(([
+  const memory = new Map<string, TitanMemory<Titan, Task>>()
+
+  for (const [
     titan,
-    files,
-  ]) => [
-    titan,
-    loadTitanMemory({
+    located,
+  ] of files) {
+    memory.set(
       titan,
-      files,
-      reducers,
-      cache: files.snapshot ? caches.get(files.snapshot) : undefined,
-    }),
-  ]))
+      yield* loadTitanMemorySteps({
+        titan,
+        files: located,
+        reducers,
+        cache: located.snapshot ? caches.get(located.snapshot) : undefined,
+      }),
+    )
+  }
+
+  return memory
 }
 
 export function fileMemorySnapshot<Titan, Task>({
@@ -508,4 +547,10 @@ export function fileMemorySnapshot<Titan, Task>({
       }),
     },
   }
+}
+
+export function loadFileMemory<Titan, Task>({
+  ...options
+}: Parameters<typeof loadFileMemorySteps<Titan, Task>>[0]): Map<string, TitanMemory<Titan, Task>> {
+  return finishLoading({ steps: loadFileMemorySteps(options) })
 }

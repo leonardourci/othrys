@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { runFile } from '#core/run-process.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
@@ -313,7 +312,6 @@ export const setupDigest = ({ items }: { items: SetupItem[] }) => items.length ?
   ...items.map(item => `- ${item.name}: ${item.missing} · ${item.by === 'titan' ? 'you' : 'owner'}: ${item.fix}`),
 ] : []
 
-const runProbe = promisify(execFile)
 const PROBE_TIMEOUT_MS = 5000
 
 async function probeTool({
@@ -326,14 +324,15 @@ async function probeTool({
   env?: NodeJS.ProcessEnv
 }): Promise<boolean> {
   try {
-    await runProbe(
-      name,
-      args,
-      {
+    await runFile({
+      command: name,
+      args: [...args],
+      options: {
         timeout: PROBE_TIMEOUT_MS,
         env,
       },
-    )
+      cacheMs: 0,
+    })
 
     return true
   } catch (error) {

@@ -1,7 +1,7 @@
 import { desktopProfile } from './profile.ts'
 import { limitPermissions } from './permissions.ts'
 import { desktopUpdates } from './updates.ts'
-import { autoUpdater, app, BrowserWindow, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
+import { autoUpdater, app, BrowserWindow, systemPreferences, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -81,6 +81,7 @@ const preferences = () => join(
 )
 let window: BrowserWindow | undefined
 let server: string | undefined
+const connectedServerOrigin = () => server ? new URL(server).origin : undefined
 let savingServer = false
 const TOP_BAR_HEIGHT = 49
 const systemBackground = () => nativeTheme.shouldUseDarkColors ? '#0e0f11' : '#ffffff'
@@ -257,7 +258,13 @@ async function createWindow() {
     },
   })
   const contents = window.webContents
-  limitPermissions({ session: contents.session })
+  limitPermissions({
+    session: contents.session,
+    origin: connectedServerOrigin,
+    requestMicrophone: () => process.platform === 'darwin'
+      ? systemPreferences.askForMediaAccess('microphone')
+      : Promise.resolve(true),
+  })
 
   // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
   function failedNavigation(
@@ -323,8 +330,8 @@ async function createWindow() {
       return
     }
 
-    const serverOrigin = server ? new URL(server).origin : undefined
-    const sameServer = isWebAddress({ address: destination }) && destination.origin === serverOrigin
+    const sameServer = isWebAddress({ address: destination })
+      && destination.origin === connectedServerOrigin()
 
     if (!sameServer) {
       event.preventDefault()

@@ -1,7 +1,8 @@
+import { finishLoading } from './loading.ts'
 import { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, type Dirent } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
-import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
+import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
@@ -32,11 +33,15 @@ type MoveCheck = ({
   log: FileLog
   path: string
   snapshot?: FileSnapshot
-}) => TitanError | undefined
+}) => Generator<void, TitanError | undefined>
+
+export type SnapshotReader = ({ dir }: { dir: string }) =>
+  FileSnapshot | undefined | Generator<void, FileSnapshot | undefined>
 
 interface RecoveryChecks {
   checkSnapshot?: SnapshotCheck
   checkMove?: MoveCheck
+  snapshotFromStateFiles?: SnapshotReader
 }
 
 export interface FileLog {
@@ -261,17 +266,17 @@ function failedLog({ issue }: { issue: TitanError }): FileLog {
   }
 }
 
-function readFileLog({
+function* readFileLogSteps({
   path,
   after = EMPTY,
 }: {
   path: string
   after?: LogPosition
-}): FileLog {
+}): Generator<void, FileLog> {
   const entries: LogEntry[] = []
 
   try {
-    const position = readLog({
+    const position = yield* readLogSteps({
       path,
       after,
       accept: ({ entry }) => entries.push(entry),
@@ -294,7 +299,7 @@ function readFileLog({
     }
 
     if (error instanceof TitanError && error.code === 'LOG_POSITION' && after.bytes) {
-      return readFileLog({ path })
+      return yield* readFileLogSteps({ path })
     }
 
     if (!(error instanceof TitanError) || error.code !== 'LOG_CORRUPT') {
@@ -446,12 +451,13 @@ export function moveTaskFiles({
   return position
 }
 
-export function readTitanFiles({
+function* readTitanFilesSteps({
   home,
   titan,
   checkSnapshot,
   checkMove,
-}: TitanLocation & RecoveryChecks): TitanFiles {
+  snapshotFromStateFiles,
+}: TitanLocation & RecoveryChecks): Generator<void, TitanFiles> {
   const dir = titanFiles({
     home,
     titan,
@@ -487,7 +493,18 @@ export function readTitanFiles({
   const tasks: [string, FileLog][] = []
   const relocated: string[] = []
 
+  if (!snapshot) {
+    const saved = snapshotFromStateFiles?.({ dir })
+    const rebuilt = saved && 'next' in saved ? yield* saved : saved
+
+    if (rebuilt && (!checkSnapshot || checkSnapshot({ snapshot: rebuilt }))) {
+      snapshot = rebuilt
+    }
+  }
+
   for (const entry of directories) {
+    yield
+
     if (entry.name.startsWith('.')) {
       continue
     }
@@ -525,7 +542,7 @@ export function readTitanFiles({
       entry.name,
     )
       ? snapshot.tasks[entry.name]?.task : undefined
-    let task = readFileLog({
+    let task = yield* readFileLogSteps({
       path,
       after: previous,
     })
@@ -543,12 +560,12 @@ export function readTitanFiles({
 
     if (last?.t === 'moved' && last.from === titan && typeof last.to === 'string' && last.to !== titan) {
       try {
-        const issue = checkMove?.({
+        const issue = checkMove && (yield* checkMove({
           task: entry.name,
           log: task,
           path,
           snapshot,
-        })
+        }))
 
         if (issue) {
           throw issue
@@ -593,7 +610,7 @@ export function readTitanFiles({
     dir,
     'titan.log',
   )
-  let titanLog = readFileLog({
+  let titanLog = yield* readFileLogSteps({
     path: titanLogPath,
     after: snapshot?.titan,
   })
@@ -616,18 +633,20 @@ export function readTitanFiles({
   }
 }
 
-function readKnownTitan({
+function* readKnownTitanSteps({
   home,
   titan,
   checkSnapshot,
   checkMove,
-}: TitanLocation & RecoveryChecks): TitanFiles {
+  snapshotFromStateFiles,
+}: TitanLocation & RecoveryChecks): Generator<void, TitanFiles> {
   try {
-    return readTitanFiles({
+    return yield* readTitanFilesSteps({
       home,
       titan,
       checkSnapshot,
       checkMove,
+      snapshotFromStateFiles,
     })
   } catch (error) {
     if (!(error instanceof TitanError)) {
@@ -647,13 +666,14 @@ function readKnownTitan({
   }
 }
 
-export function readHomeFiles({
+export function* readHomeFilesSteps({
   home,
   checkSnapshot,
   checkMove,
+  snapshotFromStateFiles,
 }: {
   home: string
-} & RecoveryChecks): Map<string, TitanFiles> {
+} & RecoveryChecks): Generator<void, Map<string, TitanFiles>> {
   if (existsSync(home)) {
     syncDirectory({ dir: dirname(resolve(home)) })
     syncDirectory({ dir: resolve(home) })
@@ -684,28 +704,46 @@ export function readHomeFiles({
       'titan.log',
     ))).map(entry => entry.name)
     .sort()
-  const titans = new Map(ids.map(titan => [
-    titan,
-    readKnownTitan({
-      home,
+  const titans = new Map<string, TitanFiles>()
+
+  for (const titan of ids) {
+    yield
+    titans.set(
       titan,
-      checkSnapshot,
-      checkMove,
-    }),
-  ]))
+      yield* readKnownTitanSteps({
+        home,
+        titan,
+        checkSnapshot,
+        checkMove,
+        snapshotFromStateFiles,
+      }),
+    )
+  }
+
   const relocated = new Set([...titans.values()].flatMap(titan => titan.relocated))
 
   for (const titan of relocated) {
     titans.set(
       titan,
-      readKnownTitan({
+      yield* readKnownTitanSteps({
         home,
         titan,
         checkSnapshot,
         checkMove,
+        snapshotFromStateFiles,
       }),
     )
   }
 
   return titans
+}
+
+export function readTitanFiles({ ...options }: TitanLocation & RecoveryChecks): TitanFiles {
+  return finishLoading({ steps: readTitanFilesSteps(options) })
+}
+
+export function readHomeFiles({
+  ...options
+}: Parameters<typeof readHomeFilesSteps>[0]): Map<string, TitanFiles> {
+  return finishLoading({ steps: readHomeFilesSteps(options) })
 }

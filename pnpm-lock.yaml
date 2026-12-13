@@ -73,8 +73,8 @@ importers:
         specifier: 1.13.0
         version: 1.13.0
       deslop:
-        specifier: https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz
-        version: https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz
+        specifier: https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz
+        version: https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz
       electron:
         specifier: 45.6.1
         version: 45.6.1
@@ -862,6 +862,18 @@ packages:
     peerDependencies:
       eslint: ^9.0.0 || ^10.0.0
 
+  '@stylistic/eslint-plugin@6.1.0':
+    resolution: {integrity: sha512-U6X+5shXSFpniAR4Pi4O+ccDxscyky6obXKd+O5P8pGPkGwo4vTdsXynA0ldCi4lwpEPdDLtZbAsci+AnpMvXw==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+    peerDependencies:
+      eslint: ^9.0.0 || ^10.0.0
+      oxlint: ^1.55.0
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+      oxlint:
+        optional: true
+
   '@tabler/icons-react@3.49.0':
     resolution: {integrity: sha512-Um59pm5RVNUaQjFUtG0r4oYJbZuBS3tGugAA2tgBg0WufMk34Eio3nsO30RUkLuL2giYPQUNdY9HvqltLLYyNA==}
     peerDependencies:
@@ -1092,6 +1104,10 @@ packages:
     resolution: {integrity: sha512-Xfn37OLZx03+PCU7qWx9DTv2FCRh1E6fk2+wONeNY15HXIwtcwuveaSwVpGAUptkNmPQegRxW5JyRel9T7wrog==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
+  '@typescript-eslint/types@8.75.0':
+    resolution: {integrity: sha512-bDZr54iF5Mv8+sgb4bMmR/mnEDW2MC8Ge0ZtCTWyHNOtNgYWrV4QzJsw6/pTXmpduX6TSKKExuX/ylh4rFIePg==}
+    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
   '@typescript-eslint/typescript-estree@8.71.2':
     resolution: {integrity: sha512-DgNOEsl4pdYzwSL+N/Cl33tX1Hlw3FvId73LnKXfq7jnrF2viOEn7X+P7RBkkSWCVm92gnWd28GIC5vJuLREeA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -1124,6 +1140,10 @@ packages:
 
   '@typescript-eslint/visitor-keys@8.72.2':
     resolution: {integrity: sha512-NAGrjn0Pitjqzq/GkgMC4kBYm233PQ8GffyQ9+kTA3AlNQYEzOf25EIM02BAHZv5FRJSpHpJk+OGUxVkOB93GQ==}
+    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@typescript-eslint/visitor-keys@8.75.0':
+    resolution: {integrity: sha512-uuz/zMKujKQzgU4k5ehS/H85l1tWgRq6W4Lk2YsQqPeNwM4YuiP1ri/jlhow3UZvGOdbVuphzKLojMml5YTEJQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
   '@valibot/to-json-schema@1.8.0':
@@ -1392,9 +1412,9 @@ packages:
     resolution: {integrity: sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==}
     engines: {node: '>= 0.8'}
 
-  deslop@https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz:
-    resolution: {integrity: sha512-rPoEliPuhg6cleKrvc5fvp2XoJNnHUm1+FY3xWy8HKmYW+g6qfSg/t7XCp7sUcVdTubDnp3guzeE5EEeg9oqrg==, tarball: https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz}
-    version: 0.2.1
+  deslop@https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz:
+    resolution: {integrity: sha512-nGkUbgksLwB55ZkldT4JePd3/FIyqywTu1KPP45nVtVRJAJGLIGKfgtT6/75/lLplFiLCiYD8GhkalKEcmTUEw==, tarball: https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz}
+    version: 0.3.0
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -3559,6 +3579,16 @@ snapshots:
       estraverse: 5.3.0
       picomatch: 4.0.7
 
+  '@stylistic/eslint-plugin@6.1.0(eslint@10.15.0(jiti@2.7.0))':
+    dependencies:
+      '@eslint-community/eslint-utils': 4.10.1(eslint@10.15.0(jiti@2.7.0))
+      '@typescript-eslint/types': 8.75.0
+      '@typescript-eslint/visitor-keys': 8.75.0
+      espree: 11.2.0
+      picomatch: 4.0.7
+    optionalDependencies:
+      eslint: 10.15.0(jiti@2.7.0)
+
   '@tabler/icons-react@3.49.0(react@19.3.0)':
     dependencies:
       '@tabler/icons': 3.49.0
@@ -3800,6 +3830,8 @@ snapshots:
 
   '@typescript-eslint/types@8.72.2': {}
 
+  '@typescript-eslint/types@8.75.0': {}
+
   '@typescript-eslint/typescript-estree@8.71.2(typescript@6.0.3)':
     dependencies:
       '@typescript-eslint/project-service': 8.71.2(typescript@6.0.3)
@@ -3860,6 +3892,11 @@ snapshots:
   '@typescript-eslint/visitor-keys@8.72.2':
     dependencies:
       '@typescript-eslint/types': 8.72.2
+      eslint-visitor-keys: 5.0.1
+
+  '@typescript-eslint/visitor-keys@8.75.0':
+    dependencies:
+      '@typescript-eslint/types': 8.75.0
       eslint-visitor-keys: 5.0.1
 
   '@valibot/to-json-schema@1.8.0(valibot@1.5.0(typescript@6.0.3))':
@@ -4096,10 +4133,11 @@ snapshots:
 
   depd@2.0.0: {}
 
-  deslop@https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz:
+  deslop@https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz:
     dependencies:
       '@eslint/eslintrc': 3.3.7
       '@eslint/js': 10.0.1(eslint@10.15.0(jiti@2.7.0))
+      '@stylistic/eslint-plugin': 6.1.0(eslint@10.15.0(jiti@2.7.0))
       eslint: 10.15.0(jiti@2.7.0)
       globals: 16.5.0
       jiti: 2.7.0
@@ -4107,6 +4145,7 @@ snapshots:
       typescript: 5.9.3
       typescript-eslint: 8.72.2(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3)
     transitivePeerDependencies:
+      - oxlint
       - supports-color
 
   detect-libc@2.1.2: {}

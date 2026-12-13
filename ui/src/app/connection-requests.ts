@@ -27,7 +27,10 @@ export function createConnectionRequests({
   updateTitans,
   sendTimings,
 }: {
-  connection: { readonly socket: WebSocket | null }
+  connection: {
+    readonly socket: WebSocket | null
+    readonly starting?: boolean
+  }
   scopes: Map<string, Scope>
   requests: Map<string, Request>
   titans: TitanListResource
@@ -70,7 +73,7 @@ export function createConnectionRequests({
   }
 
   const flush = () => {
-    if (connection.socket?.readyState !== WebSocket.OPEN) {
+    if (connection.starting || connection.socket?.readyState !== WebSocket.OPEN) {
       return
     }
 
@@ -171,6 +174,18 @@ export function createConnectionRequests({
     onChecking?(): void
     savedId?: string
   }): Promise<Receipt> {
+    const startupRead = name === 'models' || (name === 'rule' && [
+      'list',
+      'show',
+    ].includes(args[0] ?? ''))
+
+    if (connection.starting && savedId === undefined && name !== 'page' && name !== 'thread' && !startupRead) {
+      return Promise.reject(new CommandFailure({
+        message: 'Othrys is starting. Saved data is read-only.',
+        code: 'STARTING',
+      }))
+    }
+
     const id = savedId ?? crypto.randomUUID()
     const saveId = saveEventId({
       command: {
@@ -294,7 +309,7 @@ export function createConnectionRequests({
         return
       }
 
-      const retry = optimistic || !!creation || retryable({
+      const retry = optimistic || !!creation || (connection.starting && startupRead) || retryable({
         name,
         args,
       })

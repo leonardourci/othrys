@@ -1,7 +1,12 @@
-import { existsSync, lstatSync, readFileSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { activeBuildDirectory, finishCheckoutBuild, prepareActivation } from './pending.ts'
+import { installPrebuilt, RUNTIME_LAYOUT } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
+import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { replaceFile } from '#store/storage.ts'
 import { gitVersion, readBuildVersion, RELEASE_TAG as RELEASE_VERSION_TAG } from '#cli/version.ts'
 import type { UpgradeChannel, UpgradeOperation, UpgradeStep, UpgradeStepName } from './model.ts'
@@ -222,12 +227,14 @@ function pathList({ paths }: { paths: string[] }) {
   return shown.join('\n')
 }
 
-async function checkFastForwardAndLocalFiles({
+async function checkCheckoutAndLocalFiles({
   root,
   to,
+  backward,
 }: {
   root: string
   to: string
+  backward: boolean
 }) {
   const forward = await isAncestor({
     root,
@@ -235,7 +242,7 @@ async function checkFastForwardAndLocalFiles({
     ancestor: 'HEAD',
   })
 
-  if (!forward) {
+  if (!forward && !backward) {
     throw new Error('The Othrys folder has commits the update does not, so it cannot fast-forward. Nothing was changed.')
   }
 
@@ -318,18 +325,73 @@ const pnpm = ({
   root,
   args,
   signal,
+  buildDirectory,
+  env,
 }: {
   root: string
   args: string[]
   signal?: AbortSignal
+  buildDirectory?: string
+  env?: Record<string, string>
 }) => run({
   root,
   command: 'pnpm',
   args,
   timeout: BUILD_MS,
-  env: { CI: 'true' },
+  env: {
+    CI: 'true',
+    ...env,
+    ...buildDirectory ? { OTHRYS_BUILD_DIRECTORY: buildDirectory } : {},
+  },
   signal,
 })
+
+async function prepareSource({
+  root,
+  staging,
+  source,
+  commit,
+  signal,
+}: {
+  root: string
+  staging: string
+  source: string
+  commit: string
+  signal?: AbortSignal
+}) {
+  const archive = join(
+    staging,
+    'source.tar',
+  )
+  mkdirSync(source)
+
+  try {
+    await git({
+      root,
+      args: [
+        'archive',
+        '--format=tar',
+        `--output=${archive}`,
+        commit,
+      ],
+      signal,
+    })
+    await run({
+      root: source,
+      command: 'tar',
+      args: [
+        '-xf',
+        archive,
+      ],
+      signal,
+    })
+  } finally {
+    rmSync(
+      archive,
+      { force: true },
+    )
+  }
+}
 
 interface RemoteTarget {
   ref: string
@@ -486,6 +548,10 @@ export async function upgradeAvailable({
       return false
     }
 
+    if (channel === 'stable') {
+      return true
+    }
+
     const knownRemote = await unknownOnFailure({
       read: () => git({
         root,
@@ -519,6 +585,222 @@ async function unknownOnFailure<T>({ read }: { read(): Promise<T> }) {
   } catch {
     return undefined
   }
+}
+
+async function checkStableReturn({
+  root,
+  from,
+  to,
+  signal,
+}: {
+  root: string
+  from: string
+  to: string
+  signal?: AbortSignal
+}) {
+  const published = (await remoteTarget({
+    root,
+    channel: 'canary',
+    signal,
+  }))?.commit
+
+  if (!published) {
+    throw new Error('origin has no main branch to verify the checkout against.')
+  }
+
+  await git({
+    root,
+    args: [
+      'fetch',
+      '--no-tags',
+      '--no-write-fetch-head',
+      '--refmap=',
+      'origin',
+      published,
+    ],
+    signal,
+  })
+  const publishedHead = await isAncestor({
+    root,
+    commit: published,
+    ancestor: from,
+  })
+
+  if (!publishedHead) {
+    throw new Error('The Othrys folder has local commits that are not on origin main. Publish or move them before switching back to stable. Nothing was changed.')
+  }
+
+  await checkTargetHomeFormat({
+    root,
+    to,
+    backward: true,
+  })
+}
+
+async function verifyCheckoutCommit({
+  root,
+  expected,
+}: {
+  root: string
+  expected: string
+}) {
+  const head = await git({
+    root,
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  })
+
+  if (head !== expected) {
+    throw new Error('HEAD changed outside the upgrade. The checkout was left alone.')
+  }
+}
+
+async function switchBack({
+  root,
+  from,
+  to,
+}: {
+  root: string
+  from: string
+  to: string
+}) {
+  const transaction = spawn(
+    'git',
+    [
+      'update-ref',
+      '-m',
+      'Othrys switch back to stable',
+      '--stdin',
+    ],
+    {
+      cwd: root,
+      timeout: BUILD_MS,
+    },
+  )
+  const responses = createInterface({ input: transaction.stdout })
+  const replies = responses[Symbol.asyncIterator]()
+  let failure = ''
+  transaction.stderr.setEncoding('utf8').on(
+    'data',
+    chunk => {
+      failure += chunk
+    },
+  )
+  transaction.stdin.on(
+    'error',
+    error => {
+      failure ||= error.message
+    },
+  )
+  transaction.on(
+    'error',
+    error => {
+      failure ||= error.message
+    },
+  )
+  const closed = new Promise<number | null>(done => transaction.once(
+    'close',
+    done,
+  ))
+
+  try {
+    transaction.stdin.write(`start\nupdate HEAD ${to} ${from}\nprepare\n`)
+    await replies.next()
+
+    if ((await replies.next()).value !== 'prepare: ok') {
+      transaction.stdin.end()
+      await closed
+      throw new Error(failure.trim() || 'Could not lock HEAD for the switch back to stable.')
+    }
+
+    await rewriteCheckout({
+      root,
+      args: [
+        'read-tree',
+        '-m',
+        '-u',
+        from,
+        to,
+      ],
+    })
+    transaction.stdin.end('commit\n')
+
+    if (await closed !== 0) {
+      throw new Error(failure.trim() || 'Could not finish the switch back to stable.')
+    }
+  } finally {
+    if (!transaction.stdin.writableEnded) {
+      transaction.stdin.end()
+    }
+
+    responses.close()
+    await closed
+  }
+}
+
+async function checkTargetHomeFormat({
+  root,
+  to,
+  backward,
+}: {
+  root: string
+  to: string
+  backward: boolean
+}) {
+  const path = 'server/store/home-format.json'
+  const declaration = await git({
+    root,
+    args: [
+      'ls-tree',
+      to,
+      '--',
+      path,
+    ],
+  })
+
+  if (!declaration) {
+    if (backward) {
+      throw new Error('The target release does not declare a supported home format. Wait for a stable release with data compatibility support.')
+    }
+
+    ensureHomeFormat({ supportedVersion: 1 })
+
+    return
+  }
+
+  const contents = await git({
+    root,
+    args: [
+      'show',
+      `${to}:${path}`,
+    ],
+  })
+  const version = readFormatVersion({ text: contents })
+  ensureHomeFormat({ supportedVersion: version })
+}
+
+async function checkResumedHomeFormat({
+  root,
+  from,
+  to,
+}: {
+  root: string
+  from: string
+  to: string
+}) {
+  const backward = await isAncestor({
+    root,
+    commit: from,
+    ancestor: to,
+  })
+
+  await checkTargetHomeFormat({
+    root,
+    to,
+    backward,
+  })
 }
 
 async function upgradeFacts({ root }: { root: string }): Promise<string[]> {
@@ -578,6 +860,7 @@ function upgradeStart({ startFile }: { startFile: string }): {
   from: string
   stashes: string[]
   mergeTarget?: string
+  targetRef?: string
 } | undefined {
   if (!existsSync(startFile)) {
     return undefined
@@ -705,8 +988,11 @@ async function upgrade({
   const from = cut ? began : head
   let to: string | undefined
   let mergeTarget = previousAttempt?.mergeTarget
+  let targetRef = previousAttempt?.targetRef
   let checkoutMayHaveChanged = head === mergeTarget
   let savingLocalWork = false
+  let staging: string | undefined
+  let checkoutInstallStarted = false
 
   const saveAttempt = () => {
     replaceFile({
@@ -715,6 +1001,7 @@ async function upgrade({
         from,
         stashes: savedStashes,
         mergeTarget,
+        targetRef,
       }),
     })
   }
@@ -787,28 +1074,36 @@ async function upgrade({
             throw new Error(`HEAD changed since the previous upgrade, so the checkout was left alone. ${clearPreviousUpgrade}`)
           }
 
+          await checkResumedHomeFormat({
+            root,
+            from,
+            to: head,
+          })
+
           to = head
 
           return
         }
 
-        const target = channel === 'stable' ? await remoteTarget({
+        const stableTarget = channel === 'stable' ? await remoteTarget({
           root,
           channel,
           signal,
-        }) : { ref: MAIN }
+        }) : undefined
 
-        if (!target) {
+        if (channel === 'stable' && !stableTarget) {
           throw new Error(NO_RELEASE)
         }
 
+        targetRef = stableTarget?.ref ?? MAIN
         await git({
           root,
           args: [
             'fetch',
             '--tags',
+            ...stableTarget ? ['--no-write-fetch-head'] : [],
             'origin',
-            target.ref,
+            stableTarget?.ref ?? MAIN,
           ],
           signal,
         })
@@ -816,7 +1111,7 @@ async function upgrade({
           root,
           args: [
             'rev-parse',
-            'FETCH_HEAD^{commit}',
+            `${stableTarget?.commit ?? 'FETCH_HEAD'}^{commit}`,
           ],
         })
 
@@ -829,22 +1124,50 @@ async function upgrade({
           checkoutMayHaveChanged = true
           saveAttempt()
 
+          await checkResumedHomeFormat({
+            root,
+            from,
+            to: head,
+          })
+
           return
         }
 
         const pulledAlready = await isAncestor({
           root,
-          commit: 'HEAD',
+          commit: head,
           ancestor: to,
         })
 
-        if (pulledAlready) {
+        const backward = channel === 'stable' && pulledAlready && head !== to
+
+        if (pulledAlready && !backward) {
           return
         }
 
-        await checkFastForwardAndLocalFiles({
+        if (backward) {
+          await checkStableReturn({
+            root,
+            from,
+            to,
+            signal,
+          })
+          await verifyCheckoutCommit({
+            root,
+            expected: from,
+          })
+        } else {
+          await checkTargetHomeFormat({
+            root,
+            to,
+            backward,
+          })
+        }
+
+        await checkCheckoutAndLocalFiles({
           root,
           to,
+          backward,
         })
         await checkReplacedDeletions({ root })
         signal?.throwIfAborted()
@@ -865,6 +1188,17 @@ async function upgrade({
         signal?.throwIfAborted()
         mergeTarget = to
         saveAttempt()
+
+        if (backward) {
+          await switchBack({
+            root,
+            from,
+            to,
+          })
+
+          return
+        }
+
         await rewriteCheckout({
           root,
           args: [
@@ -877,12 +1211,10 @@ async function upgrade({
       },
     })
 
-    const pulled = await git({
+    const pulled = mergeTarget ?? from
+    await verifyCheckoutCommit({
       root,
-      args: [
-        'rev-parse',
-        'HEAD',
-      ],
+      expected: pulled,
     })
 
     if (pulled === from) {
@@ -901,38 +1233,121 @@ async function upgrade({
       })
     }
 
-    await step({
-      name: 'install',
-      work: () => pnpm({
+    const layoutSource = 'server/upgrade/artifacts.ts'
+    const layoutEntry = await git({
+      root,
+      args: [
+        'ls-tree',
+        pulled,
+        '--',
+        layoutSource,
+      ],
+      signal,
+    })
+    const layoutDeclaration = layoutEntry && await git({
+      root,
+      args: [
+        'show',
+        `${pulled}:${layoutSource}`,
+      ],
+      signal,
+    })
+    const compatible = layoutDeclaration.split('\n').includes(`export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'`)
+    const destination = compatible ? mkdtempSync(join(
+      root,
+      '.othrys-build-',
+    )) : undefined
+    staging = destination
+    const source = destination ? join(
+      destination,
+      'source',
+    ) : root
+    const buildEnvironment = destination ? {
+      GIT_DIR: await git({
         root,
         args: [
-          'install',
-          '--frozen-lockfile',
+          'rev-parse',
+          '--absolute-git-dir',
         ],
         signal,
       }),
+      GIT_WORK_TREE: source,
+    } : undefined
+
+    await step({
+      name: 'install',
+      work: async () => {
+        if (destination) {
+          await prepareSource({
+            root,
+            staging: destination,
+            source,
+            commit: pulled,
+            signal,
+          })
+        } else {
+          checkoutInstallStarted = true
+        }
+
+        await pnpm({
+          root: source,
+          args: [
+            'install',
+            '--frozen-lockfile',
+          ],
+          env: buildEnvironment,
+          signal,
+        })
+      },
     })
     await step({
       name: 'build',
-      work: () => pnpm({
-        root,
-        args: [
-          'run',
-          'build',
-        ],
-        signal,
-      }),
+      work: async () => {
+        const tag = targetRef && RELEASE_TAG.test(targetRef) ? targetRef.slice('refs/tags/'.length) : undefined
+        const artifact = !destination ? {
+          installed: false,
+          reason: 'The target has no compatible private runtime layout. Installing and building in the checkout.',
+        } : channel === 'stable' && !targetRef ? {
+          installed: false,
+          reason: 'The interrupted upgrade did not record its release ref. Building locally.',
+        } : await installPrebuilt({
+          root: source,
+          commit: pulled,
+          channel: tag ? 'stable' : 'canary',
+          tag,
+          signal,
+        })
+        reasons.push(artifact.reason)
+
+        if (!artifact.installed) {
+          await pnpm({
+            root: source,
+            args: [
+              'run',
+              'build',
+            ],
+            env: buildEnvironment,
+            signal,
+          })
+        }
+
+        if (!destination) {
+          finishCheckoutBuild({ root })
+        }
+      },
     })
 
     if (refreshDesktop && process.platform === 'darwin') {
       try {
         await pnpm({
-          root,
+          root: source,
           args: [
             'run',
             'shell:refresh',
           ],
           signal,
+          buildDirectory: destination ? source : undefined,
+          env: buildEnvironment,
         })
       } catch (error) {
         signal?.throwIfAborted()
@@ -958,18 +1373,39 @@ async function upgrade({
 
     signal?.throwIfAborted()
 
+    const version = (readBuildVersion({
+      out: join(
+        source,
+        'dist',
+      ),
+    }) ?? await gitVersion({ root }))?.label
+
+    if (destination) {
+      renameSync(
+        join(
+          source,
+          'dist',
+        ),
+        join(
+          destination,
+          'dist',
+        ),
+      )
+      prepareActivation({
+        root,
+        commit: pulled,
+        staging: destination,
+      })
+      staging = undefined
+    }
+
     return ended({
       result: {
         state: 'upgraded',
         steps,
         from,
         to: pulled,
-        version: (readBuildVersion({
-          out: join(
-            root,
-            'dist',
-          ),
-        }) ?? gitVersion({ root }))?.label,
+        version,
       },
     })
   } catch (error) {
@@ -993,7 +1429,8 @@ async function upgrade({
           mergeTarget,
           stashes: savedStashes,
           reasons,
-          failed: cut ? 'build' : failed,
+          checkoutInstallStarted,
+          rebuildCheckout: cut || failed === 'build',
         })
         rolledBack = true
       }
@@ -1016,6 +1453,16 @@ async function upgrade({
         rolledBack,
       },
     })
+  } finally {
+    if (staging) {
+      rmSync(
+        staging,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
   }
 }
 
@@ -1124,14 +1571,16 @@ async function rollback({
   mergeTarget,
   stashes,
   reasons,
-  failed,
+  checkoutInstallStarted,
+  rebuildCheckout,
 }: {
   root: string
   from: string
   mergeTarget?: string
   stashes: string[]
   reasons: string[]
-  failed: UpgradeStepName
+  checkoutInstallStarted: boolean
+  rebuildCheckout: boolean
 }) {
   const head = await git({
     root,
@@ -1171,7 +1620,7 @@ async function rollback({
     })
   }
 
-  if (failed === 'install' || failed === 'build') {
+  if (checkoutInstallStarted) {
     await pnpm({
       root,
       args: [
@@ -1179,16 +1628,16 @@ async function rollback({
         '--frozen-lockfile',
       ],
     })
-  }
 
-  if (failed === 'build') {
-    await pnpm({
-      root,
-      args: [
-        'run',
-        'build',
-      ],
-    })
+    if (rebuildCheckout && !activeBuildDirectory({ root })) {
+      await pnpm({
+        root,
+        args: [
+          'run',
+          'build',
+        ],
+      })
+    }
   }
 
   for (const saved of stashes) {
