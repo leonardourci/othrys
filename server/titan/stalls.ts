@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { recordContext } from './file-context.ts'
 import { log } from '#core/diagnostics.ts'
 import type { AgentRef } from '#workers/model.ts'
-import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from '#tasks/model.ts'
+import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine, type WorkerAlarm } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from './identity.ts'
 import { contextReportStatus, isUpdate } from './context-notes.ts'
@@ -183,7 +183,7 @@ export function createStallChecks({
   live: Map<string, Live>
   queuedTitan: Set<string>
   closing(): boolean
-  helper: ReturnType<typeof createRoutineHelper>
+  helper: Pick<ReturnType<typeof createRoutineHelper>, 'busy' | 'offer'>
   helperOpen({ state }: { state: TitanState }): boolean
   routeUpdates({
     state,
@@ -716,28 +716,47 @@ export function createStallChecks({
       return
     }
 
-    const alarm = ({ stall }: { stall: StallItem }) => {
-      const count = lastDelivery({ stall })?.count ?? 0
+    const deliveries = new Map(fired.map(item => [
+      item,
+      {
+        count: (lastDelivery({ stall: item })?.count ?? 0) + 1,
+        reset: state.cards[item.card]?.workerAlarmReset ?? '',
+      },
+    ]))
 
-      if (count === 0 && stall.kind !== 'stopped') {
+    const alarm = ({ stall }: { stall: StallItem }) => {
+      const count = deliveries.get(stall)!.count
+
+      if (count === 1 && stall.kind !== 'stopped') {
         return stall.detail
       }
 
-      const deep = (stall.kind === 'quiet' || stall.kind === 'stopped') && count + 1 >= FIRST_DEEP_INSPECTION_ALARM
+      const deep = (stall.kind === 'quiet' || stall.kind === 'stopped') && count >= FIRST_DEEP_INSPECTION_ALARM
         ? '; read its transcript and check its processes before nudging it again'
         : ''
 
-      return `${stall.detail} (alarm ${count + 1}${deep})`
+      return `${stall.detail} (alarm ${count}${deep})`
     }
 
     const delivered = async ({ items }: { items: StallItem[] }) => {
       const at = clock()
 
       for (const item of items) {
-        const count = lastDelivery({ stall: item })?.count ?? 0
+        const delivery = deliveries.get(item)!
+        const count = delivery.count
 
         if (item.kind === 'stopped' || item.kind === 'wait recheck') {
           const kind = item.kind === 'stopped' ? 'stopped' : 'wait-lapsed'
+          const data: Omit<WorkerAlarm, 'at'> = {
+            alarm: item.id,
+            kind,
+            count,
+            detail: item.detail ?? '',
+          }
+
+          if (item.kind === 'stopped' && !item.id.startsWith(REFUSED_ALARM_PREFIX)) {
+            data.reset = delivery.reset
+          }
 
           // A crash between delivery and this write may repeat the alarm.
           await withWriter({
@@ -751,12 +770,7 @@ export function createStallChecks({
                 cardId: item.card,
                 actor: 'othrys',
                 type: 'task.worker-alarm',
-                data: {
-                  alarm: item.id,
-                  kind,
-                  count: count + 1,
-                  detail: item.detail ?? '',
-                },
+                data,
               },
             }),
           })
@@ -764,7 +778,7 @@ export function createStallChecks({
           stalled.set(
             item.id,
             {
-              count: count + 1,
+              count,
               at,
             },
           )

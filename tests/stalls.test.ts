@@ -8,7 +8,7 @@ import { loadTitan } from '#core/store.ts'
 import { readEvents } from '#core/event-log.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
-import { heartbeatInterval } from '#titan/stalls.ts'
+import { createStallChecks, heartbeatInterval } from '#titan/stalls.ts'
 import { pullRequestStatus } from '#integrations/github/pull-request.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
@@ -204,6 +204,7 @@ test(
         data: {
           kind: 'stopped',
           count: 1,
+          reset: '',
           alarm: expect.any(String),
           detail: 'the worker stopped without writing to its worker.log',
         },
@@ -214,6 +215,7 @@ test(
         data: {
           kind: 'stopped',
           count: 1,
+          reset: '',
           alarm: expect.any(String),
           detail: 'the worker stopped without writing to its worker.log',
         },
@@ -2843,5 +2845,168 @@ test(
     })
     expect(recovered.checksVerificationUnavailable).toBeUndefined()
     expect(readyForReview({ link: recovered })).toBe(true)
+  },
+)
+
+test(
+  'an alarm records its delivered count without restoring a cadence reset during delivery',
+  async () => {
+    const { titan } = await watchedTitan()
+    stallClockOffsetMs = -FOUR_HOURS
+    const { worker } = await titan.startTask({ key: 'delivery-reset' })
+    const task = await titan.task({ key: 'delivery-reset' })
+    await until({
+      what: 'the worker to finish',
+      check: () => worker.answered === 1,
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":0}',
+      ],
+    })
+    let clock = Date.now() + 2 * STALL_MS
+    const messages: string[] = []
+    const gate = Promise.withResolvers<void>()
+    const heldGate = Promise.withResolvers<void>()
+    onTestFinished(() => heldGate.resolve())
+    onTestFinished(() => gate.resolve())
+    const checks = () => createStallChecks({
+      titanId: titan.id,
+      stallDelay: STALL_MS,
+      busyDelay: FOUR_HOURS,
+      stallRepeatMax: FOUR_HOURS,
+      now: () => clock,
+      live: new Map(),
+      queuedTitan: new Set(),
+      closing: () => false,
+      helper: {
+        busy: () => false,
+        offer: async () => false,
+      },
+      helperOpen: () => false,
+      routeUpdates: () => ({ mainOnly: new Set() }),
+      wakeStart: () => loadTitan({ titanId: titan.id }).state.seq,
+      queuedSeqs: () => new Set(),
+      wakeMain: async ({ text }) => {
+        messages.push(text)
+
+        if (messages.length === 3) {
+          await gate.promise
+        }
+
+        if (messages.length === 5) {
+          await heldGate.promise
+        }
+      },
+    })
+    const first = checks()
+    onTestFinished(() => first.close())
+    const alarms = () => readEvents({
+      titanId: titan.id,
+      cardId: task.id,
+      types: ['task.worker-alarm'],
+    }).filter(event => event.type === 'task.worker-alarm')
+    await until({
+      what: 'alarm one',
+      check: () => alarms().length === 1,
+    })
+    clock += 10 * MINUTE
+    await until({
+      what: 'alarm two',
+      check: () => alarms().length === 2,
+    })
+    clock += 10 * MINUTE
+    await until({
+      what: 'alarm three in delivery',
+      check: () => messages.length === 3,
+    })
+    expect(messages[2]).toContain('(alarm 3;')
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'needs-you: Investigate this worker',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'note: Investigation continues',
+    })
+    first.close()
+    gate.resolve()
+    await until({
+      what: 'the delivered third alarm saved',
+      check: () => alarms().length === 3,
+    })
+    expect(alarms().map(event => event.data.count)).toEqual([
+      1,
+      2,
+      3,
+    ])
+    await othrys.restart()
+    const resumed = checks()
+    onTestFinished(() => resumed.close())
+    await until({
+      what: 'a fresh alarm after the reset and restart',
+      check: () => alarms().length === 4,
+    })
+    expect(alarms().map(event => event.data.count)).toEqual([
+      1,
+      2,
+      3,
+      1,
+    ])
+    clock += 10 * MINUTE
+    await until({
+      what: 'alarm two in delivery after restart',
+      check: () => messages.length === 5,
+    })
+    expect(messages[4]).toContain('(alarm 2)')
+    await titan.owner({
+      args: [
+        'task',
+        'hold',
+        task.id,
+        '--reason',
+        'Discuss this delivery',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'release',
+        task.id,
+      ],
+    })
+    resumed.close()
+    heldGate.resolve()
+    await until({
+      what: 'the delivered alarm saved across a hold',
+      check: () => alarms().length === 5,
+    })
+    expect(alarms().map(event => event.data.count)).toEqual([
+      1,
+      2,
+      3,
+      1,
+      2,
+    ])
+    await othrys.restart()
+    const afterHold = checks()
+    onTestFinished(() => afterHold.close())
+    await until({
+      what: 'a fresh alarm after the hold and restart',
+      check: () => alarms().length === 6,
+    })
+    expect(alarms().map(event => event.data.count)).toEqual([
+      1,
+      2,
+      3,
+      1,
+      2,
+      1,
+    ])
   },
 )
