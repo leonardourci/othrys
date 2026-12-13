@@ -35,8 +35,8 @@ const { commit } = version
 writeBuildVersion({
   out,
   version: {
+    ...version,
     label: tag ?? version.label,
-    commit,
   },
 })
 
