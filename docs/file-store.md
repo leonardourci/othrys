@@ -78,4 +78,4 @@ The daemon truncates an unterminated final line or invalid JSON at the end of a 
 
 Task cards keep owner text and briefs, worker.log lines, links, unanswered messages, holds, dependencies and outcomes. Running and idle are native session facts. Hidden lifecycle columns, placement rules and task declarations are absent. Native task transcript summaries are not copied into task notes; Inscribe and compaction milestones retain their durable recovery records.
 
-Old question, ask and permission events remain readable in their original logs. Replay ignores obsolete controls and presents each still-open owner question as an unanswered task message with its text. No migration rewrites the event history.
+On startup, Othrys replays 0.4.1 logs and turns open owner questions, pending permission requests and outstanding reply requests into ordinary task messages for the owner. Migrated questions keep their authors, wording, context and choices. The original logs and home format stay intact.
