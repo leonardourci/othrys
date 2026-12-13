@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { localToken } from '#core/server-state.ts'
-import { voiceAssetFilename, voiceManifestFilename } from '#voice/asset-source.ts'
+import { voiceAssetFilename } from '#voice/asset-source.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const version = '0.3.0'
@@ -34,23 +34,13 @@ const release = createServer((
     'application/json',
   )
 
-  if (req.url === '/release') {
+  if (req.url === '/manifest') {
     if (unavailableMetadata) {
       res.writeHead(503).end('{}')
 
       return
     }
 
-    res.end(JSON.stringify({
-      tag_name: `v${version}`,
-      assets: [
-        {
-          name: voiceManifestFilename({ version }),
-          browser_download_url: `${root}/manifest`,
-        },
-      ],
-    }))
-  } else if (req.url === '/manifest') {
     res.end(JSON.stringify({
       v: 1,
       apiVersion: 1,
@@ -110,7 +100,8 @@ beforeAll(async () => {
   server = await startOthrys({
     voice: {
       programPaths: [],
-      releaseUrl: `${root}/release`,
+      manifestUrl: `${root}/manifest`,
+      version: { label: `v${version}` },
     },
   })
 })
@@ -344,7 +335,8 @@ test(
       voice: {
         programPaths: [],
         platform: 'unsupported',
-        releaseUrl: `${root}/release`,
+        manifestUrl: `${root}/manifest`,
+        version: { label: `v${version}` },
       },
     })
 

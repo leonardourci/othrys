@@ -172,13 +172,12 @@ test(
 )
 
 test(
-  'stable program discovery selects its own release and never falls forward to a newer tag',
+  'stable program discovery survives API rate limits and stays pinned to its own release',
   async () => {
     const version = {
       label: 'v0.3.0',
       commit: 'a'.repeat(40),
     }
-    const releaseUrl = 'https://api.github.com/repos/leonardourci/othrys/releases/tags/v0.3.0'
     const manifestUrl = 'https://github.com/leonardourci/othrys/releases/download/v0.3.0/othrys-voice-0.3.0.json'
     const asset = {
       platform: 'linux',
@@ -188,8 +187,8 @@ test(
       bytes: 10,
       sha256: 'a'.repeat(64),
     }
-    let tag = 'v0.3.0'
-    let assets = true
+    let manifestVersion = '0.3.0'
+    let available = true
     const request = vi.spyOn(
       globalThis,
       'fetch',
@@ -197,26 +196,28 @@ test(
     ).mockImplementation(async input => {
       const url = String(input)
 
-      if (url === manifestUrl) {
+      if (url.startsWith('https://api.github.com/')) {
+        return new Response(
+          null,
+          { status: 403 },
+        )
+      }
+
+      expect(url).toBe(manifestUrl)
+
+      if (available) {
         return Response.json({
           v: 1,
           apiVersion: 1,
-          version: '0.3.0',
+          version: manifestVersion,
           assets: [asset],
         })
       }
 
-      expect(url).toBe(releaseUrl)
-
-      return Response.json({
-        tag_name: tag,
-        assets: assets ? [
-          {
-            name: 'othrys-voice-0.3.0.json',
-            browser_download_url: manifestUrl,
-          },
-        ] : [],
-      })
+      return new Response(
+        null,
+        { status: 404 },
+      )
     })
 
     try {
@@ -224,20 +225,24 @@ test(
         version,
         platform: 'linux',
         architecture: 'x64',
-      })).toMatchObject(asset)
-      assets = false
+      })).toEqual({
+        ...asset,
+        url: 'https://github.com/leonardourci/othrys/releases/download/v0.3.0/othrys-voice-server-0.3.0-linux-x64',
+      })
+      expect(request).toHaveBeenCalledTimes(1)
+      available = false
       await expect(readVoiceAsset({
         version,
         platform: 'linux',
         architecture: 'x64',
-      })).rejects.toThrow('unavailable for v0.3.0')
-      assets = true
-      tag = 'v0.4.0'
+      })).rejects.toThrow('unavailable for this Othrys release')
+      available = true
+      manifestVersion = '0.4.0'
       await expect(readVoiceAsset({
         version,
         platform: 'linux',
         architecture: 'x64',
-      })).rejects.toThrow('does not match')
+      })).rejects.toThrow('Incompatible voice server manifest')
     } finally {
       request.mockRestore()
     }
