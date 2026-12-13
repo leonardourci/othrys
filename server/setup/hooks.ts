@@ -14,7 +14,7 @@ const SCRIPT_SOURCE = join(
   'hooks',
   SCRIPT,
 )
-// The events Othrys reads, for every tool: turn starts and ends, open requests, session
+// The events Othrys reads, for every tool: turn starts and ends, session
 // start and end, compaction for harvesting, and model switches. Claude Code worktree
 // events are left out because a command hook there replaces its own worktree handling.
 const EVENTS: Record<Harness, string[]> = {
@@ -22,13 +22,9 @@ const EVENTS: Record<Harness, string[]> = {
     'SessionStart',
     'UserPromptSubmit',
     'PreToolUse',
-    'PermissionRequest',
-    'PermissionDenied',
     'PostToolUse',
     'PostToolUseFailure',
     'Notification',
-    'Elicitation',
-    'ElicitationResult',
     'SubagentStart',
     'SubagentStop',
     'PostCompact',
@@ -41,7 +37,6 @@ const EVENTS: Record<Harness, string[]> = {
     'SessionStart',
     'UserPromptSubmit',
     'PreToolUse',
-    'PermissionRequest',
     'PostToolUse',
     'SubagentStart',
     'SubagentStop',
