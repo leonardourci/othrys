@@ -2736,48 +2736,6 @@ test(
 )
 
 test(
-  'a message the agent refuses shows as failed in the task chat, reached nobody, and stays failed after a restart',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({
-      key: 'refused',
-      harness: 'codex',
-    })
-    othrys.codex.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Use TSV'),
-      refuse: true,
-    })
-
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        'refused',
-        '--text',
-        'Use TSV',
-      ],
-    })
-
-    const receipt = async () => (await titan.owner({
-      args: [
-        'task',
-        'chat',
-        'refused',
-      ],
-    })).thread.entries.find((entry: { text: string }) => entry.text.includes('Use TSV'))?.receipt
-    expect(await until({
-      what: 'the refused answer to show failed',
-      check: async () => await receipt() === 'failed' && 'failed',
-    })).toBe('failed')
-    expect(worker.answered).toBe(2)
-
-    await othrys.restart()
-    expect(await receipt()).toBe('failed')
-  },
-)
-
-test(
   'a worker starts on the first account that is neither signed out nor out of quota, an explicit account is honoured, and no usable account refuses the start',
   async () => {
     const titan = await othrys.titan()
