@@ -1,3 +1,4 @@
+import { withWriter } from '#core/writer.ts'
 import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -3008,5 +3009,39 @@ test(
       2,
       1,
     ])
+    afterHold.close()
+    const latest = alarms().at(-1)!
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => writer.append({
+        event: {
+          v: 1,
+          seq: writer.state.seq + 1,
+          id: 'legacy-stopped-alarm',
+          actor: 'othrys',
+          at: new Date(clock).toISOString(),
+          cardId: task.id,
+          type: 'task.worker-alarm',
+          data: {
+            alarm: latest.data.alarm,
+            kind: 'stopped',
+            count: 7,
+            detail: 'An older producer delivered this alarm without a reset tag',
+          },
+        },
+      }),
+    })
+    await othrys.restart()
+    clock += 9 * MINUTE
+    const legacy = checks()
+    onTestFinished(() => legacy.close())
+    await observeStallPolls()
+    expect(alarms()).toHaveLength(7)
+    clock += MINUTE
+    await until({
+      what: 'the legacy delivery count to continue after restart',
+      check: () => alarms().length === 8,
+    })
+    expect(alarms().at(-1)?.data.count).toBe(8)
   },
 )
