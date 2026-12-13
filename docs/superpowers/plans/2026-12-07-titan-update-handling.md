@@ -1,8 +1,8 @@
 # Titan update handling
 
-**Goal:** A meaningful update stays Titan's until Titan says it processed it, routine helper work is visible without a wake, a heartbeat finds updates nothing delivered, and a request that needs an answer is followed until one arrives.
+**Goal:** A meaningful update stays Titan's until Titan says it processed it, routine helper work is visible without a wake, and a heartbeat finds updates nothing delivered.
 
-**Architecture:** Everything extends the existing Titan state and scheduler: `contextNotes` is the one store of updates, the stall check is the one poller, and the steering inbox holds reply expectations. No new store, timer or process.
+**Architecture:** Everything extends the existing Titan state and scheduler: `contextNotes` is the one store of updates and the stall check is the one poller. No new store, timer or process.
 
 ## Global constraints
 
@@ -18,7 +18,7 @@
 
 ### Processed updates
 
-An update is a context note with `report: true` that the helper did not settle as routine: a worker's `done`, `needs-you`, `blocked` or `reply` line, a report sent with `othrys send`, a routine-helper outcome that needs Titan (ID `helper-finished:<batch>:<task>`), or an unanswered request. A failed helper batch keeps its reports as updates.
+An update is a context note with `report: true` that the helper did not settle as routine: a worker's `done`, `needs-you`, `blocked` or `reply` line, a report sent with `othrys send`, or a routine-helper outcome that needs Titan (ID `helper-finished:<batch>:<task>`). A failed helper batch keeps its reports as updates.
 
 - Every ordinary Titan turn lists unprocessed updates: worker reports cut to 400 characters and helper outcomes to 600, 3,000 in total, oldest first, with a count of what is held back.
 - `titan.presented` records which IDs a turn put in front of Titan. `titan.context-delivered` marks them `shown` once that turn completes; it no longer removes them.
@@ -33,30 +33,27 @@ The helper outcome gains `silent`, true only for a routine outcome where nothing
 
 In the stall check, every `reviewMinutes`, doubling after each beat that finds nothing up to 120 minutes (or `reviewMinutes` when larger), back to the base on any other wake; 0 turns it off. A beat reads only saved state: updates no completed turn has shown, that the helper does not hold and the wake queue does not carry. The helper may take them under its usual grant; otherwise Titan is woken. Nothing is marked shown until a turn completes, so a restart repeats the scan and loses nothing. The schedule itself is in memory.
 
-### Pending replies
+### Worker replies and idle reports
 
-`othrys send --task <task> --text <request> --needs-reply` saves the expectation on the inbox instruction before it is sent. The worker answers with `reply: <instruction-id> <answer>` in `worker.log`; only that line on that task resolves it. Delivery and read receipts never do. Without the flag nothing is owed.
+A plain `reply: <text>` line wakes Titan with its message. Idle reporting follows [Worker rechecks](../../development.md#worker-rechecks): the latest line written since the latest turn started must be `done`, `needs-you`, `blocked` or `waiting`; a later `note`, `link` or `reply` ends a declared wait. A missing report gets a turn-end reminder, then an alarm after four minutes and every ten minutes, with deep inspection from the third alarm.
 
-The request falls due 120 seconds after the end of the turn that took it, taken from the turn records in the task's `activity.log`, so restarts and later turns keep that time. Othrys then sends one reminder (instruction `chase:<id>`) that asks only for the answer. If the reminder's turn also ends unanswered for 120 seconds, its delivery is exhausted, or the task's assignment changed, Othrys records `task.steering.unanswered` once, which becomes an update for Titan. A held, done or waiting task or an interrupted worker pauses follow-up. Expectations never expire.
+The owner's waiting list is derived from each card's latest unanswered message to the owner, included in every Titan wake and rechecked every four hours.
 
 ## Review focus
 
 - A restart between presentation and processing keeps the update and still accepts its ID.
 - Processing an ID never clears an update that arrived after the turn.
 - An unprocessed update must not start a wake loop.
-- Two requests on one task answered out of order resolve only their own.
-- A server restart between recording and sending the reminder sends it once.
+- A worker reply wakes Titan without excusing an idle turn that lacks a final report.
 
 ## Transition coverage
 
-Pending updates and reply expectations live in Titan and task records, not in an agent's context, so compaction, a model change, inscribe and a restart need no new behaviour. What pins that:
+Pending updates and worker reports live in Titan and task records, not in an agent's context, so compaction, a model change, inscribe and a restart need no new behaviour. What pins that:
 
 | Boundary | Covered by |
 | --- | --- |
 | Compaction, model change and restart with a listed update and a newer unlisted one | `tests/updates.test.ts` |
 | Routine helper work recorded before a compaction waits for the next ordinary turn | `tests/updates.test.ts` |
-| Worker compaction, restarts and later unrelated turns with a request owed: still owed, same due time, one reminder | `tests/replies.test.ts` |
-| Ended, interrupted and replaced workers with a request owed | `tests/replies.test.ts` |
 | Held and re-held inputs keep their IDs and order through compaction | existing `tests/chat.test.ts` compaction queue tests |
 | Inscribe keeps its starting cutoff; `/inscribe-compact` compacts only after a finished pass | existing `tests/inscribe.test.ts` |
 | A fresh digest after a native context reset | existing digest tests; pending updates are listed on turns independently of the digest |
