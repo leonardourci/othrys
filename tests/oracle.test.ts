@@ -342,11 +342,26 @@ test(
       ],
     })
 
-    const project = await createProject({ titan, landing: 'branch', name: 'other-column' })
-    await titan.owner({
-      args: ['task', 'create', '--no-start', '--title', 'Checklist elsewhere', '--project', project],
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'other-column',
     })
-    expect((await search({ titan, text: 'checklist' })).map(result => result.title).toSorted()).toEqual([
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Checklist elsewhere',
+        '--project',
+        project,
+      ],
+    })
+    expect((await search({
+      titan,
+      text: 'checklist',
+    })).map(result => result.title).toSorted()).toEqual([
       'Checklist elsewhere',
       'Release checklist closed',
       'Release checklist open',
