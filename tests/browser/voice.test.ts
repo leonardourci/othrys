@@ -653,6 +653,7 @@ for (const viewport of [
           exact: true,
         },
       ).boundingBox()
+
       if (!idleQuote || !idle || !idleMic || !close) {
         throw new Error('The idle comment editor, quote and controls must be visible')
       }
