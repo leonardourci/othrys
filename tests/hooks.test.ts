@@ -5,6 +5,8 @@ import { applyDecision } from '#core/decision.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { socketPath } from '#core/server-state.ts'
 import * as ingest from '#integrations/hooks/ingest.ts'
+import { terminalNotice } from '#integrations/hooks/terminal.ts'
+import type { TerminalRoute } from '#workers/reply-route.ts'
 import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -140,6 +142,172 @@ const sessionFacts = async ({
   return parsed(shown).sessions.find((facts: { agent: { sessionId: string } }) =>
     facts.agent.sessionId === session)
 }
+
+test(
+  'outside terminal notices wait through native prompts and deliver after idle without changing hosted activity',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'prompt-notice',
+        '--title',
+        'Prompt notice',
+        '--no-start',
+      ],
+    })
+    const task = await titan.task({ key: 'prompt-notice' })
+    const cwd = titan.folder({ name: 'external-prompt' })
+    const env = {
+      ...process.env,
+      OTHRYS_TITAN: titan.id,
+      OTHRYS_TASK: task.id,
+    }
+    const payload = {
+      session_id: 'external-prompt',
+      cwd,
+    }
+    await hook({
+      event: 'Notification',
+      payload: {
+        ...payload,
+        notification_type: 'idle_prompt',
+      },
+      env,
+    })
+    await until({
+      what: 'the outside session to start idle',
+      check: async () => (await sessionFacts({
+        session: payload.session_id,
+        titan: titan.id,
+      }))?.activity === 'finished',
+    })
+    const route: TerminalRoute = {
+      kind: 'tmux',
+      socket: '/tmp/othrys-prompt-test',
+      pane: '%99',
+      tty: '/dev/ttys99999',
+      pid: 99999,
+    }
+    const execute: NonNullable<Parameters<typeof terminalNotice>[0]['execute']> = async ({
+      command,
+      args,
+    }) => ({
+      status: 0,
+      stdout: command === 'ps' ? 'ttys99999\n'
+        : args.includes('display-message') ? '/dev/ttys99999\t0\n' : '❯\n',
+      stderr: '',
+    })
+    const send = vi.fn(async ({ text }: { text: string }) => ({
+      state: 'delivered' as const,
+      detail: text,
+    }))
+
+    const notice = async () => {
+      const shown = await titan.owner({
+        args: [
+          'task',
+          'show',
+          task.id,
+          '--full',
+        ],
+      })
+
+      return terminalNotice({
+        route,
+        text: 'New task instructions are ready',
+        card: shown.task,
+        execute,
+        send,
+      })
+    }
+
+    for (const notificationType of [
+      'permission_prompt',
+      'agent_needs_input',
+      'elicitation_dialog',
+      'elicitation_url_dialog',
+    ]) {
+      send.mockClear()
+      await hook({
+        event: 'Notification',
+        payload: {
+          ...payload,
+          notification_type: notificationType,
+        },
+        env,
+      })
+      await until({
+        what: 'the native prompt to keep the outside session busy',
+        check: async () => (await sessionFacts({
+          session: payload.session_id,
+          titan: titan.id,
+        }))?.activity === 'working',
+      })
+      expect(await notice()).toMatchObject({
+        result: 'deferred',
+        busy: true,
+      })
+      expect(send).not.toHaveBeenCalled()
+
+      await hook({
+        event: 'Notification',
+        payload: {
+          ...payload,
+          notification_type: 'idle_prompt',
+        },
+        env,
+      })
+      await until({
+        what: 'the outside session to return to an idle composer',
+        check: async () => (await sessionFacts({
+          session: payload.session_id,
+          titan: titan.id,
+        }))?.activity === 'finished',
+      })
+      expect(await notice()).toMatchObject({ result: 'delivered' })
+      expect(send).toHaveBeenCalledExactlyOnceWith({
+        route,
+        text: 'New task instructions are ready',
+      })
+    }
+
+    const { worker } = await titan.startTask({ key: 'hosted-prompt' })
+    const hostedTask = await titan.task({ key: 'hosted-prompt' })
+    await until({
+      what: 'the hosted worker turn to finish',
+      check: () => worker.answered === 1,
+    })
+    await hook({
+      event: 'Notification',
+      payload: {
+        session_id: worker.id,
+        cwd: worker.cwd,
+        notification_type: 'permission_prompt',
+      },
+      env: {
+        ...process.env,
+        OTHRYS_TITAN: titan.id,
+        OTHRYS_TASK: hostedTask.id,
+      },
+    })
+    const hosted = await until({
+      what: 'the hosted hook observation to be read',
+      check: async () => {
+        const facts = await sessionFacts({
+          session: worker.id,
+          titan: titan.id,
+        })
+
+        return facts?.sourceRefs.some((source: { adapter: string }) => source.adapter === 'hooks') && facts
+      },
+    })
+    expect(hosted.activity).toBe('finished')
+    expect(hosted.agent.host).toBe('othrys')
+  },
+)
 
 test(
   'outside hooks keep facts without an implicit card, and the assigned chat shows its typed prompt without a steering notice',

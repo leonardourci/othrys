@@ -115,7 +115,17 @@ function signal({
     case 'PostToolUseFailure':
       return { activity: payload.is_interrupt === true ? 'finished' : 'working' }
     case 'Notification':
-      return payload.notification_type === 'idle_prompt' ? { activity: 'finished' } : undefined
+      switch (payload.notification_type) {
+        case 'permission_prompt':
+        case 'agent_needs_input':
+        case 'elicitation_dialog':
+        case 'elicitation_url_dialog':
+          return { activity: 'working' }
+        case 'idle_prompt':
+          return { activity: 'finished' }
+        default:
+          return undefined
+      }
     case 'Stop':
     case 'StopFailure':
     case 'Interrupt':
