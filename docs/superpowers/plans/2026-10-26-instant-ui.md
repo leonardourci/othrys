@@ -14,7 +14,7 @@
 
 - One PR per phase; owner merges. Phase 2 is stacked on phase 1 by explicit Titan steering; later branches use fetched main after their foundations land.
 - Isolated homes and random ports; no live daemon on 4747.
-- Preserve confirmations for deletion, project sharing and permissions.
+- Preserve confirmations for deletion, project sharing.
 - Keep daemon revisions and sequence authoritative; no pretend events.
 - Until task-8990dcc2 lands, draft PRs without a verification marker; leave its three failing tests alone.
 - Start phase 4 only after task-24977981 lands.
@@ -57,10 +57,10 @@ Files: task creation, column/card editors, agent settings, projects, dispatch/Or
 
 ### Phase 4: Delivery and reads (after compact lands)
 
-Files: existing message queue/composer/chat, questions/permissions/stop, image uploads and retained read caches.
+Files: existing message queue/composer/chat, stop, image uploads and retained read caches.
 
 - [ ] Preserve stable outbox identity and delivery_unknown while migrating pending feedback.
-- [ ] Add pending answers/permissions/stop/uploads and scoped retained cancellable reads with visible failures.
+- [ ] Add pending stop/uploads and scoped retained cancellable reads with visible failures.
 - [ ] Verify expired requests, restored drafts/comments, ambiguous delivery without duplicate effects; review and open its own PR.
 
 ### Phase 5: Context rule and acceptance

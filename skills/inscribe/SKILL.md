@@ -61,7 +61,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
    - Worker reports: the `worker.log` and `task.log` lines of tasks with activity in that range.
 
    Look for standing preferences, settled ways of working and project know-how, including build, CI, releases, deploys and the causes of recurring problems. When the owner names a project, give it priority within the sweep. Save a worker recommendation only if the owner or Titan adopted it.
-4. Leave out task state: open work, task status, pull requests in flight, pending questions, who is doing what, and links to resume. Leave out secrets and credentials.
+4. Leave out task state: open work, task status, pull requests in flight, unanswered messages, who is doing what, and links to resume. Leave out secrets and credentials.
 5. Check each finding before filing it: against the project's code, `AGENTS.md` and docs, and against what the memory files already say.
 6. Classify each finding against the file it belongs in: new, a duplicate of an entry, superseding an entry, or showing an entry is stale. Rewrite rather than append: fold a duplicate into the entry that holds it, rewrite a superseded entry in place, and prefer a one-sentence rewrite to a second entry that says nearly the same.
 7. Curate every file you read, not only the ones a finding lands in:

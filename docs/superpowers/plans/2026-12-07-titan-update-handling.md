@@ -10,7 +10,7 @@
 - A completed turn or `NO_REPLY` never clears an update.
 - Internal updates keep their sender, task and record ID and are never shown as the owner's words.
 - Quiet scans call no model. Hidden, interrupted and outside Titans behave as before.
-- Declared waits (4 hours or an earlier `until`), owner-question reminders and PR following do not change.
+- Declared waits (4 hours or an earlier `until`), PR following do not change.
 - No new settings: the heartbeat uses `reviewMinutes`.
 - One-time state changes run at server start and keep pending work.
 
@@ -37,7 +37,7 @@ In the stall check, every `reviewMinutes`, doubling after each beat that finds n
 
 `othrys send --task <task> --text <request> --needs-reply` saves the expectation on the inbox instruction before it is sent. The worker answers with `reply: <instruction-id> <answer>` in `worker.log`; only that line on that task resolves it. Delivery and read receipts never do. Without the flag nothing is owed.
 
-The request falls due 120 seconds after the end of the turn that took it, taken from the turn records in the task's `activity.log`, so restarts and later turns keep that time. Othrys then sends one reminder (instruction `chase:<id>`) that asks only for the answer. If the reminder's turn also ends unanswered for 120 seconds, its delivery is exhausted, or the task's assignment changed, Othrys records `task.steering.unanswered` once, which becomes an update for Titan. A held, done or waiting task, an open question or permission request and an interrupted worker are left alone until that clears. Expectations never expire.
+The request falls due 120 seconds after the end of the turn that took it, taken from the turn records in the task's `activity.log`, so restarts and later turns keep that time. Othrys then sends one reminder (instruction `chase:<id>`) that asks only for the answer. If the reminder's turn also ends unanswered for 120 seconds, its delivery is exhausted, or the task's assignment changed, Othrys records `task.steering.unanswered` once, which becomes an update for Titan. A held, done or waiting task, an interrupted worker are left alone until that clears. Expectations never expire.
 
 ## Review focus
 

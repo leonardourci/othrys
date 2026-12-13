@@ -2,7 +2,7 @@
 
 Othrys brings your coding agents and their work into one local app.
 
-It is for people working with Claude Code, Codex, or both across several projects. Talk to a **Titan**, follow its tasks, and answer the questions that need you.
+It is for people working with Claude Code, Codex, or both across several projects. Talk to a **Titan**, follow its tasks, and reply when a task needs you.
 
 Every change is saved in an append-only event log, so work and conversations stay readable after a session ends.
 
@@ -102,7 +102,7 @@ A Titan is an orchestrator and its tasks. It can work across several projects, k
 
 ### Tasks and columns
 
-A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. The task badge and CLI report its status from hosted turns, hooks, the worker's log and the task record. Chat shows a status line during active work, while a question or permission waits, or when there is an error.
+A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. The task badge and CLI report its status from hosted turns, hooks, the worker's log and the task record. Chat shows a status line during active work or when there is an error.
 
 You can create tasks and columns inline and move cards yourself. A finished agent turn leaves the task open until its completion requirements are met.
 
@@ -110,7 +110,7 @@ You can create tasks and columns inline and move cards yourself. A finished agen
 
 Each task has at most one attached worker at a time. Othrys can host Claude Code and Codex, or run your own command.
 
-Workers report their state and send questions to Titan. Hooks also let you attach existing interactive sessions.
+Workers report their state and send messages to Titan. Hooks also let you attach existing interactive sessions.
 
 ### Projects and landing
 
@@ -136,7 +136,7 @@ Use `othrys --help` for syntax and the [plain CLI reference](docs/othrys.md) for
 | `othrys task create` | Create a task and start its worker. |
 | `othrys task ack` | Acknowledge one instruction read by its assigned worker. |
 | `othrys send --text <message>` | Send to Titan, or add `--task <id>` for a worker. |
-| `othrys answer <task> <question> --text <answer>` | Answer a saved question. |
+| `othrys send --task <task> --text <message>` | Reply to a worker. |
 | `othrys serve` | Run the app server. |
 | `othrys setup` | Set up the service, hooks or skills. |
 | `othrys debug health` | Check the running app. |
