@@ -308,6 +308,7 @@ test(
   'the shortcut with no focused field uses the Titan composer and its remembered caret',
   async () => {
     const {
+      titan,
       page,
       composer,
       stop,
@@ -331,6 +332,43 @@ test(
     await stop.waitFor()
     await page.keyboard.press('Alt+KeyT')
     await expect.poll(() => composer.textContent()).toBe(`h ${MOCKED} ello world`)
+
+    const original = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const other = await othrys.titan()
+    await other.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Dictation destination',
+      ],
+    })
+    await page.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Dictation destination',
+        exact: true,
+      },
+    )
+      .click()
+    await page.locator(`[data-titan-workspace="${other.id}"][data-active=true]`).waitFor()
+    await composer.fill('Other Titan draft')
+    await composer.blur()
+    await page.evaluate(() => getSelection()?.removeAllRanges())
+    await page.keyboard.press('Alt+KeyT')
+    await page.locator('[aria-label="Stop recording"]').waitFor({ state: 'attached' })
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => composer.textContent()).toBe(`Other Titan draft ${MOCKED}`)
+    expect(await original.textContent()).toBe(`h ${MOCKED} ello world`)
   },
 )
 
