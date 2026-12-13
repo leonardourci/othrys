@@ -91,6 +91,9 @@ export function MessageComment({
     ],
   )
 
+  const idle = voice.phase === 'idle'
+  const microphone = <VoiceControl voice={voice} label="Dictate comment" small />
+
   return (
     <div
       ref={card}
@@ -126,24 +129,7 @@ export function MessageComment({
       <div className="comment-heading flex items-start gap-1.5 min-w-0 [&_.comment-quote]:flex-1 [&_.comment-quote]:min-w-0">
         <CommentNumber number={number} />
         <CommentQuote comment={comment} />
-      </div>
-      <div className="comment-row flex items-start gap-1.5">
-        <ComposerField
-          ref={field}
-          className="comment-note"
-          placeholder="Comment…"
-          label="Comment on selected text"
-          value={read()}
-          change={({ text }) => drafts.editComment({
-            id: comment.id,
-            text,
-          })}
-        />
-        <VoiceControl
-          voice={voice}
-          label="Dictate comment"
-          small
-        />
+        {idle && microphone}
         {show && (
           <IconButton
             size="small"
@@ -161,6 +147,20 @@ export function MessageComment({
           label="Remove comment"
           onClick={remove}
         />
+      </div>
+      <div className="comment-row flex flex-col gap-1.5">
+        <ComposerField
+          ref={field}
+          className="comment-note w-full"
+          placeholder="Comment…"
+          label="Comment on selected text"
+          value={read()}
+          change={({ text }) => drafts.editComment({
+            id: comment.id,
+            text,
+          })}
+        />
+        {!idle && <div className="self-end">{microphone}</div>}
       </div>
     </div>
   )
