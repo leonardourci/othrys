@@ -1,3 +1,4 @@
+import { REFUSED_TURN } from '#workers/activity.ts'
 import { migrateLegacyQuestions } from '#store/legacy-questions.ts'
 import { finishLoading } from '#store/loading.ts'
 import { lstatSync } from 'node:fs'
@@ -252,6 +253,11 @@ export function restoreTurns({
     if (session.launch !== undefined && record.at < session.launch.at) {
       continue
     }
+
+    session.attention = [
+      ...session.attention.filter(item => !item.key.startsWith(REFUSED_TURN)),
+      ...record.session.attention.filter(item => item.key.startsWith(REFUSED_TURN)),
+    ]
 
     for (const field of RESTORED_TURN_FIELDS) {
       if (record.session[field] === undefined) {
