@@ -8,7 +8,7 @@ import { downloadCanaryArtifact, type CanaryArtifactSource } from '#upgrade/arti
 export const VOICE_ASSET_LIMIT = 200 * 1024 * 1024
 const MANIFEST_LIMIT = 64 * 1024
 const SOURCE_TIMEOUT_MS = 20_000
-const RELEASE_URL = 'https://api.github.com/repos/leonardourci/othrys/releases/tags/'
+const RELEASE_DOWNLOADS = 'https://github.com/leonardourci/othrys/releases/download/'
 
 export interface VoiceAsset {
   platform: string
@@ -298,13 +298,13 @@ async function readJson({
 }
 
 export async function readVoiceAsset({
-  releaseUrl,
+  manifestUrl,
   version: build = runningVersion,
   platform = process.platform,
   architecture = process.arch,
   signal,
 }: {
-  releaseUrl?: string
+  manifestUrl?: string
   version?: OthrysVersion
   platform?: string
   architecture?: string
@@ -324,7 +324,7 @@ export async function readVoiceAsset({
     timeout,
   ]) : timeout
 
-  if (!releaseUrl && build.label.includes('-canary.')) {
+  if (!manifestUrl && build.label.includes('-canary.')) {
     return readCanaryAsset({
       fingerprint: build.voiceProgram,
       platform,
@@ -333,53 +333,22 @@ export async function readVoiceAsset({
     })
   }
 
-  if (!releaseUrl && !RELEASE_TAG.test(build.label)) {
+  if (!manifestUrl && !RELEASE_TAG.test(build.label)) {
     throw new VoiceAssetUnavailable('The stable Othrys release is unavailable for voice input.')
   }
 
-  const sourceUrl = releaseUrl ?? `${RELEASE_URL}${build.label}`
-  const release = await readJson({
-    url: sourceUrl,
-    signal: bounded,
-  }) as {
-    tag_name?: unknown
-    assets?: unknown
-  }
-
-  if (typeof release.tag_name !== 'string' || !RELEASE_TAG.test(release.tag_name) || !Array.isArray(release.assets)) {
-    throw new Error('Invalid voice server release')
-  }
-
-  if (!releaseUrl && release.tag_name !== build.label) {
-    throw new Error('The voice program release does not match this Othrys release.')
-  }
-
-  const version = release.tag_name.slice(1)
-  const metadata = release.assets.find((value: unknown) => typeof value === 'object' && value !== null && 'name' in value && value.name === voiceManifestFilename({ version })) as { browser_download_url?: unknown } | undefined
-
-  if (!metadata) {
-    if (!releaseUrl) {
-      throw new VoiceAssetUnavailable(`The voice server is unavailable for ${build.label}.`)
-    }
-
-    return undefined
-  }
-
-  if (typeof metadata.browser_download_url !== 'string') {
-    throw new Error('Invalid voice server manifest location')
-  }
-
-  const manifestUrl = new URL(metadata.browser_download_url)
+  const version = build.label.slice(1)
+  const releasePrefix = `${RELEASE_DOWNLOADS}${build.label}/`
+  const sourceUrl = manifestUrl ?? `${releasePrefix}${voiceManifestFilename({ version })}`
   const source = new URL(sourceUrl)
-  const localFixture = source.protocol === 'http:' && source.hostname === '127.0.0.1' && manifestUrl.origin === source.origin
-  const releasePrefix = `https://github.com/leonardourci/othrys/releases/download/${release.tag_name}/`
+  const localFixture = source.protocol === 'http:' && source.hostname === '127.0.0.1'
 
-  if (!localFixture && !manifestUrl.href.startsWith(releasePrefix)) {
+  if (!localFixture && source.href !== `${releasePrefix}${voiceManifestFilename({ version })}`) {
     throw new Error('Invalid voice server manifest origin')
   }
 
   const manifest = await readJson({
-    url: manifestUrl.href,
+    url: source.href,
     signal: bounded,
   }) as {
     v?: unknown
@@ -415,7 +384,7 @@ export async function readVoiceAsset({
     ...asset,
     url: new URL(
       asset.file,
-      manifestUrl,
+      source,
     ).href,
   }
 }

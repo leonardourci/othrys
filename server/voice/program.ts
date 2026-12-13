@@ -9,7 +9,7 @@ import type { VoiceServerStatus } from './model.ts'
 const METADATA_RECHECK_MS = 5 * 60_000
 
 export interface VoiceProgramOptions {
-  releaseUrl?: string
+  manifestUrl?: string
   version?: OthrysVersion
   programPaths?: string[]
   platform?: string
@@ -33,8 +33,8 @@ function programPaths() {
 
 export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
   const version = options.version ?? runningVersion
-  const canary = !options.releaseUrl && version.label.includes('-canary.')
-  const stable = !options.releaseUrl && RELEASE_TAG.test(version.label)
+  const canary = !options.manifestUrl && version.label.includes('-canary.')
+  const stable = !options.manifestUrl && RELEASE_TAG.test(version.label)
   const stableVersion = stable ? version.label.slice(1) : undefined
   const cache = voiceAssetCache({
     ...options,
