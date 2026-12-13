@@ -229,6 +229,22 @@ test(
         },
       }),
     ]))
+    await titan.owner({
+      args: [
+        'task',
+        'hold',
+        wait.id,
+        '--reason',
+        'Discuss the background job',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'release',
+        wait.id,
+      ],
+    })
     await othrys.restart()
     stallClockOffsetMs += 9 * MINUTE
     await observeStallPolls()

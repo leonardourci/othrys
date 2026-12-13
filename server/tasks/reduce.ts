@@ -181,7 +181,10 @@ export function applyTask({
 
     if (card) {
       if (event.type === 'task.held') {
-        resetWorkerAlarm({ card })
+        if (card.workerAlarm?.kind === 'stopped') {
+          resetWorkerAlarm({ card })
+        }
+
         card.hold = {
           id: event.id,
           at: event.at,
