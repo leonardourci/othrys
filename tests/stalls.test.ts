@@ -972,8 +972,7 @@ test.each([
           count: 2,
           detail: expect.stringContaining('waiting:'),
         }),
-      }),
-    )))
+      }))))
 
     await othrys.restart({ restored: titan })
     stallClockOffsetMs += MINUTE
