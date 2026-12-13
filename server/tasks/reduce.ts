@@ -44,6 +44,19 @@ export function applyTask({
     return true
   }
 
+  if (event.type === 'task.worker-alarm') {
+    const card = state.cards[event.cardId]
+
+    if (card) {
+      card.workerAlarm = {
+        ...event.data,
+        at: event.at,
+      }
+    }
+
+    return true
+  }
+
   if (event.type === 'task.wait-rechecked') {
     const workerLog = state.cards[event.cardId]?.workerLog
     const latest = workerLog?.latest
@@ -75,6 +88,10 @@ export function applyTask({
       card.workerLog = {
         latest,
         status: changesStatus ? latest : card.workerLog?.status,
+      }
+
+      if (changesStatus || latest.code === 'waiting') {
+        delete card.workerAlarm
       }
 
       if (card.needsYou?.audience === 'titan') {
@@ -155,6 +172,7 @@ export function applyTask({
 
     if (card) {
       if (event.type === 'task.held') {
+        delete card.workerAlarm
         card.hold = {
           id: event.id,
           at: event.at,

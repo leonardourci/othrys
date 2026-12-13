@@ -524,6 +524,7 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'task.branch': return `Branch ${event.data.repository}:${event.data.branch}`
     case 'session.observed': return sessionSummary({ event })
     case 'task.worker-line': return `${event.data.code}: ${event.data.text}`
+    case 'task.worker-alarm': return `${event.data.kind} alarm ${event.data.count}: ${event.data.detail}`
     case 'task.worker-log': return `worker.log found under file ${event.data.identity}`
     case 'task.wait-resumed': return event.data.message.text
     case 'titan.context-delivered': return 'Context notes delivered to Titan'

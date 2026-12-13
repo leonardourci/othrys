@@ -119,6 +119,14 @@ export interface DoneCheck {
   facts: string[]
 }
 
+export interface WorkerAlarm {
+  alarm: string
+  kind: 'stopped' | 'wait-lapsed'
+  count: number
+  detail: string
+  at: string
+}
+
 interface WorkerLog {
   rechecked?: {
     at: string
@@ -136,6 +144,7 @@ export interface Card {
   }[]
   workerLogDir?: string
   workerLog?: WorkerLog
+  workerAlarm?: WorkerAlarm
   tools?: string[]
   toolsRevision?: string
   toolsApplied?: string
