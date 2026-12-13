@@ -1,12 +1,8 @@
-import { ownerGates } from '#tasks/owner-gates.ts'
-import { openAsks } from '#tasks/ask-state.ts'
-import { openDecisions } from '#tasks/decisions.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch, type TitanDispatch } from '#workers/dispatch-config.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { eventReasons, type WakeKind } from '#titan/wake-reasons.ts'
-import type { PermissionRequest } from '#workers/model.ts'
 import { readSettings } from '#settings/store.ts'
 import { HELPER_MODELS, type HelperSetting } from '#settings/model.ts'
 import { isManagedTask } from '#tasks/select.ts'
@@ -27,42 +23,22 @@ const UPDATES: WakeKind[] = [
   'comments',
   'conflicts',
   'changes requested',
-  'permission',
 ]
 
-// Owner waits keep a narrower action grant even when the helper classifies routine updates.
-const SCOPE_KINDS: Record<HelperScope, WakeKind[]> = {
-  routine: [
-    ...NUDGES,
-    ...UPDATES,
-    'asked',
-  ],
-  owner: [
-    ...NUDGES,
-    ...UPDATES,
-  ],
-}
-
-// The named actions the helper may take; owner answers, holds, merges and new work stay main-only.
-const SCOPE_ACTIONS: Record<HelperScope, HelperAction[]> = {
-  routine: [
-    'reply',
-    'continue',
-    'answer',
-    'permission',
-  ],
-  owner: [
-    'reply',
-    'continue',
-    'permission',
-  ],
-}
+const HELPER_KINDS: WakeKind[] = [
+  ...NUDGES,
+  ...UPDATES,
+]
+const HELPER_ACTIONS: HelperAction[] = [
+  'reply',
+  'continue',
+]
 
 const HELPER_TASKS = 3
 const HELPER_INPUT_CHARS = 24_000
 
 type HelperScope = 'routine' | 'owner'
-export type HelperAction = 'reply' | 'continue' | 'answer' | 'permission'
+export type HelperAction = 'reply' | 'continue'
 
 // The helper the settings ask for, before an automatic one gets its harness.
 export function helperChoice({ state }: { state: Pick<TitanState, 'config'> }): Exclude<HelperSetting, 'off'> | undefined {
@@ -109,11 +85,7 @@ export function helperScope({
     return undefined
   }
 
-  const ownerDecision = openDecisions({ state }).some(item => item.card.id === task
-    && item.kind !== 'worker question')
-  const ownerAsk = openAsks({ card }).some(ask => ask.audience === 'owner' || ask.escalated)
-
-  return ownerDecision || ownerAsk || ownerGates({ card }).length ? 'owner' : 'routine'
+  return card.needsYou?.audience === 'owner' ? 'owner' : 'routine'
 }
 
 export function helperReason({
@@ -129,15 +101,9 @@ export function helperReason({
     state,
     task,
   })
-  const prompts = kind === 'permission' ? state.cards[task]?.permissions ?? [] : []
 
-  return !!scope && SCOPE_KINDS[scope].includes(kind)
-    && prompts.every(request => request.status !== 'pending' || helperPermission({ request }))
+  return !!scope && HELPER_KINDS.includes(kind)
 }
-
-// A permission prompt that asks a question or shows a form is the worker asking, which only main or the owner answers.
-export const helperPermission = ({ request }: { request: PermissionRequest }) => !request.questions
-  && !request.form
 
 export function helperEvent({
   state,
@@ -164,7 +130,7 @@ export function helperEvent({
   })) ? task : undefined
 }
 
-// Worker questions go first because their workers wait on the answer; an event past the input cap waits for the next batch.
+// An event past the input cap waits for the next batch.
 export function helperBatch({
   items,
   prompt,
@@ -172,7 +138,6 @@ export function helperBatch({
   items: {
     task: string
     seq: number
-    question: boolean
   }[]
   prompt({ seqs }: { seqs: number[] }): string
 }): {
@@ -183,7 +148,7 @@ export function helperBatch({
   const sorted = [...items].sort((
     a,
     b,
-  ) => Number(b.question) - Number(a.question) || a.seq - b.seq)
+  ) => a.seq - b.seq)
   const order = [...new Set(sorted.map(item => item.task))].slice(
     0,
     HELPER_TASKS,
@@ -236,5 +201,5 @@ export function helperGrant({
   })
 
   return actor.startsWith('helper:') && !!batch && !batch.error && batch.tasks.includes(task)
-    && !!scope && (!action || SCOPE_ACTIONS[scope].includes(action))
+    && !!scope && (!action || HELPER_ACTIONS.includes(action))
 }

@@ -76,7 +76,7 @@ function commandLease({
         denied()
       }
     } else if (name === 'reply') {
-      if (args.some(arg => /^--(?:key|answer|json|model|effort|mode)(?:=|$)/.test(arg))) {
+      if (args.some(arg => /^--(?:key|json|model|effort|mode)(?:=|$)/.test(arg))) {
         denied()
       }
     } else if (!helperReads({ name }).includes(action)) {
@@ -129,14 +129,6 @@ function commandLease({
       action: name === 'reply' ? 'reply' : TASK_WRITES.find(write => write === action),
     })) {
       denied()
-    }
-
-    if (action === 'answer') {
-      const ask = card.asks?.find(ask => ask.id === positionals[2])
-
-      if (!ask || ask.audience !== 'titan' || ask.escalated) {
-        denied()
-      }
     }
   }
 
