@@ -24,7 +24,8 @@ function targetFor({ active }: { active: Element | null }) {
 
   return [...controls].find(control => control.voice.phase === 'recording')
     ?? passage
-    ?? all.find(control => editing && !control.hasPassage && control.scope.current?.contains(active))
+    ?? all.find(control => editing && !control.hasPassage
+      && control.scope.current?.contains(active))
     ?? all.find(control => control.fallback && control.scope.current?.closest('[data-titan-workspace]')?.getAttribute('data-active') === 'true')
 }
 
