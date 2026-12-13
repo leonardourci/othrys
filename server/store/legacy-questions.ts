@@ -1,0 +1,159 @@
+import type { AnswerMessage } from '#tasks/model.ts'
+
+type AskAudience = 'titan' | 'owner'
+
+// The asking event's wording and asker never change; an escalation is its own event.
+export interface Ask {
+  id: string
+  at: string
+  actor: string
+  audience: AskAudience
+
+  kind?: 'merge' | 'go'
+  hold?: {
+    id: string
+    at: string
+    actor: string
+    reason: string
+  }
+  url?: string
+  choice?: string
+  closed?: {
+    id: string
+    at: string
+    reason: string
+    evidence: string
+  }
+  question: string
+  context?: string
+  details?: string
+  options?: {
+    label: string
+    description?: string
+  }[]
+  // 1-based, into options.
+  recommended?: number
+  escalated?: {
+    id: string
+    at: string
+    actor: string
+    reason?: string
+    question?: string
+    context?: string
+  }
+  answered?: string
+  answeredAt?: string
+  fromMessage?: AnswerMessage
+  mergeHold?: Pick<Ask, 'answered' | 'answeredAt' | 'fromMessage' | 'choice'>
+  reaskedAt?: string
+  answerRound?: string
+  deferredUntil?: string
+  deferredFromMessage?: AnswerMessage
+}
+
+import type { Card } from '#tasks/model.ts'
+import type { TitanState } from '#core/model.ts'
+
+export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
+  Reflect.deleteProperty(
+    state,
+    'questionReminders',
+  )
+
+  for (const [
+    id,
+    saved,
+  ] of Object.entries(state.cards)) {
+    const legacy = saved as Card & {
+      asks?: Ask[]
+      permissions?: unknown
+    }
+    const card = { ...saved }
+    const open = (legacy.asks ?? []).filter(ask => ask.audience === 'owner' && !ask.answered && !ask.closed)
+    const messages = open.map(ask => ({
+      id: `legacy-owner:${id}:${ask.id}`,
+      task: id,
+      action: 'send' as const,
+      toOwner: true,
+      text: [
+        ask.escalated?.question ?? ask.question,
+        ask.escalated?.context ?? ask.context,
+        ask.details,
+      ].filter(Boolean).join('\n\n'),
+      at: ask.reaskedAt ?? ask.escalated?.at ?? ask.at,
+      actor: ask.escalated?.actor ?? ask.actor,
+      titan: state.config?.titan.id ?? 'default',
+    })).toSorted((
+      a,
+      b,
+    ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+
+    const known = new Set((state.titanMessages ?? []).map(message => message.id))
+    const added = messages.filter(message => !known.has(message.id))
+
+    if (added.length) {
+      state.titanMessages = [
+        ...state.titanMessages ?? [],
+        ...added,
+      ]
+    }
+
+    if (!Object.hasOwn(
+      card,
+      'needsYou',
+    )) {
+      const latest = messages.at(-1)
+      const worker = card.workerLog?.status
+      const workerAsk = (legacy.asks ?? []).findLast(ask => ask.audience === 'titan' && ask.question === worker?.text)
+
+      if (latest) {
+        card.needsYou = {
+          id: latest.id,
+          text: latest.text,
+          at: latest.at,
+          actor: latest.actor,
+          audience: 'owner',
+        }
+      } else if (worker?.code === 'needs-you' && !workerAsk?.answered && !workerAsk?.closed) {
+        card.needsYou = {
+          id: `legacy-worker:${id}`,
+          text: worker.text,
+          at: worker.at,
+          actor: 'worker',
+          audience: 'titan',
+        }
+      }
+    }
+
+    Reflect.deleteProperty(
+      card,
+      'asks',
+    )
+    Reflect.deleteProperty(
+      card,
+      'permissions',
+    )
+    card.attention = card.attention.filter(item => item.kind !== 'permission' && item.kind !== 'question' && item.kind !== 'form')
+
+    const repeat = card.reminder?.repeat as { until: string } | undefined
+
+    if (repeat?.until === 'question-answered') {
+      delete card.reminder
+    }
+
+    state.cards[id] = card
+  }
+
+  for (const [
+    id,
+    saved,
+  ] of Object.entries(state.sessions ?? {})) {
+    const session = { ...saved }
+    session.attention = session.attention.filter(item => item.kind !== 'permission' && item.kind !== 'question' && item.kind !== 'form')
+    Reflect.deleteProperty(
+      session,
+      'permissions',
+    )
+    state.sessions![id] = session
+  }
+}
