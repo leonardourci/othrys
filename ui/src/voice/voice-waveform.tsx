@@ -4,7 +4,10 @@ import { applyRuntimeStyle, runtimeStyle } from '#web-shared/ui/runtime-style.ts
 
 const NOISE_FLOOR = 0.01
 const GAIN = 8
-const SMOOTHING = 0.35
+const ATTACK = 0.3
+const RELEASE = 0.18
+const UPDATE_INTERVAL_MS = 50
+const SETTLED_LEVEL = 0.005
 const BASELINE_SCALE = 0.1
 const BASELINE_STYLE = { transform: `scaleY(${BASELINE_SCALE})` }
 const SAMPLE_SIZE = 1024
@@ -32,7 +35,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
 
       let context: AudioContext | undefined
       let source: MediaStreamAudioSourceNode | undefined
-      let frame = 0
+      let sampling: ReturnType<typeof setInterval> | undefined
       let disposed = false
 
       const dispose = () => {
@@ -41,7 +44,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         }
 
         disposed = true
-        cancelAnimationFrame(frame)
+        clearInterval(sampling)
         source?.disconnect()
         context?.close().catch(error => console.warn(
           'Could not close the recording waveform audio context.',
@@ -78,7 +81,12 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
             1,
             rootMeanSquare * GAIN,
           ) : 0
-          level = target === 0 ? 0 : level + (target - level) * SMOOTHING
+          const smoothing = target > level ? ATTACK : RELEASE
+          level += (target - level) * smoothing
+
+          if (target === 0 && level < SETTLED_LEVEL) {
+            level = 0
+          }
 
           for (const [
             index,
@@ -94,13 +102,14 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
               })
             }
           }
-
-          frame = requestAnimationFrame(draw)
         }
 
         context.resume().then(() => {
           if (!disposed) {
-            frame = requestAnimationFrame(draw)
+            sampling = setInterval(
+              draw,
+              UPDATE_INTERVAL_MS,
+            )
           }
         })
           .catch(error => {

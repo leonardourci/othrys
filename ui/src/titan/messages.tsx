@@ -549,11 +549,13 @@ export function Messages({
   })
 
   const dictated = useRef<CommentPassage | null>(null)
+  const livePassage = () => selectedPassage({ messages: root.current })
   const selectionVoice = useVoiceInput<CommentPassage | null>({
     save: () => {
-      dictated.current = selection
+      const passage = livePassage() ?? selection
+      dictated.current = passage
 
-      return selection
+      return passage
     },
     deliver: ({
       text,
@@ -569,8 +571,8 @@ export function Messages({
   })
   useVoiceShortcut({
     voice: selectionVoice,
-    scope: null,
-    enabled: selection !== null,
+    scope: root,
+    hasPassage: () => Boolean(livePassage()),
   })
   const toolbarPassage = selection ?? (selectionVoice.phase === 'idle' ? null : dictated.current)
 

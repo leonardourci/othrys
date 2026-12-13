@@ -7,13 +7,20 @@ import type { ComposerFieldHandle, DictationSpot } from './composer-field.tsx'
 export function useFieldVoice({
   field,
   scope,
+  fallback = false,
 }: {
   field: RefObject<ComposerFieldHandle | null>
   scope: RefObject<HTMLElement | null>
+  fallback?: boolean
 }) {
   const readOnly = useContext(ReadOnlyFields)
   const voice = useVoiceInput<DictationSpot | null>({
-    save: () => field.current?.caret() ?? null,
+    save: () => {
+      const spot = field.current?.caret() ?? null
+      field.current?.input?.focus({ preventScroll: true })
+
+      return spot
+    },
     deliver: ({
       text,
       saved,
@@ -30,6 +37,7 @@ export function useFieldVoice({
   })
   useVoiceShortcut({
     enabled: !readOnly,
+    fallback,
     voice,
     scope,
   })

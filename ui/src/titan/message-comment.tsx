@@ -126,22 +126,10 @@ export function MessageComment({
       <div className="comment-heading flex items-start gap-1.5 min-w-0 [&_.comment-quote]:flex-1 [&_.comment-quote]:min-w-0">
         <CommentNumber number={number} />
         <CommentQuote comment={comment} />
-      </div>
-      <div className="comment-row flex items-start gap-1.5">
-        <ComposerField
-          ref={field}
-          className="comment-note"
-          placeholder="Comment…"
-          label="Comment on selected text"
-          value={read()}
-          change={({ text }) => drafts.editComment({
-            id: comment.id,
-            text,
-          })}
-        />
         <VoiceControl
           voice={voice}
           label="Dictate comment"
+          className="shrink-0"
           small
         />
         {show && (
@@ -160,6 +148,19 @@ export function MessageComment({
           iconSize={ICON_SIZE.inline}
           label="Remove comment"
           onClick={remove}
+        />
+      </div>
+      <div className="comment-row flex flex-col gap-1.5">
+        <ComposerField
+          ref={field}
+          className="comment-note w-full"
+          placeholder="Comment…"
+          label="Comment on selected text"
+          value={read()}
+          change={({ text }) => drafts.editComment({
+            id: comment.id,
+            text,
+          })}
         />
       </div>
     </div>

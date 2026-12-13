@@ -1,13 +1,14 @@
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
 type MicrophoneTestWindow = Window & {
   voiceGain?: GainNode
   voiceCloses?: number
   resumeWaveform?: () => void
+  waveformLevel?: number
   waveformReads?: number
 }
 
@@ -162,6 +163,7 @@ async function openChat({
   const workspace = page.locator('[data-titan-workspace][data-active=true]')
 
   return {
+    titan,
     page,
     workspace,
     composer: workspace.getByRole(
@@ -229,7 +231,7 @@ for (const touch of [
   true,
 ]) {
   test(
-    `${touch ? 'touch' : 'pointer'}: a composer mic appends to its own draft when the caret is elsewhere`,
+    `${touch ? 'touch' : 'pointer'}: a composer mic uses its own remembered caret when focus is elsewhere`,
     async () => {
       const sentence = 'Selected outside the composer.'
       const {
@@ -245,6 +247,7 @@ for (const touch of [
       await expect.poll(() => composer.textContent()).toBe('Existing draft.')
       await composer.click()
       await composer.press('Home')
+      await composer.blur()
       await workspace.getByText(
         sentence,
         { exact: true },
@@ -295,8 +298,394 @@ for (const touch of [
         await stop.click()
       }
 
-      await expect.poll(() => composer.textContent()).toBe(`Existing draft. ${MOCKED}`)
+      await expect.poll(() => composer.textContent()).toBe(`${MOCKED} Existing draft.`)
       expect(await comment.textContent()).toBe('Other field stays here.')
+    },
+  )
+}
+
+test(
+  'the shortcut with no focused field uses the Titan composer and its remembered caret',
+  async () => {
+    const {
+      titan,
+      page,
+      composer,
+      stop,
+    } = await openChat({ draft: 'hello world' })
+    await composer.waitFor()
+    await composer.evaluate(field => field.blur())
+    await page.keyboard.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => composer.textContent()).toBe(`hello world ${MOCKED}`)
+    expect(await composer.evaluate(field => document.activeElement === field)).toBe(true)
+
+    await composer.fill('hello world')
+    await composer.press('Home')
+    await composer.press('ArrowRight')
+    await composer.evaluate(field => {
+      field.blur()
+      getSelection()?.removeAllRanges()
+    })
+    await page.keyboard.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => composer.textContent()).toBe(`h ${MOCKED} ello world`)
+
+    const original = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const other = await othrys.titan()
+    await other.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Dictation destination',
+      ],
+    })
+    await page.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Dictation destination',
+        exact: true,
+      },
+    )
+      .click()
+    await page.locator(`[data-titan-workspace="${other.id}"][data-active=true]`).waitFor()
+    await composer.fill('Other Titan draft')
+    await composer.blur()
+    await page.evaluate(() => getSelection()?.removeAllRanges())
+    await page.keyboard.press('Alt+KeyT')
+    await page.locator('[aria-label="Stop recording"]').waitFor({ state: 'attached' })
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => composer.textContent()).toBe(`Other Titan draft ${MOCKED}`)
+    expect(await original.textContent()).toBe(`h ${MOCKED} ello world`)
+  },
+)
+
+test(
+  'selecting a message during recording keeps dictation at the starting caret',
+  async () => {
+    const sentence = 'Move dictation to this passage.'
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ reply: sentence })
+    await composer.fill('Keep this draft.')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
+      })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate comment on selection',
+        exact: true,
+      },
+    ).waitFor()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`Keep this draft. ${MOCKED}`)
+    expect(await workspace.getByRole(
+      'group',
+      { name: /^Comment \d+$/ },
+    ).count()).toBe(0)
+  },
+)
+
+test(
+  'focusing another field during recording keeps dictation in the starting field',
+  async () => {
+    const sentence = 'A comment field to dictate into.'
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ reply: sentence })
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
+      })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
+    ).click()
+    const comment = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Comment on selected text',
+        exact: true,
+      },
+    )
+    await comment.fill('hello world')
+    await composer.fill('Keep this draft.')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await comment.click()
+    await comment.press('Home')
+    await comment.press('ArrowRight')
+    await comment.evaluate(field => {
+      field.blur()
+      getSelection()?.removeAllRanges()
+    })
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`Keep this draft. ${MOCKED}`)
+    expect(await comment.textContent()).toBe('hello world')
+  },
+)
+
+test(
+  'with a task chat open and nothing focused the shortcut still starts in Titan’s composer',
+  async () => {
+    const {
+      titan,
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({})
+    await titan.startTask({ key: 'dictation-fallback' })
+    await workspace.locator('[data-task]').getByText(
+      'Task dictation-fallback',
+      { exact: true },
+    )
+      .click()
+    const worker = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    await composer.fill('Titan draft')
+    await worker.fill('Worker draft')
+    await worker.blur()
+    await page.evaluate(() => getSelection()?.removeAllRanges())
+    await page.keyboard.press('Alt+KeyT')
+    await stop.waitFor()
+
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => composer.textContent()).toBe(`Titan draft ${MOCKED}`)
+    expect(await composer.evaluate(field => document.activeElement === field)).toBe(true)
+    expect(await worker.textContent()).toBe('Worker draft')
+    await worker.locator('xpath=ancestor::form').getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+      .focus()
+    await page.keyboard.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => composer.textContent()).toBe(`Titan draft ${MOCKED} ${MOCKED}`)
+    expect(await worker.textContent()).toBe('Worker draft')
+  },
+)
+
+test(
+  'a selected agent passage wins over the previous field and stays the destination after focus moves',
+  async () => {
+    const sentence = 'Keep this read-only passage intact.'
+    const {
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ reply: sentence })
+    await composer.fill('Keep this draft.')
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          text.textContent!.length,
+        )
+      })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate comment on selection',
+        exact: true,
+      },
+    ).waitFor()
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          'Keep this'.length,
+        )
+        document.activeElement?.dispatchEvent(new KeyboardEvent(
+          'keydown',
+          {
+            code: 'KeyT',
+            altKey: true,
+            bubbles: true,
+            cancelable: true,
+          },
+        ))
+      })
+    await stop.waitFor()
+
+    await composer.click()
+    await stop.click()
+    const comment = workspace.getByRole(
+      'group',
+      { name: /^Comment \d+$/ },
+    )
+    await comment.waitFor()
+    await expect.poll(() => comment.getByRole('textbox').textContent()).toBe(MOCKED)
+    expect(await comment.locator('mark').textContent()).toBe('Keep this')
+    expect(await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .textContent()).toBe(sentence)
+    expect(await composer.textContent()).toBe('Keep this draft.')
+  },
+)
+
+for (const viewport of [
+  WIDE,
+  PHONE,
+]) {
+  test(
+    `comment recording expands on the quote row and replaces the saved editable selection at width ${viewport.width}`,
+    async () => {
+      const sentence = 'A passage with an editable comment.'
+      const {
+        page,
+        workspace,
+      } = await openChat({
+        reply: sentence,
+        viewport,
+      })
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      const card = workspace.getByRole(
+        'group',
+        { name: /^Comment \d+$/ },
+      )
+      const editor = card.getByRole('textbox')
+      await editor.fill('one two three')
+      await editor.press('End')
+
+      for (let index = 0; index < 5; index++) {
+        await editor.press('Shift+ArrowLeft')
+      }
+
+      const quote = card.locator('.comment-quote')
+      const mic = card.getByRole(
+        'button',
+        {
+          name: 'Dictate comment',
+          exact: true,
+        },
+      )
+      const idleQuote = await quote.boundingBox()
+      const idle = await editor.boundingBox()
+      const idleMic = await mic.boundingBox()
+      const close = await card.getByRole(
+        'button',
+        {
+          name: 'Remove comment',
+          exact: true,
+        },
+      ).boundingBox()
+
+      if (!idleQuote || !idle || !idleMic || !close) {
+        throw new Error('The idle comment editor, quote and controls must be visible')
+      }
+
+      expect(idleMic.y + idleMic.height).toBeLessThanOrEqual(idle.y)
+      expect(close.y + close.height).toBeLessThanOrEqual(idle.y)
+      await editor.press('Alt+KeyT')
+      const stop = card.getByRole(
+        'button',
+        {
+          name: 'Stop recording',
+          exact: true,
+        },
+      )
+      await stop.waitFor()
+      const recording = await editor.boundingBox()
+      const controls = await stop.boundingBox()
+      const recordingQuote = await quote.boundingBox()
+
+      if (!recording || !controls || !recordingQuote) {
+        throw new Error('The recording comment editor, stop control and quote must be visible')
+      }
+
+      expect(recording.width).toBe(idle.width)
+      expect(controls.y + controls.height).toBeLessThanOrEqual(recording.y)
+      expect(recordingQuote.width).toBeLessThan(idleQuote.width)
+      await expect.poll(() => card.locator('.voice-wave').count()).toBe(1)
+      await editor.press('Home')
+      await page.keyboard.press('Alt+KeyT')
+      await expect.poll(() => editor.textContent()).toBe(`one two ${MOCKED}`)
+      await mic.waitFor()
+      expect((await quote.boundingBox())?.width).toBe(idleQuote.width)
     },
   )
 }
@@ -480,7 +869,17 @@ for (const layout of [
       expect(await workspace.locator('.comment-pill kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
         .count())
         .toBe(layout.chip ? 1 : 0)
-      await mic.click()
+
+      if (layout.chip) {
+        const chip = mic.locator('kbd')
+        await chip.waitFor()
+        await chip.hover()
+        expect(await mic.evaluate(button => button.matches(':hover'))).toBe(true)
+        await chip.click()
+      } else {
+        await mic.click()
+      }
+
       await stop.waitFor()
       expect(await comments.count()).toBe(0)
       await stop.click()
@@ -1015,10 +1414,10 @@ test(
     await setMicrophoneGain({ gain: 0.2 })
     await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
     await setMicrophoneGain({ gain: 0.002 })
-    await expect.poll(async () => Math.max(...await levels())).toBeCloseTo(
-      0.1,
-      3,
-    )
+    await until({
+      what: 'the smoothed waveform to settle after input drops below the noise floor',
+      check: async () => Math.max(...await levels()) < 0.1005,
+    })
     await setMicrophoneGain({ gain: 0.2 })
     await expect.poll(async () => Math.max(...await levels())).toBeGreaterThan(0.2)
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1041,6 +1440,54 @@ test(
     await page.keyboard.press('Escape')
     await mic.waitFor()
     await expect.poll(closed).toBe(3)
+  },
+)
+
+test(
+  'the waveform samples less often and eases back down to silence',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ silent: true })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await composer.click()
+    await page.evaluate(() => {
+      const state = window as MicrophoneTestWindow
+      state.waveformLevel = 0.1
+      state.waveformReads = 0
+
+      AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+        state.waveformReads = (state.waveformReads ?? 0) + 1
+        samples.fill(state.waveformLevel ?? 0)
+      }
+    })
+    await page.clock.install()
+    await page.clock.pauseAt(new Date())
+    await page.keyboard.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.clock.runFor(200)
+    const read = () => workspace.locator('.voice-wave i').evaluateAll(bars => Math.max(...bars.map(bar =>
+      new DOMMatrixReadOnly(getComputedStyle(bar).transform).d)))
+    const raised = await read()
+    expect(raised).toBeGreaterThan(0.1)
+    const reads = await page.evaluate(() => (window as MicrophoneTestWindow).waveformReads)
+    expect(reads).toBeLessThan(8)
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).waveformLevel = 0
+    })
+    await page.clock.runFor(60)
+    const falling = await read()
+    expect(falling).toBeGreaterThan(0.1)
+    expect(falling).toBeLessThan(raised)
+    await page.clock.runFor(2000)
+    expect(await read()).toBeCloseTo(
+      0.1,
+      3,
+    )
+    await page.keyboard.press('Escape')
   },
 )
 

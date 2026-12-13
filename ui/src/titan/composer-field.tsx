@@ -953,7 +953,7 @@ export function ComposerField({
     const text = current.current
     const length = draftView({ text }).display.length
 
-    if (!field || !readField({ field }).inside) {
+    if (!field) {
       return {
         start: length,
         end: length,
@@ -962,7 +962,10 @@ export function ComposerField({
     }
 
     return {
-      ...selectionRange({ field }),
+      ...selectionRange({
+        field,
+        fallback: length,
+      }),
       text,
     }
   }
