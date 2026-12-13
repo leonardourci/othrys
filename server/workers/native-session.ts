@@ -1,6 +1,6 @@
 export { nativeIdle } from './native-work.ts'
 import { randomUUID } from 'node:crypto'
-import type { AskPermission, HostedEvent, HostedFact, HostedInput, HostedSession, HostedUsage, NativePermission, NativeWork, TurnOutcome, AnswerReceipt } from './provider.ts'
+import type { HostedEvent, HostedFact, HostedInput, HostedSession, HostedUsage, NativeWork, TurnOutcome } from './provider.ts'
 
 type NativeResult = {
   type: 'result'
@@ -16,20 +16,15 @@ export type NativeEvent = HostedEvent | NativeResult | {
   type: 'turn-started'
   turn: string
 } | {
-  type: 'answer-submitted'
-  id: string
-} | {
   type: 'background'
   background: NativeWork['background']
 }
 export interface NativeSession extends Omit<HostedSession, 'run' | 'attach' | 'snapshot'> {
   run({
     input,
-    permission,
     emit,
   }: {
     input: AsyncIterable<HostedInput>
-    permission: AskPermission
     emit({ event }: { event: NativeEvent }): void
   }): AsyncIterable<NativeEvent>
 }
@@ -53,8 +48,6 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
       tasks: [],
     },
   }
-  const permissions = new Map<string, NativePermission>()
-  const answers = new Map<string, AnswerReceipt>()
   const texts = new Map<string, string>()
   const confirmed = new Map<string, string>()
   let structured: unknown, usage: Omit<HostedUsage, 'type'> | undefined
@@ -230,26 +223,6 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
         return
       }
 
-      if (event.type === 'answer-submitted') {
-        const received = [...answers.values()].find(receipt => receipt.permission === event.id)
-
-        if (received && received.phase === 'received') {
-          emit({
-            event: {
-              type: 'answer',
-              receipt: {
-                ...received,
-                phase: 'submitted',
-              },
-            },
-          })
-        }
-
-        endPermission({ id: event.id })
-
-        return
-      }
-
       if (event.type === 'background') {
         work.background = event.background
         publishWork()
@@ -296,34 +269,14 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
           ...usage,
           ...update,
         }
-      } else if (event.type === 'answer') {
-        answers.set(
-          event.receipt.answerId,
-          event.receipt,
-        )
       }
     }
 
     broadcast({ event })
 
-    if (typeof event === 'string' || event.type === 'input' || event.type === 'permission'
-      || event.type === 'permission-ended' || event.type === 'answer' || event.type === 'tool') {
+    if (typeof event === 'string' || event.type === 'input' || event.type === 'tool') {
       publishWork()
     }
-  }
-
-  const endPermission = ({ id }: { id: string }) => {
-    if (!permissions.delete(id)) {
-      return
-    }
-
-    work.pendingControls = work.pendingControls.filter(pending => pending !== id)
-    emit({
-      event: {
-        type: 'permission-ended',
-        id,
-      },
-    })
   }
 
   const finish = ({ error }: { error?: Error }) => {
@@ -356,10 +309,6 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
           },
         },
       })
-    }
-
-    for (const id of permissions.keys()) {
-      endPermission({ id })
     }
 
     work.queue = { knowledge: 'unknown' }
@@ -520,15 +469,12 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
     snapshot() {
       return structuredClone({
         work,
-        permissions: [...permissions.values()],
-        answers: [...answers.values()],
         outcome,
       })
     },
     attach,
     run({
       input,
-      permission,
       observe: sink,
     }) {
       if (started) {
@@ -556,82 +502,10 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
         }
       }
 
-      const ask: AskPermission = async ({ ...request }) => {
-        const {
-          signal,
-          ...pending
-        } = request
-        const answerId = randomUUID()
-        permissions.set(
-          request.id,
-          pending,
-        )
-        work.pendingControls.push(request.id)
-        emit({
-          event: {
-            type: 'permission',
-            request: pending,
-          },
-        })
-
-        const abort = () => endPermission({ id: request.id })
-
-        signal.addEventListener(
-          'abort',
-          abort,
-          { once: true },
-        )
-
-        try {
-          const decision = await permission(request)
-          let phase: AnswerReceipt['phase'] = 'received'
-
-          if (signal.aborted) {
-            phase = 'aborted'
-          }
-
-          emit({
-            event: {
-              type: 'answer',
-              receipt: {
-                answerId,
-                permission: request.id,
-                phase,
-              },
-            },
-          })
-
-          if (signal.aborted) {
-            abort()
-          }
-
-          return decision
-        } catch (error) {
-          emit({
-            event: {
-              type: 'answer',
-              receipt: {
-                answerId,
-                permission: request.id,
-                phase: 'failed',
-              },
-            },
-          })
-          endPermission({ id: request.id })
-          throw error
-        } finally {
-          signal.removeEventListener(
-            'abort',
-            abort,
-          )
-        }
-      }
-
       const pump = async () => {
         try {
           for await (const event of native.run({
             input: messages(),
-            permission: ask,
             emit,
           })) {
             emit({ event })

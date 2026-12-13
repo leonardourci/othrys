@@ -13,7 +13,7 @@ import {
 } from './account-model-picker.tsx'
 
 export interface SettingChoice {
-  field: 'effort' | 'mode'
+  field: 'effort'
   title: string
   value: string
   options: Option[]
@@ -39,7 +39,6 @@ const valueLabel = ({ choice }: { choice: SettingChoice }) =>
 
 const CHOICE_ICONS = {
   effort: 'effort-high',
-  mode: 'mode-default',
 }
 
 export const choiceIcon = ({ choice }: { choice: SettingChoice }) =>

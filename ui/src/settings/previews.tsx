@@ -660,7 +660,7 @@ export function HelperPreview({
       main,
     ],
     [
-      'Questions and reviews',
+      'Reviews',
       main,
     ],
   ]

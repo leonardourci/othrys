@@ -67,7 +67,6 @@ function context({
       agent: card.agent,
       settings: card.settings,
       copy: card.copy,
-      permissions: card.permissions,
     },
   }))
     .digest('hex')
@@ -91,7 +90,7 @@ export const approval = guard({
 
     if (actor.actor === 'titan' || agentRequest()) {
       inform({
-        reason: 'Approval question answered by an agent',
+        reason: 'Settings approval changed by an agent',
         clear: 'Dismiss the pending approval in the UI',
       })
     }

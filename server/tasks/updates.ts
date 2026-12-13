@@ -1,9 +1,8 @@
 import type { TitanEvent } from '#core/model.ts'
 import { PROVIDERS, type Harness } from '#workers/providers.ts'
-import { TITAN_ACTOR, ownerActor } from '#core/actors.ts'
-import type { Ask, RepliedEvent } from './model.ts'
+import { ownerActor } from '#core/actors.ts'
+import type { RepliedEvent } from './model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
-import type { PermissionRequest } from '#workers/model.ts'
 import { reportActor } from '#titan/titan.ts'
 import { taskMentions } from '#titan/mentions.ts'
 
@@ -40,30 +39,7 @@ export interface TaskEvent {
 }
 
 // titan: a chat paragraph that starts with the task's chip; told: Titan to the worker.
-export type UpdateKind = 'ask' | 'titan' | 'told' | 'decision' | 'status' | 'worker' | 'link' | 'created' | 'moved' | 'renamed' | 'done' | 'report' | 'plain'
-
-export interface UpdateDecision {
-  questionId?: string
-  question: string
-  answer: string
-  actor: string
-  reason?: string
-  choice?: string
-  liftsHold?: string
-  ask?: {
-    from?: string
-    to?: Ask['audience']
-    context?: string
-    details?: string
-    options?: Ask['options']
-    recommended?: number
-    escalation?: {
-      reason?: string
-      question?: string
-      context?: string
-    }
-  }
-}
+export type UpdateKind = 'ask' | 'titan' | 'told' | 'status' | 'worker' | 'link' | 'created' | 'moved' | 'renamed' | 'done' | 'report' | 'plain'
 
 export interface TaskUpdate {
   id: string
@@ -73,7 +49,6 @@ export interface TaskUpdate {
   note: string
   seq?: number
   link?: Link
-  decision?: UpdateDecision
 }
 
 type Row = Omit<TaskUpdate, 'id' | 'at' | 'seq'> & {
@@ -138,13 +113,7 @@ const outcome = ({ data }: { data: Record<string, unknown> }): Row | undefined =
     return undefined
   }
 
-  const closes = (data.closes as string[] | undefined)?.length ?? 0
-  const noun = closes === 1 ? 'question' : 'questions'
-  const closed = closes ? `Closed ${closes} open ${noun}.` : ''
-  const note = [
-    after?.note,
-    closed,
-  ].filter(Boolean).join(' ')
+  const note = after?.note ?? ''
 
   if (after?.state === 'done') {
     return {
@@ -171,22 +140,6 @@ const outcome = ({ data }: { data: Record<string, unknown> }): Row | undefined =
     state: 'Outcome cleared',
     note: '',
   }
-}
-
-const decisionActor = ({ actor }: { actor?: string }) => {
-  if (actor === 'titan') {
-    return 'Titan'
-  }
-
-  return ownerActor({ actor }) ? 'You' : actor!
-}
-
-const asker = ({ actor = '' }: { actor?: string }) => {
-  if (actor === TITAN_ACTOR) {
-    return 'Titan'
-  }
-
-  return reportActor({ actor }) ? 'The worker' : 'You'
 }
 
 const renamed = ({ data }: { data: Record<string, unknown> }): Row | undefined => {
@@ -265,153 +218,25 @@ function updateRow({
       state: `Project copy ${data.state}`,
       note: `${data.path}${data.reason ? `: ${data.reason}` : ''}`,
     }
-    case 'card.replied': {
-      const reply = data as RepliedEvent['data']
-
-      if (reply.accepted && reply.text === undefined) {
-        return {
-          kind: 'status',
-          state: `Answer delivery ${reply.state.replace(
-            '_',
-            ' ',
-          )}`,
-          note: reply.detail ?? '',
-        }
-      }
-
-      if (reply.state === 'failed' && reply.detail === 'stopped') {
-        return {
-          kind: 'ask',
-          state: 'Not delivered: stopped',
-          note: '',
-        }
-      }
-
-      return (reply.accepted || reply.state === 'delivered') && reply.decision ? {
-        kind: 'decision',
-        state: reply.decision.liftsHold ? 'Titan lifted Hold' : 'Decision',
-        note: '',
-        decision: {
-          ...reply.decision,
-          actor: reply.decision.fromMessage ? 'You' : decisionActor({ actor: event.actor }),
-          reason: event.reason,
-        },
-      } : replied({
-        data: reply,
-        actor: event.actor,
-      })
-    }
-    case 'task.asked': {
-      const ask = data as unknown as Ask
-
-      return {
-        kind: 'decision',
-        state: 'Decision',
-        note: '',
-        decision: {
-          questionId: ask.id,
-          question: ask.question,
-          answer: '',
-          actor: '',
-          ask: {
-            from: asker({ actor: event.actor }),
-            to: ask.audience,
-            ...(ask.context ? { context: ask.context } : {}),
-            ...(ask.details ? { details: ask.details } : {}),
-            ...(ask.options ? { options: ask.options } : {}),
-            ...(ask.recommended ? { recommended: ask.recommended } : {}),
-          },
-        },
-      }
-    }
-    case 'task.ask.closed': return {
-      kind: 'status',
-      state: 'Question closed',
-      note: `${data.reason} (${data.evidence})`,
-    }
-    case 'task.ask.deferred': return {
-      kind: 'status',
-      state: data.until ? 'Question deferred' : 'Question active again',
-      note: data.until ? `${data.ask} until ${data.until}` : String(data.ask),
-    }
-    case 'task.ask.reopened': return {
-      kind: 'status',
-      state: data.reask ? 'Titan asked again' : 'Question reopened',
-      note: String(data.ask),
-    }
-    case 'task.ask.escalated': return {
-      kind: 'decision',
-      state: 'Decision',
-      note: '',
-      decision: {
-        questionId: String(data.ask),
-        question: '',
-        answer: '',
-        actor: '',
-        ask: {
-          to: 'owner',
-          escalation: {
-            ...(event.reason ? { reason: event.reason } : {}),
-            ...(typeof data.question === 'string' ? { question: data.question } : {}),
-            ...(typeof data.context === 'string' ? { context: data.context } : {}),
-          },
-        },
-      },
-    }
-    case 'task.permission': {
-      const request = data as unknown as PermissionRequest
-
-      if (!request.questions?.length || request.status === 'pending' || request.status === 'expired') {
-        return undefined
-      }
-
-      return {
-        kind: 'decision',
-        state: 'Decision',
-        note: '',
-        decision: {
-          question: request.questions.map(question => question.question).join('\n'),
-          answer: request.status === 'deny' ? 'Skipped' : request.answers?.map(answer => answer.join(', ')).join('\n') || 'Answered',
-          actor: decisionActor({ actor: event.actor }),
-          reason: event.reason,
-        },
-      }
-    }
-    // A message to the task also queues its reply, which already shows as the ask.
+    case 'card.replied': return replied({
+      data: data as RepliedEvent['data'],
+      actor: event.actor,
+    })
+      // KEEP: The queued reply already represents this message in Activity.
     case 'titan.message': {
+      if (data.toOwner) {
+        return {
+          kind: 'titan',
+          state: `${event.actor === 'titan' ? 'Titan' : event.actor} to you`,
+          note: String(data.text ?? ''),
+        }
+      }
+
       if (reportActor({ actor: event.actor ?? '' }) && typeof data.text === 'string' && data.text.trim()) {
         return {
           kind: 'report',
           state: 'Reported to Titan',
           note: data.text,
-        }
-      }
-
-      if (typeof data.answers === 'string') {
-        const decision: UpdateDecision = {
-          questionId: data.answers,
-          question: '',
-          answer: String(data.text ?? ''),
-          actor: data.fromMessage ? 'You' : decisionActor({ actor: event.actor }),
-        }
-
-        if (typeof data.liftsHold === 'string') {
-          decision.liftsHold = data.liftsHold
-        }
-
-        if (typeof data.choice === 'string') {
-          decision.choice = data.choice
-        }
-
-        if (event.reason) {
-          decision.reason = event.reason
-        }
-
-        return {
-          kind: 'decision',
-          state: data.liftsHold ? 'Titan lifted Hold' : 'Decision',
-          note: '',
-          decision,
         }
       }
 

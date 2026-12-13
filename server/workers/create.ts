@@ -8,7 +8,6 @@ import { TitanError } from '#store/errors.ts'
 import { decideDependencies, prerequisiteCards } from '#tasks/dependency-decisions.ts'
 import type { Card } from '#tasks/model.ts'
 import { noteOnce } from '#tasks/notes.ts'
-import { goQuestionCommand } from '#tasks/owner-gates.ts'
 import { localTaskCommand } from '#tasks/plans-cli.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { flagGiven, START_FLAGS, startFlags } from './cli.ts'
@@ -87,7 +86,7 @@ const WAIT_RECEIPTS: Record<Wait, ({ card }: { card: Card }) => Output> = {
   hold: ({ card }) => ({
     launch: 'held',
     hold: card.hold?.reason ?? 'released',
-    help: [`Ask the go question when ready: \`${goQuestionCommand({ task: card.id })}\``],
+    help: [`Release the hold with othrys task release ${card.id}`],
   }),
   queue: ({ card }) => ({
     launch: 'queued',

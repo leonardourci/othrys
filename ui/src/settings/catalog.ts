@@ -332,7 +332,7 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
   {
     id: 'titanDefaults',
     section: 'agent',
-    label: 'Model, effort and permissions',
+    label: 'Model and effort',
     description: GLOBAL_SCHEMA.titanDefaults.description,
     related: [
       'defaults',
@@ -341,8 +341,6 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
       'sonnet',
       'codex',
       'claude',
-      'bypass',
-      'mode',
     ],
   },
   {
@@ -371,7 +369,6 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
       'agents',
       'models',
       'effort',
-      'permissions',
       'candidates',
       'accounts',
       'logins',

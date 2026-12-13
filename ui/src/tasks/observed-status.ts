@@ -12,7 +12,7 @@ export interface ObservedStatus extends CardStatus {
 
 const CHAT_STATUS_KINDS = new Set<CardStatus['kind']>([
   'working',
-  'asks',
+  'needs-you',
   'error',
 ])
 

@@ -47,7 +47,6 @@ export const OVERRIDE_FIELDS: readonly (keyof Override)[] = [
   'account',
   'model',
   'effort',
-  'mode',
   'fast',
 ]
 export interface DispatchChoice {
@@ -459,7 +458,7 @@ async function chooseCandidate({
     dispatch,
     accounts,
   } = config
-  // Only a harness or model chooses; effort, mode and Fast ride on the candidate quota chose.
+  // KEEP: Effort and Fast apply to the quota-selected candidate.
   const ownerOverride = Boolean(harness || override?.model || override?.account)
   const requested = override?.account ? accounts[override.account] : undefined
 
@@ -779,21 +778,21 @@ function hostedOverride({
     hosted: true,
   })
 
-  for (const setting of [
-    'effort',
-    'mode',
-  ] as const) {
-    const value = override?.[setting]
-    const options = controls?.controls.find(c => c.setting === setting)?.options
-      .map(o => o.value) ?? []
+  const value = override?.effort
 
-    if (value !== undefined && !options.includes(value)) {
-      throw new TitanError({
-        message: `${harness} has no ${setting} ${value}`,
-        code: 'VALIDATION_ERROR',
-        help: [`Use one of: ${options.join(', ')}`],
-      })
-    }
+  if (value === undefined) {
+    return
+  }
+
+  const options = controls?.controls.find(control => control.setting === 'effort')?.options
+    .map(option => option.value) ?? []
+
+  if (!options.includes(value)) {
+    throw new TitanError({
+      message: `${harness} has no effort ${value}`,
+      code: 'VALIDATION_ERROR',
+      help: [`Use one of: ${options.join(', ')}`],
+    })
   }
 }
 
@@ -802,11 +801,15 @@ export function overrideOf({ value }: { value: unknown }): Override | undefined 
     return undefined
   }
 
-  const given = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+  const given = value && typeof value === 'object' && !Array.isArray(value) ? { ...value } as Record<string, unknown> : undefined
+
+  if (given) {
+    delete given.mode
+  }
 
   if (!given || Object.keys(given).some(key => !OVERRIDE_FIELDS.includes(key as keyof Override))) {
     throw new TitanError({
-      message: 'an override may only set account, model, effort, mode and fast',
+      message: 'an override may only set account, model, effort and fast',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -907,8 +910,9 @@ export function chosenSettings({ choice }: { choice: DispatchChoice }): Record<s
   void _account
 
   return Object.fromEntries(Object.entries(candidate).filter(([
-    , value,
-  ]) => value !== undefined)
+    key,
+    value,
+  ]) => key !== 'mode' && value !== undefined)
     .map(([
       key,
       value,

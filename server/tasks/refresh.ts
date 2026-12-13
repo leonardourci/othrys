@@ -1,23 +1,13 @@
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { assignDefined, sessionAttention } from '#workers/session-attachments.ts'
-import { permissionAttention } from '#workers/permission-rules.ts'
 
 export function refreshTasks({
   state,
-  ids,
 }: {
   state: TitanState
   ids?: (string | null | undefined)[]
 }): void {
-  const cards = ids
-    ? [...new Set(ids)].flatMap(id => (id && state.cards[id] ? [state.cards[id]] : []))
-    : Object.values(state.cards)
-
-  for (const card of cards) {
-    permissionAttention({ card })
-  }
-
   const titan = state.cards[TITAN_CARD]
   const ref = state.config?.titan.session
   const session = ref ? state.sessions?.[ref] : undefined
@@ -42,6 +32,7 @@ export function refreshTasks({
         workingSince: session?.workingSince,
         turnStartedAt: session?.turnStartedAt,
         turnEndedSeq: session?.turnEndedSeq,
+        turnEndedAt: session?.turnEndedAt,
       },
     })
     titan.attention = session?.agent.host === 'othrys'

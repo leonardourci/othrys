@@ -1,8 +1,5 @@
 import { inform } from '#core/command-notices.ts'
-import { canonicalMergeQuestion, mergeApproval } from './merge-questions.ts'
 import { commit, required, type Output } from '#core/cli-support.ts'
-import type { TitanState } from '#core/model.ts'
-import type { Card } from '#tasks/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
@@ -31,56 +28,6 @@ function refuse({
   throw new TitanError({
     message,
     code,
-  })
-}
-
-function approvedMerge({
-  state,
-  card,
-  url,
-  fromMessage,
-}: {
-  state: TitanState
-  card: Card
-  url: string
-  fromMessage?: string
-}): boolean {
-  if (fromMessage === undefined) {
-    return !!mergeApproval({
-      state,
-      card,
-      url,
-    })
-  }
-
-  const source = state.titanMessages?.find(message => message.id === fromMessage)
-
-  if (!source) {
-    refuse({
-      message: 'Owner message not found',
-      code: 'NOT_FOUND',
-    })
-  }
-
-  if (source.action !== 'send' || !ownerActor({ actor: source.actor })) {
-    refuse({
-      message: 'Merge approval requires an owner message',
-      code: 'FORBIDDEN',
-    })
-  }
-
-  const question = canonicalMergeQuestion({
-    state,
-    card,
-    url,
-  })?.ask
-  const decisionAt = question && (question.closed?.at ?? question.answeredAt ?? question.reaskedAt)
-  const superseded = decisionAt && Date.parse(decisionAt) > Date.parse(source.at)
-
-  return !superseded || !!mergeApproval({
-    state,
-    card,
-    url,
   })
 }
 
@@ -139,7 +86,6 @@ export async function mergeCommand({
   titanId,
   ref,
   url,
-  fromMessage,
   meta,
   readStatus = pullRequestStatus,
   merge = mergePullRequest,
@@ -149,7 +95,6 @@ export async function mergeCommand({
   titanId: string
   ref?: string
   url?: string
-  fromMessage?: string
   meta: Meta
   readStatus?: typeof pullRequestStatus
   merge?: typeof mergePullRequest
@@ -174,7 +119,6 @@ export async function mergeCommand({
       titanId,
       card,
       meta,
-      fromMessage,
     })
   }
 
@@ -192,26 +136,6 @@ export async function mergeCommand({
     links: card.links,
     url,
   })
-
-  const answeredApproval = !!mergeApproval({
-    state,
-    card,
-    url: link.url,
-  })
-  const approved = approvedMerge({
-    state,
-    card,
-    url: link.url,
-    fromMessage,
-  })
-
-  if (!owner && (rule?.merge ?? 'owner') === 'owner' && !approved) {
-    inform({
-      task: card.id,
-      reason: 'Merge requested while the landing rule defaults to the owner',
-      clear: `Review the merge setting on task ${card.id} in the UI.`,
-    })
-  }
 
   const status = await readStatus({ url: link.url })
 
@@ -275,24 +199,6 @@ export async function mergeCommand({
               code: 'CONFLICT',
               message: 'This task no longer uses automatic pull request merging',
             })
-          }
-        }
-
-        if (currentCard && !owner && approved) {
-          const currentApproved = approvedMerge({
-            state: writer.state,
-            card: currentCard,
-            url: link.url,
-            fromMessage,
-          })
-          const answerWithdrawn = answeredApproval && !mergeApproval({
-            state: writer.state,
-            card: currentCard,
-            url: link.url,
-          })
-
-          if (!currentApproved || answerWithdrawn) {
-            refuse({ message: 'Merge approval changed before the merge attempt' })
           }
         }
 

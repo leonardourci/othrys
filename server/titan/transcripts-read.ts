@@ -69,10 +69,6 @@ export interface ThreadEntry {
     }
   }
   task?: string
-  // The owner's message answers or discusses this question on its task, choosing this option.
-  answers?: string
-  discusses?: string
-  choice?: string
   // Pairs a tool call with its result.
   call?: string
   initial?: boolean
@@ -1187,7 +1183,10 @@ function readThreadPage(
   }
 
   const messageCursor = match?.[4] === undefined ? undefined : decodeURIComponent(match[4])
-  const savedMessages = card.id === TITAN_CARD ? messageIndex({ state }) : undefined
+  const savedMessages = messageIndex({
+    state,
+    task: card.id === TITAN_CARD ? undefined : card.id,
+  })
   const messageEnd = messageCursor === undefined ? savedMessages?.oldestFirst.length ?? 0
     : savedMessages?.positions.get(messageCursor) ?? 0
   const windowStart = Math.max(
@@ -1212,7 +1211,9 @@ function readThreadPage(
       messages,
       transcript,
       provider: card.agent?.provider,
-      boundaries: true,
+      boundaries: card.id === TITAN_CARD,
+      titanRole: card.id === TITAN_CARD ? 'assistant' : 'Titan',
+      receipts: card.id === TITAN_CARD,
     }).map(item => ({
       ...originals.get(item.id),
       item,
@@ -1259,7 +1260,8 @@ function readThreadPage(
 
   const firstNative = page.find(candidate => candidate.native)?.native
   const firstReply = page.find(candidate => candidate.reply)?.reply
-  result.entries = page.filter(candidate => !candidate.message).map(candidate => candidate.item)
+  result.entries = page.filter(candidate => card.id !== TITAN_CARD || !candidate.message)
+    .map(candidate => candidate.item)
 
   if (card.id === TITAN_CARD && !saved) {
     const firstAt = page[0]?.item.at

@@ -1,29 +1,21 @@
-import { inform } from '#core/command-notices.ts'
-import { applyDecision } from '#core/decision.ts'
 import type { Host, Live } from '#core/host-types.ts'
-import { titanActor } from '#core/request-context.ts'
 import type { Writer } from '#core/writer.ts'
-import { titanEvent } from '#titan/titan.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { harnessControls } from './controls.ts'
 import type { AgentRef } from './model.ts'
 import { nativeIdle } from './native-session.ts'
-import { agentPermissionIncreases } from './permission-level.ts'
 import { sessionId } from './session-attachments.ts'
 
 // A setting changed on a hosted agent: recorded, applied to its live process, or the process replaced once it settles.
 export function createLiveSettings({
   live,
-  at,
   write,
   hosted,
   record,
   retire,
 }: {
   live: Map<string, Live>
-  at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   hosted({
     writer,
@@ -76,46 +68,12 @@ export function createLiveSettings({
           })
         }
 
-        if (titanActor({ actor }) && setting === 'mode' && agentPermissionIncreases({
-          card,
-          value,
-        })) {
-          inform({
-            reason: 'Agent permission level increased',
-            clear: 'Change the permission mode in the agent composer.',
-          })
-        }
-
         record({
           writer,
           agent: card.agent,
           input: { settings: { [setting]: value } },
           actor,
         })
-
-        const usedAgent = writer.state.titanAgent
-
-        // Wakes retain this agent, so permission controls must update its saved mode too.
-        if (card.id === TITAN_CARD && setting === 'mode' && usedAgent && usedAgent.mode !== value) {
-          applyDecision({
-            writer,
-            decision: titanEvent({
-              state: writer.state,
-              cardId: TITAN_CARD,
-              meta: {
-                at: at(),
-                actor,
-              },
-              change: {
-                type: 'titan.agent-used',
-                data: {
-                  ...usedAgent,
-                  mode: value,
-                },
-              },
-            }),
-          })
-        }
 
         return card
       },

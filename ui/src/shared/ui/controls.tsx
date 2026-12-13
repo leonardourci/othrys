@@ -27,7 +27,7 @@ export function Button({
   const button = (
     <button
       type="button"
-      className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-question ${appearance} ${className}`}
+      className={`button ${variant} inline-flex items-center justify-center border [:where(&)]:min-h-7.5 [:where(&)]:gap-1.5 [:where(&)]:rounded-md [:where(&)]:px-2.25 [:where(&)]:py-1.5 [:where(&)]:text-ui [:where(&)]:leading-compact ${appearance} ${className}`}
       {...props}
       disabled={props.disabled || (readOnly && changesValue)}
     />

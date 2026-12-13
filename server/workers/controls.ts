@@ -89,17 +89,6 @@ const HARNESS_CONTROLS: Record<string, Controls> = {
         }),
       },
       {
-        setting: 'mode',
-        confirm: 'changes',
-        options: [
-          {
-            value: 'next',
-            label: 'Next mode',
-            input: { key: 'shift-tab' },
-          },
-        ],
-      },
-      {
         setting: 'fast',
         confirm: 'equals',
         options: typed({
@@ -111,7 +100,7 @@ const HARNESS_CONTROLS: Record<string, Controls> = {
         }),
       },
     ],
-    note: 'Claude Code also saves a model, effort or fast mode set here as your default for new sessions. Mode cycles manual, accept edits and plan, then bypass permissions and auto where enabled.',
+    note: 'Claude Code also saves a model, effort or fast mode set here as your default for new sessions.',
   },
   'codex': {
     name: 'Codex',
@@ -155,7 +144,7 @@ const HARNESS_CONTROLS: Record<string, Controls> = {
         ],
       },
     ],
-    note: 'Codex picks its model and approval mode only in its own /model and /permissions pickers, so change those in the session. /fast exists only for models with a Fast tier and Codex saves it as your default; Shift+Tab works only between turns.',
+    note: 'Codex picks its model in its own /model picker, so change it in the session. /fast exists only for models with a Fast tier and Codex saves it as your default; Shift+Tab works only between turns.',
   },
 }
 
@@ -199,28 +188,8 @@ const HOSTED_CLAUDE: Controls = {
         ],
       }),
     },
-    {
-      setting: 'mode',
-      confirm: 'equals',
-      options: set({
-        values: [
-          'default',
-          'acceptEdits',
-          'plan',
-          'auto',
-          'bypassPermissions',
-        ],
-        labels: {
-          default: 'Ask permissions',
-          acceptEdits: 'Accept edits',
-          plan: 'Plan',
-          auto: 'Auto',
-          bypassPermissions: 'Bypass permissions',
-        },
-      }),
-    },
   ],
-  note: 'Othrys runs this agent, so a change applies to this session only and is kept for its next turns. Permission requests appear on the task with Allow and Deny.',
+  note: 'Othrys runs this agent, so a change applies to this session only and is kept for its next turns.',
 }
 
 const HOSTED_CODEX: Controls = {
@@ -250,27 +219,8 @@ const HOSTED_CODEX: Controls = {
         ],
       }),
     },
-    // bypassPermissions is never under Claude Code's name, so a bypass Titan can pass it to a Codex worker.
-    {
-      setting: 'mode',
-      confirm: 'equals',
-      options: set({
-        values: [
-          'untrusted',
-          'on-request',
-          'never',
-          'bypassPermissions',
-        ],
-        labels: {
-          'untrusted': 'Ask unless trusted',
-          'on-request': 'Ask on request',
-          'never': 'Never ask, full access',
-          'bypassPermissions': 'Bypass permissions',
-        },
-      }),
-    },
   ],
-  note: 'Othrys keeps these settings for the next turn. Permission requests appear on the task with Allow and Deny. Never and Bypass permissions run with full access; the other modes write only in the task folder and Othrys’s home.',
+  note: 'Othrys keeps these settings for the next turn.',
 }
 
 export function harnessControls({

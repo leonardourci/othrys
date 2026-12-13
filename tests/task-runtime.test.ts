@@ -321,59 +321,8 @@ test(
         ],
       })).thread.entries.some((entry: { text?: string }) => entry.text === output),
     })
-    const cancellation = new AbortController()
-    onTestFinished(() => cancellation.abort())
-    const question = worker.useTool!({
-      tool: 'AskUserQuestion',
-      input: {
-        questions: [
-          {
-            question: 'Should I finish in the destination?',
-            header: 'Destination',
-            options: [
-              {
-                label: 'Continue',
-                description: 'Finish here',
-              },
-              {
-                label: 'Stop',
-                description: 'Pause here',
-              },
-            ],
-            multiSelect: false,
-          },
-        ],
-      },
-      signal: cancellation.signal,
-    })
-    const request = await until({
-      what: 'the final destination receives the running worker question',
-      check: async () => (await final.owner({
-        args: [
-          'task',
-          'show',
-          task.id,
-          '--full',
-        ],
-      })).task.permissions?.find((request: {
-        status: string
-        questions?: { question: string }[]
-      }) => request.status === 'pending' && request.questions?.some(question => question.question === 'Should I finish in the destination?')),
-    })
-    await final.owner({
-      args: [
-        'task',
-        'permission',
-        task.id,
-        request.id,
-        'deny',
-        '--reason',
-        'The destination received the question',
-      ],
-    })
-    expect(await question).toMatchObject({ behavior: 'deny' })
     await until({
-      what: 'neither source Titan retains the moved task or questions',
+      what: 'neither source Titan retains the moved task',
       check: () => !othrys.home().scopes[source.id] && !othrys.home().scopes[target.id],
     })
     expect((await final.owner({

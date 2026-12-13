@@ -106,7 +106,7 @@ export function DispatchProposals({
     const applying = proposal.status === 'applying'
     const commandApplying = proposal.kind === 'command' && applying
     const applyingMessage = proposal.kind === 'dispatch'
-      ? 'Applying… Dismiss hides this question. The action continues.'
+      ? 'Applying… Dismiss hides this change. The action continues.'
       : 'Applying…'
     const commandPreview = proposal.kind === 'command' ? JSON.stringify(
       JSON.parse(proposal.value),
@@ -115,7 +115,7 @@ export function DispatchProposals({
     ) : undefined
 
     return (
-      <SettingsBox key={proposal.token} aria-label="Pending owner question">
+      <SettingsBox key={proposal.token} aria-label="Pending settings change">
         <strong>{proposal.summary}</strong>
         <p className="muted">{note}</p>
         {proposal.error && <p role="alert">{proposal.error}</p>}

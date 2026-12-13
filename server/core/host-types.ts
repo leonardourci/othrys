@@ -163,23 +163,6 @@ export interface Host {
     value: string
     actor: string
   }): Promise<void>
-  permission({
-    task,
-    request,
-    choice,
-    answer,
-    actor,
-    reason,
-    details,
-  }: {
-    task: string
-    request: string
-    choice: 'allow' | 'deny'
-    answer?: unknown
-    actor: string
-    reason?: string
-    details?: string
-  }): Promise<Record<string, unknown>>
   reconcile({ state }: { state: TitanState }): Promise<void>
   release({
     task,

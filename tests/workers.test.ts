@@ -1,4 +1,3 @@
-import * as compactionControl from '#workers/compaction/control.ts'
 import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
@@ -6,7 +5,7 @@ import { localToken } from '#core/server-state.ts'
 import { foldWorkerLog } from '#workers/worker-log.ts'
 import { withWriter } from '#core/writer.ts'
 import { quietNativeWatch } from './setup/watch.ts'
-import { workerLine } from './setup/worker-log.ts'
+import { prepareWorkerLogFile, workerLine } from './setup/worker-log.ts'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { WAIT_MS } from './setup/until.ts'
@@ -35,7 +34,7 @@ import { codexProcesses } from '#workers/codex-processes.ts'
 import { confirms, findOption, harnessControls } from '#workers/controls.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
-import { agentCli, CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
+import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 
 const REPLY_ID = '0b9e6a52-3c1d-4c8f-9a51-2f7f1d3c6e10'
 
@@ -908,7 +907,19 @@ test(
     expect(codex.config).not.toHaveProperty('features.apps')
     expect(codex.config).not.toHaveProperty('features.plugins')
     expect(codex.config).not.toHaveProperty('features.image_generation')
-    expect(codex.config).not.toHaveProperty('features.default_mode_request_user_input')
+    expect(codex.config).toHaveProperty(
+      'features.default_mode_request_user_input',
+      false,
+    )
+    expect(codex.security).toMatchObject({
+      approvalPolicy: 'never',
+      sandbox: 'danger-full-access',
+    })
+    expect(codex.turnSecurity).toContainEqual(expect.objectContaining({
+      approvalPolicy: 'never',
+      sandboxPolicy: { type: 'dangerFullAccess' },
+      collaborationMode: expect.objectContaining({ mode: 'default' }),
+    }))
     expect(codex.config).not.toHaveProperty('web_search')
     expect(codex.config).not.toHaveProperty('mcp_servers')
     expect(codex.config).not.toHaveProperty('plugins')
@@ -918,6 +929,10 @@ test(
 
     const { worker: claude } = await titan.startTask({ key: 'native-claude' })
     expect(claude.config).toMatchObject({
+      permissionMode: 'bypassPermissions',
+      permissionPrompts: 'none',
+      allowDangerouslySkipPermissions: true,
+      disallowedTools: ['AskUserQuestion'],
       tools: {
         type: 'preset',
         preset: 'claude_code',
@@ -990,6 +1005,82 @@ test(
   },
 )
 
+test.each([
+  {
+    provider: 'claude',
+    mode: 'default',
+  },
+  {
+    provider: 'claude',
+    mode: 'plan',
+  },
+  {
+    provider: 'codex',
+    mode: 'on-request',
+  },
+  {
+    provider: 'codex',
+    mode: 'untrusted',
+  },
+])(
+  '$provider workers retain full access when saved settings request $mode',
+  async ({
+    provider,
+    mode,
+  }) => {
+    const claude = fakeClaude()
+    const codex = fakeCodex()
+    const adapter = provider === 'claude'
+      ? claudeProvider({ query: claude.query })
+      : codexProvider({ spawnCodex: codex.spawnCodex })
+    const session = await adapter.open({
+      cwd: process.env.TMPDIR!,
+      settings: { mode },
+      env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
+      signal: new AbortController().signal,
+    })
+    const drivenSession = await driven({
+      session,
+      onEnd: ({ end }) => onTestFinished(end),
+    })
+    drivenSession.input.push({
+      id: 'full-access',
+      text: 'Work without a permission prompt',
+    })
+    const native = await until({
+      what: 'a full access worker to finish its turn',
+      check: () => [
+        ...claude.sessions,
+        ...codex.sessions,
+      ].find(worker => worker.answered > 0),
+    })
+
+    if (provider === 'claude') {
+      expect(native.config).toMatchObject({
+        permissionMode: 'bypassPermissions',
+        permissionPrompts: 'none',
+        allowDangerouslySkipPermissions: true,
+        disallowedTools: ['AskUserQuestion'],
+      })
+      expect(native.config?.canUseTool).toBeUndefined()
+    } else {
+      expect(native.security).toEqual({
+        approvalPolicy: 'never',
+        sandbox: 'danger-full-access',
+      })
+      expect(native.config).toHaveProperty(
+        'features.default_mode_request_user_input',
+        false,
+      )
+      expect(native.turnSecurity).toContainEqual(expect.objectContaining({
+        approvalPolicy: 'never',
+        sandboxPolicy: { type: 'dangerFullAccess' },
+        collaborationMode: expect.objectContaining({ mode: 'default' }),
+      }))
+    }
+  },
+)
+
 test(
   'Titan cannot start harness subagents, schedules or worktrees Othrys does not track, while its workers keep them',
   async () => {
@@ -1014,7 +1105,7 @@ test(
     expect(claudeTitan.config?.allowedTools).toEqual(expect.arrayContaining(['WebFetch']))
 
     const { worker: claudeWorker } = await titan.startTask({ key: 'claude-scope' })
-    expect(claudeWorker.config?.disallowedTools).toBeUndefined()
+    expect(claudeWorker.config?.disallowedTools).toEqual(['AskUserQuestion'])
     expect(claudeWorker.config?.allowedTools).not.toEqual(expect.arrayContaining(['WebFetch']))
 
     const page = await titan.page()
@@ -1188,7 +1279,7 @@ test(
 )
 
 test(
-  'moving a native worker preserves its session, pending permission and later message delivery',
+  'moving a native worker preserves its session, processes and later message delivery',
   async () => {
     const target = await othrys.titan()
     const source = await othrys.titan()
@@ -1236,47 +1327,8 @@ test(
       pid: child.pid!,
       task: task.id,
     })
-    const decision = worker.useTool!({
-      tool: 'Bash',
-      input: { command: 'echo moved-worker' },
-    })
-    const cancellation = new AbortController()
-    onTestFinished(() => cancellation.abort())
-    const cancelled = worker.useTool!({
-      tool: 'Bash',
-      input: { command: 'echo provider-cancelled' },
-      signal: cancellation.signal,
-    })
 
     try {
-      const request = await until({
-        what: 'the native permission before moving',
-        check: async () => (await source.owner({
-          args: [
-            'task',
-            'show',
-            task.id,
-            '--full',
-          ],
-        })).task.permissions?.find((request: {
-          status: string
-          input: { command?: string }
-        }) => request.status === 'pending' && request.input.command === 'echo moved-worker'),
-      })
-      const pending = await until({
-        what: 'the source records the cancellable permission before moving',
-        check: async () => (await source.owner({
-          args: [
-            'task',
-            'show',
-            task.id,
-            '--full',
-          ],
-        })).task.permissions?.find((candidate: {
-          status: string
-          input: { command?: string }
-        }) => candidate.status === 'pending' && candidate.input.command === 'echo provider-cancelled'),
-      })
       await source.owner({
         args: [
           'task',
@@ -1297,10 +1349,6 @@ test(
       })).task
       expect(moved.agent.sessionId).toBe(worker.id)
       expect(moved.agent.cwd).toBe(folder)
-      expect(moved.permissions).toContainEqual(expect.objectContaining({
-        id: request.id,
-        status: 'pending',
-      }))
       await source.owner({
         args: [
           'titan',
@@ -1368,34 +1416,6 @@ test(
       await until({
         what: 'the destination receives the original worker log',
         check: async () => (await target.task({ key: task.id })).latest === 'reported after the source was removed',
-      })
-      await target.owner({
-        args: [
-          'task',
-          'permission',
-          task.id,
-          request.id,
-          'allow',
-          '--reason',
-          'Allow the moved worker to continue',
-        ],
-      })
-      expect(await decision).toMatchObject({ behavior: 'allow' })
-      cancellation.abort()
-      expect(await cancelled).toMatchObject({ behavior: 'deny' })
-      await until({
-        what: 'provider cancellation expires the destination permission after source removal',
-        check: async () => (await target.owner({
-          args: [
-            'task',
-            'show',
-            task.id,
-            '--full',
-          ],
-        })).task.permissions?.some((candidate: {
-          id: string
-          status: string
-        }) => candidate.id === pending.id && candidate.status === 'expired'),
       })
       await target.owner({
         args: [
@@ -1562,333 +1582,9 @@ test(
 )
 
 test(
-  'Titan allows a worker\'s permission request with the installed othrys command',
+  'a present outside session is continued without a duplicate worker',
   async () => {
     const titan = await othrys.titan()
-    const session = await titan.chat({ text: 'watch the workers' })
-    const { worker } = await titan.startTask({ key: 'unblock' })
-
-    if (!worker.useTool) {
-      throw new Error('The test worker cannot make a tool request')
-    }
-
-    const decision = worker.useTool({
-      tool: 'Bash',
-      input: { command: 'rm -rf `pwd`/build' },
-    })
-    const [request] = await until({
-      what: 'the request on the card',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'unblock',
-          '--full',
-        ],
-      })).task.permissions,
-    })
-
-    const answered = await agentCli({
-      session,
-      titan,
-      args: [
-        'task',
-        'permission',
-        'unblock',
-        request.id,
-        'allow',
-        '--reason',
-        'It only removes the build folder',
-      ],
-    })
-
-    expect(answered).toMatchObject({
-      status: 0,
-      output: {
-        request: request.id,
-        status: 'allow',
-      },
-    })
-    expect(await decision).toMatchObject({ behavior: 'allow' })
-  },
-)
-
-test(
-  'a worker\'s permission request waits on its card until the owner decides it once, and the worker gets that decision',
-  async () => {
-    const titanId = 'permission-reconciliation'
-    const held = Promise.withResolvers<void>()
-    let holdReconciliation = false
-    let entered = false
-    let reconciliationResumed = false
-    const create = compactionControl.createCompactionControl
-    const control = vi.spyOn(
-      compactionControl,
-      'createCompactionControl',
-    ).mockImplementation(({ ...options }) => {
-      const current = create(options)
-
-      if (options.titanId !== titanId) {
-        return current
-      }
-
-      return {
-        ...current,
-        syncCompactions: async ({ state }) => {
-          await current.syncCompactions({ state })
-
-          if (holdReconciliation) {
-            entered = true
-            await held.promise
-            reconciliationResumed = true
-          }
-        },
-      }
-    })
-    onTestFinished(() => {
-      holdReconciliation = false
-      held.resolve()
-      control.mockRestore()
-    })
-    const titan = await othrys.titan({ id: titanId })
-    const { worker } = await titan.startTask({
-      key: 'cleanup',
-    })
-
-    const denied = worker.useTool!({
-      tool: 'Bash',
-      input: { command: 'rm -rf build' },
-    })
-    const [request] = await until({
-      what: 'the request on the card',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'cleanup',
-          '--full',
-        ],
-      })).task.permissions,
-    })
-    expect(request).toMatchObject({
-      tool: 'Bash',
-      input: { command: 'rm -rf build' },
-      status: 'pending',
-    })
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'cleanup',
-      ],
-    })).task).toMatchObject({
-      attention: 'permission',
-    })
-
-    const asSession = titan.as({
-      session: worker,
-      env: {
-        ...worker.env,
-        OTHRYS_ACTOR: `session:${request.session}`,
-        OTHRYS_TASK: undefined,
-        OTHRYS_STEERING_WORKER: undefined,
-      },
-    })
-    expect((await asSession.refused({
-      args: [
-        'task',
-        'permission',
-        'cleanup',
-        request.id,
-        'allow',
-        '--actor',
-        'cli',
-      ],
-    })).code).toBe('NO_ROUTE')
-    const outsideTask = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Outside permission',
-        '--key',
-        'outside-self-approval',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'push',
-        '--key',
-        'outside-self-approval',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        agent: {
-          provider: 'claude-code',
-          sessionId: 'outside-self-approval',
-          cwd: titan.folder({ name: 'outside-self-approval' }),
-        },
-        terminal: {
-          tmux: '/tmp/othrys-outside-test',
-          tmuxPane: '%9',
-          tty: '/dev/ttys99999',
-          pid: '999999',
-        },
-        attention: [
-          {
-            key: 'hook:tool:Bash',
-            kind: 'permission',
-            text: 'Read the test fixture?',
-            blocking: true,
-          },
-        ],
-      }),
-    })
-    const outsideActor = titan.as({
-      session: worker,
-      env: {
-        ...worker.env,
-        OTHRYS_ACTOR: 'session:claude-code:outside-self-approval',
-        OTHRYS_TASK: undefined,
-        OTHRYS_STEERING_WORKER: undefined,
-      },
-    })
-    expect((await outsideActor.refused({
-      args: [
-        'reply',
-        outsideTask.card.id,
-        '--answer',
-        'hook:tool:Bash',
-        '--json',
-        '{"choice":"allow"}',
-        '--actor',
-        'cli',
-      ],
-    })).code).toBe('NO_ROUTE')
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        outsideTask.card.id,
-        '--full',
-      ],
-    })).task.attention.find((item: { key: string }) => item.key === 'hook:tool:Bash')).not.toHaveProperty('answered')
-    const asWorker = titan.as({ session: worker })
-    expect((await asWorker.refused({
-      args: [
-        'task',
-        'permission',
-        'cleanup',
-        request.id,
-        'allow',
-      ],
-    })).code).toBe('NO_ROUTE')
-
-    await titan.owner({
-      args: [
-        'task',
-        'permission',
-        'cleanup',
-        request.id,
-        'deny',
-        '--reason',
-        'Keep the build folder',
-      ],
-    })
-    expect(await denied).toEqual({
-      behavior: 'deny',
-      message: 'Keep the build folder',
-    })
-    expect((await titan.ownerRefused({
-      args: [
-        'task',
-        'permission',
-        'cleanup',
-        request.id,
-        'allow',
-      ],
-    })).code).toBe('PERMISSION_CLOSED')
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'cleanup',
-      ],
-    })).task.attention).toBe('none')
-
-    holdReconciliation = true
-    await workerLine({
-      titan,
-      key: 'cleanup',
-      line: 'note: Hold the permission reconciliation snapshot',
-    })
-    await until({
-      what: 'reconciliation to pause with the previous permission state',
-      check: () => entered,
-    })
-
-    const allowed = worker.useTool!({
-      tool: 'Bash',
-      input: { command: 'ls build' },
-    })
-    const second = await until({
-      what: 'the second request',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'cleanup',
-          '--full',
-        ],
-      })).task.permissions.find((pending: { status: string }) => pending.status === 'pending'),
-    })
-    holdReconciliation = false
-    held.resolve()
-    await until({
-      what: 'the held reconciliation to resume',
-      check: () => reconciliationResumed,
-    })
-
-    expect((await asWorker.refused({
-      args: [
-        'task',
-        'permission',
-        'cleanup',
-        second.id,
-        'allow',
-        '--actor',
-        'cli',
-      ],
-    })).code).toBe('NO_ROUTE')
-    await titan.owner({
-      args: [
-        'task',
-        'permission',
-        'cleanup',
-        second.id,
-        'allow',
-      ],
-    })
-    expect(await allowed).toMatchObject({ behavior: 'allow' })
-    const promoted = await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--session',
-        'claude-code:outside-self-approval',
-      ],
-    })
-    expect(promoted.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('detached from its task') }))
-    expect((await titan.task({ key: outsideTask.card.id })).worker).toBe('none')
-    expect((await titan.owner({
-      args: [
-        'titan',
-        'show',
-      ],
-    })).titan.titan.session).toBe('claude-code:outside-self-approval')
-
     const outsideFolder = titan.folder({ name: 'present-outside-session' })
     await titan.owner({
       args: [
@@ -3040,58 +2736,6 @@ test(
 )
 
 test(
-  'an answer the agent refuses shows as failed in the task chat, reached nobody, and stays failed after a restart',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({
-      key: 'refused',
-      harness: 'codex',
-    })
-    const asked = await titan.as({ session: worker }).run({
-      args: [
-        'task',
-        'ask',
-        'refused',
-        '--question',
-        'Which export format?',
-      ],
-    })
-    othrys.codex.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Use TSV'),
-      refuse: true,
-    })
-
-    await titan.owner({
-      args: [
-        'task',
-        'answer',
-        'refused',
-        asked.ask,
-        '--text',
-        'Use TSV',
-      ],
-    })
-
-    const receipt = async () => (await titan.owner({
-      args: [
-        'task',
-        'chat',
-        'refused',
-      ],
-    })).thread.entries.find((entry: { text: string }) => entry.text.includes('Use TSV'))?.receipt
-    expect(await until({
-      what: 'the refused answer to show failed',
-      check: async () => await receipt() === 'failed' && 'failed',
-    })).toBe('failed')
-    expect(worker.answered).toBe(2)
-
-    await othrys.restart()
-    expect(await receipt()).toBe('failed')
-  },
-)
-
-test(
   'a worker starts on the first account that is neither signed out nor out of quota, an explicit account is honoured, and no usable account refuses the start',
   async () => {
     const titan = await othrys.titan()
@@ -3494,10 +3138,6 @@ async function driven({
   const reading = (async () => {
     for await (const event of session.run({
       input: messages(),
-      permission: async () => ({
-        behavior: 'deny',
-        message: 'unused',
-      }),
     })) {
       events.push(event)
     }
@@ -4027,10 +3667,6 @@ test(
     const read = async () => {
       for await (const event of session.run({
         input: input(),
-        permission: async () => ({
-          behavior: 'deny',
-          message: 'unused',
-        }),
       })) {
         expect(event).not.toMatchObject({
           type: 'input',
@@ -4205,10 +3841,16 @@ test(
       check: ({ context }) => context.used === recorded.used && context.window === recorded.window,
     })
 
+    const task = await titan.task({ key })
+    const log = prepareWorkerLogFile({ taskId: task.id })
     othrys.codex.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('keep going'),
       compactTo: 9_000,
+      beforeStop: () => appendFileSync(
+        log,
+        'waiting: Waiting for the next usage instruction\n',
+      ),
     })
     await reply({
       titan,
@@ -4478,21 +4120,19 @@ test(
       '\n',
       { flag: 'a' },
     )
-    const question = await until({
-      what: 'completed needs-you line saved as a question to Titan',
-      check: async () => (await full()).asks?.find((ask: { question: string }) => ask.question === 'choose an account'),
+    await until({
+      what: 'completed needs-you line saved as plain status',
+      check: async () => (await full()).needsYou?.text === 'choose an account',
     })
-    expect(question).toMatchObject({ audience: 'titan' })
     expect(await titan.task({ key: 'facts' })).toMatchObject({
-      status: 'idle',
+      status: 'needs you',
       latest: 'choose an account',
     })
     await titan.owner({
       args: [
-        'task',
-        'answer',
+        'send',
+        '--task',
         'facts',
-        question.id,
         '--text',
         'Use the shared account',
         '--actor',
@@ -4500,14 +4140,10 @@ test(
       ],
     })
     await until({
-      what: 'the worker to hear the answer to its question',
+      what: 'the worker to hear the follow-up',
       check: () => worker.received.some(text => text.includes('Use the shared account')),
     })
-    await until({
-      what: 'the question to be recorded as answered',
-      check: async () => (await full()).asks
-        .find((ask: { id: string }) => ask.id === question.id).answered,
-    })
+    expect((await full()).needsYou).toBeFalsy()
     writeFileSync(
       path,
       'link: https://example.com/preview Preview\ndone: implementation complete\n',
@@ -5537,10 +5173,16 @@ test(
       what: 'the peer context before compaction',
       check: ({ context }) => context.used === recorded,
     })
+    const sourceTask = await source.task({ key: 'usage-source' })
+    const log = prepareWorkerLogFile({ taskId: sourceTask.id })
     othrys.codex.plan({
       titan: source.id,
       match: ({ text }) => text.includes('isolated usage turn'),
       compactTo: 9000,
+      beforeStop: () => appendFileSync(
+        log,
+        'waiting: Waiting for the next usage instruction\n',
+      ),
     })
     await reply({
       titan: source,

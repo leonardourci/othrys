@@ -29,7 +29,7 @@ export function ProjectColumnHeader({
   const title = (
     <>
       <strong>{column.title}</strong>
-      <ProjectCounts asks={column.asks} running={column.running} />
+      <ProjectCounts needsYou={column.needsYou} running={column.running} />
     </>
   )
 

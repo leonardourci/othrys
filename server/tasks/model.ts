@@ -1,5 +1,5 @@
 import type { LandingRule, Link, Outcome } from '#tasks/delivery/model.ts'
-import type { Question, AgentRef, AgentLaunch, TaskQueue, AgentSettings, TerminalFacts, Attention, PermissionRequest, Reply, SteeringMessage, ReplyState, CardWorkerInput } from '#workers/model.ts'
+import type { AgentRef, AgentLaunch, TaskQueue, AgentSettings, TerminalFacts, Attention, Reply, SteeringMessage, ReplyState, CardWorkerInput } from '#workers/model.ts'
 import type { ProjectRefresh } from '#projects/refresh-types.ts'
 import type { TaskSpend } from '#workers/task-spend.ts'
 import type { TaskCopy } from '#projects/model.ts'
@@ -58,47 +58,12 @@ export interface AnswerMessage {
   at: string
 }
 
-export type AskAudience = 'titan' | 'owner'
-
-// The asking event's wording and asker never change; an escalation is its own event.
-export interface Ask {
+interface NeedsYou {
   id: string
+  text: string
   at: string
   actor: string
-  audience: AskAudience
-
-  kind?: 'merge' | 'go'
-  hold?: TaskHold
-  url?: string
-  choice?: string
-  closed?: {
-    id: string
-    at: string
-    reason: string
-    evidence: string
-  }
-  question: string
-  context?: string
-  details?: string
-  options?: Question['options']
-  // 1-based, into options.
-  recommended?: number
-  escalated?: {
-    id: string
-    at: string
-    actor: string
-    reason?: string
-    question?: string
-    context?: string
-  }
-  answered?: string
-  answeredAt?: string
-  fromMessage?: AnswerMessage
-  mergeHold?: Pick<Ask, 'answered' | 'answeredAt' | 'fromMessage' | 'choice'>
-  reaskedAt?: string
-  answerRound?: string
-  deferredUntil?: string
-  deferredFromMessage?: AnswerMessage
+  audience: 'titan' | 'owner'
 }
 
 export interface TaskReminder {
@@ -111,8 +76,7 @@ export interface TaskReminder {
 
 export interface ReminderRepeat {
   everyMs: number
-  until: 'worker-started' | 'question-answered' | 'task-done'
-  question?: string
+  until: 'worker-started' | 'task-done'
 }
 
 export interface OwnerAsk {
@@ -133,12 +97,7 @@ interface CardFacts {
   childWorking: boolean
   waitTitle?: string
   unmetPrerequisites: ReturnType<typeof import('./dependencies.ts').unmetPrerequisites>
-  // Each linked pull request's deciding merge question, among every card's.
-  mergeQuestions: Record<string, {
-    // The question's card when it is another one.
-    card?: Card
-    ask: Ask
-  } | undefined>
+
 }
 
 export type WorkerCode = 'needs-you' | 'blocked' | 'done' | 'link' | 'note' | 'waiting' | 'reply' | 'invalid'
@@ -226,6 +185,7 @@ export interface Card {
   turnStartedAt?: string
   // The change that ended the session's last working turn.
   turnEndedSeq?: number
+  turnEndedAt?: string
   stoppedAt?: string
   agent?: AgentRef
   launch?: AgentLaunch
@@ -239,8 +199,8 @@ export interface Card {
   copy?: TaskCopy
   folder?: string
   attention: Attention[]
-  permissions?: PermissionRequest[]
-  asks?: Ask[]
+  // KEEP: Legacy replay treats null as an explicit clear.
+  needsYou?: NeedsYou | null
   links: Link[]
   sourceRefs: SourceRef[]
   outcome?: Outcome

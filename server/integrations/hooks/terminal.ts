@@ -2,18 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess, type ProcessResult } from '#core/run-process.ts'
 import type { Key } from '#workers/controls.ts'
-import { waitsOnHook } from './observe.ts'
 import { notificationState, type NotificationResult } from '#workers/inbox-notice.ts'
 import type { Card } from '#tasks/model.ts'
 import type { ReplyState } from '#workers/model.ts'
 import type { TerminalRoute } from '#workers/reply-route.ts'
-import type { KeyStep } from './answer.ts'
 
 const STEP_TIMEOUT_MS = 15_000
 const DETAIL_MAX = 300
 // Claude Code and Codex open a completion popup for a leading / or $; Enter
 // pressed before it settles can pick an entry instead of submitting.
-export const SETTLE_MS = 400
+const SETTLE_MS = 400
 const POPUP_SETTLE_MS = 1500
 const SEQUENCE: Record<Key, string> = {
   'shift-tab': '\u001b[Z',
@@ -157,7 +155,7 @@ function pasted({ text }: { text: string }): string {
   return text.includes('\n') ? `\u001b[200~${text}\u001b[201~` : text
 }
 
-export function settle({ text }: { text: string }): number {
+function settle({ text }: { text: string }): number {
   return /^[/$]/.test(text) ? POPUP_SETTLE_MS : SETTLE_MS
 }
 
@@ -655,69 +653,6 @@ export async function pressKey({
   }
 }
 
-// Types an inline answer into the session's tmux pane, one keystroke chunk at a
-// time with its settle after it: typed with send-keys -l, never pasted, since a
-// pasted digit would not pick an option. Once a chunk went in, a failure leaves the
-// prompt half answered, so it is delivery_unknown and never retyped. Only tmux was
-// checked by hand against each harness's prompt.
-export async function pressKeys({
-  route,
-  steps,
-}: {
-  route: TerminalRoute
-  steps: KeyStep[]
-}): Promise<Delivery> {
-  if (route.kind !== 'tmux') {
-    return {
-      state: 'failed',
-      detail: 'Othrys answers prompts only in tmux, so answer in the session itself',
-    }
-  }
-
-  const gone = await checkProcess({ route }) ?? await checkPane({ route })
-
-  if (gone) {
-    return gone
-  }
-
-  for (const [
-    i,
-    step,
-  ] of steps.entries()) {
-    const result = await run({
-      command: 'tmux',
-      args: [
-        '-S',
-        route.socket,
-        'send-keys',
-        '-t',
-        route.pane,
-        '-l',
-        '--',
-        step.keys,
-      ],
-    })
-    const failed = outcome({
-      result,
-      command: 'tmux',
-      typed: i > 0,
-    })
-
-    if (failed) {
-      return i > 0
-        ? {
-          state: 'delivery_unknown',
-          detail: `the answer was typed only in part${failed.detail ? `: ${failed.detail}` : ''}; check the session before answering again`,
-        }
-        : failed
-    }
-
-    await sleep({ ms: step.settleMs })
-  }
-
-  return { state: 'delivered' }
-}
-
 export async function terminalNotice({
   route,
   text,
@@ -762,13 +697,6 @@ export async function terminalNotice({
     return {
       result: 'gone',
       detail: 'worker process moved to another terminal; nothing was typed',
-    }
-  }
-
-  if (waitsOnHook({ attention: card.attention })) {
-    return {
-      result: 'deferred',
-      detail: 'worker is waiting on a permission or question; answer it before notifying',
     }
   }
 

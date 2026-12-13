@@ -693,6 +693,19 @@ test(
       what: 'the worker\'s first turn',
       check: () => worker.answered === 1,
     })
+    const audit = await titan.task({ key: 'audit' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        audit.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Which vendor list should I export?',
+      ],
+    })
     othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Vendors audited'),
@@ -710,6 +723,10 @@ test(
         && queue({ titanId: titan.id })?.working === true,
     })
 
+    const reportWake = session.received.find(text => text.includes('Vendors audited'))!
+    expect(reportWake).toContain('Waiting on the owner (1):')
+    expect(reportWake).toContain(`- ${audit.id}: Which vendor list should I export?`)
+
     await othrys.restart()
 
     const resumed = await until({
@@ -721,6 +738,8 @@ test(
       check: () => resumed.received.find(text => text.includes('restart cut your last turn')),
     })
     expect(cut).not.toContain('Read owner message')
+    expect(cut).toContain('Waiting on the owner (1):')
+    expect(cut).toContain(`- ${audit.id}: Which vendor list should I export?`)
   },
 )
 
@@ -779,26 +798,14 @@ test(
           'budget-decision',
         ],
       })
-      const decisionTask = await titan.task({ key: 'budget-decision' })
       await titan.as({ session }).run({
         args: [
-          'task',
-          'ask',
+          'send',
+          '--task',
           'budget-decision',
-          '--to',
-          'owner',
-          '--question',
+          '--to-owner',
+          '--text',
           'Which export format?',
-          '--context',
-          `The format determines the export implementation. [Export format](othrys-task:${decisionTask.id})`,
-          '--choice',
-          'CSV',
-          '--choice',
-          'JSON',
-          '--recommend',
-          '1',
-          '--reason',
-          'The format needs an owner choice',
         ],
       })
       await titan.owner({
@@ -825,7 +832,6 @@ test(
       )
       expect(updates.length).toBeLessThan(12_000)
       expect(wake).not.toContain('Long report body '.repeat(30))
-      expect(wake).toContain('Which export format?')
 
       expect(wake).toContain('titan.log')
       expect(wake).toContain('task.log')
@@ -1054,59 +1060,10 @@ test(
       ]) {
         const command = `cat -- '${path}'`
         expect(helperSession.received.at(-1)).toContain(command)
-        expect(await helperSession.useTool!({
-          tool: 'Bash',
-          input: { command },
-        }))
-          .toMatchObject({ behavior: 'allow' })
-        expect(await helperSession.useTool!({
-          tool: 'Bash',
-          input: { command: command + ' > /tmp/untrusted' },
-        }))
-          .toMatchObject({ behavior: 'deny' })
-
-        for (const search of [
-          `tail -n 50 -- '${path}'`,
-          `grep -n -e 'blocked' -- '${path}'`,
-        ]) {
-          expect(await helperSession.useTool!({
-            tool: 'Bash',
-            input: { command: search },
-          }))
-            .toMatchObject({ behavior: 'allow' })
-        }
       }
 
       expect(helperSession.received.at(-1)).toContain("tail -n <N> -- '<path>'")
       expect(helperSession.received.at(-1)).toContain("grep -e '<pattern>' -- '<path>'")
-      expect(await helperSession.useTool!({
-        tool: 'Bash',
-        input: {
-          command: `grep -n -e 'blocked' -- '${join(
-            root,
-            'tasks',
-            reservedTask.id,
-            'task.log',
-          )}'`,
-        },
-      })).toMatchObject({ behavior: 'deny' })
-
-      expect(await helperSession.useTool!({
-        tool: 'Bash',
-        input: {
-          command: `cat -- '${join(
-            root,
-            'tasks',
-            reservedTask.id,
-            'task.log',
-          )}'`,
-        },
-      })).toMatchObject({ behavior: 'deny' })
-      expect(await helperSession.useTool!({
-        tool: 'Bash',
-        input: { command: "cat -- '/etc/passwd'" },
-      }))
-        .toMatchObject({ behavior: 'deny' })
     } finally {
       await titan.owner({
         args: [
@@ -2234,7 +2191,6 @@ test(
     const recoveredReport = resumed.received.find(text => text.includes('Worker report awaiting restart'))!
     expect(recoveredReport).toMatch(/record "[^"\n]+" \S+ \[unhandled\]: Worker report awaiting restart/)
     expect(recoveredReport).toContain('titan.log')
-    expect(recoveredReport).toContain('Open decisions')
     const facts = readFileSync(
       join(
         process.env.OTHRYS_HOME!,

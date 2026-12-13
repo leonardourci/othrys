@@ -96,6 +96,7 @@ export async function titanSend({
           data: {
             ...(task ? { task: task.id } : {}),
             action,
+            ...(values['to-owner'] ? { toOwner: true } : {}),
             text,
             ...(text !== entered ? { enteredText: entered } : {}),
             ...(m.details ? { details: m.details } : {}),
@@ -116,7 +117,7 @@ export async function titanSend({
     },
   })
 
-  if (m.actor === TITAN_ACTOR || typeof result.message !== 'string') {
+  if (values['to-owner'] || m.actor === TITAN_ACTOR || typeof result.message !== 'string') {
     return result
   }
 

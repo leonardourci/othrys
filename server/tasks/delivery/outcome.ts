@@ -4,8 +4,6 @@ import { findCard } from '#tasks/push-rules.ts'
 import { decided } from '#core/decision.ts'
 import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 import { TitanError } from '#store/errors.ts'
-import { inform } from '#core/command-notices.ts'
-import { isOrdinaryOwnerQuestion, openAsks } from '#tasks/ask-state.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import type { Outcome } from './model.ts'
 
@@ -46,17 +44,6 @@ export function decideOutcome(
     })
   }
 
-  const closes = outcome ? openAsks({ card }) : undefined
-  const closesOwnerQuestion = closes?.some(ask => isOrdinaryOwnerQuestion({ ask }))
-
-  if (outcome && closesOwnerQuestion && meta.actor === TITAN_ACTOR) {
-    inform({
-      task: card.id,
-      reason: `Owner question closed without an answer when Titan marked the task ${outcome.state}`,
-      clear: `Review the owner question on task ${card.id} in the UI.`,
-    })
-  }
-
   return decided({
     state,
     meta,
@@ -70,7 +57,6 @@ export function decideOutcome(
       data: {
         before: card.outcome ?? null,
         after: outcome,
-        closes: closes?.map(ask => ask.id),
         card: {
           title: card.title,
           workspace: card.workspace,

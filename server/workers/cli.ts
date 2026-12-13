@@ -56,7 +56,6 @@ export const START_FLAGS = [
   'account',
   'model',
   'effort',
-  'mode',
   'fast',
   'prompt',
   'tool',

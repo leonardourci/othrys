@@ -1,5 +1,4 @@
 import { inform } from '#core/command-notices.ts'
-import { ownerQuestionGroups, decisionKey } from '#tasks/question-groups.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { queueCardInput, validateCardInput } from '#workers/card-input.ts'
@@ -43,7 +42,6 @@ import { queuePosition, workerQueue } from '#workers/queue.ts'
 import { SPEND_EVENTS, taskSpend } from '#workers/task-spend.ts'
 import { readEvents, scanEventFacts } from './event-log.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
-import { askRows, askCommand } from '#tasks/asks.ts'
 import { readThread } from '#titan/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { moveTask } from '#tasks/move.ts'
@@ -99,27 +97,14 @@ export const TASK_OPTIONS: Options = {
   via: { type: 'string' },
   command: { type: 'string' },
   rule: { type: 'string' },
-  answer: { type: 'string' },
   model: { type: 'string' },
   effort: { type: 'string' },
-  mode: { type: 'string' },
   fast: { type: 'string' },
   'in-place': { type: 'boolean' },
   safe: { type: 'boolean' },
   discard: { type: 'boolean' },
-  question: { type: 'string' },
-  context: { type: 'string' },
-  evidence: { type: 'string' },
-  choice: {
-    type: 'string',
-    multiple: true,
-  },
-  recommend: { type: 'string' },
-  'details-file': { type: 'string' },
   kind: { type: 'string' },
   text: { type: 'string' },
-  to: { type: 'string' },
-  undelivered: { type: 'boolean' },
   'from-message': { type: 'string' },
   file: { type: 'string' },
   url: { type: 'string' },
@@ -127,7 +112,6 @@ export const TASK_OPTIONS: Options = {
   merge: { type: 'string' },
   clear: { type: 'boolean' },
   until: { type: 'string' },
-  'still-needed': { type: 'boolean' },
   'wait-for': { type: 'string' },
   'ready-when': { type: 'string' },
   every: { type: 'string' },
@@ -253,26 +237,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     })
   }
 
-  if (action === 'questions') {
-    const state = loadTitan({ titanId }).state
-    const groups = ownerQuestionGroups({ state }).map(group => ({
-      task: group.card.id,
-      title: group.card.title,
-      count: group.decisions.length,
-      questions: group.decisions.map(decision => ({
-        key: decisionKey({ decision }),
-        kind: decision.kind,
-        question: decision.text,
-      })),
-      choices: group.choices,
-    }))
-
-    return {
-      groups: groups.length ? groups : 'none: no owner questions',
-      count: groups.length,
-    }
-  }
-
   if (action === 'landing') {
     return await taskLandingCommand({
       titanId,
@@ -289,7 +253,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       titanId,
       ref: positionals[1],
       url: values.url as string | undefined,
-      fromMessage: values['from-message'] as string | undefined,
       meta: m,
     })
   }
@@ -343,7 +306,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
           when,
           every: values.every as string | undefined,
           until: values.until as string | undefined,
-          question: values.question as string | undefined,
         })
 
         return after === (task.reminder?.at ?? null) && !task.reminder?.dueAt
@@ -365,56 +327,8 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     })
   }
 
-  if (action === 'permission') {
-    const reason = explained({ meta: m })
-    const choice = positionals[3]
-
-    if (choice !== 'allow' && choice !== 'deny') {
-      // A quoted "<task> <request>" arrives as one argument, so say what was parsed.
-      const got = positionals.slice(1).map(arg => `'${arg}'`)
-        .join(' ') || 'nothing'
-
-      throw new TitanError({
-        message: `Use task permission <task> <request> allow|deny (got ${got})`,
-        code: 'VALIDATION_ERROR',
-        help: ['Pass the task, the request id and allow or deny as separate arguments'],
-      })
-    }
-
-    let answer: unknown
-
-    try {
-      answer = typeof values.answer === 'string' ? JSON.parse(values.answer) : undefined
-    } catch {
-      throw new TitanError({
-        message: '--answer must be JSON',
-        code: 'VALIDATION_ERROR',
-      })
-    }
-
-    return askHost({
-      titanId,
-      body: {
-        action: 'permission',
-        task: required({
-          value: positionals[1],
-          what: 'task id',
-        }),
-        request: required({
-          value: positionals[2],
-          what: 'request id',
-        }),
-        choice,
-        ...(answer !== undefined ? { answer } : {}),
-        actor: m.actor,
-        ...(reason ? { reason } : {}),
-        ...(m.details ? { details: m.details } : {}),
-      },
-    })
-  }
-
   if (action === 'send') {
-    if (values.mode !== undefined || values.fast !== undefined) {
+    if (values.fast !== undefined) {
       throw new TitanError({
         message: 'task send takes harness, account, model and effort',
         code: 'VALIDATION_ERROR',
@@ -802,40 +716,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       help: [`Read tasks/${task.id}/task.log in Titan ${titanId} for its record`],
     }
 
-    if (task.asks?.length) {
-      shown.task.questionCount = task.asks.length
-      const unresolved = task.asks.filter(ask => !ask.answered && !ask.closed)
-      const resolved = task.asks.filter(ask => ask.answered || ask.closed).slice()
-        .reverse()
-      shown.task.openQuestions = unresolved.length
-      const questions = askRows({
-        card: {
-          ...task,
-          asks: [
-            ...unresolved,
-            ...resolved,
-          ],
-        },
-      })
-      shown.task.questions = questions.slice(
-        0,
-        TASK_DETAIL_LIMIT,
-      )
-        .map(question => {
-          const row = {
-            ...question,
-            question: clip({ text: question.question }),
-            state: clip({ text: question.state }),
-          }
-
-          if ('choices' in row && row.choices) {
-            row.choices = clip({ text: row.choices })
-          }
-
-          return row
-        })
-    }
-
     if (task.queueNote) {
       shown.task.handoff = clip({ text: task.queueNote })
     }
@@ -1122,20 +1002,9 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     })
   }
 
-  if (action === 'ask' || action === 'answer' || action === 'escalate' || action === 'close-question' || action === 'reopen-question' || action === 'reask'
-    || action === 'defer-question' || action === 'discuss-question') {
-    return await askCommand({
-      action,
-      positionals,
-      values,
-      titanId,
-      meta: m,
-    })
-  }
-
   if (action !== 'attach' && action !== 'detach') {
     throw new TitanError({
-      message: 'Use task create, list, show, ask, answer, escalate, history, updates, messages, rename, parent, arrange, send, start, copy, move, permission, sessions, attach or detach',
+      message: 'Use task create, list, show, history, updates, messages, rename, parent, arrange, send, start, copy, move, sessions, attach or detach',
       code: 'VALIDATION_ERROR',
     })
   }

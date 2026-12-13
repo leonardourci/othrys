@@ -227,9 +227,9 @@ function Code({
   const lang = language?.split(/\s/)[0]?.toLowerCase() ?? ''
 
   return (
-    <div className="code-block bg-background border border-line rounded-md my-(--block-gap) mx-0 min-w-0 [:is(.card,.ask)_&]:my-1">
+    <div className="code-block bg-background border border-line rounded-md my-(--block-gap) mx-0 min-w-0 [.card_&]:my-1">
       {lang && <span className="code-language block pt-1.5 px-2.5 pb-0 text-meta leading-[normal] font-mono font-normal not-italic text-muted">{lang}</span>}
-      <pre className="m-0 overflow-auto max-w-full p-2.5 text-code leading-(--chat-line) font-mono font-normal not-italic whitespace-pre [:is(.card,.ask)_&]:p-1.5 [:is(.card,.ask)_&]:text-[length:inherit] [:is(.card,.ask)_&]:leading-question">
+      <pre className="m-0 overflow-auto max-w-full p-2.5 text-code leading-(--chat-line) font-mono font-normal not-italic whitespace-pre [.card_&]:p-1.5 [.card_&]:text-[length:inherit] [.card_&]:leading-compact">
         <ProseCode block><ChatTokenText text={text} code /></ProseCode>
       </pre>
     </div>
@@ -253,7 +253,7 @@ function Table({
     cell,
     n,
   ) => (
-    <Cell key={n} style={align[n]} className="border border-line py-1.25 px-2.25 max-w-90 text-left [&:is(th)]:bg-raised [&:is(th)]:font-semibold [:is(.card,.ask)_&]:py-0.75 [:is(.card,.ask)_&]:px-1.25">{inline({
+    <Cell key={n} style={align[n]} className="border border-line py-1.25 px-2.25 max-w-90 text-left [&:is(th)]:bg-raised [&:is(th)]:font-semibold [.card_&]:py-0.75 [.card_&]:px-1.25">{inline({
       tokens: cell.tokens,
       openTask,
       columnLook,
@@ -263,7 +263,7 @@ function Table({
   ))
 
   return (
-    <div className="markdown-table overflow-auto max-w-full my-(--block-gap) mx-0 [:is(.card,.ask)_&]:my-1">
+    <div className="markdown-table overflow-auto max-w-full my-(--block-gap) mx-0 [.card_&]:my-1">
       <table className="border-collapse w-max min-w-full">
         <thead>
           <tr>

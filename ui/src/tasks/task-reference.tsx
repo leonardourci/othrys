@@ -6,7 +6,7 @@ import { CHIP_SOURCE } from '#web-titan/message-selection.ts'
 
 const stateIcons: Record<string, string> = {
   working: 'in_progress',
-  asks: 'needs_you',
+  'needs-you': 'needs_you',
   done: 'done',
   finished: 'check',
   stopped: 'parked',

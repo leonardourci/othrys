@@ -21,7 +21,6 @@ const OPTIONS = {
   label: { type: 'string' },
   model: { type: 'string' },
   effort: { type: 'string' },
-  mode: { type: 'string' },
   fast: { type: 'string' },
   main: { type: 'string' },
   provider: { type: 'string' },
@@ -129,7 +128,6 @@ function candidateList({
     'account',
     'model',
     'effort',
-    'mode',
   ] as const) {
     if (values[field] === '') {
       delete agent[field]
@@ -316,7 +314,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
       document: 'rules{<name>:{when,candidates[]}}, default[], main, workers{claude[],codex[]}, projects{<absolute path>:{claude[],codex[]}}, accounts{<name>:{provider,folder,label?}}',
       required: 'rules, workers, projects and accounts are objects that may be empty; default lists at least one candidate; main is optional',
       names: 'main and account orders name registered accounts of the matching provider; with no registered accounts, only claude:default and codex:default, the harnesses\' own logins',
-      candidate: '{harness, account?, model?, effort?, mode?, fast?}',
+      candidate: '{harness, account?, model?, effort?, fast?}',
       uniqueness: 'Each provider and account pair appears once per rule; a candidate without an account is its own pair',
       values: Object.fromEntries(HARNESSES.map(harness => [
         harness,
@@ -325,10 +323,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
             harness,
             setting: 'effort',
           }),
-          mode: harnessValues({
-            harness,
-            setting: 'mode',
-          }),
+
         },
       ])),
       apply: '{version:1, expected?:{revision}, patch}; patch is a JSON Merge Patch (RFC 7386): name only what changes, null removes a key, and a list replaces the whole list',

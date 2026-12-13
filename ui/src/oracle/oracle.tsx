@@ -69,7 +69,7 @@ export function Oracle({
   upgrade,
   startUpgrade,
   openTask,
-  answerTask,
+  discussTask,
   selectProject,
   openSettings,
   createTask,
@@ -105,7 +105,7 @@ export function Oracle({
     titan?: string
   }): unknown
   // Opens the task and Titan's composer, ready to reply about it.
-  answerTask({
+  discussTask({
     id,
     titan,
   }: {
@@ -437,7 +437,7 @@ export function Oracle({
 
     const openCard = ({ id }: { id: string }) => {
       if (elsewhere) {
-        answerTask({
+        discussTask({
           id,
           titan: result.titan,
         })

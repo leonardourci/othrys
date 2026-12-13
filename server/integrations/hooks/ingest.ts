@@ -1,6 +1,5 @@
 import { basename } from 'node:path'
 import { readFileSync, renameSync, rmSync } from 'node:fs'
-import { isDeepStrictEqual } from 'node:util'
 import { log } from '#core/diagnostics.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { decidePush } from '#tasks/push.ts'
@@ -19,7 +18,7 @@ import { canonical } from '#store/paths.ts'
 import { harvestTranscripts } from './harvest.ts'
 import type { FoundSettings } from '#workers/provider.ts'
 import { observedSettings } from './settings.ts'
-import { HARNESSES, TERMINAL_EVENTS, attend, isHookEnvelope, observe, type HookEnvelope } from './observe.ts'
+import { HARNESSES, TERMINAL_EVENTS, isHookEnvelope, observe, type HookEnvelope } from './observe.ts'
 import { applyDecision } from '#core/decision.ts'
 
 const HARVEST_AFTER = [
@@ -150,27 +149,10 @@ function ingest({
       at: entry.at,
       actor: `hook:${entry.harness}`,
     }
-    const taskAttention = writer.state.cards[writer.state.keys[key] ?? '']?.attention ?? []
-    const current = session?.attention ?? taskAttention.filter(item => item.key.startsWith('hook:'))
-    const attention = o.attend && attend({
-      current,
-      change: o.attend,
-    })
-
-    if (o.ifChanged && key in writer.state.keys && isDeepStrictEqual(
-      attention,
-      current,
-    )) {
-      continue
-    }
-
     let pushed = decidePush({
       state: writer.state,
       key,
-      input: attention ? {
-        ...card,
-        attention,
-      } : card,
+      input: card,
       meta: m,
     })
 
@@ -201,10 +183,7 @@ function ingest({
         pushed = decidePush({
           state: writer.state,
           key,
-          input: attention ? {
-            ...card,
-            attention,
-          } : card,
+          input: card,
           meta: m,
         })
       }
@@ -232,7 +211,7 @@ function ingest({
       })
     }
 
-    if (!o.ifMissing && !o.ifChanged && HARVEST_AFTER.includes(entry.event)
+    if (!o.ifMissing && HARVEST_AFTER.includes(entry.event)
       && key in writer.state.keys) {
       harvest.push(writer.state.keys[key]!)
     }

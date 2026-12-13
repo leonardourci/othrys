@@ -164,7 +164,7 @@ export function recoveryCandidates({
         || original.data.state !== 'queued'
         || original.data.worker || original.data.control || original.data.taskMessage
         || original.data.answers || original.data.accepted
-        || reply.answers || reply.accepted || /^\s*\//.test(original.data.text)) {
+        || reply.accepted || /^\s*\//.test(original.data.text)) {
       reason = 'the original plain message is not proven safe to resend'
     } else if (card.steering?.some(message => message.id === reply.id
         || message.reply === reply.id)) {

@@ -175,48 +175,6 @@ test(
 )
 
 test(
-  'what grows with a card stays out of state.json: an ask is kept in an append-only file and read back whole',
-  async () => {
-    const titan = await app.titan()
-    const asked = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Grows',
-      ],
-    })
-    const id = asked.card.id as string
-    const ask = await titan.owner({
-      args: [
-        'task',
-        'ask',
-        id,
-        '--to',
-        'owner',
-        '--question',
-        'Which one?',
-      ],
-    })
-    const dir = nativeHome().files.locateTask({ task: id })!.dir
-    const state = () => JSON.parse(read({
-      dir,
-      name: 'state.json',
-    }))
-    expect(state().card.asks).toHaveLength(1)
-
-    expect(state().histories['card.asks'].count).toBe(1)
-    expect(read({
-      dir,
-      name: 'card.asks.jsonl',
-    }).trim()
-      .split('\n')).toHaveLength(1)
-    expect(readSavedStateWithHistory({ dir }).card?.asks?.[0]?.id).toBe(ask.ask)
-  },
-)
-
-test(
   'a Titan message goes to its append-only file and state.json keeps only a pointer to it',
   async () => {
     const titan = await app.titan()
@@ -256,52 +214,42 @@ test(
   'a history cut short by a crash is repaired by the next write and lines past the pointer are not read',
   async () => {
     const titan = await app.titan()
-    const created = await titan.owner({
+    const send = ({ text }: { text: string }) => titan.owner({
       args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Torn',
+        'send',
+        '--text',
+        text,
       ],
     })
-    const id = created.card.id as string
-    const ask = ({ question }: { question: string }) => titan.owner({
-      args: [
-        'task',
-        'ask',
-        id,
-        '--to',
-        'owner',
-        '--question',
-        question,
-      ],
-    })
-    await ask({ question: 'First?' })
-    const dir = nativeHome().files.locateTask({ task: id })!.dir
+    await send({ text: 'First intent' })
+    const dir = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+    )
     const file = join(
       dir,
-      'card.asks.jsonl',
+      'fields.titanMessages.jsonl',
     )
     const pointed = JSON.parse(read({
       dir,
       name: 'state.json',
-    })).histories['card.asks'].prefixBytes
+    })).histories['fields.titanMessages'].prefixBytes
     appendFileSync(
       file,
-      '[0,{"id":"stray","question":"Unpublished?"}]\n[2,{"id":"cut sho',
+      '[0,{"id":"stray","text":"Unpublished intent"}]\n[2,{"id":"cut sho',
     )
 
-    expect(readSavedStateWithHistory({ dir }).card?.asks?.map(item => item.question)).toEqual(['First?'])
+    expect(readSavedStateWithHistory({ dir }).fields?.titanMessages?.map(item => item.text)).toEqual(['First intent'])
     expect(statSync(file).size).toBeGreaterThan(pointed)
 
     await app.restart({})
-    await ask({ question: 'Second?' })
+    await send({ text: 'Second intent' })
 
-    const asks = readSavedStateWithHistory({ dir }).card?.asks
-    expect(asks?.map(item => item.question)).toEqual([
-      'First?',
-      'Second?',
+    const messages = readSavedStateWithHistory({ dir }).fields?.titanMessages
+    expect(messages?.map(item => item.text)).toEqual([
+      'First intent',
+      'Second intent',
     ])
     expect(readFileSync(
       file,

@@ -19,7 +19,6 @@ import { labelsForEvent } from '#tasks/labels.ts'
 import { randomInt } from 'node:crypto'
 import { replayOwned } from './reducer.ts'
 import { draft } from './draft.ts'
-import { reconcileAsks, retireableReviewQuestions } from '#tasks/delivery/merge-questions.ts'
 import { pullRequestColumn } from '#tasks/delivery/link-column.ts'
 import { log } from './diagnostics.ts'
 import { durableEvent } from './event-policy.ts'
@@ -107,7 +106,6 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
         removal = false,
         also = [],
         transaction,
-        migrate = true,
       } = options
 
       if (!create) {
@@ -457,12 +455,6 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
       let attemptedWrite = false
 
       try {
-        for (const stage of stages) {
-          if (migrate) {
-            retireReviewQuestions({ writer: stage.writer })
-          }
-        }
-
         result = fn({
           writer: primary,
           writers,
@@ -1108,57 +1100,8 @@ export function eventWriter({
           writer.append({ event: column })
         }
       }
-
-      for (const question of reconcileAsks({
-        state,
-        event,
-      })) {
-        writer.append({
-          event: {
-            ...question,
-            seq: state.seq + 1,
-          },
-        })
-      }
-
-      switch (event.type) {
-        case 'task.edited':
-        case 'titan.configured':
-        case 'card.linked':
-        case 'card.outcome':
-        case 'titan.project':
-        case 'task.landing':
-        case 'task.moved-in':
-        case 'task.moved-out':
-        case 'task.project':
-          if (event.type === 'task.edited'
-              && before.cards[event.cardId]?.project === state.cards[event.cardId]?.project) {
-            break
-          }
-
-          retireReviewQuestions({
-            writer,
-            at: event.at,
-          })
-          break
-      }
     },
   }
 
   return writer
-}
-
-function retireReviewQuestions({
-  writer,
-  at = new Date().toISOString(),
-}: {
-  writer: Writer
-  at?: string
-}): void {
-  for (const review of retireableReviewQuestions({
-    state: writer.state,
-    at,
-  })) {
-    writer.append({ event: review })
-  }
 }

@@ -23,7 +23,6 @@ import { claudeProvider, type QueryFn } from '#workers/claude.ts'
 import { codexProvider, type SpawnCodex } from '#workers/codex.ts'
 import type { Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
-import { createPermissionBridge } from '#workers/permission-bridge.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#workers/reply-retry.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
@@ -698,22 +697,6 @@ export function createHost({
   }
 
   const {
-    denyForMessage,
-    expireEntry,
-    askPermission,
-    permission,
-    reconcilePermissions,
-    expireOrphans,
-  } = createPermissionBridge({
-    titanId,
-    live,
-    closing,
-    at,
-    write,
-    note,
-  })
-
-  const {
     pendingSteeringIds,
     inboxNotice,
     unnotifiedSteering,
@@ -787,8 +770,6 @@ export function createHost({
     folderOf,
     providerOf,
     environment,
-    expireEntry,
-    askPermission,
     pendingSteeringIds,
     inboxNotice,
     markRead,
@@ -812,7 +793,6 @@ export function createHost({
 
   const { set } = createLiveSettings({
     live,
-    at,
     write,
     hosted,
     record,
@@ -834,7 +814,6 @@ export function createHost({
     folderOf,
     record,
     holdCompact,
-    denyForMessage,
     open,
     ringSteering,
     unnotifiedSteering,
@@ -919,7 +898,6 @@ export function createHost({
     note,
     record,
     stoppedFor,
-    denyForMessage,
     helperPending,
     providerOf,
     environment,
@@ -1030,7 +1008,6 @@ export function createHost({
     note,
     interrupt,
     endOperation,
-    expireOrphans,
     send,
     helper,
     releaseCompact,
@@ -1153,8 +1130,6 @@ export function createHost({
       return { stopped: 'titan' }
     }
 
-    expireEntry({ entry })
-
     if (running) {
       await interruptEntry({ entry })
     } else {
@@ -1226,8 +1201,6 @@ export function createHost({
     if (!entry) {
       return { stopped: card.id }
     }
-
-    expireEntry({ entry })
 
     // Steering that was not the owner's stays pending and rings again with the next delivery.
     for (const id of clearedSteering) {
@@ -1487,8 +1460,6 @@ export function createHost({
 
     send,
 
-    permission,
-
     set,
 
     unconfirmed: ({
@@ -1603,8 +1574,6 @@ export function createHost({
       if (heldInscribeCompact({ state })) {
         releaseCompact({ card: TITAN_CARD })
       }
-
-      reconcilePermissions({ state })
 
       for (const card of Object.values(state.cards)) {
         const application = toolApplications.get(card.id)

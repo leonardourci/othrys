@@ -1,4 +1,3 @@
-import { QUESTION_HEADLINE, QUESTION_SOURCE, RecommendedBadge } from '#web-shared/ui/question-panel.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import type { MouseEvent, ReactNode } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -24,10 +23,6 @@ const KINDS: Record<UpdateKind, {
   told: {
     icon: 'send',
     label: 'Titan told the worker',
-  },
-  decision: {
-    icon: 'decision',
-    label: 'Decision',
   },
   status: {
     icon: 'agent',
@@ -94,7 +89,6 @@ function UpdateIcon({
 }) {
   const tones: Partial<Record<UpdateKind, string>> = {
     ask: 'bg-gold-wash text-gold',
-    decision: 'bg-gold-wash text-gold',
     titan: 'bg-update-titan text-teal',
     told: 'bg-update-told text-blue',
     link: 'bg-update-link text-purple',
@@ -144,7 +138,7 @@ function UpdateLine({
       <UpdateIcon kind={kind} icon={icon} label={label} />
       <div className="update-main grid min-w-0 grid-cols-content-action items-baseline gap-x-2.5 gap-y-0.75 [&_time]:text-meta [&_time]:leading-5.5 [&_time]:whitespace-nowrap [&_time]:text-muted [&>.update-title]:col-start-1 [&>.update-title]:col-end-auto [&>.update-title]:row-start-1 [&>:is(time,.tooltip-anchor)]:col-start-2 [&>:is(time,.tooltip-anchor)]:row-start-1 [&>:not(time,.tooltip-anchor)]:col-span-full">
         {at && <UpdateTime at={at} plain={plain} />}
-        {title && <div className="update-title leading-5.5 font-semibold wrap-anywhere in-[.update-decision]:text-gold [&_.card-link]:py-0 [&_.card-link]:align-update-icon [&_.card-link]:leading-4.5">{title}</div>}
+        {title && <div className="update-title leading-5.5 font-semibold wrap-anywhere [&_.card-link]:py-0 [&_.card-link]:align-update-icon [&_.card-link]:leading-4.5">{title}</div>}
         {children}
       </div>
     </div>
@@ -165,17 +159,9 @@ function UpdateText({ update }: { update: TaskUpdate }) {
 
 export function UpdateEntry({
   update,
-  index = 0,
-  count = 1,
 }: {
   update: TaskUpdate
-  index?: number
-  count?: number
 }) {
-  if (update.kind === 'decision') {
-    return <Decision update={update} index={index} count={count} />
-  }
-
   if (update.kind === 'report') {
     return (
       <Disclosure
@@ -212,108 +198,6 @@ export function UpdateEntry({
   )
 }
 
-function Answer({ decision }: { decision: NonNullable<TaskUpdate['decision']> }) {
-  if (!decision.answer) {
-    return <p className="muted">{decision.ask?.to === 'titan' ? 'Waiting for Titan' : decision.ask ? 'Waiting for your answer' : 'Waiting for an answer'}</p>
-  }
-
-  const you = decision.actor === 'You'
-
-  return (
-    <div className="decision-answer grid grid-cols-update items-start gap-1.5">
-      <UpdateIcon kind={you ? 'ask' : 'titan'} label={`Answered by ${you ? 'you' : decision.actor}`} />
-      <div className="decision-answer-text grid min-w-0 gap-0.5">
-        {decision.choice && <CollapsibleText text={decision.choice} />}
-        {decision.answer !== decision.choice && <CollapsibleText text={decision.answer} />}
-      </div>
-    </div>
-  )
-}
-
-function AskParts({
-  ask,
-  choice,
-}: {
-  ask: NonNullable<NonNullable<TaskUpdate['decision']>['ask']>
-  choice?: string
-}) {
-  const escalation = ask.escalation
-
-  return (
-    <>
-      {ask.from && <p className={QUESTION_SOURCE}>{ask.from} asked {ask.from === 'Titan' ? 'you' : 'Titan'}</p>}
-      {ask.context && <CollapsibleText text={ask.context} />}
-      {!!ask.options?.length && (
-        <ol className="decision-choices m-0 grid gap-0.5 pl-4.5 [&>li[aria-current]]:font-semibold [&>li[aria-current]]:text-gold">
-          {ask.options.map((
-            option,
-            i,
-          ) => (
-            <li key={option.label} aria-current={choice === option.label || undefined}>
-              <CollapsibleText text={option.label} />
-              {ask.recommended === i + 1 && <RecommendedBadge />}
-              {option.description && <CollapsibleText className="muted" text={option.description} />}
-            </li>
-          ))}
-        </ol>
-      )}
-      {escalation && (
-        <div className="decision-escalation grid gap-1 border-l-2 border-line pl-2">
-          <p className={QUESTION_SOURCE}>Titan asked you</p>
-          {escalation.reason && (
-            <CollapsibleText className={QUESTION_SOURCE} text={escalation.reason} />
-          )}
-          {escalation.question && (
-            <CollapsibleText className={QUESTION_HEADLINE} text={escalation.question} />
-          )}
-          {escalation.context && <CollapsibleText text={escalation.context} />}
-        </div>
-      )}
-      {ask.details && (
-        <Disclosure className="decision-details [&>summary]:text-meta [&>summary]:text-muted" title="Details">
-          <CollapsibleText text={ask.details} />
-        </Disclosure>
-      )}
-    </>
-  )
-}
-
-function Decision({
-  update,
-  index,
-  count,
-}: {
-  update: TaskUpdate
-  index: number
-  count: number
-}) {
-  const many = count > 1
-
-  return (
-    <>
-      <UpdateLine kind="decision" at={update.at} title={many ? `${count} decisions` : update.state} />
-      <ol className="decision-list mt-1.5 mr-0 mb-0 ml-7.5 grid list-none gap-2 p-0 [&>li]:grid [&>li]:gap-1 [&>li]:border-l-2 [&>li]:border-gold-line [&>li]:py-0.5 [&>li]:pr-0 [&>li]:pl-2.5">
-        {update.decision && (
-          <li key={update.id}>
-            <div className="decision-question flex min-w-0 items-baseline gap-1.5 [&>.collapsible-text]:min-w-0">
-              {many && <span className="decision-number inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-gold-wash text-meta text-gold">{index + 1}</span>}
-              <CollapsibleText className={QUESTION_HEADLINE} text={update.decision.question} />
-            </div>
-            {update.decision.ask && (
-              <AskParts
-                ask={update.decision.ask}
-                choice={update.decision.choice}
-              />
-            )}
-            <Answer decision={update.decision} />
-            {update.decision.reason && <CollapsibleText className="decision-why text-meta text-muted" text={update.decision.reason} />}
-          </li>
-        )}
-      </ol>
-    </>
-  )
-}
-
 function GroupHeading({
   group,
   open,
@@ -325,10 +209,6 @@ function GroupHeading({
   controls: string
   toggle(): void
 }) {
-  if (group.type === 'decisions') {
-    return <UpdateLine kind="decision" at={group.updates[0]!.at} title={`${group.updates.length} decisions`} />
-  }
-
   const workers = group.type === 'workers'
   const states = [...new Set(group.updates.map(update => stateLabel({ state: update.state })))].join(', ')
 
@@ -360,7 +240,7 @@ function toggleRow({ event }: { event: MouseEvent<HTMLLIElement> }) {
   const folds = [...row.querySelectorAll<HTMLDetailsElement>('details.update-fold')]
   const more = [...row.querySelectorAll<HTMLButtonElement>('.show-more')]
 
-  if (!folds.length && !more.length && !row.classList.contains('update-decision')) {
+  if (!folds.length && !more.length) {
     return
   }
 
@@ -400,13 +280,12 @@ export function UpdateRow({
   toggle(): void
 }) {
   const folded = group.type === 'workers' || group.type === 'changes'
-  const many = group.updates.length > 1
-  const heading = index === 0 && (folded || (many && group.type === 'decisions'))
+  const heading = index === 0 && folded
   const groupId = group.updates[0]!.id
 
   return (
     <li
-      className={`update-row border-b border-subtle px-1 py-2 transition-colors duration-fast ease-ui skip-offscreen-row first:pt-1.5 last:border-b-0 motion-reduce:transition-none hover:[&_.update-fold-chevron]:text-ink [&.update-group-continuation]:pt-0 [&.update-group-decisions>.update-entry>.update-line]:hidden [&.update-group-moment.update-group-continuation_.update-icon]:hidden [&.update-group-moment.update-group-continuation_.update-main]:col-start-2 [&.update-group-moment.update-group-continuation_.update-main>.tooltip-anchor:has(time)]:hidden [&:is(.update-decision,:has(.update-fold,.update-group-toggle,.show-more)):hover]:rounded-md [&:is(.update-decision,:has(.update-fold,.update-group-toggle,.show-more)):hover]:bg-hover/55 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pt-1.5 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pl-7.5 [&:not([data-update-group-end]):not(:has(.update-group-toggle[aria-expanded=false]))]:border-b-0 [.card_.task-updates_&]:py-1.25 update-group-${group.type}${index ? ' update-group-continuation' : ''}${update.kind === 'decision' ? ' update-decision' : ''}`}
+      className={`update-row border-b border-subtle px-1 py-2 transition-colors duration-fast ease-ui skip-offscreen-row first:pt-1.5 last:border-b-0 motion-reduce:transition-none hover:[&_.update-fold-chevron]:text-ink [&.update-group-continuation]:pt-0 [&.update-group-moment.update-group-continuation_.update-icon]:hidden [&.update-group-moment.update-group-continuation_.update-main]:col-start-2 [&.update-group-moment.update-group-continuation_.update-main>.tooltip-anchor:has(time)]:hidden [&:has(.update-fold,.update-group-toggle,.show-more):hover]:rounded-md [&:has(.update-fold,.update-group-toggle,.show-more):hover]:bg-hover/55 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pt-1.5 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pl-7.5 [&:not([data-update-group-end]):not(:has(.update-group-toggle[aria-expanded=false]))]:border-b-0 [.card_.task-updates_&]:py-1.25 update-group-${group.type}${index ? ' update-group-continuation' : ''}`}
       data-update={update.id}
       data-update-group={groupId}
       data-update-group-end={index === group.updates.length - 1 || undefined}
@@ -434,7 +313,7 @@ export function UpdateRow({
         )}
       </div>
       <div id={`${prefix}:${update.id}`} className="update-entry " hidden={folded && !open}>
-        <UpdateEntry update={update} index={index} count={group.updates.length} />
+        <UpdateEntry update={update} />
       </div>
     </li>
   )

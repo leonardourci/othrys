@@ -1,12 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { TitanError } from '#store/errors.ts'
 import type { ReplyRoute } from './reply-route.ts'
-import type { KeyStep } from '#integrations/hooks/answer.ts'
-import { waitsOnHook } from '#integrations/hooks/observe.ts'
-import { pressKey, pressKeys, typeInto, type Delivery } from '#integrations/hooks/terminal.ts'
+import { pressKey, typeInto, type Delivery } from '#integrations/hooks/terminal.ts'
 import { askHost } from '#core/server-state.ts'
-import { withWriter } from '#core/writer.ts'
-import { drainSpool } from '#integrations/hooks/ingest.ts'
 import type { ReplyRequest } from './reply.ts'
 
 export function routeName({ route }: { route: ReplyRoute }): string {
@@ -22,27 +18,18 @@ export async function deliver({
   reply,
   route,
   request,
-  keys,
 }: {
   titanId: string
   card: string
   reply: string
   route: ReplyRoute
   request: ReplyRequest
-  keys?: KeyStep[]
 }): Promise<Delivery> {
   const {
     text,
     key,
     confirm,
   } = request
-
-  if (keys && route.kind === 'tmux') {
-    return await pressKeys({
-      route,
-      steps: keys,
-    })
-  }
 
   if (route.kind === 'othrys') {
     return hostReply({
@@ -69,24 +56,7 @@ export async function deliver({
     return sent
   }
 
-  // Claude Code asks to confirm a model or effort change while its prompt cache is
-  // warm, with Yes selected, and an Enter at an empty prompt does nothing. A request
-  // the session opened meanwhile would take that Enter instead, so then none is pressed.
   await delay(CONFIRM_SETTLE_MS)
-
-  if (await withWriter({
-    titanId,
-    fn: ({ writer }) => {
-      drainSpool({ writer })
-
-      return waitsOnHook({ attention: writer.state.cards[card]?.attention })
-    },
-  })) {
-    return {
-      state: 'delivery_unknown',
-      detail: 'the command was sent, then the session opened a request, so Othrys pressed nothing more; answer it and any confirmation in the session',
-    }
-  }
 
   const answered = await pressKey({
     route,

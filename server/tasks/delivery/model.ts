@@ -74,7 +74,7 @@ export interface Link {
   }
 }
 
-export function pullRequestCanonicalizer({ cards }: {
+function pullRequestCanonicalizer({ cards }: {
   cards: Card[]
 }): ({ url }: { url: string }) => string {
   const links = cards.flatMap(card => card.links)

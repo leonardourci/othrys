@@ -53,7 +53,7 @@ export function failTitanInput({
 }) {
   const message = writer.state.titanMessages?.find(message => message.id === input)
 
-  const owner = message && ownerActor({ actor: message.actor })
+  const owner = message && !message.toOwner && ownerActor({ actor: message.actor })
 
   if (!message || message.received || message.stopped || message.failure || !owner) {
     return
@@ -96,7 +96,8 @@ export function receivedWith({
     ...carried,
   ])
 
-  return (state.titanMessages ?? []).filter(message => message.titan === config.titan.id
+  return (state.titanMessages ?? []).filter(message =>
+    !message.toOwner && message.titan === config.titan.id
     && ownerActor({ actor: message.actor }) && !message.received
     && taken.has(message.id))
     .map(message => message.id)

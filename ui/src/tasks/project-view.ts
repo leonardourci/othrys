@@ -13,7 +13,7 @@ export interface ProjectColumnData {
   title: string
   repositories: string[]
   cards: Card[]
-  asks?: number
+  needsYou?: number
   running?: number
 }
 
@@ -179,7 +179,7 @@ export function taskRollup({
   const needsYou = [
     observed,
     ...parts,
-  ].find(part => part.kind === 'asks')
+  ].find(part => part.kind === 'needs-you')
   const running = [
     observed,
     ...parts,
@@ -212,7 +212,7 @@ export function taskRollup({
 }
 
 export function statusPriority({ status }: { status: ObservedStatus }) {
-  if (status.kind === 'asks') {
+  if (status.kind === 'needs-you') {
     return 0
   }
 
@@ -306,7 +306,7 @@ export function projectColumns({
         actions,
       }).status,
     }))
-    column.asks = priorities.filter(priority => priority === 0).length
+    column.needsYou = priorities.filter(priority => priority === 0).length
     column.running = priorities.filter(priority => priority === 1).length
     column.cards.sort(compareTasks({
       state,

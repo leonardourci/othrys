@@ -63,10 +63,7 @@ export function TaskUpdates({
     card,
     events,
   })
-  const openOwnerQuestions = new Set(card.asks?.filter(ask => ask.audience === 'owner' && !ask.answered && !ask.closed)
-    .map(ask => ask.id))
-  const history = timeline.filter(update => !openOwnerQuestions.has(update.id))
-  const groups = groupUpdates({ updates: history.toReversed() })
+  const groups = groupUpdates({ updates: timeline.toReversed() })
   const shown = oldestFirst ? groups : groups.toReversed()
   const rows = shown.flatMap(group => group.updates.map((
     update,

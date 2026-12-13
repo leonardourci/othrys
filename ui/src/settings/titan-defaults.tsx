@@ -19,10 +19,6 @@ const FIELDS = [
     field: 'effort',
     label: 'Effort',
   },
-  {
-    field: 'mode',
-    label: 'Mode',
-  },
 ] as const
 
 function DefaultsRow({
@@ -41,7 +37,7 @@ function DefaultsRow({
   account?: string
   folder?: string
   value: AgentDefaults
-  inheritedLabels: Required<AgentDefaults>
+  inheritedLabels: Required<Pick<AgentDefaults, 'model' | 'effort'>>
   command: Command
   connected: boolean
   change({ next }: { next: AgentDefaults }): void
@@ -113,12 +109,10 @@ function DefaultsRow({
 const PROVIDER_UNSET = {
   model: 'Login’s model',
   effort: 'Model’s effort',
-  mode: 'Bypass permissions (built in)',
 }
 const ACCOUNT_UNSET = {
   model: 'Provider’s model',
   effort: 'Provider’s effort',
-  mode: 'Provider’s mode',
 }
 
 function replaceOrRemoveEmptyEntry({

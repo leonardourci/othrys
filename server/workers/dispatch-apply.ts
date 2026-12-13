@@ -17,10 +17,7 @@ import type { DispatchProposal } from './model.ts'
 import { canonical, checkDispatch, mergePatch, outOfDate, patchChanges, type DispatchChange, type DispatchDocument, type DispatchIssue } from './dispatch-check.ts'
 import { loginFolder, lockedDocument, saveDispatch, type Account } from './dispatch-config.ts'
 import { readSettingsFile } from '#settings/file.ts'
-import { raisesPermission, workerMode } from './permission-level.ts'
-import { titanCandidate } from '#titan/agent-choice.ts'
-import { titanActor, requestEnv } from '#core/request-context.ts'
-import { loadTitan } from '#core/store.ts'
+import { titanActor } from '#core/request-context.ts'
 import { isDeepStrictEqual } from 'node:util'
 
 type Fields = Record<string, unknown>
@@ -147,74 +144,6 @@ function eventMeta({ meta }: { meta: Meta }): Meta {
   return event
 }
 
-function raisesCandidatePermission({
-  titanId,
-  before,
-  after,
-}: {
-  titanId: string
-  before: DispatchDocument
-  after: DispatchDocument
-}): boolean {
-  const callerTitanId = requestEnv().OTHRYS_TITAN || titanId
-  const state = loadTitan({ titanId: callerTitanId }).state
-  // The running harness is the fallback Titan keeps; its own configured agent would hide what the rules change.
-  const previousTitan = titanCandidate({
-    state: { cards: state.cards },
-    dispatch: before,
-  })
-  const nextTitan = titanCandidate({
-    state: { cards: state.cards },
-    dispatch: after,
-  })
-
-  if (raisesPermission({
-    beforeHarness: previousTitan.harness,
-    harness: nextTitan.harness,
-    before: previousTitan.mode,
-    after: nextTitan.mode,
-  })) {
-    return true
-  }
-
-  const lists = [
-    {
-      previous: before.default,
-      next: after.default,
-    },
-    ...Object.entries(after.rules).map(([
-      name,
-      rule,
-    ]) => ({
-      previous: before.rules[name]?.candidates ?? [],
-      next: rule.candidates,
-    })),
-  ]
-
-  return lists.some(({
-    previous,
-    next,
-  }) => next.some(candidate => {
-    const prior = previous.find(item => {
-      return item.harness === candidate.harness && item.account === candidate.account
-    })
-
-    return raisesPermission({
-      harness: candidate.harness,
-      before: workerMode({
-        state,
-        harness: candidate.harness,
-        mode: prior?.mode,
-      }),
-      after: workerMode({
-        state,
-        harness: candidate.harness,
-        mode: candidate.mode,
-      }),
-    })
-  }))
-}
-
 function changeDescription({ change }: { change: DispatchChange }): string {
   const [
     , section,
@@ -253,10 +182,9 @@ function changeDescription({ change }: { change: DispatchChange }): string {
     const edit = edits[0]
 
     if (edits.length === 1 && edit) {
-      const setting = edit.key === 'mode' ? 'permissions' : edit.key
       const value = edit.value === undefined ? 'default' : String(edit.value)
 
-      return `${rule}’s ${setting} to ${value}`
+      return `${rule}’s ${edit.key} to ${value}`
     }
   }
 
@@ -411,17 +339,6 @@ export async function applyDispatch({
         inform({
           reason: 'Dispatch settings applied directly; confirmation is no longer needed',
           clear: 'Use othrys rule show to inspect dispatch settings',
-        })
-      }
-
-      if (titanActor({ actor: meta.actor }) && raisesCandidatePermission({
-        titanId,
-        before: document,
-        after,
-      })) {
-        inform({
-          reason: 'Dispatch candidate permission level increased',
-          clear: 'Change the dispatch candidate’s permission mode in Settings.',
         })
       }
 

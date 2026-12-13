@@ -2,12 +2,8 @@ import type { SourceNote } from '#tasks/model.ts'
 import type { ChildProcess } from 'node:child_process'
 import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
-import type { AgentRef, AgentSettings, PermissionRequest } from './model.ts'
+import type { AgentRef, AgentSettings } from './model.ts'
 
-export type PermissionDecision = ({ behavior: 'allow' } & Pick<PermissionRequest, 'answers' | 'values'>) | {
-  behavior: 'deny'
-  message: string
-}
 export type HostedText = {
   type: 'text'
   id: string
@@ -125,18 +121,6 @@ export type InputReceipt = {
   at?: string
   stopped?: true
 }
-// Submitted means handed to the SDK callback or native pipe, not acknowledged by the model.
-export type AnswerReceipt = {
-  answerId: string
-  permission: string
-  phase: 'received' | 'submitted' | 'aborted' | 'failed' | 'unknown'
-}
-export type NativePermission = {
-  id: string
-  tool: string
-  input: Record<string, unknown>
-  description?: string
-} & Pick<PermissionRequest, 'questions' | 'form'>
 export type NativeWork = {
   runningTurns: string[]
   runningTools: string[]
@@ -176,15 +160,6 @@ export type HostedFact = {
   type: 'input'
   receipt: InputReceipt
 } | {
-  type: 'permission'
-  request: NativePermission
-} | {
-  type: 'answer'
-  receipt: AnswerReceipt
-} | {
-  type: 'permission-ended'
-  id: string
-} | {
   type: 'turn-ended'
   outcome: TurnOutcome
 } | {
@@ -200,33 +175,15 @@ export type HostedEvent = 'working' | 'finished' | 'carried' | HostedText | {
   type: 'work'
   work: NativeWork
 }
-export type AskPermission = ({
-  id,
-  tool,
-  input,
-  signal,
-  description,
-  questions,
-  form,
-}: {
-  id: string
-  tool: string
-  input: Record<string, unknown>
-  signal: AbortSignal
-  description?: string
-} & Pick<PermissionRequest, 'questions' | 'form'>) => Promise<PermissionDecision>
-
 export interface HostedSession {
   toolsRevision?: string
   id: string
   path?: string
   run({
     input,
-    permission,
     observe,
   }: {
     input: AsyncIterable<HostedInput>
-    permission: AskPermission
     // Runs before bounded viewer queues. A failure reason stops the session.
     observe?({ event }: { event: HostedEvent }): string | void
   }): AsyncIterable<HostedEvent>
@@ -234,8 +191,6 @@ export interface HostedSession {
   attach(): AsyncIterable<HostedEvent>
   snapshot(): {
     work: NativeWork
-    permissions: NativePermission[]
-    answers: AnswerReceipt[]
     outcome?: TurnOutcome
   }
   set({
@@ -260,9 +215,7 @@ export interface ModelOption {
   label: string
   resolvedModel?: string
   isDefault?: boolean
-  // The effort and permission mode the harness runs this model with when none is chosen.
   defaultEffort?: string
-  defaultMode?: string
   // The model has a Fast tier.
   fast?: true
 }
@@ -322,7 +275,7 @@ export async function titanFastReaches({
 
 export interface Provider {
   compact?: true
-  // The harness's own list, the same in every folder: a model's defaultEffort is its own and defaultMode is unset.
+  // KEEP: The provider catalog is independent of folder settings.
   models({
     cwd,
     env,
@@ -330,7 +283,6 @@ export interface Provider {
     cwd: string
     env: NodeJS.ProcessEnv
   }): Promise<ModelOption[]>
-  // The list with the effort and permission mode the folder's settings start a session with.
   defaults({
     cwd,
     env,

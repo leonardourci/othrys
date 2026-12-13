@@ -1,7 +1,6 @@
 import { withWriter } from '#core/writer.ts'
 import { loadTitan } from '#core/store.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { fireReminders } from '#tasks/fire-reminders.ts'
 import { emptyTitan, reduce, replay } from '#core/reducer.ts'
 import { cardDoneDeadline } from '#tasks/retention-rules.ts'
 import { settles } from '#projects/copies.ts'
@@ -104,7 +103,7 @@ test(
     expect(again).toMatchObject({
       launch: 'steered',
       worker: (await titan.task({ key: 'build' })).worker,
-      unapplied: ['--account, --model, --effort, --mode or --fast'],
+      unapplied: ['--account, --model, --effort or --fast'],
     })
     await until({
       what: 'the worker to hear the start prompt',
@@ -114,46 +113,6 @@ test(
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toEqual([worker])
 
     const session = await titan.chat({ text: 'what does the export need?' })
-    const asked = await titan.as({ session }).run({
-      args: [
-        'task',
-        'ask',
-        'build',
-        '--to',
-        'owner',
-        '--question',
-        'Include archived invoices?',
-        '--context',
-        `Archived invoices change the export totals. After your choice I will implement the filter. [Export](othrys-task:${(await titan.task({ key: 'build' })).id})`,
-        '--choice',
-        'Only open',
-        '--choice',
-        'Include archived',
-        '--recommend',
-        '1',
-        '--reason',
-        'Only the owner knows the accounting rule',
-      ],
-    })
-    expect((await titan.task({ key: 'build' })).status).toBe('needs you')
-
-    await titan.owner({
-      args: [
-        'task',
-        'answer',
-        'build',
-        asked.ask,
-        '--text',
-        'No, only open ones',
-      ],
-    })
-    await until({
-      what: 'the answer to reach Titan, who asked',
-      check: () => session.received.some(message => message.includes('No, only open ones')),
-    })
-    expect((await titan.task({ key: 'build' })).status).not.toBe('needs you')
-    expect(worker.received.some(message => message.includes('No, only open ones'))).toBe(false)
-
     await workerLine({
       titan,
       key: 'build',
@@ -187,72 +146,6 @@ test(
       reasons: [],
       unmet: [],
     })
-  },
-)
-
-test(
-  'a still-needed request asks Titan to verify an owner question and close it with evidence or keep it, and leaves the question open',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'report',
-        '--title',
-        'Monthly report',
-      ],
-    })
-    const card = await titan.task({ key: 'report' })
-    const session = await titan.chat({ text: 'plan the monthly report' })
-    const asked = await titan.as({ session }).run({
-      args: [
-        'task',
-        'ask',
-        'report',
-        '--to',
-        'owner',
-        '--question',
-        'Include refunds?',
-        '--context',
-        'Refunds change the totals.',
-        '--reason',
-        'Only the owner knows the accounting rule',
-      ],
-    })
-
-    const request = await titan.owner({
-      args: [
-        'task',
-        'discuss-question',
-        'report',
-        asked.ask,
-        '--still-needed',
-      ],
-    })
-    expect(request.clarification).toBe(asked.ask)
-    await until({
-      what: 'Titan to receive the still-needed request',
-      check: () => session.received.some(message => message.includes('Still needed?')),
-    })
-    const received = session.received.find(message => message.includes('Still needed?'))
-    expect(received).toMatch(new RegExp(`othrys task close-question ${card.id} ${asked.ask} --reason "[^"]+" --evidence "[^"]+"`))
-    expect(received).toContain('not an answer')
-
-    const shown = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'report',
-        '--full',
-      ],
-    })
-    const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
-    expect(question.answered).toBeUndefined()
-    expect(question.closed).toBeUndefined()
-    expect((await titan.task({ key: 'report' })).status).toBe('needs you')
   },
 )
 
@@ -324,7 +217,7 @@ test(
 )
 
 test(
-  'a start on a held task goes ahead and lists the hold, with the command that releases it, once on the card, and a failed or retried start adds nothing',
+  'a start on a held task lists its hold once on the card, and a failed or retried start adds nothing',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'held' })
@@ -375,7 +268,7 @@ test(
     expect(started.open).toEqual([
       expect.objectContaining({
         reason: 'held for discussion: Rename the API',
-        clear: expect.stringContaining(`task ${card.id} in the UI`),
+        clear: expect.stringContaining(`Discuss task ${card.id} in chat`),
       }),
     ])
     const worker = await titan.agent({ cwd: folder })
@@ -388,7 +281,7 @@ test(
 )
 
 test(
-  'a hold releases with an older or agent message, with a notice, and an owner go message releases it without a notice',
+  'a hold releases with a recorded message and refuses a missing message',
   async () => {
     const titan = await othrys.titan()
     const before = await titan.owner({
@@ -436,20 +329,7 @@ test(
           'Proceed with the rename',
         ],
       })).message
-      const go = await titan.owner({
-        args: [
-          'task',
-          'ask',
-          'still-held',
-          '--to',
-          'owner',
-          '--kind',
-          'go',
-          '--question',
-          'Proceed with the rename?',
-        ],
-      })
-      const released = await titan.owner({
+      await titan.owner({
         args: [
           'task',
           'release',
@@ -460,18 +340,6 @@ test(
           'Released',
         ],
       })
-      expect(released.notices).toBeDefined()
-      const releasedTask = (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'still-held',
-          '--full',
-        ],
-      })).task
-      const answeredGo = releasedTask.asks.find((ask: { id: string }) => ask.id === go.ask)
-      expect(answeredGo.choice).toBe('Go')
-      expect(answeredGo.fromMessage ?? null).toBeNull()
       expect((await titan.task({ key: 'still-held' })).hold).toBeUndefined()
       expect((await titan.ownerRefused({
         args: [
@@ -623,15 +491,6 @@ test(
     expect(instructions.indexOf('Description updated:\n\nShow the usage and its context window'))
       .toBeLessThan(instructions.indexOf('Description updated:\n\n(Description cleared.)'))
 
-    await titan.as({ session: worker }).run({
-      args: [
-        'task',
-        'ask',
-        first.card.id,
-        '--question',
-        'Which ring do you mean?',
-      ],
-    })
     expect(await titan.owner({ args: create })).toMatchObject({
       launch: 'started',
       worker: first.worker,
@@ -916,29 +775,6 @@ test(
       hold: 'The owner wants to talk first',
     })
     expect(othrys.claude.sessions.some(session => session.cwd === folder)).toBe(false)
-    const questionPage = await titan.page()
-    const goQuestion = await questionPage.send({
-      name: 'task',
-      args: [
-        'ask',
-        held.card.id,
-        '--to',
-        'owner',
-        '--kind',
-        'go',
-        '--question',
-        'Rename the API now?',
-        '--context',
-        `Go starts the rename. [Card](othrys-task:${encodeURIComponent(held.card.id)})`,
-        '--actor',
-        'titan',
-        '--reason',
-        'The owner wants to talk first',
-      ],
-    })
-    questionPage.close()
-    expect(goQuestion).toMatchObject({ ask: expect.any(String) })
-
     const waiting = await titan.owner({
       args: [
         'task',
@@ -986,65 +822,9 @@ test(
 )
 
 test(
-  'a start with an open question goes ahead and lists it with the command that answers it, and a create that cannot start notes why once however often it is retried',
+  'a create that cannot start notes why once however often it is retried',
   async () => {
     const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'archive' })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Archive invoices',
-        '--key',
-        'archive',
-        '--folder',
-        folder,
-        '--brief',
-        'Archive the old invoices',
-      ],
-    })
-    const card = await titan.task({ key: 'archive' })
-    const asked = await titan.owner({
-      args: [
-        'task',
-        'ask',
-        'archive',
-        '--to',
-        'owner',
-        '--question',
-        'Archive paid invoices too?',
-        '--context',
-        `Paid invoices leave the totals. After your choice I will start the archive. [Archive](othrys-task:${card.id})`,
-        '--choice',
-        'Only unpaid',
-        '--choice',
-        'Paid too',
-        '--recommend',
-        '1',
-        '--actor',
-        'titan',
-        '--reason',
-        'Only the owner knows the rule',
-      ],
-    })
-
-    const started = await titan.owner({
-      args: [
-        'task',
-        'start',
-        'archive',
-      ],
-    })
-    expect(started.open).toEqual([
-      expect.objectContaining({
-        reason: expect.stringContaining(asked.ask),
-        clear: expect.stringContaining(`othrys answer ${card.id} ${asked.ask}`),
-      }),
-    ])
-    expect((await titan.agent({ cwd: folder })).received[0]).toContain('Archive the old invoices')
-
     const sketches = titan.folder({ name: 'sketches' })
     await titan.owner({
       args: [
@@ -1365,7 +1145,7 @@ test(
 )
 
 test(
-  'only Titan or the owner marks a task done: worker done lines, merged pull requests, turns and unfinished sub-tasks leave the state alone, and done closes open questions',
+  'only Titan or the owner marks a task done: worker done lines, merged pull requests, turns and unfinished sub-tasks leave the state alone',
   async () => {
     const titan = await othrys.titan()
     const full = async () => (await titan.owner({
@@ -1442,24 +1222,7 @@ test(
     expect((await full()).doneAt).toBeUndefined()
     expect(await status()).toBe('idle')
 
-    const asked = await titan.owner({
-      args: [
-        'task',
-        'ask',
-        'release',
-        '--to',
-        'owner',
-        '--question',
-        'Publish the release notes?',
-        '--context',
-        'The notes go to every customer.',
-        '--actor',
-        'titan',
-      ],
-    })
-    expect(await status()).toBe('needs you')
-
-    const marked = await titan.owner({
+    await titan.owner({
       args: [
         'outcome',
         'release',
@@ -1472,13 +1235,6 @@ test(
     })
     const done = await full()
     expect(done.doneAt).toBeTypeOf('string')
-    expect(done.asks.find((ask: { id: string }) => ask.id === asked.ask).closed).toMatchObject({
-      id: marked.event.id,
-      reason: 'task marked done',
-    })
-    const unansweredWhenDone = expect.objectContaining({ reason: 'Owner question closed without an answer when Titan marked the task done' })
-    expect(marked.notices).toContainEqual(unansweredWhenDone)
-    expect((await titan.task({ key: 'release' })).notices).toContainEqual(unansweredWhenDone)
     expect(await status()).toBe('done')
     expect((await titan.task({ key: 'release-part' })).status).not.toBe('done')
 
@@ -1521,33 +1277,13 @@ test(
     expect((await full()).doneAt).toBeUndefined()
     expect(await status()).toBe('idle')
 
-    const reopenedQuestion = await titan.owner({
-      args: [
-        'task',
-        'ask',
-        'release',
-        '--to',
-        'owner',
-        '--question',
-        'Publish the revised notes?',
-        '--context',
-        'The notes changed after the task reopened.',
-        '--actor',
-        'titan',
-      ],
-    })
-    expect(await status()).toBe('needs you')
-    const undone = await titan.owner({
+    await titan.owner({
       args: [
         'undo',
         cleared.event.id,
       ],
     })
-    expect(undone.notices ?? []).not.toContainEqual(expect.objectContaining({ reason: expect.stringContaining('Owner question closed without an answer') }))
     expect(await status()).toBe('done')
-    const restored = await full()
-    const question = restored.asks.find((ask: { id: string }) => ask.id === reopenedQuestion.ask)
-    expect(question?.closed?.reason).toBe('task marked done')
   },
 )
 
@@ -1884,8 +1620,8 @@ test(
         }
       },
     })).toMatchObject({
-      asks: 0,
-      projects: [expect.objectContaining({ asks: 0 })],
+      needsYou: 0,
+      projects: [expect.objectContaining({ needsYou: 0 })],
     })
   },
 )
@@ -2196,492 +1932,6 @@ test(
       }),
     })).code).toBe('VALIDATION_ERROR')
     expect(snapshot()).toEqual(before)
-  },
-)
-
-test(
-  'owner question presentation defaults carry notices, invalid choices stay invalid, and updates never ask for a decision',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({
-      key: 'questions',
-      harness: 'codex',
-    })
-    const session = await titan.chat({ text: 'Decide export scope' })
-    const asTitan = titan.as({ session })
-    const card = await titan.task({ key: 'questions' })
-    const context = `Archived invoices change totals. After the answer I will build the export. [Export \\[scope\\]](othrys-task:${card.id})`
-    const asWorker = titan.as({ session: worker })
-    const managed = await asTitan.run({
-      args: [
-        'task',
-        'ask',
-        'questions',
-        '--to',
-        'owner',
-        '--question',
-        'Choose an export format?',
-        '--choice',
-        'CSV',
-        '--choice',
-        'JSON',
-      ],
-    })
-    const deferred = await asWorker.run({
-      args: [
-        'task',
-        'defer-question',
-        'questions',
-        managed.ask,
-        '--until',
-        '2099-01-01T09:00:00Z',
-      ],
-    })
-    expect(deferred.notices).toBeDefined()
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'questions',
-        '--full',
-      ],
-    })).task.asks).toContainEqual(expect.objectContaining({
-      id: managed.ask,
-      deferredUntil: '2099-01-01T09:00:00.000Z',
-    }))
-    const discussed = await asWorker.run({
-      args: [
-        'task',
-        'discuss-question',
-        'questions',
-        managed.ask,
-        '--text',
-        'CSV works with the existing importer',
-      ],
-    })
-    expect(discussed.notices).toBeDefined()
-    const answered = await asWorker.run({
-      args: [
-        'task',
-        'answer',
-        'questions',
-        managed.ask,
-        '--choice',
-        'CSV',
-      ],
-    })
-    expect(answered.notices).toBeDefined()
-    const reopened = await asWorker.run({
-      args: [
-        'task',
-        'reopen-question',
-        'questions',
-        managed.ask,
-      ],
-    })
-    expect(reopened.event).toBeDefined()
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'questions',
-        '--full',
-      ],
-    })).task.asks.find((ask: { id: string }) => ask.id === managed.ask).answered).toBeUndefined()
-    await asTitan.run({
-      args: [
-        'task',
-        'close-question',
-        'questions',
-        managed.ask,
-      ],
-    })
-    const fields = [
-      [
-        '--question',
-        'Include archived invoices?',
-      ],
-      [
-        '--context',
-        context,
-      ],
-      [
-        '--choice',
-        'Only open',
-        '--choice',
-        'Include archived',
-      ],
-      [
-        '--recommend',
-        '1',
-      ],
-    ]
-
-    const accepted = async ({ args }: { args: string[] }) => {
-      const result = await asTitan.run({ args })
-      expect(result.notices).toBeDefined()
-      expect((await titan.task({ key: 'questions' })).notices).toBeDefined()
-      await asTitan.run({
-        args: [
-          'task',
-          'close-question',
-          'questions',
-          result.ask,
-          '--reason',
-          'Presentation checked',
-          '--evidence',
-          'The question was recorded',
-        ],
-      })
-    }
-
-    for (let omitted = 0; omitted < fields.length; omitted++) {
-      const args = [
-        'task',
-        'ask',
-        'questions',
-        '--to',
-        'owner',
-        ...fields.filter((
-          _,
-          index,
-        ) => index !== omitted).flat(),
-        '--reason',
-        'Accounting decision',
-      ]
-
-      if (omitted === 0 || omitted === 2) {
-        expect((await asTitan.refused({ args })).code).toBe('VALIDATION_ERROR')
-      } else {
-        await accepted({ args })
-      }
-    }
-
-    await accepted({
-      args: [
-        'task',
-        'ask',
-        'questions',
-        '--to',
-        'owner',
-        ...fields[0]!,
-        ...fields[1]!,
-        '--choice',
-        'Only open',
-        '--recommend',
-        '1',
-        '--reason',
-        'Accounting decision',
-      ],
-    })
-
-    for (const question of [
-      '?',
-      'Ready for review',
-      'Ship CSV? Or JSON?',
-    ]) {
-      await accepted({
-        args: [
-          'task',
-          'ask',
-          'questions',
-          '--to',
-          'owner',
-          '--question',
-          question,
-          ...fields.slice(1).flat(),
-          '--reason',
-          'Accounting decision',
-        ],
-      })
-    }
-
-    for (const badContext of [
-      'Totals change after the answer.',
-      `[Export](othrys-task:${card.id})`,
-      '[Wrong](othrys-task:another-card)',
-      `Totals change after the answer. ](othrys-task:${card.id})`,
-    ]) {
-      await accepted({
-        args: [
-          'task',
-          'ask',
-          'questions',
-          '--to',
-          'owner',
-          ...fields[0]!,
-          '--context',
-          badContext,
-          ...fields[2]!,
-          ...fields[3]!,
-          '--reason',
-          'Accounting decision',
-        ],
-      })
-    }
-
-    await workerLine({
-      titan,
-      key: 'questions',
-      line: 'needs-you: Ready for review',
-    })
-    const beforeReminder = await titan.owner({
-      args: [
-        'task',
-        'show',
-        card.id,
-        '--full',
-      ],
-    })
-    expect(beforeReminder.task.workerLog.status).toMatchObject({ code: 'needs-you' })
-
-    const due = new Date(Date.now() + 60_000).toISOString()
-    await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'questions',
-        due,
-      ],
-    })
-    await fireReminders({
-      titanId: titan.id,
-      at: new Date(Date.parse(due) + 1).toISOString(),
-    })
-    const afterReminder = await titan.owner({
-      args: [
-        'task',
-        'show',
-        card.id,
-        '--full',
-      ],
-    })
-    expect(afterReminder.task.workerLog).toEqual(beforeReminder.task.workerLog)
-    const updates = await titan.owner({
-      args: [
-        'task',
-        'updates',
-        'questions',
-      ],
-    })
-    expect(JSON.stringify(updates)).toContain('task.reminder-due')
-    const asked = await asTitan.run({
-      args: [
-        'task',
-        'ask',
-        'questions',
-        '--to',
-        'owner',
-        ...fields.flat(),
-        '--reason',
-        'Accounting decision',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'answer',
-        'questions',
-        asked.ask,
-        '--choice',
-        '1',
-      ],
-    })
-    const workerAsk = await titan.as({ session: worker }).run({
-      args: [
-        'task',
-        'ask',
-        'questions',
-        '--question',
-        'Which export?',
-        '--choice',
-        'CSV',
-        '--choice',
-        'JSON',
-        '--recommend',
-        '2',
-      ],
-    })
-    expect((await titan.owner({
-      args: [
-        'task',
-        'questions',
-      ],
-    })).count).toBe(0)
-    await until({
-      what: 'the Titan summary to reflect no owner questions',
-      check: () => (othrys.home().titans.find(summary => summary.id === titan.id))?.asks === 0,
-    })
-    expect((othrys.home().titans.find(summary => summary.id === titan.id))?.asks).toBe(0)
-    expect((await asTitan.run({
-      args: [
-        'task',
-        'escalate',
-        'questions',
-        workerAsk.ask,
-        '--reason',
-        'Accounting decision',
-      ],
-    })).notices).toBeDefined()
-    expect((await asTitan.run({
-      args: [
-        'task',
-        'escalate',
-        'questions',
-        workerAsk.ask,
-        ...fields.slice(
-          0,
-          3,
-        ).flat(),
-        '--reason',
-        'Accounting decision',
-      ],
-    })).notices).toBeDefined()
-    await asTitan.run({
-      args: [
-        'task',
-        'escalate',
-        'questions',
-        workerAsk.ask,
-        ...fields.flat(),
-        '--reason',
-        'Accounting decision',
-      ],
-    })
-    const escalated = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'questions',
-        '--full',
-      ],
-    })
-    const question = escalated.task.asks.find((ask: { id: string }) => ask.id === workerAsk.ask)
-    expect(question.options.map((option: { label: string }) => option.label)).toEqual([
-      'Only open',
-      'Include archived',
-    ])
-    expect(question.recommended).toBe(1)
-  },
-)
-
-test(
-  'related owner questions form one group with the choices they share',
-  async () => {
-    const titan = await othrys.titan()
-    const project = titan.folder({ name: 'exports' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
-    const parent = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Export batch',
-      ],
-    })
-
-    for (const key of [
-      'invoices',
-      'payments',
-    ]) {
-      await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          key,
-          '--key',
-          key,
-          '--project',
-          project,
-          '--parent',
-          parent.card.id,
-        ],
-      })
-    }
-
-    const session = await titan.chat({ text: 'Review the batch scope' })
-    const asTitan = titan.as({ session })
-
-    const ask = async ({
-      key,
-      options = [
-        'Open only',
-        'Include archived',
-      ],
-    }: {
-      key: string
-      options?: string[]
-    }) => {
-      const card = await titan.task({ key })
-
-      return asTitan.run({
-        args: [
-          'task',
-          'ask',
-          key,
-          '--to',
-          'owner',
-          '--question',
-          `Include archived ${key}?`,
-          '--context',
-          `Archived records change totals. I will build this export after your answer. [${key}](othrys-task:${card.id})`,
-          ...options.flatMap(choice => [
-            '--choice',
-            choice,
-          ]),
-          '--recommend',
-          '1',
-          '--reason',
-          'Accounting scope',
-        ],
-      })
-    }
-
-    await ask({ key: 'invoices' })
-    await ask({ key: 'payments' })
-    const grouped = await titan.owner({
-      args: [
-        'task',
-        'questions',
-      ],
-    })
-    expect(grouped.count).toBe(1)
-    expect(grouped.groups[0]).toMatchObject({
-      task: parent.card.id,
-      count: 2,
-      choices: [
-        'Open only',
-        'Include archived',
-      ],
-    })
-    const summary = await until({
-      what: 'the grouped owner decision in the project summary',
-      check: () => {
-        const summary = othrys.home().titans.find(summary => summary.id === titan.id)
-
-        if (summary?.projects.some(project => project.name === 'exports' && project.asks === 1)) {
-          return summary
-        }
-      },
-    })
-    expect(summary).toMatchObject({
-      asks: 1,
-      projects: expect.arrayContaining([
-        expect.objectContaining({
-          name: 'exports',
-          asks: 1,
-        }),
-      ]),
-    })
   },
 )
 

@@ -107,7 +107,7 @@ export function workspaceResults({
           state: workspace.state,
           card: result.card,
           actions: workspace.actions,
-        }).status.kind === 'asks'
+        }).status.kind === 'needs-you'
       }).map(result => {
         const parent = result.kind === 'task' && result.card.parentId
           ? knownCards({ state: workspace.state })[result.card.parentId] : undefined

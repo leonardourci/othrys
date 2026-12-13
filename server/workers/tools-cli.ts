@@ -44,7 +44,7 @@ export async function toolsCommand({
       task: card.id,
       selection,
       tools: card.tools ?? [],
-      help: ['Ask Titan with task ask for an isolated browser'],
+      help: ['Append needs-you: Request an isolated browser to worker.log'],
     }
   }
 

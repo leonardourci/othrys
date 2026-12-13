@@ -1,0 +1,1074 @@
+{
+  "decisions": [
+    {
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "id": "legacy-created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-decisions",
+            "key": "legacy-decisions",
+            "title": "Legacy decisions",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [
+              "claude-code:archived"
+            ],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "asks": []
+          }
+        },
+        {
+          "path": [
+            "sessions"
+          ],
+          "value": {
+            "claude-code:archived": {
+              "id": "claude-code:archived",
+              "agent": {
+                "provider": "claude-code",
+                "sessionId": "archived"
+              },
+              "originCardId": "legacy-decisions",
+              "taskId": "legacy-decisions",
+              "activity": "finished",
+              "sessionActivity": "finished",
+              "attention": [
+                {
+                  "kind": "permission",
+                  "key": "old-permission",
+                  "blocking": true
+                },
+                {
+                  "kind": "question",
+                  "key": "old-question",
+                  "blocking": true
+                },
+                {
+                  "kind": "form",
+                  "key": "old-form",
+                  "blocking": true
+                }
+              ],
+              "permissions": [
+                {
+                  "id": "old-permission",
+                  "status": "deny",
+                  "tool": "Bash"
+                }
+              ],
+              "sourceRefs": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:01:00Z",
+      "by": "worker",
+      "t": "asked",
+      "id": "legacy-ask-0",
+      "event": {
+        "v": 1,
+        "type": "task.asked",
+        "cardId": "legacy-decisions",
+        "actor": "worker:archived",
+        "data": {
+          "id": "ask-0",
+          "audience": "owner",
+          "question": "Which input?"
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "asks"
+          ],
+          "splice": {
+            "at": 0,
+            "remove": 0,
+            "values": [
+              {
+                "id": "ask-0",
+                "at": "2026-12-01T12:01:00Z",
+                "actor": "worker:archived",
+                "audience": "owner",
+                "question": "Which input?",
+                "options": [
+                  {
+                    "label": "CSV",
+                    "description": "Spreadsheet input"
+                  },
+                  {
+                    "label": "JSON",
+                    "description": "Nested input"
+                  }
+                ],
+                "recommended": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:02:00Z",
+      "by": "titan",
+      "t": "asked",
+      "id": "legacy-ask-1",
+      "event": {
+        "v": 1,
+        "type": "task.asked",
+        "cardId": "legacy-decisions",
+        "actor": "titan",
+        "data": {
+          "id": "ask-1",
+          "audience": "owner",
+          "question": "Already answered"
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "asks"
+          ],
+          "splice": {
+            "at": 1,
+            "remove": 0,
+            "values": [
+              {
+                "id": "ask-1",
+                "at": "2026-12-01T12:02:00Z",
+                "actor": "titan",
+                "audience": "owner",
+                "question": "Already answered",
+                "answered": "answer-1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:03:00Z",
+      "by": "titan",
+      "t": "asked",
+      "id": "legacy-ask-2",
+      "event": {
+        "v": 1,
+        "type": "task.asked",
+        "cardId": "legacy-decisions",
+        "actor": "titan",
+        "data": {
+          "id": "ask-2",
+          "audience": "owner",
+          "question": "May I land this result?"
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "asks"
+          ],
+          "splice": {
+            "at": 2,
+            "remove": 0,
+            "values": [
+              {
+                "id": "ask-2",
+                "at": "2026-12-01T12:03:00Z",
+                "actor": "titan",
+                "audience": "owner",
+                "question": "May I land this result?",
+                "kind": "merge",
+                "deferredUntil": "2027-01-01T00:00:00Z"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:04:00Z",
+      "by": "titan",
+      "t": "asked",
+      "id": "legacy-ask-3",
+      "event": {
+        "v": 1,
+        "type": "task.asked",
+        "cardId": "legacy-decisions",
+        "actor": "titan",
+        "data": {
+          "id": "ask-3",
+          "audience": "owner",
+          "question": "Closed question"
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "asks"
+          ],
+          "splice": {
+            "at": 3,
+            "remove": 0,
+            "values": [
+              {
+                "id": "ask-3",
+                "at": "2026-12-01T12:04:00Z",
+                "actor": "titan",
+                "audience": "owner",
+                "question": "Closed question",
+                "closed": {
+                  "id": "close-1",
+                  "at": "2026-12-01T12:05:00Z",
+                  "reason": "obsolete",
+                  "evidence": "note"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:05:00Z",
+      "by": "titan",
+      "t": "asked",
+      "id": "legacy-ask-4",
+      "event": {
+        "v": 1,
+        "type": "task.asked",
+        "cardId": "legacy-decisions",
+        "actor": "titan",
+        "data": {
+          "id": "ask-4",
+          "audience": "titan",
+          "question": "Worker question"
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "asks"
+          ],
+          "splice": {
+            "at": 4,
+            "remove": 0,
+            "values": [
+              {
+                "id": "ask-4",
+                "at": "2026-12-01T12:05:00Z",
+                "actor": "titan",
+                "audience": "titan",
+                "question": "Worker question"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:09:00Z",
+      "by": "daemon",
+      "t": "permission",
+      "id": "legacy-permission",
+      "event": {
+        "v": 1,
+        "type": "task.permission",
+        "actor": "othrys",
+        "cardId": "legacy-decisions",
+        "data": {
+          "id": "permission-1",
+          "tool": "Bash",
+          "status": "pending"
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "permissions"
+          ],
+          "value": [
+            {
+              "id": "permission-1",
+              "tool": "Bash",
+              "status": "pending",
+              "session": "claude-code:archived",
+              "input": {
+                "command": "pwd"
+              },
+              "at": "2026-12-01T12:09:00Z"
+            }
+          ]
+        },
+        {
+          "path": [
+            "card",
+            "attention"
+          ],
+          "value": [
+            {
+              "kind": "permission",
+              "key": "permission-1",
+              "blocking": true,
+              "text": "Allow shell?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T12:10:00Z",
+      "by": "titan",
+      "t": "ask.reopened",
+      "id": "legacy-reask",
+      "event": {
+        "v": 1,
+        "type": "task.ask.reopened",
+        "actor": "titan",
+        "cardId": "legacy-decisions",
+        "data": {
+          "ask": "ask-0",
+          "answer": "",
+          "reask": true
+        }
+      },
+      "change": [
+        {
+          "path": [
+            "card",
+            "asks"
+          ],
+          "splice": {
+            "at": 0,
+            "remove": 1,
+            "values": [
+              {
+                "id": "ask-0",
+                "at": "2026-12-01T12:01:00Z",
+                "actor": "worker:archived",
+                "audience": "owner",
+                "question": "Which input?",
+                "reaskedAt": "2026-12-01T12:10:00Z",
+                "options": [
+                  {
+                    "label": "CSV",
+                    "description": "Spreadsheet input"
+                  },
+                  {
+                    "label": "JSON",
+                    "description": "Nested input"
+                  }
+                ],
+                "recommended": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "worker": [
+    {
+      "id": "legacy-worker-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-worker",
+            "key": "legacy-worker",
+            "title": "Legacy worker status",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "asks": [
+              {
+                "id": "earlier-worker",
+                "at": "2026-12-01T12:01:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account",
+                "answered": "old-answer"
+              },
+              {
+                "id": "latest-worker",
+                "at": "2026-12-01T12:05:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account"
+              }
+            ],
+            "workerLog": {
+              "latest": {
+                "identity": "old-worker-log",
+                "off": 200,
+                "gen": 1,
+                "tail": "",
+                "code": "needs-you",
+                "text": "Choose the saved account",
+                "at": "2026-12-01T12:05:00Z"
+              },
+              "status": {
+                "identity": "old-worker-log",
+                "off": 200,
+                "gen": 1,
+                "tail": "",
+                "code": "needs-you",
+                "text": "Choose the saved account",
+                "at": "2026-12-01T12:05:00Z"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "resolvedWorker": [
+    {
+      "id": "legacy-worker-resolved-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-worker-resolved",
+            "key": "legacy-worker-resolved",
+            "title": "Legacy worker status",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "asks": [
+              {
+                "id": "earlier-worker",
+                "at": "2026-12-01T12:01:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account",
+                "answered": "old-answer"
+              },
+              {
+                "id": "latest-worker",
+                "at": "2026-12-01T12:05:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account",
+                "closed": {
+                  "id": "closed-worker",
+                  "at": "2026-12-01T12:06:00Z",
+                  "reason": "Resolved in chat",
+                  "evidence": "owner-message"
+                }
+              }
+            ],
+            "workerLog": {
+              "latest": {
+                "identity": "old-worker-log",
+                "off": 200,
+                "gen": 1,
+                "tail": "",
+                "code": "needs-you",
+                "text": "Choose the saved account",
+                "at": "2026-12-01T12:05:00Z"
+              },
+              "status": {
+                "identity": "old-worker-log",
+                "off": 200,
+                "gen": 1,
+                "tail": "",
+                "code": "needs-you",
+                "text": "Choose the saved account",
+                "at": "2026-12-01T12:05:00Z"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pending": [
+    {
+      "id": "legacy-pending-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-pending",
+            "key": "legacy-pending",
+            "title": "Legacy pending requests",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "permissions": [
+              {
+                "id": "pending-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls build"
+                },
+                "description": "Inspect the build directory",
+                "status": "pending",
+                "at": "2026-12-01T12:01:00Z"
+              },
+              {
+                "id": "allowed-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls approved"
+                },
+                "status": "allow",
+                "at": "2026-12-01T12:02:00Z"
+              },
+              {
+                "id": "denied-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls denied"
+                },
+                "status": "deny",
+                "at": "2026-12-01T12:03:00Z"
+              },
+              {
+                "id": "expired-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls expired"
+                },
+                "status": "expired",
+                "at": "2026-12-01T12:04:00Z"
+              }
+            ],
+            "steering": [
+              {
+                "id": "pending-reply",
+                "order": 1,
+                "text": "Which endpoint should I use?",
+                "source": "titan",
+                "actor": "titan",
+                "at": "2026-12-01T12:05:00Z",
+                "attempts": [],
+                "awaiting": {
+                  "chased": "2026-12-01T12:06:00Z",
+                  "unanswered": "2026-12-01T12:07:00Z"
+                }
+              },
+              {
+                "id": "resolved-reply",
+                "order": 2,
+                "text": "Already answered instruction",
+                "source": "cli",
+                "actor": "cli",
+                "at": "2026-12-01T12:08:00Z",
+                "attempts": [],
+                "awaiting": {
+                  "resolved": "answer-record"
+                }
+              },
+              {
+                "id": "stopped-reply",
+                "order": 3,
+                "text": "Cancelled instruction",
+                "source": "titan",
+                "actor": "titan",
+                "at": "2026-12-01T12:09:00Z",
+                "attempts": [],
+                "awaiting": {},
+                "stopped": true
+              },
+              {
+                "id": "ordinary-message",
+                "order": 4,
+                "text": "Just an instruction",
+                "source": "titan",
+                "actor": "titan",
+                "at": "2026-12-01T12:10:00Z",
+                "attempts": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "permission:pending-shell:pending",
+      "at": "2026-12-01T12:01:00Z",
+      "by": "daemon",
+      "t": "permission",
+      "event": {
+        "v": 1,
+        "type": "task.permission",
+        "cardId": "legacy-pending",
+        "actor": "othrys",
+        "data": {
+          "id": "pending-shell",
+          "session": "claude-code:old-worker",
+          "tool": "Bash",
+          "input": {
+            "command": "ls build"
+          },
+          "description": "Inspect the build directory",
+          "status": "pending",
+          "at": "2026-12-01T12:01:00Z"
+        }
+      },
+      "change": []
+    },
+    {
+      "id": "steering:pending-reply",
+      "at": "2026-12-01T12:05:00Z",
+      "by": "titan",
+      "t": "steering.queued",
+      "event": {
+        "v": 1,
+        "type": "task.steering.queued",
+        "cardId": "legacy-pending",
+        "actor": "titan",
+        "data": {
+          "message": {
+            "id": "pending-reply",
+            "order": 1,
+            "text": "Which endpoint should I use?",
+            "source": "titan",
+            "actor": "titan",
+            "at": "2026-12-01T12:05:00Z",
+            "attempts": [],
+            "awaiting": {
+              "chased": "2026-12-01T12:06:00Z",
+              "unanswered": "2026-12-01T12:07:00Z"
+            }
+          }
+        }
+      },
+      "change": []
+    }
+  ],
+  "permissionOnly": [
+    {
+      "id": "legacy-permission-only-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-permission-only",
+            "key": "legacy-permission-only",
+            "title": "Legacy permission only",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "permissions": [
+              {
+                "id": "pending-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls build"
+                },
+                "description": "Inspect the build directory",
+                "status": "pending",
+                "at": "2026-12-01T12:01:00Z"
+              },
+              {
+                "id": "allowed-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls approved"
+                },
+                "status": "allow",
+                "at": "2026-12-01T12:02:00Z"
+              },
+              {
+                "id": "denied-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls denied"
+                },
+                "status": "deny",
+                "at": "2026-12-01T12:03:00Z"
+              },
+              {
+                "id": "expired-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls expired"
+                },
+                "status": "expired",
+                "at": "2026-12-01T12:04:00Z"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "workerProgress": [
+    {
+      "id": "legacy-worker-progress-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-worker-progress",
+            "key": "legacy-worker-progress",
+            "title": "Legacy worker made progress",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "asks": [
+              {
+                "id": "earlier-worker",
+                "at": "2026-12-01T12:01:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account",
+                "answered": "old-answer"
+              },
+              {
+                "id": "latest-worker",
+                "at": "2026-12-01T12:05:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account"
+              }
+            ],
+            "workerLog": {
+              "latest": {
+                "identity": "old-worker-log",
+                "off": 240,
+                "gen": 1,
+                "tail": "",
+                "code": "note",
+                "text": "Independent work continued",
+                "at": "2026-12-01T12:06:00Z"
+              },
+              "status": {
+                "identity": "old-worker-log",
+                "off": 200,
+                "gen": 1,
+                "tail": "",
+                "code": "needs-you",
+                "text": "Choose the saved account",
+                "at": "2026-12-01T12:05:00Z"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "activityTask": [
+    {
+      "id": "legacy-activity-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-activity",
+            "key": "legacy-activity",
+            "title": "Legacy activity-only session",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z"
+          }
+        }
+      ]
+    }
+  ],
+  "activityTurns": [
+    {
+      "id": "legacy-activity-turn",
+      "at": "2026-12-01T12:02:00Z",
+      "by": "daemon",
+      "t": "activity",
+      "event": {
+        "v": 1,
+        "type": "session.observed",
+        "cardId": "legacy-activity",
+        "actor": "othrys",
+        "data": {
+          "session": "claude:activity-only",
+          "activity": "finished"
+        }
+      },
+      "sessions": {
+        "claude:activity-only": {
+          "id": "claude:activity-only",
+          "agent": {
+            "provider": "claude",
+            "sessionId": "activity-only"
+          },
+          "originCardId": "legacy-activity",
+          "taskId": "legacy-activity",
+          "activity": "finished",
+          "sessionActivity": "finished",
+          "lastSeen": "2026-12-01T12:02:00Z",
+          "attention": [
+            {
+              "kind": "permission",
+              "key": "hook:tool:Bash",
+              "blocking": true,
+              "text": "Inspect activity output?"
+            },
+            {
+              "kind": "question",
+              "key": "hook:question",
+              "blocking": true,
+              "text": "Which saved session?"
+            },
+            {
+              "kind": "form",
+              "key": "hook:form",
+              "blocking": true,
+              "text": "Choose an account"
+            }
+          ],
+          "sourceRefs": [],
+          "permissions": [
+            {
+              "id": "activity-permission",
+              "session": "claude:activity-only",
+              "tool": "Bash",
+              "input": {
+                "command": "cat activity.log"
+              },
+              "description": "Inspect the saved activity output",
+              "status": "pending",
+              "at": "2026-12-01T12:01:00Z"
+            },
+            {
+              "id": "activity-resolved",
+              "session": "claude:activity-only",
+              "tool": "Bash",
+              "input": {
+                "command": "cat resolved.log"
+              },
+              "status": "allow",
+              "at": "2026-12-01T12:01:30Z"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "activityResolvedTask": [
+    {
+      "id": "legacy-activity-resolved-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-activity-resolved",
+            "key": "legacy-activity-resolved",
+            "title": "Legacy resolved activity permission",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "permissions": [
+              {
+                "id": "activity-permission",
+                "session": "claude:activity-resolved",
+                "tool": "Bash",
+                "input": {
+                  "command": "cat activity.log"
+                },
+                "description": "Inspect the saved activity output",
+                "status": "allow",
+                "at": "2026-12-01T12:01:00Z"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "activityResolvedTurns": [
+    {
+      "id": "legacy-activity-resolved-turn",
+      "at": "2026-12-01T12:02:00Z",
+      "by": "daemon",
+      "t": "activity",
+      "event": {
+        "v": 1,
+        "type": "session.observed",
+        "cardId": "legacy-activity-resolved",
+        "actor": "othrys",
+        "data": {
+          "session": "claude:activity-resolved",
+          "activity": "finished"
+        }
+      },
+      "sessions": {
+        "claude:activity-resolved": {
+          "id": "claude:activity-resolved",
+          "agent": {
+            "provider": "claude",
+            "sessionId": "activity-resolved"
+          },
+          "originCardId": "legacy-activity-resolved",
+          "taskId": "legacy-activity-resolved",
+          "activity": "finished",
+          "sessionActivity": "finished",
+          "lastSeen": "2026-12-01T12:02:00Z",
+          "attention": [
+            {
+              "kind": "permission",
+              "key": "hook:tool:Bash",
+              "blocking": true,
+              "text": "Inspect activity output?"
+            },
+            {
+              "kind": "question",
+              "key": "hook:question",
+              "blocking": true,
+              "text": "Which saved session?"
+            },
+            {
+              "kind": "form",
+              "key": "hook:form",
+              "blocking": true,
+              "text": "Choose an account"
+            }
+          ],
+          "sourceRefs": [],
+          "permissions": [
+            {
+              "id": "activity-permission",
+              "session": "claude:activity-resolved",
+              "tool": "Bash",
+              "input": {
+                "command": "cat activity.log"
+              },
+              "description": "Inspect the saved activity output",
+              "status": "pending",
+              "at": "2026-12-01T12:01:00Z"
+            },
+            {
+              "id": "activity-resolved",
+              "session": "claude:activity-resolved",
+              "tool": "Bash",
+              "input": {
+                "command": "cat resolved.log"
+              },
+              "status": "allow",
+              "at": "2026-12-01T12:01:30Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

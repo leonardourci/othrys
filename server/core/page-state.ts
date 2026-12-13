@@ -11,7 +11,7 @@ export interface PageInterest {
   cards: string[]
   hidden: boolean
 }
-type ServerOnly = 'eventIds' | 'contextNotes' | 'questionReminders' | 'titanMessages'
+type ServerOnly = 'eventIds' | 'contextNotes' | 'titanMessages'
 export type PageState = Omit<TitanState, ServerOnly>
 
 function ownerMessage({ messages }: {
@@ -82,7 +82,6 @@ export function pageState({
   delete page.titanMessages
   delete page.eventIds
   delete page.contextNotes
-  delete page.questionReminders
   const cards: Record<string, Card> = {}
   const references: Record<string, Card> = {}
 

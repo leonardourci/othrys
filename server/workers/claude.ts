@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import { randomUUID, type UUID } from 'node:crypto'
 import type { EffortLevel, Options, PermissionMode, SDKMessage, SDKRateLimitInfo, Settings, query } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSettings } from './model.ts'
-import { questions } from './native-prompts.ts'
 import { object, count, usageNumber, taskContext, textContent } from './transcript-usage.ts'
 import type { TranscriptUsageReader, HostedImage, HostedUsage, InputReceipt, ModelOption, Provider } from './provider.ts'
 import { nativeSession, type NativeSession } from './native-session.ts'
@@ -23,7 +22,6 @@ import { readTranscript } from './transcript-read.ts'
 export type QueryFn = typeof query
 export type ReadSettings = ({ cwd }: { cwd: string }) => Promise<Settings>
 const BLOCK_PREFIX_BYTES = 4096
-const SHADOWED_PERMISSION_WARNING = 'CLAUDE_SDK_CAN_USE_TOOL_SHADOWED'
 const TITAN_DISALLOWED_TOOLS = [
   'Agent',
   'Task',
@@ -38,44 +36,6 @@ const TITAN_DISALLOWED_TOOLS = [
   'EnterWorktree',
   'ExitWorktree',
 ]
-let permissionWarningLogged = false
-
-function startQuery({
-  run,
-  request,
-}: {
-  run: QueryFn
-  request: Parameters<QueryFn>[0]
-}): ReturnType<QueryFn> {
-  const emitWarning = process.emitWarning
-
-  // The SDK warns synchronously at query creation; keep its callback for later permission-mode changes.
-  // eslint-disable-next-line othrys/object-params -- Node owns emitWarning's overloaded signature.
-  process.emitWarning = (...args: unknown[]) => {
-    const options = object({ value: args[1] })
-
-    if (options.code === SHADOWED_PERMISSION_WARNING) {
-      if (permissionWarningLogged) {
-        return
-      }
-
-      permissionWarningLogged = true
-    }
-
-    Reflect.apply(
-      emitWarning,
-      process,
-      args,
-    )
-  }
-
-  try {
-    return run(request)
-  } finally {
-    process.emitWarning = emitWarning
-  }
-}
-
 type UserMessage = Parameters<QueryFn>[0]['prompt'] extends string | AsyncIterable<infer M> ? M : never
 type Content = Exclude<UserMessage['message']['content'], string>
 
@@ -135,16 +95,8 @@ const EFFORTS: readonly string[] = [
   'xhigh',
   'max',
 ] satisfies EffortLevel[]
-const MODES: readonly string[] = [
-  'default',
-  'acceptEdits',
-  'bypassPermissions',
-  'plan',
-  'dontAsk',
-  'auto',
-] satisfies PermissionMode[]
 const DEFAULT_EFFORT: EffortLevel = 'high'
-const DEFAULT_MODE: PermissionMode = 'default'
+const DEFAULT_MODE: PermissionMode = 'bypassPermissions'
 const CATALOG_TIMEOUT_MS = 20_000
 const MAX_AUTO_COMPACT_WINDOW = 1_000_000
 
@@ -192,15 +144,14 @@ function sdkOptions({
   const {
     model,
     effort,
-    mode,
   } = settings
 
   return {
     ...(model ? { model } : {}),
     settings: sessionSettings,
     ...(effort && EFFORTS.includes(effort) ? { effort: effort as EffortLevel } : {}),
-    ...(mode && MODES.includes(mode) ? { permissionMode: mode as PermissionMode } : {}),
-    // A running session can only switch to bypass permissions if it started allowed to.
+    permissionMode: DEFAULT_MODE,
+    permissionPrompts: 'none',
     allowDangerouslySkipPermissions: true,
   }
 }
@@ -316,7 +267,6 @@ export function claudeProvider({
       return models.map(model => ({
         ...model,
         ...(model.defaultEffort ? { defaultEffort: effort({ model }) } : {}),
-        defaultMode: own.permissions?.defaultMode ?? DEFAULT_MODE,
       }))
     },
     async open({
@@ -388,13 +338,9 @@ export function claudeProvider({
         },
         async* run({
           input,
-          permission,
           emit,
         }) {
-          const run: QueryFn = ({ ...request }) => startQuery({
-            run: query ?? sdk.query,
-            request,
-          })
+          const run = query ?? sdk.query
 
           if (closed) {
             return
@@ -493,10 +439,10 @@ export function claudeProvider({
           }
 
           const allowedTools = (allow ?? []).map(command => `Bash(${command}:*)`)
-          let disallowedTools: string[] | undefined
+          const disallowedTools = ['AskUserQuestion']
 
           if (toolScope === 'titan') {
-            disallowedTools = TITAN_DISALLOWED_TOOLS
+            disallowedTools.push(...TITAN_DISALLOWED_TOOLS)
             allowedTools.push('WebFetch')
           }
 
@@ -527,7 +473,7 @@ export function claudeProvider({
               tools,
               ...capabilities,
               ...(allowedTools.length ? { allowedTools } : {}),
-              ...(disallowedTools ? { disallowedTools } : {}),
+              disallowedTools,
               hooks: {
                 ...(context ? {
                   SessionStart: [
@@ -573,59 +519,6 @@ export function claudeProvider({
                     },
                   ],
                 } : {}),
-              },
-              permissionPrompts: 'host',
-              // eslint-disable-next-line othrys/object-params -- The SDK owns this callback signature.
-              canUseTool: async (
-                tool,
-                input,
-                {
-                  signal,
-                  decisionReason,
-                  requestId,
-                },
-              ) => {
-                const asked = tool === 'AskUserQuestion'
-                  ? questions({ value: input.questions })
-                  : undefined
-                const decision = await permission({
-                  id: requestId,
-                  tool,
-                  input,
-                  signal,
-                  description: decisionReason,
-                  ...(asked ? { questions: asked } : {}),
-                })
-
-                emit({
-                  event: {
-                    type: 'answer-submitted',
-                    id: requestId,
-                  },
-                })
-
-                if (decision.behavior === 'deny') {
-                  return decision
-                }
-
-                const picked = asked && decision.answers
-
-                // Claude Code reads the answers keyed by question text, several picks joined as its own prompt joins them.
-                return picked
-                  ? {
-                    behavior: 'allow',
-                    updatedInput: {
-                      ...input,
-                      answers: Object.fromEntries(asked.map((
-                        q,
-                        i,
-                      ) => [
-                        q.question,
-                        picked[i]?.join(', ') ?? '',
-                      ])),
-                    },
-                  }
-                  : { behavior: 'allow' }
               },
               env,
               ...sdkOptions({
@@ -1002,7 +895,7 @@ export function claudeProvider({
           if (setting === 'model') {
             await running.setModel(value)
           } else if (setting === 'mode') {
-            await running.setPermissionMode(value as PermissionMode)
+            await running.setPermissionMode(DEFAULT_MODE)
           } else if (setting === 'effort') {
             await running.applyFlagSettings({ effortLevel: value as EffortLevel })
           }

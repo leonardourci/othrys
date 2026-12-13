@@ -2,7 +2,6 @@ import { handoffPending } from './handoff-checkout.ts'
 import { taskLease } from '#routine-helper/leases.ts'
 import { TitanError } from '#store/errors.ts'
 import { copySettling } from '#projects/copy-lease.ts'
-import { waitsOnHook } from '#integrations/hooks/observe.ts'
 import { replyRoute } from './reply-route.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { terminalNotice, typeInto } from '#integrations/hooks/terminal.ts'
@@ -112,8 +111,7 @@ export async function notifySteering({
           return false
         }
 
-        const waiting = waitsOnHook({ attention: current.attention })
-        const active = !steeringHeld({ card: current }) && !waiting
+        const active = !steeringHeld({ card: current })
 
         return Boolean(active && pending && !pending.ack
           && sameClaim({
