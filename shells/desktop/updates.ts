@@ -26,22 +26,43 @@ export async function updateFeed({
     throw new Error('Unsupported Mac architecture')
   }
 
+  const manifestName = `Othrys-mac-${architecture}.json`
+  const stable = channel !== 'canary'
+  const source = stable
+    ? `https://github.com/leonardourci/othrys/releases/latest/download/${manifestName}`
+    : RELEASES
   const response = await request(
-    RELEASES,
+    source,
     {
       signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
       headers: { Accept: 'application/vnd.github+json' },
     },
   )
 
+  if (response.status === 403 || response.status === 429) {
+    console.warn(`GitHub update check is unavailable (${response.status}). Othrys will retry later.`)
+
+    return undefined
+  }
+
   if (!response.ok) {
     throw new Error(`Cannot check GitHub Releases (${response.status})`)
   }
 
+  if (stable) {
+    const manifest = await response.json() as { currentRelease?: unknown }
+    const version = manifest.currentRelease
+
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+      throw new Error('Invalid stable Mac update version')
+    }
+
+    return `https://github.com/leonardourci/othrys/releases/download/v${version}/${manifestName}`
+  }
+
   const releases = await response.json() as Release[]
-  const manifestName = `Othrys-mac-${architecture}.json`
   const asset = releases
-    .filter(release => !release.draft && (channel === 'canary' || !release.prerelease))
+    .filter(release => !release.draft)
     .flatMap(release => release.assets)
     .find(asset => asset.name === manifestName)
 
