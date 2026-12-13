@@ -4,12 +4,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTitan } from '#core/store.ts'
 import type { CurrentAction } from '#titan/calls.ts'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync } from 'node:fs'
 import { transcriptPath } from '#workers/claude.ts'
-import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { WorkerOptions } from 'node:worker_threads'
-import { parsed, operation, startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
+import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { git } from './setup/upgrade.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { createProject } from './setup/projects.ts'
@@ -81,16 +80,35 @@ interface Result {
 
 const search = async ({
   titan,
-  args,
+  text,
+  filters,
 }: {
   titan: Titan
-  args: string[]
-}) => ((await titan.owner({
-  args: [
-    'oracle',
-    ...args,
-  ],
-})).results) as Result[] | string
+  text: string
+  filters?: {
+    columns?: string[]
+    projects?: string[]
+    since?: string
+  }
+}) => {
+  const page = await titan.page()
+
+  try {
+    const result = await page.send({
+      name: 'oracle',
+      args: [
+        text,
+        '',
+        '',
+        JSON.stringify(filters ?? {}),
+      ],
+    })
+
+    return (result as unknown as { hits: Result[] }).hits
+  } finally {
+    page.close()
+  }
+}
 
 test(
   'the Oracle finds a new task at once by its title, brief and status notes, ranks a title match first, hides secrets and never reads agent transcripts',
@@ -128,15 +146,15 @@ test(
 
     const byTitle = await search({
       titan,
-      args: ['invoice'],
+      text: 'invoice',
     })
-    expect((byTitle as Result[]).map(result => result.title)).toEqual([
+    expect((byTitle).map(result => result.title)).toEqual([
       'Invoice export nightly',
       'Tidy the ledger',
     ])
     expect(JSON.stringify(byTitle)).not.toContain('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
     expect(JSON.stringify(byTitle)).toContain('[redacted]')
-    const ledger = (byTitle as Result[]).find(result => result.title === 'Tidy the ledger')
+    const ledger = (byTitle).find(result => result.title === 'Tidy the ledger')
     expect(ledger?.snippets).toContainEqual(expect.objectContaining({
       snippet: expect.stringContaining('[invoice]'),
     }))
@@ -147,21 +165,17 @@ test(
     ]) {
       expect((await search({
         titan,
-        args: [query],
-      }) as Result[]).map(result => result.title)).toEqual([
+        text: query,
+      })).map(result => result.title)).toEqual([
         'Invoice export nightly',
         'Tidy the ledger',
       ])
     }
 
-    const fuzzy = await titan.owner({
-      args: [
-        'oracle',
-        'invoce',
-      ],
-    })
-    expect(fuzzy.mode).toBe('fuzzy')
-    expect(fuzzy.results).toContainEqual(expect.objectContaining({ title: 'Tidy the ledger' }))
+    expect(await search({
+      titan,
+      text: 'invoce',
+    })).toContainEqual(expect.objectContaining({ title: 'Tidy the ledger' }))
 
     othrys.claude.plan({
       titan: titan.id,
@@ -188,16 +202,9 @@ test(
 
     expect(await search({
       titan,
-      args: ['cron drift'],
+      text: 'cron drift',
     })).toEqual([expect.objectContaining({ title: 'Invoice export nightly' })])
 
-    const fromAgent = await titan.as({ session: worker }).run({
-      args: [
-        'oracle',
-        'cron drift',
-      ],
-    })
-    expect(fromAgent.results).toEqual([expect.objectContaining({ title: 'Invoice export nightly' })])
     appendFileSync(
       transcriptPath({
         cwd: worker.cwd,
@@ -265,12 +272,12 @@ test(
       .map(event => event.data)).toEqual([expect.objectContaining({ kind: 'decision' })])
     expect(await search({
       titan,
-      args: ['cobalt'],
+      text: 'cobalt',
     })).toEqual([expect.objectContaining({ title: 'Invoice export nightly' })])
     expect(await search({
       titan,
-      args: ['amber'],
-    })).toBe('none: no matches for "amber"')
+      text: 'amber',
+    })).toEqual([])
     await othrys.restart()
     const restored = await titan.owner({
       args: [
@@ -287,25 +294,25 @@ test(
     expect(restored.notes.summary).toBe('none')
     expect(await search({
       titan,
-      args: ['cobalt'],
+      text: 'cobalt',
     })).toEqual([expect.objectContaining({ title: 'Invoice export nightly' })])
     expect(await search({
       titan,
-      args: ['amber'],
-    })).toBe('none: no matches for "amber"')
+      text: 'amber',
+    })).toEqual([])
     expect(await search({
       titan,
-      args: ['cron drift'],
+      text: 'cron drift',
     })).toEqual([expect.objectContaining({ title: 'Invoice export nightly' })])
     expect(await search({
       titan,
-      args: ['zebracorn'],
-    })).toBe('none: no matches for "zebracorn"')
+      text: 'zebracorn',
+    })).toEqual([])
   },
 )
 
 test(
-  'column and date filters narrow a search the same way from the page and the CLI, and a bad filter is refused',
+  'column and date filters narrow browser Oracle searches and a bad filter is refused',
   async () => {
     const titan = await othrys.titan()
     const done = 'ideas'
@@ -337,12 +344,9 @@ test(
 
     const inDone = await search({
       titan,
-      args: [
-        'checklist',
-        '--column',
-        done,
-      ],
-    }) as Result[]
+      text: 'checklist',
+      filters: { columns: [done] },
+    })
     expect(inDone.map(result => result.title).toSorted()).toEqual([
       'Release checklist closed',
       'Release checklist open',
@@ -365,44 +369,45 @@ test(
 
     expect((await search({
       titan,
-      args: ['ship'],
-    }) as Result[]).map(result => result.title).toSorted()).toEqual([
+      text: 'ship',
+    })).map(result => result.title).toSorted()).toEqual([
       'Release checklist closed',
       'Release checklist open',
     ])
 
     expect(await search({
       titan,
-      args: [
-        'checklist',
-        '--since',
-        '2099-01-01',
-      ],
-    })).toBe('none: no matches for "checklist"')
+      text: 'checklist',
+      filters: { since: '2099-01-01' },
+    })).toEqual([])
     expect((await search({
       titan,
-      args: [
-        'checklist',
-        '--since',
-        '2020-01-01',
-      ],
-    }) as Result[]).map(result => result.title).toSorted()).toEqual([
+      text: 'checklist',
+      filters: { since: '2020-01-01' },
+    })).map(result => result.title).toSorted()).toEqual([
       'Release checklist closed',
       'Release checklist open',
     ])
-    expect((await titan.ownerRefused({
-      args: [
-        'oracle',
-        'checklist',
-        '--since',
-        'not-a-date',
-      ],
-    })).code).toBe('VALIDATION_ERROR')
+    const invalid = await titan.page()
+
+    try {
+      expect(await invalid.send({
+        name: 'oracle',
+        args: [
+          'checklist',
+          '',
+          '',
+          JSON.stringify({ since: 'not-a-date' }),
+        ],
+      })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    } finally {
+      invalid.close()
+    }
   },
 )
 
 test(
-  'the project filter keeps only the tasks of the named project, from the CLI and from the page',
+  'the project filter keeps only the tasks of the named project in the browser Oracle',
   async () => {
     const titan = await othrys.titan()
     const projects = {} as Record<'alpha' | 'beta', string>
@@ -459,28 +464,16 @@ test(
 
     expect((await search({
       titan,
-      args: ['roadmap'],
-    }) as Result[]).map(result => result.title).toSorted()).toEqual([
+      text: 'roadmap',
+    })).map(result => result.title).toSorted()).toEqual([
       'Roadmap alpha',
       'Roadmap beta',
     ])
     expect((await search({
       titan,
-      args: [
-        'roadmap',
-        '--project',
-        projects.alpha,
-      ],
-    }) as Result[]).map(result => result.title)).toEqual(['Roadmap alpha'])
-    expect((await search({
-      titan,
-      args: [
-        'roadmap',
-        '--project',
-        'beta',
-      ],
-    }) as Result[]).map(result => result.title)).toEqual(['Roadmap beta'])
-
+      text: 'roadmap',
+      filters: { projects: [columnOf({ path: projects.alpha })] },
+    })).map(result => result.title)).toEqual(['Roadmap alpha'])
     const page = await titan.page()
     const fromPage = await page.send({
       name: 'oracle',
@@ -526,7 +519,7 @@ test(
     searchStart.release = undefined
     const pending = search({
       titan: source,
-      args: ['snapshotorbit'],
+      text: 'snapshotorbit',
     })
     void pending.catch(() => {})
     onTestFinished(() => {
@@ -553,7 +546,7 @@ test(
       expect(await pending).toEqual([expect.objectContaining({ card: created.card.id })])
       expect(await search({
         titan: target,
-        args: ['snapshotorbit'],
+        text: 'snapshotorbit',
       })).toEqual([expect.objectContaining({ card: created.card.id })])
     } finally {
       releaseCapturedSearch()
@@ -585,7 +578,7 @@ test(
     })
     expect(await search({
       titan: source,
-      args: ['nebularocket'],
+      text: 'nebularocket',
     })).toEqual([expect.objectContaining({ card: created.card.id })])
     await workerLine({
       titan: source,
@@ -594,7 +587,7 @@ test(
     })
     const find = async ({ titan }: { titan: Titan }) => search({
       titan,
-      args: ['nebularocket'],
+      text: 'nebularocket',
     })
     const portable = expect.objectContaining({ card: created.card.id })
     const concurrent = await Promise.all([
@@ -607,7 +600,7 @@ test(
     ])
     expect(await search({
       titan: source,
-      args: ['latercomet'],
+      text: 'latercomet',
     })).toEqual([portable])
     await othrys.restart()
     expect(await find({ titan: source })).toEqual([portable])
@@ -629,7 +622,7 @@ test(
         destination.id,
       ],
     })
-    expect(await find({ titan: source })).toEqual(expect.any(String))
+    expect(await find({ titan: source })).toEqual([])
     expect(await find({ titan: destination })).toEqual([
       expect.objectContaining({
         card: created.card.id,
@@ -643,32 +636,6 @@ test(
         title: 'Moved notes',
       }),
     ])
-  },
-)
-
-test(
-  'the Oracle refuses a Titan that does not exist and makes no folder for it',
-  async () => {
-    const run = await operation({
-      args: [
-        'oracle',
-        'invoice',
-        '--titan',
-        'typo-oracle',
-      ],
-      env: process.env,
-    })
-
-    expect(run.status).not.toBe(0)
-    expect(parsed(run)).toMatchObject({
-      code: 'NOT_FOUND',
-      error: 'unknown Titan: typo-oracle',
-    })
-    expect(existsSync(join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      'typo-oracle',
-    ))).toBe(false)
   },
 )
 
