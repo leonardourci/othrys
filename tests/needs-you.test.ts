@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import type { LogFact } from '#store/log.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -139,7 +140,11 @@ test(
         'setup/fixtures/legacy-questions.json',
       ),
       'utf8',
-    )) as LogFact[]
+    )) as {
+      decisions: LogFact[]
+      worker: LogFact[]
+      resolvedWorker: LogFact[]
+    }
     let original = ''
     const path = join(
       process.env.OTHRYS_HOME!,
@@ -155,7 +160,19 @@ test(
           home: process.env.OTHRYS_HOME!,
           titan: titan.id,
           task: 'legacy-decisions',
-          entries: fixture,
+          entries: fixture.decisions,
+        })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-worker',
+          entries: fixture.worker,
+        })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-worker-resolved',
+          entries: fixture.resolvedWorker,
         })
         original = readFileSync(
           path,
@@ -168,16 +185,24 @@ test(
     expect(card).not.toHaveProperty('asks')
     expect(card).not.toHaveProperty('permissions')
     expect(card.attention).toEqual([])
+    expect(loaded.sessions?.['claude-code:archived']?.attention).toEqual([])
+    expect(loaded.sessions?.['claude-code:archived']).not.toHaveProperty('permissions')
+    expect((await titan.task({ key: 'legacy-worker' }))).toMatchObject({
+      status: 'needs you',
+      latest: 'Choose the saved account',
+    })
+
+    expect((await titan.task({ key: 'legacy-worker-resolved' })).status).not.toBe('needs you')
     expect(card.needsYou).toMatchObject({
       audience: 'owner',
-      text: 'Which input?',
+      text: 'Which input?\n\nCSV (recommended): Spreadsheet input\n\nJSON: Nested input',
       actor: 'worker:archived',
     })
     const migrated = loaded.titanMessages?.filter(message =>
       message.task === card.id && message.toOwner)
     expect(migrated?.map(message => message.text)).toEqual([
       'May I land this result?',
-      'Which input?',
+      'Which input?\n\nCSV (recommended): Spreadsheet input\n\nJSON: Nested input',
     ])
     const updates = await titan.owner({
       args: [
@@ -188,7 +213,7 @@ test(
     })
     expect(updates.events.filter((event: { type: string }) => event.type === 'titan.message')
       .map((event: { data: { text: string } }) => event.data.text)).toEqual([
-      'Which input?',
+      'Which input?\n\nCSV (recommended): Spreadsheet input\n\nJSON: Nested input',
       'May I land this result?',
     ])
     expect(readFileSync(
@@ -211,5 +236,68 @@ test(
       path,
       'utf8',
     )).toContain(original)
+  },
+)
+
+test(
+  'a migrated Titan decision clears through ordinary chat and stays cleared after restart',
+  async () => {
+    const titan = await app.titan()
+    const path = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'titan.log',
+    )
+    await app.restart({
+      whileStopped: () => {
+        const last = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ).trimEnd()
+          .split('\n')
+          .at(-1)!) as { n: number }
+        appendFileSync(
+          path,
+          `${JSON.stringify({
+            n: last.n + 1,
+            at: '2026-12-01T12:00:00Z',
+            by: 'titan',
+            t: 'asked',
+            id: 'legacy-titan-ask',
+            change: [
+              {
+                path: [
+                  'card',
+                  'asks',
+                ],
+                value: [
+                  {
+                    id: 'old-titan-decision',
+                    at: '2026-12-01T12:00:00Z',
+                    actor: 'titan',
+                    audience: 'owner',
+                    question: 'Which input should Titan use?',
+                  },
+                ],
+              },
+            ],
+          })}\n`,
+        )
+      },
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou?.text)
+      .toBe('Which input should Titan use?')
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Use CSV',
+      ],
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
+    await app.restart({})
+    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
   },
 )
