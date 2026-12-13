@@ -501,9 +501,9 @@ test(
     expect(await composer.evaluate(field => document.activeElement === field)).toBe(true)
     expect(await worker.textContent()).toBe('Worker draft')
     await worker.locator('xpath=ancestor::form').getByRole(
-      'combobox',
+      'button',
       {
-        name: 'Effort',
+        name: 'Dictate reply',
         exact: true,
       },
     )
