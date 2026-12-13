@@ -136,7 +136,7 @@ Use `othrys --help` for syntax and the [plain CLI reference](docs/othrys.md) for
 | `othrys task create` | Create a task and start its worker. |
 | `othrys task ack` | Acknowledge one instruction read by its assigned worker. |
 | `othrys send --text <message>` | Send to Titan, or add `--task <id>` for a worker. |
-| `othrys send --task <task> --text <message>` | Reply to a worker. |
+| `othrys send --task <task> --to-owner --text <message>` | Send a task message that needs the owner's reply. |
 | `othrys serve` | Run the app server. |
 | `othrys setup` | Set up the service, hooks or skills. |
 | `othrys debug health` | Check the running app. |

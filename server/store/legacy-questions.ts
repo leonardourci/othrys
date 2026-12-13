@@ -63,6 +63,8 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
     state,
     'questionReminders',
   )
+  const known = new Set((state.titanMessages ?? []).map(message => message.id))
+  const added: NonNullable<TitanState['titanMessages']> = []
 
   for (const [
     id,
@@ -101,14 +103,11 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
       b,
     ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
 
-    const known = new Set((state.titanMessages ?? []).map(message => message.id))
-    const added = messages.filter(message => !known.has(message.id))
-
-    if (added.length) {
-      state.titanMessages = [
-        ...state.titanMessages ?? [],
-        ...added,
-      ]
+    for (const message of messages) {
+      if (!known.has(message.id)) {
+        added.push(message)
+        known.add(message.id)
+      }
     }
 
     if (!Object.hasOwn(
@@ -155,6 +154,13 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
     }
 
     state.cards[id] = card
+  }
+
+  if (added.length) {
+    state.titanMessages = [
+      ...state.titanMessages ?? [],
+      ...added,
+    ]
   }
 
   for (const [
