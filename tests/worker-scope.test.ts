@@ -86,13 +86,6 @@ test(
 
     for (const args of [
       [
-        'task',
-        'ask',
-        '--question',
-        'Which parser?',
-        'target',
-      ],
-      [
         'link',
         '--url',
         'https://example.test/change',
@@ -180,7 +173,6 @@ test(
       args: [
         JSON.stringify({
           harness: 'claude',
-          mode: 'default',
         }),
       ],
     })
@@ -209,7 +201,6 @@ test(
               candidates: [
                 {
                   harness: 'claude',
-                  mode: 'bypassPermissions',
                 },
               ],
             },
@@ -219,7 +210,6 @@ test(
     ]
     const dispatch = await asWorker.run({ args: dispatchArgs })
     expect(dispatch).not.toHaveProperty('confirmation')
-    expect(dispatch.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('permission level increased') }))
     const dispatchRetry = await asWorker.run({ args: dispatchArgs })
     expect(dispatchRetry.notices).toEqual(dispatch.notices)
     expect(dispatchRetry.revision).toBe(dispatch.revision)
@@ -228,7 +218,7 @@ test(
         'rule',
         'show',
       ],
-    }))).toContain('bypassPermissions')
+    }))).toContain('direct-agent')
 
     const inboxTarget = await titan.startTask({ key: 'inbox-target' })
     await titan.owner({
@@ -628,10 +618,10 @@ test(
   async () => {
     expect((await asWorker.refused({
       args: [
-        'task',
-        'ask',
+        'send',
+        '--task',
         'nope',
-        '--question',
+        '--text',
         'Which parser?',
       ],
     })).code).toBe('NOT_FOUND')
@@ -721,7 +711,7 @@ test(
 )
 
 test(
-  'a worker\'s own question, link, progress message and sources work, and it reads any task, Titan and setting',
+  'a worker\'s own link, progress message and sources work, and it reads any task, Titan and setting',
   async () => {
     await workerLine({
       titan,
@@ -734,16 +724,6 @@ test(
       key: 'mine',
       line: 'note: Still on it',
     })
-    await asWorker.run({
-      args: [
-        'task',
-        'ask',
-        'mine',
-        '--question',
-        'Which parser?',
-      ],
-    })
-    expect((await titan.task({ key: 'mine' })).questionCount).toBe(1)
     await asWorker.run({
       args: [
         'link',

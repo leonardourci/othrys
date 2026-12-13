@@ -1,22 +1,19 @@
-import { syncBuiltinESMExports } from 'node:module'
 import { execFileSync } from 'node:child_process'
-import filesystem, { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { readNativeTitan } from '#core/native-read.ts'
-import { assembleNative, nativeReferences } from '#core/native-state.ts'
+import { nativeReferences } from '#core/native-state.ts'
 import { NativePositions } from '#core/native-positions.ts'
-import { emptyTitan, replay } from '#core/reducer.ts'
-import { EVENT_VERSION } from '#store/events.ts'
 import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { operationEvent } from '#titan/operations.ts'
 import { base } from '#core/command-meta.ts'
 import { titanConfig } from '#titan/config.ts'
-import { askHost, infoPath } from '#core/server-state.ts'
+import { infoPath } from '#core/server-state.ts'
 import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '#routine-helper/leases.ts'
 import { appendRecords } from './setup/transcripts.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
@@ -490,82 +487,6 @@ test(
       release?.()
       rmSync(alias)
     }
-  },
-)
-
-test(
-  'a permission answered while its request commits reaches the registered waiter',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'answer-during-write' })
-    const task = await titan.task({ key: 'answer-during-write' })
-    const path = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      task.id,
-      'task.log',
-    )
-    const inode = statSync(path).ino
-    const sync = filesystem.fdatasyncSync
-    const controller = new AbortController()
-    const command = 'echo answer-before-publication'
-    let answering: Promise<Record<string, unknown>> | undefined
-
-    // eslint-disable-next-line othrys/object-params -- Node owns the sync signature.
-    filesystem.fdatasyncSync = fd => {
-      sync(fd)
-
-      if (answering || filesystem.fstatSync(fd).ino !== inode) {
-        return
-      }
-
-      const facts = readFileSync(
-        path,
-        'utf8',
-      ).trim()
-        .split('\n')
-        .map(line => JSON.parse(line))
-      const request = facts.find(fact => fact.event?.type === 'task.permission' && fact.event.data.input?.command === command)
-        ?.event.data
-
-      if (request) {
-        answering = askHost({
-          titanId: titan.id,
-          body: {
-            action: 'permission',
-            task: task.id,
-            request: request.id,
-            choice: 'deny',
-            actor: 'web',
-            reason: 'Declined during commit',
-          },
-        })
-        void answering.catch(() => {})
-      }
-    }
-
-    syncBuiltinESMExports()
-    onTestFinished(() => {
-      filesystem.fdatasyncSync = sync
-      syncBuiltinESMExports()
-      controller.abort()
-    })
-    const decision = worker.useTool!({
-      tool: 'Bash',
-      input: { command },
-      signal: controller.signal,
-    })
-    await until({
-      what: 'the answer to enter during the request sync',
-      check: () => answering !== undefined,
-    })
-    expect(await answering).toMatchObject({ status: 'deny' })
-    expect(await decision).toMatchObject({
-      behavior: 'deny',
-      message: 'Declined during commit',
-    })
   },
 )
 
@@ -1258,90 +1179,6 @@ test(
 )
 
 test(
-  'a permission cancelled during its write resolves after the committed view is published',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'cancel-during-write' })
-    const task = await titan.task({ key: 'cancel-during-write' })
-    const taskLog = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      task.id,
-      'task.log',
-    )
-    const inode = statSync(taskLog).ino
-    const sync = filesystem.fdatasyncSync
-    const controller = new AbortController()
-    const command = 'echo cancelled-before-publication'
-    const input = {
-      command,
-      native: 'literal-tool-input',
-      seq: 42,
-      cursorSeq: 7,
-      nested: { native: 'literal-nested-input' },
-    }
-    let cancelledAtSync = false
-
-    // eslint-disable-next-line othrys/object-params -- Node owns the sync signature.
-    filesystem.fdatasyncSync = fd => {
-      sync(fd)
-
-      if (!cancelledAtSync && filesystem.fstatSync(fd).ino === inode && readFileSync(
-        taskLog,
-        'utf8',
-      ).includes(command)) {
-        cancelledAtSync = true
-        controller.abort()
-      }
-    }
-
-    syncBuiltinESMExports()
-    onTestFinished(() => {
-      filesystem.fdatasyncSync = sync
-      syncBuiltinESMExports()
-      controller.abort()
-    })
-    const decision = worker.useTool!({
-      tool: 'Bash',
-      input,
-      signal: controller.signal,
-    })
-    expect(await decision).toMatchObject({ behavior: 'deny' })
-    expect(cancelledAtSync).toBe(true)
-    await until({
-      what: 'the cancelled permission to expire after publication',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          task.id,
-          '--full',
-        ],
-      })).task.permissions
-        ?.some((request: {
-          status: string
-          input: { command?: string }
-        }) => request.input.command === command && request.status === 'expired'),
-    })
-    await othrys.restart()
-    const restored = (await titan.owner({
-      args: [
-        'task',
-        'show',
-        task.id,
-        '--full',
-      ],
-    })).task
-    expect(restored.permissions).toContainEqual(expect.objectContaining({
-      input,
-      status: 'expired',
-    }))
-  },
-)
-
-test(
   'a moved worker resumes once across different Titan histories and receives the next owner message',
   async () => {
     const source = await othrys.titan()
@@ -1824,87 +1661,5 @@ test(
       seq: { native: 'first' },
       createdSeq: 0,
     })
-  },
-)
-
-test(
-  'a Titan read back from its saved tasks keeps each task’s attention order',
-  () => {
-    const at = '2026-01-01T00:00:00.000Z'
-    const state = replay({
-      state: emptyTitan(),
-      events: [
-        {
-          v: EVENT_VERSION,
-          seq: 1,
-          id: 'create',
-          at,
-          actor: 'cli',
-          cardId: 'restored',
-          type: 'task.edited',
-          data: {
-            key: 'restored',
-            title: 'Restored',
-          },
-        },
-        {
-          v: EVENT_VERSION,
-          seq: 2,
-          id: 'observed',
-          at,
-          actor: 'othrys',
-          cardId: 'restored',
-          type: 'session.observed',
-          data: {
-            task: 'restored',
-            fields: {
-              agent: {
-                provider: 'claude',
-                sessionId: 'restored-session',
-              },
-              activity: 'working',
-              attention: [
-                {
-                  kind: 'permission',
-                  key: 'hook:tool:Bash',
-                  blocking: true,
-                  text: 'Run the tests?',
-                },
-              ],
-            },
-          },
-        },
-        {
-          v: EVENT_VERSION,
-          seq: 3,
-          id: 'permission',
-          at,
-          actor: 'othrys',
-          cardId: 'restored',
-          type: 'task.permission',
-          data: {
-            id: 'request',
-            session: 'claude:restored-session',
-            tool: 'Bash',
-            input: { command: 'pnpm test' },
-            status: 'pending',
-          },
-        },
-      ],
-    })
-    const saved = structuredClone({
-      card: state.cards.restored,
-      sessions: state.sessions,
-    })
-    const restored = assembleNative({
-      tasks: [
-        [
-          'restored',
-          saved,
-        ],
-      ],
-    })
-
-    expect(restored.cards.restored.attention).toEqual(state.cards.restored.attention)
   },
 )

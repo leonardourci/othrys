@@ -779,26 +779,14 @@ test(
           'budget-decision',
         ],
       })
-      const decisionTask = await titan.task({ key: 'budget-decision' })
       await titan.as({ session }).run({
         args: [
-          'task',
-          'ask',
+          'send',
+          '--task',
           'budget-decision',
-          '--to',
-          'owner',
-          '--question',
+          '--to-owner',
+          '--text',
           'Which export format?',
-          '--context',
-          `The format determines the export implementation. [Export format](othrys-task:${decisionTask.id})`,
-          '--choice',
-          'CSV',
-          '--choice',
-          'JSON',
-          '--recommend',
-          '1',
-          '--reason',
-          'The format needs an owner choice',
         ],
       })
       await titan.owner({
@@ -825,7 +813,6 @@ test(
       )
       expect(updates.length).toBeLessThan(12_000)
       expect(wake).not.toContain('Long report body '.repeat(30))
-      expect(wake).toContain('Which export format?')
 
       expect(wake).toContain('titan.log')
       expect(wake).toContain('task.log')
@@ -1054,59 +1041,10 @@ test(
       ]) {
         const command = `cat -- '${path}'`
         expect(helperSession.received.at(-1)).toContain(command)
-        expect(await helperSession.useTool!({
-          tool: 'Bash',
-          input: { command },
-        }))
-          .toMatchObject({ behavior: 'allow' })
-        expect(await helperSession.useTool!({
-          tool: 'Bash',
-          input: { command: command + ' > /tmp/untrusted' },
-        }))
-          .toMatchObject({ behavior: 'deny' })
-
-        for (const search of [
-          `tail -n 50 -- '${path}'`,
-          `grep -n -e 'blocked' -- '${path}'`,
-        ]) {
-          expect(await helperSession.useTool!({
-            tool: 'Bash',
-            input: { command: search },
-          }))
-            .toMatchObject({ behavior: 'allow' })
-        }
       }
 
       expect(helperSession.received.at(-1)).toContain("tail -n <N> -- '<path>'")
       expect(helperSession.received.at(-1)).toContain("grep -e '<pattern>' -- '<path>'")
-      expect(await helperSession.useTool!({
-        tool: 'Bash',
-        input: {
-          command: `grep -n -e 'blocked' -- '${join(
-            root,
-            'tasks',
-            reservedTask.id,
-            'task.log',
-          )}'`,
-        },
-      })).toMatchObject({ behavior: 'deny' })
-
-      expect(await helperSession.useTool!({
-        tool: 'Bash',
-        input: {
-          command: `cat -- '${join(
-            root,
-            'tasks',
-            reservedTask.id,
-            'task.log',
-          )}'`,
-        },
-      })).toMatchObject({ behavior: 'deny' })
-      expect(await helperSession.useTool!({
-        tool: 'Bash',
-        input: { command: "cat -- '/etc/passwd'" },
-      }))
-        .toMatchObject({ behavior: 'deny' })
     } finally {
       await titan.owner({
         args: [
@@ -2234,7 +2172,6 @@ test(
     const recoveredReport = resumed.received.find(text => text.includes('Worker report awaiting restart'))!
     expect(recoveredReport).toMatch(/record "[^"\n]+" \S+ \[unhandled\]: Worker report awaiting restart/)
     expect(recoveredReport).toContain('titan.log')
-    expect(recoveredReport).toContain('Open decisions')
     const facts = readFileSync(
       join(
         process.env.OTHRYS_HOME!,

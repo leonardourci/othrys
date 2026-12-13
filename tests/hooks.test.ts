@@ -1,8 +1,5 @@
 import { tmpdir } from 'node:os'
 import { base as eventBase } from '#core/command-meta.ts'
-import { eventReasons } from '#titan/wake-reasons.ts'
-import { readChanges } from '#core/event-log.ts'
-import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
@@ -358,35 +355,6 @@ test(
       env: process.env,
     })).page.cards
     expect(allCards).not.toHaveProperty('legacy-hook-observation')
-    await hook({
-      event: 'PreToolUse',
-      payload: {
-        ...base,
-        tool_name: 'AskUserQuestion',
-        tool_input: {
-          questions: [
-            {
-              question: 'Which file should I read?',
-              header: 'File',
-              options: [
-                {
-                  label: 'file.ts',
-                  description: 'Read the source',
-                },
-                {
-                  label: 'test.ts',
-                  description: 'Read the test',
-                },
-              ],
-            },
-          ],
-        },
-      },
-    })
-    await until({
-      what: 'the tool hook request',
-      check: async () => (await sessionFacts({ session: 'outside-1' }))?.attention.some((item: { text?: string }) => item.text?.includes('Which file should I read?')),
-    })
     expect((await sessionFacts({ session: 'outside-1' })).title).toBe('Fix the flaky login test')
     const tasks = await operation({
       args: [
@@ -603,22 +571,7 @@ test(
         return facts?.activity === 'working' && facts
       },
     })
-    await hook({
-      event: 'PermissionRequest',
-      payload: {
-        ...base,
-        tool_name: 'Bash',
-        tool_input: { command: 'inspect-package' },
-      },
-    })
-    const running = await until({
-      what: 'the prompt to be recorded before restart',
-      check: async () => {
-        const facts = await sessionFacts({ session: 'outside-1' })
-
-        return facts?.attention.some((item: { blocking?: boolean }) => item.blocking) && facts
-      },
-    })
+    const running = await sessionFacts({ session: 'outside-1' })
     const brokenTranscript = join(
       cwd,
       'unreadable-transcript',
@@ -1296,15 +1249,15 @@ test(
 )
 
 test(
-  'subagent hooks keep session facts and wake Titan for a prompt on the attached task',
+  'subagent hooks keep session facts on the attached task',
   async () => {
     const titan = await othrys.titan()
     const first = othrys.claude.plan({
       titan: titan.id,
-      text: 'Watch hook questions',
+      text: 'Watch hook activity',
       hold: true,
     })
-    const supervisor = await titan.chat({ text: 'Watch hook questions' })
+    await titan.chat({ text: 'Watch hook activity' })
     const cwd = titan.folder({ name: 'outside-agent' })
     await titan.owner({
       args: [
@@ -1372,7 +1325,7 @@ test(
         'list',
       ],
     })).tasks).toHaveLength(1)
-    const settingsOnly = await titan.owner({
+    await titan.owner({
       args: [
         'push',
         '--key',
@@ -1392,7 +1345,7 @@ test(
       }),
     })
     await hook({
-      event: 'PermissionRequest',
+      event: 'PreToolUse',
       payload: {
         ...child,
         tool_name: 'Bash',
@@ -1401,67 +1354,20 @@ test(
       env,
     })
     await until({
-      what: 'child prompt projected to the task',
-      check: async () => (await titan.task({ key: 'attached' })).status === 'needs you',
-    })
-    const childFacts = await titan.owner({
-      args: [
-        'task',
-        'sessions',
-        '--full',
-      ],
-    })
-    const childSession = childFacts.sessions.find((session: { agent: { agentId?: string } }) =>
-      session.agent.agentId === 'child-agent')
-    await titan.owner({
-      args: [
-        'push',
-        '--key',
-        assigned.id,
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        agent: childSession.agent,
-        activity: 'ended',
-        attention: [],
-        source: {
-          adapter: 'transcript',
-          instanceId: 'recovered',
-          objectId: 'child-agent',
-          observedAt: '2025-01-01T00:00:00Z',
-        },
-      }),
-    })
-    expect((await titan.task({ key: 'attached' })).status).toBe('needs you')
-    const stateAfterQuestion = loadTitan({ titanId: titan.id }).state
-    const settingsEvent = readChanges({
-      titanId: titan.id,
-      seqs: [settingsOnly.event.seq],
-    })[0]!
-    expect(eventReasons({
-      state: stateAfterQuestion,
-      event: settingsEvent,
-    })).toEqual([])
-    const questionEvent = readChanges({
-      titanId: titan.id,
-      after: settingsOnly.event.seq,
-    })
-      .find(event => event.type === 'session.observed'
-        && 'fields' in event.data && event.data.fields.attention?.some(item => item.text?.includes('inspect-package')))!
-    expect(eventReasons({
-      state: stateAfterQuestion,
-      event: questionEvent,
-    })).toContainEqual(
-      expect.objectContaining({
-        kind: 'asked',
-        detail: expect.stringContaining('inspect-package'),
-      }),
-    )
-    first.release()
-    await until({
-      what: 'Titan to hear the native question',
-      check: () => supervisor.received.some(text => text.includes('asked:') && text.includes('inspect-package')),
+      what: 'the child tool call to be observed',
+      check: async () => {
+        const shown = await titan.owner({
+          args: [
+            'task',
+            'history',
+            'attached',
+            '--full',
+          ],
+        })
+
+        return shown.events.some((event: { data?: { run?: { session?: string } } }) =>
+          event.data?.run?.session === 'claude-code:root-agent/child-agent')
+      },
     })
     const history = await titan.owner({
       args: [
@@ -1480,13 +1386,14 @@ test(
         }),
       }),
     }))
+    first.release()
     await hook({
       event: 'SubagentStop',
       payload: child,
       env,
     })
     await until({
-      what: 'finished subagent prompt to clear',
+      what: 'subagent to finish',
       check: async () => (await titan.task({ key: 'attached' })).status === 'running',
     })
   },

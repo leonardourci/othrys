@@ -1692,12 +1692,11 @@ test(
 
     await titan.owner({
       args: [
-        'task',
-        'ask',
+        'send',
+        '--task',
         'fold-asks',
-        '--to',
-        'owner',
-        '--question',
+        '--to-owner',
+        '--text',
         'Which option?',
       ],
     })
@@ -2378,5 +2377,128 @@ test(
       what: 'the unhidden card to be saved',
       check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.hidden === false,
     })
+  },
+)
+
+test(
+  'an unanswered card message shows its text and clears after a follow-up',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'needs-you-message' })
+    const task = await titan.task({ key: 'needs-you-message' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--text',
+        'Which export should I use?',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+    })
+    const card = page.locator(`[data-task="${task.id}"]`)
+    await card.locator('.card-open').click()
+    await card.getByRole(
+      'heading',
+      {
+        name: 'Needs you',
+        exact: true,
+      },
+    ).waitFor()
+    await card.getByText(
+      'Which export should I use?',
+      { exact: true },
+    ).first()
+      .waitFor()
+    expect(await card.getByRole(
+      'button',
+      {
+        name: 'Answer',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Use the CSV export',
+      ],
+    })
+    await card.getByRole(
+      'heading',
+      {
+        name: 'Needs you',
+        exact: true,
+      },
+    ).waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'replying on an unstarted decision card tells Titan without starting a worker',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Prepare the export decision' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'export-decision',
+        '--title',
+        'Choose export format',
+      ],
+    })
+    const task = await titan.task({ key: 'export-decision' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Which export format should I use?',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+    })
+    const card = page.locator(`[data-task="${task.id}"]`)
+    await card.locator('.card-open').click()
+    await card.getByRole(
+      'heading',
+      {
+        name: 'Needs you',
+        exact: true,
+      },
+    ).waitFor()
+    await card.locator('.task-chat .composer-text').fill('Use the CSV export')
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'Titan to receive the decision reply',
+      check: () => session.received.some(text => text.includes('Use the CSV export')),
+    })
+    await card.getByRole(
+      'heading',
+      {
+        name: 'Needs you',
+        exact: true,
+      },
+    ).waitFor({ state: 'hidden' })
+    const answered = await titan.task({ key: 'export-decision' })
+    expect(answered.agent).toBeUndefined()
+    expect(answered.launch).toBeUndefined()
   },
 )

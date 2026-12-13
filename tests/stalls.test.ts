@@ -5,9 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
-import { ownerGates } from '#tasks/owner-gates.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
 import { pullRequestStatus } from '#integrations/github/pull-request.ts'
 import { createProject } from './setup/projects.ts'
@@ -189,13 +187,14 @@ test(
 
     await titan.owner({
       args: [
-        'task',
-        'ask',
+        'send',
+        '--task',
         'expired',
-        '--to',
-        'owner',
-        '--question',
+        '--to-owner',
+        '--text',
         'Is this preview ready?',
+        '--actor',
+        'titan',
       ],
     })
 
@@ -1300,28 +1299,16 @@ test.each([
   },
 )
 
-test.each([
-  {
-    gate: 'owner question',
-    number: 109,
-  },
-  {
-    gate: 'permission request',
-    number: 110,
-  },
-])(
-  'pending checks and expired waits stay visible with an unrelated $gate',
-  async ({
-    gate,
-    number,
-  }) => {
+test(
+  'pending checks and expired waits stay visible with an unrelated unanswered owner message',
+  async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
     const { key } = await stalledPullRequest({
       titan,
-      number,
+      number: 109,
       draft: false,
       checks: '0 passed, 1 total',
     })
@@ -1331,70 +1318,34 @@ test.each([
       line: 'waiting: A separate investigation until 10',
     })
     const { id } = await titan.task({ key })
-    await withWriter({
-      titanId: titan.id,
-      fn: ({ writer }) => {
-        const card = writer.state.cards[id]!
-        const event = {
-          v: 1 as const,
-          seq: writer.state.seq + 1,
-          id: `unrelated-gate:${id}`,
-          at: new Date().toISOString(),
-          actor: 'titan',
-          cardId: id,
-        }
-
-        if (gate === 'owner question') {
-          writer.append({
-            event: {
-              ...event,
-              type: 'task.asked',
-              data: {
-                id: 'unrelated',
-                audience: 'owner',
-                question: 'Which example should the worker use?',
-              },
-            },
-          })
-        } else {
-          writer.append({
-            event: {
-              ...event,
-              type: 'task.permission',
-              data: {
-                id: 'unrelated',
-                session: card.sessionIds![0]!,
-                tool: 'Bash',
-                input: { command: 'pwd' },
-                status: 'pending',
-              },
-            },
-          })
-        }
-      },
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--to-owner',
+        '--text',
+        'Which example should the worker use?',
+        '--actor',
+        'titan',
+      ],
     })
-
-    const gates = () => ownerGates({ card: loadTitan({ titanId: titan.id }).state.cards[id]! })
-    const expectedGate = gate === 'owner question' ? 'ask:unrelated' : 'permission:unrelated'
-    expect(gates()).toContain(expectedGate)
+    const pending = () => loadTitan({ titanId: titan.id }).state.cards[id]!.needsYou
+    expect(pending()?.text).toBe('Which example should the worker use?')
 
     stallClockOffsetMs += 21 * MINUTE
     await until({
       what: 'pending checks to reach Titan while the gate is open',
       check: () => main.received.some(text => text.includes(`(othrys-task:${id}) checks:`)),
     })
-    expect(gates()).toContain(expectedGate)
+    expect(pending()?.text).toBe('Which example should the worker use?')
     const heardWait = () => main.received.some(text =>
       text.includes(`(othrys-task:${id}) wait recheck:`))
 
-    if (gate === 'owner question') {
-      await until({
-        what: 'the expired wait to reach Titan despite the unanswered question',
-        check: heardWait,
-      })
-    } else {
-      expect(heardWait()).toBe(false)
-    }
+    await until({
+      what: 'the expired wait to reach Titan despite the unanswered message',
+      check: heardWait,
+    })
   },
 )
 

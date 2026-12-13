@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
-import type { ModelInfo, Options, PermissionResult, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { transcriptPath, type QueryFn } from '#workers/claude.ts'
 import type { SpawnCodex } from '#workers/codex.ts'
 
@@ -55,17 +55,9 @@ export interface AgentSession {
   effort?: string
   // Provider options Othrys supplied when opening the session.
   config?: Record<string, unknown>
+  security?: Record<string, unknown>
+  turnSecurity?: Record<string, unknown>[]
   instructions?: string
-  // Claude: the agent calls a tool that needs permission mid-turn and gets Othrys's decision.
-  useTool?({
-    tool,
-    input,
-    signal,
-  }: {
-    tool: string
-    input: Record<string, unknown>
-    signal?: AbortSignal
-  }): Promise<PermissionResult | null>
 }
 
 interface TurnPlan {
@@ -217,6 +209,10 @@ export function fakeClaude() {
       closed: false,
       model: options.model,
       config: {
+        permissionMode: options.permissionMode,
+        permissionPrompts: options.permissionPrompts,
+        allowDangerouslySkipPermissions: options.allowDangerouslySkipPermissions,
+        canUseTool: options.canUseTool,
         tools: options.tools,
         allowedTools: options.allowedTools,
         disallowedTools: options.disallowedTools,
@@ -226,19 +222,6 @@ export function fakeClaude() {
         plugins: options.plugins,
         settings: options.settings,
       },
-      useTool: ({
-        tool,
-        input,
-        signal,
-      }) => options.canUseTool!(
-        tool,
-        input,
-        {
-          signal: signal ?? new AbortController().signal,
-          toolUseID: randomUUID(),
-          requestId: randomUUID(),
-        },
-      ),
     }
     sessions.push(session)
     const transcript = transcriptPath({
@@ -1041,6 +1024,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         if (message.method === 'thread/start' || message.method === 'thread/resume') {
+          session.security = {
+            approvalPolicy: params.approvalPolicy,
+            sandbox: params.sandbox,
+          }
           session.resumed = message.method === 'thread/resume'
           session.config = params.config as Record<string, unknown> | undefined
           session.instructions = params.developerInstructions as string | undefined
@@ -1067,6 +1054,15 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         let plan: ReturnType<typeof turns.take>
+
+        if (message.method === 'turn/start') {
+          session.turnSecurity ??= []
+          session.turnSecurity.push({
+            approvalPolicy: params.approvalPolicy,
+            sandboxPolicy: params.sandboxPolicy,
+            collaborationMode: params.collaborationMode,
+          })
+        }
 
         if (message.method === 'turn/start' || message.method === 'turn/steer') {
           const text = ((params.input ?? []) as { text?: string }[]).map(part => part.text ?? '').join('\n')

@@ -1,0 +1,316 @@
+[
+  {
+    "at": "2026-12-01T12:00:00Z",
+    "by": "titan",
+    "t": "created",
+    "id": "legacy-created",
+    "change": [
+      {
+        "path": [
+          "card"
+        ],
+        "value": {
+          "id": "legacy-decisions",
+          "key": "legacy-decisions",
+          "title": "Legacy decisions",
+          "workspace": "unassigned",
+          "tags": [],
+          "attention": [],
+          "links": [],
+          "sourceRefs": [],
+          "sessionIds": [],
+          "revision": 1,
+          "createdSeq": 1,
+          "updatedSeq": 1,
+          "createdAt": "2026-12-01T12:00:00Z",
+          "updatedAt": "2026-12-01T12:00:00Z",
+          "asks": []
+        }
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:01:00Z",
+    "by": "worker",
+    "t": "asked",
+    "id": "legacy-ask-0",
+    "event": {
+      "v": 1,
+      "type": "task.asked",
+      "cardId": "legacy-decisions",
+      "actor": "worker:archived",
+      "data": {
+        "id": "ask-0",
+        "audience": "owner",
+        "question": "Which input?"
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "asks"
+        ],
+        "splice": {
+          "at": 0,
+          "remove": 0,
+          "values": [
+            {
+              "id": "ask-0",
+              "at": "2026-12-01T12:01:00Z",
+              "actor": "worker:archived",
+              "audience": "owner",
+              "question": "Which input?"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:02:00Z",
+    "by": "titan",
+    "t": "asked",
+    "id": "legacy-ask-1",
+    "event": {
+      "v": 1,
+      "type": "task.asked",
+      "cardId": "legacy-decisions",
+      "actor": "titan",
+      "data": {
+        "id": "ask-1",
+        "audience": "owner",
+        "question": "Already answered"
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "asks"
+        ],
+        "splice": {
+          "at": 1,
+          "remove": 0,
+          "values": [
+            {
+              "id": "ask-1",
+              "at": "2026-12-01T12:02:00Z",
+              "actor": "titan",
+              "audience": "owner",
+              "question": "Already answered",
+              "answered": "answer-1"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:03:00Z",
+    "by": "titan",
+    "t": "asked",
+    "id": "legacy-ask-2",
+    "event": {
+      "v": 1,
+      "type": "task.asked",
+      "cardId": "legacy-decisions",
+      "actor": "titan",
+      "data": {
+        "id": "ask-2",
+        "audience": "owner",
+        "question": "May I land this result?"
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "asks"
+        ],
+        "splice": {
+          "at": 2,
+          "remove": 0,
+          "values": [
+            {
+              "id": "ask-2",
+              "at": "2026-12-01T12:03:00Z",
+              "actor": "titan",
+              "audience": "owner",
+              "question": "May I land this result?",
+              "kind": "merge",
+              "deferredUntil": "2027-01-01T00:00:00Z"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:04:00Z",
+    "by": "titan",
+    "t": "asked",
+    "id": "legacy-ask-3",
+    "event": {
+      "v": 1,
+      "type": "task.asked",
+      "cardId": "legacy-decisions",
+      "actor": "titan",
+      "data": {
+        "id": "ask-3",
+        "audience": "owner",
+        "question": "Closed question"
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "asks"
+        ],
+        "splice": {
+          "at": 3,
+          "remove": 0,
+          "values": [
+            {
+              "id": "ask-3",
+              "at": "2026-12-01T12:04:00Z",
+              "actor": "titan",
+              "audience": "owner",
+              "question": "Closed question",
+              "closed": {
+                "id": "close-1",
+                "at": "2026-12-01T12:05:00Z",
+                "reason": "obsolete",
+                "evidence": "note"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:05:00Z",
+    "by": "titan",
+    "t": "asked",
+    "id": "legacy-ask-4",
+    "event": {
+      "v": 1,
+      "type": "task.asked",
+      "cardId": "legacy-decisions",
+      "actor": "titan",
+      "data": {
+        "id": "ask-4",
+        "audience": "titan",
+        "question": "Worker question"
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "asks"
+        ],
+        "splice": {
+          "at": 4,
+          "remove": 0,
+          "values": [
+            {
+              "id": "ask-4",
+              "at": "2026-12-01T12:05:00Z",
+              "actor": "titan",
+              "audience": "titan",
+              "question": "Worker question"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:09:00Z",
+    "by": "worker",
+    "t": "permission",
+    "id": "legacy-permission",
+    "event": {
+      "v": 1,
+      "type": "task.permission",
+      "actor": "worker",
+      "cardId": "legacy-decisions",
+      "data": {
+        "id": "permission-1",
+        "tool": "Bash",
+        "status": "pending"
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "permissions"
+        ],
+        "value": [
+          {
+            "id": "permission-1",
+            "tool": "Bash",
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "path": [
+          "card",
+          "attention"
+        ],
+        "value": [
+          {
+            "kind": "permission",
+            "key": "permission-1",
+            "blocking": true,
+            "text": "Allow shell?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "at": "2026-12-01T12:10:00Z",
+    "by": "titan",
+    "t": "ask.reopened",
+    "id": "legacy-reask",
+    "event": {
+      "v": 1,
+      "type": "task.ask.reopened",
+      "actor": "titan",
+      "cardId": "legacy-decisions",
+      "data": {
+        "ask": "ask-0",
+        "answer": "",
+        "reask": true
+      }
+    },
+    "change": [
+      {
+        "path": [
+          "card",
+          "asks"
+        ],
+        "splice": {
+          "at": 0,
+          "remove": 1,
+          "values": [
+            {
+              "id": "ask-0",
+              "at": "2026-12-01T12:01:00Z",
+              "actor": "worker:archived",
+              "audience": "owner",
+              "question": "Which input?",
+              "reaskedAt": "2026-12-01T12:10:00Z"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

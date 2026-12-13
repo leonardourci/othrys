@@ -814,7 +814,7 @@ test(
 )
 
 test(
-  'a new Titan starts with the defaults of its account, then its provider, then bypass permissions, and keeps them',
+  'a new Titan starts with the defaults of its account, then its provider, and keeps them',
   async () => {
     const agentOf = async ({ titan }: { titan: Titan }) => (await titan.owner({
       args: [
@@ -856,7 +856,6 @@ test(
       expect(await agentOf({ titan: builtIn })).toEqual({
         harness: 'claude',
         account: 'claude:second',
-        mode: 'bypassPermissions',
         fast: true,
       })
 
@@ -870,7 +869,6 @@ test(
             accounts: {
               'claude:second': {
                 model: 'haiku',
-                mode: 'default',
               },
             },
           }
@@ -881,7 +879,6 @@ test(
         account: 'claude:second',
         model: 'haiku',
         effort: 'high',
-        mode: 'default',
         fast: true,
       }
       expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
@@ -893,29 +890,16 @@ test(
       expect(await agentOf({ titan: await othrys.titan() })).toEqual({
         ...configured,
         model: 'sonnet',
-        mode: 'bypassPermissions',
       })
       editSettings({
         change: ({ document }) => {
           document.global.titanDefaults.accounts = {
             'claude:second': {
               model: 'haiku',
-              mode: 'default',
             },
           }
         },
       })
-      const refused = await builtIn.ownerRefused({
-        args: [
-          'settings',
-          'set',
-          '--json',
-          '{"titanDefaults":{"accounts":{"claude:second":{"mode":"never"}}}}',
-        ],
-      })
-      expect(refused.code).toBe('VALIDATION_ERROR')
-      expect(refused.error).toContain('global.titanDefaults.accounts.claude:second.mode')
-
       const page = await builtIn.page()
       const created = await page.send({
         name: 'titans',
@@ -935,7 +919,6 @@ test(
       expect(await agentOf({ titan: builtIn })).toEqual({
         harness: 'claude',
         account: 'claude:second',
-        mode: 'bypassPermissions',
         fast: true,
       })
     } finally {

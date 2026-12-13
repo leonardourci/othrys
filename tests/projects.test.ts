@@ -22,14 +22,9 @@ import { createProject } from './setup/projects.ts'
 import { loadTitan } from '#core/store.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
-import { chatDecisions } from '#web-titan/chat-questions.ts'
-import { taskQuestions } from '#web-tasks/task-question.ts'
 import { followPullRequests } from '#tasks/delivery/follow.ts'
-import { eventReasons, mergeFactSettled } from '#titan/wake-reasons.ts'
-import { mergeCommand } from '#tasks/delivery/merge.ts'
 import { githubApi } from '#integrations/github/pull-request.ts'
-import { pullRequestMergeOutcome, pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
-import { mergeApproval } from '#tasks/delivery/merge-questions.ts'
+import { pullRequestMergeOutcome } from '#integrations/github/merge-evidence.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -783,24 +778,16 @@ test(
   },
 )
 
-test.each([
-  { choice: 'pending' },
-  { choice: 'Hold' },
-  { choice: 'closed' },
-] as const)(
-  'a transferred pull request keeps one canonical link and its $choice merge decision after restart',
-  async ({ choice }) => {
+test(
+  'a transferred pull request keeps one canonical link and its aliases after restart',
+  async () => {
     const titan = await othrys.titan()
     await createProject({
       titan,
       landing: 'pr',
       remote: 'https://github.com/o/shop.git',
     })
-    const number = {
-      pending: '182',
-      Hold: '181',
-      closed: '183',
-    }[choice]
+    const number = '182'
     const oldUrl = `https://github.com/o/shop/pull/${number}`
     const url = `https://github.com/new-owner/renamed/pull/${number}`
     const file = join(
@@ -864,64 +851,6 @@ test.each([
         '--full',
       ],
     })).task
-    const ask = await until({
-      what: 'the original merge question',
-      check: async () => (await read()).asks?.find((ask: { kind: string }) => ask.kind === 'merge'),
-    })
-
-    if (choice !== 'pending') {
-      await titan.owner({
-        args: [
-          'task',
-          'answer',
-          'transfer',
-          ask.id,
-          '--choice',
-          choice === 'Hold' ? 'Hold' : 'Merge',
-        ],
-      })
-      await titan.owner({
-        args: [
-          'link',
-          'transfer',
-          '--url',
-          url,
-        ],
-      })
-      await until({
-        what: 'the duplicate question that predates redirect discovery',
-        check: async () => (await read()).asks?.length === 2,
-      })
-
-      if (choice === 'closed') {
-        const task = await read()
-        const duplicate = task.asks.find((question: { url?: string }) => question.url === url)
-        await titan.owner({
-          args: [
-            'task',
-            'close-question',
-            'transfer',
-            duplicate.id,
-          ],
-        })
-      }
-    }
-
-    if (choice === 'pending') {
-      writeRecord({
-        file: join(
-          github,
-          'new-owner',
-          'renamed',
-          `${number}.json`,
-        ),
-        content: JSON.stringify({
-          ...published,
-          conflicts: true,
-        }),
-      })
-    }
-
     writeRecord({
       file,
       content: JSON.stringify({
@@ -939,31 +868,6 @@ test.each([
     await followPullRequests({ titanId: titan.id })
     const task = await read()
     expect(task.links.map((link: Link) => link.url)).toEqual([url])
-    const state = loadTitan({ titanId: titan.id }).state
-    const reviews = taskQuestions({
-      state,
-      card: task,
-    }).reviews
-
-    if (choice === 'pending') {
-      expect(task.links[0]?.conflicts).toBe(true)
-    }
-
-    if (choice === 'closed') {
-      expect(reviews.some(review => review.ask.id === ask.id)).toBe(false)
-      expect(mergeApproval({
-        state,
-        card: task,
-        url,
-      })).toBeUndefined()
-
-      return
-    }
-
-    expect(reviews).toHaveLength(1)
-    expect(reviews[0]?.ask.id).toBe(ask.id)
-    expect(reviews[0]?.ask.choice).toBe(choice === 'Hold' ? 'Hold' : undefined)
-    expect(task.asks).toHaveLength(choice === 'Hold' ? 2 : 1)
     await othrys.restart()
     await titan.owner({
       args: [
@@ -976,79 +880,7 @@ test.each([
     await followPullRequests({ titanId: titan.id })
     const restored = await read()
     expect(restored.links.map((link: Link) => link.url)).toEqual([url])
-    const restoredReviews = taskQuestions({
-      state: loadTitan({ titanId: titan.id }).state,
-      card: restored,
-    }).reviews
-    expect(restoredReviews).toHaveLength(1)
-    expect(restoredReviews[0]?.ask.id).toBe(ask.id)
-    expect(restoredReviews[0]?.ask.choice).toBe(choice === 'Hold' ? 'Hold' : undefined)
-    expect(restored.asks).toHaveLength(choice === 'Hold' ? 2 : 1)
-
-    if (choice === 'pending') {
-      const related = await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          'Related review',
-          '--project',
-          'shop',
-        ],
-      })
-      await titan.owner({
-        args: [
-          'link',
-          related.card.id,
-          '--url',
-          url,
-        ],
-      })
-      const decisions = chatDecisions({
-        state: loadTitan({ titanId: titan.id }).state,
-        selectedTask: related.card.id,
-      })
-      expect(decisions.map(decision => decision.ask.id)).toEqual([ask.id])
-      const session = await titan.chat({ text: 'Watch the transferred pull request approval.' })
-      await until({
-        what: 'Titan to finish the setup turn',
-        check: () => session.answered >= 1,
-      })
-      await titan.owner({
-        args: [
-          'task',
-          'answer',
-          'transfer',
-          ask.id,
-          '--choice',
-          'Merge',
-        ],
-      })
-      await until({
-        what: 'approval of the redirected PR to wake Titan',
-        check: () => session.received.some(text => text.includes('approved merge is green') && text.includes(url)),
-      })
-    }
-
-    const beforeReverse = loadTitan({ titanId: titan.id }).state
-    const events = await readEvents({ titanId: titan.id })
-    const queuedApproval = events.flatMap(event => eventReasons({
-      state: beforeReverse,
-      event,
-    })).find(reason => reason.kind === 'approved merge is green' && reason.pullRequestUrl === url)
-
-    if (choice === 'pending') {
-      expect(queuedApproval).toBeDefined()
-    }
-
-    if (queuedApproval) {
-      expect(mergeFactSettled({
-        state: beforeReverse,
-        reason: queuedApproval,
-      })).toBe(false)
-    }
-
+    const events = readEvents({ titanId: titan.id })
     const redirected = events.find(event => event.type === 'card.linked' && event.data.before?.url === oldUrl && event.data.after?.url === url)
 
     if (!redirected) {
@@ -1088,17 +920,6 @@ test.each([
     const movedBack = await read()
     expect(movedBack.links.map((link: Link) => link.url)).toEqual([oldUrl])
 
-    if (queuedApproval) {
-      expect(mergeFactSettled({
-        state: loadTitan({ titanId: titan.id }).state,
-        reason: queuedApproval,
-      })).toBe(false)
-    }
-
-    expect(taskQuestions({
-      state: loadTitan({ titanId: titan.id }).state,
-      card: movedBack,
-    }).reviews).toHaveLength(1)
     await titan.owner({
       args: [
         'link',
@@ -1112,7 +933,7 @@ test.each([
 )
 
 test(
-  'a merge without a message keeps the owner-column notice without claiming approval changed for a Titan-merge repository',
+  'a task can merge a linked pull request from another project column',
   async () => {
     const titan = await othrys.titan()
     const tools = await createProject({
@@ -1184,332 +1005,12 @@ test(
       merge: 'merged',
       commit: 'b'.repeat(40),
     })
-    const reasons = receipt.notices.map((notice: { reason: string }) => notice.reason)
-    expect(reasons).toHaveLength(1)
-    expect(reasons[0]).toContain('owner')
     expect(merges({ number: 26 })).toBe(1)
   },
 )
 
-test.each([
-  { question: 'missing' },
-  { question: 'pending' },
-  { question: 'answered' },
-])(
-  'a PR merge from an owner message reports its commit without approval notices with a $question question',
-  async ({ question }) => {
-    const titan = await othrys.titan()
-    await createProject({
-      titan,
-      landing: 'pr',
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Ship cart',
-        '--key',
-        'message-merge',
-        '--project',
-        'shop',
-      ],
-    })
-    writeRecord({
-      file: join(
-        github,
-        'o',
-        'shop',
-        '24.json',
-      ),
-      content: JSON.stringify({
-        state: 'open',
-        title: 'Ship cart',
-        draft: question === 'missing',
-      }),
-    })
-    const url = 'https://github.com/o/shop/pull/24'
-    await titan.owner({
-      args: [
-        'link',
-        'message-merge',
-        '--url',
-        url,
-      ],
-    })
-    const task = await until({
-      what: 'the merge question',
-      check: async () => {
-        const { task } = await titan.owner({
-          args: [
-            'task',
-            'show',
-            'message-merge',
-            '--full',
-          ],
-        })
-
-        if (question === 'missing') {
-          return task.links[0]?.draft === true && task
-        }
-
-        return task.asks?.some((ask: { kind: string }) => ask.kind === 'merge') && task
-      },
-    })
-    const ask = task.asks?.find((ask: { kind: string }) => ask.kind === 'merge')
-
-    if (question === 'missing') {
-      expect(task.asks ?? []).toEqual([])
-      pullRequest({
-        number: 24,
-        state: 'open',
-      })
-    }
-
-    const { message } = await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'Merge the cart pull request',
-      ],
-    })
-
-    if (question === 'answered') {
-      await titan.owner({
-        args: [
-          'task',
-          'answer',
-          task.id,
-          ask.id,
-          '--choice',
-          'Merge',
-          '--from-message',
-          message,
-          '--actor',
-          'titan',
-        ],
-      })
-    }
-
-    if (question === 'pending') {
-      const command = [
-        'task',
-        'merge',
-        task.id,
-        '--url',
-        url,
-        '--actor',
-        'titan',
-        '--from-message',
-      ]
-      expect((await titan.ownerRefused({
-        args: [
-          ...command,
-          'missing-message',
-        ],
-      })).code).toBe('NOT_FOUND')
-      const report = await titan.owner({
-        args: [
-          'titan',
-          'send',
-          '--text',
-          'Worker report',
-          '--actor',
-          'titan',
-        ],
-      })
-      expect((await titan.ownerRefused({
-        args: [
-          ...command,
-          report.message,
-        ],
-      })).code).toBe('FORBIDDEN')
-      expect(merges({ number: 24 })).toBe(0)
-    }
-
-    const receipt = await titan.owner({
-      args: [
-        'task',
-        'merge',
-        task.id,
-        '--url',
-        url,
-        '--from-message',
-        message,
-        '--actor',
-        'titan',
-      ],
-    })
-    expect(receipt).toMatchObject({
-      merge: 'merged',
-      commit: 'b'.repeat(40),
-    })
-    expect(receipt.notices ?? []).toEqual([])
-    expect(merges({ number: 24 })).toBe(1)
-  },
-)
-
-test.each([
-  {
-    source: 'question',
-    withdrawal: 'Hold',
-  },
-  {
-    source: 'message',
-    withdrawal: 'Hold',
-  },
-  {
-    source: 'message',
-    withdrawal: 'reopen',
-  },
-  {
-    source: 'message',
-    withdrawal: 'Hold',
-    changeMergeRule: true,
-  },
-])(
-  'a merge approval withdrawn by $withdrawal while reading evidence refuses before GitHub merges ($source, case %#)',
-  async ({
-    source,
-    withdrawal,
-    changeMergeRule,
-  }) => {
-    const titan = await othrys.titan()
-    const project = await createProject({
-      titan,
-      landing: 'pr',
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Ship cart',
-        '--key',
-        'withdrawn',
-        '--project',
-        'shop',
-      ],
-    })
-    pullRequest({
-      number: 25,
-      state: 'open',
-    })
-    const url = 'https://github.com/o/shop/pull/25'
-    await titan.owner({
-      args: [
-        'link',
-        'withdrawn',
-        '--url',
-        url,
-      ],
-    })
-    const task = await until({
-      what: 'the merge question',
-      check: async () => {
-        const { task } = await titan.owner({
-          args: [
-            'task',
-            'show',
-            'withdrawn',
-            '--full',
-          ],
-        })
-
-        return task.asks?.some((ask: { kind: string }) => ask.kind === 'merge') && task
-      },
-    })
-    const ask = task.asks.find((ask: { kind: string }) => ask.kind === 'merge')
-    const { message } = await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'Merge the cart pull request',
-      ],
-    })
-
-    if (source === 'question' || withdrawal === 'reopen') {
-      await titan.owner({
-        args: [
-          'task',
-          'answer',
-          task.id,
-          ask.id,
-          '--choice',
-          'Merge',
-        ],
-      })
-    }
-
-    await expect(mergeCommand({
-      titanId: titan.id,
-      ref: task.id,
-      fromMessage: source === 'message' ? message : undefined,
-      meta: {
-        actor: 'titan',
-        at: new Date().toISOString(),
-      },
-      readEvidence: async ({ url }) => {
-        const evidence = await pullRequestMergeEvidence({ url })
-
-        if (source === 'question' || withdrawal === 'reopen') {
-          await titan.owner({
-            args: [
-              'task',
-              'reopen-question',
-              task.id,
-              ask.id,
-            ],
-          })
-        }
-
-        if (withdrawal === 'Hold') {
-          await titan.owner({
-            args: [
-              'task',
-              'answer',
-              task.id,
-              ask.id,
-              '--choice',
-              'Hold',
-            ],
-          })
-        }
-
-        if (changeMergeRule) {
-          await titan.owner({
-            args: [
-              'project',
-              'set',
-              project,
-              '--merge',
-              'titan',
-            ],
-          })
-        }
-
-        return evidence
-      },
-    })).rejects.toMatchObject({ code: 'CONFLICT' })
-    expect(merges({ number: 25 })).toBe(0)
-    const current = await titan.owner({
-      args: [
-        'task',
-        'show',
-        task.id,
-        '--full',
-      ],
-    })
-    expect(current.task.links[0].mergeAttempt).toBeUndefined()
-  },
-)
-
 test(
-  'Titan submits a merge despite owner defaults, Hold and red checks, shows the facts, and submits once after restart',
+  'Titan submits a merge with red checks, shows the facts, and submits once after restart',
   async () => {
     const titan = await othrys.titan()
     await createProject({
@@ -1564,42 +1065,11 @@ test(
         url,
       ],
     })
-    const ask = await until({
-      what: 'the merge question',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'gate',
-          '--full',
-        ],
-      })).task.asks?.find((candidate: { kind: string }) => candidate.kind === 'merge'),
-    })
     await workerLine({
       titan,
       key: 'gate',
       line: 'done: Implementation ready for review',
     })
-    const reviewedTask = await until({
-      what: 'the done report to appear on the task',
-      check: async () => {
-        const { task } = await titan.owner({
-          args: [
-            'task',
-            'show',
-            'gate',
-            '--full',
-          ],
-        })
-
-        return task.workerLog?.status?.code === 'done' && task
-      },
-    })
-    const questionAfterReport = reviewedTask.asks?.find(
-      (candidate: { id: string }) => candidate.id === ask.id,
-    )
-    expect(questionAfterReport).toBeDefined()
-    expect(questionAfterReport?.closed).toBeUndefined()
     const session = await titan.chat({ text: 'Review the open pull requests.' })
     const asTitan = titan.as({ session })
     const merge = [
@@ -1610,16 +1080,6 @@ test(
       url,
     ]
 
-    await titan.owner({
-      args: [
-        'task',
-        'answer',
-        'gate',
-        ask.id,
-        '--choice',
-        'Hold',
-      ],
-    })
     publish({
       checks: '0 passed, 1 failed, 1 total',
       mergeBehavior: 'rejected',
@@ -1653,7 +1113,6 @@ test(
       ],
     })
     const notices = submitted.notices.map((notice: { reason: string }) => notice.reason).join('\n')
-    expect(notices).toContain('owner')
     expect(notices).toContain('red')
     expect([
       'queued',
@@ -2967,7 +2426,7 @@ test(
 )
 
 test(
-  'a branch task lands by fast-forwarding its base in the project checkout, for the owner or for Titan relaying the owner\'s message but never a worker, refuses a dirty checkout or a diverged branch, and its copy then counts as landed',
+  'a branch task lands by fast-forwarding its base in the project checkout, for the owner or Titan but never a worker, refuses a dirty checkout or a diverged branch, and its copy then counts as landed',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -3056,15 +2515,6 @@ test(
         'task',
         'merge',
         'first',
-      ],
-    })).toMatchObject({ code: 'FORBIDDEN' })
-    expect(await titan.ownerRefused({
-      args: [
-        'task',
-        'merge',
-        'first',
-        '--actor',
-        'titan',
       ],
     })).toMatchObject({ code: 'FORBIDDEN' })
     git({
@@ -3171,14 +2621,6 @@ test(
     expect(main()).toBe(start)
     rmSync(ignored)
 
-    const go = (await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'Land the first branch',
-      ],
-    })).message as string
     git({
       cwd: project,
       args: [
@@ -3194,8 +2636,6 @@ test(
         'first',
         '--actor',
         'titan',
-        '--from-message',
-        go,
         '--event-id',
         'land-first',
       ],
@@ -4619,320 +4059,6 @@ test(
         'second-helper',
       ],
     })).code).toBe('NOT_FOUND')
-  },
-)
-
-test(
-  'ready review becomes an update when its task changes to Titan merges',
-  async () => {
-    const titan = await othrys.titan()
-    await createProject({
-      titan,
-      landing: 'pr',
-      remote: 'https://github.com/o/shop.git',
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Review cart',
-        '--key',
-        'review-update',
-        '--project',
-        'shop',
-      ],
-    })
-    const url = 'https://github.com/o/shop/pull/77'
-    writeRecord({
-      file: join(
-        github,
-        'o',
-        'shop',
-        '77.json',
-      ),
-      content: JSON.stringify({
-        state: 'open',
-        title: 'Review cart',
-        head: 'd'.repeat(40),
-        checks: '1 passed, 0 failed, 1 total',
-      }),
-    })
-    await titan.owner({
-      args: [
-        'link',
-        'review-update',
-        '--url',
-        url,
-      ],
-    })
-    const question = await until({
-      what: 'an owner merge decision',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          'review-update',
-          '--full',
-        ],
-      })).task.asks?.find((ask: { kind: string }) => ask.kind === 'merge'),
-    })
-    const landingReceipt = await titan.owner({
-      args: [
-        'task',
-        'landing',
-        'review-update',
-        '--landing',
-        'pr',
-        '--merge',
-        'titan',
-      ],
-    })
-    const current = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'review-update',
-        '--full',
-      ],
-    })
-    const retired = current.task.asks.find((ask: { id: string }) => ask.id === question.id)
-    expect(retired).toMatchObject({ closed: { at: expect.any(String) } })
-    const events = await readEvents({ titanId: titan.id })
-    const landingEvent = events.find(event => event.id === landingReceipt.event.id)
-    expect(landingEvent).toMatchObject({
-      type: 'task.landing',
-      at: retired?.closed?.at,
-    })
-    expect(landingReceipt.card.revision).toBe(current.task.revision)
-    const updates = await titan.owner({
-      args: [
-        'task',
-        'updates',
-        'review-update',
-      ],
-    })
-    expect(JSON.stringify(updates)).toContain(url)
-    await titan.owner({
-      args: [
-        'task',
-        'landing',
-        'review-update',
-        '--landing',
-        'pr',
-        '--merge',
-        'owner',
-      ],
-    })
-    const restored = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'review-update',
-        '--full',
-      ],
-    })
-    expect(restored.task.asks.filter((ask: { closed?: unknown }) => !ask.closed)).toHaveLength(1)
-    const alias = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Shared review',
-        '--project',
-        'shop',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'link',
-        alias.card.id,
-        '--url',
-        url,
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'landing',
-        'review-update',
-        '--landing',
-        'pr',
-        '--merge',
-        'titan',
-      ],
-    })
-    const shared = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'review-update',
-        '--full',
-      ],
-    })
-    expect(shared.task.asks.filter((ask: { closed?: unknown }) => !ask.closed)).toHaveLength(1)
-    await titan.owner({
-      args: [
-        'outcome',
-        alias.card.id,
-        'cancelled',
-        '--note',
-        'Shared review was abandoned',
-      ],
-    })
-    const settled = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'review-update',
-        '--full',
-      ],
-    })
-    expect(settled.task.asks.filter((ask: { closed?: unknown }) => !ask.closed)).toHaveLength(0)
-    await titan.owner({
-      args: [
-        'task',
-        'landing',
-        'review-update',
-        '--clear',
-      ],
-    })
-    const beforeProjectChange = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'review-update',
-        '--full',
-      ],
-    })
-    const taskId = beforeProjectChange.task.id
-    const pendingBeforeMove = beforeProjectChange.task.asks.filter((ask: { closed?: unknown }) =>
-      !ask.closed)
-    expect(pendingBeforeMove).toHaveLength(1)
-    const destination = titan.folder({ name: 'titan-merges' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        destination,
-        '--landing',
-        'pr',
-        '--merge',
-        'titan',
-      ],
-    })
-    const projectReceipt = await titan.owner({
-      args: [
-        'task',
-        'project',
-        taskId,
-        '--project',
-        destination,
-      ],
-    })
-    const moved = await titan.owner({
-      args: [
-        'task',
-        'show',
-        taskId,
-        '--full',
-      ],
-    })
-    expect(moved.task.asks.filter((ask: { closed?: unknown }) => !ask.closed)).toHaveLength(0)
-    expect(moved.task.asks).toContainEqual(expect.objectContaining({
-      id: pendingBeforeMove[0].id,
-      closed: expect.any(Object),
-    }))
-    expect(projectReceipt.event.type).toBe('task.project')
-    expect(projectReceipt.card.revision).toBe(moved.task.revision)
-    await titan.owner({
-      args: [
-        'task',
-        'project',
-        taskId,
-        '--project',
-        'shop',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'landing',
-        taskId,
-        '--landing',
-        'pr',
-        '--merge',
-        'owner',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'landing',
-        taskId,
-        '--clear',
-      ],
-    })
-    const beforePush = await titan.owner({
-      args: [
-        'task',
-        'show',
-        taskId,
-        '--full',
-      ],
-    })
-    const pendingBeforePush = beforePush.task.asks.filter((ask: { closed?: unknown }) =>
-      !ask.closed)
-    expect(pendingBeforePush).toHaveLength(1)
-    const renamed = await titan.owner({
-      args: [
-        'push',
-        '--key',
-        'review-update',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({ title: 'Review the CSV export' }),
-    })
-    const afterRename = await titan.owner({
-      args: [
-        'task',
-        'show',
-        taskId,
-        '--full',
-      ],
-    })
-    expect(renamed.card.id).toBe(taskId)
-    expect(afterRename.task.title).toBe('Review the CSV export')
-    const pendingAfterRename = afterRename.task.asks.filter((ask: { closed?: unknown }) =>
-      !ask.closed)
-    expect(pendingAfterRename).toEqual(pendingBeforePush)
-    const pushed = await titan.owner({
-      args: [
-        'push',
-        '--key',
-        'review-update',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({ project: destination }),
-    })
-    const afterPush = await titan.owner({
-      args: [
-        'task',
-        'show',
-        taskId,
-        '--full',
-      ],
-    })
-    expect(afterPush.task.asks.filter((ask: { closed?: unknown }) => !ask.closed)).toHaveLength(0)
-    expect(afterPush.task.asks).toContainEqual(expect.objectContaining({
-      id: pendingBeforePush[0].id,
-      closed: expect.any(Object),
-    }))
-    expect(pushed.card.revision).toBe(afterPush.task.revision)
   },
 )
 
