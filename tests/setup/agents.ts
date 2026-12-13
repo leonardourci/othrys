@@ -980,6 +980,8 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       })
     }
 
+    let experimentalApi = false
+
     createInterface({ input: stdin }).on(
       'line',
       async line => {
@@ -990,6 +992,26 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         const params = (message.params ?? {}) as Message
+
+        if (message.method === 'initialize') {
+          const declared = params.capabilities as { experimentalApi?: boolean } | null
+
+          experimentalApi = declared?.experimentalApi === true
+        }
+
+        if (message.method === 'turn/start' && params.collaborationMode !== undefined && !experimentalApi) {
+          send({
+            message: {
+              id: message.id,
+              error: {
+                code: -32600,
+                message: 'turn/start.collaborationMode requires experimentalApi capability',
+              },
+            },
+          })
+
+          return
+        }
 
         if (message.method === 'initialize' && env.OTHRYS_ACTOR) {
           const held = starts.get(env.OTHRYS_ACTOR)
