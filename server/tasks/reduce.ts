@@ -56,7 +56,8 @@ export function applyTask({
 
       if (alarm.alarm.startsWith(REFUSED_ALARM_PREFIX)) {
         card.workerRefusalAlarm = alarm
-      } else {
+      } else if (alarm.kind === 'wait-lapsed' || alarm.reset === undefined
+        || alarm.reset === (card.workerAlarmReset ?? '')) {
         card.workerAlarm = alarm
       }
     }
@@ -98,6 +99,7 @@ export function applyTask({
       }
 
       if (changesStatus || latest.code === 'waiting') {
+        card.workerAlarmReset = event.id
         delete card.workerAlarm
       }
 
@@ -179,6 +181,8 @@ export function applyTask({
 
     if (card) {
       if (event.type === 'task.held') {
+        card.workerAlarmReset = event.id
+
         if (card.workerAlarm?.kind === 'stopped') {
           delete card.workerAlarm
         }
