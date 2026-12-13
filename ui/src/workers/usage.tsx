@@ -168,7 +168,7 @@ export function Usage({
       </UsageSection>
       <UsageSection divided className="shared-plan">
         <UsageRow variant="header" className="shared-header">
-          <UsageRow variant="icon" className="usage-icon-line"><Icon name="effort" size={ICON_SIZE.inline} /><strong>Plan limits</strong></UsageRow>
+          <UsageRow variant="icon" className="usage-icon-line"><Icon name="quota" size={ICON_SIZE.inline} /><strong>Plan limits</strong></UsageRow>
           {refresh && (
             <RefreshButton
               size="usage"
