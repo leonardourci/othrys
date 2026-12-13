@@ -268,12 +268,11 @@ export function createStallChecks({
     }
   }
 
-  const lastDelivery = ({ stall }: { stall: StallItem }) => {
+  const lastDelivery = ({ stall, card }: { stall: StallItem; card?: Card }) => {
     if (stall.kind !== 'stopped' && stall.kind !== 'wait recheck') {
       return stalled.get(stall.id)
     }
 
-    const card = loadTitan({ titanId }).state.cards[stall.card]
     const alarm = stall.id.startsWith(REFUSED_ALARM_PREFIX)
       ? card?.workerRefusalAlarm : card?.workerAlarm
 
@@ -296,11 +295,13 @@ export function createStallChecks({
   const stallDue = ({
     stall,
     now,
+    card,
   }: {
     stall: StallItem
     now: number
+    card?: Card
   }) => {
-    const fired = lastDelivery({ stall })
+    const fired = lastDelivery({ stall, card })
 
     if (!fired) {
       return true
@@ -694,6 +695,7 @@ export function createStallChecks({
       .filter(stall => stall.kind === 'quiet' || stallDue({
         stall,
         now,
+        card: state.cards[stall.card],
       }))
     const unconfirmed = missingReplies({ state }).filter(reply => !stalled.has(reply.id))
 
@@ -712,7 +714,7 @@ export function createStallChecks({
       ...uncovered,
     ].map(item => ({
       ...item,
-      count: (lastDelivery({ stall: item })?.count ?? 0) + 1,
+      count: (lastDelivery({ stall: item, card: state.cards[item.card] })?.count ?? 0) + 1,
       reset: state.cards[item.card]?.workerAlarmReset ?? '',
     }))
 
