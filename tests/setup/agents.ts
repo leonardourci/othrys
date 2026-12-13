@@ -1274,6 +1274,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           }
 
           if (notification.method === 'turn/completed') {
+            plan?.beforeStop?.()
             record({
               type: 'response_item',
               payload: {
