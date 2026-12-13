@@ -1,8 +1,17 @@
+import type { Card } from './model.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
 import { applySteering } from '#workers/steering.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
+
+function resetWorkerAlarm({ card }: { card: Card }): void {
+  if (card.workerAlarm?.alarm.startsWith('refused:')) {
+    return
+  }
+
+  delete card.workerAlarm
+}
 
 export function applyTask({
   state,
@@ -91,7 +100,7 @@ export function applyTask({
       }
 
       if (changesStatus || latest.code === 'waiting') {
-        delete card.workerAlarm
+        resetWorkerAlarm({ card })
       }
 
       if (card.needsYou?.audience === 'titan') {
@@ -172,7 +181,7 @@ export function applyTask({
 
     if (card) {
       if (event.type === 'task.held') {
-        delete card.workerAlarm
+        resetWorkerAlarm({ card })
         card.hold = {
           id: event.id,
           at: event.at,

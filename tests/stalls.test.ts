@@ -476,6 +476,35 @@ test(
       what: 'the refusal alarm to be durable',
       check: () => alarms().length === 1,
     })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'blocked: The refused turn needs investigation',
+    })
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the refused worker status after its report.' })
+    await observeStallPolls()
+    expect(alarms()).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'task',
+        'hold',
+        task.id,
+        '--reason',
+        'Discuss the refusal',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'release',
+        task.id,
+      ],
+    })
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the refused worker status after discussion.' })
+    await observeStallPolls()
+    expect(alarms()).toHaveLength(1)
     stallClockOffsetMs += 30 * MINUTE
     await othrys.restart()
     await observeStallPolls()
