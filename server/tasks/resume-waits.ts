@@ -102,7 +102,7 @@ function resumable({
 }): boolean {
   if (!card.wait || !liveTask({ card })
     || steeringHeld({ card }) || activeCompaction({ card })
-    || card.needsYou || card.needsYou) {
+    || card.needsYou) {
     return false
   }
 
