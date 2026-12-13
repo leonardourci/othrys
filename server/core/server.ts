@@ -53,31 +53,7 @@ export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
 export const CREATION_POLL_MS = 1000
 
-export async function mountOwnedTitan({
-  titanId,
-  url,
-  catalogLocations,
-  query,
-  spawnCodex,
-  wakeDelay,
-  stallDelay,
-  busyDelay,
-  idleDelay,
-  stallRepeatMax,
-  compactionDelay,
-  retryDelays,
-  followDelay = FOLLOW_POLL_MS,
-  queueDelay = QUEUE_POLL_MS,
-  recoveryPause,
-  stallNow,
-  reminderScheduler = systemReminderScheduler,
-  open,
-  titansChanged,
-  upgradeRoot,
-  restart,
-}: {
-  titanId: string
-  url: string
+export interface TitanMountOptions {
   catalogLocations?: CatalogLocations
   query?: QueryFn
   spawnCodex?: SpawnCodex
@@ -93,11 +69,42 @@ export async function mountOwnedTitan({
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
   stallNow?(): number
-  open({ id }: { id: string }): Promise<string>
-  titansChanged(): void
   upgradeRoot?: string
   restart?(): void | Promise<void>
+}
+
+export async function mountOwnedTitan({
+  titanId,
+  url,
+  options,
+  open,
+  titansChanged,
+}: {
+  titanId: string
+  url: string
+  options: TitanMountOptions
+  open({ id }: { id: string }): Promise<string>
+  titansChanged(): void
 }): Promise<MountedTitan> {
+  const {
+    catalogLocations,
+    query,
+    spawnCodex,
+    wakeDelay,
+    stallDelay,
+    busyDelay,
+    idleDelay,
+    stallRepeatMax,
+    compactionDelay,
+    retryDelays,
+    followDelay = FOLLOW_POLL_MS,
+    queueDelay = QUEUE_POLL_MS,
+    recoveryPause,
+    stallNow,
+    reminderScheduler = systemReminderScheduler,
+    upgradeRoot,
+    restart,
+  } = options
   let failedRelease: (() => Promise<void>) | undefined
 
   try {

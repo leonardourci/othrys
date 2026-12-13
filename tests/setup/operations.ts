@@ -7,7 +7,6 @@ import { dispatchCommands } from '#workers/dispatch-cli.ts'
 import { agent } from '#workers/agent-cli.ts'
 import { reply } from '#workers/reply-cli.ts'
 import { integrationsCommand } from '#integrations/cli.ts'
-import { oracleCommands } from '#oracle/cli.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { agentNotices } from '#titan/titan-session.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
@@ -33,7 +32,6 @@ const operations = workerScoped({
           agent,
           reply,
           integrations: integrationsCommand,
-          ...oracleCommands,
         },
       }),
     },

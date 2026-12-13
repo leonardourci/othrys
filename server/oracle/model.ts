@@ -13,11 +13,7 @@ export interface SearchSnapshot {
   }[]
 }
 
-export const KINDS = [
-  'event',
-  'note',
-] as const
-export type Kind = (typeof KINDS)[number]
+export type Kind = 'event' | 'note'
 
 export interface Query {
   text: string
