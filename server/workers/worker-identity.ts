@@ -1,7 +1,5 @@
 import { requestEnv } from '#core/request-context.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { TitanError } from '#store/errors.ts'
-import type { Card } from '#tasks/model.ts'
 
 const WORKER_PREFIX = 'worker:'
 
@@ -48,35 +46,4 @@ export function defaultActor(): string {
   const identity = workerIdentity()
 
   return identity?.task ? `${WORKER_PREFIX}${identity.task}` : 'cli'
-}
-
-export function requirePermissionApprover({
-  actor,
-  titanId,
-  card,
-  session,
-}: {
-  actor: string
-  titanId: string
-  card: Pick<Card, 'id' | 'key'>
-  session?: string
-}): void {
-  const worker = workerIdentity({ actor })
-  const ownWorker = worker?.task === card.id || worker?.task === card.key
-  const env = requestEnv()
-  const titanIdentity = actor === 'titan' || env.OTHRYS_ACTOR === 'titan' || env.OTHRYS_TASK === TITAN_CARD
-  const ownTitan = card.id === TITAN_CARD && titanIdentity
-    && (env.OTHRYS_TITAN === undefined || env.OTHRYS_TITAN === titanId)
-  const ownSession = session !== undefined && [
-    actor,
-    env.OTHRYS_ACTOR,
-  ].includes(`session:${session}`)
-
-  if (ownTitan || ownWorker || ownSession) {
-    throw new TitanError({
-      message: 'An agent cannot approve its own permission request',
-      code: 'NO_ROUTE',
-      help: ['The owner or another agent answers the pending request'],
-    })
-  }
 }

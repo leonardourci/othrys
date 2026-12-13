@@ -8,7 +8,7 @@ import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
-import type { Blocker } from '#tasks/owner-gates.ts'
+import type { Blocker } from '#tasks/holds.ts'
 import { findSession, sessionByRef } from './session-attachments.ts'
 import { queueWorker, workerQueue } from './queue.ts'
 

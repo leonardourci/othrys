@@ -2,9 +2,7 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
-import { applyAskChoice } from '#tasks/ask-reducer.ts'
-import { applyAttachment, cardSessionId } from './session-attachments.ts'
-import { requestId } from './answers.ts'
+import { applyAttachment } from './session-attachments.ts'
 import type { Reply } from './model.ts'
 
 export function applyDispatchProposal({
@@ -135,7 +133,6 @@ export function applySessionMove({
 }
 
 export function applyReplyReceipt({
-  state,
   card,
   event,
 }: {
@@ -143,7 +140,6 @@ export function applyReplyReceipt({
   card: Card
   event: Extract<TitanEvent, { type: 'card.replied' }>
 }): void {
-  const answers = event.data.answers
   const previous = card.replies?.find(r => r.id === event.data.reply)
   const taskMessage = event.data.taskMessage || previous?.route
   const resumes = event.data.resumes ?? previous?.resumes
@@ -167,7 +163,6 @@ export function applyReplyReceipt({
     reply.detail = event.data.detail
   }
 
-  const decision = event.data.decision ?? previous?.decision
   const received = event.data.received ?? previous?.received
 
   if (received) {
@@ -180,14 +175,12 @@ export function applyReplyReceipt({
     reply.context = event.data.context ?? previous?.context
   }
 
-  if (decision) {
-    reply.decision = decision
+  const kept = reply
+
+  if (event.data.state === 'queued' && event.data.text && !event.data.control) {
+    card.needsYou = null
   }
 
-  const kept = answers ? {
-    ...reply,
-    answers,
-  } : reply
   const replies = card.replies ?? []
   card.replies = replies.some(r => r.id === reply.id)
     ? replies.map(r => (r.id === reply.id ? kept : r))
@@ -195,53 +188,4 @@ export function applyReplyReceipt({
       ...replies,
       kept,
     ]
-
-  // A task shows its session's requests, which hooks read back from the
-  // session's own card, so the answer is marked on all of them.
-  if (answers && event.data.state === 'delivered') {
-    // Lifts no hold: a go question is always Titan's, and an answer to Titan's question arrives as a Titan message, which applyAsk handles.
-    if (card.asks && !reply.accepted) {
-      card.asks = card.asks.map(ask => {
-        const sameRound = ask.answerRound === decision?.answerRound
-
-        if (ask.id !== answers || !sameRound || ask.answered || ask.closed) {
-          return ask
-        }
-
-        const answered = {
-          ...ask,
-          answered: reply.id,
-          answeredAt: event.at,
-          fromMessage: decision?.fromMessage,
-        }
-        applyAskChoice({
-          ask: answered,
-          choice: decision?.choice,
-          answer: decision?.answer,
-        })
-
-        return answered
-      })
-    }
-
-    const id = cardSessionId({ card })
-    const session = id ? state.sessions?.[id] : undefined
-    const origin = session && !session.launchId ? state.cards[session.originCardId] : undefined
-    const task = session?.taskId ? state.cards[session.taskId] : undefined
-
-    for (const holder of new Set([
-      card,
-      session,
-      origin,
-      task,
-    ])) {
-      if (holder) {
-        holder.attention = holder.attention
-          .map(a => (requestId({ request: a }) === answers ? {
-            ...a,
-            answered: reply.id,
-          } : a))
-      }
-    }
-  }
 }

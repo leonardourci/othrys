@@ -1,4 +1,3 @@
-import type { RepliedEvent } from '#tasks/model.ts'
 import type { Harness } from './providers.ts'
 import type { EventBase } from '#store/events.ts'
 import type { SourceRef } from '#core/model.ts'
@@ -38,44 +37,11 @@ export interface TerminalFacts {
   herdrPane?: string
 }
 
-export interface Question {
-  question: string
-  header?: string
-  options: {
-    label: string
-    description?: string
-  }[]
-  multiSelect?: boolean
-  // Its answer reaches the agent but is never recorded.
-  secret?: boolean
-}
-
-export const FORM_FIELD_TYPES = [
-  'string',
-  'number',
-  'integer',
-  'boolean',
-] as const
-
-export interface FormField {
-  name: string
-  title?: string
-  type: (typeof FORM_FIELD_TYPES)[number]
-  options?: string[]
-  required?: boolean
-}
-
-// An explicit source request. A blocking one (a question, a permission prompt)
-// waits on the user before the agent can go on.
 export interface Attention {
   kind: string
   key: string
   blocking: boolean
   text?: string
-  questions?: Question[]
-  form?: FormField[]
-  // The reply that answered it from the Titan. The request stays until the session's
-  // own hooks close it, but no longer counts as waiting on anyone.
   answered?: string
 }
 
@@ -94,10 +60,8 @@ export interface Reply {
   accepted?: boolean
   text?: string
   context?: string
-  decision?: RepliedEvent['data']['decision']
   id: string
   state: ReplyState
-  answers?: string
   resumes?: boolean
   route?: string
   detail?: string
@@ -199,30 +163,6 @@ export type SteeringEvent = EventBase & (
     }
   }
 )
-
-export interface PermissionRequest {
-  id: string
-  nativeId?: string
-  delivery?: 'queued' | 'received' | 'submitted' | 'needs_reentry' | 'unknown' | 'aborted' | 'failed'
-  session: string
-  tool: string
-  input: Record<string, unknown>
-  description?: string
-  status: 'pending' | 'allow' | 'deny' | 'expired'
-  // Set when the agent asks the owner questions or fills a form instead of asking to run a tool.
-  questions?: Question[]
-  form?: FormField[]
-  // The answer that allowed it: each question's picked labels or typed text, or the form's values.
-  answers?: string[][]
-  values?: Record<string, string | number | boolean>
-  // When the request was first recorded, so a stalled one can be noticed.
-  at?: string
-}
-
-export type PermissionEvent = EventBase & {
-  type: 'task.permission'
-  data: PermissionRequest
-}
 
 export interface AgentConfig {
   harness: Harness

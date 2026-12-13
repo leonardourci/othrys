@@ -4,14 +4,11 @@ import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { EVENT_VERSION } from '#store/events.ts'
-import { openAsks } from '#tasks/ask-state.ts'
 import type { Card } from '#tasks/model.ts'
-import { ownerGates } from '#tasks/owner-gates.ts'
 import { taskDone } from '#tasks/select.ts'
 import { agentActivity } from './activity.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import type { SteeringMessage } from './model.ts'
-import { pendingPermissions } from './permission-rules.ts'
 import { sendReply } from './reply.ts'
 import { sameClaim, steeringClaim } from './steering.ts'
 import { foldWorkerLog } from './worker-log.ts'
@@ -34,8 +31,7 @@ function parked({
   const latest = card.workerLog?.latest
   const declaredWait = latest?.code === 'waiting' && latest.at >= request.at
   const waiting = declaredWait || activeCompaction({ card })
-  const asked = openAsks({ card }).length || ownerGates({ card }).length
-    || pendingPermissions({ card }).length
+  const asked = card.needsYou
 
   return Boolean(paused || waiting || asked)
 }

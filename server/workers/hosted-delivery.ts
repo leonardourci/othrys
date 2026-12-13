@@ -8,10 +8,6 @@ import { decideReply } from './reply-rules.ts'
 import { INTERRUPTED, sessionId, withoutInterrupted } from './session-attachments.ts'
 import { steeringHeld } from './steering.ts'
 import type { createSteeringDelivery } from './steering-delivery.ts'
-import type { createPermissionBridge } from './permission-bridge.ts'
-import { ownerActor } from '#core/actors.ts'
-import { findCard } from '#tasks/push-rules.ts'
-import { loadTitan } from '#core/store.ts'
 import type { createCompactionControl } from '#workers/compaction/control.ts'
 import { compactCommand } from '#workers/compaction/state.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -35,7 +31,6 @@ export function createHostedDelivery({
   folderOf,
   record,
   holdCompact,
-  denyForMessage,
   open,
   ringSteering,
   unnotifiedSteering,
@@ -68,7 +63,6 @@ export function createHostedDelivery({
     eventId?: string
   }): void
   holdCompact: ReturnType<typeof createCompactionControl>['holdCompact']
-  denyForMessage: ReturnType<typeof createPermissionBridge>['denyForMessage']
   open({ card }: { card: Card & { agent: AgentRef } }): Live
   ringSteering: ReturnType<typeof createSteeringDelivery>['ringSteering']
   unnotifiedSteering: ReturnType<typeof createSteeringDelivery>['unnotifiedSteering']
@@ -106,11 +100,6 @@ export function createHostedDelivery({
 
       if (received) {
         data.received = received
-      }
-
-      // A delivered answer marks its questions answered, as the reply's first record would have.
-      if (reply.answers) {
-        data.answers = reply.answers
       }
 
       applyDecision({
@@ -209,16 +198,6 @@ export function createHostedDelivery({
       throw new TitanError({
         message: 'A notification attempt needs a persisted steering ID',
         code: 'VALIDATION_ERROR',
-      })
-    }
-
-    if (ownerActor({ actor })) {
-      await denyForMessage({
-        task: findCard({
-          state: loadTitan({ titanId }).state,
-          ref,
-        }).id,
-        actor,
       })
     }
 

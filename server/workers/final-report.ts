@@ -1,6 +1,4 @@
 import type { Card, WorkerLine } from '#tasks/model.ts'
-import { ownerGates } from '#tasks/owner-gates.ts'
-import { openAsks } from '#tasks/ask-state.ts'
 import { taskDone } from '#tasks/select.ts'
 import type { Live } from '#core/host-types.ts'
 import { titanDir } from '#core/home-migration.ts'
@@ -8,7 +6,6 @@ import { log } from '#core/diagnostics.ts'
 import { withWriter } from '#core/writer.ts'
 import { foldWorkerLog, workerLogPath } from './worker-log.ts'
 import { sessionId } from './session-attachments.ts'
-import { pendingPermissions } from './permission-rules.ts'
 import { answeredRequestId } from './steering.ts'
 
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
@@ -20,9 +17,9 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = card.hold || card.wait || card.queue || taskDone({ card })
 
-  const waitingForOwner = ownerGates({ card }).length || pendingPermissions({ card }).length
+  const waitingForOwner = card.needsYou
 
-  if (parked || waitingForOwner || openAsks({ card }).length) {
+  if (parked || waitingForOwner) {
     return false
   }
 

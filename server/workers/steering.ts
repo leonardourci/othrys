@@ -127,6 +127,7 @@ export function applySteering({
       }
     }
   } else if (event.type === 'task.steering.queued') {
+    card.needsYou = null
     const messages = card.steering ?? []
 
     if (messages.some(message => message.id === event.data.message.id)) {
