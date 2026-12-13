@@ -7,6 +7,7 @@ import { withWriter } from '#core/writer.ts'
 import { foldWorkerLog, workerLogPath } from './worker-log.ts'
 import { sessionId } from './session-attachments.ts'
 
+const MINUTE_MS = 60_000
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
   'needs-you',
@@ -14,15 +15,26 @@ const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'waiting',
 ]
 
+export function waitingUntil({ line }: { line: WorkerLine }): number | undefined {
+  const until = /\buntil\s+(.+)$/i.exec(line.text)?.[1]?.trim()
+  const minutes = until && /^(\d+)\s*(?:m|min|mins|minutes)?$/i.exec(until)?.[1]
+  const requested = minutes ? Date.parse(line.at) + Number(minutes) * MINUTE_MS : Date.parse(until ?? '')
+
+  return Number.isFinite(requested) ? requested : undefined
+}
+
 export function currentWorkerLine({ card }: { card: Card }): WorkerLine | undefined {
   const latest = card.workerLog?.latest
   const startedAt = card.turnStartedAt ?? card.launch?.at
 
-  return latest && (!startedAt || latest.at >= startedAt) ? latest : undefined
+  const untimedWait = latest?.code === 'waiting' && waitingUntil({ line: latest }) === undefined
+
+  return latest && (untimedWait || !startedAt || latest.at >= startedAt) ? latest : undefined
 }
 
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = card.hold || card.wait || card.queue || taskDone({ card })
+    || card.needsYou?.audience === 'owner'
 
   if (parked) {
     return false

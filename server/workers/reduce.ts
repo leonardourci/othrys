@@ -177,7 +177,8 @@ export function applyReplyReceipt({
 
   const kept = reply
 
-  if (event.data.state === 'queued' && event.data.text && !event.data.control) {
+  if (event.data.state === 'queued' && event.data.text && !event.data.control
+    && card.needsYou?.audience !== 'owner') {
     card.needsYou = null
   }
 
