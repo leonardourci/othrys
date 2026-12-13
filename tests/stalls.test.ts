@@ -1516,6 +1516,109 @@ test(
   },
 )
 
+test(
+  'a current-head running workflow wakes Titan only after 45 minutes',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const number = 201
+    const key = `run-${number}`
+    const head = String(number).padEnd(
+      40,
+      'a',
+    )
+    const started = new Date().toISOString()
+    const deadline = Date.parse(started) + 45 * MINUTE
+    const workflowId = `${number}:1`
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        `${number}.json`,
+      ),
+      JSON.stringify({
+        state: 'open',
+        draft: true,
+        checks: '0 passed, 1 total',
+        head,
+        runs: [
+          {
+            id: number,
+            check_suite_id: number,
+            head_branch: 'feature',
+            head_repository: { full_name: 'o/shop' },
+            pull_requests: [{ number }],
+            run_attempt: 1,
+            head_sha: head,
+            status: 'in_progress',
+            created_at: started,
+            run_started_at: started,
+          },
+        ],
+      }),
+    )
+    await titan.startTask({ key })
+    await titan.owner({
+      args: [
+        'link',
+        key,
+        '--url',
+        `https://github.com/o/shop/pull/${number}`,
+      ],
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI until 180',
+    })
+    const task = await titan.task({ key })
+    const alarm = `(othrys-task:${task.id}) checks:`
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+    await until({
+      what: 'the running current-head workflow to be saved with its start time',
+      check: async () => {
+        const { task } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
+        const link: Link | undefined = task.links[0]
+
+        return link?.checksHead === head && link.pendingWorkflows?.some(run =>
+          run.id === workflowId && run.status === 'in_progress' && run.since === started)
+      },
+    })
+    await titan.chat({ text: 'Continue watching CI.' })
+    await until({
+      what: 'Titan to finish its turn',
+      check: () => main.answered === main.received.length,
+    })
+
+    stallClockOffsetMs = deadline - MINUTE - Date.now()
+    await observeStallPolls()
+    expect(main.received.some(text => text.includes(alarm))).toBe(false)
+
+    stallClockOffsetMs = deadline + MINUTE - Date.now()
+    await until({
+      what: 'the overdue running workflow to wake Titan',
+      check: () => main.received.some(text => text.includes(alarm)
+        && text.includes(`workflow ${workflowId} is in_progress`)),
+    })
+  },
+)
+
 test.each([
   {
     status: 'queued',
