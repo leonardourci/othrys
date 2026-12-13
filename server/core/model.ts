@@ -411,7 +411,7 @@ export type TitanEvent =
   | TitanChange
   | ChatEvent
   | (EventBase & {
-    type: 'task.permission'
+    type: 'task.permission' | 'task.steering.chased' | 'task.steering.unanswered'
     data: Record<string, unknown>
   })
 

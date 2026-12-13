@@ -30,7 +30,7 @@ othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>]
 othrys task project <task> --project <name|path>
-othrys send --text <message> [--task <id> [--needs-reply|--to-owner]] [--idempotency-key <key>]
+othrys send --text <message> [--task <id> [--to-owner]] [--idempotency-key <key>]
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
@@ -228,7 +228,6 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
-        'needs-reply': { type: 'boolean' },
         'to-owner': { type: 'boolean' },
       },
       positionals: 0,
@@ -245,20 +244,12 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const text = file === undefined ? values.text as string : readInput({ file })
     const m = meta({ values })
     const task = values.task as string | undefined
-    const needsReply = values['needs-reply'] === true
     const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
 
-    if (needsReply && (task === undefined || !asksAsTitan)) {
-      throw new TitanError({
-        message: '--needs-reply is for a request Titan or the owner sends to a --task worker',
-        code: 'VALIDATION_ERROR',
-      })
-    }
-
     if (values['to-owner']) {
-      if (!task || !asksAsTitan || needsReply) {
+      if (!task || !asksAsTitan) {
         throw new TitanError({
-          message: '--to-owner needs a --task and a Titan or owner sender, without --needs-reply',
+          message: '--to-owner needs a --task and a Titan or owner sender',
           code: 'VALIDATION_ERROR',
         })
       }
@@ -301,7 +292,6 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
               actor: m.actor,
               reason: m.reason,
               id: values['idempotency-key'] as string | undefined,
-              needsReply,
             },
           }),
         }),
