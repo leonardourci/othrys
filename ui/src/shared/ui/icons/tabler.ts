@@ -47,7 +47,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   github: IconBrandGithub,
   github_pr: IconGitPullRequest,
   model: IconCpu,
-  effort: IconGauge,
+  quota: IconGauge,
   pinned: IconPinnedFilled,
   pin: IconPinned,
   arrow_left: IconArrowLeft,

@@ -37,9 +37,13 @@ const currentOption = ({ choice }: { choice: SettingChoice }) =>
 const valueLabel = ({ choice }: { choice: SettingChoice }) =>
   currentOption({ choice })?.label ?? choice.value
 
-// The Mode row keeps its shield whatever the mode; Effort shows the level's own icon.
-const choiceIcon = ({ choice }: { choice: SettingChoice }) =>
-  choice.field === 'mode' ? 'mode' : currentOption({ choice })?.icon ?? 'effort'
+const CHOICE_ICONS = {
+  effort: 'effort-high',
+  mode: 'mode-default',
+}
+
+export const choiceIcon = ({ choice }: { choice: SettingChoice }) =>
+  currentOption({ choice })?.icon ?? CHOICE_ICONS[choice.field]
 
 // True once the row is wider than the room it gets.
 export function useFolded({
