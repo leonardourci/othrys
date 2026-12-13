@@ -35,7 +35,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
 
       let context: AudioContext | undefined
       let source: MediaStreamAudioSourceNode | undefined
-      let frame = 0
+      let sampling: ReturnType<typeof setInterval> | undefined
       let disposed = false
 
       const dispose = () => {
@@ -44,7 +44,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         }
 
         disposed = true
-        cancelAnimationFrame(frame)
+        clearInterval(sampling)
         source?.disconnect()
         context?.close().catch(error => console.warn(
           'Could not close the recording waveform audio context.',
@@ -67,17 +67,7 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
         source.connect(analyser)
         const samples = new Float32Array(SAMPLE_SIZE)
         let level = 0
-        let sampledAt = -UPDATE_INTERVAL_MS
-
         const draw = () => {
-          const now = performance.now()
-          frame = requestAnimationFrame(draw)
-
-          if (now - sampledAt < UPDATE_INTERVAL_MS) {
-            return
-          }
-
-          sampledAt = now
           analyser.getFloatTimeDomainData(samples)
           let energy = 0
 
@@ -115,7 +105,10 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
 
         context.resume().then(() => {
           if (!disposed) {
-            frame = requestAnimationFrame(draw)
+            sampling = setInterval(
+              draw,
+              UPDATE_INTERVAL_MS,
+            )
           }
         })
           .catch(error => {

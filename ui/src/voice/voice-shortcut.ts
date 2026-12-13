@@ -17,16 +17,22 @@ const canDiscard = ({ voice }: Control) =>
   voice.phase === 'recording' || voice.phase === 'model-missing' || voice.retryable || isVoiceBusy({ phase: voice.phase })
 
 function targetFor({ active }: { active: Element | null }) {
-  const all = [...controls].filter(control => control.enabled
-    && !control.scope.current?.closest('[data-titan-workspace][data-active=false]'))
-  const editing = active instanceof HTMLElement && active.isContentEditable
-  const passage = all.find(control => control.hasPassage?.())
+  const registered = [...controls]
+  const recording = registered.find(control => control.voice.phase === 'recording')
 
-  return [...controls].find(control => control.voice.phase === 'recording')
-    ?? passage
-    ?? all.find(control => editing && !control.hasPassage
+  if (recording) {
+    return recording
+  }
+
+  const available = registered.filter(({ enabled, scope }) =>
+    enabled && scope.current && !scope.current.closest('[data-titan-workspace][data-active=false]'))
+  const editing = active instanceof HTMLElement && active.isContentEditable
+
+  return available.find(control => control.hasPassage?.())
+    ?? available.find(control => editing && !control.hasPassage
       && control.scope.current?.contains(active))
-    ?? all.find(control => control.fallback && control.scope.current?.closest('[data-titan-workspace]')?.getAttribute('data-active') === 'true')
+    ?? available.find(control => control.fallback
+      && control.scope.current?.closest('[data-titan-workspace][data-active=true]'))
 }
 
 // eslint-disable-next-line othrys/object-params -- Event listener signature.
