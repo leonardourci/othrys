@@ -588,73 +588,93 @@ test(
   },
 )
 
-test(
-  'dictation replaces the editable comment selection saved at the start without narrowing its editor',
-  async () => {
-    const sentence = 'A passage with an editable comment.'
-    const {
-      page,
-      workspace,
-    } = await openChat({ reply: sentence })
-    await workspace.getByText(
-      sentence,
-      { exact: true },
-    ).last()
-      .evaluate(element => {
-        const text = element.firstChild!
-        getSelection()!.setBaseAndExtent(
-          text,
-          0,
-          text,
-          text.textContent!.length,
-        )
+for (const viewport of [
+  WIDE,
+  PHONE,
+]) {
+  test(
+    `comment recording expands on the quote row and replaces the saved editable selection at width ${viewport.width}`,
+    async () => {
+      const sentence = 'A passage with an editable comment.'
+      const {
+        page,
+        workspace,
+      } = await openChat({
+        reply: sentence,
+        viewport,
       })
-    await workspace.getByRole(
-      'button',
-      {
-        name: 'Comment on selection',
-        exact: true,
-      },
-    ).click()
-    const card = workspace.getByRole(
-      'group',
-      { name: /^Comment \d+$/ },
-    )
-    const editor = card.getByRole('textbox')
-    await editor.fill('one two three')
-    await editor.press('End')
+      await workspace.getByText(
+        sentence,
+        { exact: true },
+      ).last()
+        .evaluate(element => {
+          const text = element.firstChild!
+          getSelection()!.setBaseAndExtent(
+            text,
+            0,
+            text,
+            text.textContent!.length,
+          )
+        })
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+      const card = workspace.getByRole(
+        'group',
+        { name: /^Comment \d+$/ },
+      )
+      const editor = card.getByRole('textbox')
+      await editor.fill('one two three')
+      await editor.press('End')
 
-    for (let index = 0; index < 5; index++) {
-      await editor.press('Shift+ArrowLeft')
-    }
+      for (let index = 0; index < 5; index++) {
+        await editor.press('Shift+ArrowLeft')
+      }
 
-    const idle = await editor.boundingBox()
-    const close = await card.getByRole(
-      'button',
-      {
-        name: 'Remove comment',
-        exact: true,
-      },
-    ).boundingBox()
-    expect(close!.y + close!.height).toBeLessThanOrEqual(idle!.y)
-    await editor.press('Alt+KeyT')
-    const stop = card.getByRole(
-      'button',
-      {
-        name: 'Stop recording',
-        exact: true,
-      },
-    )
-    await stop.waitFor()
-    const recording = await editor.boundingBox()
-    const controls = await stop.boundingBox()
-    expect(recording!.width).toBe(idle!.width)
-    expect(controls!.y).toBeGreaterThanOrEqual(recording!.y + recording!.height)
-    await editor.press('Home')
-    await page.keyboard.press('Alt+KeyT')
-    await expect.poll(() => editor.textContent()).toBe(`one two ${MOCKED}`)
-  },
-)
+      const quote = card.locator('.comment-quote')
+      const idleQuote = await quote.boundingBox()
+      const idle = await editor.boundingBox()
+      const close = await card.getByRole(
+        'button',
+        {
+          name: 'Remove comment',
+          exact: true,
+        },
+      ).boundingBox()
+      expect(close!.y + close!.height).toBeLessThanOrEqual(idle!.y)
+      await editor.press('Alt+KeyT')
+      const stop = card.getByRole(
+        'button',
+        {
+          name: 'Stop recording',
+          exact: true,
+        },
+      )
+      await stop.waitFor()
+      const recording = await editor.boundingBox()
+      const controls = await stop.boundingBox()
+      expect(recording!.width).toBe(idle!.width)
+      expect(controls!.y + controls!.height).toBeLessThanOrEqual(recording!.y)
+      expect((await quote.boundingBox())!.width).toBeLessThan(idleQuote!.width)
+      await expect.poll(() => card.locator('.voice-wave').count()).toBe(1)
+      await editor.press('Home')
+      await page.keyboard.press('Alt+KeyT')
+      await expect.poll(() => editor.textContent()).toBe(`one two ${MOCKED}`)
+      await card.getByRole(
+        'button',
+        {
+          name: 'Dictate comment',
+          exact: true,
+        },
+      ).waitFor()
+      expect((await quote.boundingBox())!.width).toBe(idleQuote!.width)
+    },
+  )
+}
 
 test(
   'Escape while recording discards the clip and keeps the draft',

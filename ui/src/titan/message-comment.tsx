@@ -91,9 +91,6 @@ export function MessageComment({
     ],
   )
 
-  const idle = voice.phase === 'idle'
-  const microphone = <VoiceControl voice={voice} label="Dictate comment" small />
-
   return (
     <div
       ref={card}
@@ -129,7 +126,12 @@ export function MessageComment({
       <div className="comment-heading flex items-start gap-1.5 min-w-0 [&_.comment-quote]:flex-1 [&_.comment-quote]:min-w-0">
         <CommentNumber number={number} />
         <CommentQuote comment={comment} />
-        {idle && microphone}
+        <VoiceControl
+          voice={voice}
+          label="Dictate comment"
+          className="shrink-0"
+          small
+        />
         {show && (
           <IconButton
             size="small"
@@ -160,7 +162,6 @@ export function MessageComment({
             text,
           })}
         />
-        {!idle && <div className="self-end">{microphone}</div>}
       </div>
     </div>
   )
