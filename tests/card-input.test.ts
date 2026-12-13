@@ -1,3 +1,5 @@
+import { appendFileSync } from 'node:fs'
+import { prepareWorkerLogFile } from './setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { git } from './setup/upgrade.ts'
@@ -128,6 +130,16 @@ test(
       check: () => worker.received.length === 2,
     })
     const task = await titan.task({ key: 'switch' })
+    const log = prepareWorkerLogFile({ taskId: task.id })
+    const reportWaiting = () => appendFileSync(
+      log,
+      'waiting: Waiting for the next owner instruction\n',
+    )
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Continue with the regression fix'),
+      beforeStop: reportWaiting,
+    })
     const args = [
       'task',
       'send',
@@ -202,6 +214,11 @@ test(
     })).pending).toBe(0)
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
     expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Continue from the idle session'),
+      beforeStop: reportWaiting,
+    })
     await titan.owner({
       args: [
         'task',
@@ -408,6 +425,16 @@ test(
       ],
     })
     expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(0)
+    const task = await titan.task({ key: 'stop-switch' })
+    const log = prepareWorkerLogFile({ taskId: task.id })
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Start the new harness now'),
+      beforeStop: () => appendFileSync(
+        log,
+        'waiting: Waiting for the next owner instruction\n',
+      ),
+    })
     await titan.owner({
       args: [
         'task',
