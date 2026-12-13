@@ -134,7 +134,12 @@ async function performanceView({
     operations: report.operations.length ? report.operations : 'none: no log lines in this window',
     memory: report.memory.length ? report.memory : 'none: no process lines in this window',
     slowest: report.slowest.length ? report.slowest : 'none: no timed actions in this window',
+    sends: report.sends.length ? report.sends : 'none: no timed sends in this window',
+    slowSends: report.slowSends.length ? report.slowSends : 'none: no slow sends in this window',
+    chatOpens: report.chatOpens.length ? report.chatOpens : 'none: no timed chat opens in this window',
+    slowChatOpens: report.slowChatOpens.length ? report.slowChatOpens : 'none: no slow chat opens in this window',
     help: [
+      'Pass --limit to cap the slowest actions and the sends and chat opens over 5 seconds',
       'Pass --since and --until (ISO timestamps with timezone) for another window; the default is the last hour',
       'Pass --operation <prefix> to keep one kind of action, or --titan <id> for one Titan and the server-wide lines',
     ],

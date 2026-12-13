@@ -1,13 +1,21 @@
+import { listenWhileStarting } from '#core/startup/http.ts'
+import type { VoiceProgramOptions } from '#voice/program.ts'
+import { createVoiceService } from '#voice/service.ts'
+import { voiceRoute } from '#voice/routes.ts'
+import { activatePendingBuild } from '#upgrade/pending.ts'
+import { startStartup, startupPhase } from '#diagnostics/startup.ts'
+import { ensureHomeFormat } from '#store/home-format.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
+import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
-import { nativeHome, openedNativeHome } from './native-home.ts'
+import { openNativeHome, openedNativeHome } from './native-home.ts'
 import { trackChildren } from '#workers/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from './confirmations.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import { mkdirSync, rmSync } from 'node:fs'
@@ -24,7 +32,7 @@ import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { listTitans, nameUnnamedTitans } from './server-titans.ts'
-import { reply, serveStatic, buildId, parseMessage } from './server-http.ts'
+import { bearer, reply, serveStatic, buildId, parseMessage } from './server-http.ts'
 import { titanIds, titansDir } from './home-migration.ts'
 import { titanRemoval, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
 import { serviceFile } from '#setup/service.ts'
@@ -46,19 +54,7 @@ import { flushLogs, log } from './diagnostics.ts'
 import { titanExists, loadTitan } from './store.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
-// Only the named and default Titans must load; any other Titan that fails is skipped and reported.
-const bearer = ({ req }: { req: IncomingMessage }) => {
-  const token = Buffer.from(localToken())
-  const given = Buffer.from(req.headers.authorization?.replace(
-    /^Bearer /,
-    '',
-  ) ?? '')
-
-  return given.length === token.length && timingSafeEqual(
-    given,
-    token,
-  )
-}
+const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -99,20 +95,29 @@ export async function startServer({
   followDelay?: number
   queueDelay?: number
   recoveryPause?: number
+  commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   reminderScheduler?: ReminderScheduler
   stallNow?(): number
+  voice?: VoiceProgramOptions
   // The Othrys folder the daily check and /upgrade read, and how /upgrade restarts the server.
   // Only serve checks the real folder, so a test server never asks GitHub.
   upgradeRoot?: string
   restart?(): void | Promise<void>
 }): Promise<RunningServer> {
   const starting = performance.now()
-  const releaseClaim = claimServer()
+  ensureHomeFormat()
+  const releaseClaim = await claimServer()
+  const startup = startStartup()
+  const settingsLoaded = startup.phase({ name: 'settings.load' })
+  let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
   let epoch: string
+  let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
+    ensureHomeFormat({ initialize: true })
+
     try {
       refreshRenamedSkills()
     } catch (error) {
@@ -126,7 +131,33 @@ export async function startServer({
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()
-    epoch = nativeHome().epoch
+    const { settings } = readSettings()
+    settingsLoaded()
+    logs = startServerLogs({
+      settings,
+      processLineMs: options.processLineMs,
+    })
+    startup.publish()
+    const listening = startup.phase({ name: 'http.listen' })
+
+    try {
+      early = await listenWhileStarting({
+        port,
+        titanId,
+        pageServed: () => startup.milestone({ name: 'page.first' }),
+      })
+    } finally {
+      listening()
+    }
+
+    const homeLoaded = startup.phase({ name: 'home.load' })
+
+    try {
+      epoch = await startup.during({ run: async () => (await openNativeHome()).epoch })
+    } finally {
+      homeLoaded()
+    }
+
     const finished = await finishSettingsMove()
 
     for (const name of [
@@ -142,20 +173,40 @@ export async function startServer({
       }
     }
   } catch (error) {
-    releaseClaim()
+    startup.finish({
+      status: 'failed',
+      error,
+    })
+
+    try {
+      await early?.close()
+    } catch (closeError) {
+      log({
+        level: 'error',
+        operation: 'startup.close',
+        error: closeError,
+      })
+    } finally {
+      logs?.close()
+      releaseClaim()
+    }
+
     throw error
   }
 
-  const logs = startServerLogs({
-    settings: readSettings().settings,
-    processLineMs: options.processLineMs,
-  })
+  const serverLogs = logs
+  const http = early.http
 
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
   })
   let importing = true
+  const startingTitans = new Set([
+    ...titanIds(),
+    titanId,
+    'default',
+  ])
   const mounts = new Map<string, Promise<MountedTitan>>()
   const served = new Map<string, MountedTitan>()
   const unmountedStops = new Set<Promise<void>>()
@@ -196,19 +247,22 @@ export async function startServer({
   let upgradeStatus: UpgradeStatus | null = null
 
   const publishHome = () => {
-    const next: HomePage = JSON.parse(JSON.stringify({
-      titans: listTitans(),
-      settings: homeSettings(),
-      upgrade: upgradeStatus,
-      memory: memory.files(),
-      scopes: Object.fromEntries([...served].map(([
-        id,
-        mount,
-      ]) => [
-        id,
-        mount.view(),
-      ])),
-    }))
+    const next = jsonCopyReusing({
+      previous: home,
+      value: {
+        titans: listTitans(),
+        settings: homeSettings(),
+        upgrade: upgradeStatus,
+        memory: memory.files(),
+        scopes: Object.fromEntries([...served].map(([
+          id,
+          mount,
+        ]) => [
+          id,
+          mount.view(),
+        ])),
+      },
+    }) as HomePage
     const changes = pageChanges({
       before: home,
       after: next,
@@ -231,7 +285,7 @@ export async function startServer({
     }
 
     summariesQueued = true
-    setImmediate(() => background({
+    background({
       name: 'Titan summaries',
       run: () => {
         summariesQueued = false
@@ -242,9 +296,10 @@ export async function startServer({
 
         publishHome()
       },
-    }))
+    })
   }
 
+  const voice = createVoiceService(options.voice)
   // Clients that send no Origin are local programs, not pages; writes still need the token.
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -280,10 +335,44 @@ export async function startServer({
       search,
     } = requestUrl({ url: req.url })
 
+    if (path === '/api/startup') {
+      if (!bearer({ req })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return reply({
+        res,
+        status: 200,
+        body: { starting: false },
+      })
+    }
+
     const [
       , id,
       rest,
     ] = TITAN_PATH.exec(path) ?? []
+
+    const isPage = id !== undefined && (rest === '/' || pageRoute({ path: rest }))
+      && req.method === 'GET'
+
+    if (isPage) {
+      res.once(
+        'finish',
+        () => {
+          // Headers passed directly to writeHead are not available through getHeader.
+          if (res.statusCode === 200) {
+            startup.milestone({ name: 'page.first' })
+          }
+        },
+      )
+    }
 
     if (id !== undefined) {
       const mount = served.get(id)
@@ -327,6 +416,26 @@ export async function startServer({
         res,
         path: rest,
         search,
+      })
+    }
+
+    if (path.startsWith('/api/voice/')) {
+      if (!bearer({ req })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return voiceRoute({
+        req,
+        res,
+        path,
+        service: voice,
       })
     }
 
@@ -409,7 +518,10 @@ export async function startServer({
       return reply({
         res,
         status: 200,
-        body: await runForRequest({ body: await readBody({ req }) }),
+        body: await runForRequest({
+          body: await readBody({ req }),
+          waitForTitanRestore,
+        }),
       })
     }
 
@@ -496,67 +608,69 @@ export async function startServer({
     })
   }
 
-  const http = createServer(async (
-    req,
-    res,
-  ) => {
-    const started = performance.now()
-    const requestId = randomUUID()
-    // Paths can contain user input; retain only a known route family.
-    const route = /^\/(api|health)(?:[/?]|$)/.exec(req.url ?? '')?.[1] ?? 'static'
-    res.once(
-      'close',
-      () => log({
-        operation: 'http.request',
-        requestId,
-        name: route,
-        status: res.writableFinished ? String(res.statusCode) : 'aborted',
-        ms: performance.now() - started,
-        detailed: res.writableFinished && res.statusCode < 400,
-      }),
-    )
-
-    try {
-      await withLogRequest({
-        requestId,
-        response: res,
-        run: () => request({
-          req,
-          res,
+  early.activate({
+    // eslint-disable-next-line othrys/object-params -- Node owns the request listener signature.
+    request: async (
+      req,
+      res,
+    ) => {
+      const started = performance.now()
+      const requestId = randomUUID()
+      const routeFamily = /^\/(api|health)(?:[/?]|$)/.exec(req.url ?? '')?.[1] ?? 'static'
+      res.once(
+        'close',
+        () => log({
+          operation: 'http.request',
+          requestId,
+          name: routeFamily,
+          status: res.writableFinished ? String(res.statusCode) : 'aborted',
+          ms: performance.now() - started,
+          detailed: res.writableFinished && res.statusCode < 400,
         }),
-      })
-    } catch (error) {
-      log({
-        level: 'error',
-        operation: 'http.request',
-        requestId,
-        name: route,
-        error,
-      })
-
-      if (res.destroyed || res.writableEnded) {
-        return
-      }
-
-      if (res.headersSent) {
-        res.destroy()
-
-        return
-      }
+      )
 
       try {
-        reply({
-          res,
-          status: 500,
-          body: {
-            error: 'request failed',
-            code: 'INTERNAL_ERROR',
-          },
+        await withLogRequest({
+          requestId,
+          response: res,
+          run: () => request({
+            req,
+            res,
+          }),
         })
-      } catch {
-        res.destroy()
+      } catch (error) {
+        log({
+          level: 'error',
+          operation: 'http.request',
+          requestId,
+          name: routeFamily,
+          error,
+        })
+
+        if (res.destroyed || res.writableEnded) {
+          return
+        }
+
+        if (res.headersSent) {
+          res.destroy()
+
+          return
+        }
+
+        try {
+          reply({
+            res,
+            status: 500,
+            body: {
+              error: 'request failed',
+              code: 'INTERNAL_ERROR',
+            },
+          })
+        } catch {
+          res.destroy()
+        }
       }
-    }
+    },
   })
 
   http.on(
@@ -638,16 +752,23 @@ export async function startServer({
               disconnect: () => ws.terminate(),
             },
           })
+
           const send = ({
             message,
             snapshot,
           }: {
             message: ServerMessage
             snapshot?: boolean
-          }) => outbox.send({
-            message,
-            snapshot,
-          })
+          }) => {
+            if (message.type === 'latest') {
+              startup.milestone({ name: 'live.first' })
+            }
+
+            return outbox.send({
+              message,
+              snapshot,
+            })
+          }
 
           const sendHome = ({ message }: { message: HomeMessage }) => {
             send({ message })
@@ -860,27 +981,6 @@ export async function startServer({
     },
   )
 
-  try {
-    await new Promise<void>((
-      resolve,
-      reject,
-    ) => {
-      http.once(
-        'error',
-        reject,
-      )
-      http.listen(
-        port,
-        '127.0.0.1',
-        () => resolve(),
-      )
-    })
-  } catch (error) {
-    logs.close()
-    releaseClaim()
-    throw error
-  }
-
   const bound = (http.address() as { port: number }).port
   const serverUrl = `http://127.0.0.1:${bound}/`
 
@@ -952,13 +1052,25 @@ export async function startServer({
     }
 
     const opening = performance.now()
-    const started = mountTitan({
-      titanId: id,
-      url: `http://127.0.0.1:${bound}/titan/${id}/`,
-      open,
-      titansChanged,
-      ...options,
-    })
+
+    const openTitan = () => {
+      const opened = startupPhase({
+        name: 'titan.open',
+        titanId: id,
+      })
+
+      return mountTitan({
+        titanId: id,
+        url: `http://127.0.0.1:${bound}/titan/${id}/`,
+        open,
+        titansChanged,
+        ...options,
+      }).finally(() => opened())
+    }
+
+    const started = startingTitans.has(id)
+      ? startup.during({ run: openTitan })
+      : openTitan()
     mounts.set(
       id,
       started,
@@ -973,9 +1085,7 @@ export async function startServer({
         })
         pendingLogs.get(id)?.()
 
-        if (closed) {
-          void m.close()
-        } else {
+        if (!closed) {
           served.set(
             id,
             m,
@@ -1088,6 +1198,33 @@ export async function startServer({
     }
   }
 
+  async function waitForTitanRestore({ titanId: id }: { titanId: string }): Promise<void> {
+    const restoring = mounts.get(id)
+
+    if (closed || !restoring || served.has(id)) {
+      return
+    }
+
+    const restoreFinished = Promise.allSettled([restoring])
+    const deadline = Promise.withResolvers<never>()
+    const timer = setTimeout(
+      () => deadline.reject(new TitanError({
+        message: `Titan ${id} is still being restored after a restart; nothing was done, so try again`,
+        code: 'NOT_RUNNING',
+      })),
+      options.commandRestoreTimeoutMs ?? COMMAND_RESTORE_TIMEOUT_MS,
+    ).unref()
+
+    try {
+      await Promise.race([
+        restoreFinished,
+        deadline.promise,
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   const mountAll = () => {
     if (importing) {
       return
@@ -1155,7 +1292,7 @@ export async function startServer({
       appliedRevision = revision
       openedNativeHome()?.applySettings()
       allowedHosts = settings.allowedHosts
-      logs.apply({ settings })
+      serverLogs.apply({ settings })
       served.forEach(m => m.settings())
     }
 
@@ -1219,6 +1356,8 @@ export async function startServer({
   const close = async () => {
     const stopping = performance.now()
     closed = true
+    startup.finish({ status: 'cancelled' })
+    await voice.close()
     titanRemoval.close = undefined
     titanRemoval.finished = undefined
     watcher.close()
@@ -1274,8 +1413,15 @@ export async function startServer({
         ms: performance.now() - stopping,
       })
       await flushLogs()
-      logs.close()
-      releaseClaim()
+      serverLogs.close()
+
+      try {
+        if (options.upgradeRoot) {
+          activatePendingBuild({ root: options.upgradeRoot })
+        }
+      } finally {
+        releaseClaim()
+      }
     }
   }
 
@@ -1349,12 +1495,6 @@ export async function startServer({
       await mount({ id: 'default' })
     }
 
-    for (const id of titanIds()) {
-      if (!mounts.has(id)) {
-        await mountDiscoveredTitan({ id })
-      }
-    }
-
     importing = false
     checkUpgrade()
     upgradeTimer = setInterval(
@@ -1375,6 +1515,10 @@ export async function startServer({
       } satisfies ServerInfo),
     })
   } catch (error) {
+    startup.finish({
+      status: 'failed',
+      error,
+    })
     await close()
     throw error
   }
@@ -1384,6 +1528,18 @@ export async function startServer({
     // Other lines leave the process id out; this one says which process the lines after it come from.
     pid: process.pid,
     ms: performance.now() - starting,
+  })
+
+  background({
+    name: 'startup completion',
+    run: async () => {
+      if (!closed) {
+        await Promise.all([...startingTitans].map(id => mountDiscoveredTitan({ id })))
+      }
+
+      startup.finish({ status: 'ready' })
+      startingTitans.clear()
+    },
   })
 
   background({

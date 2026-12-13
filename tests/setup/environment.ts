@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll } from 'vitest'
@@ -67,6 +67,12 @@ if (configuredBrowserCache === '0') {
   )
 }
 
+const installedPnpm = process.env.PATH?.split(':').map(folder => resolve(
+  folder,
+  'pnpm',
+))
+  .find(existsSync)
+
 for (const key of Object.keys(process.env)) {
   if (!KEEP.test(key)) {
     delete process.env[key]
@@ -108,6 +114,10 @@ Object.assign(
     NODE_OPTIONS: `--max-old-space-size=${CHILD_HEAP_MB}`,
   },
 )
+
+if (installedPnpm) {
+  process.env.OTHRYS_TEST_PNPM = installedPnpm
+}
 
 for (const key of [
   'HOME',

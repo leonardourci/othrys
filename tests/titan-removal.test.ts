@@ -621,12 +621,12 @@ test(
         })
       }))
     })
-    children.spawned({ child: worker })
+    await children.spawned({ child: worker })
     children.associate({
       pid: worker.pid!,
       task: 'worker',
     })
-    children.spawned({ child: helper })
+    await children.spawned({ child: helper })
     await trackChildren({ titanId: titan.id }).stopAll()
     await until({
       what: 'the task worker to exit',
@@ -675,7 +675,7 @@ test(
       throw new Error('The legacy host did not start')
     }
 
-    const start = processStart({
+    const start = await processStart({
       pid,
       localTime: true,
     })
@@ -1129,7 +1129,7 @@ process.exit(result.status ?? 1)
       tool,
       'message',
     )
-    trackChildren({ titanId: target.id }).spawned({ child: tool })
+    await trackChildren({ titanId: target.id }).spawned({ child: tool })
     const refused = await caller.ownerRefused({
       args: [
         'titan',
@@ -1267,7 +1267,7 @@ test(
       child,
       'message',
     )
-    trackChildren({ titanId: target.id }).spawned({ child })
+    await trackChildren({ titanId: target.id }).spawned({ child })
     const stopping = once(
       child,
       'message',
@@ -1335,7 +1335,7 @@ test(
     onTestFinished(() => {
       child.kill('SIGKILL')
     })
-    trackChildren({ titanId: target.id }).spawned({ child })
+    await trackChildren({ titanId: target.id }).spawned({ child })
     const path = join(
       titanDir({ titanId: target.id }),
       'children.json',

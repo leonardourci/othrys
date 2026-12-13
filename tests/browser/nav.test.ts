@@ -287,10 +287,10 @@ const inView = ({
 })
 
 test(
-  'hiding the nav is kept for each layout, and the chip, the top edge and the shortcut bring it back',
+  'hiding the nav is kept for each layout, and takes the whole bar until the top edge or the shortcut brings it back',
   async () => {
     const { titan } = await titanWithProjects({
-      name: 'Selene',
+      name: 'Calliope',
       projects: ['notes'],
     })
     const page = await openTitan({
@@ -298,40 +298,52 @@ test(
       titanId: titan.id,
     })
     const bar = topBar({ page })
-    const chip = page.getByRole(
-      'button',
-      { name: 'Show the nav' },
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const composer = workspace.getByRole(
+      'textbox',
+      { name: 'Reply to Titan' },
     )
     const titanChips = bar.getByRole(
       'navigation',
       { name: 'Titan navigation' },
     )
-    await bar.locator('.active-titan .titan-chip').click()
+    await bar.locator('.titan-chip[aria-current="page"]').click()
     await page.getByRole(
       'menuitem',
       { name: /^Hide the nav/ },
     ).click()
-    await chip.waitFor()
-    await expect(titanChips.count()).resolves.toBe(0)
+    await bar.waitFor({ state: 'detached' })
+    await until({
+      what: 'the page to take the room the bar left',
+      check: async () => {
+        const bounds = await workspace.boundingBox()
+
+        return bounds !== null && bounds.y < 20
+      },
+    })
+    const hiddenBounds = await workspace.boundingBox()
 
     await page.mouse.move(
       600,
       1,
     )
     await titanChips.waitFor()
+    await expect(workspace.boundingBox()).resolves.toEqual(hiddenBounds)
     await page.mouse.move(
       600,
       500,
     )
-    await chip.waitFor()
+    await bar.waitFor({ state: 'detached' })
 
     await page.reload()
-    await chip.waitFor()
-    await page.keyboard.press('ControlOrMeta+.')
+    await composer.click()
+    await expect(bar.count()).resolves.toBe(0)
+    await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
-    await page.keyboard.press('ControlOrMeta+.')
-    await chip.waitFor()
-    await chip.click()
+    await page.keyboard.press('ControlOrMeta+s')
+    await bar.waitFor({ state: 'detached' })
+
+    await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
 
     await page.setViewportSize(PHONE)
@@ -351,19 +363,205 @@ test(
     await page.setViewportSize(PHONE)
     await phoneNav.waitFor()
     await expect(phoneNav.getAttribute('aria-expanded')).resolves.toBe('false')
-    await page.keyboard.press('ControlOrMeta+.')
+    await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
     await page.setViewportSize(WIDE)
     await titanChips.waitFor()
-    await bar.locator('.active-titan .titan-chip').click()
+    await bar.locator('.titan-chip[aria-current="page"]').click()
     await page.getByRole(
       'menuitem',
       { name: /^Hide the nav/ },
     ).click()
-    await chip.waitFor()
+    await bar.waitFor({ state: 'detached' })
     await page.setViewportSize(PHONE)
     await titanChips.waitFor()
     await expect(phoneNav.count()).resolves.toBe(0)
+  },
+)
+
+test(
+  'the open Titan’s chip holds its projects in a menu that hover, click and the keyboard reach',
+  async () => {
+    const {
+      titan,
+      folders,
+    } = await titanWithProjects({
+      name: 'Hestia',
+      projects: [
+        'hearth',
+        'ember',
+      ],
+    })
+    await titanWithProjects({
+      name: 'Thalia',
+      projects: ['harvest'],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const bar = topBar({ page })
+    const chip = bar.locator('.titan-chip[aria-current="page"]')
+    const menu = page.getByRole(
+      'menu',
+      { name: 'Hestia menu' },
+    )
+    const rows = menu.getByRole(
+      'group',
+      { name: 'Projects' },
+    ).getByRole('menuitem')
+    const firstProjectIs = ({ name }: { name: RegExp }) =>
+      rows.first().and(menu.getByRole(
+        'menuitem',
+        { name },
+      ))
+        .count()
+    await chip.waitFor()
+    const otherChip = bar.getByRole(
+      'button',
+      { name: 'Thalia' },
+    )
+    await otherChip.focus()
+    await page.keyboard.press('ArrowDown')
+    const harvest = page.getByRole(
+      'menu',
+      { name: 'Thalia projects' },
+    ).getByRole(
+      'menuitem',
+      { name: /^harvest\b/ },
+    )
+    await expect(harvest.evaluate(item => document.activeElement === item)).resolves.toBe(true)
+    await page.keyboard.press('Escape')
+    const focusReturned = await otherChip.evaluate(element => document.activeElement === element)
+    expect(focusReturned).toBe(true)
+
+    await expect(bar.getByRole(
+      'button',
+      { name: /^(hearth|ember|Add project)/ },
+    ).count()).resolves.toBe(0)
+
+    await chip.hover()
+    await menu.waitFor()
+    await rows.first().hover()
+    await ask({
+      titan,
+      key: 'ember',
+    })
+    await menu.getByRole(
+      'menuitem',
+      { name: /^ember.*waiting for you/ },
+    ).waitFor()
+    await rows.first().focus()
+    await page.mouse.move(
+      900,
+      700,
+    )
+    await menu.waitFor({ state: 'detached' })
+    await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
+
+    await chip.focus()
+    await page.keyboard.press('Enter')
+    await menu.waitFor()
+    const ideas = menu.getByRole(
+      'menuitem',
+      { name: /^Ideas\b/ },
+    )
+    await expect(ideas.evaluate(item => document.activeElement === item)).resolves.toBe(true)
+    await page.keyboard.press('ArrowDown')
+    await expect(rows.first().evaluate(row => document.activeElement === row)).resolves.toBe(true)
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    await expect(chip.evaluate(element => document.activeElement === element)).resolves.toBe(true)
+
+    await chip.click()
+    await menu.waitFor()
+    await page.mouse.click(
+      900,
+      700,
+    )
+    await menu.waitFor({ state: 'detached' })
+
+    await chip.click()
+    await page.mouse.move(
+      900,
+      700,
+    )
+    const hideNav = menu.getByRole(
+      'menuitem',
+      { name: /^Hide the nav/ },
+    )
+    await page.keyboard.press('End')
+    await expect(hideNav.evaluate(item => document.activeElement === item)).resolves.toBe(true)
+    await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
+    const from = await rows.nth(1).boundingBox()
+    const to = await rows.first().boundingBox()
+
+    if (!from || !to) {
+      throw new Error('Both project rows must be visible to drag')
+    }
+
+    await page.mouse.move(
+      from.x + 40,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      to.x + 40,
+      to.y + 4,
+      { steps: 12 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'the dragged project order to survive a reload',
+      check: async () => {
+        await page.reload()
+        await chip.click()
+
+        return (await firstProjectIs({ name: /^ember\b/ })) === 1
+      },
+    })
+
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await menu.waitFor({ state: 'detached' })
+    await until({
+      what: 'the chosen project to be in view',
+      check: () => inView({
+        page,
+        selector: `[data-titan-workspace="${titan.id}"] [data-column="${columnOf({ path: folders[1]! })}"]`,
+      }),
+    })
+  },
+)
+
+test(
+  'a wide touch screen keeps a chip that brings a hidden nav back',
+  async () => {
+    const { titan } = await titanWithProjects({
+      name: 'Clio',
+      projects: [],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: WIDE,
+      touch: true,
+    })
+    const bar = topBar({ page })
+    await bar.locator('.titan-chip[aria-current="page"]').tap()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Hide the nav/ },
+    ).tap()
+    await page.getByRole(
+      'button',
+      { name: 'Show the nav' },
+    ).tap()
+    await bar.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    ).waitFor()
   },
 )
 
@@ -374,7 +572,7 @@ test(
       titan,
       folders,
     } = await titanWithProjects({
-      name: 'Artemis',
+      name: 'Erato',
       projects: [
         'alpha',
         'beta',
@@ -508,7 +706,7 @@ test(
       titan,
       folders,
     } = await titanWithProjects({
-      name: 'Eos',
+      name: 'Urania',
       projects: ['dawn'],
     })
     const page = await openTitan({
@@ -539,5 +737,142 @@ test(
     await card.locator('.card-open').tap()
     await page.locator('dialog.task-modal').waitFor()
     await expect(page.locator('.card-menu:popover-open').count()).resolves.toBe(0)
+  },
+)
+
+test(
+  'WebKit keeps the active phone chat aligned when resize observations span a shrink and growth',
+  async () => {
+    for (let index = 0; index < 6; index++) {
+      await titanWithProjects({
+        name: `Before resize ${index}`,
+        projects: [],
+      })
+    }
+
+    const { titan } = await titanWithProjects({
+      name: 'Resize target',
+      projects: ['resize-project'],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      engine: 'webkit',
+      viewport: PHONE,
+      touch: true,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          let held = false
+          const pending = new Map<ResizeObserver, () => void>()
+          const NativeResizeObserver = ResizeObserver
+          window.ResizeObserver = class extends NativeResizeObserver {
+            // eslint-disable-next-line othrys/object-params -- ResizeObserver owns the constructor signature.
+            constructor(callback: ResizeObserverCallback) {
+              // eslint-disable-next-line othrys/object-params -- ResizeObserver supplies entries and observer.
+              super((
+                entries,
+                observer,
+              ) => {
+                if (held) {
+                  pending.set(
+                    observer,
+                    () => callback(
+                      entries,
+                      observer,
+                    ),
+                  )
+                } else {
+                  callback(
+                    entries,
+                    observer,
+                  )
+                }
+              })
+            }
+          }
+          addEventListener(
+            'hold-resizes',
+            () => {
+              held = true
+            },
+          )
+          addEventListener(
+            'release-resizes',
+            () => {
+              held = false
+              const callbacks = [...pending.values()]
+              pending.clear()
+              callbacks.forEach(callback => callback())
+            },
+          )
+        })
+      },
+    })
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const chatIsAligned = async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1
+    await until({
+      what: 'the active phone chat to align before resizing',
+      check: chatIsAligned,
+    })
+    await page.evaluate(() => dispatchEvent(new Event('hold-resizes')))
+    await page.setViewportSize({
+      width: 320,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    await page.setViewportSize({
+      width: 375,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    await page.evaluate(() => dispatchEvent(new Event('release-resizes')))
+    await until({
+      what: 'the active phone chat to remain aligned after batched resizes',
+      check: chatIsAligned,
+    })
+    await page.evaluate(() => dispatchEvent(new Event('hold-resizes')))
+    await page.setViewportSize({
+      width: 390,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    await page.setViewportSize({
+      width: 375,
+      height: PHONE.height,
+    })
+    await nextFrames({
+      page,
+      count: 3,
+    })
+    const deliberateScroll = await chat.evaluate(chat => {
+      const axis = chat.closest<HTMLElement>('.workspace-axis')
+
+      if (!axis) {
+        throw new Error('The active chat must be inside the workspace scroll container')
+      }
+
+      const before = axis.scrollLeft
+      const scrollDistance = 50
+      axis.scrollLeft = before + scrollDistance
+      const applied = axis.scrollLeft - before
+      dispatchEvent(new Event('release-resizes'))
+
+      return {
+        applied,
+        preserved: axis.scrollLeft - before,
+      }
+    })
+    expect(deliberateScroll.applied).toBeGreaterThan(0)
+    expect(deliberateScroll.preserved).toBe(deliberateScroll.applied)
   },
 )

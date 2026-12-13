@@ -1,4 +1,4 @@
-import { releaseManifests } from './release-manifests.ts'
+import { prepareRelease } from './release-manifests.ts'
 
 const [
   directory,
@@ -10,8 +10,9 @@ if (!directory || !version || !baseUrl) {
   throw new Error('Usage: prepare-release.ts <directory> <version> <release-download-url>')
 }
 
-console.log((await releaseManifests({
+const manifests = await prepareRelease({
   directory,
   version,
   baseUrl,
-})).join('\n'))
+})
+console.log(manifests.join('\n'))

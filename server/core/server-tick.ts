@@ -27,6 +27,7 @@ import type { createServerWorkers } from './server-workers.ts'
 const REPLY_POLL_MS = 30_000
 const DISCOVERY_POLL_MS = 60_000
 const SPOOL_RETRY_MS = 1000
+const SPOOL_BATCH_MS = 500
 
 type ServerWorkers = ReturnType<typeof createServerWorkers>
 
@@ -80,7 +81,9 @@ export function createServerTick({
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
   let spoolDirty = true
-  let spoolRetryAt = 0
+  let spoolDrainDueAt = 0
+  let spoolDrainRunning = false
+  let spoolTimer: ReturnType<typeof setTimeout> | undefined
   let lastSuccessAt: string | undefined
   let lastSuccessSeq: number | undefined
   let lastFailureAt: string | undefined
@@ -101,13 +104,21 @@ export function createServerTick({
       let repliesPending = false
 
       try {
-        if (spoolDirty && Date.now() >= spoolRetryAt) {
+        if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolDrainDueAt) {
+          clearTimeout(spoolTimer)
+          spoolTimer = undefined
+          spoolDirty = false
+          spoolDrainRunning = true
+          spoolDrainDueAt = Date.now() + SPOOL_BATCH_MS
+
           try {
             await ingestSpool({ titanId })
-            spoolDirty = false
           } catch (error) {
-            spoolRetryAt = Date.now() + SPOOL_RETRY_MS
+            spoolDirty = true
+            spoolDrainDueAt = Date.now() + SPOOL_RETRY_MS
             throw error
+          } finally {
+            spoolDrainRunning = false
           }
         }
 
@@ -368,8 +379,8 @@ export function createServerTick({
         ]
           .filter((at): at is number => at !== undefined)
 
-        if (spoolDirty) {
-          deadlines.push(spoolRetryAt)
+        if (spoolDirty && !spoolDrainRunning) {
+          deadlines.push(spoolDrainDueAt)
         }
 
         if (!discoveryRun && discoveringTasks()) {
@@ -407,8 +418,30 @@ export function createServerTick({
   return {
     spooled() {
       spoolDirty = true
-      spoolRetryAt = 0
-      kick()
+
+      if (spoolDrainRunning) {
+        return
+      }
+
+      const wait = spoolDrainDueAt - Date.now()
+
+      if (wait <= 0) {
+        kick()
+
+        return
+      }
+
+      if (spoolTimer !== undefined) {
+        return
+      }
+
+      spoolTimer = setTimeout(
+        () => {
+          spoolTimer = undefined
+          kick()
+        },
+        wait,
+      ).unref()
     },
     refreshLinks({
       task,

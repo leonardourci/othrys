@@ -64,6 +64,14 @@ export type TitanChange = EventBase & (
     data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'>
   }
   | {
+    type: 'task.wait-rechecked'
+    data: {
+      gen: number
+      off: number
+      count: number
+    }
+  }
+  | {
     type: 'task.tools-applied'
     data: { revision: string }
   }
@@ -80,6 +88,14 @@ export type TitanChange = EventBase & (
       wait: string
       message: import('#workers/model.ts').SteeringMessage
     }
+  }
+  | {
+    type: 'titan.presented' | 'titan.processed'
+    data: { ids: string[] }
+  }
+  | {
+    type: 'titan.updates-carried'
+    data: Record<string, never>
   }
   | {
     type: 'titan.context-delivered'
@@ -433,6 +449,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.visibility',
   'task.worker-line',
   'task.worker-log',
+  'task.wait-rechecked',
   'task.branch',
   'task.tools',
   'task.tools-applied',
@@ -454,6 +471,11 @@ export const EVENT_TYPES: readonly EventType[] = [
   'titan.helper-started',
   'titan.helper-finished',
   'titan.helper-acknowledged',
+  'titan.presented',
+  'titan.processed',
+  'titan.updates-carried',
+  'task.steering.chased',
+  'task.steering.unanswered',
   'titan.dispatch-proposed',
   'titan.dispatch-resolved',
   'titan.dispatch-progress',
@@ -485,6 +507,7 @@ export interface TitanState {
     at: string
   }[]
   contextNotes?: import('#titan/context-notes.ts').ContextNote[]
+  processedUpdates?: Record<string, true>
   titanHandledSeq?: number
   diagnosticRetries?: Record<string, RecoveryAttempt[]>
   dispatchProposals?: DispatchProposal[]

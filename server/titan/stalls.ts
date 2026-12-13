@@ -6,12 +6,14 @@ import type { AgentRef } from '#workers/model.ts'
 import type { Card, WorkerLine } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_CARD } from './identity.ts'
+import { contextReportStatus, isUpdate } from './context-notes.ts'
 import { INTERRUPTED, sessionId } from '#workers/session-attachments.ts'
 import { QUIET_REPLY, hostedTitan } from './titan.ts'
 import { REPLY_RULES, sealed, decisionsText, wakeCursor } from './wakes.ts'
 import { background } from '#core/background.ts'
 import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
 import { ownerGates } from '#tasks/owner-gates.ts'
 import { reasonLine } from './wake-reasons.ts'
 import { seenAt } from '#workers/presence.ts'
@@ -23,9 +25,14 @@ import { pendingPermissions } from '#workers/permission-rules.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
+import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { owesReport } from '#workers/final-report.ts'
+import { createPendingReplies } from '#workers/pending-replies.ts'
 
 const MINUTE_MS = 60_000
+const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
+const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
+const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
 const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
@@ -136,11 +143,29 @@ function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   )
 }
 
-// A stall, ended wait or unconfirmed reply the stall check found, as one reason line.
 export type StallItem = WakeReason & {
   id: string
   card: string
   fixedRepeatMs?: number
+  waitLine?: Pick<WorkerLine, 'gen' | 'off'>
+  seq?: number
+  mainOnly?: boolean
+}
+
+export function heartbeatInterval({
+  base,
+  quiet,
+}: {
+  base: number
+  quiet: number
+}): number {
+  return Math.min(
+    base * 2 ** quiet,
+    Math.max(
+      HEARTBEAT_MAX_MS,
+      base,
+    ),
+  )
 }
 
 // Stalled workers, ended waits and unconfirmed replies: the checks that wake Titan when nothing else would.
@@ -158,6 +183,7 @@ export function createStallChecks({
   routeUpdates,
   wakeMain,
   wakeStart,
+  queuedSeqs,
 }: {
   titanId: string
   stallDelay: number
@@ -187,8 +213,50 @@ export function createStallChecks({
   }): unknown
   // Where Titan's checks start before its first recorded wake.
   wakeStart(): number | undefined
+  queuedSeqs(): Set<number>
 }) {
   let checking = false
+  const followReplies = createPendingReplies({ titanId })
+  let beatAt = clock()
+  let quietBeats = 0
+
+  const heartbeat = ({
+    state,
+    now,
+    base,
+  }: {
+    state: TitanState
+    now: number
+    base: number
+  }): StallItem[] => {
+    if (!base || now - beatAt < heartbeatInterval({
+      base,
+      quiet: quietBeats,
+    })) {
+      return []
+    }
+
+    beatAt = now
+    const carried = queuedSeqs()
+    const uncovered = (state.contextNotes ?? []).filter(note => isUpdate({ note })
+      && !carried.has(note.seq) && contextReportStatus({
+      note,
+      state,
+    }) === 'unhandled')
+
+    if (!uncovered.length) {
+      quietBeats++
+    }
+
+    return uncovered.map(note => ({
+      id: `heartbeat:${note.id}:${now}`,
+      card: note.task ?? TITAN_CARD,
+      kind: 'uncovered',
+      detail: `no finished turn has read record ${JSON.stringify(note.id)}`,
+      seq: note.seq,
+      mainOnly: note.mainOnly,
+    }))
+  }
 
   const checkStalls = async () => {
     if (checking) {
@@ -198,6 +266,11 @@ export function createStallChecks({
     checking = true
 
     try {
+      if (!closing() && !titanHidden({ titanId })
+        && hostedTitan({ state: loadTitan({ titanId }).state })) {
+        await followReplies({ now: clock() })
+      }
+
       return await wakeOnStall()
     } catch (error) {
       log({
@@ -254,6 +327,65 @@ export function createStallChecks({
       return []
     }
 
+    const pending = card.links.flatMap<StallItem>(link => {
+      if (link.kind !== 'github_pr' || link.state !== 'open' || !link.pendingChecksSince
+        || link.checksVerificationUnavailable || link.workflowTimingUnavailable
+        || pendingChecks({ checks: link.checks }) === 0) {
+        return []
+      }
+
+      const overdue = link.pendingWorkflows?.map(run => ({
+        ...run,
+        threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : PENDING_CHECKS_RECHECK_MS,
+      })).find(run => run.since && now - Date.parse(run.since) >= run.threshold)
+      const fallbackDue = !link.pendingWorkflows?.length
+        && now - Date.parse(link.pendingChecksSince) >= PENDING_CHECKS_RECHECK_MS
+
+      if (!overdue && !fallbackDue) {
+        return []
+      }
+
+      const observation = overdue
+        ? `workflow:${link.checksHead ?? 'unknown'}:${overdue.id}`
+        : `no-active-workflow:${link.checksHead ?? 'unknown'}:${link.pendingChecksSince}`
+      const detail = overdue
+        ? `checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`
+        : `checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). No active workflow was found. Inspect the checks and nudge the worker.`
+
+      return [
+        {
+          id: `pending-checks:${card.id}:${link.url}:${observation}`,
+          card: card.id,
+          kind: 'checks',
+          detail: `${link.url} ${detail}`,
+          fixedRepeatMs: PENDING_CHECKS_RECHECK_MS,
+          mainOnly: true,
+        },
+      ]
+    })
+
+    return [
+      ...pending,
+      ...workerProgressStalls({
+        state,
+        card,
+        now,
+        recheck,
+      }),
+    ]
+  }
+
+  const workerProgressStalls = ({
+    state,
+    card,
+    now,
+    recheck,
+  }: {
+    state: TitanState
+    card: Card & { agent: AgentRef }
+    now: number
+    recheck: number
+  }): StallItem[] => {
     const requests = pendingPermissions({ card })
 
     if (requests.length) {
@@ -275,22 +407,39 @@ export function createStallChecks({
       })
     }
 
-    if (ownerGates({ card }).length > 0) {
-      return []
-    }
-
     const latest = card.workerLog?.latest
 
     if (latest?.code === 'waiting') {
+      const id = `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`
+      const rechecked = card.workerLog?.rechecked
+
+      if (rechecked && !stalled.has(id)) {
+        stalled.set(
+          id,
+          {
+            at: Date.parse(rechecked.at),
+            count: rechecked.count,
+          },
+        )
+      }
+
       return now >= declaredWaitDeadline({ line: latest }) ? [
         {
-          id: `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`,
+          id,
           card: card.id,
-          kind: 'wait ended',
-          detail: `the worker said "waiting: ${latest.text}" and has written nothing since`,
+          kind: 'wait recheck',
+          detail: `the worker said "waiting: ${latest.text}" and has written nothing since. If it is idle, check whether foreground listeners stopped; nudge it to restore any that should still run even when owner feedback is pending.`,
           fixedRepeatMs: WAIT_RECHECK_MS,
+          waitLine: {
+            gen: latest.gen,
+            off: latest.off,
+          },
         },
       ] : []
+    }
+
+    if (ownerGates({ card }).length > 0) {
+      return []
     }
 
     const key = sessionId({ agent: card.agent })
@@ -458,10 +607,20 @@ export function createStallChecks({
       return []
     }
 
-    const openPullRequest = card.links.some(link => link.kind === 'github_pr' && link.state === 'open')
     const reviewDue = now - Date.parse(latest.at) >= recheck
 
-    if (openPullRequest || !reviewDue) {
+    if (!reviewDue) {
+      return []
+    }
+
+    const openPullRequests = card.links.filter(link =>
+      link.kind === 'github_pr' && link.state === 'open')
+    const allOpenPullRequestsReady = openPullRequests.length > 0 && openPullRequests.every(link =>
+      readyForReview({ link })
+      && ranChecks({ checks: link.checks }) && failedChecks({ checks: link.checks }) === 0
+      && pendingChecks({ checks: link.checks }) === 0)
+
+    if (allOpenPullRequestsReady) {
       return []
     }
 
@@ -537,9 +696,20 @@ export function createStallChecks({
         now,
       }))
     const unconfirmed = missingReplies({ state }).filter(reply => !stalled.has(reply.id))
+
+    if (stalls.length || unconfirmed.length) {
+      quietBeats = 0
+    }
+
+    const uncovered = titanUnavailable ? [] : heartbeat({
+      state,
+      now,
+      base: recheck,
+    })
     const fired = [
       ...stalls,
       ...unconfirmed,
+      ...uncovered,
     ]
 
     if (!fired.length) {
@@ -560,7 +730,7 @@ export function createStallChecks({
       return `${stall.detail} (alarm ${count + 1}${deep})`
     }
 
-    const delivered = ({ items }: { items: StallItem[] }) => {
+    const delivered = async ({ items }: { items: StallItem[] }) => {
       const at = clock()
 
       for (const item of items) {
@@ -572,6 +742,33 @@ export function createStallChecks({
             at,
           },
         )
+
+        const line = item.waitLine
+
+        if (!line) {
+          continue
+        }
+
+        // A crash before this write can repeat one recheck; delivery remains at least once.
+        await withWriter({
+          titanId,
+          fn: ({ writer }) => writer.append({
+            event: {
+              v: 1,
+              seq: writer.state.seq + 1,
+              id: `${item.id}:rechecked:${count + 1}`,
+              at: new Date(at).toISOString(),
+              cardId: item.card,
+              actor: 'othrys',
+              type: 'task.wait-rechecked',
+              data: {
+                gen: line.gen,
+                off: line.off,
+                count: count + 1,
+              },
+            },
+          }),
+        })
       }
     }
 
@@ -605,7 +802,8 @@ export function createStallChecks({
         state,
         after,
       }).mainOnly,
-      ...fired.filter(item => !helperReason({
+      TITAN_CARD,
+      ...fired.filter(item => item.mainOnly || !helperReason({
         state,
         task: item.card,
         kind: item.kind,
@@ -632,12 +830,12 @@ export function createStallChecks({
     const accepted = batch && await helper.offer({
       tasks: batch.tasks,
       prompt: batch.text,
-      seqs: [],
+      seqs: offered.flatMap(item => item.seq ?? []),
       once: offered.filter(item => item.kind === 'not confirmed').map(item => item.id),
     })
 
     if (accepted) {
-      delivered({ items: offered })
+      await delivered({ items: offered })
     }
 
     const rest = fired.filter(item => {
@@ -645,13 +843,15 @@ export function createStallChecks({
         return true
       }
 
-      const workerRecheck = item.kind === 'stopped' || item.kind === 'wait ended'
+      const workerRecheck = item.kind === 'stopped' || item.kind === 'wait recheck'
+        || item.kind === 'uncovered'
 
       return workerRecheck && (!helperAvailable || (offered.includes(item) && !accepted))
     })
     const [first] = [
       ...unconfirmed,
       ...stalls,
+      ...uncovered,
     ].filter(item => rest.includes(item))
 
     if (titanUnavailable || !first || titanHidden({ titanId })) {
@@ -666,7 +866,7 @@ export function createStallChecks({
       text: stallText({ items: rest }),
       tasks: rest.map(item => item.card),
     })
-    delivered({ items: rest })
+    await delivered({ items: rest })
   }
 
   // Each stall or wait fired so far: how many times, and when last.
@@ -688,6 +888,10 @@ export function createStallChecks({
 
   return {
     unconfirmedReplies,
+    woke: () => {
+      beatAt = clock()
+      quietBeats = 0
+    },
     close: () => clearInterval(stallTimer),
   }
 }

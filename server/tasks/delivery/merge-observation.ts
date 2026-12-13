@@ -31,6 +31,7 @@ export function mergeObservation({
       head: outcome.head,
       commit: outcome.commit,
       confirmedAt: at,
+      mergedAt: outcome.mergedAt,
     }
   }
 

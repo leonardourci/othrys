@@ -88,20 +88,28 @@ export function createDiagnosticRecovery({
     at?: number
   }) =>
     attempt ? Date.parse(attempt.at) + pause - at : 0
-  const originalFor = ({
-    task,
-    message,
+
+  const originalsFor = ({
+    subjects,
   }: {
-    task: string
-    message: string
-  }) => scanEvents({
-    titanId,
-    cardId: task,
-    types: ['card.replied'],
-  }).find(event => replyKeys({ event }).includes(recoveryKey({
-    task,
-    message,
-  })))
+    subjects: {
+      task: string
+      message: string
+    }[]
+  }): TitanEvent[] => {
+    if (!subjects.length) {
+      return []
+    }
+
+    const wanted = new Set(subjects.map(recoveryKey))
+    const replies = scanEvents({
+      titanId,
+      cardIds: subjects.map(subject => subject.task),
+      types: ['card.replied'],
+    })
+
+    return [...replies].filter(event => replyKeys({ event }).some(key => wanted.has(key)))
+  }
 
   const inputs = () => {
     const current = state()
@@ -113,19 +121,14 @@ export function createDiagnosticRecovery({
       message: reply.id,
     }))
 
-    const originals = subjects.map(originalFor)
-      .filter((event): event is TitanEvent => event !== undefined)
-
     return {
       state: current,
       subjects,
-      originals,
+      originals: originalsFor({ subjects }),
     }
   }
 
-  const candidates = () => {
-    const current = inputs()
-
+  const candidatesFrom = ({ current }: { current: ReturnType<typeof inputs> }) => {
     if (!current.subjects.length) {
       return []
     }
@@ -261,7 +264,9 @@ export function createDiagnosticRecovery({
       return
     }
 
-    const candidate = candidates().find(item => item.taskId === task && item.messageId === message)
+    const current = inputs()
+    const candidate = candidatesFrom({ current })
+      .find(item => item.taskId === task && item.messageId === message)
 
     if (!candidate?.eligible || !candidate.sessionId) {
       if (recoveryNeedsNotice({ attempt: candidate?.attempts.at(-1) })) {
@@ -274,10 +279,11 @@ export function createDiagnosticRecovery({
       return
     }
 
-    const original = originalFor({
+    const key = recoveryKey({
       task,
       message,
     })
+    const original = current.originals.find(event => replyKeys({ event }).includes(key))
 
     if (original?.type !== 'card.replied' || !original.data.text) {
       return
@@ -440,7 +446,7 @@ export function createDiagnosticRecovery({
         return
       }
 
-      for (const candidate of candidates()) {
+      for (const candidate of candidatesFrom({ current: inputs() })) {
         if (closed) {
           return
         }

@@ -44,7 +44,8 @@ export function optimisticState({
     action,
     ref,
   ] = args
-  const card = state.cards[ref ?? ''] ?? state.cards[state.keys[ref ?? ''] ?? '']
+  const taskRef = ref ?? ''
+  const card = state.cards[taskRef] ?? state.cards[state.keys[taskRef] ?? '']
   const update = ({ patch }: { patch: Partial<NonNullable<typeof card>> }) => card
     ? {
       ...state,
@@ -245,8 +246,8 @@ export function optimisticState({
       })
     }
 
-    if (action === 'hide' || action === 'unhide') {
-      return update({ patch: { hidden: action === 'hide' } })
+    if (action === 'hide') {
+      return update({ patch: { hidden: true } })
     }
 
     if (action === 'brief') {

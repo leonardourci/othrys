@@ -1,3 +1,4 @@
+import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import { CHIP_CHARACTER,mentionQuery,reference } from '#titan/mentions.ts'
 import { skillReference } from '#titan/transcripts-skill-reference.ts'
 import { ImageViewer } from './attached-image.tsx'
@@ -14,7 +15,7 @@ import { SuggestionPicker } from '#web-shared/ui/suggestion-picker.tsx'
 import { useStableActions } from '#web-shared/stable.ts'
 import { columnLook } from '#web-tasks/view.ts'
 import { filterRows,prepareRow } from '#titan/suggestion-matches.ts'
-import { useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type Ref } from 'react'
+import { useContext,useDeferredValue,useEffect,useLayoutEffect,useImperativeHandle,useMemo,useRef,useState,type KeyboardEvent,type ReactNode,type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ComposerChip } from './composer-chip.tsx'
 import { paintField,readField,restoreSelection,select,selectionEnds,selectionRange } from './composer-editable.ts'
@@ -39,6 +40,12 @@ const GOAL_ROWS = filterRows({
   query: '',
 })
 
+export type DictationSpot = {
+  start: number
+  end: number
+  text: string
+}
+
 export interface ComposerFieldHandle {
   input: HTMLDivElement | null
   read(): string
@@ -51,6 +58,14 @@ export interface ComposerFieldHandle {
   }): void
   attach({ files }: { files: File[] }): void
   insertBlock({ block }: { block: string }): string
+  caret(): DictationSpot
+  insertText({
+    text,
+    spot,
+  }: {
+    text: string
+    spot: DictationSpot
+  }): void
   mention(): void
   closePickers(): void
 }
@@ -122,6 +137,7 @@ export function ComposerField({
   label,
   id,
   placeholder,
+  corner,
   className = '',
   standalone = true,
   limitHeight = false,
@@ -137,6 +153,7 @@ export function ComposerField({
   label: string
   id?: string
   placeholder?: string
+  corner?: ReactNode
   className?: string
   // A field on its own is a compact box; the Titan composer draws its own box, menu and controls around it.
   standalone?: boolean
@@ -151,6 +168,7 @@ export function ComposerField({
   projectRequested?(): void
   ref?: Ref<ComposerFieldHandle>
 }) {
+  const readOnly = useContext(ReadOnlyFields)
   const {
     projects,
     mentionRows,
@@ -930,6 +948,62 @@ export function ComposerField({
     return edit.text
   }
 
+  const caret = (): DictationSpot => {
+    const field = input.current
+    const text = current.current
+    const length = draftView({ text }).display.length
+
+    if (!field) {
+      return {
+        start: length,
+        end: length,
+        text,
+      }
+    }
+
+    return {
+      ...selectionRange({
+        field,
+        fallback: length,
+      }),
+      text,
+    }
+  }
+
+  const insertText = ({
+    text,
+    spot,
+  }: {
+    text: string
+    spot: DictationSpot
+  }) => {
+    const target = spot.text === current.current ? spot : caret()
+    const shown = draftView({ text: current.current }).display
+    const start = Math.min(
+      target.start,
+      shown.length,
+    )
+    const end = Math.min(
+      target.end,
+      shown.length,
+    )
+    const before = shown.slice(
+      0,
+      start,
+    )
+    const after = shown.slice(end)
+    const leadingSpace = /\S$/.test(before) ? ' ' : ''
+    const trailingSpace = /^\S/.test(after) ? ' ' : ''
+    const spaced = `${leadingSpace}${text.trim()}${trailingSpace}`
+    write(replaceDisplay({
+      text: current.current,
+      from: start,
+      to: end,
+      insert: spaced,
+    }))
+    input.current?.focus()
+  }
+
   const {
     attach,
     settleAfterComposition,
@@ -993,6 +1067,10 @@ export function ComposerField({
   }
 
   const removeCard = ({ key }: { key: string }) => {
+    if (readOnly) {
+      return
+    }
+
     const chip = currentChip({ key })
 
     if (!chip) {
@@ -1016,6 +1094,10 @@ export function ComposerField({
   }
 
   const startMention = () => {
+    if (readOnly) {
+      return
+    }
+
     const element = input.current
 
     if (!element) {
@@ -1053,6 +1135,8 @@ export function ComposerField({
       write,
       attach,
       insertBlock,
+      caret,
+      insertText,
       mention: startMention,
       closePickers,
     }),
@@ -1064,7 +1148,11 @@ export function ComposerField({
       data-standalone={standalone}
       // Focus moving to the field's own chips stays inside it; only leaving the whole field counts as a blur.
       onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        if (input.current) {
+          selectionEnds({ field: input.current })
+        }
+
+        if (!readOnly && !event.currentTarget.contains(event.relatedTarget)) {
           onBlur?.()
         }
       }}
@@ -1074,6 +1162,12 @@ export function ComposerField({
         }
       }}
       onDrop={event => {
+        if (readOnly) {
+          event.preventDefault(); event.stopPropagation()
+
+          return
+        }
+
         // A drop on the image viewer, portaled from this field, is not a drop on the field.
         if (event.dataTransfer.files.length && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault(); event.stopPropagation()
@@ -1081,7 +1175,7 @@ export function ComposerField({
         }
       }}
     >
-      <div className="composer-input group/composer-input relative flex min-h-(--spacing-composer-line) flex-[0_1_auto] flex-col overflow-hidden group-data-[standalone=true]/composer-field:min-h-0">
+      <div className="composer-input group/composer-input group-data-[standalone=true]/composer-field:relative flex min-h-(--spacing-composer-line) flex-[0_1_auto] flex-col overflow-hidden group-data-[standalone=true]/composer-field:min-h-0">
         {mention && (
           <MentionPicker
             anchor={input}
@@ -1127,12 +1221,14 @@ export function ComposerField({
 
           />
         )}
+        {corner}
         <div
           className="composer-text relative min-h-composer-line w-full cursor-text group-[.comment-note]/composer-field:select-text bg-transparent outline-none data-[limit-height=true]:max-h-[min(50vh,var(--spacing-composer-max))] data-[limit-height=true]:overflow-y-auto"
           data-limit-height={limitHeight || undefined}
           ref={input}
           id={id}
-          contentEditable="plaintext-only"
+          contentEditable={readOnly ? false : 'plaintext-only'}
+          aria-readonly={readOnly || undefined}
           role="textbox"
           aria-multiline="true"
           data-placeholder={placeholder}
@@ -1196,6 +1292,12 @@ export function ComposerField({
             data: event.dataTransfer,
           })}
           onPaste={event => {
+            if (readOnly) {
+              event.preventDefault()
+
+              return
+            }
+
             const files = pastedImages({ clipboardData: event.clipboardData })
 
             if (files.length) {
@@ -1213,6 +1315,10 @@ export function ComposerField({
           }}
           onInput={readInput}
           onKeyDown={e => {
+            if (readOnly) {
+              return
+            }
+
             if (e.nativeEvent.isComposing || e.key === 'Process') {
               return
             }

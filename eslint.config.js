@@ -1,5 +1,6 @@
 import js from '@eslint/js'
 import itemNewline from './eslint/item-newline.js'
+import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
 import stylistic from '@stylistic/eslint-plugin'
 import globals from 'globals'
@@ -141,6 +142,7 @@ export default tseslint.config(
         rules: {
           'object-params': objectParams,
           'item-newline': itemNewline,
+          'native-ui': nativeUi,
         },
       },
     },
@@ -412,6 +414,13 @@ export default tseslint.config(
           message: 'Use classes for fixed values and applyRuntimeStyle for computed DOM geometry.',
         },
       ],
+    },
+  },
+  {
+    files: STYLED_WEB,
+    rules: {
+      'no-alert': 'error',
+      'othrys/native-ui': 'error',
     },
   },
 )

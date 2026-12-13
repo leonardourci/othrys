@@ -1,6 +1,7 @@
 import { desktopProfile } from './profile.ts'
+import { limitPermissions } from './permissions.ts'
 import { desktopUpdates } from './updates.ts'
-import { autoUpdater, app, BrowserWindow, dialog, Menu, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
+import { autoUpdater, app, BrowserWindow, systemPreferences, dialog, Menu, nativeTheme, shell, type Event, type WebContentsWillNavigateEventParams } from 'electron'
 import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -8,6 +9,8 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { homedir } from 'node:os'
 import { installDesktopApp, installLinuxDesktopApp } from './install.ts'
+
+const LOCAL_RUNTIME_TIMEOUT_MS = 180_000
 
 const run = promisify(execFile)
 let ownsService = false
@@ -30,7 +33,7 @@ async function localRuntime({ action }: { action: string }) {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
       },
-      timeout: 120_000,
+      timeout: LOCAL_RUNTIME_TIMEOUT_MS,
     },
   )
 }
@@ -54,11 +57,10 @@ function connectLocal() {
   if (!connectingLocal) {
     connectingLocal = startLocal().then(connect)
       .catch(async error => {
-        await showConnection({ offline: true })
-        dialog.showErrorBox(
-          'Othrys could not start',
-          (error as Error).message,
-        )
+        await showConnection({
+          offline: true,
+          error: (error as Error).message,
+        })
       })
       .finally(() => {
         connectingLocal = undefined
@@ -79,7 +81,31 @@ const preferences = () => join(
 )
 let window: BrowserWindow | undefined
 let server: string | undefined
+const connectedServerOrigin = () => server ? new URL(server).origin : undefined
 let savingServer = false
+const TOP_BAR_HEIGHT = 49
+const systemBackground = () => nativeTheme.shouldUseDarkColors ? '#0e0f11' : '#ffffff'
+
+function titleBar() {
+  if (process.platform === 'darwin') {
+    return {
+      titleBarStyle: 'hiddenInset' as const,
+      titleBarOverlay: { height: TOP_BAR_HEIGHT },
+      trafficLightPosition: {
+        x: 14,
+        y: 17,
+      },
+    }
+  }
+
+  return {
+    titleBarStyle: 'hidden' as const,
+    titleBarOverlay: {
+      color: systemBackground(),
+      height: TOP_BAR_HEIGHT,
+    },
+  }
+}
 
 function isWebAddress({ address }: { address: URL }) {
   return address.protocol === 'http:' || address.protocol === 'https:'
@@ -102,7 +128,13 @@ function serverAddress({ value }: { value: string }) {
   return address.href
 }
 
-async function showConnection({ offline = false }: { offline?: boolean } = {}) {
+async function showConnection({
+  offline = false,
+  error,
+}: {
+  offline?: boolean
+  error?: string
+} = {}) {
   const parameters = new URLSearchParams()
 
   if (process.platform === 'darwin' || process.platform === 'linux') {
@@ -123,6 +155,13 @@ async function showConnection({ offline = false }: { offline?: boolean } = {}) {
     parameters.set(
       'offline',
       '1',
+    )
+  }
+
+  if (error) {
+    parameters.set(
+      'error',
+      error,
     )
   }
 
@@ -191,14 +230,14 @@ async function createWindow() {
     return
   }
 
+  let startupFailure: string | undefined
+
   if (process.platform === 'darwin' || process.platform === 'linux') {
     try {
       await startLocal()
     } catch (error) {
-      dialog.showErrorBox(
-        'Othrys could not start',
-        (error as Error).message,
-      )
+      console.error(error)
+      startupFailure = (error as Error).message
     }
   }
 
@@ -210,6 +249,7 @@ async function createWindow() {
     title: 'Othrys',
     width: 1200,
     height: 850,
+    ...titleBar(),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -218,13 +258,13 @@ async function createWindow() {
     },
   })
   const contents = window.webContents
-  // eslint-disable-next-line othrys/object-params
-  contents.session.setPermissionRequestHandler((
-    _contents,
-    _permission,
-    callback,
-  ) => callback(false))
-  contents.session.setPermissionCheckHandler(() => false)
+  limitPermissions({
+    session: contents.session,
+    origin: connectedServerOrigin,
+    requestMicrophone: () => process.platform === 'darwin'
+      ? systemPreferences.askForMediaAccess('microphone')
+      : Promise.resolve(true),
+  })
 
   // eslint-disable-next-line othrys/object-params -- Electron owns these positional arguments.
   function failedNavigation(
@@ -239,6 +279,17 @@ async function createWindow() {
     if (mainFrame && remote && code !== ABORTED_NAVIGATION) {
       void showConnection({ offline: true }).catch(console.error)
     }
+  }
+
+  if (process.platform === 'linux') {
+    window.setMenuBarVisibility(false)
+    contents.on(
+      'did-change-theme-color',
+      (
+        _event,
+        color,
+      ) => window?.setTitleBarOverlay({ color: color ?? systemBackground() }),
+    )
   }
 
   contents.on(
@@ -279,8 +330,8 @@ async function createWindow() {
       return
     }
 
-    const serverOrigin = server ? new URL(server).origin : undefined
-    const sameServer = isWebAddress({ address: destination }) && destination.origin === serverOrigin
+    const sameServer = isWebAddress({ address: destination })
+      && destination.origin === connectedServerOrigin()
 
     if (!sameServer) {
       event.preventDefault()
@@ -330,6 +381,16 @@ async function createWindow() {
       window = undefined
     },
   )
+
+  if (startupFailure !== undefined) {
+    await showConnection({
+      offline: true,
+      error: startupFailure,
+    })
+
+    return
+  }
+
   await connect()
 }
 
@@ -432,6 +493,7 @@ void app.whenReady().then(async () => {
       submenu: [
         {
           label: 'Set up Othrys…',
+          accelerator: 'CmdOrCtrl+Shift+,',
           click: () => {
             if (server) {
               void window?.loadURL(`${server.split('?')[0]}?setup=1`).catch(console.error)
@@ -457,7 +519,19 @@ void app.whenReady().then(async () => {
         '--verbose=4',
         dirname(dirname(dirname(process.execPath))),
       ],
-    )
+    ).catch(error => {
+      console.error(
+        'Could not read the Othrys app signature',
+        error,
+      )
+
+      return undefined
+    })
+
+    if (!signature) {
+      return
+    }
+
     const signed = /TeamIdentifier=[A-Z0-9]{10}\b/.test(signature.stderr)
     const updates = desktopUpdates({
       updater: autoUpdater,
@@ -491,6 +565,16 @@ void app.whenReady().then(async () => {
 })
   .catch(error => {
     console.error(error)
+
+    if (window) {
+      void showConnection({
+        offline: true,
+        error: (error as Error).message,
+      }).catch(console.error)
+
+      return
+    }
+
     dialog.showErrorBox(
       'Othrys could not start',
       (error as Error).message,

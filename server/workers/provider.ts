@@ -369,7 +369,7 @@ export interface Provider {
     env: NodeJS.ProcessEnv
     signal: AbortSignal
     // Each agent process the session starts, so the server can stop one an earlier server left behind.
-    spawned?({ child }: { child: ChildProcess }): void
+    spawned?({ child }: { child: ChildProcess }): void | Promise<void>
   }): Promise<HostedSession>
 }
 
@@ -410,6 +410,7 @@ export type FoundSettings = Record<string, string | null>
 export interface TranscriptRecord {
   inputUuid?: string
   activity?: 'working' | 'finished'
+  interrupted?: true
   final?: boolean
   digest?: string
   contextReset?: true

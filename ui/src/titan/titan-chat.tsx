@@ -480,7 +480,6 @@ export const TitanChat = memo(function TitanChat({
     async ({
       name,
       args,
-      onChecking,
     }) => {
       if (name !== 'reply') {
         return command({
@@ -544,7 +543,6 @@ export const TitanChat = memo(function TitanChat({
         card: TITAN_CARD,
         text,
         id,
-        onChecking,
       }).catch((error: Error) => {
         markFailed({ reason: error.message })
         throw error
@@ -725,6 +723,7 @@ export const TitanChat = memo(function TitanChat({
         </Chat>
       </TraceTexts.Provider>
       <Composer
+        showFocusShortcut
         titanId={titanId}
         storageIdentity={storageIdentity}
         loadComment={thread.loadComment}

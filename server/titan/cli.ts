@@ -11,6 +11,7 @@ import { titanIds, titanDir } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { liveTask } from '#tasks/select.ts'
 import { titanConfig } from './config.ts'
+import { newTitanAgent } from './agent-choice.ts'
 import { readServer, askHost } from '#core/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { findSession } from '#workers/session-attachments.ts'
@@ -22,11 +23,12 @@ import { TITAN_ICONS, TITAN_MARK, isTitanIcon, pickName } from './titan-names.ts
 import { otherTitanNames } from './taken-names.ts'
 import { titanEvent } from './titan.ts'
 import { titanMessages, titanSend } from './send-cli.ts'
+import { titanProcessed } from './processed-cli.ts'
 import { titanResize } from '#preferences/cli.ts'
 import { startTitan } from './start.ts'
 import { TITAN_CARD } from './identity.ts'
 import { checkSettings, readSettings, saveSettings, settingsReceipt } from '#settings/store.ts'
-import { readSettingsFile, titanDefaults, TITAN_IDENTITY_FIELDS, updateSettingsFile, type TitanSettings } from '#settings/file.ts'
+import { defaultTitanSettings, readSettingsFile, TITAN_IDENTITY_FIELDS, updateSettingsFile, type TitanSettings } from '#settings/file.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { SETTING_FLAGS, sharedSettingFlags } from '#settings/cli.ts'
 import { titanActor } from '#core/request-context.ts'
@@ -51,7 +53,7 @@ function saveTitanIdentity({
     meta: change,
     update: ({ document }) => {
       const own: TitanSettings = {
-        ...titanDefaults(),
+        ...defaultTitanSettings(),
         ...document.titans[titanId],
         name: config.name,
       }
@@ -309,6 +311,10 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         ...(session ? { session: session.id } : {}),
       }
 
+      if (!state.config && !state.cards[TITAN_CARD]) {
+        titan.agent = newTitanAgent()
+      }
+
       const command = values.command === undefined ? current.command : String(values.command).trim()
       const named = action === 'create' && values.name === undefined && !state.config
         ? pickName({ taken: otherTitanNames({ id }) })
@@ -477,6 +483,10 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (args[0] === 'ask') {
     return await titanQuestion({ args: args.slice(1) })
+  }
+
+  if (args[0] === 'processed') {
+    return await titanProcessed({ args: args.slice(1) })
   }
 
   if ([

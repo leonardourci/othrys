@@ -6,6 +6,7 @@ import { outcome } from '#tasks/delivery/cli.ts'
 import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#workers/reply.ts'
+import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#core/task-cli.ts'
@@ -27,9 +28,13 @@ othrys task create --title <title> --brief <instructions> [--project <name|path>
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
 othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
+othrys task hide <task> [--reason <why>]
+othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
+  --from-message cites saved owner approval for a pull request or branch.
+othrys task permission <task> <request> allow|deny [--reason <why>] [--answer <json>]
 othrys task project <task> --project <name|path>
-othrys send --text <message> [--task <id>] [--idempotency-key <key>]
+othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
 othrys answer <task> <question> --text <answer>
 othrys answer <task> <question> --from-message <id> [--choice <label>]
 othrys outcome <task> done|cancelled [--note <why>]
@@ -40,8 +45,11 @@ othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
+othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
+  upgradeChannel selects stable or canary; stable can return an ahead checkout
+  when its commits are published and the release supports the home format.
 othrys serve [--port <n>]
 othrys export --out <file>
 othrys restore <file> [--apply]
@@ -57,8 +65,10 @@ with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. --file <path|-> reads message text.
 Read titan.log, tasks/<task>/task.log, worker.log and snapshot.json directly.
 Add --json when a script reads an action receipt or the Titan.
-Workers append needs-you, blocked, done, link or note lines to their worker.log.
+Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
 Only Titan and the owner set a task's outcome.
+Hiding a task takes its card off the board and stops its worker. Unhiding returns
+the card and starts nothing; send the task a message to continue its work.
 `
 
 const CREATE_OPTIONS: Options = {
@@ -96,7 +106,10 @@ const ROUTES: Record<string, {
     actions: [
       'ask',
       'close-question',
+      'hide',
+      'unhide',
       'merge',
+      'permission',
       'project',
     ],
   },
@@ -106,6 +119,7 @@ const ROUTES: Record<string, {
       'inscribe',
       'messages',
       'message',
+      'processed',
       'upgrade',
     ],
   },
@@ -224,6 +238,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
+        'needs-reply': { type: 'boolean' },
       },
       positionals: 0,
     })
@@ -239,6 +254,15 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const text = file === undefined ? values.text as string : readInput({ file })
     const m = meta({ values })
     const task = values.task as string | undefined
+    const needsReply = values['needs-reply'] === true
+    const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
+
+    if (needsReply && (task === undefined || !asksAsTitan)) {
+      throw new TitanError({
+        message: '--needs-reply is for a request Titan or the owner sends to a --task worker',
+        code: 'VALIDATION_ERROR',
+      })
+    }
 
     if (task !== undefined) {
       return {
@@ -261,6 +285,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
               actor: m.actor,
               reason: m.reason,
               id: values['idempotency-key'] as string | undefined,
+              needsReply,
             },
           }),
         }),
@@ -421,11 +446,13 @@ export async function runCli({
   stdout,
   stderr = stdout,
   remote = false,
+  beforeCommand,
 }: {
   argv: string[]
   stdout: Writable
   stderr?: Writable
   remote?: boolean
+  beforeCommand?(): Promise<void>
 }): Promise<void> {
   let json = argv.includes('--json')
 
@@ -463,6 +490,8 @@ export async function runCli({
         code: 'VALIDATION_ERROR',
       })
     }
+
+    await beforeCommand?.()
 
     let output = command === 'serve'
       ? await serve({

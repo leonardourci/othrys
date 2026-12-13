@@ -1,5 +1,5 @@
 import { watch, watchFile, unwatchFile, statSync, readdirSync, type FSWatcher } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 
@@ -44,7 +44,7 @@ export function pollPath({
         if (users.has(id)) {
           background({
             name: `stat watch ${path}`,
-            run: () => changed({}),
+            run: () => users.has(id) ? changed({}) : undefined,
           })
         }
       }
@@ -95,10 +95,12 @@ function follow({
   path,
   interval,
   recursive,
+  pollingOnly,
 }: {
   path: string
   interval: number
   recursive: boolean
+  pollingOnly: boolean
 }): SharedWatch & {
   poll(): void
   notify(): void
@@ -119,7 +121,7 @@ function follow({
         if (users.has(id)) {
           background({
             name: `watch ${path}`,
-            run: () => changed({ filename }),
+            run: () => users.has(id) ? changed({ filename }) : undefined,
             retry: () => {
               notificationFailed = true
               poll()
@@ -138,52 +140,66 @@ function follow({
     }
   }
 
-  const fingerprint = ({ target }: { target: string }): string => {
+  const readStat = ({ target }: { target: string }) => {
     try {
-      const stat = statSync(target)
-
-      return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+      return statSync(target)
     } catch (error) {
       if ([
         'ENOENT',
         'ENOTDIR',
       ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-        return ''
+        return undefined
       }
 
       throw error
     }
   }
 
-  const pollChanged = () => {
-    let current = fingerprint({ target: path })
+  const fingerprint = ({ stat }: { stat: ReturnType<typeof readStat> }): string => {
+    if (!stat) {
+      return ''
+    }
 
-    try {
-      // Directory timestamps do not change when an existing child is edited in place.
-      current += readdirSync(
-        path,
-        {
-          encoding: 'utf8',
-          recursive,
-        },
-      ).sort()
-        .map(filename => `\n${filename}:${fingerprint({
-          target: join(
-            path,
-            filename,
-          ),
-        })}`)
-        .join('')
-    } catch (error) {
-      if (![
-        'ENOENT',
-        'ENOTDIR',
-      ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-        throw error
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+  }
+
+  const pollChanged = () => {
+    if (closed) {
+      return
+    }
+
+    const stat = readStat({ target: path })
+    let current = fingerprint({ stat })
+
+    if (stat?.isDirectory()) {
+      try {
+        current += readdirSync(
+          path,
+          {
+            encoding: 'utf8',
+            recursive,
+          },
+        ).sort()
+          .map(filename => {
+            const target = join(
+              path,
+              filename,
+            )
+
+            return `\n${filename}:${fingerprint({ stat: readStat({ target }) })}`
+          })
+          .join('')
+      } catch (error) {
+        if (![
+          'ENOENT',
+          'ENOTDIR',
+        ].includes((error as NodeJS.ErrnoException).code ?? '')) {
+          throw error
+        }
       }
     }
 
-    const changed = notificationFailed || (previous !== undefined && current !== previous)
+    const changed = notificationFailed || current !== previous
     notificationFailed = false
     previous = current
 
@@ -213,7 +229,7 @@ function follow({
     run: pollChanged,
   })
 
-  if (native.size < NATIVE_LIMIT) {
+  if (!pollingOnly && native.size < NATIVE_LIMIT) {
     try {
       file = watch(
         path,
@@ -281,15 +297,21 @@ export function watchPath({
   interval = 500,
   poll = false,
   recursive = false,
+  pollingOnly = false,
 }: {
   path: string
   changed: Changed
   interval?: number
   poll?: boolean
   recursive?: boolean
+  pollingOnly?: boolean
 }): PathWatch & { reconcile(): void } {
   path = resolve(path)
-  const key = recursive ? `${path}${sep}**` : path
+  const key = JSON.stringify([
+    path,
+    recursive,
+    pollingOnly ? interval : null,
+  ])
   let record = shared.get(key)
 
   if (!record) {
@@ -297,6 +319,7 @@ export function watchPath({
       path,
       interval,
       recursive,
+      pollingOnly,
     })
     shared.set(
       key,

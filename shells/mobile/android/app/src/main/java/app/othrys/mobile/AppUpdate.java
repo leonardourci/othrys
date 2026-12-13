@@ -1,6 +1,5 @@
 package app.othrys.mobile;
 
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -8,7 +7,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
-import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import androidx.core.content.pm.PackageInfoCompat;
 import org.json.JSONObject;
@@ -31,14 +29,12 @@ final class AppUpdate {
     private int checkGeneration;
     private File pending;
     private boolean awaitingPermission;
-    private AlertDialog offer;
 
     AppUpdate(MainActivity activity) {
         this.activity = activity;
     }
 
     void check(String server) {
-        clearCheck();
         if (server == null) return;
         int generation = checkGeneration;
         executor.execute(() -> {
@@ -67,13 +63,9 @@ final class AppUpdate {
                 }
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(generation)) return;
-                    offer = new AlertDialog.Builder(activity)
-                            .setTitle("Update Othrys")
-                            .setMessage("A new Android app is available (" + update.optString("versionName")
-                                    + "). Your connection and login will be kept. Android will ask you to confirm installation.")
-                            .setNegativeButton("Later", null)
-                            .setPositiveButton("Update", (dialog, which) -> download(generation, endpoint, update))
-                            .show();
+                    activity.showNativeSurface("Update Othrys", "A new Android app is available (" + update.optString("versionName")
+                            + "). Your connection and login will be kept. Android will ask you to confirm installation.",
+                            "Update", "Later", "download", () -> download(generation, endpoint, update), null);
                 });
             } catch (Exception error) {
                 Log.d("OthrysUpdate", "Update check unavailable", error);
@@ -101,7 +93,7 @@ final class AppUpdate {
 
     private void download(int generation, URL endpoint, JSONObject update) {
         if (!isCurrent(generation)) return;
-        Toast.makeText(activity, "Downloading Othrys…", Toast.LENGTH_SHORT).show();
+        String progressToken = activity.showNativeNotice("Updating Othrys", "Downloading Othrys…");
         executor.execute(() -> {
             File downloaded = null;
             try {
@@ -139,15 +131,17 @@ final class AppUpdate {
                         deleteDownload(file);
                         return;
                     }
+                    activity.clearNativeSurface(progressToken);
                     pending = file;
                     install();
+                    activity.showDeferredError();
                 });
             } catch (Exception error) {
                 deleteDownload(downloaded);
                 Log.w("OthrysUpdate", "Update download failed", error);
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(generation)) return;
-                    Toast.makeText(activity, "Could not download the update. Reconnect to try again.", Toast.LENGTH_LONG).show();
+                    activity.showNativeNotice("Update failed", "Could not download the update. Reconnect to try again.");
                 });
             }
         });
@@ -156,13 +150,8 @@ final class AppUpdate {
     private void install() {
         if (activity.isFinishing() || activity.isDestroyed() || pending == null) return;
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            offer = new AlertDialog.Builder(activity)
-                    .setTitle("Allow Othrys updates")
-                    .setMessage("Turn on Allow from this source, then return to Othrys to install the update.")
-                    .setNegativeButton("Cancel", (dialog, which) -> discardPending())
-                    .setOnCancelListener(dialog -> discardPending())
-                    .setPositiveButton("Open settings", (dialog, which) -> openInstallSettings())
-                    .show();
+            activity.showNativeSurface("Allow Othrys updates", "Turn on Allow from this source, then return to Othrys to install the update.",
+                    "Open settings", "Cancel", "settings", this::openInstallSettings, this::discardPending);
             return;
         }
         awaitingPermission = false;
@@ -190,7 +179,7 @@ final class AppUpdate {
     private void installationUnavailable(RuntimeException error) {
         discardPending();
         Log.w("OthrysUpdate", "Could not open Android installation", error);
-        Toast.makeText(activity, "Could not open Android installation.", Toast.LENGTH_LONG).show();
+        activity.showNativeNotice("Update failed", "Could not open Android installation.");
     }
 
     private void discardPending() {
@@ -216,8 +205,6 @@ final class AppUpdate {
 
     void clearCheck() {
         checkGeneration++;
-        if (offer != null) offer.dismiss();
-        offer = null;
         discardPending();
     }
 

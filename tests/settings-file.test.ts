@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
-import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -113,7 +113,7 @@ test(
 )
 
 test(
-  'each Titan keeps its own helper and recheck interval in settings.json',
+  'each Titan keeps its own helper, turn limit and recheck interval in settings.json',
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
@@ -123,20 +123,23 @@ test(
         'settings',
         'set',
         '--json',
-        '{"reviewMinutes":45,"helper":"auto"}',
+        '{"reviewMinutes":45,"helper":"auto","helperTurnMinutes":15}',
       ],
     })
     expect(await settings({ titan: first })).toMatchObject({
       reviewMinutes: 45,
       helper: 'auto',
+      helperTurnMinutes: 15,
     })
     expect(await settings({ titan: second })).toMatchObject({
       reviewMinutes: before,
       helper: 'off',
+      helperTurnMinutes: 10,
     })
     expect(savedSettings().titans[first.id]).toMatchObject({
       reviewMinutes: 45,
       helper: 'auto',
+      helperTurnMinutes: 15,
     })
     expect((await first.owner({
       args: [
@@ -146,7 +149,8 @@ test(
     })).settings).toMatchObject({ reviewMinutes: 45 })
     await until({
       what: 'the page to show the first Titan its own interval',
-      check: () => othrys.home().settings.settings.titans[first.id]?.reviewMinutes === 45,
+      check: () => othrys.home().settings.settings.titans[first.id]?.reviewMinutes === 45
+        && othrys.home().settings.settings.titans[first.id]?.helperTurnMinutes === 15,
     })
     expect(changeLines()).toContainEqual(expect.objectContaining({
       key: `titans.${first.id}.reviewMinutes`,
@@ -806,5 +810,279 @@ test(
       'column:missing-column',
       'github:o/mirrored',
     ]))
+  },
+)
+
+test(
+  'a new Titan starts with the defaults of its account, then its provider, then bypass permissions, and keeps them',
+  async () => {
+    const agentOf = async ({ titan }: { titan: Titan }) => (await titan.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })).titan.titan.agent
+    await othrys.titan()
+    const before = savedSettings()
+    const login = before.accounts['claude:test']
+
+    if (!login) {
+      throw new Error('Missing Claude test account')
+    }
+
+    try {
+      editSettings({
+        change: ({ document }) => {
+          document.accounts['claude:second'] = {
+            provider: 'claude',
+            folder: login.folder,
+          }
+          document.dispatch.rules.titan = {
+            when: 'Titan',
+            candidates: [
+              {
+                harness: 'claude',
+                account: 'claude:second',
+                model: 'opus',
+                effort: 'low',
+                fast: true,
+              },
+            ],
+          }
+          document.global.titanDefaults = {}
+        },
+      })
+      const builtIn = await othrys.titan()
+      expect(await agentOf({ titan: builtIn })).toEqual({
+        harness: 'claude',
+        account: 'claude:second',
+        mode: 'bypassPermissions',
+        fast: true,
+      })
+
+      editSettings({
+        change: ({ document }) => {
+          document.global.titanDefaults = {
+            claude: {
+              model: 'sonnet',
+              effort: 'high',
+            },
+            accounts: {
+              'claude:second': {
+                model: 'haiku',
+                mode: 'default',
+              },
+            },
+          }
+        },
+      })
+      const configured = {
+        harness: 'claude',
+        account: 'claude:second',
+        model: 'haiku',
+        effort: 'high',
+        mode: 'default',
+        fast: true,
+      }
+      expect(await agentOf({ titan: await othrys.titan() })).toEqual(configured)
+      editSettings({
+        change: ({ document }) => {
+          delete document.global.titanDefaults.accounts?.['claude:second']
+        },
+      })
+      expect(await agentOf({ titan: await othrys.titan() })).toEqual({
+        ...configured,
+        model: 'sonnet',
+        mode: 'bypassPermissions',
+      })
+      editSettings({
+        change: ({ document }) => {
+          document.global.titanDefaults.accounts = {
+            'claude:second': {
+              model: 'haiku',
+              mode: 'default',
+            },
+          }
+        },
+      })
+      const refused = await builtIn.ownerRefused({
+        args: [
+          'settings',
+          'set',
+          '--json',
+          '{"titanDefaults":{"accounts":{"claude:second":{"mode":"never"}}}}',
+        ],
+      })
+      expect(refused.code).toBe('VALIDATION_ERROR')
+      expect(refused.error).toContain('global.titanDefaults.accounts.claude:second.mode')
+
+      const page = await builtIn.page()
+      const created = await page.send({
+        name: 'titans',
+        args: [
+          'create',
+          'From the page',
+          'titan-defaults',
+        ],
+      }) as unknown as { creation: { titanId: string } }
+      const fromPage = await othrys.titan({
+        id: created.creation.titanId,
+        create: false,
+      })
+      expect(await agentOf({ titan: fromPage })).toEqual(configured)
+      expect((await fromPage.chat({ text: 'Hello' })).model).toBe('haiku')
+
+      expect(await agentOf({ titan: builtIn })).toEqual({
+        harness: 'claude',
+        account: 'claude:second',
+        mode: 'bypassPermissions',
+        fast: true,
+      })
+    } finally {
+      editSettings({
+        change: ({ document }) => {
+          document.accounts = before.accounts
+          document.dispatch = before.dispatch
+          document.global.titanDefaults = before.global.titanDefaults
+        },
+      })
+    }
+  },
+)
+
+test(
+  'settings from a newer version survive reads and edits to known settings',
+  async () => {
+    const titan = await othrys.titan()
+    const future = {
+      enabled: true,
+      nested: { value: 17 },
+    }
+    const original = savedSettings()
+    const theme = original.global.theme === 'light' ? 'dark' : 'light'
+    onTestFinished(async () => {
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify(original),
+      )
+      await titan.owner({
+        args: [
+          'settings',
+          'show',
+        ],
+      })
+    })
+    const document = {
+      ...structuredClone(original),
+      futureSection: future,
+    }
+    Object.assign(
+      document.global,
+      { futureGlobal: future },
+    )
+    Object.assign(
+      document.titans[titan.id],
+      { futureTitan: future },
+    )
+    document.projects.future = {
+      titans: [],
+      ...{ futureProject: future },
+    }
+    Object.assign(
+      document.dispatch!,
+      {
+        futureDispatch: future,
+        workers: {
+          ...document.dispatch?.workers,
+          futureHarness: future,
+        },
+      },
+    )
+    Object.assign(
+      document.accounts!['claude:test'],
+      { futureAccount: future },
+    )
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify(document),
+    )
+
+    const shown = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(shown.issue).toBeUndefined()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ theme }),
+      ],
+    })
+    const saved = JSON.parse(readFileSync(
+      settingsPath(),
+      'utf8',
+    ))
+    expect(saved).toMatchObject({
+      futureSection: future,
+      global: {
+        futureGlobal: future,
+        theme,
+      },
+      titans: { [titan.id]: { futureTitan: future } },
+      projects: { future: { futureProject: future } },
+      dispatch: {
+        futureDispatch: future,
+        workers: { futureHarness: future },
+      },
+      accounts: { 'claude:test': { futureAccount: future } },
+    })
+    await othrys.restart()
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toBeUndefined()
+    expect(JSON.parse(readFileSync(
+      settingsPath(),
+      'utf8',
+    )).futureSection).toEqual(future)
+  },
+)
+
+test(
+  'a settings replacement that changes only an unknown root field survives restart',
+  async () => {
+    const original = savedSettings()
+    const futureSection = { enabled: true }
+    onTestFinished(() => {
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify(original),
+      )
+    })
+
+    const replacement = settingsReplacement({
+      value: {
+        ...original,
+        futureSection,
+      },
+    })
+    expect(replacement.changed).toEqual(['futureSection'])
+    const saved = updateSettingsFile({
+      meta: {
+        actor: 'owner',
+        at: new Date().toISOString(),
+      },
+      update: () => replacement.document,
+    })
+    expect(saved.changed).toEqual(['futureSection'])
+
+    await othrys.restart()
+    expect(savedSettings()).toMatchObject({ futureSection })
   },
 )

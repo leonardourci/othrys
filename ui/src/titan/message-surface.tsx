@@ -23,7 +23,7 @@ export function MessageFooter({
 }: ComponentProps<'div'> & { variant: 'owner' | 'agent' }) {
   const appearance = {
     owner: 'message-meta self-end -mt-3 in-[.chat-frame]:mt-[calc(--spacing(1.5)-var(--chat-gap))] [&_time]:px-1 [&_time]:py-0 [&_time]:tabular-nums',
-    agent: 'turn-foot self-start -mt-2.5 in-[.chat-frame]:mt-[calc(--spacing(2)-var(--chat-gap))] [&>:is(time,span)]:px-1 [&>:is(time,span)]:py-0 [&>:is(time,span)]:tabular-nums',
+    agent: 'turn-foot self-start -mt-2.5 in-[.chat-frame]:mt-[calc(--spacing(2)-var(--chat-gap))] [&>:is(time,span):not(.tooltip)]:px-1 [&>:is(time,span):not(.tooltip)]:py-0 [&>:is(time,span):not(.tooltip)]:tabular-nums',
   }[variant]
 
   return <div {...props} className={`flex items-center gap-0.5 text-muted text-meta ${appearance} ${className}`} />

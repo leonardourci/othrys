@@ -44,6 +44,7 @@ for (const name of [
   'install',
   'updates',
   'profile',
+  'permissions',
 ]) {
   const source = await readFile(
     `shells/desktop/${name}.ts`,
@@ -90,6 +91,7 @@ const paths = await packager({
   arch: architecture,
   icon: process.platform === 'darwin' ? 'shells/desktop/othrys.icns' : undefined,
   appBundleId: 'app.othrys.desktop',
+  extendInfo: { NSMicrophoneUsageDescription: 'Othrys uses your microphone to transcribe voice input into your messages.' },
   asar: false,
   overwrite: true,
   prune: false,

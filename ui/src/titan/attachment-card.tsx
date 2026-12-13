@@ -1,3 +1,4 @@
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import type { MouseEvent, ReactNode } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -56,7 +57,11 @@ export function AttachmentCard({
         >
           {main}
         </Button>
-      ) : <span className={mainClass} title={title}>{main}</span>}
+      ) : (
+        <Tooltip asChild content={title}>
+          <span className={mainClass}>{main}</span>
+        </Tooltip>
+      )}
       {remove && (
         <Button
           className={`card-x w-(--chip-h) shrink-0 border-l! border-line text-muted group-data-[tone=comments]/attachment:border-gold-line group-data-[tone=comments]/attachment:text-gold ${button}`}

@@ -11,7 +11,7 @@ import { liveTask } from '#tasks/select.ts'
 import type { AgentUsage } from '#workers/provider.ts'
 import { spendCounter } from '#workers/spend-counter.ts'
 import { SPEND_EVENTS, spendInputs, type TaskSpend } from '#workers/task-spend.ts'
-import { scanEvents } from './event-log.ts'
+import { scanEventFacts } from './event-log.ts'
 import type { createHost } from './host.ts'
 import type { TitanEvent, TitanState } from './model.ts'
 import type { TitanClient, ServerMessage } from './server-transport.ts'
@@ -246,7 +246,7 @@ export function createServerClients({
   const spend = spendCounter({
     inputs: () => spendInputs({
       state: state(),
-      events: scanEvents({
+      events: scanEventFacts({
         titanId,
         types: SPEND_EVENTS,
       }),

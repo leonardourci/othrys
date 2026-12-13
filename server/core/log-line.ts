@@ -19,6 +19,17 @@ interface AgentMemory {
 
 interface LogFields {
   operation: string
+  audioSeconds?: number
+  decodeMs?: number
+  inferenceMs?: number
+  file?: string
+  bootId?: string
+  firstAfterBoot?: boolean
+  slowest?: {
+    name: string
+    ms: number
+    bytes?: number
+  }[]
   durationMs?: number
   frameCount?: number
   surface?: string
@@ -50,7 +61,9 @@ interface LogFields {
   connectionWaitMs?: number
   commitMs?: number
   ms?: number
+  cpuMs?: number
   bytes?: number
+  sincePreviousMs?: number
   // Bytes still waiting in the socket after a send.
   backlog?: number
   repeatCount?: number
@@ -59,6 +72,9 @@ interface LogFields {
   cost?: number
   // The page's tab, so lines from two tabs stay apart.
   tab?: string
+  messageId?: string
+  connection?: string
+  visibility?: string
   // The longest script in a slow page frame, as the browser names it.
   script?: string
   blockingMs?: number
@@ -87,12 +103,22 @@ interface LogFields {
   gcCount?: number
   gcMs?: number
   gcMaxMs?: number
+  reads?: number
+  readMs?: number
+  readCpuMs?: number
   agents?: AgentMemory[]
 }
 
 // Every field a line may carry besides its operation, id and duration: a line is built from these and nothing else
 // its object holds, and a field added above must be listed here.
 const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | 'ms'>]-?: true } = {
+  audioSeconds: true,
+  decodeMs: true,
+  inferenceMs: true,
+  file: true,
+  bootId: true,
+  firstAfterBoot: true,
+  slowest: true,
   durationMs: true,
   frameCount: true,
   surface: true,
@@ -104,6 +130,7 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   presentationMs: true,
   connectionWaitMs: true,
   commitMs: true,
+  cpuMs: true,
   titanId: true,
   taskId: true,
   sessionId: true,
@@ -118,12 +145,16 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   provider: true,
   pid: true,
   bytes: true,
+  sincePreviousMs: true,
   backlog: true,
   repeatCount: true,
   pages: true,
   count: true,
   cost: true,
   tab: true,
+  messageId: true,
+  connection: true,
+  visibility: true,
   script: true,
   blockingMs: true,
   frames: true,
@@ -147,6 +178,9 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   gcCount: true,
   gcMs: true,
   gcMaxMs: true,
+  reads: true,
+  readMs: true,
+  readCpuMs: true,
   agents: true,
 }
 
@@ -182,6 +216,9 @@ export const PAGE_TEXT_FIELDS = [
   'status',
   'tab',
   'script',
+  'messageId',
+  'connection',
+  'visibility',
 ] as const
 export const PAGE_NUMBER_FIELDS = [
   'durationMs',

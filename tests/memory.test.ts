@@ -196,11 +196,39 @@ test(
   },
 )
 
-test(
-  'a worker started on a project gets that project\'s memory file in its start prompt',
-  async () => {
+test.each([
+  {
+    fileState: 'missing',
+    sharedRules: '',
+  },
+  {
+    fileState: 'present',
+    sharedRules: 'Use a dedicated browser profile for worker tasks',
+  },
+])(
+  'a worker gets project memory and a pointer to shared worker rules when the file is $fileState',
+  async ({
+    fileState,
+    sharedRules,
+  }) => {
     const titan = await othrys.titan()
-    const project = titan.folder({ name: 'worker-app' })
+    const projectName = `worker-app-${fileState}`
+    const project = titan.folder({ name: projectName })
+    const projectMemory = `projects/${projectName}.md`
+    const taskKey = `memory-worker-${fileState}`
+
+    rmSync(
+      memoryFile({ file: 'workers.md' }),
+      { force: true },
+    )
+
+    if (sharedRules) {
+      writeMemory({
+        file: 'workers.md',
+        text: sharedRules,
+      })
+    }
+
     await titan.owner({
       args: [
         'project',
@@ -209,7 +237,7 @@ test(
       ],
     })
     writeMemory({
-      file: 'projects/worker-app.md',
+      file: projectMemory,
       text: 'Run the linter before committing',
     })
     await titan.owner({
@@ -218,7 +246,7 @@ test(
         'create',
         '--no-start',
         '--key',
-        'memory-worker',
+        taskKey,
         '--title',
         'Use project memory',
         '--project',
@@ -229,7 +257,7 @@ test(
       args: [
         'task',
         'start',
-        'memory-worker',
+        taskKey,
         '--folder',
         project,
         '--harness',
@@ -241,6 +269,12 @@ test(
       what: 'the worker prompt',
       check: () => worker.received.length > 0,
     })
-    expect(worker.received[0]).toContain(`Memory file ${memoryFile({ file: 'projects/worker-app.md' })}:\nRun the linter before committing`)
+    const prompt = worker.received[0]
+    expect(prompt).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
+    expect(prompt).toContain(memoryFile({ file: 'workers.md' }))
+
+    if (sharedRules) {
+      expect(prompt).not.toContain(sharedRules)
+    }
   },
 )

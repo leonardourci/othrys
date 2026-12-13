@@ -1,3 +1,4 @@
+import { VoiceSettingsEditor } from './voice.tsx'
 import { TitanRemoval } from './titan-removal.tsx'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -23,9 +24,11 @@ import { useSharedSettings } from './shared-settings.ts'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AccountSettings } from '#web-workers/account-settings.tsx'
 import { DispatchSettings } from '#web-workers/dispatch-settings.tsx'
-import { AgentPreview, TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
-import { DefaultAgent, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
+import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, HelperPreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, ReviewPreview, ThemePreview } from './previews.tsx'
+import { StartingAccount, DispatchStatus, Help, HideDone, ReviewCadence, RoutineHelper } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
+import { TitanDefaultsFields } from './titan-defaults.tsx'
+import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SETTING_ICONS, SETTINGS_SECTIONS, UPGRADE_CHANNEL_OPTIONS, searchSettings, type CatalogEntry } from './catalog.ts'
 
@@ -116,6 +119,7 @@ interface Saving {
 interface Titan {
   settings: Settings
   rule?: AgentConfig
+  effective?: EffectiveDispatch
   dispatchError?: string
   accountSetup?: AgentConfig['harness']
 }
@@ -182,8 +186,6 @@ export function SettingPreview({
       return <LogSizePreview days={settings.logDays} maxMB={settings.logMaxMB} />
     case 'helper':
       return rule && <HelperPreview helper={settings.helper} titan={rule} />
-    case 'titanAgent':
-      return rule && <AgentPreview agent={rule} />
     default:
       return undefined
   }
@@ -266,6 +268,7 @@ export function SettingControl({
   rule,
   connected,
   saveTitan,
+  effective,
   dispatchError,
   accountSetup,
 }: Saving & Titan & {
@@ -279,7 +282,9 @@ export function SettingControl({
   connected: boolean
   saveTitan({ patch }: { patch: Partial<AgentConfig> }): Promise<unknown>
 }): ReactNode {
-  if ((entry.id === 'helper' || entry.id === 'titanAgent') && !rule) {
+  const needsDispatch = entry.id === 'helper' || entry.id === 'titanAgent' || entry.id === 'titanDefaults'
+
+  if (needsDispatch && (!rule || !effective)) {
     return <DispatchStatus error={dispatchError} />
   }
 
@@ -303,6 +308,9 @@ export function SettingControl({
   })
 
   switch (entry.id) {
+    case 'voice':
+      return <VoiceSettingsEditor key={`${settings.voice.serverUrl}:${settings.voice.model}`} value={settings.voice} save={save} />
+
     case 'theme':
       return (
         <Segmented
@@ -432,13 +440,25 @@ export function SettingControl({
       )
     case 'titanAgent':
       return (
-        rule && (
-          <DefaultAgent
+        rule && effective && (
+          <StartingAccount
             rule={rule}
-            command={command}
+            effective={effective}
             connected={connected}
             saveTitan={({ patch }) => saveTitan({ patch })
               .catch((error: Error) => notify({ text: error.message }))}
+          />
+        )
+      )
+    case 'titanDefaults':
+      return (
+        effective && (
+          <TitanDefaultsFields
+            defaults={settings.titanDefaults}
+            effective={effective}
+            command={command}
+            connected={connected}
+            save={save}
           />
         )
       )
@@ -687,14 +707,14 @@ export function SettingsPage({
                   rule={rule}
                   connected={connected}
                   saveTitan={saveTitan}
+                  effective={effective}
                   dispatchError={dispatchError}
                   accountSetup={accountSetup}
                 />
               )
 
-              // Titan dispatch and Accounts are whole editors, so they fill the box instead of sitting in a row.
-              if (match.entry.id === 'headsDispatch' || match.entry.id === 'accounts') {
-                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0">{control}</div>
+              if (match.entry.id === 'headsDispatch' || match.entry.id === 'accounts' || match.entry.id === 'voice') {
+                return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
               }
 
               return (

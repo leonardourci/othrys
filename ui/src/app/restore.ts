@@ -9,7 +9,6 @@ export type Restore = {
     ids: string[]
   }
   page?: string
-  drafts?: Record<string, string>
   scroll?: Record<string, [number, number]>
 }
 
@@ -112,7 +111,6 @@ export function usePersistView({
   expanded,
   revealed,
   page,
-  drafts,
   scroll,
   seq,
 }: Restore & {
@@ -132,7 +130,6 @@ export function usePersistView({
           expanded,
           revealed,
           page,
-          drafts,
           scroll: positions.current,
         },
       })
@@ -143,7 +140,6 @@ export function usePersistView({
       expanded,
       revealed,
       page,
-      drafts,
       key,
     ],
   )
@@ -158,7 +154,6 @@ export function usePersistView({
             expanded,
             revealed,
             page,
-            drafts,
             scroll: positions.current,
           },
         })
@@ -179,7 +174,6 @@ export function usePersistView({
       expanded,
       revealed,
       page,
-      drafts,
       key,
     ],
   )

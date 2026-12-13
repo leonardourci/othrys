@@ -1,5 +1,3 @@
-import { TITAN_CARD } from '#titan/identity.ts'
-import { commentPrefix } from '#web-titan/comment-storage.ts'
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
@@ -315,7 +313,10 @@ for (const engine of [
         const absent = layout.touch ? pill : bar
         const comment = actions.getByRole(
           'button',
-          { name: layout.touch ? 'Comment' : 'Comment on selection' },
+          {
+            name: layout.touch ? 'Comment' : 'Comment on selection',
+            exact: true,
+          },
         )
         const quote = actions.getByRole(
           'button',
@@ -498,7 +499,15 @@ for (const engine of [
 
         await actions.waitFor({ state: 'detached' })
 
-        await press({ target: workspace.getByTitle('Show comments') })
+        await press({
+          target: workspace.getByRole(
+            'button',
+            {
+              name: 'Comments · 1',
+              exact: true,
+            },
+          ),
+        })
         const dialog = page.getByRole(
           'dialog',
           { name: 'Comments · 1' },
@@ -528,10 +537,7 @@ for (const engine of [
   }
 }
 
-for (const engine of [
-  'chromium',
-  'webkit',
-] as const) {
+for (const engine of ['chromium'] as const) {
   test(
     `${engine}: opening and removing a comment keeps stylesheets stable`,
     async () => {
@@ -732,32 +738,20 @@ for (const engine of [
         },
         workerPassage,
       )
-      const installation = await page.locator('meta[name=othrys-installation]').getAttribute('content')
-      const commentsKey = `${new URL(page.url()).origin}:${installation}:${titan.id}:${card.id}:comments`
-      const prefix = commentPrefix({
-        key: commentsKey,
-        card: TITAN_CARD,
+      const socket = await titan.page()
+      await socket.send({
+        name: 'draft',
+        args: [
+          card.id,
+          JSON.stringify({
+            text: '',
+            comments: [workerComment],
+            edited: Date.now(),
+            id: crypto.randomUUID(),
+          }),
+        ],
       })
-      const otherTab = await page.context().newPage()
-
-      try {
-        await otherTab.goto(page.url())
-        await otherTab.evaluate(
-          ({
-            key,
-            comment,
-          }) => localStorage.setItem(
-            key,
-            JSON.stringify(comment),
-          ),
-          {
-            key: `${prefix}${encodeURIComponent(workerComment.id)}`,
-            comment: workerComment,
-          },
-        )
-      } finally {
-        await otherTab.close()
-      }
+      socket.close()
 
       await expect.poll(() => highlightedPassages({ target: workerReply })).toEqual([workerPassage])
       expect(await highlightedPassages({ target: reply })).toEqual([

@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Othrys settings.json",
   "type": "object",
-  "description": "Every Othrys setting. Othrys applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.",
-  "additionalProperties": false,
+  "description": "Every Othrys setting. Unknown fields are preserved for compatibility with newer versions. Othrys validates known fields, applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.",
+  "additionalProperties": true,
   "properties": {
     "$schema": {
       "type": "string",
@@ -12,8 +12,55 @@
     "global": {
       "type": "object",
       "description": "The settings every Titan shares.",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
+        "voice": {
+          "type": "object",
+          "description": "The transcription server, model, spoken language and idle model unload.",
+          "default": {
+            "serverUrl": "",
+            "model": "cohere-transcribe-2.0",
+            "language": "auto",
+            "idleUnload": "min5"
+          },
+          "additionalProperties": false,
+          "required": [
+            "serverUrl",
+            "model",
+            "language",
+            "idleUnload"
+          ],
+          "properties": {
+            "serverUrl": {
+              "type": "string",
+              "pattern": "^(https?://[^\\s]+)?$",
+              "description": "A custom transcription server base URL configured in settings.json, or empty for the bundled server."
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "language": {
+              "description": "Spoken language override, configured in settings.json. auto detects the language of each recording.",
+              "type": "string",
+              "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)?)$"
+            },
+            "idleUnload": {
+              "type": "string",
+              "enum": [
+                "immediately",
+                "sec15",
+                "min2",
+                "min5",
+                "min10",
+                "min15",
+                "hour1",
+                "never"
+              ]
+            }
+          }
+        },
         "theme": {
           "type": "string",
           "description": "System follows your computer’s light or dark setting.",
@@ -80,6 +127,119 @@
           "description": "The chat width in pixels a new Titan starts with.",
           "minimum": 240,
           "default": 520
+        },
+        "titanDefaults": {
+          "type": "object",
+          "description": "Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.",
+          "additionalProperties": true,
+          "default": {},
+          "properties": {
+            "claude": {
+              "type": "object",
+              "description": "New Claude Code Titans",
+              "additionalProperties": true,
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "The model; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "effort": {
+                  "type": "string",
+                  "description": "The effort; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "mode": {
+                  "type": "string",
+                  "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
+                  "enum": [
+                    "default",
+                    "acceptEdits",
+                    "plan",
+                    "auto",
+                    "bypassPermissions"
+                  ]
+                }
+              }
+            },
+            "codex": {
+              "type": "object",
+              "description": "New Codex Titans",
+              "additionalProperties": true,
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "description": "The model; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "effort": {
+                  "type": "string",
+                  "description": "The effort; leave it out for the next default in line",
+                  "minLength": 1,
+                  "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                },
+                "mode": {
+                  "type": "string",
+                  "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
+                  "enum": [
+                    "untrusted",
+                    "on-request",
+                    "never",
+                    "bypassPermissions"
+                  ]
+                }
+              }
+            },
+            "accounts": {
+              "type": "object",
+              "description": "Overrides of the provider’s entry, by account name",
+              "propertyNames": {
+                "type": "string",
+                "description": "An account name",
+                "minLength": 1,
+                "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "description": "New Titans on this account",
+                "additionalProperties": true,
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "The model; leave it out for the next default in line",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "The effort; leave it out for the next default in line",
+                    "minLength": 1,
+                    "pattern": "^[\\w.:/[\\]-]{1,100}$"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
+                    "enum": [
+                      "default",
+                      "acceptEdits",
+                      "plan",
+                      "auto",
+                      "bypassPermissions",
+                      "untrusted",
+                      "on-request",
+                      "never"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "affects": [
+            "the model, effort and permission mode of Titans created from now on"
+          ]
         },
         "doneAfterHours": {
           "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
@@ -194,7 +354,7 @@
         },
         "upgradeChannel": {
           "type": "string",
-          "description": "Stable moves /upgrade to the newest release tag. Canary follows main, whose builds are labelled as the next patch’s canaries, such as v0.1.1-canary.14.",
+          "description": "Stable moves /upgrade to the newest release tag, including returning from a newer canary when the target supports this home format and all checkout commits are published on main. Canary follows main. Both channels use the same home.",
           "enum": [
             "canary",
             "stable"
@@ -215,7 +375,7 @@
       "additionalProperties": {
         "type": "object",
         "description": "One Titan’s settings",
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "name": {
             "type": "string",
@@ -289,7 +449,7 @@
               {
                 "type": "object",
                 "description": "A chosen helper agent",
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "required": [
                   "harness",
                   "model"
@@ -332,9 +492,16 @@
               "accounts.<account> registered for its harness, when it names one"
             ]
           },
+          "helperTurnMinutes": {
+            "type": "integer",
+            "description": "Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.",
+            "minimum": 1,
+            "maximum": 35791,
+            "default": 10
+          },
           "reviewMinutes": {
             "type": "number",
-            "description": "How often this Titan rechecks a stopped worker or expired wait, and how long a wait without a deadline lasts before its first recheck, in minutes; 0 turns both off.",
+            "description": "How often this Titan rechecks a stopped worker, and the base of its heartbeat for updates no finished turn has read, in minutes; 0 turns both off. Declared waits keep their own four-hour recheck.",
             "minimum": 0,
             "maximum": 35791,
             "default": 10,
@@ -349,7 +516,7 @@
       "type": "object",
       "description": "Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
       "affects": [
-        "which harness, model and account new workers and Titan start on"
+        "which harness, model and account new workers start on, and which harness and account new Titans start on"
       ]
     },
     "accounts": {
@@ -364,7 +531,7 @@
       "additionalProperties": {
         "type": "object",
         "description": "One login",
-        "additionalProperties": false,
+        "additionalProperties": true,
         "required": [
           "provider",
           "folder"
@@ -402,7 +569,7 @@
       "additionalProperties": {
         "type": "object",
         "description": "One column",
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "repo": {
             "type": "string",
@@ -480,7 +647,7 @@
           "startCommand": {
             "type": "object",
             "description": "A named command that starts this column’s workers.",
-            "additionalProperties": false,
+            "additionalProperties": true,
             "required": [
               "name",
               "command"

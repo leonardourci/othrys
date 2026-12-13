@@ -1,3 +1,4 @@
+import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#core/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
@@ -27,6 +28,11 @@ export type DoneAfterHours = number | 'off'
 // auto picks a lighter model on Titan's harness; off sends every wake to Titan.
 export type HelperSetting = 'auto' | 'off' | AgentConfig
 
+export type AgentDefaults = Pick<AgentConfig, 'model' | 'effort' | 'mode'>
+export type TitanDefaults = Partial<Record<AgentConfig['harness'], AgentDefaults>> & {
+  accounts?: Record<string, AgentDefaults>
+}
+
 // The lighter model auto picks on each harness, and the one a chosen harness starts from.
 export const HELPER_MODELS = {
   claude: 'sonnet',
@@ -34,9 +40,12 @@ export const HELPER_MODELS = {
 } as const
 
 export interface Settings extends SharedView {
+  voice: VoiceSettings
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
   helper: HelperSetting
+  helperTurnMinutes: number
+  titanDefaults: TitanDefaults
   // The Oracle opens with the filters it last had instead of only the current Titan's.
   oracleRememberFilters: boolean
   // The Titan list's order as Titan ids; the Titan list decides where ids it does not name go.
@@ -54,13 +63,16 @@ export interface Settings extends SharedView {
   upgradeChannel: UpgradeChannel
 }
 
-export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'reviewMinutes'>> }
+export type PageSettings = Settings & { titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>> }
 
 export const SETTING_KEYS = [
   ...SHARED_VIEW_KEYS,
+  'voice',
   'doneAfterHours',
   'reviewMinutes',
   'helper',
+  'helperTurnMinutes',
+  'titanDefaults',
   'oracleRememberFilters',
   'titanOrder',
   'hiddenTitans',
@@ -80,6 +92,7 @@ export type SettingKey = (typeof SETTING_KEYS)[number]
 
 export const TITAN_SETTING_KEYS = [
   'helper',
+  'helperTurnMinutes',
   'reviewMinutes',
 ] as const satisfies SettingKey[]
 

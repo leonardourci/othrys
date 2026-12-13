@@ -20,8 +20,6 @@ import { useComposerShortcut } from '#web-titan/composer-shortcut.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useKept, useStableActions } from '#web-shared/stable.ts'
 
-const SCROLL_EDGE_EPSILON = 1
-
 type WorkspaceConnection = Pick<ReturnType<typeof useTitan>,
   'workspaces' | 'commandFor' | 'createTitan' | 'retryTitan' | 'dismissError'>
 
@@ -377,12 +375,10 @@ export function App() {
         group.dataset.axisOffset = String(left)
         group.dataset.axisRange = String(range)
         const actualScroll = surface.scrollLeft
-        const last = previous
-        // A shrinking track can clamp the browser before its resize observer runs.
-        const trackShrank = last && available < last.available
-        const atScrollEnd = Math.abs(actualScroll - available) < SCROLL_EDGE_EPSILON
-        const scroll = trackShrank && atScrollEnd && last.scroll > available
-          ? last.scroll : actualScroll
+        const lastPosition = previous
+        const layoutChanged = lastPosition !== undefined
+          && (left !== lastPosition.left || available !== lastPosition.available)
+        const scroll = layoutChanged ? lastPosition.scroll : actualScroll
         const restore = clamped && available >= left
         const shift = previous === undefined || restore
           ? left - scroll : left - previous.left

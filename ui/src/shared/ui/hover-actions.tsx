@@ -1,7 +1,7 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { useId, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode, type RefObject } from 'react'
 import { frame, cancelFrame } from 'motion/react'
-import { HOVER_CLAIM } from './tooltip.tsx'
+import { HOVER_CLAIM, TOOLTIP_ANCHOR } from './tooltip.tsx'
 
 export const ACTIONS_TRIGGER = 'data-actions-trigger'
 const VIEWPORT_GAP = 8
@@ -129,7 +129,7 @@ export function HoverActions({
       const show = (event: Event) => {
         const touched = event instanceof PointerEvent && event.pointerType === 'touch'
         const focusedByPointer = event.type === 'focusin' && !keyboardFocus()
-        const onTooltip = event.target instanceof Element && !!event.target.closest('.tooltip-anchor')
+        const onTooltip = event.target instanceof Element && !!event.target.closest(TOOLTIP_ANCHOR)
 
         if (touched || hiding || card.closest('[data-dragging]') || focusedByPointer || onTooltip) {
           return

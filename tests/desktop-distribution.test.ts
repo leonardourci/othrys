@@ -1,12 +1,12 @@
 import { desktopProfile } from '../shells/desktop/profile.ts'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { cp, mkdir, mkdtemp, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, readlink, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { replaceDesktopApp } from '../shells/desktop/install.ts'
 import { EventEmitter } from 'node:events'
 import { desktopUpdates, updateFeed } from '../shells/desktop/updates.ts'
-import { releaseManifests } from '../scripts/shells/release-manifests.ts'
+import { prepareRelease, releaseManifests } from '../scripts/shells/release-manifests.ts'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { building, upgradeFolder } from './setup/upgrade.ts'
 import { until } from './setup/othrys.ts'
@@ -16,6 +16,11 @@ const root = () => mkdtemp(join(
   process.env.TMPDIR!,
   'distribution-',
 ))
+
+const shellPath = ({ path }: { path: string }) => `'${path.replaceAll(
+  "'",
+  "'\\''",
+)}'`
 
 test(
   'app refresh replaces an existing app with its symlinks and leaves a missing installation absent',
@@ -194,6 +199,152 @@ test(
 )
 
 test(
+  'release downloads carry the version while the Mac updater files keep their names',
+  async () => {
+    const directory = await root()
+
+    for (const name of [
+      'Othrys-mac-arm64.dmg',
+      'Othrys-mac-x64.dmg',
+      'Othrys-linux-arm64.AppImage',
+      'Othrys-linux-x64.AppImage',
+      'Othrys-mac-arm64.zip',
+      'Othrys-mac-x64.zip',
+    ]) {
+      await writeFile(
+        join(
+          directory,
+          name,
+        ),
+        name,
+      )
+    }
+
+    await prepareRelease({
+      directory,
+      version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+    })
+    expect((await readdir(directory)).sort()).toEqual([
+      'Othrys-1.2.3-linux-arm64.AppImage',
+      'Othrys-1.2.3-linux-x64.AppImage',
+      'Othrys-1.2.3-mac-arm64.dmg',
+      'Othrys-1.2.3-mac-x64.dmg',
+      'Othrys-mac-arm64.json',
+      'Othrys-mac-arm64.zip',
+      'Othrys-mac-x64.json',
+      'Othrys-mac-x64.zip',
+    ])
+  },
+)
+
+test(
+  'release preparation preserves input files when an installer is missing, a directory, or empty',
+  async () => {
+    const directory = await root()
+    const prepare = () => prepareRelease({
+      directory,
+      version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+    })
+    const downloads = [
+      'Othrys-linux-arm64.AppImage',
+      'Othrys-mac-arm64.dmg',
+      'Othrys-mac-arm64.zip',
+      'Othrys-mac-x64.dmg',
+      'Othrys-mac-x64.zip',
+    ]
+
+    for (const name of downloads) {
+      await writeFile(
+        join(
+          directory,
+          name,
+        ),
+        name,
+      )
+    }
+
+    const missing = 'Othrys-linux-x64.AppImage'
+    const installer = join(
+      directory,
+      missing,
+    )
+    await expect(prepare()).rejects.toThrow(missing)
+    expect((await readdir(directory)).sort()).toEqual(downloads)
+    await mkdir(installer)
+    await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
+    const filesWithInstaller = [
+      downloads[0],
+      missing,
+      ...downloads.slice(1),
+    ]
+    expect((await readdir(directory)).sort()).toEqual(filesWithInstaller)
+    await rmdir(installer)
+    await writeFile(
+      installer,
+      '',
+    )
+    await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
+    expect((await readdir(directory)).sort()).toEqual(filesWithInstaller)
+  },
+)
+
+test(
+  'release preparation refuses to overwrite a versioned installer',
+  async () => {
+    const directory = await root()
+    const files = [
+      'Othrys-linux-arm64.AppImage',
+      'Othrys-linux-x64.AppImage',
+      'Othrys-mac-arm64.dmg',
+      'Othrys-mac-arm64.zip',
+      'Othrys-mac-x64.dmg',
+      'Othrys-mac-x64.zip',
+    ]
+
+    for (const name of files) {
+      await writeFile(
+        join(
+          directory,
+          name,
+        ),
+        name,
+      )
+    }
+
+    const destination = 'Othrys-1.2.3-linux-x64.AppImage'
+    const caseInsensitive = existsSync(join(
+      directory,
+      'OTHRYS-LINUX-X64.APPIMAGE',
+    ))
+    const existingName = caseInsensitive ? destination.toUpperCase() : destination
+    const existingInstaller = join(
+      directory,
+      existingName,
+    )
+    await writeFile(
+      existingInstaller,
+      'existing installer',
+    )
+
+    await expect(prepareRelease({
+      directory,
+      version: '1.2.3',
+      baseUrl: 'https://github.com/leonardourci/othrys/releases/download/v1.2.3',
+    })).rejects.toThrow('Release download already exists: Othrys-1.2.3-linux-x64.AppImage')
+    expect((await readdir(directory)).sort()).toEqual([
+      existingName,
+      ...files,
+    ].sort())
+    expect(await readFile(
+      existingInstaller,
+      'utf8',
+    )).toBe('existing installer')
+  },
+)
+
+test(
   'stable ignores prereleases and drafts while canary opts in, with architecture-specific feeds',
   async () => {
     const release = ({
@@ -265,10 +416,18 @@ test.skipIf(process.platform !== 'darwin')(
   async () => {
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
+    const refreshed = join(
+      directory,
+      'refreshed.txt',
+    )
+    const disabledRefresh = join(
+      directory,
+      'disabled-refresh.txt',
+    )
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': 'test -f built.txt || exit 1\ncp built.txt refreshed.txt\n',
+        'shell:refresh.sh': `test -f built.txt || exit 1\ncp built.txt ${shellPath({ path: refreshed })}\n`,
       },
       message: 'update',
     })
@@ -279,10 +438,7 @@ test.skipIf(process.platform !== 'darwin')(
     })
     expect(result.state).toBe('upgraded')
     expect(await readFile(
-      join(
-        folder.install,
-        'refreshed.txt',
-      ),
+      refreshed,
       'utf8',
     )).toBe('two\n')
 
@@ -300,18 +456,12 @@ test.skipIf(process.platform !== 'darwin')(
     })
     expect(refreshFailed.state).toBe('upgraded')
     expect(refreshFailed.reasons?.join('\n')).toContain('Applications is read-only')
-    expect(await readFile(
-      join(
-        folder.install,
-        'built.txt',
-      ),
-      'utf8',
-    )).toBe('three\n')
+    expect(folder.built()).toBe('three')
 
     folder.publish({
       files: {
         'build.sh': building({ version: 'four' }),
-        'shell:refresh.sh': 'touch disabled-refresh.txt\n',
+        'shell:refresh.sh': `touch ${shellPath({ path: disabledRefresh })}\n`,
       },
       message: 'update with app refresh disabled',
     })
@@ -320,10 +470,7 @@ test.skipIf(process.platform !== 'darwin')(
       channel: 'canary',
     })
     expect(refreshDisabled.state).toBe('upgraded')
-    expect(existsSync(join(
-      folder.install,
-      'disabled-refresh.txt',
-    ))).toBe(false)
+    expect(existsSync(disabledRefresh)).toBe(false)
   },
 )
 
@@ -332,10 +479,18 @@ test.skipIf(process.platform !== 'darwin')(
   async () => {
     const directory = await root()
     const folder = upgradeFolder({ root: directory })
+    const refreshing = join(
+      directory,
+      'refreshing.txt',
+    )
+    const refreshReleased = join(
+      directory,
+      'refresh-released.txt',
+    )
     folder.publish({
       files: {
         'build.sh': building({ version: 'two' }),
-        'shell:refresh.sh': 'touch refreshing.txt\nwhile [ ! -f refresh-released.txt ]; do sleep 0.05; done\n',
+        'shell:refresh.sh': `touch ${shellPath({ path: refreshing })}\nwhile [ ! -f ${shellPath({ path: refreshReleased })} ]; do sleep 0.05; done\n`,
       },
       message: 'refresh after build',
     })
@@ -349,30 +504,18 @@ test.skipIf(process.platform !== 'darwin')(
     onTestFinished(async () => {
       controller.abort()
       await writeFile(
-        join(
-          folder.install,
-          'refresh-released.txt',
-        ),
+        refreshReleased,
         '',
       )
       await upgrade
     })
     await until({
       what: 'app refresh started',
-      check: () => existsSync(join(
-        folder.install,
-        'refreshing.txt',
-      )),
+      check: () => existsSync(refreshing),
     })
     controller.abort()
     expect((await upgrade).state).toBe('stopped')
-    expect(await readFile(
-      join(
-        folder.install,
-        'built.txt',
-      ),
-      'utf8',
-    )).toBe('one\n')
+    expect(folder.built()).toBe('one')
   },
 )
 

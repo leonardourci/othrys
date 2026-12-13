@@ -8,6 +8,8 @@ Every change is saved in an append-only event log, so work and conversations sta
 
 Othrys runs the agents you ask it to start; Titan decides what to do.
 
+<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/c97ae011-bb93-49f2-9779-160461c4d748" />
+
 The plain CLI is `othrys`. Othrys is pre-v1.
 
 ![Othrys](docs/media/othrys.png)
@@ -118,7 +120,7 @@ Work lands through a ready pull request or on a branch. Each project picks who m
 
 ### Memory and Oracle
 
-Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`). Each Titan reads `owner.md`, its polis file, its own file and its attached projects' files. A worker receives its project's file when it starts. **Inscribe** sweeps Titan's conversation since the last successful pass and saves durable preferences and project know-how into those files. Task state stays on the board and in task logs.
+Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`). Each Titan reads `owner.md`, its polis file, its own file and its attached projects' files. A worker receives its project's file when it starts, and is told to read `workers.md`, the rules for every worker, before asking Titan for permission or starting a long or heavy job. **Inscribe** sweeps Titan's conversation since the last successful pass and saves durable preferences and project know-how into those files. Task state stays on the board and in task logs.
 
 Nothing inscribes on its own: run the `inscribe` skill from Titan's chat when you want a pass. `/inscribe-compact` asks Titan for a pass and compacts its session once the pass finishes; messages you send meanwhile wait until after the compaction. If the pass fails, or Titan ends its turn without finishing one, Othrys does not compact and the command shows the error. A plain `/compact` compacts at once.
 

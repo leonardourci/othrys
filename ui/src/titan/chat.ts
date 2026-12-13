@@ -4,23 +4,8 @@ import type { TitanStatus } from '#titan/model.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import type { Compaction } from '#workers/compaction/model.ts'
 
-export interface ChatComment {
-  id: string
-  messageId: string
-  reference?: string
-  block: number
-  offset: number
-  start?: number
-  end?: {
-    offset: number
-    position: number
-  }
-  quote: string
-  text: string
-  paragraph?: string
-  at?: string
-  images?: string[]
-}
+export type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
+import type { DraftComment as ChatComment } from '#titan/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
 

@@ -146,6 +146,7 @@ function fieldsOf({
         key,
       ],
       problem: `unknown field; ${what} takes ${allowed.join(', ')}`,
+      readable: true,
     })
   }
 
@@ -350,6 +351,10 @@ function checkOrder({
     harness,
     names,
   ] of Object.entries(order ?? {})) {
+    if (!HARNESSES.includes(harness as Harness)) {
+      continue
+    }
+
     const at = [
       ...segments,
       harness,

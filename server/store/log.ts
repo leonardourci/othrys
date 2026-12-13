@@ -1,3 +1,5 @@
+import { finishLoading } from './loading.ts'
+import { startupFile } from '#diagnostics/startup.ts'
 import { closeSync, constants, fdatasyncSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, openSync, readSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -145,7 +147,7 @@ function truncateTail({
   fsyncSync(fd)
 }
 
-export function readLog({
+export function* readLogSteps({
   path,
   after = EMPTY,
   accept,
@@ -163,7 +165,12 @@ export function readLog({
   }: {
     entry: LogEntry
   }): void
-}): LogPosition {
+}): Generator<void, LogPosition> {
+  const finished = startupFile({
+    name: 'log.read',
+    path,
+  })
+  let readBytes = 0
   const invalidEnd = through && (!validLogPosition({ position: through })
     || after.bytes > through.bytes || after.n > through.n)
 
@@ -247,6 +254,7 @@ export function readLog({
         1,
         after.bytes - 1,
       )
+      readBytes += bytes
 
       if (bytes !== 1 || boundary[0] !== 10) {
         throw positionError({ path })
@@ -266,6 +274,8 @@ export function readLog({
     let n = after.n
 
     while (readAt < size) {
+      yield
+
       const chunk = Buffer.allocUnsafe(Math.min(
         READ_BYTES,
         size - readAt,
@@ -285,6 +295,7 @@ export function readLog({
         })
       }
 
+      readBytes += bytes
       readAt += bytes
       const contents = chunk.subarray(
         0,
@@ -400,6 +411,7 @@ export function readLog({
     }
   } finally {
     closeSync(fd)
+    finished({ bytes: readBytes })
   }
 }
 
@@ -556,4 +568,8 @@ export function appendLog({
   } finally {
     closeSync(fd)
   }
+}
+
+export function readLog({ ...options }: Parameters<typeof readLogSteps>[0]): LogPosition {
+  return finishLoading({ steps: readLogSteps(options) })
 }

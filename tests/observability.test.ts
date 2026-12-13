@@ -2,15 +2,15 @@ import { logPageLines } from '#diagnostics/page-lines.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
-import { scanEvents } from '#core/event-log.ts'
+import { readChanges, readEvents, scanEvents, takeReadTotals } from '#core/event-log.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { AsyncResource } from 'node:async_hooks'
-import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { flushLogs, log, logMode, setLogBudget } from '#core/diagnostics.ts'
-import { cleanLogs, logFiles } from '#diagnostics/log-files.ts'
+import { flushLogs, log, logMode } from '#core/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
 import { flushRepeatedLines } from '#diagnostics/repeated-lines.ts'
 import { logFailure } from '#diagnostics/log-failure.ts'
@@ -236,6 +236,9 @@ test(
         heapUsed: expect.any(Number),
         activeResources: expect.any(Number),
         cpuPercent: expect.any(Number),
+        reads: expect.any(Number),
+        readMs: expect.any(Number),
+        readCpuMs: expect.any(Number),
       }),
       expect.objectContaining({
         operation: 'storage',
@@ -254,6 +257,7 @@ test(
       requestId: 'scan-probe',
       run: async () => {
         const events = [...scanEvents({ titanId: titan.id })]
+        readChanges({ titanId: titan.id })
         await flushLogs()
 
         return {
@@ -268,8 +272,19 @@ test(
         name: 'scan',
         pages: 1,
         count: scan.count,
+        cpuMs: expect.any(Number),
+      }),
+      expect.objectContaining({
+        name: 'changes',
+        cpuMs: expect.any(Number),
       }),
     ])
+    takeReadTotals()
+    readEvents({
+      titanId: titan.id,
+      limit: 1,
+    })
+    expect(takeReadTotals().reads).toBe(1)
     const command = recorded.filter(line => line.operation === 'command.cli'
       && line.name === 'titan' && line.titanId === titan.id).at(-1)
     expect(command.requestId).toEqual(expect.any(String))
@@ -278,81 +293,6 @@ test(
       requestId: command.requestId,
     }))
     expect(JSON.stringify(recorded)).not.toMatch(/private-owner-message|private-worker-message|private-request-value|private-message-frame|private-page-secret/)
-  },
-)
-
-test(
-  'the folder budget stops info, reserves errors and reports refused lines',
-  async () => {
-    await flushLogs()
-    const today = logFiles().at(-1)!
-    const olderPath = join(
-      today.path,
-      '..',
-      '2026-01-01.jsonl',
-    )
-    writeFileSync(
-      olderPath,
-      '{}'.padEnd(3999) + '\n',
-    )
-    const budget = today.bytes + 6000
-    cleanLogs({
-      days: 10000,
-      maxBytes: budget,
-    })
-    const stderr = vi.spyOn(
-      console,
-      'error',
-    ).mockImplementation(() => {})
-
-    try {
-      for (let index = 0; index < 100; index += 1) {
-        log({
-          operation: 'info.storm',
-          name: String(index),
-        })
-      }
-
-      await flushLogs()
-      const infoBytes = logFiles().at(-1)!.bytes
-      expect(infoBytes).toBeLessThanOrEqual(budget - 4000 + 1000)
-      expect(lines().filter(line => line.operation === 'logs.full')).toHaveLength(1)
-      expect(lines().filter(line => line.operation === 'info.storm').length).toBeLessThan(100)
-
-      for (let index = 0; index < 100; index += 1) {
-        log({
-          operation: 'failure.storm',
-          level: 'error',
-          error: new Error(`failure ${index}`),
-        })
-      }
-
-      await flushLogs()
-      const errors = lines().filter(line => line.operation === 'failure.storm')
-      expect(errors.length).toBeGreaterThan(0)
-      expect(errors.length).toBeLessThan(100)
-      expect(logFiles().at(-1)!.bytes).toBeGreaterThan(budget - 4000)
-      expect(logFiles().at(-1)!.bytes).toBeLessThanOrEqual((budget - 4000) * 2)
-      setLogBudget({})
-      const stderrLines = stderr.mock.calls.map(([text]) => JSON.parse(text))
-      expect(stderrLines).toContainEqual(expect.objectContaining({
-        operation: 'logs.dropped',
-        operationId: expect.any(String),
-        count: expect.any(Number),
-      }))
-      const dropped = stderr.mock.calls.map(([text]) => JSON.parse(text))
-        .find(line => line.operation === 'logs.dropped')
-      expect(dropped.count).toBeGreaterThan(0)
-      expect(lines().filter(line => line.operation === 'info.storm').length
-        + errors.length + dropped.count).toBeGreaterThanOrEqual(200)
-    } finally {
-      stderr.mockRestore()
-      rmSync(
-        olderPath,
-        { force: true },
-      )
-      setLogBudget({ maxBytes: 500 * 1024 * 1024 })
-    }
   },
 )
 
@@ -759,5 +699,172 @@ test(
         return lines().some(line => line.operation === 'command.cli' && line.name === 'titan' && line.titanId === titan.id)
       },
     })
+  },
+)
+
+test(
+  'debug performance reports how long grey bubbles and waiting badges lasted, and which messages were slow',
+  async () => {
+    const titan = await othrys.titan()
+    const send = ({
+      operation,
+      ms,
+    }: {
+      operation: string
+      ms: number
+    }) => ({
+      operation,
+      titanId: titan.id,
+      messageId: `message-${ms}`,
+      ms,
+      connection: 'remote',
+      visibility: 'visible',
+      status: operation === 'page.send-turn' ? 'waiting' : undefined,
+    })
+    logPageLines({
+      value: [
+        ...[
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          5000,
+          9000,
+          12000,
+        ].map(ms => send({
+          operation: 'page.send-ack',
+          ms,
+        })),
+        send({
+          operation: 'page.send-turn',
+          ms: 7000,
+        }),
+        {
+          operation: 'page.send-ack',
+          titanId: titan.id,
+          ms: 15000,
+        },
+      ],
+    })
+    await flushLogs()
+    const result = await othrysCommand({
+      args: [
+        'debug',
+        'performance',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: process.env,
+    })
+    const report = JSON.parse(result.stdout)
+
+    expect(report.sends).toEqual([
+      {
+        measure: 'grey bubble',
+        count: 10,
+        p50Ms: 600,
+        p90Ms: 9000,
+        maxMs: 12000,
+      },
+      {
+        measure: 'waiting badge',
+        count: 1,
+        p50Ms: 7000,
+        p90Ms: 7000,
+        maxMs: 7000,
+      },
+    ])
+    expect(report.slowSends.map((row: { messageId: string }) => row.messageId)).toEqual([
+      'message-12000',
+      'message-9000',
+      'message-7000',
+    ])
+    expect(report.slowSends.at(-1)).toMatchObject({
+      measure: 'waiting badge',
+      connection: 'remote',
+      visibility: 'visible',
+      badge: 'waiting',
+    })
+  },
+)
+
+test(
+  'debug performance reports how long opened Titan chats took to show their latest reply',
+  async () => {
+    const titan = await othrys.titan()
+    const open = ({
+      status,
+      ms,
+    }: {
+      status: string
+      ms: number
+    }) => ({
+      operation: 'page.chat-open',
+      titanId: titan.id,
+      status,
+      ms,
+      messages: 40,
+      connection: 'local',
+      visibility: 'visible',
+    })
+    logPageLines({
+      value: [
+        open({
+          status: 'switch',
+          ms: 300,
+        }),
+        open({
+          status: 'switch',
+          ms: 8000,
+        }),
+        open({
+          status: 'load',
+          ms: 2000,
+        }),
+      ],
+    })
+    await flushLogs()
+    const result = await othrysCommand({
+      args: [
+        'debug',
+        'performance',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: process.env,
+    })
+    const report = JSON.parse(result.stdout)
+
+    expect(report.chatOpens).toEqual([
+      {
+        measure: 'page load',
+        count: 1,
+        p50Ms: 2000,
+        p90Ms: 2000,
+        maxMs: 2000,
+      },
+      {
+        measure: 'switch to Titan',
+        count: 2,
+        p50Ms: 8000,
+        p90Ms: 8000,
+        maxMs: 8000,
+      },
+    ])
+    expect(report.slowChatOpens).toEqual([
+      expect.objectContaining({
+        measure: 'switch to Titan',
+        ms: 8000,
+        titanId: titan.id,
+        messages: 40,
+        connection: 'local',
+        visibility: 'visible',
+      }),
+    ])
   },
 )

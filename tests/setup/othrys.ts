@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
 import { afterAll } from 'vitest'
+import type { VoiceProgramOptions } from '#voice/program.ts'
 import { startServer } from '#core/server-daemon.ts'
 import type { RunningServer } from '#core/server-transport.ts'
 import { saveDispatch } from '#workers/dispatch-config.ts'
@@ -226,6 +227,7 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
 }
 
 export interface OthrysOptions {
+  voice?: VoiceProgramOptions
   compactionDelay?: number
   queueDelay?: number
   codexConfig?: Record<string, unknown>
@@ -240,6 +242,7 @@ export type Othrys = Awaited<ReturnType<typeof startOthrys>>
 
 // Starts the server once for a test file; it stops when the file ends.
 export async function startOthrys({
+  voice,
   compactionDelay,
   queueDelay,
   codexConfig,
@@ -270,6 +273,7 @@ export async function startOthrys({
     queueDelay: resumedQueueDelay = queueDelay,
   }: { queueDelay?: number } = {}) => {
     server = await startServer({
+      voice,
       port,
       query: claude.query,
       spawnCodex: codex.spawnCodex,
@@ -294,6 +298,8 @@ export async function startOthrys({
       port,
       recordFrames: false,
     })
+
+    return server
   }
 
   const stop = async () => {
@@ -328,13 +334,19 @@ export async function startOthrys({
     restart: async ({
       whileStopped,
       queueDelay,
+      restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
+      restored?: { id: string }
     } = {}) => {
       await stop()
       await whileStopped?.()
-      await start({ queueDelay })
+      const restarted = await start({ queueDelay })
+
+      if (restored) {
+        await restarted.open({ id: restored.id })
+      }
     },
     start,
     stop,
@@ -630,5 +642,30 @@ function titanClient({
       titanId,
       cards,
     }),
+  }
+}
+
+export async function agentCli({
+  session,
+  titan,
+  args,
+}: {
+  session: AgentSession
+  titan: Titan
+  args: string[]
+}) {
+  const run = await othrys({
+    args: [
+      ...args,
+      '--titan',
+      titan.id,
+      '--json',
+    ],
+    env: session.env,
+  })
+
+  return {
+    status: run.status,
+    output: parsed({ stdout: run.stdout || run.stderr }),
   }
 }

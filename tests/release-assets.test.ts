@@ -74,7 +74,7 @@ function fixture() {
       bin,
       'gh-axi',
     ),
-    body: 'case "$*" in *"--repo leonardourci/othrys") ;; *) exit 2;; esac\necho "$1 $2 $3" >> "$CALLS"\nif [ "$2" = upload ]; then cat "$4" > "$UPLOADED"; fi',
+    body: 'case "$*" in *"--repo leonardourci/othrys") ;; *) exit 2;; esac\necho "$1 $2 $3" >> "$CALLS"\nif [ "$2" = upload ]; then basename "$4" >> "$CALLS"; cat "$4" > "$UPLOADED"; fi',
   })
   command({
     path: join(
@@ -224,7 +224,7 @@ test(
     expect(readFileSync(
       release.calls,
       'utf8',
-    )).toBe('release view v0.3.0\nrelease upload v0.3.0\n')
+    )).toBe('release view v0.3.0\nrelease upload v0.3.0\nOthrys-0.3.0-android.apk\n')
     expect(readFileSync(
       join(
         release.directory,

@@ -77,7 +77,8 @@ function apply({
     event,
   })
 
-  if (event.type === 'titan.context-delivered' || applyRecovery({
+  if (event.type === 'titan.context-delivered' || event.type === 'titan.presented'
+    || event.type === 'titan.processed' || applyRecovery({
     state,
     event,
   }) || applyCompaction({

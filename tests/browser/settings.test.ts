@@ -132,3 +132,186 @@ test(
     expect(await updates.getAttribute('aria-checked')).toBe('true')
   },
 )
+
+test(
+  'a default for new Titans saves from Settings and clears back to the built-in one',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    ).fill('titan defaults')
+    const effort = page.getByRole(
+      'group',
+      {
+        name: 'Claude Code',
+        exact: true,
+      },
+    ).getByRole(
+      'combobox',
+      { name: 'Effort' },
+    )
+
+    const choose = async ({ name }: { name: string }) => {
+      await effort.click()
+      await page.getByRole(
+        'option',
+        {
+          name,
+          exact: true,
+        },
+      ).click()
+    }
+
+    await choose({ name: 'high' })
+    await until({
+      what: 'the default effort to save',
+      check: () => othrys.home().settings.settings.titanDefaults.claude?.effort === 'high',
+    })
+    await choose({ name: 'Model’s effort' })
+    await until({
+      what: 'the default effort to clear',
+      check: () => othrys.home().settings.settings.titanDefaults.claude === undefined,
+    })
+  },
+)
+
+test(
+  'pinning a model saves it as that account’s default for new Titans and marks it',
+  async () => {
+    const titan = await othrys.titan()
+    const startingRule = async () => (await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })).document.rules.titan
+    const before = await startingRule()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    const open = async () => {
+      await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+        'button',
+        { name: /^Model: Claude Code/ },
+      )
+        .click()
+      await page.getByRole(
+        'option',
+        { name: 'Claude Code' },
+      ).getByRole('button')
+        .click()
+      await page.getByRole(
+        'option',
+        { name: 'claude:test' },
+      ).getByRole('button')
+        .click()
+    }
+
+    await open()
+    await page.getByRole(
+      'button',
+      { name: /^Set as default for new Titans: .*Haiku/ },
+    ).first()
+      .click()
+    await until({
+      what: 'the pinned model to save',
+      check: () => /haiku/.test(othrys.home().settings.settings.titanDefaults.accounts?.['claude:test']?.model ?? ''),
+    })
+    expect(await startingRule()).toEqual(before)
+    await open()
+    await page.getByRole(
+      'button',
+      { name: /^Default for new Titans: .*Haiku/ },
+    ).first()
+      .waitFor()
+  },
+)
+
+test(
+  'numeric settings sliders keep their tracks fixed as text sizes change',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    ).getByRole(
+      'button',
+      {
+        name: 'Appearance',
+        exact: true,
+      },
+    )
+      .click()
+    await page.evaluate(() => document.fonts.ready)
+
+    for (const width of [
+      390,
+      1280,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 900,
+      })
+
+      for (const name of [
+        'Interface text size',
+        'Chat text size',
+      ]) {
+        const slider = page.getByRole(
+          'slider',
+          {
+            name,
+            exact: true,
+          },
+        )
+        const field = page.getByRole(
+          'textbox',
+          {
+            name: `${name} value`,
+            exact: true,
+          },
+        )
+        const initial = await field.inputValue()
+        const before = await slider.boundingBox()
+        expect(before).not.toBeNull()
+
+        try {
+          for (const key of [
+            'Home',
+            'End',
+          ]) {
+            await slider.press(key)
+            await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+            const after = await slider.boundingBox()
+            expect(after).not.toBeNull()
+            expect(after!.x).toBeCloseTo(
+              before!.x,
+              1,
+            )
+            expect(after!.width).toBeCloseTo(
+              before!.width,
+              1,
+            )
+          }
+        } finally {
+          await field.fill(initial)
+          await field.press('Tab')
+          await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
+        }
+      }
+    }
+  },
+)

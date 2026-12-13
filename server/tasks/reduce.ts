@@ -1,3 +1,4 @@
+import { applyReplyLine } from '#workers/steering.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
@@ -44,6 +45,21 @@ export function applyTask({
     return true
   }
 
+  if (event.type === 'task.wait-rechecked') {
+    const workerLog = state.cards[event.cardId]?.workerLog
+    const latest = workerLog?.latest
+
+    if (workerLog && latest?.code === 'waiting'
+      && latest.gen === event.data.gen && latest.off === event.data.off) {
+      workerLog.rechecked = {
+        at: event.at,
+        count: event.data.count,
+      }
+    }
+
+    return true
+  }
+
   if (event.type === 'task.worker-line') {
     const card = state.cards[event.cardId]
 
@@ -61,6 +77,10 @@ export function applyTask({
         latest,
         status: changesStatus ? latest : card.workerLog?.status,
       }
+      applyReplyLine({
+        card,
+        event,
+      })
 
       if (latest.code === 'needs-you' && !card.asks?.some(ask => ask.id === event.id)) {
         card.asks = [

@@ -2,6 +2,7 @@ import { tokens } from '#oracle/query.ts'
 import { GLOBAL_SCHEMA, TITAN_SCHEMA } from '#settings/schema.ts'
 
 export const SETTING_ICONS: Record<string, string> = {
+  voice: 'mic',
   theme: 'theme',
   fontSize: 'text-size',
   chatFontSize: 'comment',
@@ -18,6 +19,7 @@ export const SETTING_ICONS: Record<string, string> = {
   reviewMinutes: 'reminder',
   helper: 'helper',
   titanAgent: 'agent',
+  titanDefaults: 'model',
   accounts: 'you',
   logs: 'logs',
   logDays: 'log-days',
@@ -29,6 +31,12 @@ export const SETTING_ICONS: Record<string, string> = {
 
 // Every setting the Settings page shows, with the words a search finds it by; the Oracle will move to this list.
 export const SETTINGS_SECTIONS = [
+  {
+    id: 'voice',
+    label: 'Voice',
+    icon: 'mic',
+    note: 'Speak into any composer. Transcription runs on your chosen server.',
+  },
   {
     id: 'appearance',
     label: 'Appearance',
@@ -68,9 +76,9 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'agent',
-    label: 'Titan’s defaults',
+    label: 'Titan defaults',
     icon: 'model',
-    note: 'Defaults for new sessions. Existing sessions and explicit worker dispatch retain their choices.',
+    note: 'What a new Titan starts with. Existing Titans and worker dispatch keep their choices.',
   },
   {
     id: 'dispatch',
@@ -137,6 +145,21 @@ export const UPGRADE_CHANNEL_OPTIONS = [
 ]
 
 export const SETTINGS_CATALOG: CatalogEntry[] = [
+  {
+    id: 'voice',
+    section: 'voice',
+    label: 'Voice input',
+    description: GLOBAL_SCHEMA.voice.description,
+    related: [
+      'microphone',
+      'speech',
+      'audio',
+      'transcription',
+      'Cohere',
+      'download',
+      'language',
+    ],
+  },
   {
     id: 'theme',
     section: 'appearance',
@@ -292,15 +315,34 @@ export const SETTINGS_CATALOG: CatalogEntry[] = [
   {
     id: 'titanAgent',
     section: 'agent',
-    label: 'Default selection',
-    description: 'Provider, named account and model, with the controls that provider supports.',
+    label: 'Starting account',
+    description: 'The provider and named account a new Titan starts on.',
     related: [
+      'defaults',
+      'login',
+      'provider',
       'orchestrator',
       'opus',
       'sonnet',
       'codex',
       'claude',
       'fast',
+    ],
+  },
+  {
+    id: 'titanDefaults',
+    section: 'agent',
+    label: 'Model, effort and permissions',
+    description: GLOBAL_SCHEMA.titanDefaults.description,
+    related: [
+      'defaults',
+      'orchestrator',
+      'opus',
+      'sonnet',
+      'codex',
+      'claude',
+      'bypass',
+      'mode',
     ],
   },
   {

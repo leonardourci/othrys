@@ -107,7 +107,7 @@ export interface LiveSessionScope {
   compaction: ReturnType<typeof createCompactionControl>
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
-  note({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): void
+  note({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): Promise<void>
   record({
     writer,
     agent,
@@ -1150,13 +1150,11 @@ export function createLiveSessions({
         const recordedActivity = stopped ? 'interrupted' : activity
 
         if (recordedActivity !== entry.activity) {
-          entry.activity = recordedActivity
-
-          if (card.id === TITAN_CARD && activity !== 'working') {
-            turns().activityChanged({ activity: recordedActivity })
+          if (activity !== 'finished') {
+            entry.activity = recordedActivity
           }
 
-          note({
+          await note({
             fn: ({ writer }) => {
               const eventId = turns().activityEventId({
                 writer,
@@ -1173,6 +1171,12 @@ export function createLiveSessions({
               })
             },
           })
+          entry.activity = recordedActivity
+
+          if (card.id === TITAN_CARD && activity !== 'working') {
+            turns().activityChanged({ activity: recordedActivity })
+          }
+
           clearTimeout(entry.idle)
 
           if (activity === 'finished') {

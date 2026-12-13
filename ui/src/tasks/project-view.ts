@@ -271,11 +271,7 @@ export function projectColumns({
     )
   }
 
-  for (const card of cards) {
-    if (card.parentId && cards.some(parent => parent.id === card.parentId)) {
-      continue
-    }
-
+  const columnOf = ({ card }: { card: Card }) => {
     const id = taskProjectGroup({
       state,
       card,
@@ -286,11 +282,20 @@ export function projectColumns({
       repositories: [id],
       cards: [],
     }
-    column.cards.push(card)
     columns.set(
       id,
       column,
     )
+
+    return column
+  }
+
+  for (const card of cards) {
+    if (card.parentId && cards.some(parent => parent.id === card.parentId)) {
+      continue
+    }
+
+    columnOf({ card }).cards.push(card)
   }
 
   for (const column of columns.values()) {

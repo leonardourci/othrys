@@ -1,10 +1,8 @@
 import { beforeAll, expect, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
-import type { ServerMessage } from '#core/server-transport.ts'
-import { titanIdentity, localToken } from '#core/server-state.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { createTitanConnection } from '#web-app/connection-store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { connectPage } from './setup/connection-page.ts'
 
 const pageLog = vi.hoisted(() => vi.fn())
 
@@ -23,104 +21,6 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
-
-type PageSocket = {
-  socket: WebSocket
-  url: URL
-  frames: ServerMessage[]
-}
-
-function connectPage({ primary }: { primary: string }) {
-  const sockets: PageSocket[] = []
-  let failHandshake = false
-
-  class ClientSocket extends WebSocket {
-    constructor({ href }: URL) {
-      super(href)
-
-      if (failHandshake) {
-        this.terminate()
-      }
-
-      const frames: ServerMessage[] = []
-      this.on(
-        'message',
-        text => frames.push(JSON.parse(String(text))),
-      )
-      sockets.push({
-        socket: this,
-        url: new URL(href),
-        frames,
-      })
-    }
-  }
-
-  const events = new EventTarget()
-  const metadata = new Map(Object.entries({
-    'meta[name=othrys-installation]': titanIdentity({ titanId: '' }),
-    'meta[name=othrys-titan]': primary,
-    'meta[name=othrys-token]': localToken(),
-  }).map(([
-    selector,
-    content,
-  ]) => [
-    selector,
-    {
-      content,
-      setAttribute: () => {},
-    },
-  ]))
-  const document = Object.assign(
-    new EventTarget(),
-    {
-      visibilityState: 'visible',
-      querySelector: metadata.get.bind(metadata),
-    },
-  )
-  vi.stubGlobal(
-    'document',
-    document,
-  )
-  vi.stubGlobal(
-    'window',
-    events,
-  )
-  vi.stubGlobal(
-    'addEventListener',
-    events.addEventListener.bind(events),
-  )
-  vi.stubGlobal(
-    'removeEventListener',
-    events.removeEventListener.bind(events),
-  )
-  vi.stubGlobal(
-    'location',
-    new URL(`http://127.0.0.1:${othrys.port()}/titan/${primary}/`),
-  )
-  vi.stubGlobal(
-    'WebSocket',
-    ClientSocket,
-  )
-  const client = createTitanConnection()
-  const stop = client.start()
-
-  return {
-    client,
-    sockets,
-    failNewConnections: () => {
-      failHandshake = true
-    },
-    close: () => {
-      stop()
-
-      for (const { socket } of sockets) {
-        socket.terminate()
-      }
-
-      vi.unstubAllGlobals()
-    },
-  }
-}
 
 test(
   'a client resumes an unchanged home with only ready and retains every Titan state',
@@ -143,7 +43,10 @@ test(
       client,
       sockets,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const connected = () => [
       primary.id,
       background.id,
@@ -206,7 +109,10 @@ test(
     const {
       client,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const shown = ({ id }: { id: string }) => client.shownWorkspaces()
       .find(workspace => workspace.navigation.titanId === id)
     const onChange = vi.fn()
@@ -283,7 +189,10 @@ test(
     const {
       client,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const command = client.commandFor({ id: primary.id })
     const pages = () => client.shownWorkspaces()
       .find(workspace => workspace.navigation.titanId === primary.id)?.taskThreads
@@ -371,7 +280,10 @@ test(
       sockets,
       failNewConnections,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const offline: boolean[] = []
     const unsubscribe = client.subscribe(() => offline.push(client.snapshot().offline))
 
@@ -408,7 +320,10 @@ test(
       client,
       sockets,
       close,
-    } = connectPage({ primary: primary.id })
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
     const recoveries: unknown[] = []
     const unsubscribe = client.subscribe(() => recoveries.push(client.snapshot().recovery))
 

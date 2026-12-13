@@ -244,13 +244,18 @@ export function applyCardEvent({
         return false
       }
 
-      const others = card.links.filter(l => l.url !== url)
-      card.links = after
-        ? (current ? card.links.map(l => (l.url === url ? after : l)) : [
-          ...others,
-          after,
-        ])
-        : others
+      const replacing = card.links.some(link => link.url === url)
+      card.links = card.links.flatMap(link => {
+        if (link.url === url) {
+          return after ? [after] : []
+        }
+
+        return link.url === after?.url ? [] : [link]
+      })
+
+      if (after && !replacing) {
+        card.links.push(after)
+      }
     } else if (event.type === 'card.replied') {
       applyReplyReceipt({
         state,

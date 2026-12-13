@@ -9,6 +9,7 @@ const PATCH_SCHEMA: SettingSchema = {
   properties: {
     ...GLOBAL_SCHEMA,
     helper: TITAN_SCHEMA.helper,
+    helperTurnMinutes: TITAN_SCHEMA.helperTurnMinutes,
     reviewMinutes: TITAN_SCHEMA.reviewMinutes,
   },
 }

@@ -11,8 +11,9 @@ import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Scope, Request, TitanListResource } from './connection-model.ts'
 import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
+import type { SendTimings } from './send-timings.ts'
 
-const chatRead = ({ request }: { request: { name: string } }) => request.name === 'thread'
+const backgroundRequest = ({ request }: { request: { name: string } }) => request.name === 'draft' || request.name === 'thread'
 
 export function createConnectionRequests({
   connection,
@@ -24,8 +25,12 @@ export function createConnectionRequests({
   persistSaves,
   send,
   updateTitans,
+  sendTimings,
 }: {
-  connection: { readonly socket: WebSocket | null }
+  connection: {
+    readonly socket: WebSocket | null
+    readonly starting?: boolean
+  }
   scopes: Map<string, Scope>
   requests: Map<string, Request>
   titans: TitanListResource
@@ -34,9 +39,41 @@ export function createConnectionRequests({
   persistSaves({ scope }: { scope: Scope }): void
   updateTitans({ rows }: { rows: TitanSummary[] }): void
   send({ message }: { message: unknown }): void
+  sendTimings: SendTimings
 }) {
+  const queueResend = ({
+    request,
+    error,
+  }: {
+    request: Request
+    error: CommandFailure
+  }) => {
+    if (request.saveId || request.optimistic) {
+      request.checking = true
+      request.unconfirmed()
+    }
+
+    if (request.sent) {
+      if (request.optimistic) {
+        request.scope.resource.unknown({
+          id: request.id,
+          error,
+        })
+      }
+
+      if (request.creation) {
+        titans.unknown({
+          id: request.creation,
+          error,
+        })
+      }
+    }
+
+    request.sent = false
+  }
+
   const flush = () => {
-    if (connection.socket?.readyState !== WebSocket.OPEN) {
+    if (connection.starting || connection.socket?.readyState !== WebSocket.OPEN) {
       return
     }
 
@@ -88,37 +125,22 @@ export function createConnectionRequests({
             outcome: 'unknown',
           })
 
-          if (request.saveId || (request.checking && request.retry)) {
-            request.checking = true
-            request.unconfirmed()
-            request.sent = false
+          if (request.retry) {
+            queueResend({
+              request,
+              error,
+            })
             publish()
             flush()
 
             return
           }
 
-          if (request.optimistic || request.creation) {
-            request.scope.resource.unknown({
-              id: request.id,
-              error,
-            })
+          requests.delete(request.id)
+          request.reject({ error })
 
-            if (request.creation) {
-              titans.unknown({
-                id: request.creation,
-                error,
-              })
-            }
-
-            connection.socket?.close()
-          } else {
-            requests.delete(request.id)
-            request.reject({ error })
-
-            if (!chatRead({ request })) {
-              request.scope.error = error.message
-            }
+          if (!backgroundRequest({ request })) {
+            request.scope.error = error.message
           }
 
           publish()
@@ -152,6 +174,18 @@ export function createConnectionRequests({
     onChecking?(): void
     savedId?: string
   }): Promise<Receipt> {
+    const startupRead = name === 'models' || (name === 'rule' && [
+      'list',
+      'show',
+    ].includes(args[0] ?? ''))
+
+    if (connection.starting && savedId === undefined && name !== 'page' && name !== 'thread' && !startupRead) {
+      return Promise.reject(new CommandFailure({
+        message: 'Othrys is starting. Saved data is read-only.',
+        code: 'STARTING',
+      }))
+    }
+
     const id = savedId ?? crypto.randomUUID()
     const saveId = saveEventId({
       command: {
@@ -275,7 +309,7 @@ export function createConnectionRequests({
         return
       }
 
-      const retry = optimistic || !!creation || retryable({
+      const retry = optimistic || !!creation || (connection.starting && startupRead) || retryable({
         name,
         args,
       })
@@ -328,17 +362,32 @@ export function createConnectionRequests({
       })
 
       if (target) {
+        const card = state.cards[target]
+        const message = name === 'reply' ? args[2] : argument({
+          args,
+          flag: '--event-id',
+        })
+        const activity = card?.sessionActivity ?? card?.activity
+        const wasWorking = activity === 'working'
+
+        const isNewSend = savedId === undefined
+
+        if (message && isNewSend) {
+          const idleBadge = card?.agent && activity === 'finished' ? 'waiting' : 'starting'
+          sendTimings.start({
+            id,
+            titanId: scope.id,
+            card: target,
+            messageId: message,
+            badge: wasWorking ? undefined : idleBadge,
+          })
+        }
+
         const existing = scope.turns.snapshot().intents.find(intent => intent.id === id)
 
         if (existing?.stage === 'refused' || existing?.stage === 'unknown') {
           scope.turns.retry({ id })
         } else if (!existing) {
-          const card = state.cards[target]
-          const message = name === 'reply' ? args[2] : argument({
-            args,
-            flag: '--event-id',
-          })
-          const wasWorking = (card?.sessionActivity ?? card?.activity) === 'working'
           scope.turns.enqueue({
             id,
             targets: [target],
@@ -452,6 +501,7 @@ export function createConnectionRequests({
         id: request.id,
         error,
       })
+      sendTimings.refused({ id: request.id })
 
       if (request.creation) {
         titans.refuse({
@@ -462,7 +512,7 @@ export function createConnectionRequests({
 
       const cancelledSearch = request.name === 'oracle' && message.code === 'CANCELLED'
 
-      if (!cancelledSearch && !chatRead({ request })) {
+      if (!cancelledSearch && !backgroundRequest({ request })) {
         scope.error = message.error
       }
 
@@ -471,7 +521,10 @@ export function createConnectionRequests({
       const reply = message.reply && typeof message.reply === 'object' ? message.reply : undefined
       const replyFailed = reply && 'state' in reply && reply.state === 'failed'
 
+      sendTimings.received({ id: request.id })
+
       if (message.state === 'failed' || replyFailed) {
+        sendTimings.turnFailed({ id: request.id })
         const replyDetail = replyFailed && 'detail' in reply ? reply.detail : undefined
         const reason = typeof replyDetail === 'string' ? replyDetail : message.detail
         const detail = typeof reason === 'string' ? reason : 'Turn could not start'
@@ -511,34 +564,14 @@ export function createConnectionRequests({
       clearTimeout(request.timer)
 
       if (request.retry) {
-        if (request.saveId || request.optimistic) {
-          request.checking = true
-          request.unconfirmed()
-        }
-
-        if (request.sent) {
-          const error = new CommandFailure({
+        queueResend({
+          request,
+          error: new CommandFailure({
             message: 'Connection lost before confirmation.',
             code: 'DISCONNECTED',
             outcome: 'unknown',
-          })
-
-          if (request.optimistic) {
-            request.scope.resource.unknown({
-              id: request.id,
-              error,
-            })
-          }
-
-          if (request.creation) {
-            titans.unknown({
-              id: request.creation,
-              error,
-            })
-          }
-        }
-
-        request.sent = false
+          }),
+        })
       } else {
         requests.delete(request.id)
         request.reject({

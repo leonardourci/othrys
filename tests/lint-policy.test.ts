@@ -2,7 +2,7 @@ import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
 test(
-  'only the Node watcher assignment keeps its positional signature',
+  'only the Node watcher assignment and cloned React handlers keep positional signatures',
   async () => {
     const eslint = new ESLint()
     const cases = [
@@ -26,6 +26,18 @@ test(
         source: "import fs from 'node:fs'; fs.readFile = (...args) => original(...args)",
         errors: 1,
       },
+      {
+        source: 'cloneElement(child, { onFocus: event => child.props.onFocus?.(event) })',
+        errors: 0,
+      },
+      {
+        source: 'cloneElement(child, { format: (value, unit) => value + unit })',
+        errors: 1,
+      },
+      {
+        source: 'const props = { onFocus: event => event.target }',
+        errors: 1,
+      },
     ]
 
     for (const {
@@ -34,13 +46,66 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'tests/watcher-policy.ts' },
+        { filePath: 'tests/signature-policy.ts' },
       )
-      expect(results).toHaveLength(1)
-      expect(results[0]!.fatalErrorCount).toBe(0)
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
         .filter(message => message.ruleId === 'othrys/object-params')
       expect(rejected).toHaveLength(errors)
+    }
+  },
+)
+
+test(
+  'UI rejects native hints, form validation, selects, pickers and native UI imports',
+  async () => {
+    const eslint = new ESLint()
+    const rejectedSources = [
+      'const button = <button title="Hint">Open</button>',
+      'const form = <form><input required /></form>',
+      'const form = <form noValidate={false}><input required /></form>',
+      'const form = <form noValidate {...props} />',
+      'const picker = <select><option>One</option></select>',
+      'const picker = <input type="date" />',
+      'const picker = <input type="DATE" />',
+      'const picker = <input type={`time`} />',
+      'const picker = <input type="color" />',
+      'const picker = <NativeInput type={"date"} />',
+      'const picker = <Input type="date" />',
+      'import { Dialog } from "@capacitor/dialog"',
+      'import { Toast } from "@capacitor/toast"',
+      'import { ActionSheet } from "@capacitor/action-sheet"',
+      'import { dialog } from "electron"',
+      'import electron = require("electron")',
+      'const loadDialog = () => import("@capacitor/dialog")',
+      'export { dialog } from "electron"',
+    ]
+    const cases = [
+      ...rejectedSources.map(source => ({
+        source,
+        errors: 1,
+      })),
+      {
+        source: 'const form = <form {...props} noValidate><Dialog title="Update"><Button>Update</Button></Dialog></form>',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath: 'ui/src/shell/policy.tsx' },
+      )
+      expect(results.map(result => result.fatalErrorCount)).toEqual([0])
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.ruleId === 'othrys/native-ui')
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
     }
   },
 )

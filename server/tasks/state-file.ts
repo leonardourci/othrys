@@ -1,4 +1,5 @@
-import { lstatSync } from 'node:fs'
+import { finishLoading } from '#store/loading.ts'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
@@ -6,20 +7,17 @@ import { taskFiles } from '#store/file-home.ts'
 import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { Card } from './model.ts'
+import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
 function taskStateText({
-  state,
   card,
-}: {
-  state: TitanState
-  card: Card
-}): string {
+  ...context
+}: Parameters<typeof taskStateLines>[0]): string {
   const lines = taskStateLines({
-    state,
     card,
+    ...context,
   })
 
   for (const item of card.branches ?? []) {
@@ -33,7 +31,27 @@ function taskStateText({
   return `# ${card.title}\n\n${lines.map(line => `- ${line}`).join('\n')}\n`
 }
 
-export function writeTaskStates({
+function matchesTaskState({
+  path,
+  text,
+}: {
+  path: string
+  text: string
+}): boolean {
+  try {
+    return readFileSync(path).equals(Buffer.from(text))
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'task.state-file.read',
+      error,
+    })
+
+    return false
+  }
+}
+
+export function* writeTaskStateSteps({
   home,
   titan,
   state,
@@ -43,8 +61,20 @@ export function writeTaskStates({
   titan: string
   state: TitanState
   written: Map<string, string>
-}): void {
-  for (const card of Object.values(state.cards)) {
+}): Generator<void> {
+  const cards = Object.values(state.cards)
+  const queued = {
+    ...state,
+    cards: Object.fromEntries(cards.filter(card => card.queue).map(card => [
+      card.id,
+      card,
+    ])),
+  }
+  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
+
+  for (const card of cards) {
+    yield
+
     if (card.id === TITAN_CARD) {
       continue
     }
@@ -64,6 +94,8 @@ export function writeTaskStates({
       const text = taskStateText({
         state,
         card,
+        queued,
+        sessionsWithWorkingChild,
       })
 
       const current = lstatSync(
@@ -71,7 +103,19 @@ export function writeTaskStates({
         { throwIfNoEntry: false },
       )
 
-      if (written.get(card.id) === text && current?.isFile()) {
+      const previous = written.get(card.id)
+      const unchanged = current?.isFile()
+        && (previous === undefined ? matchesTaskState({
+          path,
+          text,
+        }) : previous === text)
+
+      if (unchanged) {
+        written.set(
+          card.id,
+          text,
+        )
+
         continue
       }
 
@@ -95,4 +139,8 @@ export function writeTaskStates({
       })
     }
   }
+}
+
+export function writeTaskStates({ ...options }: Parameters<typeof writeTaskStateSteps>[0]): void {
+  finishLoading({ steps: writeTaskStateSteps(options) })
 }

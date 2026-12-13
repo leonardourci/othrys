@@ -175,6 +175,15 @@ test(
     expect(history.events).toContainEqual(expect.objectContaining({
       actor: worker.env.OTHRYS_ACTOR,
     }))
+    await (await titan.page()).send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'claude',
+          mode: 'default',
+        }),
+      ],
+    })
     const dispatchBefore = await titan.owner({
       args: [
         'rule',

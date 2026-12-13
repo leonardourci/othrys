@@ -71,7 +71,7 @@ export async function followUpSteering({
   titanId: string
   now?: number
   notify?: typeof notifySteering
-  probe?({ session }: { session: AgentSession }): Presence
+  probe?({ session }: { session: AgentSession }): Presence | Promise<Presence>
 }): Promise<void> {
   const observed = loadTitan({ titanId }).state
 
@@ -88,7 +88,7 @@ export async function followUpSteering({
     let gone: SteeringClaim | undefined
 
     if (terminal && working && oldestUnread({ card: previous })) {
-      const presence = probe({ session })
+      const presence = await probe({ session })
 
       if (presence.state === 'gone') {
         gone = claim

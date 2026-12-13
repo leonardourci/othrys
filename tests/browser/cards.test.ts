@@ -3,11 +3,11 @@ import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
-import { columnOf } from '../setup/settings-file.ts'
+import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
 import { writeFileSync } from 'node:fs'
 
@@ -614,14 +614,11 @@ test(
       width: 1440,
       height: 900,
     })
-    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
-      'button',
-      {
-        name: 'Project-7',
-        exact: true,
-      },
-    )
-      .click()
+    await page.locator('.titan-chip[aria-current="page"]').click()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Project-7/ },
+    ).click()
     await until({
       what: 'the requested project to be in view',
       check: () => workspace.locator('[data-column]').last()
@@ -642,14 +639,11 @@ test(
       axis.style.width = `${column.getBoundingClientRect().width}px`
       axis.scrollLeft = 0
     })
-    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
-      'button',
-      {
-        name: 'Project-7',
-        exact: true,
-      },
-    )
-      .click()
+    await page.locator('.titan-chip[aria-current="page"]').click()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Project-7/ },
+    ).click()
     await until({
       what: 'the requested project to fit when it fills the scroller',
       check: () => finalColumn.evaluate(column => {
@@ -677,7 +671,7 @@ test(
       'Fold all projects',
       'Fold Titan',
     ]) {
-      await page.locator('.active-titan .titan-chip').click()
+      await page.locator('.titan-chip[aria-current="page"]').click()
       await page.getByRole(
         'menuitem',
         {
@@ -687,14 +681,11 @@ test(
       ).click()
     }
 
-    await page.locator('header[aria-label="Othrys navigation"]').getByRole(
-      'button',
-      {
-        name: 'Project-7',
-        exact: true,
-      },
-    )
-      .click()
+    await page.locator('.titan-chip[aria-current="page"]').click()
+    await page.getByRole(
+      'menuitem',
+      { name: /^Project-7/ },
+    ).click()
     await until({
       what: 'the folded final project to unfold fully in view',
       check: () => workspace.locator('[data-column]').last()
@@ -843,7 +834,7 @@ test(
 )
 
 test(
-  'Activity loads every update before scrolling and retains its rows while scrolling and receiving changes',
+  'Activity opens on the newest updates, loads older ones when scrolled to them, and keeps its rows through changes',
   async () => {
     const titan = await othrys.titan()
     const { card } = await titan.owner({
@@ -948,6 +939,17 @@ test(
       fail()
     }
 
+    const panel = page.locator(`[data-task="${card.id}"] [role="tabpanel"]:visible`)
+    const scrollToOldest = () => panel.evaluate(element => element.scrollTo({
+      top: element.scrollHeight,
+      behavior: 'instant',
+    }))
+    await until({
+      what: 'the newest page',
+      check: async () => await updates.count() === 50 && await region.getAttribute('aria-busy') === 'false',
+    })
+    expect(failOlder).toBeUndefined()
+    await scrollToOldest()
     await failPendingRead()
     await region.getByRole('alert').waitFor()
     expect(await region.getAttribute('aria-busy')).toBe('false')
@@ -961,8 +963,16 @@ test(
       },
     ).click()
     await until({
-      what: 'every update loaded without scrolling',
-      check: async () => await updates.count() === 131,
+      what: 'the older page after retry without scrolling back to it',
+      check: async () => await updates.count() >= 100,
+    })
+    await until({
+      what: 'every older update, one page per scroll to the end',
+      check: async () => {
+        await scrollToOldest()
+
+        return await updates.count() === 131
+      },
     })
     expect(await page.evaluate(
       nodes => nodes.every(node => node.isConnected),
@@ -1726,9 +1736,9 @@ test(
 
     const fold = ({ item }: { item: string }) => chrome({
       script: `
-    await page.click('.active-titan .titan-chip');
+    await page.click('.titan-chip[aria-current="page"]');
     await page.wait('[role="menu"] [role="menuitem"]');
-    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => item.textContent === ${JSON.stringify(item)}).click());
+    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === ${JSON.stringify(item)}).click());
   `,
     })
 
@@ -2229,5 +2239,144 @@ test(
       ],
     })
     await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
+  },
+)
+
+test(
+  'a hint on a button inside an open card stays while the pointer moves across the button',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      match: ({ text }) => text.includes('Brief for hinted'),
+      reply: 'Done',
+    })
+    await titan.startTask({ key: 'hinted' })
+    const task = (await titan.task({ key: 'hinted' })).id
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    await taskCard.getByRole(
+      'tab',
+      { name: 'Activity' },
+    ).click()
+    const agent = taskCard.getByRole(
+      'button',
+      { name: /^Worker agent: / },
+    )
+    await agent.hover()
+    const hint = page.getByRole('tooltip')
+    await hint.waitFor()
+    const box = await agent.boundingBox()
+
+    if (!box) {
+      throw new Error('The agent button is not visible')
+    }
+
+    await page.mouse.move(
+      box.x + 2,
+      box.y + box.height / 2,
+    )
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await hint.count()).toBe(1)
+    expect(await hint.innerText()).toMatch(/^Worker agent: /)
+  },
+)
+
+test(
+  'hidden cards have no board list or unhide control and return through the CLI',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'shelved',
+        '--title',
+        'Shelved card',
+      ],
+    })
+    const task = await titan.task({ key: 'shelved' })
+    await titan.owner({
+      args: [
+        'task',
+        'hide',
+        'shelved',
+      ],
+    })
+    const previous = savedSettings().global.doneAfterHours
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = previous
+      },
+    }))
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'finished',
+        '--title',
+        'Finished card',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    const { id: finished } = await titan.task({ key: 'finished' })
+    await until({
+      what: 'retention to take the Done card off the board',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[finished]?.expired,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = page.locator(`[data-titan="${titan.id}"] [data-task="${task.id}"]`)
+    await page.locator(`[data-titan="${titan.id}"] [data-column="ideas"]`).waitFor()
+    await expect(card.count()).resolves.toBe(0)
+    await expect(page.getByText(
+      'Shelved card',
+      { exact: true },
+    ).count()).resolves.toBe(0)
+    await expect(page.getByText(
+      'Finished card',
+      { exact: true },
+    ).count()).resolves.toBe(0)
+    await expect(page.getByText(/^Hidden \(\d+\)$/).count()).resolves.toBe(0)
+    await expect(page.getByRole(
+      'button',
+      { name: /Unhide/ },
+    ).count()).resolves.toBe(0)
+
+    await titan.owner({
+      args: [
+        'task',
+        'unhide',
+        'shelved',
+      ],
+    })
+    await card.waitFor()
+    await until({
+      what: 'the unhidden card to be saved',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.hidden === false,
+    })
   },
 )

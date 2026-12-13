@@ -87,7 +87,10 @@ export interface Selection {
   command: Command
   connected: boolean
   change({ next }: { next: AgentConfig }): void
-  defaultAgent?: AgentConfig
+  defaultModel?({
+    harness,
+    account,
+  }: Pick<AgentConfig, 'harness' | 'account'>): string | undefined
   saveDefault?({ next }: { next: AgentConfig }): void
 }
 
@@ -99,7 +102,7 @@ export function SelectionMenu({
   command,
   connected,
   change,
-  defaultAgent,
+  defaultModel,
   saveDefault,
   lastUsed,
   close,
@@ -192,14 +195,16 @@ export function SelectionMenu({
   }[step]
   const loading = step === 'model' && !catalog.models && !catalog.error
   const error = step === 'model' ? catalog.error : ''
-  const savedModel = modelOptions({
+  const pinnedModel = defaultModel?.({
+    harness,
+    account: selectedAccount,
+  })
+  const savedModel = pinnedModel && modelOptions({
     models: catalog.models ?? [],
-    selected: defaultAgent?.model,
+    selected: pinnedModel,
   }).value
   const onModels = step === 'model'
   const onAgentAccount = onModels && harness === agent.harness && selectedAccount === account
-  const onDefaultAccount = onModels && harness === defaultAgent?.harness
-    && selectedAccount === defaultAgent.account
   const backTo = step === 'model' ? 'account' : 'provider'
   const leave = step === 'provider' ? back : () => navigate({ next: backTo })
   const addLabel = step === 'provider' ? 'Add provider in Settings' : 'Add account in Settings'
@@ -383,10 +388,10 @@ export function SelectionMenu({
           const current = onAgentAccount && choice.value === agent.model
           const wasUsed = onModels && lastUsed?.harness === harness
             && lastUsed.account === selectedAccount && lastUsed.model === choice.value
-          const pinned = onDefaultAccount && choice.value === savedModel
+          const pinned = onModels && choice.value === savedModel
           const defaultText = pinned
-            ? 'Default for new sessions'
-            : 'Set as default for new sessions'
+            ? 'Default for new Titans'
+            : 'Set as default for new Titans'
           const mark = onModels
             ? current && <Icon name="check" size={ICON_SIZE.control} />
             : <Icon name="chevron_right" size={ICON_SIZE.control} />

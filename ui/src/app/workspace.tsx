@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom'
 import { TITAN_MARK, pickName } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#titan/mentions.ts'
-import { viewFor } from '#preferences/view.ts'
+import { patchView, viewFor } from '#preferences/view.ts'
 import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { UPGRADE_COMMAND } from '#upgrade/model.ts'
@@ -37,11 +37,11 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { useKept,useStableActions } from '#web-shared/stable.ts'
 import { useScrollingClass } from '#web-shared/use-scrolling-class.ts'
 import { TitanCard } from '#web-tasks/card.tsx'
-import { ProjectCounts } from '#web-tasks/project-counts.tsx'
+import { ProjectCounts, ProjectRowLabel } from '#web-tasks/project-counts.tsx'
 import { ProjectColumn } from '#web-tasks/project-column.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
-import { SortableChip } from '#web-shared/ui/sortable-chip.tsx'
+import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { expandedTaskWidth } from '#web-tasks/project-layout.ts'
 import { projectColumns, statusPriority, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
@@ -59,14 +59,16 @@ import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'r
 import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { TitanChips, titanWaiting } from './titan-chips.tsx'
-import { useNavHidden, NAV_SHORTCUT } from './nav-visibility.ts'
+import { TitanChips, MenuTitle, titanWaiting } from './titan-chips.tsx'
+import { useNavHidden } from './nav-visibility.ts'
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Chip } from '#web-shared/ui/chip.tsx'
-import { Keycap } from '#web-shared/ui/keycap.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
+
+const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
 
 export function TitanView({
   titan,
@@ -85,6 +87,7 @@ export function TitanView({
     state,
     command,
     connected,
+    starting,
     offline,
     titanThread,
     titanQueue,
@@ -155,26 +158,12 @@ export function TitanView({
     notice,
     setNotice,
   ] = useState<{ text: string } | null>(null)
-  // The view persistence reads the same record the chat's saves write into.
-  const drafts = useRef<Record<string, string>>(restored.drafts ?? {})
   const chatDrafts = useChatDrafts({
-    identity: restoreKey,
-    text: drafts.current[TITAN_CARD] ?? '',
+    titanId: navigation.titanId,
+    chat: TITAN_CARD,
     commentsKey,
-    saveText: ({ text }) => {
-      drafts.current[TITAN_CARD] = text
-
-      try {
-        const saved = restoreView({ key: restoreKey })
-        sessionStorage.setItem(
-          restoreKey,
-          JSON.stringify({
-            ...saved,
-            drafts: drafts.current,
-          }),
-        )
-      } catch { /* The mounted chat retains the draft when storage is blocked. */ }
-    },
+    command,
+    connected,
   })
   const [
     creatingTask,
@@ -323,17 +312,27 @@ export function TitanView({
     expanded,
     revealed,
     page,
-    drafts: drafts.current,
     scroll: restored.scroll,
     seq: state.seq,
   })
   const shared = useSharedSettings()
-  const view = useKept({
-    value: viewFor({
-      state,
-      settings: shared && pickView({ view: shared }),
-    }),
+  const [
+    startingView,
+    setStartingView,
+  ] = useState<ReturnType<typeof viewFor>>()
+  useEffect(
+    () => {
+      if (!starting) {
+        setStartingView(undefined)
+      }
+    },
+    [starting],
+  )
+  const savedView = viewFor({
+    state,
+    settings: shared && pickView({ view: shared }),
   })
+  const view = useKept({ value: starting && startingView ? startingView : savedView })
   const references = useTaskReferences({
     state,
     actions,
@@ -361,11 +360,35 @@ export function TitanView({
   }
 
   const shownTitan = edits.titans.find(h => h.id === navigation.titanId)
-  const save = useSaveView({
+  const persistView = useSaveView({
     state,
     command,
     notify,
   })
+
+  const save = useCallback<ReturnType<typeof useSaveView>>(
+    async ({ patch }) => {
+      if (starting) {
+        setStartingView(current => patchView({
+          state: {
+            ...state,
+            view: current ?? view,
+          },
+          input: patch,
+        }))
+
+        return true
+      }
+
+      return persistView({ patch })
+    },
+    [
+      starting,
+      state,
+      view,
+      persistView,
+    ],
+  )
 
   const createTask = ({
     project,
@@ -918,46 +941,87 @@ export function TitanView({
     }))
   }
 
+  const projectItem = ({ column }: { column: ProjectColumnData }) => {
+    const pinned = column.id === IDEAS_COLUMN
+
+    return (
+      <SortableMenuItem
+        key={column.id}
+        item={{
+          id: column.id,
+          kind: 'project',
+          scope: 'projects',
+          titan: navigation.titanId,
+        }}
+        disabledSort={pinned || !connected}
+        data-sort-disabled={pinned}
+        variant="menu-choice"
+        className="w-full flex-none"
+        onClick={() => revealProject({ id: column.id })}
+      >
+        <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
+        <ProjectRowLabel
+          title={column.title}
+          asks={column.asks}
+          running={column.running}
+          cards={column.cards.length}
+        />
+      </SortableMenuItem>
+    )
+  }
+
+  const pinnedColumns = columns.filter(column => column.id === IDEAS_COLUMN)
+  const sortableColumns = columns.filter(column => column.id !== IDEAS_COLUMN)
   const titanMenu = (
     <>
-      <Button role="menuitem" onClick={toggleTitan}>{view.workspace.collapsed ? 'Unfold Titan' : 'Fold Titan'}</Button>
-      <Button role="menuitem" onClick={toggleAllProjects}>{allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'}</Button>
-      <Button role="menuitem" disabled={!connected} onClick={requestProject}>Add project</Button>
-      <Button role="menuitem" className="justify-between!" onClick={nav.toggle}>Hide the nav <Keycap>{NAV_SHORTCUT}</Keycap></Button>
-    </>
-  )
-
-  const projectChips = (
-    <div
-      data-sort-surface={`project-chips:${navigation.titanId}`}
-      className="project-chips flex flex-none items-center gap-1.25"
-      role="group"
-      aria-label="Projects"
-    >
-      <SortGroup id={`project-chips:${navigation.titanId}`} items={columns.map(column => column.id)}>
-        {columns.map(column => (
-          <SortableChip
-            item={{
-              id: column.id,
-              kind: 'project',
-              scope: 'projects',
-              titan: navigation.titanId,
-            }}
-            disabledSort={column.id === IDEAS_COLUMN || !connected}
-            key={column.id}
-            data-sort-disabled={column.id === IDEAS_COLUMN}
-            onClick={() => revealProject({ id: column.id })}
-          >{column.title}<ProjectCounts asks={column.asks} running={column.running} />
-          </SortableChip>
-        ))}
+      {shownTitan && <MenuTitle titan={shownTitan} />}
+      <SortGroup id={`project-menu:${navigation.titanId}`} items={columns.map(column => column.id)}>
+        {pinnedColumns.map(column => projectItem({ column }))}
+        <div
+          data-sort-surface={`project-menu:${navigation.titanId}`}
+          className="project-list flex max-h-76.5 min-h-0 flex-col overflow-y-auto"
+          role="group"
+          aria-label="Projects"
+        >
+          {sortableColumns.map(column => projectItem({ column }))}
+        </div>
       </SortGroup>
-      <IconButton
-        label="Add project"
-        icon="plus"
+      <Button
+        role="menuitem"
+        tabIndex={-1}
+        variant="menu-choice"
+        className="w-full flex-none border-t-line! text-gold"
         disabled={!connected}
         onClick={requestProject}
-      />
-    </div>
+      >
+        <Icon name="plus" size={ICON_SIZE.inline} />
+        <span>Add project</span>
+      </Button>
+      <div className="flex flex-none border-t border-line pt-1 [&>.button]:flex-1 [&>.button]:flex-col [&>.button]:gap-0.5 [&>.button]:px-1 [&>.button]:text-meta [&>.button]:text-muted">
+        <Button role="menuitem" tabIndex={-1} onClick={toggleTitan}>
+          <Icon name={view.workspace.collapsed ? 'summary_show' : 'summary_hide'} />
+          {view.workspace.collapsed ? 'Unfold Titan' : 'Fold Titan'}
+        </Button>
+        <Button
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={allProjectsFolded ? 'Unfold all projects' : 'Fold all projects'}
+          onClick={toggleAllProjects}
+        >
+          <Icon name={allProjectsFolded ? 'unfold_columns' : 'fold_columns'} />
+          {allProjectsFolded ? 'Unfold all' : 'Fold all'}
+        </Button>
+        <Button
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={`Hide the nav (${NAV_SHORTCUT_LABEL})`}
+          onClick={nav.toggle}
+        >
+          <Icon name="chevron_up" />
+          Hide {NAV_SHORTCUT_LABEL}
+        </Button>
+      </div>
+    </>
   )
 
   const navSheet = ({ close }: { close(): void }) => {
@@ -993,11 +1057,12 @@ export function TitanView({
           <h3>Projects</h3>
           {columns.map(column => (
             <Button key={column.id} variant="menu-choice" onClick={() => choose({ action: () => revealProject({ id: column.id }) })}>
-              <span>{column.title}</span>
-              <div className="flex items-center gap-2">
-                <ProjectCounts asks={column.asks} running={column.running} />
-                <span className="text-meta text-muted">{column.cards.length}</span>
-              </div>
+              <ProjectRowLabel
+                title={column.title}
+                asks={column.asks}
+                running={column.running}
+                cards={column.cards.length}
+              />
             </Button>
           ))}
           <Button
@@ -1132,6 +1197,7 @@ export function TitanView({
   return (
 
     <TitanComposerSources
+      readOnly={starting}
       state={state}
       command={command}
       connected={connected}
@@ -1151,6 +1217,7 @@ export function TitanView({
         data-collapsed={titanFolded}
         data-seq={state.seq}
         data-connected={connected}
+        data-starting={starting || undefined}
         style={runtimeStyle(fontSizes)}
       >
         <Panel
@@ -1216,9 +1283,9 @@ export function TitanView({
           <TitanChips
             titans={edits.titans}
             current={navigation.titanId}
+            connected={connected}
             navigate={navigate}
             menu={titanMenu}
-            projects={projectChips}
             openProject={async ({
               titan,
               path,
@@ -1271,7 +1338,13 @@ export function TitanView({
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
         >
-          {(loading || !loaded || titan.offline) && (
+          {starting && active && createPortal(
+            <StatusMessage viewport role="status">
+              {loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'}
+            </StatusMessage>,
+            document.body,
+          )}
+          {!starting && (loading || !loaded || titan.offline) && (
             <StatusMessage role="status">
               {titan.offline && 'Connection lost. Reconnecting automatically.'}
               {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
@@ -1392,7 +1465,8 @@ export function TitanView({
                                           const key = `task:${draft.attempt}`
                                           setPageView(view => ({
                                             ...view,
-                                            selected: view.selected === key ? null : view.selected,
+                                            selected: view.selected === key
+                                              ? null : view.selected,
                                             expanded: view.expanded.filter(id => id !== key),
                                           }))
                                         }}

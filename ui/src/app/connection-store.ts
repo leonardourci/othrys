@@ -1,3 +1,4 @@
+import { receiveDrafts } from '#web-titan/chat-drafts.ts'
 import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import type { TitanState } from '#core/model.ts'
@@ -18,9 +19,11 @@ import { createPendingTurns, pendingTurns } from '#web-workers/pending-turns.ts'
 import type { Creation,Request,Scope } from './connection-model.ts'
 import { reconnectDelay,retainedReadings,withChanges } from './connection-protocol.ts'
 import { createConnectionRequests } from './connection-requests.ts'
+import { createSendTimings } from './send-timings.ts'
+import { createChatOpenTimings } from './chat-open-timings.ts'
 import { dropSnapshots, save } from './connection-storage.ts'
 import { createTitanCreation } from './titan-creation.ts'
-import { applyPageChanges, pageChanges, type HomePage } from '#core/socket-state.ts'
+import { applyPageChanges, pageChanges, type HomePage, type StartingPage } from '#core/socket-state.ts'
 import type { SocketCursor } from '#core/socket-history.ts'
 import { log, setLogMode, startPageLog, takeFrames } from './log.ts'
 import { pendingTitan } from './pending-state.ts'
@@ -84,6 +87,8 @@ export function createTitanConnection() {
   let home: HomePage | undefined
   let homeCursor: SocketCursor | undefined
   let homeReady = false
+  let receivedLiveHome = false
+  let starting = false
   let watchdog: ReturnType<typeof setInterval> | undefined
   let staleSince: number | undefined
 
@@ -105,6 +110,9 @@ export function createTitanConnection() {
     },
   })
 
+  const sendTimings = createSendTimings()
+  const chatOpens = createChatOpenTimings({ thread: ({ titanId }) => scopes.get(titanId)?.thread })
+
   // Arrows reach functions declared below; accessors share the live socket, selection and listing.
   const {
     command,
@@ -116,6 +124,9 @@ export function createTitanConnection() {
       get socket() {
         return socket
       },
+      get starting() {
+        return starting
+      },
     },
     scopes,
     requests,
@@ -125,6 +136,7 @@ export function createTitanConnection() {
     persistSaves: ({ scope }) => persistSaves({ scope }),
     send: ({ message }) => send({ message }),
     updateTitans: ({ rows }) => updateTitans({ rows }),
+    sendTimings,
   })
   const {
     updateTitans,
@@ -208,11 +220,22 @@ export function createTitanConnection() {
       }) => {
         if (name === 'page') {
           scope.page = args
-          scope.threads.retain({
-            cards: args.filter((
-              _,
-              index,
-            ) => args[index - 1] === '--card'),
+
+          if (starting) {
+            void readStarting({
+              version: generation,
+              scopeId: scope.id,
+            })
+          }
+
+          const cards = args.filter((
+            _,
+            index,
+          ) => args[index - 1] === '--card')
+          scope.threads.retain({ cards })
+          sendTimings.discardClosedChatBubbleTimings({
+            titanId: scope.id,
+            cards,
           })
           // Losing this send is safe: every subscribe sends scope.page again.
           command({
@@ -375,6 +398,8 @@ export function createTitanConnection() {
     return next.state
   }
 
+  const unreachable = () => !starting && offline && failures > 0
+
   const visible = ({ scope = selection() }: { scope?: Scope } = {}) => {
     const resource = scope.resource.snapshot()
 
@@ -403,6 +428,7 @@ export function createTitanConnection() {
 
     return {
       recovery,
+      starting,
       state: scope.hasSnapshot ? liveView({
         scope,
         view: resource.view,
@@ -412,10 +438,11 @@ export function createTitanConnection() {
       connected: scope.ready && socket?.readyState === WebSocket.OPEN
         && homeReady
         && resource.confirmed.seq >= (scope.expectedSeq ?? 0),
-      offline: offline && failures > 0,
+      offline: unreachable(),
       loaded: scope.hasSnapshot || scope.failed,
       loading: scope.ready || scope.failed ? '' : scope.id,
-      checking: [...requests.values()].some(request => request.scope === scope && request.checking),
+      checking: unreachable()
+        && [...requests.values()].some(request => request.scope === scope && request.checking),
       creating: !!scope.creation && scope.id.startsWith('pending-'),
       error: scope.creation && scope.failed ? '' : scope.error,
       titanThread: scope.thread,
@@ -780,6 +807,14 @@ export function createTitanConnection() {
     })
     scope.resource.confirm({ state })
     scope.turns.confirm({ state: state.cards })
+    sendTimings.turns({
+      titanId: scope.id,
+      intents: scope.turns.snapshot().intents,
+      pending: pendingTurns({
+        resource: scope.turns,
+        titanStatus: state.titanStatus,
+      }),
+    })
   }
 
   const receive = ({ message }: { message: ServerMessage }) => {
@@ -811,8 +846,11 @@ export function createTitanConnection() {
       } else if (message.type === 'home.ready' && homeCursor
         && homeCursor.epoch === message.cursor.epoch && homeCursor.seq === message.cursor.seq) {
         homeReady = true
+        receivedLiveHome = true
+        starting = false
         reconcileReads()
         publish()
+        flush()
 
         return
       } else {
@@ -843,6 +881,10 @@ export function createTitanConnection() {
           page,
         ] of Object.entries(home.scopes)) {
           const scope = scopeFor({ id })
+          receiveDrafts({
+            titanId: id,
+            drafts: page.drafts,
+          })
 
           if (previous?.scopes[id]?.state !== page.state || !scope.hasSnapshot) {
             scope.queue = page.queue
@@ -906,6 +948,10 @@ export function createTitanConnection() {
     }
 
     message = normalized
+    sendTimings.shown({
+      titanId: scope.id,
+      read: scope.threads.read,
+    })
 
     if (message.type === 'thread') {
       publish(); flush()
@@ -1054,6 +1100,87 @@ export function createTitanConnection() {
     publish()
   }
 
+  async function readStarting({
+    version,
+    scopeId = selected,
+  }: {
+    version: number
+    scopeId?: string
+  }): Promise<void> {
+    const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
+
+    if (!token || receivedLiveHome || homeReady || physicalTitan) {
+      return
+    }
+
+    try {
+      const url = new URL(
+        '/api/startup',
+        location.href,
+      )
+      url.searchParams.set(
+        'scope',
+        scopeId,
+      )
+      url.searchParams.set(
+        'page',
+        JSON.stringify(scopes.get(scopeId)?.page ?? []),
+      )
+      const response = await fetch(
+        url,
+        {
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(TOKEN_REFRESH_TIMEOUT_MS),
+        },
+      )
+
+      if (!active || version !== generation || receivedLiveHome
+        || homeReady || physicalTitan || !response.ok) {
+        return
+      }
+
+      const page = await response.json() as StartingPage
+
+      if (!active || version !== generation || receivedLiveHome
+        || homeReady || physicalTitan || !page.starting) {
+        return
+      }
+
+      starting = true
+      receive({
+        message: {
+          type: 'home.snapshot',
+          cursor: {
+            epoch: 'starting',
+            seq: 0,
+          },
+          home: page.home,
+        },
+      })
+
+      for (const [
+        id,
+        threads,
+      ] of Object.entries(page.threads)) {
+        const scope = scopeFor({ id })
+
+        for (const thread of threads) {
+          scope.threads.receive({
+            message: {
+              type: 'thread',
+              thread,
+            },
+          })
+        }
+      }
+
+      publish()
+    } catch {
+      return
+    }
+  }
+
   const connect = () => {
     if (!active) {
       return
@@ -1069,6 +1196,7 @@ export function createTitanConnection() {
     }
 
     const version = ++generation
+    void readStarting({ version })
     const url = new URL(
       '/ws',
       location.href,
@@ -1280,6 +1408,7 @@ export function createTitanConnection() {
     url: string
     replace?: boolean
   }) => {
+    const started = performance.now()
     const next = new URL(
       url,
       location.href,
@@ -1320,7 +1449,23 @@ export function createTitanConnection() {
     }
 
     publish(); subscribe({ scope })
+    openedChat({
+      kind: 'switch',
+      started,
+    })
   }
+
+  const openedChat = ({
+    kind,
+    started,
+  }: {
+    kind: 'load' | 'switch'
+    started: number
+  }) => chatOpens.navigated({
+    titanId: routePage() === 'titan' ? selected : undefined,
+    kind,
+    started,
+  })
 
   const pop = () => {
     void navigate({
@@ -1438,6 +1583,19 @@ export function createTitanConnection() {
         'visibilitychange',
         wake,
       )
+      document.addEventListener(
+        'visibilitychange',
+        sendTimings.visibilityChanged,
+      )
+      document.addEventListener(
+        'visibilitychange',
+        chatOpens.visibilityChanged,
+      )
+      const navigationStart = 0
+      openedChat({
+        kind: 'load',
+        started: navigationStart,
+      })
 
       return () => {
         // First, so what the page queued goes out while its socket is still open.
@@ -1470,6 +1628,15 @@ export function createTitanConnection() {
           'visibilitychange',
           wake,
         )
+        document.removeEventListener(
+          'visibilitychange',
+          sendTimings.visibilityChanged,
+        )
+        document.removeEventListener(
+          'visibilitychange',
+          chatOpens.visibilityChanged,
+        )
+        chatOpens.stop()
       }
     },
   }

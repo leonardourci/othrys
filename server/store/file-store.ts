@@ -1,3 +1,5 @@
+import type { SnapshotReader } from './file-home.ts'
+import { finishLoading, finishLoadingAsync } from './loading.ts'
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
@@ -5,7 +7,7 @@ import { createTitanFiles, createTaskFiles, titanFiles, moveTaskFiles, taskFiles
 import { appendLog, plainJson, type LogFact, type LogPosition } from './log.ts'
 import { writeSnapshot } from './snapshot.ts'
 import { privateDir } from './storage.ts'
-import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
+import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, loadFileMemorySteps, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
 
 const GROUP_COMMIT_MS = 5
 const openHomes = new Set<string>()
@@ -102,12 +104,14 @@ function copyAccepted({ accepted }: {
   ]))
 }
 
-export function openFileStore<Titan, Task>({
+function* openFileStoreSteps<Titan, Task>({
   home: requestedHome,
   reduceTitan,
   reduceTask,
+  snapshotFromStateFiles,
 }: {
   home: string
+  snapshotFromStateFiles?: SnapshotReader
 } & FileReducers<Titan, Task>) {
   const requestedPath = resolve(requestedHome)
   const parent = statSync(
@@ -159,9 +163,10 @@ export function openFileStore<Titan, Task>({
 
   try {
     privateDir({ dir: home })
-    memory = loadFileMemory({
+    memory = yield* loadFileMemorySteps({
       home,
       reducers,
+      snapshotFromStateFiles,
     })
   } catch (error) {
     openHomes.delete(home)
@@ -268,6 +273,7 @@ export function openFileStore<Titan, Task>({
       memory = loadFileMemory({
         home,
         reducers,
+        snapshotFromStateFiles,
       })
     } catch (cause) {
       unavailable = new TitanError({
@@ -349,7 +355,9 @@ export function openFileStore<Titan, Task>({
       return failure
     }
 
-    function stageWrite({ job }: { job: Pick<Write<Titan, Task>, 'scope' | 'create' | 'decide'> }): Receipt[] {
+    function stageWrite({
+      job,
+    }: { job: Pick<Write<Titan, Task>, 'scope' | 'create' | 'decide'> }): Receipt[] {
       const { scope } = job
       const parent = working.get(scope.titan)
 
@@ -683,6 +691,32 @@ export function openFileStore<Titan, Task>({
         issue: segment.issue,
       } : undefined
     },
+    saved: ({
+      titan,
+      task,
+    }: {
+      titan: string
+      task?: string
+    }): {
+      readonly value: Readonly<Titan | Task> | undefined
+      readonly position: Readonly<LogPosition>
+      readonly worker: number
+      readonly workerIdentity?: string
+      readonly accepted: ReadonlyMap<string, Readonly<AcceptedFact>>
+      readonly issue?: TitanError
+    } | undefined => {
+      const current = memory.get(titan)
+      const segment = task === undefined ? current?.titan : current?.tasks.get(task)
+
+      return segment ? {
+        value: segment.value,
+        position: segment.position,
+        worker: segment.worker,
+        workerIdentity: segment.workerIdentity,
+        accepted: segment.accepted,
+        issue: segment.issue,
+      } : undefined
+    },
     positions: ({ titan }: { titan: string }) => {
       const current = memory.get(titan)
 
@@ -706,6 +740,22 @@ export function openFileStore<Titan, Task>({
           position({ segment }),
         ])),
       }
+    },
+    segments: ({ titan }: { titan: string }): {
+      position: Readonly<LogPosition>
+      issue?: TitanError
+      tasks: ReadonlyMap<string, {
+        readonly position: Readonly<LogPosition>
+        readonly issue?: TitanError
+      }>
+    } | undefined => {
+      const current = memory.get(titan)
+
+      return current ? {
+        position: current.titan.position,
+        issue: current.titan.issue,
+        tasks: current.tasks,
+      } : undefined
     },
     titans: () => [...memory.keys()],
     locateTask: ({ task }: { task: string }) => {
@@ -944,4 +994,16 @@ export function openFileStore<Titan, Task>({
       return closing
     },
   }
+}
+
+export function openFileStore<Titan, Task>({
+  ...options
+}: Parameters<typeof openFileStoreSteps<Titan, Task>>[0]) {
+  return finishLoading({ steps: openFileStoreSteps(options) })
+}
+
+export function openFileStoreAsync<Titan, Task>({
+  ...options
+}: Parameters<typeof openFileStoreSteps<Titan, Task>>[0]) {
+  return finishLoadingAsync({ steps: openFileStoreSteps(options) })
 }

@@ -1,10 +1,13 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
 export const HOVER_CLAIM = 'othrys-tooltip'
+export const TOOLTIP_ANCHOR = '.tooltip-anchor, [data-tooltip-anchor]'
 export const LINK_TOOLTIP_DELAY = 1500
 const GAP = 8
 const CLOSE_DELAY_MS = 180
+
+type AnchorProps = HTMLAttributes<HTMLElement> & { 'data-tooltip-anchor'?: true }
 
 export function TooltipPanel({ children }: { children: ReactNode }) {
   return <span className="tooltip-panel flex min-w-60 flex-col gap-2.5 px-0.5 py-1 has-[>.shared-usage]:gap-0 has-[>.shared-usage]:p-0 [&_.usage-session-details]:px-3.25 [&_.usage-session-details]:pt-0 [&_.usage-session-details]:pb-3.25">{children}</span>
@@ -28,6 +31,7 @@ export function Tooltip({
   interactive = false,
   label,
   disabled = false,
+  asChild = false,
 }: {
   content: ReactNode
   anchorClassName?: string
@@ -36,9 +40,10 @@ export function Tooltip({
   interactive?: boolean
   label?: string
   disabled?: boolean
+  asChild?: boolean
 }) {
   const id = useId()
-  const anchor = useRef<HTMLSpanElement>(null)
+  const anchor = useRef<HTMLElement>(null)
   const panel = useRef<HTMLSpanElement>(null)
   const dismissal = useRef<AbortController | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -47,7 +52,8 @@ export function Tooltip({
     requested,
     setVisible,
   ] = useState(false)
-  const visible = requested && !disabled
+  const hasContent = content != null && content !== '' && typeof content !== 'boolean'
+  const visible = requested && !disabled && hasContent
 
   const hide = () => {
     clearTimeout(timer.current)
@@ -57,14 +63,16 @@ export function Tooltip({
     setVisible(false)
   }
 
-  // Disabling drops a tooltip already showing or waiting on its delay, so it needs a new hover or focus to return.
   useEffect(
     () => {
-      if (disabled) {
+      if (disabled || !hasContent) {
         hide()
       }
     },
-    [disabled],
+    [
+      disabled,
+      hasContent,
+    ],
   )
 
   const leave = () => {
@@ -81,17 +89,41 @@ export function Tooltip({
     }
   }
 
-  const show = () => {
-    if (disabled || anchor.current?.closest('[data-dragging]')) {
+  const hideOnBlur = ({
+    currentTarget,
+    relatedTarget,
+  }: FocusEvent<HTMLElement>) => {
+    if (!currentTarget.contains(relatedTarget)) {
+      hide()
+    }
+  }
+
+  const hideOnEscape = ({ key }: KeyboardEvent<HTMLElement>) => {
+    if (key === 'Escape') {
+      hide()
+    }
+  }
+
+  const show = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+    if (disabled || !hasContent || currentTarget.closest('[data-dragging]')) {
       return
     }
+
+    anchor.current = currentTarget
 
     if (!dismissal.current) {
       const controller = new AbortController()
       dismissal.current = controller
 
       const claimed = (event: Event) => {
-        if (event instanceof CustomEvent && event.detail.id !== id) {
+        if (!(event instanceof CustomEvent) || event.detail.id === id) {
+          return
+        }
+
+        const nested = event.detail.anchor instanceof Node
+          && panel.current?.contains(event.detail.anchor)
+
+        if (!nested) {
           hide()
         }
       }
@@ -122,7 +154,7 @@ export function Tooltip({
       {
         detail: {
           id,
-          anchor: anchor.current,
+          anchor: currentTarget,
         },
       },
     ))
@@ -138,6 +170,7 @@ export function Tooltip({
       clearTimeout(timer.current)
       clearTimeout(closeTimer.current)
       dismissal.current?.abort()
+      dismissal.current = null
     },
     [],
   )
@@ -193,6 +226,11 @@ export function Tooltip({
           top: above ? rect.top - element.offsetHeight - GAP : rect.bottom + GAP,
         },
       })
+
+      if (asChild) {
+        return
+      }
+
       const focused = document.activeElement
 
       if (!(focused instanceof HTMLElement) || !anchor.current?.contains(focused)) {
@@ -222,23 +260,85 @@ export function Tooltip({
     [
       visible,
       id,
+      asChild,
     ],
   )
 
+  const tooltip = (visible && (
+    <span
+      ref={panel}
+      id={id}
+      role={interactive ? 'dialog' : 'tooltip'}
+      aria-label={label}
+      popover="manual"
+      className="tooltip pointer-events-auto fixed inset-auto m-0 max-w-floating-panel overflow-y-auto overscroll-contain rounded-md border-0 bg-ink px-2 py-1.25 text-meta leading-question wrap-anywhere whitespace-normal text-surface opacity-100 transition-opacity duration-base ease-ui has-[.shared-usage]:w-84 has-[.shared-usage]:max-w-usage-tooltip has-[.shared-usage]:p-0 motion-reduce:transition-none starting:opacity-0 [&_mark]:rounded-xs [&_mark]:bg-gold/45 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit [:where(&)_:is(strong,span)]:block"
+      onPointerEnter={() => clearTimeout(closeTimer.current)}
+      onPointerLeave={leave}
+    >{content}
+    </span>
+  ))
+
+  if (asChild) {
+    if (!isValidElement<AnchorProps>(children)) {
+      throw new TypeError('Tooltip asChild requires one element.')
+    }
+
+    const child = children
+    const description = [
+      child.props['aria-describedby'],
+      visible ? id : undefined,
+    ].filter(Boolean).join(' ')
+
+    return (
+      <>{cloneElement(
+        child,
+        {
+          'aria-describedby': description || undefined,
+          'data-tooltip-anchor': hasContent || undefined,
+          onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+            child.props.onPointerEnter?.(event)
+            show(event)
+          },
+          onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+            child.props.onPointerLeave?.(event)
+            leave()
+          },
+          onFocus: (event: FocusEvent<HTMLElement>) => {
+            child.props.onFocus?.(event)
+            const focusedByKeyboard = event.currentTarget === event.target
+              && event.currentTarget.matches(':focus-visible')
+
+            if (focusedByKeyboard) {
+              show(event)
+            }
+          },
+          onBlur: (event: FocusEvent<HTMLElement>) => {
+            child.props.onBlur?.(event)
+            hideOnBlur(event)
+          },
+          onPointerDown: (event: PointerEvent<HTMLElement>) => {
+            child.props.onPointerDown?.(event)
+            hide()
+          },
+          onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+            child.props.onKeyDown?.(event)
+            hideOnEscape(event)
+          },
+        },
+      )}{tooltip}
+      </>
+    )
+  }
+
   return (
     <span
-      ref={anchor}
       className={`tooltip-anchor max-w-full min-w-0 [:where(&)]:inline-flex ${anchorClassName}`}
       data-tooltip-active={visible || undefined}
       aria-describedby={visible ? id : undefined}
       onPointerEnter={show}
       onPointerLeave={leave}
       onFocus={show}
-      onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          hide()
-        }
-      }}
+      onBlur={hideOnBlur}
       onPointerDown={event => {
         if (event.target instanceof Node && panel.current?.contains(event.target)) {
           return
@@ -246,26 +346,10 @@ export function Tooltip({
 
         hide()
       }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          hide()
-        }
-      }}
+      onKeyDown={hideOnEscape}
     >
       {children}
-      {visible && (
-        <span
-          ref={panel}
-          id={id}
-          role={interactive ? 'dialog' : 'tooltip'}
-          aria-label={label}
-          popover="manual"
-          className="tooltip pointer-events-auto fixed inset-auto m-0 max-w-floating-panel overflow-y-auto overscroll-contain rounded-md border-0 bg-ink px-2 py-1.25 text-meta leading-question wrap-anywhere text-surface opacity-100 transition-opacity duration-base ease-ui has-[.shared-usage]:w-84 has-[.shared-usage]:max-w-usage-tooltip has-[.shared-usage]:p-0 motion-reduce:transition-none starting:opacity-0 [&_mark]:rounded-xs [&_mark]:bg-gold/45 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit [:where(&)_:is(strong,span)]:block"
-          onPointerEnter={() => clearTimeout(closeTimer.current)}
-          onPointerLeave={leave}
-        >{content}
-        </span>
-      )}
+      {tooltip}
     </span>
   )
 }

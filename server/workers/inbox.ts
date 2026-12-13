@@ -106,6 +106,7 @@ export function enqueueSteering({
   text,
   source,
   reply,
+  needsReply,
   meta,
 }: {
   writer: Writer
@@ -114,6 +115,7 @@ export function enqueueSteering({
   text: string
   source: string
   reply?: string
+  needsReply?: boolean
   meta: Meta
 }): SteeringMessage {
   const card = inboxTask({
@@ -153,6 +155,10 @@ export function enqueueSteering({
 
   if (reply !== undefined) {
     message.reply = reply
+  }
+
+  if (needsReply) {
+    message.awaiting = {}
   }
 
   writer.append({

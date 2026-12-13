@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { matchesShortcut } from '#web-shared/shortcuts.ts'
 
 const NAV_KEY = 'othrys:nav-hidden'
 const NAV_CHANGED = 'othrys:nav-hidden-changed'
@@ -8,8 +9,6 @@ const HIDDEN_BY_DEFAULT = {
 }
 
 type Layout = keyof typeof HIDDEN_BY_DEFAULT
-
-export const NAV_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘.' : 'Ctrl+.'
 
 let sessionSnapshot: string | undefined
 
@@ -121,11 +120,15 @@ export function useNavHidden({
       }
 
       const key = (event: KeyboardEvent) => {
-        const command = event.metaKey || event.ctrlKey
-
-        if (command && event.key === '.' && !event.altKey && !event.shiftKey && !event.repeat) {
+        if (matchesShortcut({
+          id: 'hide-nav',
+          event,
+        })) {
           event.preventDefault()
-          toggle()
+
+          if (!event.repeat) {
+            toggle()
+          }
         }
       }
 

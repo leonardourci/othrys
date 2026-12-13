@@ -2,10 +2,22 @@ import type { ComponentProps } from 'react'
 
 export function StatusMessage({
   pending = false,
+  viewport = false,
   className = '',
   ...props
-}: ComponentProps<'p'> & { pending?: boolean }) {
-  const position = pending ? 'pending-status pointer-events-none fixed right-4 bottom-4 max-w-status' : 'loading-status absolute top-2 left-1/2'
+}: ComponentProps<'p'> & {
+  pending?: boolean
+  viewport?: boolean
+}) {
+  let position = 'loading-status absolute top-2 left-1/2'
+
+  if (pending) {
+    position = 'pending-status pointer-events-none fixed right-4 bottom-4 max-w-status'
+  }
+
+  if (viewport) {
+    position = 'loading-status pointer-events-none fixed top-topbar-height left-1/2 w-max max-w-status -translate-x-1/2'
+  }
 
   return <p {...props} className={`z-70 rounded-lg bg-surface px-4 py-2 text-muted shadow-status ${position} ${className}`} />
 }

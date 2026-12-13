@@ -51,9 +51,9 @@ export function CopyButton({
       onClick={async event => {
         // Inside a summary, a click would also fold the row.
         event.preventDefault()
-        const writing = 'write' in copied ? copied.write() : navigator.clipboard.writeText(copied.text())
 
         try {
+          const writing = 'write' in copied ? copied.write() : navigator.clipboard.writeText(copied.text())
           await writing
           setResult('copied')
         } catch {

@@ -1,12 +1,15 @@
 import { SettingStack } from '#web-shared/ui/setting-row.tsx'
 import { HELPER_MODELS, type DoneAfterHours, type HelperSetting } from '#settings/model.ts'
 import { useEffect, useRef } from 'react'
-import { DEFAULT_REVIEW_MINUTES, MAX_REVIEW_MINUTES } from '#settings/settings.ts'
+import { DEFAULT_REVIEW_MINUTES, MAX_TIMER_MINUTES } from '#settings/settings.ts'
 import { DEFAULT_DONE_HOURS, MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
-import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
+import { DISPATCH_CHANGED, resolvedAccount } from '#web-workers/heads-dispatch.ts'
+import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
+import { PickerField } from '#web-workers/agent-picker.tsx'
+import { accountName, providerFor } from '#web-workers/account-model-picker.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { AgentPickers } from '#web-workers/agent-pickers.tsx'
 
@@ -96,7 +99,7 @@ export function ReviewCadence({
         label="Recheck interval"
         value={minutes}
         min={0}
-        max={MAX_REVIEW_MINUTES}
+        max={MAX_TIMER_MINUTES}
         step={5}
         slider={{
           max: REVIEW_SLIDER_MAX,
@@ -181,35 +184,59 @@ export function RoutineHelper({
   )
 }
 
-export function DefaultAgent({
+export function StartingAccount({
   rule,
-  command,
+  effective,
   connected,
   saveTitan,
 }: {
   rule: AgentConfig
-  command: Command
+  effective: EffectiveDispatch
   connected: boolean
-  saveTitan({ patch }: { patch: Partial<AgentConfig> }): Promise<unknown>
+  saveTitan({ patch }: { patch: Partial<AgentConfig> }): void
 }) {
+  const current = resolvedAccount({
+    effective,
+    agent: rule,
+  })
+
   return (
     <SettingStack >
-      <AgentPickers
-        label="Titan’s default agent"
-        defaultAction="edit"
-        agent={rule}
-        command={command}
-        connected={connected}
-        onChange={({ next }) => saveTitan({
-          patch: {
-            harness: next.harness,
-            account: next.account,
-            model: next.model,
-            effort: next.effort,
-            mode: next.mode,
-            fast: next.fast,
-          },
-        })}
+      <PickerField
+        label="Account"
+        value={current ?? ''}
+        options={Object.entries(effective.accounts).map(([
+          name,
+          login,
+        ]) => ({
+          value: name,
+          label: accountName({
+            account: name,
+            effective,
+          }),
+          icon: providerFor({ harness: login.provider }).icon,
+        }))}
+        disabled={!connected}
+        onChange={({ value }) => {
+          const login = effective.accounts[value]
+
+          if (!login || value === current) {
+            return
+          }
+
+          const patch: Partial<AgentConfig> = {
+            harness: login.provider,
+            account: value,
+          }
+
+          if (login.provider !== rule.harness) {
+            patch.model = undefined
+            patch.effort = undefined
+            patch.mode = undefined
+          }
+
+          saveTitan({ patch })
+        }}
       />
     </SettingStack>
   )

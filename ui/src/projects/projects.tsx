@@ -39,8 +39,8 @@ function ProjectCommand({
   return (
     <ProjectForm
       aria-label={`Start settings for ${project.name}`}
-      submit={async ({ event: e }) => {
-        e.preventDefault(); setBusy(true)
+      submit={async () => {
+        setBusy(true)
         const submitted = draft
 
         try {
