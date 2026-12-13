@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
-import type { LogFact } from '#store/log.ts'
+import { appendLog, type LogFact } from '#store/log.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
@@ -166,9 +166,14 @@ test(
       workerProgress: LogFact[]
       pending: LogFact[]
       permissionOnly: LogFact[]
+      activityTask: LogFact[]
+      activityTurns: LogFact[]
+      activityResolvedTask: LogFact[]
+      activityResolvedTurns: LogFact[]
     }
     let original = ''
     let originalPending = ''
+    let originalActivity = ''
     const path = join(
       process.env.OTHRYS_HOME!,
       'titans',
@@ -184,6 +189,14 @@ test(
       'tasks',
       'legacy-pending',
       'task.log',
+    )
+    const activityPath = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'tasks',
+      'legacy-activity',
+      'activity.log',
     )
     await app.restart({
       whileStopped: () => {
@@ -223,6 +236,45 @@ test(
           task: 'legacy-permission-only',
           entries: fixture.permissionOnly,
         })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-activity',
+          entries: fixture.activityTask,
+        })
+        appendLog({
+          path: activityPath,
+          after: {
+            bytes: 0,
+            n: 0,
+          },
+          entries: fixture.activityTurns,
+        })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-activity-resolved',
+          entries: fixture.activityResolvedTask,
+        })
+        appendLog({
+          path: join(
+            process.env.OTHRYS_HOME!,
+            'titans',
+            titan.id,
+            'tasks',
+            'legacy-activity-resolved',
+            'activity.log',
+          ),
+          after: {
+            bytes: 0,
+            n: 0,
+          },
+          entries: fixture.activityResolvedTurns,
+        })
+        originalActivity = readFileSync(
+          activityPath,
+          'utf8',
+        )
         originalPending = readFileSync(
           pendingPath,
           'utf8',
@@ -235,6 +287,43 @@ test(
     })
     const loaded = loadTitan({ titanId: titan.id }).state
     const card = loaded.cards['legacy-decisions']!
+    const activity = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'legacy-activity',
+        '--full',
+      ],
+    })
+    expect(activity.task.attention).toEqual([])
+    expect(activity.task).not.toHaveProperty('permissions')
+    expect(activity.task.needsYou).toMatchObject({
+      audience: 'owner',
+      text: 'Inspect the saved activity output\n\nBash: {"command":"cat activity.log"}',
+      at: '2026-12-01T12:01:00Z',
+      actor: 'othrys',
+    })
+    expect((await titan.task({ key: 'legacy-activity' })).status).toBe('needs you')
+    const activityChat = await titan.owner({
+      args: [
+        'task',
+        'chat',
+        'legacy-activity',
+      ],
+    })
+    expect(activityChat.thread.entries).toContainEqual(expect.objectContaining({
+      text: 'Inspect the saved activity output\n\nBash: {"command":"cat activity.log"}',
+    }))
+    expect((await titan.task({ key: 'legacy-activity-resolved' })).status).not.toBe('needs you')
+    expect(loaded.titanMessages?.some(message => message.task === 'legacy-activity-resolved' && message.toOwner)).toBe(false)
+    expect(loaded.sessions?.['claude:activity-only']?.attention).toEqual([])
+    expect(loaded.sessions?.['claude:activity-only']).not.toHaveProperty('permissions')
+    expect(loaded.titanMessages?.filter(message =>
+      message.task === 'legacy-activity' && message.toOwner)).toHaveLength(1)
+    expect(readFileSync(
+      activityPath,
+      'utf8',
+    )).toBe(originalActivity)
     expect(card).not.toHaveProperty('asks')
     expect(card).not.toHaveProperty('permissions')
     expect(card.attention).toEqual([])
@@ -353,12 +442,25 @@ test(
     )).toBe(originalPending)
     await app.restart({})
     expect((await titan.task({ key: 'legacy-pending' })).status).toBe('needs you')
+    expect((await titan.task({ key: 'legacy-activity' })).status).toBe('needs you')
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
+      message.task === 'legacy-activity' && message.toOwner)).toHaveLength(1)
     expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
       message.task === 'legacy-pending' && message.toOwner)).toHaveLength(2)
     expect(readFileSync(
       pendingPath,
       'utf8',
     )).toBe(originalPending)
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        'legacy-activity',
+        '--text',
+        'Inspect the saved output',
+      ],
+    })
     await titan.owner({
       args: [
         'titan',
@@ -392,6 +494,14 @@ test(
     await app.restart({})
     expect(loadTitan({ titanId: titan.id }).state.cards[card.id]?.needsYou).toBeFalsy()
     expect((await titan.task({ key: 'legacy-pending' })).status).not.toBe('needs you')
+    expect((await titan.task({ key: 'legacy-activity' })).status).not.toBe('needs you')
+    expect((await titan.task({ key: 'legacy-activity-resolved' })).status).not.toBe('needs you')
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
+      message.task === 'legacy-activity' && message.toOwner)).toHaveLength(1)
+    expect(readFileSync(
+      activityPath,
+      'utf8',
+    )).toBe(originalActivity)
     expect((await titan.task({ key: 'legacy-permission-only' })).status).not.toBe('needs you')
     expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
       message.task === 'legacy-pending' && message.toOwner)).toHaveLength(2)

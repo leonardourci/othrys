@@ -1,3 +1,4 @@
+import { migrateLegacyQuestions } from '#store/legacy-questions.ts'
 import { finishLoading } from '#store/loading.ts'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
@@ -245,10 +246,6 @@ export function restoreTurns({
 
     if (!session) {
       sessions[id] = record.session
-      projectSession({
-        state,
-        session: record.session,
-      })
       continue
     }
 
@@ -266,7 +263,11 @@ export function restoreTurns({
         )
       }
     }
+  }
 
+  migrateLegacyQuestions({ state })
+
+  for (const session of Object.values(state.sessions ?? {})) {
     projectSession({
       state,
       session,

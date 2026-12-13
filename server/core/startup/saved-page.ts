@@ -1,3 +1,4 @@
+import { restoreTurns } from '#core/activity-log.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import { traces } from '#preferences/view.ts'
@@ -111,6 +112,11 @@ export async function readSavedHome(): Promise<{
           restore: true,
         }) as NativeState,
         tasks,
+      })
+      restoreTurns({
+        state,
+        entries: [],
+        ids: positions,
       })
       states.set(
         id,

@@ -843,5 +843,232 @@
         }
       ]
     }
+  ],
+  "activityTask": [
+    {
+      "id": "legacy-activity-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-activity",
+            "key": "legacy-activity",
+            "title": "Legacy activity-only session",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z"
+          }
+        }
+      ]
+    }
+  ],
+  "activityTurns": [
+    {
+      "id": "legacy-activity-turn",
+      "at": "2026-12-01T12:02:00Z",
+      "by": "daemon",
+      "t": "activity",
+      "event": {
+        "v": 1,
+        "type": "session.observed",
+        "cardId": "legacy-activity",
+        "actor": "othrys",
+        "data": {
+          "session": "claude:activity-only",
+          "activity": "finished"
+        }
+      },
+      "sessions": {
+        "claude:activity-only": {
+          "id": "claude:activity-only",
+          "agent": {
+            "provider": "claude",
+            "sessionId": "activity-only"
+          },
+          "originCardId": "legacy-activity",
+          "taskId": "legacy-activity",
+          "activity": "finished",
+          "sessionActivity": "finished",
+          "lastSeen": "2026-12-01T12:02:00Z",
+          "attention": [
+            {
+              "kind": "permission",
+              "key": "hook:tool:Bash",
+              "blocking": true,
+              "text": "Inspect activity output?"
+            },
+            {
+              "kind": "question",
+              "key": "hook:question",
+              "blocking": true,
+              "text": "Which saved session?"
+            },
+            {
+              "kind": "form",
+              "key": "hook:form",
+              "blocking": true,
+              "text": "Choose an account"
+            }
+          ],
+          "sourceRefs": [],
+          "permissions": [
+            {
+              "id": "activity-permission",
+              "session": "claude:activity-only",
+              "tool": "Bash",
+              "input": {
+                "command": "cat activity.log"
+              },
+              "description": "Inspect the saved activity output",
+              "status": "pending",
+              "at": "2026-12-01T12:01:00Z"
+            },
+            {
+              "id": "activity-resolved",
+              "session": "claude:activity-only",
+              "tool": "Bash",
+              "input": {
+                "command": "cat resolved.log"
+              },
+              "status": "allow",
+              "at": "2026-12-01T12:01:30Z"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "activityResolvedTask": [
+    {
+      "id": "legacy-activity-resolved-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-activity-resolved",
+            "key": "legacy-activity-resolved",
+            "title": "Legacy resolved activity permission",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "permissions": [
+              {
+                "id": "activity-permission",
+                "session": "claude:activity-resolved",
+                "tool": "Bash",
+                "input": {
+                  "command": "cat activity.log"
+                },
+                "description": "Inspect the saved activity output",
+                "status": "allow",
+                "at": "2026-12-01T12:01:00Z"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "activityResolvedTurns": [
+    {
+      "id": "legacy-activity-resolved-turn",
+      "at": "2026-12-01T12:02:00Z",
+      "by": "daemon",
+      "t": "activity",
+      "event": {
+        "v": 1,
+        "type": "session.observed",
+        "cardId": "legacy-activity-resolved",
+        "actor": "othrys",
+        "data": {
+          "session": "claude:activity-resolved",
+          "activity": "finished"
+        }
+      },
+      "sessions": {
+        "claude:activity-resolved": {
+          "id": "claude:activity-resolved",
+          "agent": {
+            "provider": "claude",
+            "sessionId": "activity-resolved"
+          },
+          "originCardId": "legacy-activity-resolved",
+          "taskId": "legacy-activity-resolved",
+          "activity": "finished",
+          "sessionActivity": "finished",
+          "lastSeen": "2026-12-01T12:02:00Z",
+          "attention": [
+            {
+              "kind": "permission",
+              "key": "hook:tool:Bash",
+              "blocking": true,
+              "text": "Inspect activity output?"
+            },
+            {
+              "kind": "question",
+              "key": "hook:question",
+              "blocking": true,
+              "text": "Which saved session?"
+            },
+            {
+              "kind": "form",
+              "key": "hook:form",
+              "blocking": true,
+              "text": "Choose an account"
+            }
+          ],
+          "sourceRefs": [],
+          "permissions": [
+            {
+              "id": "activity-permission",
+              "session": "claude:activity-resolved",
+              "tool": "Bash",
+              "input": {
+                "command": "cat activity.log"
+              },
+              "description": "Inspect the saved activity output",
+              "status": "pending",
+              "at": "2026-12-01T12:01:00Z"
+            },
+            {
+              "id": "activity-resolved",
+              "session": "claude:activity-resolved",
+              "tool": "Bash",
+              "input": {
+                "command": "cat resolved.log"
+              },
+              "status": "allow",
+              "at": "2026-12-01T12:01:30Z"
+            }
+          ]
+        }
+      }
+    }
   ]
 }

@@ -1,6 +1,7 @@
 import type { AnswerMessage, Card } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
-import type { SteeringMessage } from '#workers/model.ts'
+import type { AgentSession, SteeringMessage } from '#workers/model.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 
 type AskAudience = 'titan' | 'owner'
 const LEGACY_PROMPTS = new Set([
@@ -112,6 +113,25 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
   )
   const known = new Set((state.titanMessages ?? []).map(message => message.id))
   const added: NonNullable<TitanState['titanMessages']> = []
+  const sessionPermissions = new Map<string, LegacyPermission[]>()
+
+  for (const saved of Object.values(state.sessions ?? {})) {
+    const session = saved as AgentSession & {
+      permissions?: LegacyPermission[]
+    }
+    const titanSession = state.config?.titan.session === session.id
+    const task = session.taskId ?? (titanSession ? TITAN_CARD : undefined)
+
+    if (task && session.permissions?.length) {
+      sessionPermissions.set(
+        task,
+        [
+          ...sessionPermissions.get(task) ?? [],
+          ...session.permissions,
+        ],
+      )
+    }
+  }
 
   for (const [
     id,
@@ -147,7 +167,19 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
       actor: ask.escalated?.actor ?? ask.actor,
       titan: state.config?.titan.id ?? 'default',
     }))
-    const permissions = (legacy.permissions ?? []).filter(request => request.status === 'pending').map(request => ({
+    const requests = new Map((sessionPermissions.get(id) ?? []).map(request => [
+      request.id,
+      request,
+    ]))
+
+    for (const request of legacy.permissions ?? []) {
+      requests.set(
+        request.id,
+        request,
+      )
+    }
+
+    const permissions = [...requests.values()].filter(request => request.status === 'pending').map(request => ({
       id: `legacy-permission:${id}:${request.id}`,
       task: id,
       action: 'send' as const,
