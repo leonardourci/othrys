@@ -410,38 +410,46 @@ test(
       })),
     })
 
-    // eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
-    const request: typeof fetch = async input => {
-      if (String(input).includes('/releases/latest/download/')) {
-        expect(String(input)).toBe('https://github.com/leonardourci/othrys/releases/latest/download/Othrys-mac-arm64.json')
+    const stableRequest = vi.fn<typeof fetch>()
+    stableRequest.mockImplementation(async () => {
+      const url = String(stableRequest.mock.lastCall?.[0])
 
-        return Response.json({ currentRelease: '1.2.3' })
+      if (url.startsWith('https://api.github.com/')) {
+        return new Response(
+          null,
+          { status: 403 },
+        )
       }
 
-      return Response.json([
-        release({
-          tag: 'draft',
-          draft: true,
-        }),
-        release({
-          tag: 'v1.2.4-canary.1',
-          prerelease: true,
-        }),
-        release({ tag: 'v1.2.3' }),
-      ])
-    }
+      expect(url).toBe('https://github.com/leonardourci/othrys/releases/latest/download/Othrys-mac-arm64.json')
+
+      return Response.json({ currentRelease: '1.2.3' })
+    })
+    const request: typeof fetch = async () => Response.json([
+      release({
+        tag: 'draft',
+        draft: true,
+      }),
+      release({
+        tag: 'v1.2.4-canary.1',
+        prerelease: true,
+      }),
+      release({ tag: 'v1.2.3' }),
+    ])
 
     expect(await updateFeed({
       channel: 'stable',
       architecture: 'arm64',
-      // eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
-      request: async input => String(input).startsWith('https://api.github.com/')
-        ? new Response(
-          null,
-          { status: 403 },
-        )
-        : request(input),
+      request: stableRequest,
     })).toBe('https://github.com/leonardourci/othrys/releases/download/v1.2.3/Othrys-mac-arm64.json')
+    expect(await updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => new Response(
+        null,
+        { status: 404 },
+      ),
+    })).toBeUndefined()
     expect(await updateFeed({
       channel: 'canary',
       architecture: 'x64',
@@ -451,6 +459,11 @@ test(
       channel: 'stable',
       architecture: 'arm64',
       request: async () => Response.json({ currentRelease: '1.2.4-canary.1' }),
+    })).rejects.toThrow('Invalid stable Mac update version')
+    await expect(updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => Response.json(null),
     })).rejects.toThrow('Invalid stable Mac update version')
     await expect(updateFeed({
       channel: 'stable',
@@ -608,15 +621,17 @@ test(
     let changeChannelWhileCheckingIdle = false
     let holdDownload = false
 
-    // eslint-disable-next-line othrys/object-params -- Fetch owns this callback signature.
-    const request: typeof fetch = async input => {
+    const request = vi.fn<typeof fetch>()
+    request.mockImplementation(async () => {
       requests++
 
       if (disableDuringRequest) {
         enabled = false
       }
 
-      if (String(input).includes('/releases/latest/download/')) {
+      const url = String(request.mock.lastCall?.[0])
+
+      if (url.includes('/releases/latest/download/')) {
         return Response.json({ currentRelease: '1.2.3' })
       }
 
@@ -632,7 +647,7 @@ test(
           ],
         },
       ])
-    }
+    })
 
     const updater = {
       on: vi.fn().mockImplementation(events.on.bind(events)),
