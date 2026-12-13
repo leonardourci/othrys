@@ -115,7 +115,7 @@ test(
     await effort.waitFor()
     expect(await effort.isDisabled()).toBe(true)
     expect(await effort.textContent()).toBe('Effort')
-    expect(await effort.locator('svg.tabler-icon-gauge').isVisible()).toBe(true)
+    expect(await effort.locator('[data-icon="effort-high"]').isVisible()).toBe(true)
     expect(await permissions.locator('svg.tabler-icon-lock-open').isVisible()).toBe(true)
     const sessions = othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
     expect(sessions).toHaveLength(0)
