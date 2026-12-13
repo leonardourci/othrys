@@ -222,7 +222,7 @@ function updateRow({
       data: data as RepliedEvent['data'],
       actor: event.actor,
     })
-    // A message to the task also queues its reply, which already shows as the ask.
+  // KEEP: The queued reply already represents this message in Activity.
     case 'titan.message': {
       if (data.toOwner) {
         return {

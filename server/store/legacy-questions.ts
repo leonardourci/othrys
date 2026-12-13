@@ -1,8 +1,9 @@
-import type { AnswerMessage } from '#tasks/model.ts'
+import type { AnswerMessage, Card } from '#tasks/model.ts'
+import type { TitanState } from '#core/model.ts'
 
 type AskAudience = 'titan' | 'owner'
+const LEGACY_PROMPTS = new Set(['permission', 'question', 'form', 'plan', 'input'])
 
-// The asking event's wording and asker never change; an escalation is its own event.
 export interface Ask {
   id: string
   at: string
@@ -31,7 +32,7 @@ export interface Ask {
     label: string
     description?: string
   }[]
-  // 1-based, into options.
+  // KEEP: Legacy logs store this as a one-based option number.
   recommended?: number
   escalated?: {
     id: string
@@ -50,9 +51,6 @@ export interface Ask {
   deferredUntil?: string
   deferredFromMessage?: AnswerMessage
 }
-
-import type { Card } from '#tasks/model.ts'
-import type { TitanState } from '#core/model.ts'
 
 export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
   Reflect.deleteProperty(
@@ -142,7 +140,7 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
       card,
       'permissions',
     )
-    card.attention = card.attention.filter(item => item.kind !== 'permission' && item.kind !== 'question' && item.kind !== 'form')
+    card.attention = card.attention.filter(item => !LEGACY_PROMPTS.has(item.kind))
 
     const repeat = card.reminder?.repeat as { until: string } | undefined
 
@@ -158,7 +156,7 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
     saved,
   ] of Object.entries(state.sessions ?? {})) {
     const session = { ...saved }
-    session.attention = session.attention.filter(item => item.kind !== 'permission' && item.kind !== 'question' && item.kind !== 'form')
+    session.attention = session.attention.filter(item => !LEGACY_PROMPTS.has(item.kind))
     Reflect.deleteProperty(
       session,
       'permissions',

@@ -36,7 +36,7 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 
 `task hide` takes a card off the board and stops its running worker. The board has no hidden-card list or restore control. Use `othrys task unhide <task>` or ask Titan to run it. The command also restores Done cards that aged out of the board and remain in History and the Oracle. Restoring a card starts no work. Send the task a message or have Titan send it work to continue.
 
-`task ack` is an acknowledgement-only action for the assigned worker, after it reads the full instruction in its task record. Pass one exact instruction ID and copy the session and native generation reference from the notice or record. The same ID and assignment can be retried after a lost reply or server restart. A different task, worker launch or assignment is refused. It records read receipt only; it does not complete work, infer that a terminal injection succeeded. Hosted native input confirmations continue to record their own receipts. ID-only retries remain ID-only.
+`task ack` is an acknowledgement-only action for the assigned worker, after it reads the full instruction in its task record. Pass one exact instruction ID and copy the session and native generation reference from the notice or record. The same ID and assignment can be retried after a lost reply or server restart. A different task, worker launch or assignment is refused. It records only that the worker read the instruction. Hosted native input confirmations continue to record their own receipts. ID-only retries remain ID-only.
 
 ## Migrate from a Postgres installation
 

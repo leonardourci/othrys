@@ -62,7 +62,6 @@ const folded = ({ text }: { text: string }) => text.replace(
   ' ',
 ).trim()
 
-// Replies a terminal route could not confirm, other than resends and setting changes.
 // One to an agent Othrys runs is never resent by itself: the owner sends it again.
 const unconfirmedOriginals = ({ card }: { card: Card }) => (card.replies ?? [])
   .filter(reply => reply.state === 'delivery_unknown' && reply.route !== 'othrys' && !reply.id.includes(RETRY_MARK)

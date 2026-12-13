@@ -226,7 +226,6 @@ function linkReasons({
   return reasons
 }
 
-// A session that ended with its pull request unwatched.
 function pushReasons({
   card,
   event,

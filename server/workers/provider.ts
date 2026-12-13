@@ -215,7 +215,6 @@ export interface ModelOption {
   label: string
   resolvedModel?: string
   isDefault?: boolean
-  // The effort the harness runs this model with when none is chosen.
   defaultEffort?: string
   // The model has a Fast tier.
   fast?: true
@@ -276,7 +275,7 @@ export async function titanFastReaches({
 
 export interface Provider {
   compact?: true
-  // The harness's own list, the same in every folder: a model's defaultEffort is its own.
+  // KEEP: The provider catalog is independent of folder settings.
   models({
     cwd,
     env,
@@ -284,7 +283,6 @@ export interface Provider {
     cwd: string
     env: NodeJS.ProcessEnv
   }): Promise<ModelOption[]>
-  // The list with the effort the folder's settings start a session with.
   defaults({
     cwd,
     env,

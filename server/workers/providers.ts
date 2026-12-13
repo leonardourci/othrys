@@ -1,4 +1,3 @@
-// Each harness Othrys runs: its provider id, display name and skill invocation prefix.
 export const PROVIDERS = {
   claude: {
     provider: 'claude-code',

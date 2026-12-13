@@ -198,7 +198,7 @@ export interface Card {
   copy?: TaskCopy
   folder?: string
   attention: Attention[]
-  // null keeps a cleared status from being recreated from legacy log patches.
+  // KEEP: Legacy replay treats null as an explicit clear.
   needsYou?: NeedsYou | null
   links: Link[]
   sourceRefs: SourceRef[]

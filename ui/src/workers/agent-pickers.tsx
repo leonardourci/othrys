@@ -20,7 +20,6 @@ const ALL_FIELDS = [
   'fast',
 ] as const
 
-// The composer's model, effort and Fast pickers for one agent; Titan's composer and Settings both draw these.
 export function AgentPickers({
   agent,
   inherited,
@@ -49,7 +48,6 @@ export function AgentPickers({
   label: string
   onChange({ next }: { next: AgentConfig }): void | Promise<unknown>
   defaultAction?: 'save' | 'none'
-  // The pickers shown beside the model.
   fields?: readonly (typeof ALL_FIELDS)[number][]
   // Set when each picker is a cell of a table, such as Settings' heads dispatch rules.
   marks?: Partial<Record<'model' | 'effort' | 'fast', CellMark>>

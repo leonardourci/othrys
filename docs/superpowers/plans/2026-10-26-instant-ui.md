@@ -14,7 +14,7 @@
 
 - One PR per phase; owner merges. Phase 2 is stacked on phase 1 by explicit Titan steering; later branches use fetched main after their foundations land.
 - Isolated homes and random ports; no live daemon on 4747.
-- Preserve confirmations for deletion, project sharing.
+- Preserve confirmations for deletion and project sharing.
 - Keep daemon revisions and sequence authoritative; no pretend events.
 - Until task-8990dcc2 lands, draft PRs without a verification marker; leave its three failing tests alone.
 - Start phase 4 only after task-24977981 lands.

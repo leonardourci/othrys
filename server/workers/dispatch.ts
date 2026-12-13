@@ -458,7 +458,7 @@ async function chooseCandidate({
     dispatch,
     accounts,
   } = config
-  // Only a harness or model chooses; effort and Fast ride on the candidate quota chose.
+  // KEEP: Effort and Fast apply to the quota-selected candidate.
   const ownerOverride = Boolean(harness || override?.model || override?.account)
   const requested = override?.account ? accounts[override.account] : undefined
 

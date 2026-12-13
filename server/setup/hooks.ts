@@ -14,9 +14,7 @@ const SCRIPT_SOURCE = join(
   'hooks',
   SCRIPT,
 )
-// The events Othrys reads, for every tool: turn starts and ends, session
-// start and end, compaction for harvesting, and model switches. Claude Code worktree
-// events are left out because a command hook there replaces its own worktree handling.
+// KEEP: Claude Code command hooks replace its built-in worktree handling.
 const EVENTS: Record<Harness, string[]> = {
   claude: [
     'SessionStart',

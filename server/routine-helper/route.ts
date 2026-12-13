@@ -130,7 +130,6 @@ export function helperEvent({
   })) ? task : undefined
 }
 
-// An event past the input cap waits for the next batch.
 export function helperBatch({
   items,
   prompt,

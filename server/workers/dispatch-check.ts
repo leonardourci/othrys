@@ -98,7 +98,6 @@ export const pointer = ({ segments }: { segments: string[] }) => segments
   )}`)
   .join('')
 
-// Effort values each harness takes, as the composer offers them.
 export function harnessValues({
   harness,
   setting,

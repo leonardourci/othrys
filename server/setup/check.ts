@@ -20,7 +20,6 @@ import { recordExitCode } from '#core/request-context.ts'
 export interface SetupItem {
   name: string
   missing: string
-  // Titan runs a titan fix itself; an owner fix becomes a message on its task card.
   by: 'titan' | 'owner'
   fix: string
 }

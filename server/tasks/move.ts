@@ -294,7 +294,6 @@ export async function releaseWorker({
 
 // A move cut between its two lines leaves the card on both Titans. Running it again replaces the target's
 // untouched copy with the source's current card; a copy edited on both sides since is left for the owner.
-// Carry every session the card has had, including detached sessions in its history.
 function carried({
   titanId,
   state,
