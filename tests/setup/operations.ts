@@ -149,7 +149,7 @@ export async function serverOperation({
           return {
             status: requestExitCode() ?? 0,
             signal: null,
-            stdout,
+            stdout: stdout || stderr,
             stderr,
           }
         }
