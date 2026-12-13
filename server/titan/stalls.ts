@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordContext } from './file-context.ts'
@@ -20,11 +21,11 @@ import { wakeHandled } from '#routine-helper/state.ts'
 import type { Live } from '#core/host-types.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { agentActivity } from '#workers/activity.ts'
+import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
-import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
+import { currentWorkerLine, owesReport, waitingUntil } from '#workers/final-report.ts'
 
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
@@ -126,16 +127,9 @@ function newestFolderWrite({ folder }: { folder: string }): number {
 function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   const declaredAt = Date.parse(line.at)
   const recheckBy = declaredAt + WAIT_RECHECK_MS
-  const until = /\buntil\s+(.+)$/i.exec(line.text)?.[1]?.trim()
-  const minutes = until && /^(\d+)\s*(?:m|min|mins|minutes)?$/i.exec(until)?.[1]
-  const requestedTime = minutes ? declaredAt + Number(minutes) * MINUTE_MS : Date.parse(until ?? '')
-
-  if (!Number.isFinite(requestedTime)) {
-    return recheckBy
-  }
 
   return Math.min(
-    requestedTime,
+    waitingUntil({ line }) ?? recheckBy,
     recheckBy,
   )
 }
@@ -144,7 +138,6 @@ export type StallItem = WakeReason & {
   id: string
   card: string
   fixedRepeatMs?: number
-  waitLine?: Pick<WorkerLine, 'gen' | 'off'>
   seq?: number
   mainOnly?: boolean
 }
@@ -275,6 +268,29 @@ export function createStallChecks({
     }
   }
 
+  const lastDelivery = ({ stall }: { stall: StallItem }) => {
+    if (stall.kind !== 'stopped' && stall.kind !== 'wait recheck') {
+      return stalled.get(stall.id)
+    }
+
+    const card = loadTitan({ titanId }).state.cards[stall.card]
+    const alarm = card?.workerAlarm
+
+    if (alarm?.alarm === stall.id) {
+      return {
+        at: Date.parse(alarm.at),
+        count: alarm.count,
+      }
+    }
+
+    const legacy = stall.kind === 'wait recheck' ? card?.workerLog?.rechecked : undefined
+
+    return legacy ? {
+      at: Date.parse(legacy.at),
+      count: legacy.count,
+    } : undefined
+  }
+
   // A stall fired before is due again after the stall delay doubled per earlier alarm, up to stallRepeatMax.
   const stallDue = ({
     stall,
@@ -283,7 +299,7 @@ export function createStallChecks({
     stall: StallItem
     now: number
   }) => {
-    const fired = stalled.get(stall.id)
+    const fired = lastDelivery({ stall })
 
     if (!fired) {
       return true
@@ -313,14 +329,6 @@ export function createStallChecks({
     recheck: number
   }): StallItem[] => {
     const parked = card.hold || card.wait || card.queue || taskDone({ card })
-
-    if (!owesReport({ card })) {
-      for (const id of stalled.keys()) {
-        if (id.startsWith(`stopped:${card.id}:`)) {
-          stalled.delete(id)
-        }
-      }
-    }
 
     if (parked) {
       return []
@@ -385,22 +393,25 @@ export function createStallChecks({
     now: number
     recheck: number
   }): StallItem[] => {
+    const refusal = card.attention.find(item => item.key.startsWith(REFUSED_TURN))
+
+    if (refusal && card.needsYou?.audience !== 'owner') {
+      return [
+        {
+          id: `refused:${card.id}:${refusal.key}`,
+          card: card.id,
+          kind: 'stopped',
+          detail: `the harness refused the turn: ${refusal.text}`,
+          fixedRepeatMs: 0,
+        },
+      ]
+    }
+
     const latest = card.workerLog?.latest
     const current = currentWorkerLine({ card })
 
     if (latest && current?.code === 'waiting') {
       const id = `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`
-      const rechecked = card.workerLog?.rechecked
-
-      if (rechecked && !stalled.has(id)) {
-        stalled.set(
-          id,
-          {
-            at: Date.parse(rechecked.at),
-            count: rechecked.count,
-          },
-        )
-      }
 
       return now >= declaredWaitDeadline({ line: latest }) ? [
         {
@@ -409,10 +420,6 @@ export function createStallChecks({
           kind: 'wait recheck',
           detail: `the worker said "waiting: ${latest.text}" and has written nothing since. If it is idle, check whether foreground listeners stopped; nudge it to restore any that should still run even when owner feedback is pending.`,
           fixedRepeatMs: WAIT_RECHECK_MS,
-          waitLine: {
-            gen: latest.gen,
-            off: latest.off,
-          },
         },
       ] : []
     }
@@ -552,7 +559,7 @@ export function createStallChecks({
 
     return [
       {
-        id: `stopped:${card.id}:${card.turnEndedSeq ?? seen}`,
+        id: `stopped:${card.id}:${seen}`,
         card: card.id,
         kind: 'stopped',
         detail: latest
@@ -645,7 +652,7 @@ export function createStallChecks({
       || (session && live.get(session)?.activity === 'working')
     const recheck = readSettings({ titanId }).settings.reviewMinutes * MINUTE_MS
     const stalls = Object.values(state.cards).flatMap(card => {
-      const pendingOwner = card.needsYou?.audience === 'owner' ? card.needsYou : undefined
+      const pendingOwner = !taskDone({ card }) && card.needsYou?.audience === 'owner' ? card.needsYou : undefined
 
       const ownerWait: StallItem[] = pendingOwner
         && now - Date.parse(pendingOwner.at) >= WAIT_RECHECK_MS ? [
@@ -705,7 +712,7 @@ export function createStallChecks({
     }
 
     const alarm = ({ stall }: { stall: StallItem }) => {
-      const count = stalled.get(stall.id)?.count ?? 0
+      const count = lastDelivery({ stall })?.count ?? 0
 
       if (count === 0 && stall.kind !== 'stopped') {
         return stall.detail
@@ -722,41 +729,43 @@ export function createStallChecks({
       const at = clock()
 
       for (const item of items) {
-        const count = stalled.get(item.id)?.count ?? 0
-        stalled.set(
-          item.id,
-          {
-            count: count + 1,
-            at,
-          },
-        )
+        const count = lastDelivery({ stall: item })?.count ?? 0
 
-        const line = item.waitLine
+        if (item.kind === 'stopped' || item.kind === 'wait recheck') {
+          const kind = item.kind === 'stopped' ? 'stopped' : 'wait-lapsed'
 
-        if (!line) {
-          continue
+          // A crash between delivery and this write may repeat the alarm.
+          await withWriter({
+            titanId,
+            fn: ({ writer }) => writer.append({
+              event: {
+                v: 1,
+                seq: writer.state.seq + 1,
+                id: randomUUID(),
+                at: new Date(at).toISOString(),
+                cardId: item.card,
+                actor: 'othrys',
+                type: 'task.worker-alarm',
+                data: {
+                  alarm: item.id,
+                  kind,
+                  count: count + 1,
+                  detail: item.detail ?? '',
+                },
+              },
+            }),
+          })
         }
 
-        // A crash before this write can repeat one recheck; delivery remains at least once.
-        await withWriter({
-          titanId,
-          fn: ({ writer }) => writer.append({
-            event: {
-              v: 1,
-              seq: writer.state.seq + 1,
-              id: `${item.id}:rechecked:${count + 1}`,
-              at: new Date(at).toISOString(),
-              cardId: item.card,
-              actor: 'othrys',
-              type: 'task.wait-rechecked',
-              data: {
-                gen: line.gen,
-                off: line.off,
-                count: count + 1,
-              },
+        if (item.kind !== 'stopped' && item.kind !== 'wait recheck') {
+          stalled.set(
+            item.id,
+            {
+              count: count + 1,
+              at,
             },
-          }),
-        })
+          )
+        }
       }
     }
 
@@ -825,21 +834,13 @@ export function createStallChecks({
 
       return workerRecheck && (!helperAvailable || (offered.includes(item) && !accepted))
     })
-    const [first] = [
-      ...unconfirmed,
-      ...stalls,
-      ...uncovered,
-    ].filter(item => rest.includes(item))
 
-    if (titanUnavailable || !first || titanHidden({ titanId })) {
+    if (titanUnavailable || !rest.length || titanHidden({ titanId })) {
       return
     }
 
-    const firstCount = stalled.get(first.id)?.count ?? 0
-    const wakeTurnId = firstCount === 0 ? first.id : `${first.id}:${firstCount + 1}`
-
     await wakeMain({
-      id: wakeTurnId,
+      id: `stall:${randomUUID()}`,
       text: stallText({ items: rest }),
       tasks: rest.map(item => item.card),
     })
@@ -851,6 +852,7 @@ export function createStallChecks({
     count: number
     at: number
   }>()
+
   const stallTimer = setInterval(
     () => background({
       name: 'worker stall check',

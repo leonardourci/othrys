@@ -5,6 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { readEvents } from '#core/event-log.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
@@ -154,6 +155,350 @@ test(
 )
 
 test(
+  'every card in a batched alarm has a durable record and retains its cadence after restarts',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    stallClockOffsetMs = -10 * MINUTE
+    const first = await titan.startTask({ key: 'batch-a' })
+    const second = await titan.startTask({ key: 'batch-b' })
+    const waiting = await titan.startTask({ key: 'batch-wait' })
+    const a = await titan.task({ key: 'batch-a' })
+    const b = await titan.task({ key: 'batch-b' })
+    const wait = await titan.task({ key: 'batch-wait' })
+    await until({
+      what: 'all batch workers to stop',
+      check: () => first.worker.answered === 1
+        && second.worker.answered === 1 && waiting.worker.answered === 1,
+    })
+    await workerLine({
+      titan,
+      key: wait.id,
+      line: 'waiting: Background job until 0',
+    })
+    const alarms = () => readEvents({
+      titanId: titan.id,
+      types: ['task.worker-alarm'],
+    }).filter(event => event.type === 'task.worker-alarm')
+    const firstCounts = () => alarms().filter(event => event.cardId === a.id)
+      .map(event => event.data.count)
+    const secondCounts = () => alarms().filter(event => event.cardId === b.id)
+      .map(event => event.data.count)
+    const waitCounts = () => alarms().filter(event => event.cardId === wait.id)
+      .map(event => event.data.count)
+    stallClockOffsetMs = 2 * STALL_MS
+    await until({
+      what: 'one durable alarm per batched card',
+      check: () => alarms().length === 3,
+    })
+    expect(main.received.some(text => text.includes(`othrys-task:${a.id}`) && text.includes(`othrys-task:${b.id}`) && text.includes(`othrys-task:${wait.id}`))).toBe(true)
+    expect(alarms()).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        cardId: a.id,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        data: {
+          kind: 'stopped',
+          count: 1,
+          alarm: expect.any(String),
+          detail: 'the worker stopped without writing to its worker.log',
+        },
+      }),
+      expect.objectContaining({
+        cardId: b.id,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        data: {
+          kind: 'stopped',
+          count: 1,
+          alarm: expect.any(String),
+          detail: 'the worker stopped without writing to its worker.log',
+        },
+      }),
+      expect.objectContaining({
+        cardId: wait.id,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        data: {
+          kind: 'wait-lapsed',
+          count: 1,
+          alarm: expect.any(String),
+          detail: expect.stringContaining('waiting: Background job until 0'),
+        },
+      }),
+    ]))
+    await othrys.restart()
+    stallClockOffsetMs += 9 * MINUTE
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the restored alarm cadence.' })
+    expect(alarms()).toHaveLength(3)
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the two stopped alarms to repeat at ten minutes',
+      check: () => alarms().length === 5,
+    })
+    expect(firstCounts()).toEqual([
+      1,
+      2,
+    ])
+    expect(secondCounts()).toEqual([
+      1,
+      2,
+    ])
+    await othrys.restart()
+    stallClockOffsetMs += 10 * MINUTE
+    await until({
+      what: 'the persisted stopped counts to reach three',
+      check: () => alarms().length === 7,
+    })
+    expect(firstCounts()).toEqual([
+      1,
+      2,
+      3,
+    ])
+    expect(secondCounts()).toEqual([
+      1,
+      2,
+      3,
+    ])
+    expect(waitCounts()).toEqual([1])
+    stallClockOffsetMs += FOUR_HOURS
+    await until({
+      what: 'the wait alarm to retain its four-hour repeat',
+      check: () => waitCounts().length === 2,
+    })
+    expect(waitCounts()).toEqual([
+      1,
+      2,
+    ])
+    await until({
+      what: 'the stopped count before its explicit explanation',
+      check: () => firstCounts().length === 4,
+    })
+    await workerLine({
+      titan,
+      key: a.id,
+      line: 'needs-you: Explain this stop',
+    })
+    await workerLine({
+      titan,
+      key: a.id,
+      line: 'note: Status explanation ended',
+    })
+    await until({
+      what: 'a fresh alarm after the same-turn explanation ends',
+      check: () => firstCounts().length === 5,
+    })
+    expect(firstCounts()).toEqual([
+      1,
+      2,
+      3,
+      4,
+      1,
+    ])
+    const firstAlarms = alarms().filter(event => event.cardId === a.id)
+    expect(new Set(firstAlarms.map(event => event.id)).size).toBe(5)
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        a.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose the next action',
+      ],
+    })
+    await othrys.restart()
+    stallClockOffsetMs += 9 * MINUTE
+    await observeStallPolls()
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        a.id,
+        '--text',
+        'Continue checking',
+      ],
+    })
+    await titan.chat({ text: 'Read the resumed alarm cadence.' })
+    expect(firstCounts()).toEqual([
+      1,
+      2,
+      3,
+      4,
+      1,
+    ])
+    stallClockOffsetMs += MINUTE
+    await until({
+      what: 'the resumed count to continue consistently after restart',
+      check: () => firstCounts().length === 6,
+    })
+    expect(firstCounts()).toEqual([
+      1,
+      2,
+      3,
+      4,
+      1,
+      2,
+    ])
+  },
+)
+
+test(
+  'an untimed wait survives a silent later turn on the four-hour cadence',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'parked-wait',
+    })
+    await workerLine({
+      titan,
+      key: 'parked-wait',
+      line: 'waiting: Leo schedules the backlog work',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'parked-wait',
+      ],
+    })
+    stallClockOffsetMs += 20 * MINUTE
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the parked work status.' })
+    expect(main.received.some(text => text.includes('stopped:') && text.includes('parked-wait'))).toBe(false)
+    stallClockOffsetMs += FOUR_HOURS
+    await until({
+      what: 'the untimed wait four-hour recheck',
+      check: () => main.received.some(text => text.includes('wait recheck:') && text.includes('Leo schedules')),
+    })
+  },
+)
+
+test.each([
+  { outcome: 'done' },
+  { outcome: 'cancelled' },
+])(
+  '$outcome cards leave the owner waiting list and do not produce stopped alarms',
+  async ({ outcome }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    stallClockOffsetMs = -10 * MINUTE
+    const { worker } = await titan.startTask({ key: 'owner-pause' })
+    const task = await titan.task({ key: 'owner-pause' })
+    await until({
+      what: 'the worker to stop',
+      check: () => worker.answered === 1,
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Approve this result',
+      ],
+    })
+    stallClockOffsetMs = 20 * MINUTE
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the owner decision before ending the task.' })
+    expect(main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
+    await titan.owner({
+      args: [
+        'outcome',
+        task.id,
+        outcome,
+      ],
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
+    await othrys.restart({})
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
+    const before = main.received.length
+    await titan.chat({ text: 'Read the remaining owner decisions.' })
+    stallClockOffsetMs += FOUR_HOURS
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the remaining owner decisions again.' })
+    expect(main.received.slice(before).some(text => text.includes('Waiting on the owner') || text.includes('owner wait:'))).toBe(false)
+  },
+)
+
+test(
+  'a refused turn produces one named alarm until a turn actually runs',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'refused-alarm',
+    })
+    const task = await titan.task({ key: 'refused-alarm' })
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({text}) => text.includes('Brief for refused-alarm'),
+      refuse: true,
+      refusalReason: 'Synthetic harness refusal',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        task.id,
+        '--harness',
+        'codex',
+      ],
+    })
+    await until({
+      what: 'the refusal alarm to name the error',
+      check: () => main.received.some(text => text.includes('refused') && text.includes('Synthetic harness refusal')),
+    })
+    const alarms = () => readEvents({
+      titanId: titan.id,
+      cardId: task.id,
+      types: ['task.worker-alarm'],
+    })
+    await until({
+      what: 'the refusal alarm to be durable',
+      check: () => alarms().length === 1,
+    })
+    stallClockOffsetMs += 30 * MINUTE
+    await othrys.restart()
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the refused worker status.' })
+    expect(alarms()).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Run after the refusal',
+      ],
+    })
+    await until({
+      what: 'a real turn without a status to resume ordinary alarms',
+      check: () => alarms().length >= 2,
+    })
+    expect(alarms().at(-1)?.data).toMatchObject({
+      kind: 'stopped',
+      count: 1,
+    })
+  },
+)
+
+test(
   'idle observations and transcript writes do not postpone the turn-end alarm',
   async () => {
     const {
@@ -236,18 +581,6 @@ test.each([
     })
     stallClockOffsetMs += 2 * STALL_MS
     await observeStallPolls()
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        task.id,
-        '--to-owner',
-        '--actor',
-        'titan',
-        '--text',
-        'Choose the export format',
-      ],
-    })
     const before = main.received.length
     await workerLine({
       titan,
@@ -611,11 +944,51 @@ test.each([
       check: () => {
         const state = loadTitan({ titanId: titan.id }).state
 
-        return tasks.every(task => state.cards[task.id]?.workerLog?.rechecked?.count === 2)
+        return tasks.every(task => readEvents({
+          titanId: titan.id,
+          cardId: task.id,
+          types: ['task.worker-alarm'],
+        })
+          .some(event => (event.data as { count?: number }).count === 2))
           && state.cards.$titan?.activity !== 'working'
           && Object.keys(state.helper?.runs ?? {}).length === 0
       },
     })
+
+    const saved = readEvents({
+      titanId: titan.id,
+      types: ['task.worker-alarm'],
+    })
+    expect(saved).toHaveLength(6)
+    expect(saved).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        cardId: tasks[0]!.id,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        data: expect.objectContaining({
+          kind: 'wait-lapsed',
+          count: 2,
+          detail: expect.stringContaining('waiting:'),
+        }),
+      }),
+      expect.objectContaining({
+        cardId: tasks[1]!.id,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        data: expect.objectContaining({
+          kind: 'wait-lapsed',
+          count: 2,
+          detail: expect.stringContaining('waiting:'),
+        }),
+      }),
+      expect.objectContaining({
+        cardId: tasks[2]!.id,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        data: expect.objectContaining({
+          kind: 'wait-lapsed',
+          count: 2,
+          detail: expect.stringContaining('waiting:'),
+        }),
+      }),
+    ]))
 
     await othrys.restart({ restored: titan })
     stallClockOffsetMs += MINUTE
@@ -787,6 +1160,14 @@ test(
         .find(run => run.tasks.includes(task.id)),
     })
     expect(granted).toBeDefined()
+    await until({
+      what: 'the helper-delivered alarm to be durable',
+      check: () => readEvents({
+        titanId: titan.id,
+        cardId: task.id,
+        types: ['task.worker-alarm'],
+      }).length === 1,
+    })
     await observeStallPolls()
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
   },

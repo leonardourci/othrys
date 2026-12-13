@@ -1,3 +1,4 @@
+import { taskDone } from '#tasks/select.ts'
 import { dirname } from 'node:path'
 import { contextReportStatus, turnNotes } from './context-notes.ts'
 import { recordContext, recordFiles } from './file-context.ts'
@@ -47,7 +48,7 @@ const WAKE_UPDATE_CHARS = 6000
 const QUIET_RULE = `If none of this needs the owner, reply only ${QUIET_REPLY}. A result (ready for review, merged, findings, or a failure or blocker you cannot clear, including a failed retry the owner must act on) always gets a reply.`
 
 export function ownerWaitingText({ state }: { state: TitanState }): string {
-  const waiting = Object.values(state.cards).filter(card => card.needsYou?.audience === 'owner')
+  const waiting = Object.values(state.cards).filter(card => !taskDone({ card }) && card.needsYou?.audience === 'owner')
 
   return waiting.length ? `Waiting on the owner (${waiting.length}):\n${waiting.slice(
     0,
