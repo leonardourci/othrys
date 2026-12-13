@@ -381,6 +381,11 @@ test(
       key: 'parked-wait',
       line: 'waiting: Leo schedules the backlog work',
     })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => held.release())
     await titan.owner({
       args: [
         'task',
@@ -393,6 +398,11 @@ test(
     await titan.chat({ text: 'Read the parked work status.' })
     expect(main.received.some(text => text.includes('stopped:') && text.includes('parked-wait'))).toBe(false)
     stallClockOffsetMs += FOUR_HOURS
+    await observeStallPolls()
+    await titan.chat({ text: 'Read the still-running parked work.' })
+    await observeStallPolls()
+    expect(main.received.some(text => text.includes('wait recheck:') && text.includes('Leo schedules'))).toBe(false)
+    held.release()
     await until({
       what: 'the untimed wait four-hour recheck',
       check: () => main.received.some(text => text.includes('wait recheck:') && text.includes('Leo schedules')),

@@ -410,8 +410,15 @@ export function createStallChecks({
 
     const latest = card.workerLog?.latest
     const current = currentWorkerLine({ card })
+    const key = sessionId({ agent: card.agent })
+    const entry = live.get(key)
+    const working = entry?.activity === 'working' || agentActivity({
+      card,
+      cards: state.cards,
+      sessions: state.sessions,
+    }) === 'working'
 
-    if (current?.code === 'waiting') {
+    if (current?.code === 'waiting' && !working) {
       const id = `wait:${card.id}:${current.at}:${current.gen}:${current.off}`
 
       return now >= declaredWaitDeadline({ line: current }) ? [
@@ -424,9 +431,6 @@ export function createStallChecks({
         },
       ] : []
     }
-
-    const key = sessionId({ agent: card.agent })
-    const entry = live.get(key)
 
     if (entry?.activity !== 'working') {
       if (latest && current?.code === 'done') {
