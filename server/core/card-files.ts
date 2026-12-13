@@ -38,13 +38,6 @@ const CARD_HISTORIES: Rule[] = [
     ],
     keepInState: ({ item }) => item.state === 'queued' || item.state === 'delivery_unknown',
   },
-  {
-    path: [
-      'card',
-      'asks',
-    ],
-    keepInState: ({ item }) => !item.answered,
-  },
 ]
 
 const TITAN_HISTORIES: Rule[] = [

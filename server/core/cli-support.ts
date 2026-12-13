@@ -590,13 +590,9 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'task.ask.escalated': return `Escalated ${event.data.ask} to the owner${event.data.question ? `: ${event.data.question}` : ''}`
     case 'task.launched': return `Started through ${event.data.via} in ${event.data.folder ?? 'unknown folder'}`
     case 'titan.dispatch-proposed': return `Proposed dispatch change: ${event.data.summary}`
-    case 'titan.dispatch-progress': return `Owner question ${event.data.status}${event.data.error ? `: ${event.data.error}` : ''}`
+    case 'titan.dispatch-progress': return `Settings proposal ${event.data.status}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'titan.dispatch-resolved': return `Dispatch proposal ${event.data.action}`
     case 'titan.message':
-      if (event.data.liftsHold) {
-        return `Titan lifted Hold on ${event.data.answers}: ${event.data.text}`
-      }
-
       return `${event.actor === TITAN_ACTOR ? 'Titan' : event.data.action === 'worker' ? 'Create a worker' : 'Send to Titan'}: ${event.data.text}${event.data.details ? ` (${event.data.details})` : ''}`
     case 'titan.agent-used': return `Agent ${event.data.model ?? event.data.harness}`
     case 'titan.delivered': return `Titan turn in ${event.data.session}`

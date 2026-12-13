@@ -1,10 +1,11 @@
+import type { Ask } from '#store/legacy-questions.ts'
 import type { SourceObservation } from '#tasks/observations.ts'
 import { EVENT_VERSION, type EventBase } from '#store/events.ts'
 import type { ViewEvent, ViewPreferences } from '#preferences/model.ts'
 import type { TitanProject, TaskCopy } from '#projects/model.ts'
-import type { OwnerAsk, AnswerMessage, Ask, PushedEvent, ObservedEvent, RepliedEvent, NotedEvent, SavedLabelColor, Card, ReminderRepeat } from '#tasks/model.ts'
+import type { OwnerAsk, AnswerMessage, PushedEvent, ObservedEvent, RepliedEvent, NotedEvent, SavedLabelColor, Card, ReminderRepeat } from '#tasks/model.ts'
 import type { LandingRule, LinkedEvent, OutcomeEvent } from '#tasks/delivery/model.ts'
-import type { TaskQueue, AgentLaunch, DispatchProposal, AgentConfig, SteeringEvent, SessionEvent, SessionObservedEvent, PermissionEvent, AgentSession } from '#workers/model.ts'
+import type { TaskQueue, AgentLaunch, DispatchProposal, AgentConfig, SteeringEvent, SessionEvent, SessionObservedEvent, AgentSession } from '#workers/model.ts'
 import type { TitanConfig, TitanMessage, TitanOperation, TitanStatus, ChatEvent } from '#titan/model.ts'
 import type { ProjectRefresh } from '#projects/refresh-types.ts'
 import type { HelperChange, HelperState } from '#routine-helper/state.ts'
@@ -409,7 +410,10 @@ export type TitanEvent =
   | SessionObservedEvent
   | TitanChange
   | ChatEvent
-  | PermissionEvent
+  | (EventBase & {
+    type: 'task.permission'
+    data: Record<string, unknown>
+  })
 
 export type EventType = TitanEvent['type']
 
@@ -527,7 +531,6 @@ export interface TitanState {
   titanMessages?: TitanMessage[]
   // The page's stand-in for titanMessages: the owner's latest message to Titan.
   titanOwnerMessage?: Pick<TitanMessage, 'id' | 'task' | 'text'>
-  questionReminders?: Record<string, string>
   titanAgent?: import('#workers/model.ts').AgentConfig
   // Every session Titan has been configured with, oldest first.
   titanSessions?: string[]

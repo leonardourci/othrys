@@ -1,3 +1,4 @@
+import { migrateLegacyQuestions } from '#store/legacy-questions.ts'
 import { isDeepStrictEqual } from 'node:util'
 import type { TitanEvent, TitanState } from './model.ts'
 import { emptyTitan } from './reducer.ts'
@@ -1039,6 +1040,8 @@ export function assembleNative({
       value.undone,
     )
   }
+
+  migrateLegacyQuestions({ state })
 
   for (const session of Object.values(state.sessions)) {
     projectSession({

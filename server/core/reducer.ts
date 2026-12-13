@@ -12,8 +12,6 @@ import { applySteering } from '#workers/steering.ts'
 import { applyDependencies } from '#tasks/dependencies.ts'
 import { applyQueue } from '#workers/queue.ts'
 import { applyReminder, stopReminders } from '#tasks/reminders.ts'
-import { applyPermission } from '#workers/permission-rules.ts'
-import { applyAsk } from '#tasks/ask-reducer.ts'
 import { applyHelper } from '#routine-helper/state.ts'
 import { applyTitan } from '#titan/reduce.ts'
 import { applyProject } from '#projects/reduce.ts'
@@ -106,14 +104,6 @@ function apply({
     state,
     event,
   })
-    || applyPermission({
-      state,
-      event,
-    })
-    || applyAsk({
-      state,
-      event,
-    })
     || applyHelper({
       state,
       event,

@@ -29,7 +29,6 @@ import { recordCompaction } from '#workers/compaction/record.ts'
 import { WORKER_RESUME, findWorkerTurnToResume, closedTask, toolApplicationReady } from '#workers/host.ts'
 import type { createHostedDelivery } from '#workers/hosted-delivery.ts'
 import type { AgentRef } from '#workers/model.ts'
-import type { createPermissionBridge } from '#workers/permission-bridge.ts'
 import { decideReply } from '#workers/reply-rules.ts'
 import { pendingSteering, steeringHeld } from '#workers/steering.ts'
 import { sweepTaskProcesses } from './task-runtime.ts'
@@ -45,7 +44,6 @@ export function createHostRecovery({
   note,
   interrupt,
   endOperation,
-  expireOrphans,
   send,
   helper,
   releaseCompact,
@@ -72,7 +70,6 @@ export function createHostRecovery({
     resumeAttemptId?: string
   }): void
   endOperation: ReturnType<typeof createTitanOperations>['endOperation']
-  expireOrphans: ReturnType<typeof createPermissionBridge>['expireOrphans']
   send: ReturnType<typeof createHostedDelivery>['send']
   helper: ReturnType<typeof createRoutineHelper>
   releaseCompact: ReturnType<typeof createCompactionControl>['releaseCompact']
@@ -267,8 +264,6 @@ export function createHostRecovery({
             })
           }
         }
-
-        expireOrphans({ writer })
 
         for (const session of Object.values(writer.state.sessions ?? {})) {
           const wasWorking = (session.sessionActivity ?? session.activity) === 'working'

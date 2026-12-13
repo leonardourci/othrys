@@ -242,7 +242,6 @@ export function createServerCommands({
       'oracle',
       'reply',
       'task-message',
-      'answer',
       'agent',
       'catalog',
       'titans',
@@ -369,7 +368,6 @@ export function createServerCommands({
             send,
             fail,
             titanId,
-            agents,
             kick,
           })
         } else if (name === 'titans') {
