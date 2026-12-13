@@ -105,6 +105,7 @@ export function titanMessages({
   transcript,
   provider,
   boundaries = false,
+  titanRole = 'assistant',
   waiting,
   receipts = true,
 }: {
@@ -112,6 +113,7 @@ export function titanMessages({
   transcript: ThreadEntry[]
   provider?: string
   boundaries?: boolean
+  titanRole?: string
   // Why the owner's queued messages wait, when Othrys knows.
   waiting?: string
   // Only a Titan Othrys runs reports when it took a message.
@@ -193,7 +195,7 @@ export function titanMessages({
 
   for (const message of messages) {
     const report = !message.toOwner && reportActor({ actor: message.actor })
-    const role = message.actor === TITAN_ACTOR ? 'assistant' : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
+    const role = message.actor === TITAN_ACTOR ? titanRole : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
     const copies = deliveredWords({ message })
     const entered = message.enteredText ?? message.text
     const shown = message.details ? `${entered}\n\n${message.details}` : entered

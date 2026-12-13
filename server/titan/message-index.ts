@@ -13,18 +13,27 @@ export interface MessageIndex {
   positionsByDeliveredWords: Map<string, number[]>
 }
 
-const indexesByMessageList = new WeakMap<TitanMessage[], MessageIndex>()
+const indexesByMessageList = new WeakMap<TitanMessage[], Map<string, MessageIndex>>()
 
-export function messageIndex({ state }: { state: TitanState }): MessageIndex {
+export function messageIndex({
+  state,
+  task,
+}: {
+  state: TitanState
+  task?: string
+}): MessageIndex {
   const records = state.titanMessages ?? []
   const titan = titanConfig({ state }).titan.id
-  const known = indexesByMessageList.get(records)
+  const scope = `${titan}\0${task ?? ''}`
+  const indexes = indexesByMessageList.get(records) ?? new Map<string, MessageIndex>()
+  const known = indexes.get(scope)
 
-  if (known?.titan === titan) {
+  if (known) {
     return known
   }
 
-  const oldestFirst = records.filter(message => message.titan === titan)
+  const oldestFirst = records.filter(message => message.titan === titan
+    && (task === undefined || message.task === task))
     .sort((
       a,
       b,
@@ -62,9 +71,13 @@ export function messageIndex({ state }: { state: TitanState }): MessageIndex {
     positions,
     positionsByDeliveredWords,
   }
+  indexes.set(
+    scope,
+    index,
+  )
   indexesByMessageList.set(
     records,
-    index,
+    indexes,
   )
 
   return index

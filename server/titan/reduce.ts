@@ -250,6 +250,16 @@ export function applyTitan({
       ...(state.titanMessages ?? []),
       message,
     ]
+    const titanCard = state.cards[TITAN_CARD]
+
+    if (!event.data.task && ownerActor({ actor: event.actor }) && titanCard?.needsYou) {
+      titanCard.needsYou = null
+      touch({
+        card: titanCard,
+        event,
+      })
+    }
+
     const card = event.data.task ? state.cards[event.data.task] : undefined
 
     if (card) {
