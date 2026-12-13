@@ -14,7 +14,7 @@ const SCRIPT_SOURCE = join(
   'hooks',
   SCRIPT,
 )
-// KEEP: Claude Code command hooks replace its built-in worktree handling.
+// KEEP: Worktree hooks would replace Claude Code's built-in worktree handling.
 const EVENTS: Record<Harness, string[]> = {
   claude: [
     'SessionStart',

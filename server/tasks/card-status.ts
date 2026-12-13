@@ -96,12 +96,10 @@ export function workerGap({ card }: { card: Card }): string {
 }
 
 export const statusLabel = ({ status }: { status: CardStatus }) => {
-  const text = status.text.replace(
+  return status.text.replace(
     /^./,
     c => c.toUpperCase(),
   )
-
-  return text
 }
 
 interface CardUpdate {

@@ -286,10 +286,6 @@ async function landBranch({
     refuse({ message: `task ${card.id} no longer lands as a branch` })
   }
 
-  requireLander({
-    meta,
-  })
-
   if (meta.id !== undefined && Object.hasOwn(
     latest.eventIds,
     meta.id,
