@@ -268,7 +268,13 @@ export function createStallChecks({
     }
   }
 
-  const lastDelivery = ({ stall, card }: { stall: StallItem; card?: Card }) => {
+  const lastDelivery = ({
+    stall,
+    card,
+  }: {
+    stall: StallItem
+    card?: Card
+  }) => {
     if (stall.kind !== 'stopped' && stall.kind !== 'wait recheck') {
       return stalled.get(stall.id)
     }
@@ -301,7 +307,10 @@ export function createStallChecks({
     now: number
     card?: Card
   }) => {
-    const fired = lastDelivery({ stall, card })
+    const fired = lastDelivery({
+      stall,
+      card,
+    })
 
     if (!fired) {
       return true
@@ -714,7 +723,10 @@ export function createStallChecks({
       ...uncovered,
     ].map(item => ({
       ...item,
-      count: (lastDelivery({ stall: item, card: state.cards[item.card] })?.count ?? 0) + 1,
+      count: (lastDelivery({
+        stall: item,
+        card: state.cards[item.card],
+      })?.count ?? 0) + 1,
       reset: state.cards[item.card]?.workerAlarmReset ?? '',
     }))
 
