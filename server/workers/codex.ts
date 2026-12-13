@@ -644,7 +644,7 @@ const initialize = ({ rpc }: { rpc: ReturnType<typeof connection> }) => rpc
         name: 'othrys',
         version: '0.0.0',
       },
-      capabilities: null,
+      capabilities: { experimentalApi: true },
     },
   })
   .then(() => rpc.notify({ method: 'initialized' }))
