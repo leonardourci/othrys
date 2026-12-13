@@ -137,7 +137,6 @@ export function useTitanDispatch({ command }: { command: Command }) {
       'account',
       'model',
       'effort',
-      'mode',
       'fast',
     ] as const) {
       if (field in patch) {

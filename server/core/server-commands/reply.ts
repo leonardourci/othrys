@@ -5,7 +5,6 @@ import type { TitanState } from '#core/model.ts'
 import type { createServerWorkers } from '#core/server-workers.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-// `reply`, `task-message`, `answer` and `agent`: sent to the card's agent through the reply command, which answers with the receipt.
 export function replyCommand({
   ws,
   id,
@@ -27,19 +26,16 @@ export function replyCommand({
   startWorker: ReturnType<typeof createServerWorkers>['startWorker']
 }) {
   const agent = name === 'agent'
-  const answering = name === 'answer'
 
   const valid = agent
     ? args.length === 4 && !!args[3]
-    : answering
-      ? args.length === 5 && args.every(Boolean) && args[2].length <= 32000
-      : args.length === 3 && !!args[2] && args[1].length <= 32000
+    : args.length === 3 && !!args[2] && args[1].length <= 32000
 
   if (!valid) {
     throw new TitanError({
       message: agent
         ? 'agent expects card, setting, value and idempotency key'
-        : answering ? 'answer expects card, request key, answer, idempotency key and request id' : 'reply expects card, text and idempotency key',
+        : 'reply expects card, text and idempotency key',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -75,30 +71,18 @@ export function replyCommand({
         args[2]!,
       ],
     ]
-    : answering
-      ? [
-        [
-          'reply',
-          card.id,
-          `--answer=${args[1]}`,
-          `--json=${args[2]}`,
-          `--idempotency-key=${args[3]}`,
-          `--seen=${args[4]}`,
-        ],
-        [],
-      ]
-      : [
-        [
-          'reply',
-          card.id,
-          '--text',
-          args[1],
-          '--idempotency-key',
-          args[2],
-          ...(name === 'task-message' ? ['--task-message'] : []),
-        ],
-        [],
-      ]
+    : [
+      [
+        'reply',
+        card.id,
+        '--text',
+        args[1],
+        '--idempotency-key',
+        args[2],
+        ...(name === 'task-message' ? ['--task-message'] : []),
+      ],
+      [],
+    ]
 
   if (closed()) {
     return fail({

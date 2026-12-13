@@ -30,8 +30,6 @@ import type { createHostedDelivery } from './hosted-delivery.ts'
 import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
-import type { createPermissionBridge } from './permission-bridge.ts'
-import { permissionEvent } from './permission-rules.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
@@ -149,8 +147,6 @@ export interface LiveSessionScope {
     task?: string
     steeringWorker?: string
   }): NodeJS.ProcessEnv
-  expireEntry: ReturnType<typeof createPermissionBridge>['expireEntry']
-  askPermission: ReturnType<typeof createPermissionBridge>['askPermission']
   pendingSteeringIds: ReturnType<typeof createSteeringDelivery>['pendingSteeringIds']
   inboxNotice: ReturnType<typeof createSteeringDelivery>['inboxNotice']
   markRead: ReturnType<typeof createSteeringDelivery>['markRead']
@@ -173,7 +169,6 @@ export function createLiveSessions({
   note,
   record,
   folderOf,
-  expireEntry,
 }: LiveSessionScope & { getOwner(): TaskSessionOwner }) {
   const retire = ({
     key,
@@ -198,7 +193,6 @@ export function createLiveSessions({
     }
 
     clearTimeout(entry.idle)
-    expireEntry({ entry })
 
     if (live.get(key) === entry) {
       live.delete(key)
@@ -305,14 +299,12 @@ export function createLiveSessions({
     const currentOwner = () => entry.owner ?? getOwner()
     const closing: LiveSessionScope['closing'] = () => currentOwner().closing()
     const streamed: LiveSessionScope['streamed'] = ({ ...input }) => currentOwner().streamed(input)
-    const write: LiveSessionScope['write'] = ({ ...input }) => currentOwner().write(input)
     const note: LiveSessionScope['note'] = ({ ...input }) => currentOwner().note(input)
     const record: LiveSessionScope['record'] = ({ ...input }) => currentOwner().record(input)
     const interrupt: LiveSessionScope['interrupt'] = ({ ...input }) => currentOwner().interrupt(input)
     const folderOf: LiveSessionScope['folderOf'] = ({ ...input }) => currentOwner().folderOf(input)
     const providerOf: LiveSessionScope['providerOf'] = ({ ...input }) => currentOwner().providerOf(input)
     const environment: LiveSessionScope['environment'] = ({ ...input }) => currentOwner().environment(input)
-    const askPermission: LiveSessionScope['askPermission'] = ({ ...input }) => currentOwner().askPermission(input)
     const pendingSteeringIds: LiveSessionScope['pendingSteeringIds'] = ({ ...input }) => currentOwner().pendingSteeringIds(input)
     const inboxNotice: LiveSessionScope['inboxNotice'] = ({ ...input }) => currentOwner().inboxNotice(input)
     const markRead: LiveSessionScope['markRead'] = ({ ...input }) => currentOwner().markRead(input)
@@ -665,25 +657,7 @@ export function createLiveSessions({
 
       for await (const received of entry.session.run({
         input: input(),
-        permission: ({
-          id,
-          tool,
-          input,
-          signal,
-          description,
-          questions,
-          form,
-        }) => askPermission({
-          id,
-          key,
-          entry,
-          tool,
-          input,
-          signal,
-          description,
-          questions,
-          form,
-        }),
+
       })) {
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
@@ -853,34 +827,6 @@ export function createLiveSessions({
             card: card.id,
             ids,
             taken: confirmed.at,
-          })
-          continue
-        }
-
-        if (typeof activity === 'object' && activity.type === 'answer') {
-          await write({
-            fn: ({ writer }) => {
-              const current = writer.state.cards[card.id]
-              const request = current?.permissions?.find(request =>
-                request.nativeId === activity.receipt.permission && request.session === key)
-
-              if (request && request.status !== 'pending') {
-                writer.append({
-                  event: permissionEvent({
-                    state: writer.state,
-                    card: current,
-                    request: {
-                      ...request,
-                      delivery: activity.receipt.phase,
-                    },
-                    meta: {
-                      at: at(),
-                      actor: 'othrys',
-                    },
-                  }),
-                })
-              }
-            },
           })
           continue
         }

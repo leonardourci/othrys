@@ -237,35 +237,6 @@ export function createConnectionRequests({
         })
       }
 
-      if (name === 'task' && args[0] === 'defer-question') {
-        const until = argument({
-          args,
-          flag: '--until',
-        })
-
-        if (until !== undefined && until !== 'clear') {
-          const normalized = reminderTime({
-            when: until,
-            now: new Date().toISOString(),
-          })
-          const original = args
-          args = original.map((
-            value,
-            index,
-          ) => {
-            if (original[index - 1] === '--until') {
-              return normalized
-            }
-
-            if (value.startsWith('--until=')) {
-              return `--until=${normalized}`
-            }
-
-            return value
-          })
-        }
-      }
-
       // The page keeps no event ids, so a Titan message or agent change confirms only from its receipt.
       const confirmed = savedReply({
         command: {

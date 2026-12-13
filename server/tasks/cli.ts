@@ -69,7 +69,7 @@ function cardDetail({
     detail.settings = card.settings
   }
 
-  detail.permissions = card.permissions?.length ? card.permissions : 'none'
+  detail.needsYou = card.needsYou ?? 'none'
   detail.attention = card.attention.length ? card.attention : 'none'
   detail.links = card.links.length
     ? card.links.map(l => ({

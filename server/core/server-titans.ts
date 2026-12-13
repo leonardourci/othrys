@@ -15,10 +15,10 @@ export interface TitanProjectSummary {
   name: string
   path?: string
   live: number
-  asks: number
+  needsYou: number
 }
 export interface TitanSummary {
-  asks?: number
+  needsYou?: number
   polis?: string
   creationAttempt?: string
   identity?: string

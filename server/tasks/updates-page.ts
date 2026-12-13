@@ -77,6 +77,13 @@ export function readUpdateEvents({
   before?: number
   limit: number
 }): TitanEvent[] {
+  const state = loadTitan({ titanId }).state
+  const migrated = new Map((state.titanMessages ?? []).filter(message =>
+    /^legacy-(?:owner|permission|reply):/.test(message.id)).map(message => [
+    message.id,
+    message,
+  ]))
+
   const shown = ({ event }: { event: TitanEvent }) => {
     const tasks = updateTasks({ event })
 
@@ -100,7 +107,27 @@ export function readUpdateEvents({
       descending: true,
       limit: batch,
     })
-    found.push(...read.filter(event => shown({ event })))
+    const projected = read.map(event => {
+      const questionId = event.type === 'task.asked' ? event.data.id
+        : event.type.startsWith('task.ask.') ? (event.data as { ask?: string }).ask : undefined
+      const legacyId = questionId ? `legacy-owner:${event.cardId}:${questionId}`
+        : event.type === 'task.permission' && typeof event.data.id === 'string'
+          ? `legacy-permission:${event.cardId}:${event.data.id}`
+          : event.type === 'task.steering.queued' ? `legacy-reply:${event.cardId}:${event.data.message.id}` : undefined
+      const message = legacyId ? migrated.get(legacyId) : undefined
+
+      if (!message || message.at !== event.at) {
+        return event
+      }
+
+      return {
+        ...event,
+        actor: message.actor,
+        type: 'titan.message' as const,
+        data: message,
+      }
+    })
+    found.push(...projected.filter(event => shown({ event })))
     moreEvents = read.length === batch
     cursor = read.at(-1)?.seq
   }

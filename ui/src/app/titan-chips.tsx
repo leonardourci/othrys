@@ -18,11 +18,11 @@ const PANEL_GAP = 6
 const VIEWPORT_GAP = 8
 
 export const titanWaiting = ({ titan }: { titan: TitanSummary }) =>
-  titan.asks ?? titan.projects.reduce(
+  titan.needsYou ?? titan.projects.reduce(
     (
       count,
       project,
-    ) => count + project.asks,
+    ) => count + project.needsYou,
     0,
   )
 
@@ -428,7 +428,7 @@ function OtherTitan({
             })}
           >
             <span>{project.name}</span>
-            <span className="flex-none!"><WaitingCount count={project.asks} /></span>
+            <span className="flex-none!"><WaitingCount count={project.needsYou} /></span>
           </Button>
         ))}
       </div>

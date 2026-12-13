@@ -6,14 +6,11 @@ import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
-import type { Question } from './model.ts'
-import { form } from './native-prompts.ts'
-import { othrysHome } from '#store/paths.ts'
 import { imageBytes } from './input.ts'
 import { nativeSession, type NativeEvent, type NativeSession } from './native-session.ts'
 import { compactCommand } from './compact-command.ts'
 import { object, count, taskContext, textContent } from './transcript-usage.ts'
-import type { TranscriptUsageReader, AskPermission, HostedInput, HostedCompaction, HostedText, HostedTool, HostedThinking, HostedUsage, ModelOption, PermissionDecision, Provider } from './provider.ts'
+import type { TranscriptUsageReader, HostedInput, HostedCompaction, HostedText, HostedTool, HostedThinking, HostedUsage, ModelOption, Provider } from './provider.ts'
 
 export type SpawnCodex = ({
   cwd,
@@ -27,21 +24,13 @@ type ObjectValue = Record<string, unknown>
 // JSON-RPC's code for a method the app-server does not have.
 const METHOD_NOT_FOUND = -32601
 // Codex's never with full access is Othrys's bypass permissions.
-const NEVER = 'never', ON_REQUEST = 'on-request', BYPASS = 'bypassPermissions'
-const FULL_ACCESS = 'danger-full-access', WORKSPACE_WRITE = 'workspace-write'
+const NEVER = 'never'
+const FULL_ACCESS = 'danger-full-access'
 const TITAN_MULTI_AGENT_OVERRIDES = {
   'features.multi_agent': false,
   'features.multi_agent_v2': false,
 }
 
-// The server requests Othrys answers, each shown to the owner as this tool.
-const TOOLS: Record<string, string> = {
-  'item/commandExecution/requestApproval': 'Command',
-  'item/fileChange/requestApproval': 'File change',
-  'item/permissions/requestApproval': 'Turn permissions',
-  'item/tool/requestUserInput': 'Question',
-  'mcpServer/elicitation/request': 'MCP input',
-}
 const VIEW_ITEMS = [
   'userMessage',
   'hookPrompt',
@@ -54,7 +43,6 @@ const VIEW_ITEMS = [
   'exitedReviewMode',
   'contextCompaction',
 ]
-const ASKS = Object.keys(TOOLS)
 const REQUEST_TIMEOUT_MS = 30_000
 // Opening a thread first starts every configured MCP server and plugin, which can take minutes.
 const OPEN_TIMEOUT_MS = 300_000
@@ -74,68 +62,6 @@ const TOOL_ITEMS = [
   'collabAgentToolCall',
   'webSearch',
 ]
-// Protocol ids a person never needs to judge a request.
-const HIDDEN = [
-  'threadId',
-  'turnId',
-  'itemId',
-  'approvalId',
-  'startedAtMs',
-]
-
-// Codex's own request fields plus the neutral `display` (its command without the shell wrapper) and `paths`.
-function approvalInput({
-  params,
-  item,
-  method,
-}: {
-  params: ObjectValue
-  item?: ObjectValue
-  method: string
-}): ObjectValue {
-  const shown = Object.fromEntries(Object.entries(params).filter(([key]) => !HIDDEN.includes(key)))
-  const actions = Array.isArray(params.commandActions) ? params.commandActions : []
-  const display = actions.length === 1 ? object({ value: actions[0] }).command : undefined
-  const changes = item?.changes ?? params.changes
-  const paths = Array.isArray(changes)
-    ? changes.flatMap(change => {
-      const path = object({ value: change }).path
-
-      return typeof path === 'string' ? [path] : []
-    })
-    : undefined
-
-  return {
-    ...shown,
-    ...(method === 'item/permissions/requestApproval' ? { scope: 'turn' } : {}),
-    ...(item?.changes ? { changes: item.changes } : {}),
-    ...(typeof display === 'string' ? { display } : {}),
-    ...(paths ? { paths } : {}),
-  }
-}
-
-// request_user_input questions; one without options takes typed text only.
-function userQuestions({ value }: { value: unknown }): (Question & { id: string })[] {
-  return (Array.isArray(value) ? value : []).flatMap(raw => {
-    const q = object({ value: raw })
-    const options = (Array.isArray(q.options) ? q.options : []).map(o => object({ value: o })).filter(o => typeof o.label === 'string')
-
-    return typeof q.id === 'string' && typeof q.question === 'string'
-      ? [
-        {
-          id: q.id,
-          question: q.question,
-          ...(typeof q.header === 'string' && q.header ? { header: q.header } : {}),
-          ...(q.isSecret === true ? { secret: true } : {}),
-          options: options.map(o => ({
-            label: o.label as string,
-            ...(typeof o.description === 'string' && o.description ? { description: o.description } : {}),
-          })),
-        },
-      ]
-      : []
-  })
-}
 
 // Every way Codex names a command, so Stop can find the process whichever the shell was started with.
 function commandLines({ item }: { item: ObjectValue }): string[] {
@@ -175,14 +101,8 @@ function connection({
     completed: boolean
   }): void
 }) {
-  let permission: AskPermission | undefined, activeThread: string | undefined
+  let activeThread: string | undefined
   let emit: ({ event }: { event: NativeEvent }) => void = () => {}
-  const approvals = new Map<string | number, {
-    abort: AbortController
-    thread: unknown
-    turn: unknown
-  }>()
-  const items = new Map<string, ObjectValue>()
   const background = new Map<string, {
     id: string
     type: string
@@ -323,11 +243,6 @@ function connection({
 
     failure = error
 
-    for (const { abort } of approvals.values()) {
-      abort.abort()
-    }
-
-    approvals.clear()
     end({ error })
 
     for (const request of pending.values()) {
@@ -377,143 +292,21 @@ function connection({
           if (message.id !== undefined) {
             const id = message.id
 
-            if ((typeof id !== 'string' && typeof id !== 'number') || approvals.has(id)) {
-              return
-            }
-
-            if (!ASKS.includes(message.method)) {
-              write({
-                message: {
-                  id,
-                  error: {
-                    code: -32601,
-                    message: 'Othrys cannot answer this request yet',
-                  },
+            write({
+              message: {
+                id,
+                error: {
+                  code: METHOD_NOT_FOUND,
+                  message: 'Othrys runs without interactive permission or user-input requests; ask in plain text.',
                 },
-              })
-
-              return
-            }
-
-            const params = object({ value: message.params })
-            const abort = new AbortController()
-            approvals.set(
-              id,
-              {
-                abort,
-                thread: params.threadId,
-                turn: params.turnId,
               },
-            )
-            const item = typeof params.itemId === 'string' ? items.get(params.itemId) : undefined
-            const method = message.method
-            const asked = method === 'item/tool/requestUserInput'
-              ? userQuestions({ value: params.questions })
-              : []
-            const elicitation = method === 'mcpServer/elicitation/request'
-            const fields = elicitation
-              ? form({
-                payload: {
-                  requested_schema: params.requestedSchema,
-                  mode: params.mode,
-                },
-              })
-              : undefined
-            const input = approvalInput({
-              params,
-              item,
-              method,
             })
-            const nativeId = `${typeof id}:${id}`
-            const answer = permission && params.threadId === activeThread ? permission({
-              id: nativeId,
-              tool: TOOLS[method]!,
-              input,
-              signal: abort.signal,
-              ...(typeof params.reason === 'string' ? { description: params.reason } : {}),
-              ...(asked.length ? { questions: asked } : {}),
-              ...(fields ? { form: fields } : {}),
-            }) : Promise.resolve({
-              behavior: 'deny' as const,
-              message: '',
-            })
-
-            const respond = ({ decision }: { decision: PermissionDecision }) => {
-              if (!failure && approvals.get(id)?.abort === abort) {
-                approvals.delete(id)
-                const allow = decision.behavior === 'allow'
-                const requested = object({ value: params.permissions })
-                const permissions = Object.fromEntries(
-                  Object.entries(requested).filter(([
-                    , value,
-                  ]) => value !== null),
-                )
-                const result = method === 'item/permissions/requestApproval'
-                  ? {
-                    permissions: allow ? permissions : {},
-                    scope: 'turn',
-                  }
-                  : method === 'item/tool/requestUserInput'
-                    ? {
-                      answers: allow
-                        ? Object.fromEntries(asked.map((
-                          q,
-                          i,
-                        ) => [
-                          q.id,
-                          { answers: decision.answers?.[i] ?? [] },
-                        ]))
-                        : {},
-                    }
-                    : elicitation
-                      ? allow ? {
-                        action: 'accept',
-                        content: decision.values ?? {},
-                      } : { action: 'decline' }
-                      : { decision: allow ? 'accept' : 'decline' }
-                write({
-                  message: {
-                    id,
-                    result,
-                  },
-                })
-                emit({
-                  event: {
-                    type: 'answer-submitted',
-                    id: nativeId,
-                  },
-                })
-              }
-            }
-
-            void answer.then(
-              decision => respond({ decision }),
-              () => respond({
-                decision: {
-                  behavior: 'deny',
-                  message: '',
-                },
-              }),
-            )
           } else if (message.method === 'serverRequest/resolved' || message.method === 'turn/completed') {
-            const params = object({ value: message.params })
-            const turn = object({ value: params.turn })
-
-            for (const [
-              id,
-              request,
-            ] of approvals) {
-              if (request.thread === params.threadId && (message.method === 'serverRequest/resolved' ? id === params.requestId : request.turn === turn.id)) {
-                approvals.delete(id)
-                request.abort.abort()
-              }
-            }
-
             if (message.method !== 'turn/completed') {
               return
             }
 
-            items.clear()
+            const params = object({ value: message.params })
             events.push(params)
             wake?.()
           } else if (message.method === 'thread/tokenUsage/updated' || message.method === 'account/rateLimits/updated' || message.method === 'turn/started') {
@@ -574,13 +367,6 @@ function connection({
               })
             }
 
-            if (item.type === 'fileChange' && typeof item.id === 'string') {
-              items.set(
-                item.id,
-                item,
-              )
-            }
-
             if (item.type === 'contextCompaction' || item.type === 'reasoning' || TOOL_ITEMS.includes(String(item.type))) {
               events.push({
                 ...params,
@@ -617,16 +403,13 @@ function connection({
 
   return {
     ended,
-    permissions({
-      ask,
+    observe({
       thread,
       events,
     }: {
-      ask: AskPermission
       thread: string
       events({ event }: { event: NativeEvent }): void
     }) {
-      permission = ask
       activeThread = thread
       emit = events
     },
@@ -861,27 +644,13 @@ const initialize = ({ rpc }: { rpc: ReturnType<typeof connection> }) => rpc
         name: 'othrys',
         version: '0.0.0',
       },
-      capabilities: null,
+      capabilities: { experimentalApi: true },
     },
   })
   .then(() => rpc.notify({ method: 'initialized' }))
 
 const serviceTier = ({ fast }: { fast?: string }) =>
   fast !== undefined ? { serviceTier: fast === 'true' ? 'fast' : 'default' } : {}
-
-const sandboxPolicy = ({
-  mode,
-  env,
-}: {
-  mode: string
-  env: NodeJS.ProcessEnv
-}) => mode === NEVER
-  ? { type: 'dangerFullAccess' }
-  : {
-    type: 'workspaceWrite',
-    writableRoots: [env.OTHRYS_HOME || othrysHome()],
-    networkAccess: true,
-  }
 
 // A shell_environment_policy that inherits only core variables would drop Othrys's own and its git settings, so they are set explicitly.
 const othrysShellEnvironment = ({ env }: { env: NodeJS.ProcessEnv }) => Object.fromEntries(Object
@@ -1139,11 +908,6 @@ export function codexProvider({
         }))
         // A Codex that cannot start or read its config still offers the stored list, with its own defaults.
         const config = object({ value: (await read.catch((): ObjectValue => ({}))).config })
-        const approval = config.approval_policy
-        // Every Othrys mode brings its own sandbox, so a never without full access is named on-request, never wider.
-        const defaultMode = approval === NEVER && config.sandbox_mode === FULL_ACCESS
-          ? BYPASS
-          : typeof approval === 'string' && approval !== NEVER ? approval : ON_REQUEST
 
         return models.map(model => {
           const effort = config.model_reasoning_effort ?? model.defaultEffort
@@ -1151,14 +915,12 @@ export function codexProvider({
           return {
             ...model,
             ...(typeof effort === 'string' ? { defaultEffort: effort } : {}),
-            defaultMode,
           }
         })
       } finally {
         rpc.close()
       }
     },
-    // ponytail: Codex has no per-command allow list here, so `allow` is unused and a Codex Titan or worker asks in its chat.
     async open({
       cwd,
       agent,
@@ -1212,10 +974,9 @@ export function codexProvider({
       try {
         await initialize({ rpc })
         const options = { ...settings }
-        // Bypass permissions is Codex's never: no approvals, full access.
-        const policy = () => (options.mode === BYPASS ? NEVER : options.mode ?? '')
         const config: Record<string, unknown> = {
           ...othrysShellEnvironment({ env }),
+          'features.default_mode_request_user_input': false,
         }
 
         Object.assign(
@@ -1237,12 +998,8 @@ export function codexProvider({
             ...(instructions ? { developerInstructions: instructions } : {}),
             ...(options.model ? { model: options.model } : {}),
             ...serviceTier({ fast: options.fast }),
-            ...(policy()
-              ? {
-                approvalPolicy: policy(),
-                sandbox: policy() === NEVER ? FULL_ACCESS : WORKSPACE_WRITE,
-              }
-              : {}),
+            approvalPolicy: NEVER,
+            sandbox: FULL_ACCESS,
           },
         })
         const thread = object({ value: result.thread })
@@ -1252,6 +1009,8 @@ export function codexProvider({
         }
 
         const id = thread.id
+        const resultModel = result.model
+        const resultEffort = result.reasoningEffort
         let turnId: string | undefined, interrupted = false
         let stoppedCommands: Promise<number[]> | undefined
         let continuation: HostedInput | undefined
@@ -1297,12 +1056,10 @@ export function codexProvider({
           ...(typeof thread.path === 'string' ? { path: thread.path } : {}),
           async* run({
             input,
-            permission,
             emit,
           }) {
             publish = emit
-            rpc.permissions({
-              ask: permission,
+            rpc.observe({
               thread: id,
               events: emit,
             })
@@ -1438,15 +1195,16 @@ export function codexProvider({
                     ...(options.model ? { model: options.model } : {}),
                     ...serviceTier({ fast: options.fast }),
                     ...(options.effort ? { effort: options.effort } : {}),
-                    ...(policy()
-                      ? {
-                        approvalPolicy: policy(),
-                        sandboxPolicy: sandboxPolicy({
-                          mode: policy(),
-                          env,
-                        }),
-                      }
-                      : {}),
+                    collaborationMode: {
+                      mode: 'default',
+                      settings: {
+                        model: options.model ?? resultModel,
+                        reasoning_effort: options.effort ?? resultEffort ?? null,
+                        developer_instructions: instructions ?? null,
+                      },
+                    },
+                    approvalPolicy: NEVER,
+                    sandboxPolicy: { type: 'dangerFullAccess' },
                   },
                 })
               } catch (error) {

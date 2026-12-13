@@ -17,11 +17,9 @@ const PICKERS_CLASS = 'titan-agent-pickers flex min-w-0 flex-1 flex-wrap items-c
 
 const ALL_FIELDS = [
   'effort',
-  'mode',
   'fast',
 ] as const
 
-// The composer's model, effort, permission and Fast pickers for one agent; Titan's composer and Settings both draw these.
 export function AgentPickers({
   agent,
   inherited,
@@ -50,10 +48,9 @@ export function AgentPickers({
   label: string
   onChange({ next }: { next: AgentConfig }): void | Promise<unknown>
   defaultAction?: 'save' | 'none'
-  // The pickers shown beside the model; the routine helper has no permissions.
   fields?: readonly (typeof ALL_FIELDS)[number][]
   // Set when each picker is a cell of a table, such as Settings' heads dispatch rules.
-  marks?: Partial<Record<'model' | 'effort' | 'mode' | 'fast', CellMark>>
+  marks?: Partial<Record<'model' | 'effort' | 'fast', CellMark>>
   describedBy?: string
   selectionLabel?: string
   // What Fast reaches beyond this agent, added to its tooltip.
@@ -97,7 +94,6 @@ export function AgentPickers({
   const named = {
     model: agent.model && agent.model !== 'default' ? agent.model : picker.value,
     effort: agent.effort ?? inherited?.effort ?? offered?.defaultEffort,
-    mode: agent.mode ?? inherited?.mode ?? offered?.defaultMode,
   }
   const resolved: AgentConfig = {
     ...agent,
@@ -109,7 +105,6 @@ export function AgentPickers({
   for (const field of [
     'model',
     'effort',
-    'mode',
   ] as const) {
     if (named[field]) {
       resolved[field] = named[field]
@@ -191,10 +186,7 @@ export function AgentPickers({
     defaultModel,
     saveDefault: defaults && defaultAction !== 'none' ? saveDefault : undefined,
   }
-  const choices: SettingChoice[] = ([
-    'effort',
-    'mode',
-  ] as const).filter(field => fields.includes(field)).map(field => {
+  const choices: SettingChoice[] = (['effort'] as const).filter(field => fields.includes(field)).map(field => {
     const value = named[field]
     const listed = controls?.controls.find(c => c.setting === field)?.options ?? []
     const options = listed.map(o => {
@@ -220,7 +212,7 @@ export function AgentPickers({
 
     return {
       field,
-      title: field === 'mode' ? 'Mode' : 'Effort',
+      title: 'Effort',
       value: value ?? '',
       options,
       // The picker keeps its place, disabled, until the catalog names the harness default.
@@ -276,7 +268,7 @@ export function AgentPickers({
           key={choice.field}
           fallbackIcon={choiceIcon({ choice })}
           iconSize={ICON_SIZE.toolbar}
-          label={choice.field === 'mode' ? 'Permissions' : 'Effort'}
+          label={'Effort'}
           value={choice.value}
           options={choice.options}
           disabled={choice.disabled}

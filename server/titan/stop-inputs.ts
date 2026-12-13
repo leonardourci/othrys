@@ -15,7 +15,8 @@ export function stopTitanInputs({
   at: string
 }) {
   const messages = (writer.state.titanMessages ?? [])
-    .filter(message => ids.includes(message.id) && !message.received && !message.stopped
+    .filter(message => !message.toOwner && ids.includes(message.id)
+      && !message.received && !message.stopped
       && message.action === 'send' && ownerActor({ actor: message.actor }))
     .map(message => message.id)
 

@@ -9,25 +9,22 @@ import { TITAN_CARD } from './identity.ts'
 import { contextReportStatus, isUpdate } from './context-notes.ts'
 import { INTERRUPTED, sessionId } from '#workers/session-attachments.ts'
 import { QUIET_REPLY, hostedTitan } from './titan.ts'
-import { REPLY_RULES, sealed, decisionsText, wakeCursor } from './wakes.ts'
+import { REPLY_RULES, sealed, wakeCursor, ownerWaitingText } from './wakes.ts'
 import { background } from '#core/background.ts'
 import { helperBatch, helperReason } from '#routine-helper/route.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { ownerGates } from '#tasks/owner-gates.ts'
 import { reasonLine } from './wake-reasons.ts'
 import { seenAt } from '#workers/presence.ts'
 import { wakeHandled } from '#routine-helper/state.ts'
 import type { Live } from '#core/host-types.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { pendingPermissions } from '#workers/permission-rules.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
-import { owesReport } from '#workers/final-report.ts'
-import { createPendingReplies } from '#workers/pending-replies.ts'
+import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
 
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
@@ -216,7 +213,6 @@ export function createStallChecks({
   queuedSeqs(): Set<number>
 }) {
   let checking = false
-  const followReplies = createPendingReplies({ titanId })
   let beatAt = clock()
   let quietBeats = 0
 
@@ -266,11 +262,6 @@ export function createStallChecks({
     checking = true
 
     try {
-      if (!closing() && !titanHidden({ titanId })
-        && hostedTitan({ state: loadTitan({ titanId }).state })) {
-        await followReplies({ now: clock() })
-      }
-
       return await wakeOnStall()
     } catch (error) {
       log({
@@ -322,6 +313,14 @@ export function createStallChecks({
     recheck: number
   }): StallItem[] => {
     const parked = card.hold || card.wait || card.queue || taskDone({ card })
+
+    if (!owesReport({ card })) {
+      for (const id of stalled.keys()) {
+        if (id.startsWith(`stopped:${card.id}:`)) {
+          stalled.delete(id)
+        }
+      }
+    }
 
     if (parked) {
       return []
@@ -386,30 +385,10 @@ export function createStallChecks({
     now: number
     recheck: number
   }): StallItem[] => {
-    const requests = pendingPermissions({ card })
-
-    if (requests.length) {
-      return requests.flatMap(p => {
-        const waited = p.at ? now - Date.parse(p.at) : 0
-
-        if (waited < stallDelay) {
-          return []
-        }
-
-        return [
-          {
-            id: `stall:${p.id}`,
-            card: card.id,
-            kind: 'permission',
-            detail: `${p.tool} has waited ${Math.round(waited / 1000)} s for an answer`,
-          },
-        ]
-      })
-    }
-
     const latest = card.workerLog?.latest
+    const current = currentWorkerLine({ card })
 
-    if (latest?.code === 'waiting') {
+    if (latest && current?.code === 'waiting') {
       const id = `wait:${card.id}:${latest.at}:${latest.gen}:${latest.off}`
       const rechecked = card.workerLog?.rechecked
 
@@ -438,15 +417,11 @@ export function createStallChecks({
       ] : []
     }
 
-    if (ownerGates({ card }).length > 0) {
-      return []
-    }
-
     const key = sessionId({ agent: card.agent })
     const entry = live.get(key)
 
     if (entry?.activity !== 'working') {
-      if (latest?.code === 'done' && (!card.turnStartedAt || latest.at >= card.turnStartedAt)) {
+      if (latest && current?.code === 'done') {
         return doneWithoutOutcome({
           card,
           latest,
@@ -459,7 +434,6 @@ export function createStallChecks({
         state,
         card,
         latest,
-        recheck,
         now,
       })
     }
@@ -553,13 +527,11 @@ export function createStallChecks({
     state,
     card,
     latest,
-    recheck,
     now,
   }: {
     state: TitanState
     card: Card & { agent: AgentRef }
     latest?: WorkerLine
-    recheck: number
     now: number
   }): StallItem[] => {
     const activity = agentActivity({
@@ -568,12 +540,11 @@ export function createStallChecks({
       sessions: state.sessions,
     })
 
-    if (activity === 'working' || activity === undefined || !owesReport({ card })) {
+    if (activity === 'working' || !owesReport({ card })) {
       return []
     }
 
-    const session = state.sessions?.[sessionId({ agent: card.agent })]
-    const seen = session ? seenAt({ session }) : 0
+    const seen = Date.parse(card.turnEndedAt ?? card.turnStartedAt ?? card.launch?.at ?? card.createdAt ?? '')
 
     if (!seen || now - seen < stallDelay) {
       return []
@@ -581,13 +552,13 @@ export function createStallChecks({
 
     return [
       {
-        id: `stopped:${card.id}:${card.turnEndedSeq ?? seen}:${latest?.gen ?? 0}:${latest?.off ?? 0}`,
+        id: `stopped:${card.id}:${card.turnEndedSeq ?? seen}`,
         card: card.id,
         kind: 'stopped',
         detail: latest
           ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
           : 'the worker stopped without writing to its worker.log',
-        fixedRepeatMs: recheck,
+        fixedRepeatMs: 10 * MINUTE_MS,
       },
     ]
   }
@@ -674,22 +645,39 @@ export function createStallChecks({
       || (session && live.get(session)?.activity === 'working')
     const recheck = readSettings({ titanId }).settings.reviewMinutes * MINUTE_MS
     const stalls = Object.values(state.cards).flatMap(card => {
+      const pendingOwner = card.needsYou?.audience === 'owner' ? card.needsYou : undefined
+
+      const ownerWait: StallItem[] = pendingOwner
+        && now - Date.parse(pendingOwner.at) >= WAIT_RECHECK_MS ? [
+          {
+            id: `owner-wait:${card.id}:${pendingOwner.id}`,
+            card: card.id,
+            kind: 'owner wait',
+            detail: 'its latest message to the owner is unanswered',
+            fixedRepeatMs: WAIT_RECHECK_MS,
+            mainOnly: true,
+          },
+        ] : []
+
       if (card.id === TITAN_CARD || !card.agent) {
-        return []
+        return ownerWait
       }
 
       const worker = card as Card & { agent: AgentRef }
 
       if (card.agent.host !== 'othrys') {
-        return []
+        return ownerWait
       }
 
-      return workerStalls({
-        state,
-        card: worker,
-        now,
-        recheck,
-      })
+      return [
+        ...ownerWait,
+        ...workerStalls({
+          state,
+          card: worker,
+          now,
+          recheck,
+        }),
+      ]
     })
       .filter(stall => stall.kind === 'quiet' || stallDue({
         stall,
@@ -719,11 +707,11 @@ export function createStallChecks({
     const alarm = ({ stall }: { stall: StallItem }) => {
       const count = stalled.get(stall.id)?.count ?? 0
 
-      if (count === 0) {
+      if (count === 0 && stall.kind !== 'stopped') {
         return stall.detail
       }
 
-      const deep = stall.kind === 'quiet' && count + 1 >= FIRST_DEEP_INSPECTION_ALARM
+      const deep = (stall.kind === 'quiet' || stall.kind === 'stopped') && count + 1 >= FIRST_DEEP_INSPECTION_ALARM
         ? '; read its transcript and check its processes before nudging it again'
         : ''
 
@@ -778,10 +766,8 @@ export function createStallChecks({
     })
     const stallText = ({
       items,
-      helper: picked = false,
     }: {
       items: StallItem[]
-      helper?: boolean
     }) => `<othrys-wake>Why you are woken:\n${items.map(item => sealed({
       text: reasonLine({
         state,
@@ -789,14 +775,7 @@ export function createStallChecks({
         kind: item.kind,
         detail: alarm({ stall: item }),
       }),
-    })).join('\n')}\n${recordContext({ titanId })} Its requests and agents show what waits. If it waits on the owner, tell them in one line of reply text unless an earlier reply or its question card already did. Otherwise answer what unambiguously fulfills the owner's accepted ask, escalate an unsettled choice, or nudge the worker. Reply only ${QUIET_REPLY} when it has already cleared or the owner was already told.\n${decisionsText({
-      state,
-      now,
-      pick: picked ? {
-        tasks: items.map(item => item.card),
-        asks: [],
-      } : undefined,
-    })}\n${REPLY_RULES}</othrys-wake>`
+    })).join('\n')}\n${ownerWaitingText({ state })}\n${recordContext({ titanId })} Its requests and agents show what waits. If it waits on the owner, tell them in one line of reply text unless an earlier reply or its task message already did. Otherwise answer what unambiguously fulfills the owner's accepted ask, escalate an unsettled choice, or nudge the worker. Reply only ${QUIET_REPLY} when it has already cleared or the owner was already told.\n${REPLY_RULES}</othrys-wake>`
     const mainOnly = new Set([
       ...routeUpdates({
         state,
@@ -818,11 +797,9 @@ export function createStallChecks({
       ) => ({
         task: item.card,
         seq: index,
-        question: false,
       })),
       prompt: ({ seqs }) => stallText({
         items: seqs.map(index => routine[index]!),
-        helper: true,
       }),
     }) : undefined
     const offered = batch?.seqs.map(index => routine[index]!) ?? []

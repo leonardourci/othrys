@@ -232,7 +232,6 @@ export function StartingAccount({
           if (login.provider !== rule.harness) {
             patch.model = undefined
             patch.effort = undefined
-            patch.mode = undefined
           }
 
           saveTitan({ patch })

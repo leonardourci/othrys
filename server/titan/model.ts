@@ -1,5 +1,4 @@
 import type { AgentConfig } from '#workers/model.ts'
-import type { AnswerMessage } from '#tasks/model.ts'
 import type { EventBase } from '#store/events.ts'
 
 export interface TitanIdentity {
@@ -35,22 +34,15 @@ export interface TitanConfig {
 export interface TitanMessage {
   id: string
   task?: string
+  toOwner?: boolean
   action: 'send' | 'worker'
   // divider: Othrys's milestone line in the conversation.
   kind?: 'divider' | 'routine'
   text: string
   commit?: string
-  reminderQuestions?: string[]
   enteredText?: string
   details?: string
   context?: string
-  // ask: the worker question this message delivers; answers: Titan's question this owner message answers.
-  ask?: string
-  answers?: string
-  discusses?: string
-  fromMessage?: AnswerMessage
-  choice?: string
-  liftsHold?: string
   at: string
   actor: string
   titan: string

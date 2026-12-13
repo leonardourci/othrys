@@ -26,7 +26,6 @@ import { log } from '#core/diagnostics.ts'
 import { scanEvents } from '#core/event-log.ts'
 import { withWriter } from '#core/writer.ts'
 import { QUEUE_CONTEXT_BYTES, QUEUE_MAX_TASKS, QUEUE_STALL_MS, workerQueue } from './queue.ts'
-import { pendingPermissions } from './permission-rules.ts'
 import { projectRepo } from '#projects/read.ts'
 import { applyDecision } from '#core/decision.ts'
 
@@ -71,7 +70,7 @@ function workerIdle({
 }): boolean {
   const busy = card.activity === 'working' || session.activity === 'working' || session.activity === 'ended'
   const waiting = session.attention.some(a => a.blocking && !a.answered)
-    || pendingPermissions({ card }).length > 0
+    || Boolean(card.needsYou)
 
   return !busy && !waiting
 }

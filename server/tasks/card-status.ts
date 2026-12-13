@@ -1,5 +1,4 @@
 import type { Card, TaskStatus } from './model.ts'
-import { ownerQuestions, type OwnerQuestion } from './questions.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
@@ -9,27 +8,7 @@ export interface CardStatus {
   kind: string
   text: string
   at?: string
-  // Questions still waiting on the owner, when there are several.
-  count?: number
 }
-
-// An answer on its way leaves its question with the worker; a failed one comes back to the owner.
-const inFlight = ({ question }: { question: OwnerQuestion }) =>
-  question.delivery?.state === 'queued' || question.delivery?.state === 'delivery_unknown'
-
-// What the owner still has to answer, failed sends included; the status word and closed card share it.
-export const waitingQuestions = ({
-  card,
-  cards,
-}: {
-  card: Card
-  cards?: Record<string, Card>
-}) =>
-  ownerQuestions({
-    card,
-    cards,
-  }).filter(question =>
-    !question.ask?.deferredUntil && !inFlight({ question }))
 
 export function cardStatus({
   card,
@@ -42,17 +21,11 @@ export function cardStatus({
   sessions?: Record<string, AgentSession>
   sessionsWithWorkingChild?: ReadonlySet<string>
 }): CardStatus {
-  const waiting = waitingQuestions({
-    card,
-    cards,
-  })
-
-  if (waiting.length) {
+  if (card.needsYou) {
     return {
-      kind: 'asks',
+      kind: 'needs-you',
       state: 'needs_you',
       text: 'needs you',
-      count: waiting.length > 1 ? waiting.length : undefined,
     }
   }
 
@@ -123,12 +96,10 @@ export function workerGap({ card }: { card: Card }): string {
 }
 
 export const statusLabel = ({ status }: { status: CardStatus }) => {
-  const text = status.text.replace(
+  return status.text.replace(
     /^./,
     c => c.toUpperCase(),
   )
-
-  return status.count ? `${text} · ${status.count}` : text
 }
 
 interface CardUpdate {
@@ -144,6 +115,14 @@ export function currentState({
   card: Card
   workerOnly?: boolean
 }): CardUpdate | undefined {
+  if (card.needsYou && !workerOnly) {
+    return {
+      text: card.needsYou.text,
+      at: card.needsYou.at,
+      source: 'note',
+    }
+  }
+
   const line = card.workerLog?.latest
   const workerUpdate = line ? {
     text: line.code === 'invalid' ? `Invalid worker.log line: ${line.text}` : line.text,

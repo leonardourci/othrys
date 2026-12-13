@@ -162,7 +162,7 @@ export function Usage({
           </UsageStack>
         ) : (
           <Tooltip asChild content={usage?.unavailable}>
-            <span className="context-empty py-1 text-xs leading-question opacity-70">Usage unavailable</span>
+            <span className="context-empty py-1 text-xs leading-compact opacity-70">Usage unavailable</span>
           </Tooltip>
         )}
       </UsageSection>
@@ -180,7 +180,7 @@ export function Usage({
             />
           )}
         </UsageRow>
-        <UsageRow variant="account" className="plan-account"><Icon name={who?.icon ?? 'agent'} size={ICON_SIZE.inline} /><span>{provider}</span>{who?.account && <span>{who.account}</span>}{who?.plan && <span className="subscription-badge rounded-compact border border-usage-badge px-1.75 py-px text-usage-detail leading-question capitalize">{who.plan}</span>}</UsageRow>
+        <UsageRow variant="account" className="plan-account"><Icon name={who?.icon ?? 'agent'} size={ICON_SIZE.inline} /><span>{provider}</span>{who?.account && <span>{who.account}</span>}{who?.plan && <span className="subscription-badge rounded-compact border border-usage-badge px-1.75 py-px text-usage-detail leading-compact capitalize">{who.plan}</span>}</UsageRow>
         {who?.model && <UsageText className="shared-sub">{who.model}</UsageText>}
         {windows.map(window => {
           const windowTone = usageTone({ percent: window.used })

@@ -30,7 +30,10 @@ import { Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { CommandFailure, createPendingResource } from '#web-shared/pending-intents.ts'
 
-type WorkerMessage = ChatEntry & { targetAgent?: AgentConfig }
+type WorkerMessage = ChatEntry & {
+  targetAgent?: AgentConfig
+  toTitan?: boolean
+}
 
 type ReplyResource = ReturnType<typeof createPendingResource<WorkerMessage[], WorkerMessage>>
 const replies = new Map<string, ReplyResource>()
@@ -83,7 +86,8 @@ export function TaskChat({
     assigning,
     setAssigning,
   ] = useState(false)
-  const showRepository = !outside && !project
+  const answeringTitan = card.needsYou?.audience === 'owner'
+  const showRepository = !answeringTitan && !outside && !project
   const repositories = (state.projects ?? []).filter(project => !project.detached)
     .map(project => ({
       value: project.name,
@@ -121,6 +125,7 @@ export function TaskChat({
       id: string
       text: string
       targetAgent?: AgentConfig
+      toTitan?: boolean
       error?: string
     }[]>({
       key: `${key}:pending`,
@@ -139,6 +144,7 @@ export function TaskChat({
           kind: 'message',
           text: message.text,
           targetAgent: message.targetAgent,
+          toTitan: message.toTitan,
           sending: true,
         },
       })
@@ -169,6 +175,7 @@ export function TaskChat({
           id: intent.id,
           text: intent.patch.text,
           targetAgent: intent.patch.targetAgent,
+          toTitan: intent.patch.toTitan,
           error: intent.stage === 'refused' ? intent.error?.message : undefined,
         })),
     }))
@@ -253,6 +260,7 @@ export function TaskChat({
     targetAgent?: AgentConfig
   }) => {
     const existing = resource.snapshot().intents.find(intent => intent.id === id)
+    const toTitan = existing ? existing.patch.toTitan === true : answeringTitan
 
     if (existing && existing.stage !== 'confirmed') {
       resource.retry({ id })
@@ -268,7 +276,8 @@ export function TaskChat({
           kind: 'message',
           text,
           receipt: 'queued',
-          targetAgent,
+          targetAgent: toTitan ? undefined : targetAgent,
+          toTitan,
           at: new Date().toISOString(),
           sending: true,
         },
@@ -284,6 +293,7 @@ export function TaskChat({
         id,
         agent: targetAgent,
         outside,
+        toTitan,
         onChecking: () => resource.unknown({
           id,
           error: new CommandFailure({
@@ -459,7 +469,7 @@ export function TaskChat({
         title={card.title}
         drafts={drafts}
         thread={live ?? null}
-        settings={settings}
+        settings={answeringTitan ? undefined : settings}
         stop={card.agent?.host === 'othrys' && nativeWorking ? async () => {
           await command({
             name: 'task',
@@ -471,9 +481,9 @@ export function TaskChat({
         } : undefined}
         stopLabel="Stop worker"
         stopTitle="Stop worker’s turn"
-        fieldLabel="Message worker"
-        placeholder="Message worker…"
-        sendLabel="Send to worker"
+        fieldLabel={answeringTitan ? 'Message Titan' : 'Message worker'}
+        placeholder={answeringTitan ? 'Message Titan…' : 'Message worker…'}
+        sendLabel={answeringTitan ? 'Send to Titan' : 'Send to worker'}
         unavailable={!connected || assigning || card.createdSeq === 0}
         loadComment={thread.loadComment}
         command={async ({

@@ -132,7 +132,6 @@ export function TitanView({
     titanId: navigation.titanId,
   }))
   const {
-    selected: selectedRef,
     expanded,
     revealed,
   } = pageView
@@ -611,7 +610,7 @@ export function TitanView({
     setProjectRequest(true)
   }
 
-  const answerTask = ({ card }: { card: Card }) => {
+  const discussTask = ({ card }: { card: Card }) => {
     void save({ patch: { workspace: { chatCollapsed: false } } })
     chatDrafts.setDraft({
       text: `${chatDrafts.read().text}\nFor ${taskMention({
@@ -626,7 +625,6 @@ export function TitanView({
   const cardActions = useStableActions({
     actions: {
       notify,
-      answer: answerTask,
       onEdit: cancelOpen,
       recoverSelection: ({ id }: { id: string }) => setPageView(view => {
         const recovered = view.selected && view.expanded.length
@@ -680,7 +678,7 @@ export function TitanView({
   })
   const cardView = useKept({ value: view })
 
-  const answerTaskById = ({ id }: { id: string }) => {
+  const discussTaskById = ({ id }: { id: string }) => {
     const card = state.cards[id]
 
     if (!card) {
@@ -691,7 +689,7 @@ export function TitanView({
       id,
       focusPanel: false,
     })
-    answerTask({ card })
+    discussTask({ card })
   }
 
   const openSettings = ({ query }: { query: string }) => {
@@ -729,7 +727,7 @@ export function TitanView({
         titan: string
         id?: string
         path?: string
-        answer?: boolean
+        discuss?: boolean
         addProject?: boolean
       }>).detail
 
@@ -746,8 +744,8 @@ export function TitanView({
       }
 
       if (detail.id) {
-        if (detail.answer) {
-          answerTaskById({ id: detail.id })
+        if (detail.discuss) {
+          discussTaskById({ id: detail.id })
         } else {
           revealTask({ id: detail.id })
         }
@@ -769,13 +767,13 @@ export function TitanView({
     id,
     path,
     titan: destination = navigation.titanId,
-    answer,
+    discuss,
     addProject,
   }: {
     id?: string
     path?: string
     titan?: string
-    answer?: boolean
+    discuss?: boolean
     addProject?: boolean
   }) => {
     await navigate({ url: `/titan/${encodeURIComponent(destination)}/` })
@@ -787,7 +785,7 @@ export function TitanView({
           titan: destination,
           id,
           path,
-          answer,
+          discuss,
           addProject,
         },
       },
@@ -910,11 +908,11 @@ export function TitanView({
     phone,
     active,
   })
-  const titanAsks = columns.reduce(
+  const titanNeedsYou = columns.reduce(
     (
       total,
       column,
-    ) => total + (column.asks ?? 0),
+    ) => total + (column.needsYou ?? 0),
     0,
   )
   const titanRunning = columns.reduce(
@@ -962,7 +960,7 @@ export function TitanView({
         <span aria-hidden className="inline-flex w-3.5 flex-none! text-muted">{!pinned && <Icon name="grip" size={ICON_SIZE.inline} />}</span>
         <ProjectRowLabel
           title={column.title}
-          asks={column.asks}
+          needsYou={column.needsYou}
           running={column.running}
           cards={column.cards.length}
         />
@@ -1059,7 +1057,7 @@ export function TitanView({
             <Button key={column.id} variant="menu-choice" onClick={() => choose({ action: () => revealProject({ id: column.id }) })}>
               <ProjectRowLabel
                 title={column.title}
-                asks={column.asks}
+                needsYou={column.needsYou}
                 running={column.running}
                 cards={column.cards.length}
               />
@@ -1129,7 +1127,6 @@ export function TitanView({
         doneAfterHours={shared?.doneAfterHours}
         notify={cardActions.notify}
         action={actions[item.id]}
-        answer={cardActions.answer}
         selected={opened}
         openInline={openInline}
         onEdit={cardActions.onEdit}
@@ -1226,7 +1223,7 @@ export function TitanView({
           hidden={nav.hidden}
           reveal={nav.toggle}
           titan={shownTitan}
-          waiting={titanAsks}
+          waiting={titanNeedsYou}
           sheet={navSheet}
           connected={connected}
           offline={offline}
@@ -1254,13 +1251,13 @@ export function TitanView({
                 upgrade={upgrade}
                 startUpgrade={startUpgrade}
                 openTask={oracleTarget}
-                answerTask={({
+                discussTask={({
                   id,
                   titan,
                 }) => oracleTarget({
                   id,
                   titan,
-                  answer: true,
+                  discuss: true,
                 })}
                 selectProject={oracleTarget}
                 openSettings={openSettings}
@@ -1326,7 +1323,7 @@ export function TitanView({
             aria-label="Unfold Titan"
             onClick={toggleTitan}
           >
-            <ProjectCounts asks={titanAsks} running={titanRunning} />
+            <ProjectCounts needsYou={titanNeedsYou} running={titanRunning} />
             <TitanLabel name={shownTitan?.name ?? ''} icon={shownTitan?.icon} size={ICON_SIZE.heading} />
           </Button>
         )}
@@ -1389,7 +1386,6 @@ export function TitanView({
                       action={actions[TITAN_CARD]}
                       pendingTurn={titan.pendingTurns[TITAN_CARD]}
                       taskActions={actions}
-                      selectedTask={selectedRef}
                       queue={titanQueue}
                       command={command}
                       connected={connected}

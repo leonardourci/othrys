@@ -1,4 +1,5 @@
-import { invocationOf } from '#cli/run.ts'
+import { PassThrough } from 'node:stream'
+import { runCli, invocationOf } from '#cli/run.ts'
 import { commands } from '#core/cli.ts'
 import { approval } from '#core/confirmations.ts'
 import { project } from '#projects/cli.ts'
@@ -10,7 +11,7 @@ import { oracleCommands } from '#oracle/cli.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { agentNotices } from '#titan/titan-session.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
-import { runForClient, requestInvocation, IDENTITY } from '#core/request-context.ts'
+import { runForClient, requestInvocation, requestExitCode, IDENTITY } from '#core/request-context.ts'
 import { TitanError } from '#store/errors.ts'
 import { ApplyError } from '#core/apply/schema.ts'
 import { readFileSync } from 'node:fs'
@@ -119,6 +120,40 @@ export async function serverOperation({
       ] = args
 
       try {
+        if (name === 'send') {
+          let stdout = ''
+          let stderr = ''
+          const out = new PassThrough()
+          const err = new PassThrough()
+          out.on(
+            'data',
+            chunk => {
+              stdout += String(chunk)
+            },
+          )
+          err.on(
+            'data',
+            chunk => {
+              stderr += String(chunk)
+            },
+          )
+          await runCli({
+            argv: [
+              ...args,
+              '--json',
+            ],
+            stdout: out,
+            stderr: err,
+          })
+
+          return {
+            status: requestExitCode() ?? 0,
+            signal: null,
+            stdout: stdout || stderr,
+            stderr,
+          }
+        }
+
         const handler = operations[name as keyof typeof operations]
 
         if (name && !handler) {

@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
-import type { PermissionDecision, HostedUsage } from '#workers/provider.ts'
+import type { HostedUsage } from '#workers/provider.ts'
 import type { LiveSessionScope } from '#workers/live-sessions.ts'
 import type { Live } from './host-types.ts'
 import type { CompactionHandoff } from '#workers/compaction/control.ts'
@@ -56,12 +56,6 @@ export interface TaskSessionOwner extends LiveSessionScope {
   }): void
 }
 
-interface PermissionWaiter {
-  card: string
-  entry: Live
-  finish({ result }: { result: PermissionDecision }): void
-}
-
 interface HomeRuntime {
   hosts: Map<string, TaskSessionOwner>
   tasks: Map<string, {
@@ -73,7 +67,6 @@ interface HomeRuntime {
     controller: AbortController
     children: ReturnType<typeof trackChildren>
   }>
-  permissions: Map<string, PermissionWaiter>
   usages: Map<string, Map<string, Omit<HostedUsage, 'type'>>>
 }
 
@@ -93,7 +86,6 @@ function runtime({ home = runtimeHome() }: { home?: string } = {}): HomeRuntime 
       hosts: new Map(),
       tasks: new Map(),
       processes: new Map(),
-      permissions: new Map(),
       usages: new Map(),
     }
     homes.set(
@@ -174,8 +166,6 @@ export function untrackTaskSession({ entry }: { entry: Live }): void {
     current.tasks.delete(entry.task)
   }
 }
-
-export const permissionWaiters = (): Map<string, PermissionWaiter> => runtime().permissions
 
 export function taskUsages({ titanId }: { titanId: string }): Map<string, Omit<HostedUsage, 'type'>> {
   const { usages } = runtime()

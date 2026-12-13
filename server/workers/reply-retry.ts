@@ -4,7 +4,6 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { ReplyState } from './model.ts'
 import { liveTask } from '#tasks/select.ts'
-import { waitsOnHook } from '#integrations/hooks/observe.ts'
 import { drainSpool } from '#integrations/hooks/ingest.ts'
 import { readTranscriptRecord } from './transcripts.ts'
 import { loadTitan } from '#core/store.ts'
@@ -63,10 +62,9 @@ const folded = ({ text }: { text: string }) => text.replace(
   ' ',
 ).trim()
 
-// Replies a terminal route could not confirm, other than resends, answers to a request and setting changes.
 // One to an agent Othrys runs is never resent by itself: the owner sends it again.
 const unconfirmedOriginals = ({ card }: { card: Card }) => (card.replies ?? [])
-  .filter(reply => reply.state === 'delivery_unknown' && reply.route !== 'othrys' && !reply.answers && !reply.id.includes(RETRY_MARK)
+  .filter(reply => reply.state === 'delivery_unknown' && reply.route !== 'othrys' && !reply.id.includes(RETRY_MARK)
     && !card.steering?.some(message => message.reply === reply.id))
 
 // Whether any reply could need a follow-up, so the server knows to keep checking.
@@ -248,11 +246,10 @@ function replyFollowUps({
 
     const replies = card.replies ?? []
     const activity = card.sessionActivity ?? card.activity
-    const waiting = waitsOnHook({ attention: card.attention })
     const path = threadPath({ card })
 
     // Only an idle session with a transcript can show whether a message arrived.
-    if (activity === 'working' || waiting || !path) {
+    if (activity === 'working' || !path) {
       continue
     }
 

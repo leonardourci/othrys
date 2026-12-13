@@ -1,5 +1,4 @@
 import type { HelperAction } from '#routine-helper/route.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
 
 type Args = { args: string[] }
 
@@ -74,13 +73,11 @@ const COMMAND_REGISTRY = {
         'chat',
         'sessions',
         'reminders',
-        'questions',
         'tools',
         'move',
         'stop',
       ],
       own: [
-        'ask',
         'refresh-links',
         'inbox',
         'source',
@@ -95,17 +92,12 @@ const COMMAND_REGISTRY = {
         'messages',
         'sessions',
       ],
-      writes: [
-        'continue',
-        'answer',
-        'permission',
-      ],
+      writes: ['continue'],
     },
-    agentNotices: ({ args }) => (args[0] === 'permission' && args[1] === TITAN_CARD)
-      || (args[0] === 'copy' && flag({
-        args,
-        name: '--discard',
-      })),
+    agentNotices: ({ args }) => (args[0] === 'copy' && flag({
+      args,
+      name: '--discard',
+    })),
   },
   titan: {
     page: true,
@@ -202,17 +194,12 @@ const COMMAND_REGISTRY = {
   agent: {
     agent: true,
     repeatable: true,
-    agentNotices: ({ args }) => args[1] === 'mode',
   },
   reply: {
     agent: true,
     repeatable: true,
   },
   'task-message': {
-    agent: true,
-    repeatable: true,
-  },
-  answer: {
     agent: true,
     repeatable: true,
   },

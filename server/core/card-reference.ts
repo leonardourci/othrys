@@ -23,10 +23,6 @@ export function cardReference({ card }: { card: Card }): Card {
     sourceRefs: sourceFacts({ refs: card.sourceRefs }),
   }
 
-  if (card.asks) {
-    reference.asks = card.asks.slice(-LIST_LIMIT)
-  }
-
   for (const field of UNREFERENCED) {
     delete reference[field]
   }

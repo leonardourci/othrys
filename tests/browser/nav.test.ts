@@ -261,12 +261,11 @@ async function ask({
 }) {
   await titan.owner({
     args: [
-      'task',
-      'ask',
+      'send',
+      '--task',
       key,
-      '--to',
-      'owner',
-      '--question',
+      '--to-owner',
+      '--text',
       'Rebase before the preview?',
     ],
   })

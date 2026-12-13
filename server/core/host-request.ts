@@ -14,13 +14,11 @@ import { validateChoice, chosenSettings, readQuota } from '#workers/dispatch.ts'
 import { knownHarness, providerIdOf } from '#workers/providers.ts'
 import { titanFastReaches, modelIds } from '#workers/provider.ts'
 import { SETTINGS } from '#workers/host.ts'
-import { noticePermissionIncrease, workerMode } from '#workers/permission-level.ts'
 
 // The host names the helper's reply action 'send'.
 const HELPER_ACTIONS: Record<string, HelperAction> = {
   send: 'reply',
   continue: 'continue',
-  permission: 'permission',
 }
 
 async function hostRequestUnlocked({
@@ -165,14 +163,6 @@ async function hostRequestUnlocked({
         project,
       })
 
-      noticePermissionIncrease({
-        state: current,
-        actor,
-        harness: dispatch.provider,
-        before: dispatch.candidate.mode,
-        after: dispatch.override?.mode,
-      })
-
       if (dispatch.ownerOverride || dispatch.candidate.account) {
         const settings = chosenSettings({ choice: dispatch })
 
@@ -214,16 +204,6 @@ async function hostRequestUnlocked({
         ...chosenSettings({ choice: dispatch }),
         provider: providerIdOf({ harness: dispatch.provider }),
       }
-      const mode = workerMode({
-        state: current,
-        harness: dispatch.provider,
-        mode: settings.mode,
-      })
-
-      if (mode !== undefined) {
-        settings.mode = mode
-      }
-
       // An explicit task start --fast wins; otherwise Fast in Titan's composer reaches every worker, even a candidate saved with Fast off.
       const ownerFast = dispatch.override?.fast !== undefined
       const titanFast = !ownerFast && await titanFastReaches({
@@ -299,43 +279,6 @@ async function hostRequestUnlocked({
       }
     }
 
-    case 'permission': {
-      const choice = field({
-        body,
-        name: 'choice',
-      })
-
-      if (choice !== 'allow' && choice !== 'deny') {
-        throw new TitanError({
-          message: 'choice must be allow or deny',
-          code: 'VALIDATION_ERROR',
-        })
-      }
-
-      return await host.permission({
-        task: field({
-          body,
-          name: 'task',
-        })!,
-        request: field({
-          body,
-          name: 'request',
-        })!,
-        choice,
-        ...(body.answer !== undefined ? { answer: body.answer } : {}),
-        actor,
-        reason: field({
-          body,
-          name: 'reason',
-          optional: true,
-        }),
-        details: field({
-          body,
-          name: 'details',
-          optional: true,
-        }),
-      })
-    }
     case 'continue':
       return await host.continue({
         task: field({
@@ -431,7 +374,7 @@ async function hostRequestUnlocked({
 
     default:
       throw new TitanError({
-        message: 'action must be titan, start, models, continue, send, set or permission',
+        message: 'action must be titan, start, models, continue, send or set',
         code: 'VALIDATION_ERROR',
       })
   }
@@ -472,7 +415,6 @@ async function runHostRequest({
     'continue',
     'send',
     'set',
-    'permission',
   ].includes(String(action))) {
     const state = loadTitan({ titanId: host.titanId }).state
     const card = findCard({

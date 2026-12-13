@@ -53,7 +53,7 @@ describe(
     )
 
     it(
-      'sets and clears a task outcome while an owner question is open',
+      'sets and clears a task outcome',
       async () => {
         const managedOutcome = await run({
           args: [
@@ -75,22 +75,6 @@ describe(
             'Plain outcome',
           ],
         })
-        expect((await run({
-          args: [
-            'task',
-            'ask',
-            'plain-outcome',
-            '--to',
-            'owner',
-            '--question',
-            'Publish the result?',
-            '--context',
-            'The result is ready.',
-            '--actor',
-            'titan',
-          ],
-        })).status).toBe(0)
-        expect((await titan.task({ key: 'plain-outcome' })).status).toBe('needs you')
         expect((await run({
           args: [
             'outcome',
@@ -142,41 +126,6 @@ describe(
           return parsed(result)
         }
 
-        const asked = await json({
-          args: [
-            'task',
-            'ask',
-            'plain-actions',
-            '--to',
-            'owner',
-            '--question',
-            'Keep the old flow?',
-            '--actor',
-            'titan',
-          ],
-        })
-        await json({
-          args: [
-            'task',
-            '--actor',
-            'titan',
-            'close-question',
-            'plain-actions',
-            asked.ask,
-            '--reason',
-            'Settled in review',
-          ],
-        })
-        const shown = await titan.owner({
-          args: [
-            'task',
-            'show',
-            'plain-actions',
-            '--full',
-          ],
-        })
-        const question = shown.task.asks.find((ask: { id: string }) => ask.id === asked.ask)
-        expect(question?.closed).toMatchObject({ reason: 'Settled in review' })
         const folder = titan.folder({ name: 'plain-actions-project' })
         await titan.owner({
           args: [
@@ -804,7 +753,7 @@ describe(
     )
 
     it(
-      'sends to Titan and answers a task question',
+      'sends to Titan and a task worker',
       async () => {
         const sent = await run({
           args: [
@@ -822,22 +771,11 @@ describe(
             && session.received.some(text => text.includes('Review these tasks'))),
         })
         const { worker } = await titan.startTask({ key: 'plain-question' })
-        const question = await titan.as({ session: worker }).run({
-          args: [
-            'task',
-            'ask',
-            'plain-question',
-            '--question',
-            'Which value?',
-            '--to',
-            'owner',
-          ],
-        })
         const answer = await run({
           args: [
-            'answer',
+            'send',
+            '--task',
             'plain-question',
-            question.ask,
             '--text',
             'Use the existing value',
             '--json',
@@ -847,7 +785,7 @@ describe(
           answer.status,
           answer.stderr,
         ).toBe(0)
-        expect(parsed(answer)).toMatchObject({ state: expect.any(String) })
+        expect(parsed(answer)).toMatchObject({ reply: { state: expect.any(String) } })
         await until({
           what: 'the worker to receive the answer',
           check: () => worker.received.some(text => text.includes('Use the existing value')),

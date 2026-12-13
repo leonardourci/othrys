@@ -26,17 +26,11 @@ const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
 othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
-othrys task ask <task> --to owner --question <question> [--context <why>] [--choice <label> ...]
-othrys task close-question <task> <question> [--reason <why>] [--evidence <what>]
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
-othrys task merge <task> [--url <pull-request>] [--from-message <owner-message-id>]
-  --from-message cites saved owner approval for a pull request or branch.
-othrys task permission <task> <request> allow|deny [--reason <why>] [--answer <json>]
+othrys task merge <task> [--url <pull-request>]
 othrys task project <task> --project <name|path>
-othrys send --text <message> [--task <id> [--needs-reply]] [--idempotency-key <key>]
-othrys answer <task> <question> --text <answer>
-othrys answer <task> <question> --from-message <id> [--choice <label>]
+othrys send --text <message> [--task <id> [--to-owner]] [--idempotency-key <key>]
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
@@ -59,10 +53,11 @@ othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
 
 Task creation starts its worker. Use --harness, --account, --model, --effort,
---mode, --fast or --rule to choose its settings. With neither --project nor
+--fast or --rule to choose its settings. With neither --project nor
 --folder, the worker starts in scratch. Attach a repository or plain folder later
 with task project <task> --project <name|path>.
-Send addresses Titan unless --task names a worker. --file <path|-> reads message text.
+Send addresses Titan unless --task names a worker. Add --to-owner to send a task
+message that needs the owner's reply. --file <path|-> reads message text.
 Read titan.log, tasks/<task>/task.log, worker.log and snapshot.json directly.
 Add --json when a script reads an action receipt or the Titan.
 Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
@@ -90,7 +85,6 @@ const CREATE_OPTIONS: Options = {
   account: { type: 'string' },
   model: { type: 'string' },
   effort: { type: 'string' },
-  mode: { type: 'string' },
   fast: { type: 'string' },
   rule: { type: 'string' },
   folder: { type: 'string' },
@@ -104,12 +98,9 @@ const ROUTES: Record<string, {
   task: {
     run: taskCommand,
     actions: [
-      'ask',
-      'close-question',
       'hide',
       'unhide',
       'merge',
-      'permission',
       'project',
     ],
   },
@@ -238,7 +229,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
-        'needs-reply': { type: 'boolean' },
+        'to-owner': { type: 'boolean' },
       },
       positionals: 0,
     })
@@ -254,13 +245,30 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const text = file === undefined ? values.text as string : readInput({ file })
     const m = meta({ values })
     const task = values.task as string | undefined
-    const needsReply = values['needs-reply'] === true
     const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
 
-    if (needsReply && (task === undefined || !asksAsTitan)) {
-      throw new TitanError({
-        message: '--needs-reply is for a request Titan or the owner sends to a --task worker',
-        code: 'VALIDATION_ERROR',
+    if (values['to-owner']) {
+      if (!task || !asksAsTitan) {
+        throw new TitanError({
+          message: '--to-owner needs a --task and a Titan or owner sender',
+          code: 'VALIDATION_ERROR',
+        })
+      }
+
+      return runAction({
+        name: 'titan',
+        args: [
+          'send',
+          ...args,
+        ],
+        run: () => titanSend({
+          titanId,
+          values: {
+            ...values,
+            text,
+            'event-id': values['idempotency-key'],
+          },
+        }),
       })
     }
 
@@ -285,7 +293,6 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
               actor: m.actor,
               reason: m.reason,
               id: values['idempotency-key'] as string | undefined,
-              needsReply,
             },
           }),
         }),
@@ -312,45 +319,6 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
       message: output.message,
       state: output.state,
       delivery: output.delivery,
-      notices: output.notices,
-    }
-  }
-
-  if (command === 'answer') {
-    parse({
-      args,
-      positionals: 2,
-      options: {
-        ...WRITE,
-        text: { type: 'string' },
-        choice: { type: 'string' },
-        'from-message': { type: 'string' },
-        undelivered: { type: 'boolean' },
-      },
-    })
-    const output = await runAction({
-      name: 'task',
-      args: [
-        'answer',
-        ...args,
-      ],
-      run: () => taskCommand({
-        args: [
-          'answer',
-          ...args,
-        ],
-      }),
-    })
-
-    return {
-      event: output.event,
-      card: output.card,
-      reply: output.reply,
-      duplicate: output.duplicate,
-      state: output.state,
-      sent: output.sent,
-      detail: output.detail,
-      recordError: output.recordError,
       notices: output.notices,
     }
   }

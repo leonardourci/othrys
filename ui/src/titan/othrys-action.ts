@@ -211,22 +211,14 @@ export function othrysSentence({
       return [
         'Sent ',
         task({ ref: flags.task }),
-        `’s worker${excerpt}`,
+        flags['to-owner'] !== undefined ? ` to you${excerpt}` : `’s worker${excerpt}`,
       ]
     }
     case 'reply':
-      return flags.answer !== undefined ? [
-        'Answered the question from ',
-        task({ ref: action }),
-      ] : [
+      return [
         'Sent ',
         task({ ref: action }),
         `’s worker: ${firstLine({ text: flags.text ?? '' })}`,
-      ]
-    case 'answer':
-      return [
-        'Answered the question from ',
-        task({ ref: action }),
       ]
     case 'link':
       return [
@@ -299,11 +291,6 @@ export function othrysSentence({
           'Took ',
           target,
           ' out of the queue',
-        ]
-        case 'permission': return [
-          positionals[4] === 'deny' ? 'Denied the request from ' : 'Allowed the request from ',
-          target,
-          because,
         ]
         case 'attach': return [
           'Attached a session to ',

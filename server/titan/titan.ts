@@ -4,7 +4,6 @@ import type { Meta } from '#core/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import type { TitanMessage } from './model.ts'
-import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 
 export function titanEvent({
@@ -98,13 +97,4 @@ export function othrysRunsTitan({ state }: { state: TitanState }): boolean {
   const agent = state.cards[TITAN_CARD]?.agent
 
   return !agent || agent.host === 'othrys'
-}
-
-// The mode a hosted Titan's session runs in, once it matches the composer's; none mid-switch.
-export function titanMode({ state }: { state: TitanState }): string | undefined {
-  const running = state.cards[TITAN_CARD]?.settings?.mode
-  const chosen = titanConfig({ state }).titan.agent
-  const settled = !chosen || chosen.mode === running
-
-  return hostedTitan({ state }) && settled ? running : undefined
 }

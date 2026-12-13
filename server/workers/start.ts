@@ -4,7 +4,7 @@ import { taskLease } from '#routine-helper/leases.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { startBlockers } from '#tasks/dependencies.ts'
 import { noteOnce } from '#tasks/notes.ts'
-import type { Blocker } from '#tasks/owner-gates.ts'
+import type { Blocker } from '#tasks/holds.ts'
 import { dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from './dispatch.ts'
 import { modelIds, type ModelOption } from './provider.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
@@ -77,7 +77,7 @@ export function startRoute({
 
   if (override && how === 'command') {
     throw new TitanError({
-      message: '--account, --model, --effort, --mode and --fast apply to an agent Othrys starts',
+      message: '--account, --model, --effort and --fast apply to an agent Othrys starts',
       code: 'VALIDATION_ERROR',
       help: ['Use --via othrys'],
     })
@@ -216,7 +216,7 @@ const START_FLAG_NAMES = {
   via: '--via',
   rule: '--rule',
   harness: '--harness',
-  override: '--account, --model, --effort, --mode or --fast',
+  override: '--account, --model, --effort or --fast',
   tools: '--tool',
   folder: '--folder',
   inPlace: '--in-place',

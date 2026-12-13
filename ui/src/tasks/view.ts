@@ -8,8 +8,6 @@ import { cardDoneDeadline, HOUR_MS } from '#tasks/retention-rules.ts'
 import { elapsedTime } from '#web-shared/time.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { observedStatus, type ObservedStatus } from './observed-status.ts'
-import { ownerQuestions, type OwnerQuestion } from '#tasks/questions.ts'
-import { answerPrompt } from '#workers/answers.ts'
 import type { DoneAfterHours } from '#settings/model.ts'
 
 export const columnLook = () => ({
@@ -139,10 +137,3 @@ export function expandedByColumn({
 
   return kept.reverse()
 }
-
-// Every waiting prompt without inline controls gets the generic Answer, whatever else waits.
-export const genericPrompts = ({ card }: { card: Card }): OwnerQuestion[] =>
-  ownerQuestions({ card }).filter(question => question.attention && !answerPrompt({
-    card,
-    request: question.attention,
-  }))

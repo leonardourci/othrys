@@ -130,7 +130,7 @@
         },
         "titanDefaults": {
           "type": "object",
-          "description": "Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.",
+          "description": "Each new Titan gets its model and effort from its account, then its provider, then the login. All agents run with full access.",
           "additionalProperties": true,
           "default": {},
           "properties": {
@@ -150,17 +150,6 @@
                   "description": "The effort; leave it out for the next default in line",
                   "minLength": 1,
                   "pattern": "^[\\w.:/[\\]-]{1,100}$"
-                },
-                "mode": {
-                  "type": "string",
-                  "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
-                  "enum": [
-                    "default",
-                    "acceptEdits",
-                    "plan",
-                    "auto",
-                    "bypassPermissions"
-                  ]
                 }
               }
             },
@@ -180,16 +169,6 @@
                   "description": "The effort; leave it out for the next default in line",
                   "minLength": 1,
                   "pattern": "^[\\w.:/[\\]-]{1,100}$"
-                },
-                "mode": {
-                  "type": "string",
-                  "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
-                  "enum": [
-                    "untrusted",
-                    "on-request",
-                    "never",
-                    "bypassPermissions"
-                  ]
                 }
               }
             },
@@ -218,27 +197,13 @@
                     "description": "The effort; leave it out for the next default in line",
                     "minLength": 1,
                     "pattern": "^[\\w.:/[\\]-]{1,100}$"
-                  },
-                  "mode": {
-                    "type": "string",
-                    "description": "The permission mode; leave it out for the next default in line, which ends at bypassPermissions",
-                    "enum": [
-                      "default",
-                      "acceptEdits",
-                      "plan",
-                      "auto",
-                      "bypassPermissions",
-                      "untrusted",
-                      "on-request",
-                      "never"
-                    ]
                   }
                 }
               }
             }
           },
           "affects": [
-            "the model, effort and permission mode of Titans created from now on"
+            "the model and effort of Titans created from now on"
           ]
         },
         "doneAfterHours": {
@@ -506,7 +471,7 @@
             "maximum": 35791,
             "default": 10,
             "affects": [
-              "the reminder questions of this Titan’s tasks, which 0 also turns off"
+              "periodic review of this Titan’s tasks"
             ]
           }
         }
@@ -632,7 +597,7 @@
               "landing pr, for auto"
             ],
             "affects": [
-              "owner merge questions, Titan’s “checks green: merge it” wakes and the worker brief’s landing line"
+              "automatic merging and the worker brief’s landing line"
             ]
           },
           "copy": {

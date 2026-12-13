@@ -1,6 +1,5 @@
 import { readEvents } from '#core/event-log.ts'
 import { withWriter } from '#core/writer.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request, type IncomingHttpHeaders } from 'node:http'
@@ -136,106 +135,6 @@ test(
     expect(moved.notices).toBeDefined()
     expect((await other.task({ key: 'export' })).worker).not.toContain('none:')
     expect((await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/health`)).status).toBe(200)
-  },
-)
-
-test(
-  'Titan changes worker permission mode directly and receives a notice',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.startTask({ key: 'permission-mode' })
-    const session = await titan.chat({ text: 'Change the worker mode' })
-    const output = await titan.as({ session }).run({
-      args: [
-        'agent',
-        'permission-mode',
-        'mode',
-        'bypassPermissions',
-      ],
-    })
-    expect(output.notices).toBeDefined()
-    const record = await titan.owner({
-      args: [
-        'task',
-        'show',
-        'permission-mode',
-        '--full',
-      ],
-    })
-    expect(record.task.settings.mode).toBe('bypassPermissions')
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'permission-mode',
-      ],
-    })).task.notices).toBeDefined()
-  },
-)
-
-test(
-  'Titan\'s own permission request waits for the owner: Titan\'s answer is refused and the owner\'s is accepted once',
-  async () => {
-    const titan = await othrys.titan()
-    const session = await titan.chat({ text: 'clean the build folder' })
-    const decision = session.useTool!({
-      tool: 'Bash',
-      input: { command: 'rm -rf build' },
-    })
-    const [request] = await until({
-      what: 'Titan\'s permission request',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          '$titan',
-          '--full',
-        ],
-      })).task.permissions,
-    })
-    const answer = [
-      'task',
-      'permission',
-      '$titan',
-      request.id,
-      'allow',
-    ]
-
-    const page = await titan.page()
-    expect((await titan.as({ session }).refused({ args: answer })).code).toBe('NO_ROUTE')
-    expect((await titan.as({ session }).refused({
-      args: [
-        ...answer,
-        '--actor',
-        'cli',
-      ],
-    })).code).toBe('NO_ROUTE')
-    expect(await page.send({
-      name: 'task',
-      args: [
-        ...answer.slice(1),
-        '--actor',
-        'titan',
-        '--reason',
-        'The build folder is safe to remove',
-      ],
-    })).toMatchObject({
-      type: 'error',
-      code: 'NO_ROUTE',
-    })
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        '$titan',
-        '--full',
-      ],
-    })).task.permissions[0].status).toBe('pending')
-
-    page.close()
-    await titan.owner({ args: answer })
-    expect(await decision).toMatchObject({ behavior: 'allow' })
-    expect((await titan.ownerRefused({ args: answer })).code).toBe('PERMISSION_CLOSED')
   },
 )
 
@@ -599,71 +498,6 @@ test(
       titanId: id,
       types: ['titan.dispatch-progress'],
     }).map(event => ({ status: event.type === 'titan.dispatch-progress' ? event.data.status : undefined }))).toEqual([])
-  },
-)
-
-test(
-  'a saved approval applies native worker settings once',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.startTask({ key: 'approved-mode' })
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'approved-mode',
-        '--full',
-      ],
-    })).task.settings?.mode).not.toBe('bypassPermissions')
-    withWriter({
-      titanId: titan.id,
-      fn: ({ writer }) => writer.append({
-        event: {
-          v: 1,
-          id: 'native-mode-proposal',
-          seq: writer.state.seq + 1,
-          at: new Date().toISOString(),
-          actor: 'titan',
-          cardId: TITAN_CARD,
-          type: 'titan.dispatch-proposed',
-          data: {
-            token: 'native-mode-approval',
-            kind: 'command',
-            shared: false,
-            before: 'legacy-context',
-            value: JSON.stringify({
-              name: 'agent',
-              args: [
-                'approved-mode',
-                '--',
-                'mode',
-                'bypassPermissions',
-              ],
-              cwd: process.cwd(),
-            }),
-            summary: 'Apply the saved worker mode',
-          },
-        },
-      }),
-    })
-    const args = [
-      'approval',
-      'confirm',
-      'native-mode-approval',
-      '--event-id',
-      'apply-native-mode',
-    ]
-    const applied = await titan.owner({ args })
-    expect(applied.state).toBe('confirmed')
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'approved-mode',
-        '--full',
-      ],
-    })).task.settings.mode).toBe('bypassPermissions')
-    expect(await titan.owner({ args })).toMatchObject({ event: 'none: proposal already resolved or missing' })
   },
 )
 

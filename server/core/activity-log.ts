@@ -1,3 +1,4 @@
+import { migrateLegacyQuestions } from '#store/legacy-questions.ts'
 import { finishLoading } from '#store/loading.ts'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +21,7 @@ const RESTORED_TURN_FIELDS = [
   'turnFinishedSeq',
   'turnStartedAt',
   'turnEndedSeq',
+  'turnEndedAt',
   'transcriptPos',
   'activity',
   'sessionActivity',
@@ -216,6 +218,14 @@ export function restoreTurns({
       id,
       session,
     ] of Object.entries(restored.sessions)) {
+      const working = (session.sessionActivity ?? session.activity) === 'working'
+      session.turnStartedAt ??= working ? session.workingSince ?? entry.at
+        : latest.get(id)?.session.turnStartedAt ?? session.launch?.at
+
+      if (!working) {
+        session.turnEndedAt ??= entry.at
+      }
+
       latest.set(
         id,
         {
@@ -236,10 +246,6 @@ export function restoreTurns({
 
     if (!session) {
       sessions[id] = record.session
-      projectSession({
-        state,
-        session: record.session,
-      })
       continue
     }
 
@@ -257,7 +263,11 @@ export function restoreTurns({
         )
       }
     }
+  }
 
+  migrateLegacyQuestions({ state })
+
+  for (const session of Object.values(state.sessions ?? {})) {
     projectSession({
       state,
       session,

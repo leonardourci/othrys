@@ -6,7 +6,6 @@ import { titanConfig } from '#titan/config.ts'
 import { readEvents } from './event-log.ts'
 import { homeScoped } from '#store/paths.ts'
 import { projectsFor } from '#projects/read.ts'
-import { ownerQuestionGroups } from '#tasks/question-groups.ts'
 import { liveTask } from '#tasks/select.ts'
 import { titanWorking } from '#titan/chat-queue.ts'
 
@@ -65,28 +64,26 @@ export function summarize({
       id,
     })
     const cards = Object.values(state.cards).filter(c => liveTask({ card: c }))
-    const groups = ownerQuestionGroups({ state })
+    const needsYou = cards.filter(card => Boolean(card.needsYou))
     const projects = projectsFor({ state }).filter(p => !p.detached)
       .map(p => {
         const tasks = cards.filter(c => c.project === p.name)
 
         const live = tasks.filter(c => c.agent && (c.sessionActivity ?? c.activity) === 'working')
-        const taskIds = new Set(tasks.map(task => task.id))
-        const asks = groups.filter(group =>
-          group.decisions.some(decision => taskIds.has(decision.card.id)))
+        const unanswered = tasks.filter(card => Boolean(card.needsYou))
 
         return {
           name: p.name,
           ...p.path ? { path: p.path } : {},
           live: live.length,
-          asks: asks.length,
+          needsYou: unanswered.length,
         }
       })
 
     const first = initial === undefined ? firstEvent({ titanId: id }) : initial
 
     return {
-      asks: groups.length,
+      needsYou: needsYou.length,
       id,
       polis: ownerPolis({ state }),
       identity: titanIdentity({ titanId: id }),

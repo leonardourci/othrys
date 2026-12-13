@@ -98,13 +98,12 @@ export const pointer = ({ segments }: { segments: string[] }) => segments
   )}`)
   .join('')
 
-// Effort and permission values each harness takes, as the composer offers them.
 export function harnessValues({
   harness,
   setting,
 }: {
   harness: Harness
-  setting: 'effort' | 'mode'
+  setting: 'effort'
 }): string[] {
   const controls = harnessControls({
     provider: providerIdOf({ harness }),
@@ -264,7 +263,6 @@ function checkCandidates({
     for (const key of [
       'model',
       'effort',
-      'mode',
     ] as const) {
       const field = candidate[key]
 

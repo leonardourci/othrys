@@ -1,6 +1,4 @@
 import type { Card, WorkerLine } from '#tasks/model.ts'
-import { ownerGates } from '#tasks/owner-gates.ts'
-import { openAsks } from '#tasks/ask-state.ts'
 import { taskDone } from '#tasks/select.ts'
 import type { Live } from '#core/host-types.ts'
 import { titanDir } from '#core/home-migration.ts'
@@ -8,37 +6,35 @@ import { log } from '#core/diagnostics.ts'
 import { withWriter } from '#core/writer.ts'
 import { foldWorkerLog, workerLogPath } from './worker-log.ts'
 import { sessionId } from './session-attachments.ts'
-import { pendingPermissions } from './permission-rules.ts'
-import { answeredRequestId } from './steering.ts'
 
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
   'needs-you',
   'blocked',
+  'waiting',
 ]
+
+export function currentWorkerLine({ card }: { card: Card }): WorkerLine | undefined {
+  const latest = card.workerLog?.latest
+  const startedAt = card.turnStartedAt ?? card.launch?.at
+
+  return latest && (!startedAt || latest.at >= startedAt) ? latest : undefined
+}
 
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = card.hold || card.wait || card.queue || taskDone({ card })
 
-  const waitingForOwner = ownerGates({ card }).length || pendingPermissions({ card }).length
-
-  if (parked || waitingForOwner || openAsks({ card }).length) {
+  if (parked) {
     return false
   }
 
-  const latest = card.workerLog?.latest
+  const latest = currentWorkerLine({ card })
 
   if (!latest) {
     return true
   }
 
-  if (latest.code === 'waiting') {
-    return false
-  }
-
-  const lineIsFromThisTurn = !card.turnStartedAt || latest.at >= card.turnStartedAt
-  const isReply = latest.code === 'reply' && answeredRequestId({ text: latest.text }) !== undefined
-  const hasFinalReport = lineIsFromThisTurn && (isReply || FINAL_REPORT_CODES.includes(latest.code))
+  const hasFinalReport = FINAL_REPORT_CODES.includes(latest.code)
 
   return !hasFinalReport
 }
@@ -50,7 +46,7 @@ export async function reportReminder({
   task: string
   entry?: Live
 }): Promise<string | undefined> {
-  if (!entry?.owner || entry.stopping || entry.turnHasOwnerInput) {
+  if (!entry?.owner || entry.stopping) {
     return undefined
   }
 
@@ -85,7 +81,7 @@ export async function reportReminder({
       return undefined
     }
 
-    if (entry.stopping || entry.turnHasOwnerInput || !owesReport({ card })) {
+    if (entry.stopping || !owesReport({ card })) {
       return undefined
     }
 

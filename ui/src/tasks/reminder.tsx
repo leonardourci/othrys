@@ -11,7 +11,6 @@ import { reminderIntervalText } from '#tasks/time.ts'
 
 const STOP_LABELS = {
   'worker-started': 'work starts',
-  'question-answered': 'answered',
   'task-done': 'done',
 }
 
@@ -116,13 +115,6 @@ export function ReminderEditor({
         '--until',
         repeat.until,
       )
-
-      if (repeat.question) {
-        args.push(
-          '--question',
-          repeat.question,
-        )
-      }
     }
 
     const saving = command({

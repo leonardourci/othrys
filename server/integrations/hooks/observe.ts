@@ -1,13 +1,8 @@
 import { basename } from 'node:path'
-import { form, questions } from '#workers/native-prompts.ts'
-import { type Attention } from '#workers/model.ts'
 import { terminalFacts } from '#workers/reply-route.ts'
 import { hookSettings } from './settings.ts'
 
 import type { Harness } from '#workers/providers.ts'
-
-// A tool message or command line shown on a card.
-const SHORT_MAX = 200
 
 export { HARNESSES, type Harness } from '#workers/providers.ts'
 export const TERMINAL_EVENTS = [
@@ -27,25 +22,12 @@ export interface HookEnvelope {
   payload: unknown
 }
 
-// How one hook event changes the card's open requests, applied to its current ones
-// by `attend`: requests whose key starts with a clear prefix are dropped, then add is
-// put in, replacing a request with the same key. ifNone adds only while no blocking
-// request is open, for a notification that repeats a request already shown.
-export interface Attend {
-  clear?: string[]
-  add?: Attention
-  ifNone?: boolean
-}
-
 export interface Observation {
   // Suffix for the event id, so each observation from one hook call dedupes on its own.
   id: string
   key: string
   card: Record<string, unknown>
-  attend?: Attend
   ifMissing?: boolean
-  // Only push when the card is missing or attend changes its requests.
-  ifChanged?: boolean
   // A pull request URL seen in a command's output: a refresh hint, not its state.
   link?: string
 }
@@ -59,17 +41,6 @@ const PR_COMMANDS = [
   'gh-axi pr create',
 ]
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/
-
-// Keys of the requests hooks open, so clearing them never touches another source's.
-const HOOK = 'hook:'
-const ELICITATION = `${HOOK}elicitation`
-const NOTIFICATION = `${HOOK}notification`
-
-// A permission prompt, question or other request the session's hooks show as open and nobody has answered:
-// keys sent then would answer it instead of reaching the prompt.
-export function waitsOnHook({ attention }: { attention?: Attention[] }): boolean {
-  return attention?.some(a => a.blocking && !a.answered && a.key.startsWith(HOOK)) ?? false
-}
 
 type Turn = 'working' | 'finished' | 'ended'
 
@@ -97,18 +68,6 @@ function cut({
   ).join('')}…` : text
 }
 
-function short({ value }: { value: string | undefined }): string | undefined {
-  const line = value?.replace(
-    /\s+/g,
-    ' ',
-  ).trim()
-
-  return line && cut({
-    text: line,
-    max: SHORT_MAX,
-  })
-}
-
 function commandText({ input }: { input: unknown }): string | undefined {
   const command = (input as { command?: unknown } | null)?.command
 
@@ -134,124 +93,8 @@ function createsPr({ payload }: { payload: Record<string, unknown> }): boolean {
   })
 }
 
-function request(
-  {
-    tool,
-    payload,
-    permission,
-  }: {
-    tool: string
-    payload: Record<string, unknown>
-    permission: boolean
-  },
-): Attention | undefined {
-  const input = (payload.tool_input ?? {}) as Record<string, unknown>
-  const key = `${HOOK}tool:${tool}`
-
-  if (tool === 'AskUserQuestion') {
-    const asked = questions({ value: input.questions })
-    const first = (input.questions as { question?: unknown }[] | undefined)?.[0]?.question
-
-    return {
-      kind: 'question',
-      key,
-      blocking: true,
-      text: short({ value: str({ value: first }) }) ?? 'Answer a question',
-      ...(asked ? { questions: asked } : {}),
-    }
-  }
-
-  if (tool === 'ExitPlanMode') {
-    return {
-      kind: 'plan',
-      key,
-      blocking: true,
-      text: 'Approve the plan',
-    }
-  }
-
-  if (!permission) {
-    return undefined
-  }
-
-  const detail = commandText({ input })
-    ?? str({ value: input.file_path })
-    ?? str({ value: input.url })
-    ?? str({ value: input.description })
-
-  return {
-    kind: 'permission',
-    key,
-    blocking: true,
-    text: short({ value: detail ? `Allow ${tool}: ${detail}` : `Allow ${tool}` }),
-  }
-}
-
 interface Signal {
   activity?: Turn
-  attend?: Attend
-}
-
-function toolDone({ tool }: { tool: string }): Attend {
-  return {
-    clear: [
-      `${HOOK}tool:${tool}`,
-      NOTIFICATION,
-    ],
-  }
-}
-
-function notification({ payload }: { payload: Record<string, unknown> }): Signal | undefined {
-  const message = short({ value: str({ value: payload.message }) })
-
-  switch (str({ value: payload.notification_type })) {
-    case 'permission_prompt':
-      // PermissionRequest names the tool and command; this repeats it, or covers a
-      // prompt that reached the main session from a subagent.
-      return {
-        attend: {
-          add: {
-            kind: 'permission',
-            key: NOTIFICATION,
-            blocking: true,
-            text: message ?? 'Permission needed',
-          },
-          ifNone: true,
-        },
-      }
-    case 'agent_needs_input':
-      return {
-        attend: {
-          add: {
-            kind: 'input',
-            key: NOTIFICATION,
-            blocking: true,
-            text: message ?? 'Input needed',
-          },
-        },
-      }
-    case 'elicitation_dialog':
-    case 'elicitation_url_dialog':
-      return {
-        attend: {
-          add: {
-            kind: 'input',
-            key: ELICITATION,
-            blocking: true,
-            text: message ?? 'Input needed',
-          },
-          ifNone: true,
-        },
-      }
-    case 'elicitation_complete':
-    case 'elicitation_response':
-      return { attend: { clear: [ELICITATION] } }
-    case 'idle_prompt':
-      // Claude Code sends no Stop for an interrupted turn; this catches it once the prompt sits idle.
-      return { activity: 'finished' }
-    default:
-      return undefined
-  }
 }
 
 function signal({
@@ -261,100 +104,37 @@ function signal({
   event: string
   payload: Record<string, unknown>
 }): Signal | undefined {
-  const all = { clear: [HOOK] }
-  const tool = str({ value: payload.tool_name }) ?? 'a tool'
-
   switch (event) {
     case 'SessionStart':
-      // A compaction can start a session in the middle of a turn.
-      return str({ value: payload.source }) === 'compact' ? { attend: all } : {
-        activity: 'finished',
-        attend: all,
-      }
+      return str({ value: payload.source }) === 'compact' ? {} : { activity: 'finished' }
     case 'UserPromptSubmit':
-      return {
-        activity: 'working',
-        attend: all,
-      }
     case 'PreToolUse':
-      return {
-        activity: 'working',
-        attend: {
-          add: request({
-            tool,
-            payload,
-            permission: false,
-          }),
-        },
-      }
-    case 'PermissionRequest':
-      return {
-        attend: {
-          add: request({
-            tool,
-            payload,
-            permission: true,
-          }),
-        },
-      }
-    case 'PermissionDenied':
-      return { attend: toolDone({ tool }) }
     case 'PostToolUse':
-      return {
-        activity: 'working',
-        attend: toolDone({ tool }),
-      }
+    case 'SubagentStart':
+      return { activity: 'working' }
     case 'PostToolUseFailure':
-      return {
-        activity: payload.is_interrupt === true ? 'finished' : 'working',
-        attend: toolDone({ tool }),
-      }
+      return { activity: payload.is_interrupt === true ? 'finished' : 'working' }
     case 'Notification':
-      return notification({ payload })
-    case 'Elicitation': {
-      const text = short({
-        value: [
-          str({ value: payload.mcp_server_name }),
-          str({ value: payload.message }),
-        ].filter(Boolean).join(': '),
-      })
-      const fields = form({ payload })
-      const add: Attention = {
-        kind: 'input',
-        key: ELICITATION,
-        blocking: true,
-        text: text || 'Input needed',
+      switch (payload.notification_type) {
+        case 'permission_prompt':
+        case 'agent_needs_input':
+        case 'elicitation_dialog':
+        case 'elicitation_url_dialog':
+          return { activity: 'working' }
+        case 'idle_prompt':
+          return { activity: 'finished' }
+        default:
+          return undefined
       }
-
-      return {
-        attend: {
-          add: fields ? {
-            ...add,
-            form: fields,
-          } : add,
-        },
-      }
-    }
-    case 'ElicitationResult':
-      return { attend: { clear: [ELICITATION] } }
     case 'Stop':
     case 'StopFailure':
     case 'Interrupt':
     case 'SubagentStop':
-      return {
-        activity: 'finished',
-        attend: all,
-      }
-    case 'SubagentStart':
-      return { activity: 'working' }
+      return { activity: 'finished' }
     case 'SessionEnd':
-      return {
-        activity: 'ended',
-        attend: all,
-      }
+      return { activity: 'ended' }
     case 'PostModelSwitch':
     case 'PostCompact':
-      // No turn change: the new model is read by hookSettings, and a compaction queues a harvest.
       return {}
     default:
       return undefined
@@ -374,37 +154,6 @@ function promptTitle({ prompt }: { prompt: unknown }): string | undefined {
   })
 }
 
-export function attend({
-  current,
-  change,
-}: {
-  current: Attention[]
-  change: Attend
-}): Attention[] {
-  const kept = current.filter(a => !change.clear?.some(prefix => a.key.startsWith(prefix)))
-  const add = change.add
-
-  if (!add || (change.ifNone && kept.some(a => a.blocking && !a.answered))) {
-    return kept
-  }
-
-  const others = kept.filter(a => a.key !== add.key)
-
-  // A blocking request goes first: the card shows its first request.
-  return add.blocking ? [
-    add,
-    ...others,
-  ] : [
-    ...others,
-    add,
-  ]
-}
-
-// Returns no observations for a payload without a session id or an event Othrys does
-// not report. A subagent's events go to its own card, keyed under its parent
-// session, after making sure the parent card exists. A subagent's permission prompt
-// notifies on the parent card, so a subagent event that ends its requests also
-// clears that notification there.
 export function observe({ envelope }: { envelope: HookEnvelope }): Observation[] {
   const payload = envelope.payload
 
@@ -478,21 +227,12 @@ export function observe({ envelope }: { envelope: HookEnvelope }): Observation[]
   }
 
   if (agentId) {
-    const clears = found.attend?.clear?.some(prefix => NOTIFICATION.startsWith(prefix))
-    out.push(clears
-      ? {
-        id: 'parent',
-        key: parentKey,
-        card: session,
-        attend: { clear: [NOTIFICATION] },
-        ifChanged: true,
-      }
-      : {
-        id: 'parent',
-        key: parentKey,
-        card: session,
-        ifMissing: true,
-      })
+    out.push({
+      id: 'parent',
+      key: parentKey,
+      card: session,
+      ifMissing: true,
+    })
     key = `${parentKey}/${agentId}`
     const agentType = str({ value: p.agent_type })
     card = {
@@ -523,10 +263,6 @@ export function observe({ envelope }: { envelope: HookEnvelope }): Observation[]
     id: '',
     key,
     card,
-  }
-
-  if (found.attend) {
-    observation.attend = found.attend
   }
 
   if (envelope.event === 'PostToolUse' && createsPr({ payload: p })) {

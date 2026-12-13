@@ -21,7 +21,7 @@ export function undeliveredMessagesSince({
   const sentSince = ({ message }: { message: TitanMessage }) =>
     (state.eventIds[message.id] ?? 0) > after
 
-  return (state.titanMessages ?? []).filter(message => message.titan === titan
+  return (state.titanMessages ?? []).filter(message => !message.toOwner && message.titan === titan
     && !isRoutineMessage({ message }) && !message.stopped && !message.failure
     && sentSince({ message }) && !titanInputDispatched({
     state,
@@ -125,7 +125,8 @@ export function titanWorking({ state }: { state: TitanState }) {
 export function titanChatQueue({ state }: { state: TitanState }) {
   const config = titanConfig({ state })
   const card = state.cards[TITAN_CARD]
-  const messages = (state.titanMessages ?? []).filter(message => message.titan === config.titan.id)
+  const messages = (state.titanMessages ?? []).filter(message =>
+    !message.toOwner && message.titan === config.titan.id)
   const working = titanWorking({ state })
   const view = titanQueueView({
     state,

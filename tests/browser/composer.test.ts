@@ -46,7 +46,7 @@ const skill = ({
 }))})`
 
 test(
-  'an account-free composer keeps its effort and permissions icons before a model is available',
+  'an account-free composer keeps its effort icon before a model is available',
   async () => {
     const settings = settingsPath()
     const scratchHome = dirname(settings)
@@ -116,7 +116,7 @@ test(
     expect(await effort.isDisabled()).toBe(true)
     expect(await effort.textContent()).toBe('Effort')
     expect(await effort.locator('[data-icon="effort-high"]').isVisible()).toBe(true)
-    expect(await permissions.locator('svg.tabler-icon-lock-open').isVisible()).toBe(true)
+    expect(await permissions.count()).toBe(0)
     const sessions = othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
     expect(sessions).toHaveLength(0)
   },

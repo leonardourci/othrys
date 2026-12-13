@@ -10,9 +10,7 @@ import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
 import { ACCOUNT_LABEL_MAX } from '#workers/account-choice.ts'
 import { NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
-import { harnessControls } from '#workers/controls.ts'
-import { HARNESSES, providerIdOf } from '#workers/providers.ts'
-import type { Harness } from '#workers/dispatch-config.ts'
+import { HARNESSES } from '#workers/providers.ts'
 import type { Settings } from './model.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES } from './settings.ts'
 
@@ -133,22 +131,10 @@ const titanIds = ({
   default: defaults,
 })
 
-export const permissionModes = ({ harness }: { harness: Harness }) => {
-  const controls = harnessControls({
-    provider: providerIdOf({ harness }),
-    hosted: true,
-  })?.controls
-  const mode = controls?.find(control => control.setting === 'mode')
-
-  return mode?.options.map(option => option.value) ?? []
-}
-
 const agentDefaults = ({
   description,
-  harnesses,
 }: {
   description: string
-  harnesses: readonly Harness[]
 }): SettingSchema => ({
   type: 'object',
   description,
@@ -161,10 +147,6 @@ const agentDefaults = ({
     effort: text({
       description: 'The effort; leave it out for the next default in line',
       pattern: AGENT_FLAG,
-    }),
-    mode: choice({
-      description: 'The permission mode; leave it out for the next default in line, which ends at bypassPermissions',
-      values: [...new Set(harnesses.flatMap(harness => permissionModes({ harness })))],
     }),
   },
 })
@@ -257,17 +239,15 @@ export const GLOBAL_SCHEMA = {
   }),
   titanDefaults: {
     type: 'object',
-    description: 'Each new Titan gets its model, effort and permission mode from its account, then its provider, then the login’s model and effort with bypass permissions. Workers without a mode in their dispatch rule inherit their Titan’s mode.',
+    description: 'Each new Titan gets its model and effort from its account, then its provider, then the login. All agents run with full access.',
     additionalProperties: true,
     default: DEFAULT_SETTINGS.titanDefaults,
     properties: {
       claude: agentDefaults({
         description: 'New Claude Code Titans',
-        harnesses: ['claude'],
       }),
       codex: agentDefaults({
         description: 'New Codex Titans',
-        harnesses: ['codex'],
       }),
       accounts: {
         type: 'object',
@@ -278,11 +258,10 @@ export const GLOBAL_SCHEMA = {
         }),
         additionalProperties: agentDefaults({
           description: 'New Titans on this account',
-          harnesses: HARNESSES,
         }),
       },
     },
-    affects: ['the model, effort and permission mode of Titans created from now on'],
+    affects: ['the model and effort of Titans created from now on'],
   },
   doneAfterHours: {
     description: 'Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.',
@@ -451,7 +430,7 @@ export const TITAN_SCHEMA = {
     minimum: 0,
     maximum: MAX_TIMER_MINUTES,
     default: DEFAULT_SETTINGS.reviewMinutes,
-    affects: ['the reminder questions of this Titan’s tasks, which 0 also turns off'],
+    affects: ['periodic review of this Titan’s tasks'],
   },
 } satisfies Record<string, DescribedSetting>
 
@@ -494,7 +473,7 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
       'repo',
       'landing pr, for auto',
     ],
-    affects: ['owner merge questions, Titan’s “checks green: merge it” wakes and the worker brief’s landing line'],
+    affects: ['automatic merging and the worker brief’s landing line'],
   },
   copy: {
     ...text({

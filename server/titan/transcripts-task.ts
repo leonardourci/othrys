@@ -14,10 +14,6 @@ function waitingReason({ card }: { card: Card }) {
     return 'The agent is compacting its conversation'
   }
 
-  if (card.permissions?.some(request => request.status === 'pending')) {
-    return 'The agent is waiting for a permission answer'
-  }
-
   // A task with no worker yet names none.
   if (!card.agent) {
     return undefined

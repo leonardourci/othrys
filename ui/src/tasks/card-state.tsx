@@ -7,7 +7,7 @@ import { relativeTime } from './brief.ts'
 import type { ObservedStatus } from './observed-status.ts'
 
 const STATE_COLORS: Record<string, string> = {
-  asks: 'text-gold',
+  'needs-you': 'text-gold',
   working: 'text-green',
   done: 'text-green',
   stopped: 'text-red',

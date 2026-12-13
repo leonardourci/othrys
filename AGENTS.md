@@ -49,8 +49,8 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/cli/` | the `othrys` entry, its help and version |
 | `server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
 | `server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, snapshots, event ids and `TitanError` |
-| `server/tasks/` | tasks, cards and columns, questions, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
-| `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, permissions, the queue and spend; compaction in `server/workers/compaction/` |
+| `server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
+| `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `server/workers/compaction/` |
 | `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
 | `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |

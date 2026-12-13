@@ -9,7 +9,6 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
-import { openAsks, askWording } from '#tasks/ask-state.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
 import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -17,7 +16,6 @@ import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { cardStatus, currentState } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
-import { pendingPermissions } from '#workers/permission-rules.ts'
 
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
 
@@ -100,15 +98,7 @@ export function taskStateLines({
       state,
       card,
     }).unmet.map(item => `${item.title} (${item.id}): ${item.reason}`),
-    ...card.attention.filter(a => a.blocking && !a.answered).map(a => `${a.kind}${a.text ? ` "${clip({
-      text: a.text,
-      size: 100,
-    })}"` : ''}`),
-    ...pendingPermissions({ card }).map(p => `permission ${p.tool}`),
-    ...openAsks({ card }).map(ask => `question ${ask.id} to ${ask.audience === 'owner' ? 'the owner' : 'you'} "${clip({
-      text: askWording({ ask }).question,
-      size: 100,
-    })}"`),
+    ...card.needsYou ? [`needs you: ${clip({ text: card.needsYou.text })}`] : [],
   ]
 
   const lines = [
@@ -219,7 +209,6 @@ function digestParts({
     a,
     b,
   ) => place({ card: a }) - place({ card: b }) || rankOf({ card: a }) - rankOf({ card: b }))
-  const titan = state.cards[TITAN_CARD]
   const parts = new Map<string, string>()
   let setupText = setup.join('\n')
 
@@ -227,11 +216,6 @@ function digestParts({
     setupText = 'Setup needed: none'
   }
 
-  const attention = titan?.attention.filter(item => item.blocking && !item.answered) ?? []
-  parts.set(
-    'attention',
-    attention.length ? `Your own chat waits on: ${attention.map(item => clip({ text: item.text ?? item.kind })).join('; ')}` : 'Your own chat has no pending permission requests.',
-  )
   parts.set(
     'setup',
     setupText,
@@ -281,7 +265,7 @@ function digestParts({
           card,
         }) === id)
         const counts = {
-          asks: 0,
+          needsYou: 0,
           working: 0,
           waiting: 0,
           done: 0,
@@ -294,8 +278,8 @@ function digestParts({
             sessions: state.sessions,
           }).kind
 
-          if (status === 'asks') {
-            counts.asks++
+          if (status === 'needs-you') {
+            counts.needsYou++
           } else if (status === 'working') {
             counts.working++
           } else if (taskDone({ card })) {
@@ -305,7 +289,7 @@ function digestParts({
           }
         }
 
-        return `- ${id} · ${name} · ${counts.asks} / ${counts.working} / ${counts.waiting} / ${counts.done}`
+        return `- ${id} · ${name} · ${counts.needsYou} / ${counts.working} / ${counts.waiting} / ${counts.done}`
       }),
       'Counts include sub-tasks. Read titan.log or use the UI for project grouping and task order.',
     ].join('\n'),
@@ -362,7 +346,6 @@ function digestParts({
   if (onlyTasks) {
     for (const key of parts.keys()) {
       if ([
-        'attention',
         'setup',
         'columns',
         'memory',

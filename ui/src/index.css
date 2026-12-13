@@ -29,7 +29,6 @@
   --grid-template-rows-oracle: minmax(0, 3fr) minmax(0, 2fr);
   --grid-template-columns-update: --spacing(5.5) minmax(0, 1fr);
   --grid-template-columns-picker: var(--spacing-picker-label) minmax(0, 1fr);
-  --grid-template-columns-permission: var(--spacing-permission-label) minmax(0, 1fr);
   --grid-template-columns-setting-label: var(--spacing-setting-label) minmax(0, 1fr);
   --grid-template-columns-setting: var(--spacing-setting-icon) minmax(0, 1fr);
   --grid-template-columns-setting-preview: var(--spacing-setting-icon) minmax(0, 1fr) var(--spacing-setting-preview);
@@ -106,7 +105,6 @@
   --leading-preview-bubble: 1.6;
   --leading-preview-chip: 1.55;
   --radius-control: var(--radius-md);
-  --radius-question-summary: var(--radius-card);
   --spacing-icon-menu: min(300px, calc(100vw - 16px));
   --spacing-status: min(480px, calc(100vw - 32px));
   --shadow-status: 0 2px 8px var(--color-shadow);
@@ -127,7 +125,6 @@
   --spacing-setting-label: 90px;
   --spacing-picker-label: 54px;
   --spacing-dispatch-name: 8ch;
-  --spacing-permission-label: 88px;
   --spacing-upgrade-error: calc(10lh + 14px);
   --spacing-upgrade-menu: min(260px, calc(100vw - 16px));
   --transition-comment-card: background-color var(--comment-fade-duration) var(--ease-ui), border-color var(--comment-fade-duration) var(--ease-ui), box-shadow var(--comment-fade-duration) var(--ease-ui);
@@ -244,19 +241,16 @@
   --spacing-prose-heading-bottom: .5em;
   --spacing-prose-list: 1.6em;
   --spacing-prose-item: .25em;
-  --spacing-prose-question: .3em;
-  --spacing-prose-question-item: .15em;
-  --spacing-prose-question-list: 1.4em;
-  --text-prose-question-heading: 1em;
-  --spacing-prose-question-heading: .5em;
-  --spacing-prose-question-heading-bottom: .25em;
-  --text-prose-question-code: .95em;
-  --leading-answer: 1.6;
+  --spacing-prose-card: .3em;
+  --spacing-prose-card-item: .15em;
+  --spacing-prose-card-list: 1.4em;
+  --text-prose-card-heading: 1em;
+  --spacing-prose-card-heading: .5em;
+  --spacing-prose-card-heading-bottom: .25em;
+  --text-prose-card-code: .95em;
   --leading-detail: 1.45;
   --spacing-message-reference: .5em;
-  --color-answer-lead: color-mix(in srgb, var(--color-surface) 55%, transparent);
-  --leading-question: 1.4;
-  --tracking-question: .06em;
+  --leading-compact: 1.4;
   --text-recommended: .85em;
   --color-dark-background: #0e0f11;
   --color-dark-surface: #151619;
@@ -521,7 +515,7 @@ kbd {
 @theme inline {
   --spacing-subtask: calc(var(--subtask-indent) - --spacing(.25));
   --spacing-settings-scroll: calc(var(--settings-search-height, --spacing(30)) + --spacing(2));
-  --grid-template-columns-dispatch: repeat(4, max-content minmax(calc(var(--settings-column-gap) / 2), 1fr)) max-content;
+  --grid-template-columns-dispatch: repeat(3, max-content minmax(calc(var(--settings-column-gap) / 2), 1fr)) max-content;
 }
 @utility leading-browser { --tw-leading: normal; line-height: normal; }
 

@@ -1,4 +1,3 @@
-import { openAsks } from './ask-state.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from './model.ts'
 import type { DoneAfterHours } from '#settings/model.ts'
@@ -15,14 +14,9 @@ export function cardDoneDeadline({
   card: Card
   hours?: DoneAfterHours
 }): number | undefined {
-  const pendingOwnerChoice = openAsks({
-    card,
-    audience: 'owner',
-  }).length > 0
-
   const doneAt = doneSince({ card })
 
-  if (hours === 'off' || pendingOwnerChoice || card.hidden || card.keepDone || !doneAt) {
+  if (hours === 'off' || card.needsYou || card.hidden || card.keepDone || !doneAt) {
     return undefined
   }
 
