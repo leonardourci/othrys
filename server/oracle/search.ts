@@ -204,7 +204,7 @@ export function search({
     throw new TitanError({
       message: 'query has no words to search for',
       code: 'VALIDATION_ERROR',
-      help: ['Run `othrys oracle "<words>"`'],
+      help: ['Enter words in the Oracle in the browser'],
     })
   }
 

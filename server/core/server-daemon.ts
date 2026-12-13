@@ -23,10 +23,7 @@ import { WebSocketServer } from 'ws'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
-import type { CatalogLocations } from '#titan/transcripts-catalog.ts'
-import { agentsMidTurn, reserveIdleRestart, type QueryFn } from './host.ts'
-import type { SpawnCodex } from '#workers/codex.ts'
-import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
+import { agentsMidTurn, reserveIdleRestart } from './host.ts'
 import { allowedRequest, pageRoute, requestUrl, TITAN_PATH, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
@@ -40,7 +37,7 @@ import { refreshRenamedSkills } from '#setup/skills.ts'
 import { runForRequest } from './api-run.ts'
 import { readBody } from './server-http.ts'
 import { TitanError } from '#store/errors.ts'
-import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, mountOwnedTitan } from './server.ts'
+import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
@@ -81,31 +78,11 @@ export async function startServer({
 }: {
   titanId?: string
   port?: number
-  catalogLocations?: CatalogLocations
-  // The Agent SDK's query; tests pass a fake.
-  query?: QueryFn
-  spawnCodex?: SpawnCodex
-  wakeDelay?: number
-  stallDelay?: number
-  busyDelay?: number
-  idleDelay?: number
-  stallRepeatMax?: number
-  compactionDelay?: number
-  retryDelays?: number[]
-  followDelay?: number
-  queueDelay?: number
-  recoveryPause?: number
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
-  reminderScheduler?: ReminderScheduler
-  stallNow?(): number
   voice?: VoiceProgramOptions
-  // The Othrys folder the daily check and /upgrade read, and how /upgrade restarts the server.
-  // Only serve checks the real folder, so a test server never asks GitHub.
-  upgradeRoot?: string
-  restart?(): void | Promise<void>
-}): Promise<RunningServer> {
+} & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
   ensureHomeFormat()
   const releaseClaim = await claimServer()
@@ -1059,12 +1036,12 @@ export async function startServer({
         titanId: id,
       })
 
-      return mountTitan({
+      return mountOwnedTitan({
         titanId: id,
         url: `http://127.0.0.1:${bound}/titan/${id}/`,
         open,
         titansChanged,
-        ...options,
+        options,
       }).finally(() => opened())
     }
 
@@ -1555,74 +1532,4 @@ export async function startServer({
     open,
     close,
   }
-}
-
-async function mountTitan({
-  titanId,
-  url,
-  catalogLocations,
-  query,
-  spawnCodex,
-  wakeDelay,
-  stallDelay,
-  busyDelay,
-  idleDelay,
-  stallRepeatMax,
-  compactionDelay,
-  retryDelays,
-  followDelay,
-  queueDelay,
-  recoveryPause,
-  stallNow,
-  reminderScheduler,
-  open,
-  titansChanged,
-  upgradeRoot,
-  restart,
-}: {
-  titanId: string
-  url: string
-  catalogLocations?: CatalogLocations
-  query?: QueryFn
-  spawnCodex?: SpawnCodex
-  wakeDelay?: number
-  stallDelay?: number
-  busyDelay?: number
-  idleDelay?: number
-  stallRepeatMax?: number
-  compactionDelay?: number
-  retryDelays?: number[]
-  followDelay?: number
-  queueDelay?: number
-  recoveryPause?: number
-  reminderScheduler?: ReminderScheduler
-  stallNow?(): number
-  open({ id }: { id: string }): Promise<string>
-  titansChanged(): void
-  upgradeRoot?: string
-  restart?(): void | Promise<void>
-}): Promise<MountedTitan> {
-  return mountOwnedTitan({
-    titanId,
-    url,
-    catalogLocations,
-    query,
-    spawnCodex,
-    wakeDelay,
-    stallDelay,
-    busyDelay,
-    idleDelay,
-    stallRepeatMax,
-    compactionDelay,
-    retryDelays,
-    followDelay,
-    queueDelay,
-    recoveryPause,
-    stallNow,
-    reminderScheduler,
-    open,
-    titansChanged,
-    upgradeRoot,
-    restart,
-  })
 }

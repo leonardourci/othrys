@@ -109,7 +109,7 @@ export function decideUndo({
     })
 
     if (!holder) {
-      throw notUndoable({ message: `a move between Titans is undone by moving the task back; find where ${target.cardId} is now with \`othrys oracle ${target.cardId}\`` })
+      throw notUndoable({ message: `a move between Titans is undone by moving the task back; find where ${target.cardId} is now in the browser Oracle` })
     }
 
     if (holder === back) {
