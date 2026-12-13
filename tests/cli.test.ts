@@ -785,7 +785,7 @@ describe(
           answer.status,
           answer.stderr,
         ).toBe(0)
-        expect(parsed(answer)).toMatchObject({ state: expect.any(String) })
+        expect(parsed(answer)).toMatchObject({ reply: { state: expect.any(String) } })
         await until({
           what: 'the worker to receive the answer',
           check: () => worker.received.some(text => text.includes('Use the existing value')),
