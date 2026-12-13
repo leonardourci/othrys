@@ -344,6 +344,49 @@ test(
   },
 )
 
+test.each([
+  { status: 403 },
+  { status: 429 },
+])(
+  'a rate-limited Canary update check ($status) stays nonfatal and can retry',
+  async ({ status }) => {
+    const warning = vi.spyOn(
+      console,
+      'warn',
+    ).mockImplementation(() => {})
+
+    try {
+      expect(await updateFeed({
+        channel: 'canary',
+        architecture: 'arm64',
+        request: async () => new Response(
+          null,
+          { status },
+        ),
+      })).toBeUndefined()
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('retry later'))
+      expect(await updateFeed({
+        channel: 'canary',
+        architecture: 'arm64',
+        request: async () => Response.json([
+          {
+            draft: false,
+            prerelease: true,
+            assets: [
+              {
+                name: 'Othrys-mac-arm64.json',
+                browser_download_url: 'https://github.com/leonardourci/othrys/releases/download/v1.2.4-canary.1/Othrys-mac-arm64.json',
+              },
+            ],
+          },
+        ]),
+      })).toContain('v1.2.4-canary.1')
+    } finally {
+      warning.mockRestore()
+    }
+  },
+)
+
 test(
   'stable ignores prereleases and drafts while canary opts in, with architecture-specific feeds',
   async () => {
@@ -366,6 +409,22 @@ test(
         browser_download_url: `https://github.com/leonardourci/othrys/releases/download/${tag}/Othrys-mac-${architecture}.json`,
       })),
     })
+
+    const stableRequest = vi.fn<typeof fetch>()
+    stableRequest.mockImplementation(async () => {
+      const url = String(stableRequest.mock.lastCall?.[0])
+
+      if (url.startsWith('https://api.github.com/')) {
+        return new Response(
+          null,
+          { status: 403 },
+        )
+      }
+
+      expect(url).toBe('https://github.com/leonardourci/othrys/releases/latest/download/Othrys-mac-arm64.json')
+
+      return Response.json({ currentRelease: '1.2.3' })
+    })
     const request: typeof fetch = async () => Response.json([
       release({
         tag: 'draft',
@@ -377,11 +436,20 @@ test(
       }),
       release({ tag: 'v1.2.3' }),
     ])
+
     expect(await updateFeed({
       channel: 'stable',
       architecture: 'arm64',
-      request,
-    })).toContain('/v1.2.3/Othrys-mac-arm64.json')
+      request: stableRequest,
+    })).toBe('https://github.com/leonardourci/othrys/releases/download/v1.2.3/Othrys-mac-arm64.json')
+    expect(await updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => new Response(
+        null,
+        { status: 404 },
+      ),
+    })).toBeUndefined()
     expect(await updateFeed({
       channel: 'canary',
       architecture: 'x64',
@@ -389,11 +457,31 @@ test(
     })).toContain('/v1.2.4-canary.1/Othrys-mac-x64.json')
     await expect(updateFeed({
       channel: 'stable',
+      architecture: 'arm64',
+      request: async () => Response.json({ currentRelease: '1.2.4-canary.1' }),
+    })).rejects.toThrow('Invalid stable Mac update version')
+    await expect(updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => Response.json(null),
+    })).rejects.toThrow('Invalid stable Mac update version')
+    await expect(updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => Response.json({}),
+    })).rejects.toThrow('Invalid stable Mac update version')
+    await expect(updateFeed({
+      channel: 'stable',
+      architecture: 'arm64',
+      request: async () => Response.json({ currentRelease: 123 }),
+    })).rejects.toThrow('Invalid stable Mac update version')
+    await expect(updateFeed({
+      channel: 'stable',
       architecture: 'universal',
       request,
     })).rejects.toThrow()
     await expect(updateFeed({
-      channel: 'stable',
+      channel: 'canary',
       architecture: 'arm64',
       request: async () => Response.json([
         {
@@ -533,11 +621,18 @@ test(
     let changeChannelWhileCheckingIdle = false
     let holdDownload = false
 
-    const request: typeof fetch = async () => {
+    const request = vi.fn<typeof fetch>()
+    request.mockImplementation(async () => {
       requests++
 
       if (disableDuringRequest) {
         enabled = false
+      }
+
+      const url = String(request.mock.lastCall?.[0])
+
+      if (url.includes('/releases/latest/download/')) {
+        return Response.json({ currentRelease: '1.2.3' })
       }
 
       return Response.json([
@@ -552,7 +647,7 @@ test(
           ],
         },
       ])
-    }
+    })
 
     const updater = {
       on: vi.fn().mockImplementation(events.on.bind(events)),

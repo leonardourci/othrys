@@ -109,6 +109,56 @@ const upgrade = ({ titan }: { titan: Titan }) => titan.owner({
 })
 
 test(
+  'a canary upgrade succeeds when FETCH_HEAD is unavailable',
+  async () => {
+    const titan = await othrys.titan()
+    const next = folder.publish({
+      files: { 'build.sh': building({ version: 'without-fetch-head' }) },
+      message: 'upgrade without FETCH_HEAD',
+    })
+    const fetchHead = join(
+      folder.install,
+      git({
+        cwd: folder.install,
+        args: [
+          'rev-parse',
+          '--git-path',
+          'FETCH_HEAD',
+        ],
+      }),
+    )
+    rmSync(
+      fetchHead,
+      { force: true },
+    )
+    mkdirSync(fetchHead)
+
+    try {
+      await upgrade({ titan })
+      await until({
+        what: 'the upgrade to finish pulling and building',
+        check: () => upgrades({ titan }).find(operation =>
+          operation.state === 'restarting' || operation.state === 'failed'),
+      })
+      expect(upgrades({ titan }).at(-1)).toMatchObject({
+        state: 'restarting',
+        to: next,
+      })
+      expect(folder.head()).toBe(next)
+      expect(folder.built()).toBe('without-fetch-head')
+    } finally {
+      rmSync(
+        fetchHead,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
+  },
+)
+
+test(
   'a failed install or build goes back to the previous commit and its build, while Titan keeps working',
   async () => {
     const titan = await othrys.titan()

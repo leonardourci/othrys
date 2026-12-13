@@ -20,6 +20,7 @@ export const OTHRYS_ROOT = join(
 const NETWORK_MS = 60_000
 const BUILD_MS = 15 * 60_000
 const MAIN = 'refs/heads/main'
+const CANARY_REF = 'refs/othrys/upgrade/main'
 const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)}`)
 const SHOWN_PATHS = 10
 const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary to follow main.'
@@ -1101,9 +1102,9 @@ async function upgrade({
           args: [
             'fetch',
             '--tags',
-            ...stableTarget ? ['--no-write-fetch-head'] : [],
+            '--no-write-fetch-head',
             'origin',
-            stableTarget?.ref ?? MAIN,
+            stableTarget?.ref ?? `+${MAIN}:${CANARY_REF}`,
           ],
           signal,
         })
@@ -1111,7 +1112,7 @@ async function upgrade({
           root,
           args: [
             'rev-parse',
-            `${stableTarget?.commit ?? 'FETCH_HEAD'}^{commit}`,
+            `${stableTarget?.commit ?? CANARY_REF}^{commit}`,
           ],
         })
 
