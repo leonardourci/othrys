@@ -101,11 +101,6 @@ export interface SteeringRecovery {
 }
 
 export interface SteeringMessage {
-  awaiting?: {
-    chased?: string
-    unanswered?: string
-    resolved?: string
-  }
   id: string
   order: number
   text: string
@@ -122,17 +117,6 @@ export interface SteeringMessage {
 }
 
 export type SteeringEvent = EventBase & (
-  | {
-    type: 'task.steering.chased'
-    data: { message: string }
-  }
-  | {
-    type: 'task.steering.unanswered'
-    data: {
-      message: string
-      detail: string
-    }
-  }
   | {
     type: 'task.steering.stopped'
     data: { messages: string[] }
@@ -216,6 +200,7 @@ export interface AgentSession {
   title?: string
   turnStartedAt?: string
   turnEndedSeq?: number
+  turnEndedAt?: string
   id: string
   agent: AgentRef
   launch?: AgentLaunch

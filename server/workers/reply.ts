@@ -40,7 +40,6 @@ export interface ReplyRequest {
   taskMessage?: boolean
   reason?: string
   steering?: string
-  needsReply?: boolean
 }
 
 export interface ReplyReceipt {
@@ -67,9 +66,6 @@ function invalid({
     help,
   })
 }
-
-const replyInstruction = ({ id }: { id: string }) =>
-  `This request needs an answer. When you have it, append one line to your worker.log: reply: ${id} <your answer>`
 
 export async function sendReply({
   titanId,
@@ -173,10 +169,6 @@ export async function sendReply({
         ...(control ? { control: true } : {}),
       }
 
-      if (request.needsReply && /\s/.test(reply)) {
-        throw invalid({ message: 'a request that needs a reply takes an --idempotency-key without spaces' })
-      }
-
       const instruction = [
         entered,
         context,
@@ -186,23 +178,14 @@ export async function sendReply({
         && !control
         ? reply : undefined
 
-      if (request.needsReply && !steering) {
-        throw invalid({ message: 'only an ordinary instruction to a worker can need a reply' })
-      }
-
-      const payload = request.needsReply
-        ? `${instruction}\n\n${replyInstruction({ id: reply })}`
-        : instruction
-
       if (steering) {
         enqueueSteering({
           writer,
           ref: card.id,
           id: steering,
-          text: payload,
+          text: instruction,
           source: request.actor ?? 'cli',
           reply,
-          needsReply: request.needsReply,
           meta: meta(),
         })
       }
@@ -229,7 +212,7 @@ export async function sendReply({
         steering,
         notificationAttempt: `initial:${reply}:${writer.state.seq}`,
         resumes,
-        text: payload,
+        text: instruction,
       }
     },
   })
