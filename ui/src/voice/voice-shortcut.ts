@@ -6,7 +6,7 @@ type Control = {
   scope: RefObject<HTMLElement | null>
   enabled: boolean
   fallback: boolean
-  selection: boolean
+  hasPassage?: () => boolean
   voice: Voice
 }
 
@@ -20,15 +20,11 @@ function targetFor({ active }: { active: Element | null }) {
   const all = [...controls].filter(control => control.enabled
     && !control.scope.current?.closest('[data-titan-workspace][data-active=false]'))
   const editing = active instanceof HTMLElement && active.isContentEditable
-  const selected = window.getSelection()
-  const passage = selected && !selected.isCollapsed
-    ? all.find(control => control.selection && control.scope.current?.contains(selected.anchorNode)
-      && control.scope.current.contains(selected.focusNode))
-    : undefined
+  const passage = all.find(control => control.hasPassage?.())
 
   return [...controls].find(control => control.voice.phase === 'recording')
     ?? passage
-    ?? all.find(control => editing && !control.selection && control.scope.current?.contains(active))
+    ?? all.find(control => editing && !control.hasPassage && control.scope.current?.contains(active))
     ?? all.find(control => control.fallback && control.scope.current?.closest('[data-titan-workspace]')?.getAttribute('data-active') === 'true')
 }
 
@@ -77,22 +73,22 @@ export function useVoiceShortcut({
   scope,
   enabled = true,
   fallback = false,
-  selection = false,
+  hasPassage,
 }: {
   voice: Voice
   enabled?: boolean
   fallback?: boolean
-  selection?: boolean
+  hasPassage?(): boolean
   scope: RefObject<HTMLElement | null>
 }) {
   const control = useRef<Control>({
     scope,
     enabled,
     fallback,
-    selection,
+    hasPassage,
     voice,
   })
-  control.current.selection = selection
+  control.current.hasPassage = hasPassage
   control.current.fallback = fallback
   control.current.enabled = enabled
   control.current.scope = scope

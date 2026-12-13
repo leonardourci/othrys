@@ -521,7 +521,6 @@ test(
   async () => {
     const sentence = 'Keep this read-only passage intact.'
     const {
-      page,
       workspace,
       composer,
       stop,
@@ -547,7 +546,28 @@ test(
         exact: true,
       },
     ).waitFor()
-    await page.keyboard.press('Alt+KeyT')
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => {
+        const text = element.firstChild!
+        getSelection()!.setBaseAndExtent(
+          text,
+          0,
+          text,
+          'Keep this'.length,
+        )
+        document.activeElement?.dispatchEvent(new KeyboardEvent(
+          'keydown',
+          {
+            code: 'KeyT',
+            altKey: true,
+            bubbles: true,
+            cancelable: true,
+          },
+        ))
+      })
     await stop.waitFor()
 
     await composer.click()
@@ -558,6 +578,7 @@ test(
     )
     await comment.waitFor()
     await expect.poll(() => comment.getByRole('textbox').textContent()).toBe(MOCKED)
+    expect(await comment.locator('mark').textContent()).toBe('Keep this')
     expect(await workspace.getByText(
       sentence,
       { exact: true },
