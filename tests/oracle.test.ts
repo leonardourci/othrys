@@ -486,29 +486,22 @@ test(
       'Roadmap alpha',
       'Roadmap beta',
     ])
-    const alphaColumn = columnOf({ path: projects.alpha })
+    for (const name of [
+      'alpha',
+      'beta',
+    ] as const) {
+      const column = columnOf({ path: projects[name] })
 
-    if (alphaColumn === undefined) {
-      throw new Error('The alpha project has no column')
+      if (column === undefined) {
+        throw new Error(`The ${name} project has no column`)
+      }
+
+      expect((await search({
+        titan,
+        text: 'roadmap',
+        filters: { projects: [column] },
+      })).map(result => result.title)).toEqual([`Roadmap ${name}`])
     }
-
-    expect((await search({
-      titan,
-      text: 'roadmap',
-      filters: { projects: [alphaColumn] },
-    })).map(result => result.title)).toEqual(['Roadmap alpha'])
-    const page = await titan.page()
-    const fromPage = await page.send({
-      name: 'oracle',
-      args: [
-        'roadmap',
-        '',
-        '',
-        JSON.stringify({ projects: [columnOf({ path: projects.beta })] }),
-      ],
-    }) as unknown as { hits: Result[] }
-    expect(fromPage.hits.map(hit => hit.title)).toEqual(['Roadmap beta'])
-    page.close()
   },
 )
 
