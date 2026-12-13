@@ -69,7 +69,6 @@ export interface TitanMountOptions {
   recoveryPause?: number
   reminderScheduler?: ReminderScheduler
   stallNow?(): number
-  // Only serve supplies the install folder and restart; test servers stay local.
   upgradeRoot?: string
   restart?(): void | Promise<void>
 }

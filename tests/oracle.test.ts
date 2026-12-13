@@ -175,7 +175,10 @@ test(
     expect(await search({
       titan,
       text: 'invoce',
-    })).toContainEqual(expect.objectContaining({ title: 'Tidy the ledger' }))
+    })).toContainEqual(expect.objectContaining({
+      title: 'Tidy the ledger',
+      match: 'fuzzy',
+    }))
 
     othrys.claude.plan({
       titan: titan.id,
@@ -484,11 +487,13 @@ test(
       'Roadmap beta',
     ])
     const alphaColumn = columnOf({ path: projects.alpha })
-    expect(alphaColumn).toBeDefined()
+    if (alphaColumn === undefined) {
+      throw new Error('The alpha project has no column')
+    }
     expect((await search({
       titan,
       text: 'roadmap',
-      filters: { projects: [alphaColumn!] },
+      filters: { projects: [alphaColumn] },
     })).map(result => result.title)).toEqual(['Roadmap alpha'])
     const page = await titan.page()
     const fromPage = await page.send({
