@@ -338,12 +338,11 @@ export async function readVoiceAsset({
   }
 
   const version = build.label.slice(1)
-  const releasePrefix = `${RELEASE_DOWNLOADS}${build.label}/`
-  const sourceUrl = manifestUrl ?? `${releasePrefix}${voiceManifestFilename({ version })}`
-  const source = new URL(sourceUrl)
+  const releaseManifest = `${RELEASE_DOWNLOADS}${build.label}/${voiceManifestFilename({ version })}`
+  const source = new URL(manifestUrl ?? releaseManifest)
   const localFixture = source.protocol === 'http:' && source.hostname === '127.0.0.1'
 
-  if (!localFixture && source.href !== `${releasePrefix}${voiceManifestFilename({ version })}`) {
+  if (!localFixture && source.href !== releaseManifest) {
     throw new Error('Invalid voice server manifest origin')
   }
 

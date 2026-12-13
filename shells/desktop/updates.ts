@@ -45,13 +45,17 @@ export async function updateFeed({
     return undefined
   }
 
+  if (stable && response.status === 404) {
+    return undefined
+  }
+
   if (!response.ok) {
     throw new Error(`Cannot check GitHub Releases (${response.status})`)
   }
 
   if (stable) {
-    const manifest = await response.json() as { currentRelease?: unknown }
-    const version = manifest.currentRelease
+    const manifest = await response.json() as { currentRelease?: unknown } | null
+    const version = manifest?.currentRelease
 
     if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
       throw new Error('Invalid stable Mac update version')
