@@ -5,7 +5,7 @@ import { localToken } from '#core/server-state.ts'
 import { foldWorkerLog } from '#workers/worker-log.ts'
 import { withWriter } from '#core/writer.ts'
 import { quietNativeWatch } from './setup/watch.ts'
-import { workerLine } from './setup/worker-log.ts'
+import { prepareWorkerLogFile, workerLine } from './setup/worker-log.ts'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { WAIT_MS } from './setup/until.ts'
@@ -3841,10 +3841,16 @@ test(
       check: ({ context }) => context.used === recorded.used && context.window === recorded.window,
     })
 
+    const task = await titan.task({ key })
+    const log = prepareWorkerLogFile({ taskId: task.id })
     othrys.codex.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('keep going'),
       compactTo: 9_000,
+      beforeStop: () => appendFileSync(
+        log,
+        'waiting: Waiting for the next usage instruction\n',
+      ),
     })
     await reply({
       titan,
@@ -5167,10 +5173,16 @@ test(
       what: 'the peer context before compaction',
       check: ({ context }) => context.used === recorded,
     })
+    const sourceTask = await source.task({ key: 'usage-source' })
+    const log = prepareWorkerLogFile({ taskId: sourceTask.id })
     othrys.codex.plan({
       titan: source.id,
       match: ({ text }) => text.includes('isolated usage turn'),
       compactTo: 9000,
+      beforeStop: () => appendFileSync(
+        log,
+        'waiting: Waiting for the next usage instruction\n',
+      ),
     })
     await reply({
       titan: source,
