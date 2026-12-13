@@ -5,6 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine, prepareWorkerLogFile } from './setup/worker-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { heartbeatInterval } from '#titan/stalls.ts'
 import { pullRequestStatus } from '#integrations/github/pull-request.ts'
@@ -214,6 +215,16 @@ test.each([
     } = await watchedTitan()
     const { worker } = await titan.startTask({ key: 'watcher-ended-wait' })
     const task = await titan.task({ key: 'watcher-ended-wait' })
+
+    const settleAlarm = async () => {
+      await until({
+        what: 'Titan to finish handling the alarm',
+        check: () => main.answered >= main.received.length
+          && loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity === 'finished',
+      })
+      await observeStallPolls()
+    }
+
     await until({
       what: 'the worker to stop',
       check: () => worker.answered === 1,
@@ -247,8 +258,11 @@ test.each([
       what: 'the watcher line to expose the unexplained stop',
       check: () => main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 1')),
     })
+    await settleAlarm()
     stallClockOffsetMs += 9 * MINUTE
     await observeStallPolls()
+    await titan.chat({ text: 'Read the worker status at the nine-minute boundary.' })
+    await settleAlarm()
     expect(main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 2'))).toBe(false)
     await workerLine({
       titan,
@@ -260,6 +274,7 @@ test.each([
       what: 'the second alarm',
       check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`) && text.includes('alarm 2')),
     })
+    await settleAlarm()
     stallClockOffsetMs += 10 * MINUTE
     await until({
       what: 'deep inspection on the third alarm',
