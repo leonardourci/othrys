@@ -185,6 +185,7 @@ export interface Card {
   turnStartedAt?: string
   // The change that ended the session's last working turn.
   turnEndedSeq?: number
+  turnEndedAt?: string
   stoppedAt?: string
   agent?: AgentRef
   launch?: AgentLaunch

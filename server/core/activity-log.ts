@@ -20,6 +20,7 @@ const RESTORED_TURN_FIELDS = [
   'turnFinishedSeq',
   'turnStartedAt',
   'turnEndedSeq',
+  'turnEndedAt',
   'transcriptPos',
   'activity',
   'sessionActivity',
@@ -216,6 +217,14 @@ export function restoreTurns({
       id,
       session,
     ] of Object.entries(restored.sessions)) {
+      const working = (session.sessionActivity ?? session.activity) === 'working'
+      session.turnStartedAt ??= working ? session.workingSince ?? entry.at
+        : latest.get(id)?.session.turnStartedAt ?? session.launch?.at
+
+      if (!working) {
+        session.turnEndedAt ??= entry.at
+      }
+
       latest.set(
         id,
         {

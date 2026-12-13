@@ -32,6 +32,7 @@ export function refreshTasks({
         workingSince: session?.workingSince,
         turnStartedAt: session?.turnStartedAt,
         turnEndedSeq: session?.turnEndedSeq,
+        turnEndedAt: session?.turnEndedAt,
       },
     })
     titan.attention = session?.agent.host === 'othrys'

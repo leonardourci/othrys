@@ -238,6 +238,7 @@ export function projectSession({
       workingSince: session.workingSince,
       turnStartedAt: session.turnStartedAt,
       turnEndedSeq: session.turnEndedSeq,
+      turnEndedAt: session.turnEndedAt,
       stoppedAt: session.stoppedAt,
     },
   })
@@ -312,6 +313,7 @@ export function applyAttachment({
       activity: 'working',
       sessionActivity: 'working',
       workingSince: event.at,
+      turnStartedAt: event.at,
       attention: [],
       sourceRefs: [],
     }
@@ -337,6 +339,7 @@ export function applyAttachment({
     delete old.activity
     delete old.sessionActivity
     delete old.turnStartedAt
+    delete old.turnEndedAt
     delete old.turnEndedSeq
     delete old.workingSince
     delete old.stoppedAt

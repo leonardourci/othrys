@@ -82,7 +82,7 @@ function sessionActivity({
   at,
   seq,
 }: {
-  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'stoppedAt'>
+  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stoppedAt'>
   activity: string
   at: string
   seq: number
@@ -90,13 +90,16 @@ function sessionActivity({
   target.activity = activity
 
   if (activity === 'working') {
+    delete target.turnEndedAt
+
     if (target.sessionActivity !== 'working' || !target.workingSince) {
       target.workingSince = at
       target.turnStartedAt = at
     }
   } else {
-    if (target.sessionActivity === 'working') {
+    if (target.sessionActivity === 'working' || !target.turnEndedAt) {
       target.turnEndedSeq = seq
+      target.turnEndedAt = at
     }
 
     delete target.workingSince
