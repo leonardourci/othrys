@@ -487,9 +487,11 @@ test(
       'Roadmap beta',
     ])
     const alphaColumn = columnOf({ path: projects.alpha })
+
     if (alphaColumn === undefined) {
       throw new Error('The alpha project has no column')
     }
+
     expect((await search({
       titan,
       text: 'roadmap',
