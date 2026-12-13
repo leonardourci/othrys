@@ -65,7 +65,7 @@
               "permissions": [
                 {
                   "id": "old-permission",
-                  "status": "pending",
+                  "status": "deny",
                   "tool": "Bash"
                 }
               ],
@@ -287,13 +287,13 @@
     },
     {
       "at": "2026-12-01T12:09:00Z",
-      "by": "worker",
+      "by": "daemon",
       "t": "permission",
       "id": "legacy-permission",
       "event": {
         "v": 1,
         "type": "task.permission",
-        "actor": "worker",
+        "actor": "othrys",
         "cardId": "legacy-decisions",
         "data": {
           "id": "permission-1",
@@ -311,7 +311,12 @@
             {
               "id": "permission-1",
               "tool": "Bash",
-              "status": "pending"
+              "status": "pending",
+              "session": "claude-code:archived",
+              "input": {
+                "command": "pwd"
+              },
+              "at": "2026-12-01T12:09:00Z"
             }
           ]
         },
@@ -508,6 +513,321 @@
                 "code": "needs-you",
                 "text": "Choose the saved account",
                 "at": "2026-12-01T12:05:00Z"
+              },
+              "status": {
+                "identity": "old-worker-log",
+                "off": 200,
+                "gen": 1,
+                "tail": "",
+                "code": "needs-you",
+                "text": "Choose the saved account",
+                "at": "2026-12-01T12:05:00Z"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pending": [
+    {
+      "id": "legacy-pending-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-pending",
+            "key": "legacy-pending",
+            "title": "Legacy pending requests",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "permissions": [
+              {
+                "id": "pending-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls build"
+                },
+                "description": "Inspect the build directory",
+                "status": "pending",
+                "at": "2026-12-01T12:01:00Z"
+              },
+              {
+                "id": "allowed-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls approved"
+                },
+                "status": "allow",
+                "at": "2026-12-01T12:02:00Z"
+              },
+              {
+                "id": "denied-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls denied"
+                },
+                "status": "deny",
+                "at": "2026-12-01T12:03:00Z"
+              },
+              {
+                "id": "expired-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls expired"
+                },
+                "status": "expired",
+                "at": "2026-12-01T12:04:00Z"
+              }
+            ],
+            "steering": [
+              {
+                "id": "pending-reply",
+                "order": 1,
+                "text": "Which endpoint should I use?",
+                "source": "titan",
+                "actor": "titan",
+                "at": "2026-12-01T12:05:00Z",
+                "attempts": [],
+                "awaiting": {
+                  "chased": "2026-12-01T12:06:00Z",
+                  "unanswered": "2026-12-01T12:07:00Z"
+                }
+              },
+              {
+                "id": "resolved-reply",
+                "order": 2,
+                "text": "Already answered instruction",
+                "source": "cli",
+                "actor": "cli",
+                "at": "2026-12-01T12:08:00Z",
+                "attempts": [],
+                "awaiting": {
+                  "resolved": "answer-record"
+                }
+              },
+              {
+                "id": "stopped-reply",
+                "order": 3,
+                "text": "Cancelled instruction",
+                "source": "titan",
+                "actor": "titan",
+                "at": "2026-12-01T12:09:00Z",
+                "attempts": [],
+                "awaiting": {},
+                "stopped": true
+              },
+              {
+                "id": "ordinary-message",
+                "order": 4,
+                "text": "Just an instruction",
+                "source": "titan",
+                "actor": "titan",
+                "at": "2026-12-01T12:10:00Z",
+                "attempts": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "permission:pending-shell:pending",
+      "at": "2026-12-01T12:01:00Z",
+      "by": "daemon",
+      "t": "permission",
+      "event": {
+        "v": 1,
+        "type": "task.permission",
+        "cardId": "legacy-pending",
+        "actor": "othrys",
+        "data": {
+          "id": "pending-shell",
+          "session": "claude-code:old-worker",
+          "tool": "Bash",
+          "input": {
+            "command": "ls build"
+          },
+          "description": "Inspect the build directory",
+          "status": "pending",
+          "at": "2026-12-01T12:01:00Z"
+        }
+      },
+      "change": []
+    },
+    {
+      "id": "steering:pending-reply",
+      "at": "2026-12-01T12:05:00Z",
+      "by": "titan",
+      "t": "steering.queued",
+      "event": {
+        "v": 1,
+        "type": "task.steering.queued",
+        "cardId": "legacy-pending",
+        "actor": "titan",
+        "data": {
+          "message": {
+            "id": "pending-reply",
+            "order": 1,
+            "text": "Which endpoint should I use?",
+            "source": "titan",
+            "actor": "titan",
+            "at": "2026-12-01T12:05:00Z",
+            "attempts": [],
+            "awaiting": {
+              "chased": "2026-12-01T12:06:00Z",
+              "unanswered": "2026-12-01T12:07:00Z"
+            }
+          }
+        }
+      },
+      "change": []
+    }
+  ],
+  "permissionOnly": [
+    {
+      "id": "legacy-permission-only-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-permission-only",
+            "key": "legacy-permission-only",
+            "title": "Legacy permission only",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "permissions": [
+              {
+                "id": "pending-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls build"
+                },
+                "description": "Inspect the build directory",
+                "status": "pending",
+                "at": "2026-12-01T12:01:00Z"
+              },
+              {
+                "id": "allowed-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls approved"
+                },
+                "status": "allow",
+                "at": "2026-12-01T12:02:00Z"
+              },
+              {
+                "id": "denied-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls denied"
+                },
+                "status": "deny",
+                "at": "2026-12-01T12:03:00Z"
+              },
+              {
+                "id": "expired-shell",
+                "session": "claude-code:old-worker",
+                "tool": "Bash",
+                "input": {
+                  "command": "ls expired"
+                },
+                "status": "expired",
+                "at": "2026-12-01T12:04:00Z"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "workerProgress": [
+    {
+      "id": "legacy-worker-progress-created",
+      "at": "2026-12-01T12:00:00Z",
+      "by": "titan",
+      "t": "created",
+      "change": [
+        {
+          "path": [
+            "card"
+          ],
+          "value": {
+            "id": "legacy-worker-progress",
+            "key": "legacy-worker-progress",
+            "title": "Legacy worker made progress",
+            "workspace": "unassigned",
+            "tags": [],
+            "attention": [],
+            "links": [],
+            "sourceRefs": [],
+            "sessionIds": [],
+            "revision": 1,
+            "createdSeq": 1,
+            "updatedSeq": 1,
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "asks": [
+              {
+                "id": "earlier-worker",
+                "at": "2026-12-01T12:01:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account",
+                "answered": "old-answer"
+              },
+              {
+                "id": "latest-worker",
+                "at": "2026-12-01T12:05:00Z",
+                "actor": "worker:archived",
+                "audience": "titan",
+                "question": "Choose the saved account"
+              }
+            ],
+            "workerLog": {
+              "latest": {
+                "identity": "old-worker-log",
+                "off": 240,
+                "gen": 1,
+                "tail": "",
+                "code": "note",
+                "text": "Independent work continued",
+                "at": "2026-12-01T12:06:00Z"
               },
               "status": {
                 "identity": "old-worker-log",

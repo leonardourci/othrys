@@ -79,7 +79,7 @@ export function readUpdateEvents({
 }): TitanEvent[] {
   const state = loadTitan({ titanId }).state
   const migrated = new Map((state.titanMessages ?? []).filter(message =>
-    message.id.startsWith('legacy-owner:')).map(message => [
+    /^legacy-(?:owner|permission|reply):/.test(message.id)).map(message => [
     message.id,
     message,
   ]))
@@ -110,7 +110,11 @@ export function readUpdateEvents({
     const projected = read.map(event => {
       const questionId = event.type === 'task.asked' ? event.data.id
         : event.type.startsWith('task.ask.') ? (event.data as { ask?: string }).ask : undefined
-      const message = questionId ? migrated.get(`legacy-owner:${event.cardId}:${questionId}`) : undefined
+      const legacyId = questionId ? `legacy-owner:${event.cardId}:${questionId}`
+        : event.type === 'task.permission' && typeof event.data.id === 'string'
+          ? `legacy-permission:${event.cardId}:${event.data.id}`
+          : event.type === 'task.steering.queued' ? `legacy-reply:${event.cardId}:${event.data.message.id}` : undefined
+      const message = legacyId ? migrated.get(legacyId) : undefined
 
       if (!message || message.at !== event.at) {
         return event

@@ -1,5 +1,6 @@
 import type { AnswerMessage, Card } from '#tasks/model.ts'
 import type { TitanState } from '#core/model.ts'
+import type { SteeringMessage } from '#workers/model.ts'
 
 type AskAudience = 'titan' | 'owner'
 const LEGACY_PROMPTS = new Set([
@@ -58,6 +59,52 @@ export interface Ask {
   deferredFromMessage?: AnswerMessage
 }
 
+interface LegacyPermission {
+  id: string
+  status: string
+  tool: string
+  input?: Record<string, unknown>
+  description?: string
+  questions?: {
+    question: string
+    options: {
+      label: string
+      description?: string
+    }[]
+  }[]
+  form?: {
+    name: string
+    title?: string
+    options?: string[]
+  }[]
+  at?: string
+  actor?: string
+}
+
+type LegacySteering = SteeringMessage & {
+  awaiting?: {
+    chased?: string
+    unanswered?: string
+    resolved?: string
+  }
+}
+
+function permissionText({ request }: { request: LegacyPermission }): string {
+  return [
+    request.description,
+    ...(request.questions ?? []).flatMap(question => [
+      question.question,
+      ...question.options.map(option => option.description
+        ? `${option.label}: ${option.description}` : option.label),
+    ]),
+    ...(request.form ?? []).map(field => [
+      field.title ?? field.name,
+      ...field.options ?? [],
+    ].join(': ')),
+    `${request.tool}: ${JSON.stringify(request.input ?? {})}`,
+  ].filter(Boolean).join('\n\n')
+}
+
 export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
   Reflect.deleteProperty(
     state,
@@ -70,13 +117,14 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
     id,
     saved,
   ] of Object.entries(state.cards)) {
-    const legacy = saved as Card & {
+    const legacy = saved as Omit<Card, 'steering'> & {
       asks?: Ask[]
-      permissions?: unknown
+      permissions?: LegacyPermission[]
+      steering?: LegacySteering[]
     }
     const card = { ...saved }
     const open = (legacy.asks ?? []).filter(ask => ask.audience === 'owner' && !ask.answered && !ask.closed)
-    const messages = open.map(ask => ({
+    const questions = open.map(ask => ({
       id: `legacy-owner:${id}:${ask.id}`,
       task: id,
       action: 'send' as const,
@@ -98,7 +146,33 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
       at: ask.reaskedAt ?? ask.escalated?.at ?? ask.at,
       actor: ask.escalated?.actor ?? ask.actor,
       titan: state.config?.titan.id ?? 'default',
-    })).toSorted((
+    }))
+    const permissions = (legacy.permissions ?? []).filter(request => request.status === 'pending').map(request => ({
+      id: `legacy-permission:${id}:${request.id}`,
+      task: id,
+      action: 'send' as const,
+      toOwner: true,
+      text: permissionText({ request }),
+      at: request.at ?? card.updatedAt,
+      actor: request.actor ?? 'othrys',
+      titan: state.config?.titan.id ?? 'default',
+    }))
+    const replies = (legacy.steering ?? []).filter(message =>
+      message.awaiting && !message.awaiting.resolved && !message.stopped).map(message => ({
+      id: `legacy-reply:${id}:${message.id}`,
+      task: id,
+      action: 'send' as const,
+      toOwner: true,
+      text: message.text,
+      at: message.at,
+      actor: message.actor,
+      titan: state.config?.titan.id ?? 'default',
+    }))
+    const messages = [
+      ...questions,
+      ...permissions,
+      ...replies,
+    ].toSorted((
       a,
       b,
     ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
@@ -115,7 +189,7 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
       'needsYou',
     )) {
       const latest = messages.at(-1)
-      const worker = card.workerLog?.status
+      const worker = card.workerLog?.latest
       const workerAsk = (legacy.asks ?? []).findLast(ask => ask.audience === 'titan' && ask.question === worker?.text)
 
       if (latest) {
@@ -135,6 +209,21 @@ export function migrateLegacyQuestions({ state }: { state: TitanState }): void {
           audience: 'titan',
         }
       }
+    }
+
+    if (legacy.steering?.some(message => Object.hasOwn(
+      message,
+      'awaiting',
+    ))) {
+      card.steering = legacy.steering.map(message => {
+        const instruction = { ...message }
+        Reflect.deleteProperty(
+          instruction,
+          'awaiting',
+        )
+
+        return instruction
+      })
     }
 
     Reflect.deleteProperty(

@@ -6,6 +6,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import type { LogFact } from '#store/log.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { workerLine } from './setup/worker-log.ts'
 
 let app: Othrys
 
@@ -14,7 +15,7 @@ beforeAll(async () => {
 })
 
 test(
-  'worker needs-you is a status cleared by the next instruction, across restart',
+  'worker needs-you clears on the next worker update or instruction, across restart',
   async () => {
     const titan = await app.titan()
     const { worker } = await titan.startTask({ key: 'worker-status' })
@@ -42,7 +43,15 @@ test(
       what: 'independent note',
       check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.workerLog?.latest.text === 'Independent work finished',
     })
-    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which input should I use?')
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
+    appendFileSync(
+      path,
+      'needs-you: Which input should I use?\n',
+    )
+    await until({
+      what: 'the worker to need another instruction',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text === 'Which input should I use?',
+    })
 
     await app.restart({})
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which input should I use?')
@@ -87,6 +96,18 @@ test(
       text: 'Which result do you prefer?',
     })
     expect(worker.received.some(text => text.includes('Which result do you prefer?'))).toBe(false)
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'note: Independent work continued',
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'needs-you: Which source should I use?',
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
     await app.restart({})
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which result do you prefer?')
     await titan.owner({
@@ -110,12 +131,10 @@ test(
         'Continue with the saved scope',
         '--actor',
         'titan',
-        '--needs-reply',
       ],
     })
     const state = loadTitan({ titanId: titan.id }).state
     expect(state.cards[task.id]?.needsYou).toBeFalsy()
-    expect(state.cards[task.id]?.steering?.at(-1)?.awaiting).toBeDefined()
     const refused = await caller.refused({
       args: [
         'send',
@@ -131,7 +150,7 @@ test(
 )
 
 test(
-  'old question and permission log patches load as unanswered owner messages without rewriting history',
+  'old questions, pending permissions and tracked replies load as owner messages without rewriting history',
   async () => {
     const titan = await app.titan()
     const fixture = JSON.parse(readFileSync(
@@ -144,14 +163,26 @@ test(
       decisions: LogFact[]
       worker: LogFact[]
       resolvedWorker: LogFact[]
+      workerProgress: LogFact[]
+      pending: LogFact[]
+      permissionOnly: LogFact[]
     }
     let original = ''
+    let originalPending = ''
     const path = join(
       process.env.OTHRYS_HOME!,
       'titans',
       titan.id,
       'tasks',
       'legacy-decisions',
+      'task.log',
+    )
+    const pendingPath = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'tasks',
+      'legacy-pending',
       'task.log',
     )
     await app.restart({
@@ -174,6 +205,28 @@ test(
           task: 'legacy-worker-resolved',
           entries: fixture.resolvedWorker,
         })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-worker-progress',
+          entries: fixture.workerProgress,
+        })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-pending',
+          entries: fixture.pending,
+        })
+        createTaskFiles({
+          home: process.env.OTHRYS_HOME!,
+          titan: titan.id,
+          task: 'legacy-permission-only',
+          entries: fixture.permissionOnly,
+        })
+        originalPending = readFileSync(
+          pendingPath,
+          'utf8',
+        )
         original = readFileSync(
           path,
           'utf8',
@@ -193,6 +246,20 @@ test(
     })
 
     expect((await titan.task({ key: 'legacy-worker-resolved' })).status).not.toBe('needs you')
+    expect((await titan.task({ key: 'legacy-worker-progress' })).status).not.toBe('needs you')
+    const progressed = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'legacy-worker-progress',
+        '--full',
+      ],
+    })
+    expect(progressed.task.needsYou).toBeFalsy()
+    expect(progressed.task.workerLog.latest).toMatchObject({
+      code: 'note',
+      text: 'Independent work continued',
+    })
     expect(card.needsYou).toMatchObject({
       audience: 'owner',
       text: 'Which input?\n\nCSV (recommended): Spreadsheet input\n\nJSON: Nested input',
@@ -202,6 +269,7 @@ test(
       message.task === card.id && message.toOwner)
     expect(migrated?.map(message => message.text)).toEqual([
       'May I land this result?',
+      'Bash: {"command":"pwd"}',
       'Which input?\n\nCSV (recommended): Spreadsheet input\n\nJSON: Nested input',
     ])
     const updates = await titan.owner({
@@ -214,12 +282,103 @@ test(
     expect(updates.events.filter((event: { type: string }) => event.type === 'titan.message')
       .map((event: { data: { text: string } }) => event.data.text)).toEqual([
       'Which input?\n\nCSV (recommended): Spreadsheet input\n\nJSON: Nested input',
+      'Bash: {"command":"pwd"}',
       'May I land this result?',
     ])
     expect(readFileSync(
       path,
       'utf8',
     )).toBe(original)
+    const pending = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'legacy-pending',
+        '--full',
+      ],
+    })
+    expect(pending.task.needsYou).toMatchObject({
+      audience: 'owner',
+      text: 'Which endpoint should I use?',
+      actor: 'titan',
+      at: '2026-12-01T12:05:00Z',
+    })
+    expect((await titan.task({ key: 'legacy-pending' })).status).toBe('needs you')
+    expect((await titan.task({ key: 'legacy-permission-only' })).status).toBe('needs you')
+    const permission = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'legacy-permission-only',
+        '--full',
+      ],
+    })
+    expect(permission.task.needsYou).toMatchObject({
+      audience: 'owner',
+      text: 'Inspect the build directory\n\nBash: {"command":"ls build"}',
+      actor: 'othrys',
+      at: '2026-12-01T12:01:00Z',
+    })
+    const pendingUpdates = await titan.owner({
+      args: [
+        'task',
+        'updates',
+        'legacy-pending',
+      ],
+    })
+    expect(pendingUpdates.events.filter((event: { type: string }) => event.type === 'titan.message')
+      .map((event: {
+        actor: string
+        at: string
+        data: { text: string }
+      }) => ({
+        text: event.data.text,
+        actor: event.actor,
+        at: event.at,
+      }))).toEqual([
+      {
+        text: 'Which endpoint should I use?',
+        actor: 'titan',
+        at: '2026-12-01T12:05:00Z',
+      },
+      {
+        text: 'Inspect the build directory\n\nBash: {"command":"ls build"}',
+        actor: 'othrys',
+        at: '2026-12-01T12:01:00Z',
+      },
+    ])
+    expect(readFileSync(
+      pendingPath,
+      'utf8',
+    )).toBe(originalPending)
+    await app.restart({})
+    expect((await titan.task({ key: 'legacy-pending' })).status).toBe('needs you')
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
+      message.task === 'legacy-pending' && message.toOwner)).toHaveLength(2)
+    expect(readFileSync(
+      pendingPath,
+      'utf8',
+    )).toBe(originalPending)
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        'legacy-pending',
+        '--text',
+        'Use localhost and inspect the build',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        'legacy-permission-only',
+        '--text',
+        'Inspect the build directory',
+      ],
+    })
     await titan.owner({
       args: [
         'titan',
@@ -232,6 +391,14 @@ test(
     })
     await app.restart({})
     expect(loadTitan({ titanId: titan.id }).state.cards[card.id]?.needsYou).toBeFalsy()
+    expect((await titan.task({ key: 'legacy-pending' })).status).not.toBe('needs you')
+    expect((await titan.task({ key: 'legacy-permission-only' })).status).not.toBe('needs you')
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.filter(message =>
+      message.task === 'legacy-pending' && message.toOwner)).toHaveLength(2)
+    expect(readFileSync(
+      pendingPath,
+      'utf8',
+    )).toContain(originalPending)
     expect(readFileSync(
       path,
       'utf8',
