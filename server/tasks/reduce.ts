@@ -1,17 +1,9 @@
-import type { Card } from './model.ts'
+import { REFUSED_ALARM_PREFIX } from './model.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
 import { applySteering } from '#workers/steering.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
-
-function resetWorkerAlarm({ card }: { card: Card }): void {
-  if (card.workerAlarm?.alarm.startsWith('refused:')) {
-    return
-  }
-
-  delete card.workerAlarm
-}
 
 export function applyTask({
   state,
@@ -57,9 +49,15 @@ export function applyTask({
     const card = state.cards[event.cardId]
 
     if (card) {
-      card.workerAlarm = {
+      const alarm = {
         ...event.data,
         at: event.at,
+      }
+
+      if (alarm.alarm.startsWith(REFUSED_ALARM_PREFIX)) {
+        card.workerRefusalAlarm = alarm
+      } else {
+        card.workerAlarm = alarm
       }
     }
 
@@ -100,7 +98,7 @@ export function applyTask({
       }
 
       if (changesStatus || latest.code === 'waiting') {
-        resetWorkerAlarm({ card })
+        delete card.workerAlarm
       }
 
       if (card.needsYou?.audience === 'titan') {
@@ -182,7 +180,7 @@ export function applyTask({
     if (card) {
       if (event.type === 'task.held') {
         if (card.workerAlarm?.kind === 'stopped') {
-          resetWorkerAlarm({ card })
+          delete card.workerAlarm
         }
 
         card.hold = {
