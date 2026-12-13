@@ -755,9 +755,7 @@ export function createStallChecks({
               },
             }),
           })
-        }
-
-        if (item.kind !== 'stopped' && item.kind !== 'wait recheck') {
+        } else {
           stalled.set(
             item.id,
             {

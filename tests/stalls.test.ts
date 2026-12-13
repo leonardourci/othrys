@@ -450,7 +450,7 @@ test(
     const task = await titan.task({ key: 'refused-alarm' })
     othrys.codex.plan({
       titan: titan.id,
-      match: ({text}) => text.includes('Brief for refused-alarm'),
+      match: ({ text }) => text.includes('Brief for refused-alarm'),
       refuse: true,
       refusalReason: 'Synthetic harness refusal',
     })
@@ -952,7 +952,7 @@ test.each([
           cardId: task.id,
           types: ['task.worker-alarm'],
         })
-          .some(event => (event.data as { count?: number }).count === 2))
+          .some(event => event.type === 'task.worker-alarm' && event.data.count === 2))
           && state.cards.$titan?.activity !== 'working'
           && Object.keys(state.helper?.runs ?? {}).length === 0
       },
@@ -963,9 +963,9 @@ test.each([
       types: ['task.worker-alarm'],
     })
     expect(saved).toHaveLength(6)
-    expect(saved).toEqual(expect.arrayContaining([
+    expect(saved).toEqual(expect.arrayContaining(tasks.map(task =>
       expect.objectContaining({
-        cardId: tasks[0]!.id,
+        cardId: task.id,
         at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
         data: expect.objectContaining({
           kind: 'wait-lapsed',
@@ -973,25 +973,7 @@ test.each([
           detail: expect.stringContaining('waiting:'),
         }),
       }),
-      expect.objectContaining({
-        cardId: tasks[1]!.id,
-        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
-        data: expect.objectContaining({
-          kind: 'wait-lapsed',
-          count: 2,
-          detail: expect.stringContaining('waiting:'),
-        }),
-      }),
-      expect.objectContaining({
-        cardId: tasks[2]!.id,
-        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
-        data: expect.objectContaining({
-          kind: 'wait-lapsed',
-          count: 2,
-          detail: expect.stringContaining('waiting:'),
-        }),
-      }),
-    ]))
+    )))
 
     await othrys.restart({ restored: titan })
     stallClockOffsetMs += MINUTE
