@@ -11,8 +11,6 @@ Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track
 
 Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
-Othrys is open source and pre-v1.
-
 ![Othrys](docs/media/othrys.png)
 
 ## What's inside
