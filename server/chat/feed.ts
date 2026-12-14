@@ -114,12 +114,14 @@ function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
 
     const tool = entry.kind === 'tool'
 
-    return [{
-      id: entry.id,
-      at: entry.at,
-      kind: tool ? 'tool' : 'agent',
-      text: tool ? `${entry.role}: ${entry.text}` : entry.text,
-    }]
+    return [
+      {
+        id: entry.id,
+        at: entry.at,
+        kind: tool ? 'tool' : 'agent',
+        text: tool ? `${entry.role}: ${entry.text}` : entry.text,
+      },
+    ]
   })
 }
 

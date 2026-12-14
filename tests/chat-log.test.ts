@@ -179,7 +179,10 @@ test(
         pointer,
       ],
     })).text).toBe(long)
-    const truncatedPointer = pointer.replace(/\+\d+$/, '+1')
+    const truncatedPointer = pointer.replace(
+      /\+\d+$/,
+      '+1',
+    )
     expect((await titan.ownerRefused({
       args: [
         'titan',
