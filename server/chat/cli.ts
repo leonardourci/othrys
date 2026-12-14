@@ -19,7 +19,7 @@ function kindsOf({ value }: { value: string | boolean | undefined }): ChatKind[]
   if (typeof value !== 'string' || kinds.some(kind => !CHAT_KINDS.includes(kind as ChatKind))) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: `--kind takes ${CHAT_KINDS.join(', ')}, comma separated`,
+      message: `--kinds takes ${CHAT_KINDS.join(', ')}, comma separated`,
     })
   }
 
@@ -66,7 +66,7 @@ export function titanChat({
       value: values.limit,
       flag: '--limit',
     }) ?? CHAT_PAGE,
-    kinds: kindsOf({ value: values.kind }),
+    kinds: kindsOf({ value: values.kinds }),
     text: typeof values.text === 'string' ? values.text : undefined,
   })
   const help: string[] = []

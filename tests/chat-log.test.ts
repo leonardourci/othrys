@@ -154,7 +154,7 @@ test(
     const replies = await chat({
       titan,
       args: [
-        '--kind',
+        '--kinds',
         'agent',
       ],
     })

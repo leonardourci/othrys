@@ -448,7 +448,7 @@ export const TITAN_OPTIONS: Options = {
   key: { type: 'string' },
   width: { type: 'string' },
   text: { type: 'string' },
-  kind: { type: 'string' },
+  kinds: { type: 'string' },
   expand: { type: 'string' },
   after: { type: 'string' },
   budget: { type: 'string' },
