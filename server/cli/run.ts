@@ -39,6 +39,8 @@ othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
+othrys titan chat [--before <n>|--after <n>] [--limit <n>] [--kind owner,agent,tool,milestone] [--text <words>]
+othrys titan chat --expand <file@offset+length>
 othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now

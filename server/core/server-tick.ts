@@ -17,6 +17,7 @@ import { doneDeadline } from '#tasks/retention-rules.ts'
 import { advanceQueues } from '#workers/advance-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { followUpReplies, repliesToFollow } from '#workers/reply-retry.ts'
+import { feedChat } from '#chat/feed.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 import type { createHost } from './host.ts'
@@ -28,6 +29,8 @@ const REPLY_POLL_MS = 30_000
 const DISCOVERY_POLL_MS = 60_000
 const SPOOL_RETRY_MS = 1000
 const SPOOL_BATCH_MS = 500
+// How often Titan's chat log takes what its log and transcripts gained.
+const CHAT_FEED_MS = 2000
 
 type ServerWorkers = ReturnType<typeof createServerWorkers>
 
@@ -77,6 +80,7 @@ export function createServerTick({
   let startupCopySweepPending = true
   let followCheckedAt = 0
   let replyRun: Promise<void> | undefined
+  let chatFeeding = false
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
@@ -87,6 +91,45 @@ export function createServerTick({
   let lastSuccessAt: string | undefined
   let lastSuccessSeq: number | undefined
   let lastFailureAt: string | undefined
+
+  // The chat log follows on its own timer, so its upkeep never wakes the rest of the tick.
+  const feedChatLog = () => {
+    if (chatFeeding) {
+      return
+    }
+
+    chatFeeding = true
+
+    const next = ({ delay }: { delay: number }) => setTimeout(
+      async () => {
+        if (closed()) {
+          return
+        }
+
+        let more = false
+
+        try {
+          more = await feedChat({
+            titanId,
+            state: state(),
+          })
+        } catch (error) {
+          log({
+            level: 'error',
+            operation: 'chat log',
+            error,
+            titanId,
+            eventSeq: state().seq,
+          })
+        }
+
+        next({ delay: more ? 0 : CHAT_FEED_MS })
+      },
+      delay,
+    ).unref()
+
+    next({ delay: 0 })
+  }
 
   const kick = () => {
     if (closed() || scheduled) {
@@ -265,6 +308,8 @@ export function createServerTick({
             }
           })()
         }
+
+        feedChatLog()
 
         sources().reconcile()
         background({

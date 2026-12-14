@@ -107,6 +107,7 @@ const COMMAND_REGISTRY = {
         'show',
         'messages',
         'message',
+        'chat',
         'check',
         'usage',
         'digest',
