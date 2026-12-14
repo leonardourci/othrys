@@ -52,6 +52,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `server/tasks/delivery/` |
 | `server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `server/workers/compaction/` |
 | `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
+| `server/chat/` | a Titan's chat log: its writer, the feed from Titan's log and transcripts, the pager and the `titan chat` command |
 | `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `server/preferences/` | view and layout preferences and their commands |
