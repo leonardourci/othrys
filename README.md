@@ -17,8 +17,7 @@ Othrys is open source and pre-v1.
 
 ## What's inside
 
-- **Titans** coordinate work across projects and keep the conversation with you in one place.
-- **Tasks and workers** turn agreed work into cards, with updates, replies and pull request links. Workers can use isolated copies of your repositories.
+- **Tasks and workers** track updates, replies and pull request links on task cards. Workers can use isolated copies of your repositories.
 - **Memory** keeps preferences and project knowledge in plain Markdown. Ask Titan to `inscribe` what should carry into future sessions.
 - **Oracle** searches tasks, events and notes when you need to find past work.
 - **GitHub integration** follows pull requests and checks. You choose who merges each project's work.
@@ -45,7 +44,7 @@ Agree on a task with Titan, then ask it to start a worker. Follow the card's upd
 
 If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
 
-GitHub integration needs [GitHub CLI](https://cli.github.com/), `gh auth login`, and [gh-axi](https://github.com/kunchenguid/gh-axi) on PATH. See the [reference](docs/othrys.md) for optional hooks, skills and account setup.
+To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh-axi](https://github.com/kunchenguid/gh-axi), then run `gh auth login`.
 
 ## Learn more
 
