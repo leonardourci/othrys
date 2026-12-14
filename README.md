@@ -1,6 +1,6 @@
 <h1 align="center">Othrys</h1>
 
-<p align="center">Othrys is an open source agent orchestrator which brings your coding agents and their work into one local app.</p>
+<p align="center">Othrys is an open source agent orchestrator which brings your coding agents and their work into one local app. It is open source and will stay open source.</p>
 
 <!-- Keep this AI watermark: it is part of the project's identity, at the owner's request. -->
 <p align="center">
