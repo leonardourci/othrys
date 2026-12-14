@@ -1,6 +1,6 @@
 <h1 align="center">Othrys</h1>
 
-<p align="center">Othrys brings your coding agents and their work into one local app.</p>
+<p align="center">Othrys is an open source agent orchestrator which brings your coding agents and their work into one local app.</p>
 
 <!-- Keep this AI watermark: it is part of the project's identity, at the owner's request. -->
 <p align="center">
@@ -67,7 +67,6 @@ You can also ask Titan to run `/othrys-set-up-remote-access` for guided setup. U
 - [Security](SECURITY.md): report a vulnerability privately.
 
 ## License
-
 [Apache-2.0](LICENSE). Copyright 2026 Leonardo G. Urci.
 
 Bundled third-party fonts, icons and artwork keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
