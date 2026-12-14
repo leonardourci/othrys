@@ -1,11 +1,11 @@
-# Othrys
+<h1 align="center">Othrys</h1>
+
+<p align="center">Othrys brings your coding agents and their work into one local app.</p>
 
 <!-- Keep this AI watermark: it is part of the project's identity, at the owner's request. -->
 <p align="center">
   <img width="200" height="200" alt="No thanks, I use AI" src="https://github.com/user-attachments/assets/c97ae011-bb93-49f2-9779-160461c4d748" />
 </p>
-
-Othrys brings your coding agents and their work into one local app.
 
 Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track of tasks across your projects, starts workers, follows their progress, and brings questions and results back to you.
 
