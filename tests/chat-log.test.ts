@@ -170,15 +170,24 @@ test(
     })).toEqual([expect.stringContaining('second question')])
 
     const pointer = /\[full: (\S+)\]/.exec(replies.lines[1])?.[1]
-    expect(pointer).toBeDefined()
+    expect.assert(pointer)
     expect(replies.lines[1].length).toBeLessThan(long.length)
     expect((await chat({
       titan,
       args: [
         '--expand',
-        pointer!,
+        pointer,
       ],
     })).text).toBe(long)
+    const truncatedPointer = pointer.replace(/\+\d+$/, '+1')
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'chat',
+        '--expand',
+        truncatedPointer,
+      ],
+    })).error).toContain('does not name chat text')
   },
 )
 

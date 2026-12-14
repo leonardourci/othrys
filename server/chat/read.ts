@@ -1,4 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { StringDecoder } from 'node:string_decoder'
 import { TitanError } from '#store/errors.ts'
 import { chatLogPath, outputsPath, type ChatKind, type ChatLine } from './log.ts'
 
@@ -8,9 +9,7 @@ const CHAT_PAGE_MAX = 500
 
 export interface ChatQuery {
   titanId: string
-  // Lines numbered below this, newest first on the way back.
   before?: number
-  // Lines numbered above this, oldest first.
   after?: number
   limit?: number
   kinds?: ChatKind[]
@@ -19,9 +18,7 @@ export interface ChatQuery {
 
 export interface ChatPage {
   lines: ChatLine[]
-  // Pass as `before` for the next older page; absent at the start of the log.
   older?: number
-  // Pass as `after` for the next newer page; absent at the end of the log.
   newer?: number
 }
 
@@ -55,7 +52,6 @@ const parse = ({ text }: { text: string }): ChatLine | undefined => {
   }
 }
 
-// The byte where the first line numbered at least n starts. Numbers grow down the file, so a halving search finds it.
 function offsetOf({
   fd,
   size,
@@ -98,7 +94,6 @@ function offsetOf({
     }
   }
 
-  // Lines are short, so the first one numbered n or more starts within a chunk past where the search ended.
   const window = readAt({
     fd,
     start: low,
@@ -161,8 +156,12 @@ export function readChat({
       chatLogPath({ titanId }),
       'r',
     )
-  } catch {
-    return { lines: [] }
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return { lines: [] }
+    }
+
+    throw error
   }
 
   try {
@@ -176,17 +175,19 @@ export function readChat({
         n: after + 1,
       })
       let rest = ''
+      const decoder = new StringDecoder('utf8')
 
       while (position < size && lines.length < wanted) {
         const end = Math.min(
           size,
           position + CHUNK,
         )
-        const parts = (rest + readAt({
+        const bytes = readAt({
           fd,
           start: position,
           end,
-        }).toString('utf8')).split('\n')
+        })
+        const parts = (rest + decoder.write(bytes)).split('\n')
 
         position = end
         rest = parts.pop() ?? ''
@@ -221,7 +222,6 @@ export function readChat({
       size,
       n: before,
     })
-    // The bytes of a line that began in an earlier chunk, joined to its end once that chunk is read.
     let carry = Buffer.alloc(0)
 
     while (end > 0 && lines.length < wanted) {
@@ -293,7 +293,6 @@ function lastNumber({
   return parse({ text: tail.at(-1) ?? '' })?.n ?? 0
 }
 
-// The whole text a line's pointer names.
 export function expandChat({
   titanId,
   pointer,
@@ -320,11 +319,15 @@ export function expandChat({
       }),
       'r',
     )
-  } catch {
-    throw new TitanError({
-      code: 'NOT_FOUND',
-      message: `No chat output file ${match[1]}`,
-    })
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: `No chat output file ${match[1]}`,
+      })
+    }
+
+    throw error
   }
 
   try {
@@ -338,11 +341,28 @@ export function expandChat({
       })
     }
 
-    return JSON.parse(readAt({
+    const body = readAt({
       fd,
       start,
       end,
-    }).toString('utf8')) as string
+    }).toString('utf8')
+
+    try {
+      const text: unknown = JSON.parse(body)
+
+      if (typeof text === 'string') {
+        return text
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error
+      }
+    }
+
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: `The pointer ${pointer} does not name chat text`,
+    })
   } finally {
     closeSync(fd)
   }

@@ -12,13 +12,10 @@ import { recordEntries, type ThreadEntry } from '#titan/transcripts-read.ts'
 import { appendChat, chatDir, type ChatInput } from './log.ts'
 
 const READ_BYTES = 256 * 1024
-// One feed run reads this many chunks per transcript, then asks to run again.
 const RUN_CHUNKS = 4
 
 interface Cursor {
-  // The last Titan log event the chat log took.
   seq: number
-  // Where the feed stands in each transcript.
   transcripts: Record<string, {
     pos: number
     identity: string
@@ -39,8 +36,12 @@ function readCursor({ titanId }: { titanId: string }): Cursor {
         path,
         'utf8',
       )) as Cursor
-    } catch {
-      // A damaged cursor starts over; ids the log already holds are skipped.
+    } catch (error) {
+      const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+
+      if (!(error instanceof SyntaxError) && !missing) {
+        throw error
+      }
     }
   }
 
@@ -64,7 +65,6 @@ function saveCursor({
   })
 }
 
-// What an owner's message or a milestone line says in chat; Titan's own messages and worker reports show elsewhere.
 function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
   return events.flatMap((event): ChatInput[] => {
     if (event.type !== 'titan.message') {
@@ -99,7 +99,6 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
   })
 }
 
-// What an agent said or did in one transcript read: its replies and a one-line note for each tool call or result.
 function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
   const shown = entries.filter(entry => entry.at && !entry.hidden && !entry.continued
     && (entry.kind === 'tool' || (entry.kind === 'message' && entry.role.startsWith('assistant'))))
@@ -108,18 +107,22 @@ function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
     ...shown.filter(entry => entry.kind === 'tool'),
   ]
 
-  return joined.sort((
-    a,
-    b,
-  ) => a.at!.localeCompare(b.at!)).map(entry => ({
-    id: entry.id,
-    at: entry.at!,
-    kind: entry.kind === 'tool' ? 'tool' as const : 'agent' as const,
-    text: entry.kind === 'tool' ? `${entry.role}: ${entry.text}` : entry.text,
-  }))
+  return joined.flatMap((entry): ChatInput[] => {
+    if (!entry.at) {
+      return []
+    }
+
+    const tool = entry.kind === 'tool'
+
+    return [{
+      id: entry.id,
+      at: entry.at,
+      kind: tool ? 'tool' : 'agent',
+      text: tool ? `${entry.role}: ${entry.text}` : entry.text,
+    }]
+  })
 }
 
-// Adds what is new in Titan's log and transcripts to its chat log, and tells whether more waits for another run.
 export async function feedChat({
   titanId,
   state,
@@ -137,6 +140,7 @@ export async function feedChat({
   ]
 
   const batch = eventEntries({ events })
+  let cursorAdvanced = events.length > 0
 
   cursor.seq = events.at(-1)?.seq ?? cursor.seq
 
@@ -175,6 +179,11 @@ export async function feedChat({
       }))
 
       batch.push(...transcriptChat({ entries }))
+
+      if (held.pos !== read.end || held.identity !== read.identity) {
+        cursorAdvanced = true
+      }
+
       held.pos = read.end
       held.identity = read.identity
       cursor.transcripts[source.path] = held
@@ -183,22 +192,28 @@ export async function feedChat({
         break
       }
 
-      more = chunk === RUN_CHUNKS - 1
+      if (chunk === RUN_CHUNKS - 1) {
+        more = true
+      }
     }
   }
 
-  // One batch, so the owner's words and Titan's replies land in the order they happened.
-  await appendChat({
-    titanId,
-    entries: batch.sort((
-      a,
-      b,
-    ) => a.at.localeCompare(b.at)),
-  })
-  saveCursor({
-    titanId,
-    cursor,
-  })
+  if (batch.length) {
+    await appendChat({
+      titanId,
+      entries: batch.sort((
+        a,
+        b,
+      ) => a.at.localeCompare(b.at)),
+    })
+  }
+
+  if (cursorAdvanced) {
+    saveCursor({
+      titanId,
+      cursor,
+    })
+  }
 
   return more
 }

@@ -26,7 +26,6 @@ function kindsOf({ value }: { value: string | boolean | undefined }): ChatKind[]
   return kinds as ChatKind[]
 }
 
-// The one reader of a Titan's chat log, for the command and the page.
 export function titanChat({
   values,
   titanId,

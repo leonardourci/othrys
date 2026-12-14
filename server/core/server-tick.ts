@@ -29,7 +29,6 @@ const REPLY_POLL_MS = 30_000
 const DISCOVERY_POLL_MS = 60_000
 const SPOOL_RETRY_MS = 1000
 const SPOOL_BATCH_MS = 500
-// How often Titan's chat log takes what its log and transcripts gained.
 const CHAT_FEED_MS = 2000
 
 type ServerWorkers = ReturnType<typeof createServerWorkers>
@@ -92,7 +91,6 @@ export function createServerTick({
   let lastSuccessSeq: number | undefined
   let lastFailureAt: string | undefined
 
-  // The chat log follows on its own timer, so its upkeep never wakes the rest of the tick.
   const feedChatLog = () => {
     if (chatFeeding) {
       return

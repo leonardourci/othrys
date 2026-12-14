@@ -27,9 +27,7 @@ export interface ChatLine {
   id: string
   at: string
   kind: ChatKind
-  // A message's first ~300 characters, or a tool's first line.
   text: string
-  // Where the whole text is kept: <YYYY-MM>.log@<offset>+<length> in chat/outputs/.
   full?: string
 }
 
@@ -64,10 +62,10 @@ export const outputsPath = ({
 interface Known {
   n: number
   ids: Set<string>
+  needsNewline: boolean
 }
 
-// Per log, one chain of writes: entries land in order and nothing locks.
-const queues = new Map<string, Promise<unknown>>()
+const writeQueues = new Map<string, Promise<number>>()
 const known = new Map<string, Known>()
 
 // ponytail: reads the whole log once per process to learn the last number and every id; index the ids if logs outgrow memory.
@@ -81,24 +79,38 @@ function load({ path }: { path: string }): Known {
   const state: Known = {
     n: 0,
     ids: new Set(),
+    needsNewline: false,
   }
 
   if (existsSync(path)) {
-    for (const text of readFileSync(
+    const contents = readFileSync(
       path,
       'utf8',
-    ).split('\n')) {
-      try {
-        const line = JSON.parse(text) as ChatLine
+    )
+    state.needsNewline = contents.length > 0 && !contents.endsWith('\n')
 
-        state.n = Math.max(
-          state.n,
-          line.n,
-        )
-        state.ids.add(line.id)
-      } catch {
-        // A torn last line holds no entry.
+    for (const text of contents.split('\n')) {
+      if (!text) {
+        continue
       }
+
+      let line: ChatLine
+
+      try {
+        line = JSON.parse(text) as ChatLine
+      } catch (error) {
+        if (error instanceof SyntaxError) {
+          continue
+        }
+
+        throw error
+      }
+
+      state.n = Math.max(
+        state.n,
+        line.n,
+      )
+      state.ids.add(line.id)
     }
   }
 
@@ -189,17 +201,18 @@ async function write({
   }
 
   if (lines.length) {
+    const separator = state.needsNewline ? '\n' : ''
     await appendFile(
       path,
-      `${lines.join('\n')}\n`,
+      `${separator}${lines.join('\n')}\n`,
       { mode: 0o600 },
     )
+    state.needsNewline = false
   }
 
   return lines.length
 }
 
-// Adds entries in the background; an entry whose id the log already holds is skipped, so a replayed feed adds nothing twice.
 export function appendChat({
   titanId,
   entries,
@@ -208,13 +221,20 @@ export function appendChat({
   entries: ChatInput[]
 }): Promise<number> {
   const path = chatLogPath({ titanId })
-  const run = (queues.get(path) ?? Promise.resolve()).catch(() => {})
-    .then(() => write({
-      titanId,
-      entries,
-    }))
+  const previous = writeQueues.get(path)
+  const writeBatch = () => write({
+    titanId,
+    entries,
+  }).catch(error => {
+    known.delete(path)
+    throw error
+  })
+  const run = previous ? previous.then(
+    writeBatch,
+    writeBatch,
+  ) : writeBatch()
 
-  queues.set(
+  writeQueues.set(
     path,
     run,
   )
