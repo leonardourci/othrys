@@ -1,0 +1,199 @@
+import { beforeAll, expect, test } from 'vitest'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+
+let othrys: Othrys
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const chat = ({
+  titan,
+  args = [],
+}: {
+  titan: Titan
+  args?: string[]
+}) => titan.owner({
+  args: [
+    'titan',
+    'chat',
+    ...args,
+  ],
+})
+
+const words = ({ output }: { output: { lines?: string[] } }) => (output.lines ?? []).map(line => line.split(' ').slice(3)
+  .join(' '))
+
+async function converse({
+  titan,
+  turns,
+}: {
+  titan: Titan
+  turns: {
+    text: string
+    reply: string
+  }[]
+}) {
+  for (const turn of turns) {
+    othrys.claude.plan({
+      titan: titan.id,
+      ...turn,
+    })
+  }
+
+  const session = await titan.chat({ text: turns[0].text })
+
+  for (const [
+    index,
+    turn,
+  ] of turns.entries()) {
+    if (index > 0) {
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--text',
+          turn.text,
+        ],
+      })
+    }
+
+    await until({
+      what: `Titan to answer ${turn.text}`,
+      check: () => session.answered === index + 1,
+    })
+  }
+}
+
+test(
+  'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind and text, and expands a long reply',
+  async () => {
+    const titan = await othrys.titan()
+    const long = `Here is the plan. ${'It has many steps. '.repeat(40)}Done.`
+    await converse({
+      titan,
+      turns: [
+        {
+          text: 'first question',
+          reply: 'first answer',
+        },
+        {
+          text: 'second question',
+          reply: long,
+        },
+        {
+          text: 'third question',
+          reply: 'third answer',
+        },
+      ],
+    })
+    await until({
+      what: 'the chat log to hold all six entries',
+      check: async () => ((await chat({ titan })).lines ?? []).length === 6,
+    })
+
+    const all = await chat({ titan })
+    expect(words({ output: all })).toEqual([
+      expect.stringContaining('first question'),
+      expect.stringContaining('first answer'),
+      expect.stringContaining('second question'),
+      expect.stringContaining('Here is the plan.'),
+      expect.stringContaining('third question'),
+      expect.stringContaining('third answer'),
+    ])
+    expect(all.lines.map((line: string) => Number(line.split(' ')[0]))).toEqual([
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ])
+
+    const newest = await chat({
+      titan,
+      args: [
+        '--limit',
+        '2',
+      ],
+    })
+    expect(words({ output: newest })).toEqual([
+      expect.stringContaining('third question'),
+      expect.stringContaining('third answer'),
+    ])
+    expect(newest.older).toBe(5)
+    expect(newest.newer).toBe(6)
+
+    const earlier = await chat({
+      titan,
+      args: [
+        '--limit',
+        '2',
+        '--before',
+        String(newest.older),
+      ],
+    })
+    expect(words({ output: earlier })).toEqual([
+      expect.stringContaining('second question'),
+      expect.stringContaining('Here is the plan.'),
+    ])
+
+    const later = await chat({
+      titan,
+      args: [
+        '--limit',
+        '2',
+        '--after',
+        '2',
+      ],
+    })
+    expect(later.lines.map((line: string) => Number(line.split(' ')[0]))).toEqual([
+      3,
+      4,
+    ])
+
+    const replies = await chat({
+      titan,
+      args: [
+        '--kind',
+        'agent',
+      ],
+    })
+    expect(replies.lines).toHaveLength(3)
+    expect(words({
+      output: await chat({
+        titan,
+        args: [
+          '--text',
+          'SECOND',
+        ],
+      }),
+    })).toEqual([expect.stringContaining('second question')])
+
+    const pointer = /\[full: (\S+)\]/.exec(replies.lines[1])?.[1]
+    expect(pointer).toBeDefined()
+    expect(replies.lines[1].length).toBeLessThan(long.length)
+    expect((await chat({
+      titan,
+      args: [
+        '--expand',
+        pointer!,
+      ],
+    })).text).toBe(long)
+  },
+)
+
+test(
+  'a chat log that does not exist yet reads as empty, and a made-up pointer is refused',
+  async () => {
+    const titan = await othrys.titan()
+    expect((await chat({ titan })).lines).toEqual([])
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'chat',
+        '--expand',
+        'nonsense',
+      ],
+    })).error).toContain('pointer')
+  },
+)
