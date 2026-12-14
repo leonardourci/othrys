@@ -9,7 +9,7 @@
 
 Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track of tasks across your projects, starts workers, follows their progress, and brings questions and results back to you.
 
-Use it in your browser, on desktop, or from your phone. Your tasks, conversations and memory stay in local files on the computer running Othrys. The plain CLI is `othrys`.
+Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
 Othrys is open source and pre-v1.
 
@@ -48,12 +48,12 @@ To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh
 
 ## Open it from your phone
 
-Keep Othrys running on your computer and connect both your computer and phone to the same [Tailscale](https://tailscale.com/) network.
+Keep Othrys running on your computer and connect it to [Tailscale](https://tailscale.com/).
 
 1. Enable MagicDNS and HTTPS Certificates in the Tailscale admin console.
 2. On your computer, run `tailscale serve --bg 4747` (replace `4747` if Othrys uses another port).
 3. Run `tailscale serve status` to find your HTTPS address. Add its hostname, such as `computer.tailnet.ts.net`, in Othrys under Settings → Access → Allowed host names.
-4. Connect Tailscale on your phone and open that HTTPS address. On Android, you can choose Install app in Chrome to add Othrys to your home screen.
+4. Connect your phone to the same Tailscale network and open that HTTPS address. On Android, you can choose Install app in Chrome to add Othrys to your home screen.
 
 You can also ask Titan to run `/othrys-set-up-remote-access` for guided setup. Use Tailscale Serve to keep access within your tailnet. The [remote access guide](docs/remote-access.md) covers access controls, certificates and turning it off.
 
