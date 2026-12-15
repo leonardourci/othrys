@@ -13,7 +13,6 @@ const TEXT_SIZE = 'font bigger smaller zoom scale readable'
 const DESKTOP_UPDATE_KEYWORDS = 'mac desktop update'
 
 interface PageText extends Omit<PageNote, 'order' | 'keywords'> {
-  // Space-separated words search finds the setting by.
   keywords: string
   title: string
   examples?: string[]
