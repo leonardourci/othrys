@@ -2,7 +2,6 @@ import type { ConversationBlock, ConversationEntry, ConversationReader } from '.
 import { blockText, transcriptString } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 
-// Records that carry no context: sessions' bookkeeping, hook output and the like.
 const CONTEXT_ATTACHMENTS = new Set([
   'hook_additional_context',
   'queued_command',

@@ -1,6 +1,4 @@
-// The transferable context of a session, apart from the display projection in provider.ts:
-// ordered blocks with full tool arguments and results, attachments and compaction boundaries.
-// Hidden reasoning is left out on purpose.
+// Hidden reasoning is left out of the conversation on purpose; the display projection lives in provider.ts.
 type ConversationText = {
   type: 'text'
   text: string
@@ -8,7 +6,6 @@ type ConversationText = {
 type ConversationImage = {
   type: 'image'
   mediaType?: string
-  // Base64 bytes, or a URL the provider can fetch.
   data?: string
   url?: string
 }
@@ -36,7 +33,6 @@ export type ConversationBlock =
 type ConversationMessage = {
   kind: 'message'
   role: 'user' | 'assistant' | 'system'
-  // The provider's own message id; records that share one are one message.
   id?: string
   at?: string
   // Injected by the harness, not typed by the owner or said by the agent.
@@ -47,11 +43,9 @@ type ConversationMessage = {
 type ConversationCompaction = {
   kind: 'compaction'
   at?: string
-  // The harness summary, as plain text.
   summary?: string
   // The harness kept its summary encrypted, so only the provider itself can read it back.
   opaque?: true
-  // What the harness kept beside the summary, when the record carries it.
   kept?: ConversationEntry[]
 }
 

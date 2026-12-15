@@ -60,7 +60,6 @@ function parsedInput({ text }: { text: unknown }): unknown {
   }
 }
 
-// One native item of a Codex conversation: a transcript record's payload, or an entry of a compaction's kept history.
 function codexItem({
   payload,
   at,
