@@ -744,7 +744,8 @@ export function createTitanTurns({
 
         const switchFrom = card?.agent
         const switchingToClaude = switchFrom?.provider !== provider && provider === providerIdOf({ harness: 'claude' })
-        const switched = switchFrom && dispatch && switchingToClaude && !startsFromSummary({ state })
+        const switched = switchFrom && dispatch && switchingToClaude
+          && !startsFromSummary({ state })
           ? carryToClaude({
             agent: switchFrom,
             cwd,
