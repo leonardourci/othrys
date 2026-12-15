@@ -44,7 +44,6 @@ const conversationReaders: ConversationReader[] = [
   readClaudeConversation,
 ]
 
-// The whole session as transferable context; `records` are its transcript records in file order.
 export function readConversation({
   records,
   subagent = false,
@@ -52,14 +51,18 @@ export function readConversation({
   records: unknown[]
   subagent?: boolean
 }): Conversation {
-  const entries: ConversationEntry[] = records.flatMap(record => {
-    const entry = conversationReaders.map(read => read({
-      record,
-      subagent,
-    })).find(Boolean)
+  const entries: ConversationEntry[] = []
 
-    return entry ? [entry] : []
-  })
+  for (const record of records) {
+    for (const read of conversationReaders) {
+      const entry = read({ record, subagent })
+
+      if (entry) {
+        entries.push(entry)
+        break
+      }
+    }
+  }
 
   return buildConversation({ entries })
 }

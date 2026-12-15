@@ -52,6 +52,27 @@ describe(
           meta: true,
           blocks: [{ text: 'remember the repo rules' }],
         })
+        const { context: queued } = readConversation({
+          records: [{
+            type: 'attachment',
+            attachment: {
+              type: 'queued_command',
+              prompt: [
+                { type: 'text', text: 'inspect' },
+                { type: 'image', source: { type: 'url', url: 'https://example.org/image.png' } },
+              ],
+            },
+          }],
+        })
+
+        expect(queued).toMatchObject([{
+          role: 'user',
+          meta: true,
+          blocks: [
+            { type: 'text', text: 'inspect' },
+            { type: 'image', url: 'https://example.org/image.png' },
+          ],
+        }])
       },
     )
 
@@ -61,6 +82,7 @@ describe(
         expect(entries[2]).toMatchObject({
           role: 'assistant',
           blocks: [
+            { type: 'text', text: 'Listing files' },
             {
               type: 'tool_call',
               id: 'toolu_1',
@@ -81,6 +103,7 @@ describe(
               output: [
                 { text: 'a\nb' },
                 { type: 'image' },
+                { type: 'opaque', native: 'document' },
               ],
             },
           ],
@@ -95,12 +118,29 @@ describe(
           type: 'opaque',
           native: 'server_tool_use',
         })
+        const { context: unsupported } = readConversation({
+          records: [
+            { type: 'assistant', message: { content: [{ type: 'redacted_thinking', data: 'hidden' }] } },
+            { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: {} }] } },
+            { type: 'user', message: { content: [{ type: 'tool_result', content: 'orphan' }, { type: 'image', source: { type: 'file' } }] } },
+          ],
+        })
+
+        expect(unsupported).toMatchObject([
+          { blocks: [{ type: 'opaque', native: 'tool_use' }] },
+          { blocks: [{ type: 'opaque', native: 'tool_result' }, { type: 'opaque', native: 'image' }] },
+        ])
       },
     )
 
     test(
       'the effective context starts at the harness summary and drops what it replaced',
       () => {
+        expect(entries.filter(entry => entry.kind === 'compaction')).toEqual([{
+          kind: 'compaction',
+          at: '2026-12-10T11:00:00Z',
+          summary: 'Summary: we listed files.',
+        }])
         expect(context[0]).toMatchObject({
           kind: 'compaction',
           summary: 'Summary: we listed files.',
@@ -163,6 +203,12 @@ describe(
             },
           ],
         })
+        expect(entries[3]).toMatchObject({
+          blocks: [{ type: 'tool_result', id: 'call_1', output: [{ text: 'a b' }] }],
+        })
+        expect(entries[4]).toMatchObject({
+          blocks: [{ type: 'tool_call', id: 'call_2', input: '*** Begin Patch' }],
+        })
         expect(entries[5]).toMatchObject({
           blocks: [
             {
@@ -200,6 +246,61 @@ describe(
           { blocks: [{ type: 'tool_result' }] },
         ])
         expect(unpaired.results).toEqual(['call_gone'])
+      },
+    )
+
+    test(
+      'reports missing call ids and image sources without inventing a pair',
+      () => {
+        const { context } = readConversation({
+          records: [
+            { type: 'response_item', payload: { type: 'function_call', name: 'ls', arguments: '{}' } },
+            { type: 'response_item', payload: { type: 'function_call_output', output: 'files' } },
+            { type: 'response_item', payload: { role: 'user', type: 'message', content: [{ type: 'input_image' }] } },
+          ],
+        })
+
+        expect(context).toMatchObject([
+          { blocks: [{ type: 'opaque', native: 'function_call' }] },
+          { blocks: [{ type: 'opaque', native: 'function_call_output' }] },
+          { blocks: [{ type: 'opaque', native: 'input_image' }] },
+        ])
+      },
+    )
+
+    test(
+      'pairs calls only in the latest replacement history and subsequent records',
+      () => {
+        const { entries, context, unpaired } = readConversation({
+          records: [
+            { type: 'compacted', payload: { message: '', replacement_history: [{ type: 'compaction', encrypted_content: 'old' }] } },
+            {
+              type: 'compacted',
+              payload: {
+                message: 'latest',
+                replacement_history: [
+                  { type: 'custom_tool_call', call_id: 'paired', name: 'write', input: ' 123 ' },
+                  { type: 'function_call', call_id: 'open', name: 'read', arguments: '{}' },
+                ],
+              },
+            },
+            {
+              type: 'response_item',
+              payload: {
+                type: 'custom_tool_call_output',
+                call_id: 'paired',
+                output: [{ type: 'input_file' }],
+              },
+            },
+          ],
+        })
+
+        expect(entries).toHaveLength(3)
+        expect(context[0]).toMatchObject({ kind: 'compaction', summary: 'latest' })
+        expect(context[0]).not.toHaveProperty('opaque')
+        expect(context[1]).toMatchObject({ blocks: [{ input: ' 123 ' }] })
+        expect(context[3]).toMatchObject({ blocks: [{ output: [{ type: 'opaque', native: 'input_file' }] }] })
+        expect(unpaired).toEqual({ calls: ['open'], results: [] })
       },
     )
 

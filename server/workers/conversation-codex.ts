@@ -1,12 +1,18 @@
-import type { ConversationBlock, ConversationEntry, ConversationReader } from './conversation.ts'
+import { contentParts } from './conversation.ts'
+import type { ConversationBlock, ConversationContent, ConversationEntry, ConversationReader } from './conversation.ts'
 import { blockText, transcriptString } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 
 const DATA_URL = /^data:([^;,]+);base64,(.*)$/s
 
-function image({ value }: { value: Record<string, unknown> }): ConversationBlock {
+function image({ value }: { value: Record<string, unknown> }): ConversationContent {
   const url = typeof value.image_url === 'string' ? value.image_url : undefined
-  const data = url ? DATA_URL.exec(url) : null
+
+  if (!url) {
+    return { type: 'opaque', native: 'input_image' }
+  }
+
+  const data = DATA_URL.exec(url)
 
   if (data) {
     return {
@@ -18,11 +24,11 @@ function image({ value }: { value: Record<string, unknown> }): ConversationBlock
 
   return {
     type: 'image',
-    ...(url ? { url } : {}),
+    url,
   }
 }
 
-function block({ raw }: { raw: unknown }): ConversationBlock {
+function block({ raw }: { raw: unknown }): ConversationContent {
   const value = object({ value: raw })
 
   if (value.type === 'input_image') {
@@ -46,17 +52,49 @@ function block({ raw }: { raw: unknown }): ConversationBlock {
   }
 }
 
-function output({ value }: { value: unknown }) {
-  return (Array.isArray(value) ? value : [value])
-    .map(raw => block({ raw }))
-    .filter(part => part.type === 'text' || part.type === 'image')
+function blocks({ content }: { content: unknown }) {
+  return contentParts({ content }).map(raw => block({ raw }))
 }
 
 function parsedInput({ text }: { text: unknown }): unknown {
   try {
     return typeof text === 'string' ? JSON.parse(text) : text
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error
+    }
+
     return text
+  }
+}
+
+function toolBlock({ payload, role }: { payload: Record<string, unknown>, role: 'assistant' | 'user' }): ConversationBlock {
+  const id = transcriptString({ value: payload.call_id })
+  const native = String(payload.type)
+
+  if (!id) {
+    return { type: 'opaque', native }
+  }
+
+  if (role === 'user') {
+    return {
+      type: 'tool_result',
+      id,
+      output: blocks({ content: payload.output }),
+    }
+  }
+
+  const tool = transcriptString({ value: payload.name })
+
+  if (!tool) {
+    return { type: 'opaque', native }
+  }
+
+  return {
+    type: 'tool_call',
+    id,
+    tool,
+    input: native === 'function_call' ? parsedInput({ text: payload.arguments }) : payload.input,
   }
 }
 
@@ -67,8 +105,6 @@ function codexItem({
   payload: Record<string, unknown>
   at?: string
 }): ConversationEntry | undefined {
-  const call = String(payload.call_id)
-
   switch (payload.type) {
     case 'message': {
       const role = payload.role === 'developer' ? 'system' : payload.role
@@ -82,41 +118,23 @@ function codexItem({
         role,
         id: transcriptString({ value: payload.id }),
         at,
-        blocks: (typeof payload.content === 'string' ? [payload.content] : Array.isArray(payload.content) ? payload.content : [])
-          .map(raw => block({ raw })),
+        blocks: blocks({ content: payload.content }),
       }
     }
     case 'function_call':
     case 'custom_tool_call':
-      return {
-        kind: 'message',
-        role: 'assistant',
-        at,
-        blocks: [
-          {
-            type: 'tool_call',
-            id: call,
-            tool: String(payload.name),
-            input: parsedInput({ text: payload.type === 'function_call' ? payload.arguments : payload.input }),
-          },
-        ],
-      }
     case 'function_call_output':
-    case 'custom_tool_call_output':
+    case 'custom_tool_call_output': {
+      const role = payload.type.endsWith('_output') ? 'user' : 'assistant'
+
       return {
         kind: 'message',
-        role: 'user',
+        role,
         at,
-        blocks: [
-          {
-            type: 'tool_result',
-            id: call,
-            output: output({ value: payload.output }),
-          },
-        ],
+        blocks: [toolBlock({ payload, role })],
       }
+    }
     default:
-      // Hidden reasoning, tool lists and bookkeeping carry nothing to move.
       return undefined
   }
 }
@@ -144,12 +162,19 @@ export const readCodexConversation: ConversationReader = ({ record }) => {
   const history = Array.isArray(payload.replacement_history) ? payload.replacement_history : []
   const summary = typeof payload.message === 'string' && payload.message.trim() !== '' ? payload.message : undefined
 
-  return {
+  const compaction: ConversationEntry = {
     kind: 'compaction',
     at,
-    ...(summary ? { summary } : { opaque: true as const }),
     kept: history
       .map(item => codexItem({ payload: object({ value: item }) }))
       .filter(item => item !== undefined),
   }
+
+  if (summary) {
+    compaction.summary = summary
+  } else {
+    compaction.opaque = true
+  }
+
+  return compaction
 }

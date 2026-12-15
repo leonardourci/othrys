@@ -2,10 +2,10 @@
 {"type": "user", "uuid": "u1", "timestamp": "2026-12-10T10:00:00Z", "message": {"role": "user", "content": [{"type": "text", "text": "look at this"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}]}}
 {"type": "attachment", "timestamp": "2026-12-10T10:00:01Z", "attachment": {"type": "hook_additional_context", "content": ["remember the repo rules"]}}
 {"type": "attachment", "attachment": {"type": "hook_success"}}
-{"type": "assistant", "uuid": "a1", "timestamp": "2026-12-10T10:00:02Z", "message": {"id": "msg_1", "role": "assistant", "content": [{"type": "thinking", "thinking": "secret", "signature": "x"}]}}
+{"type": "assistant", "uuid": "a1", "timestamp": "2026-12-10T10:00:02Z", "message": {"id": "msg_1", "role": "assistant", "content": [{"type": "thinking", "thinking": "secret", "signature": "x"}, {"type": "text", "text": "Listing files"}]}}
 {"type": "assistant", "uuid": "a2", "message": {"id": "msg_1", "role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "ls -la", "description": "list"}}]}}
 {"type": "assistant", "uuid": "a3", "isSidechain": true, "message": {"id": "msg_s", "role": "assistant", "content": [{"type": "text", "text": "subagent chatter"}]}}
-{"type": "user", "uuid": "u2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [{"type": "text", "text": "a\nb"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}], "is_error": true}]}}
+{"type": "user", "uuid": "u2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [{"type": "text", "text": "a\nb"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}, {"type": "document"}], "is_error": true}]}}
 {"type": "assistant", "uuid": "a4", "message": {"id": "msg_2", "role": "assistant", "content": [{"type": "tool_use", "id": "toolu_2", "name": "Read", "input": {"file_path": "/x"}}, {"type": "server_tool_use", "id": "srv"}]}}
 {"type": "system", "subtype": "compact_boundary", "timestamp": "2026-12-10T11:00:00Z", "content": "Conversation compacted"}
 {"type": "user", "uuid": "u3", "isCompactSummary": true, "message": {"role": "user", "content": "Summary: we listed files."}}

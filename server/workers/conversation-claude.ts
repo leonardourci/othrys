@@ -1,4 +1,5 @@
-import type { ConversationBlock, ConversationEntry, ConversationReader } from './conversation.ts'
+import { contentParts } from './conversation.ts'
+import type { ConversationBlock, ConversationContent, ConversationReader } from './conversation.ts'
 import { blockText, transcriptString } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 
@@ -7,18 +8,24 @@ const CONTEXT_ATTACHMENTS = new Set([
   'queued_command',
 ])
 
-function image({ value }: { value: Record<string, unknown> }): ConversationBlock {
+function image({ value }: { value: Record<string, unknown> }): ConversationContent {
   const source = object({ value: value.source })
+  const data = transcriptString({ value: source.data })
+  const url = transcriptString({ value: source.url })
+
+  if (!data && !url) {
+    return { type: 'opaque', native: 'image' }
+  }
 
   return {
     type: 'image',
-    ...(typeof source.media_type === 'string' ? { mediaType: source.media_type } : {}),
-    ...(typeof source.data === 'string' ? { data: source.data } : {}),
-    ...(typeof source.url === 'string' ? { url: source.url } : {}),
+    mediaType: transcriptString({ value: source.media_type }),
+    data,
+    url,
   }
 }
 
-function block({ raw }: { raw: unknown }): ConversationBlock | undefined {
+function contentBlock({ raw }: { raw: unknown }): ConversationContent | undefined {
   if (typeof raw === 'string') {
     return {
       type: 'text',
@@ -29,7 +36,6 @@ function block({ raw }: { raw: unknown }): ConversationBlock | undefined {
   const value = object({ value: raw })
 
   switch (value.type) {
-    // Hidden reasoning stays behind.
     case 'thinking':
     case 'redacted_thinking':
       return undefined
@@ -40,31 +46,59 @@ function block({ raw }: { raw: unknown }): ConversationBlock | undefined {
       }
     case 'image':
       return image({ value })
-    case 'tool_use':
-      return {
-        type: 'tool_call',
-        id: String(value.id),
-        tool: String(value.name),
-        input: value.input,
-      }
-    case 'tool_result': {
-      const output = (Array.isArray(value.content) ? value.content : [value.content])
-        .map(part => block({ raw: part }))
-        .filter(part => part?.type === 'text' || part?.type === 'image')
-
-      return {
-        type: 'tool_result',
-        id: String(value.tool_use_id),
-        output,
-        ...(value.is_error === true ? { error: true as const } : {}),
-      }
-    }
     default:
       return {
         type: 'opaque',
         native: String(value.type),
       }
   }
+}
+
+function block({ raw }: { raw: unknown }): ConversationBlock | undefined {
+  const value = object({ value: raw })
+
+  switch (value.type) {
+    case 'tool_use':
+      if (typeof value.id !== 'string' || !value.id || typeof value.name !== 'string' || !value.name) {
+        return { type: 'opaque', native: value.type }
+      }
+
+      return {
+        type: 'tool_call',
+        id: value.id,
+        tool: value.name,
+        input: value.input,
+      }
+    case 'tool_result': {
+      if (typeof value.tool_use_id !== 'string' || !value.tool_use_id) {
+        return { type: 'opaque', native: value.type }
+      }
+
+      const output = contentParts({ content: value.content })
+        .map(part => contentBlock({ raw: part }))
+        .filter(part => part !== undefined)
+
+      const result: ConversationBlock = {
+        type: 'tool_result',
+        id: value.tool_use_id,
+        output,
+      }
+
+      if (value.is_error === true) {
+        result.error = true
+      }
+
+      return result
+    }
+    default:
+      return contentBlock({ raw })
+  }
+}
+
+function messageBlocks({ content }: { content: unknown }) {
+  return contentParts({ content })
+    .map(raw => block({ raw }))
+    .filter(part => part !== undefined)
 }
 
 export const readClaudeConversation: ConversationReader = ({
@@ -96,22 +130,19 @@ export const readClaudeConversation: ConversationReader = ({
       return undefined
     }
 
-    const text = attachment.type === 'queued_command' ? blockText({ value: attachment.prompt })
-      : (Array.isArray(attachment.content) ? attachment.content : [attachment.content])
-        .map(part => blockText({ value: part }))
-        .join('\n')
+    const content = attachment.type === 'queued_command' ? attachment.prompt : attachment.content
+    const blocks = messageBlocks({ content })
+
+    if (blocks.length === 0) {
+      return undefined
+    }
 
     return {
       kind: 'message',
       role: 'user',
       at,
       meta: true,
-      blocks: [
-        {
-          type: 'text',
-          text,
-        },
-      ],
+      blocks,
     }
   }
 
@@ -120,10 +151,7 @@ export const readClaudeConversation: ConversationReader = ({
   }
 
   const message = object({ value: entry.message })
-  const content = typeof message.content === 'string' ? [message.content] : message.content
-  const blocks = (Array.isArray(content) ? content : [])
-    .map(raw => block({ raw }))
-    .filter(part => part !== undefined)
+  const blocks = messageBlocks({ content: message.content })
 
   if (entry.isCompactSummary === true) {
     return {
@@ -133,12 +161,16 @@ export const readClaudeConversation: ConversationReader = ({
     }
   }
 
+  if (blocks.length === 0) {
+    return undefined
+  }
+
   return {
     kind: 'message',
     role: entry.type,
     id: transcriptString({ value: entry.type === 'assistant' ? message.id : undefined }),
     at,
-    ...(entry.isMeta === true ? { meta: true as const } : {}),
+    meta: entry.isMeta === true ? true : undefined,
     blocks,
-  } satisfies ConversationEntry
+  }
 }
