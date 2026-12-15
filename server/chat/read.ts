@@ -4,7 +4,7 @@ import { TitanError } from '#store/errors.ts'
 import { chatLogPath, outputsPath, type ChatKind, type ChatLine } from './log.ts'
 
 const CHUNK = 64 * 1024
-export const CHAT_PAGE = 50
+const CHAT_PAGE = 50
 const CHAT_PAGE_MAX = 500
 
 export interface ChatQuery {
@@ -32,22 +32,97 @@ function readAt({
 }): Buffer {
   const buffer = Buffer.alloc(end - start)
 
-  readSync(
-    fd,
-    buffer,
-    0,
-    buffer.length,
-    start,
-  )
+  let offset = 0
+
+  while (offset < buffer.length) {
+    const count = readSync(
+      fd,
+      buffer,
+      offset,
+      buffer.length - offset,
+      start + offset,
+    )
+
+    if (!count) {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: 'Chat file ended during the read',
+      })
+    }
+
+    offset += count
+  }
 
   return buffer
 }
 
 const parse = ({ text }: { text: string }): ChatLine | undefined => {
+  if (!text) {
+    return undefined
+  }
+
   try {
     return JSON.parse(text) as ChatLine
-  } catch {
-    return undefined
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return undefined
+    }
+
+    throw error
+  }
+}
+
+function* forwardLines({
+  fd,
+  size,
+  start,
+}: {
+  fd: number
+  size: number
+  start: number
+}) {
+  let position = start
+  let lineStart = start
+  let rest = ''
+  const decoder = new StringDecoder('utf8')
+
+  while (position < size) {
+    const end = Math.min(
+      size,
+      position + CHUNK,
+    )
+    const bytes = readAt({
+      fd,
+      start: position,
+      end,
+    })
+    let from = 0
+
+    for (const part of (rest + decoder.write(bytes)).split('\n')) {
+      const newline = bytes.indexOf(
+        10,
+        from,
+      )
+
+      if (newline < 0) {
+        rest = part
+        break
+      }
+
+      const line = parse({ text: part })
+
+      if (line) {
+        yield {
+          line,
+          offset: lineStart,
+        }
+      }
+
+      from = newline + 1
+      lineStart = position + from
+    }
+
+    position = end
   }
 }
 
@@ -65,66 +140,28 @@ function offsetOf({
 
   while (high - low > CHUNK) {
     const middle = Math.floor((low + high) / 2)
-    const window = readAt({
+    const probe = forwardLines({
       fd,
+      size,
       start: middle,
-      end: Math.min(
-        size,
-        middle + CHUNK,
-      ),
     })
-    const newline = window.indexOf(10)
-    const next = window.indexOf(
-      10,
-      newline + 1,
-    )
-    const found = newline < 0 || next < 0 ? undefined : parse({
-      text: window.toString(
-        'utf8',
-        newline + 1,
-        next,
-      ),
-    })
+    const found = probe.next().value
 
-    if (!found || found.n >= n) {
+    if (!found || found.line.n >= n) {
       high = middle
     } else {
-      low = middle + newline + 1
+      low = found.offset
     }
   }
 
-  const window = readAt({
+  for (const { line, offset } of forwardLines({
     fd,
+    size,
     start: low,
-    end: Math.min(
-      size,
-      high + CHUNK,
-    ),
-  })
-
-  for (let start = 0; start < window.length;) {
-    const end = window.indexOf(
-      10,
-      start,
-    )
-
-    if (end < 0) {
-      break
+  })) {
+    if (line.n >= n) {
+      return offset
     }
-
-    const line = parse({
-      text: window.toString(
-        'utf8',
-        start,
-        end,
-      ),
-    })
-
-    if (line && line.n >= n) {
-      return low + start
-    }
-
-    start = end + 1
   }
 
   return size
@@ -165,51 +202,32 @@ export function readChat({
     const lines: ChatLine[] = []
 
     if (after !== undefined) {
-      let position = offsetOf({
+      const start = offsetOf({
         fd,
         size,
         n: after + 1,
       })
-      let rest = ''
-      const decoder = new StringDecoder('utf8')
+      let newer: number | undefined
 
-      while (position < size && lines.length < wanted) {
-        const end = Math.min(
-          size,
-          position + CHUNK,
-        )
-        const bytes = readAt({
-          fd,
-          start: position,
-          end,
-        })
-        const parts = (rest + decoder.write(bytes)).split('\n')
+      for (const { line } of forwardLines({
+        fd,
+        size,
+        start,
+      })) {
+        if (lines.length === wanted) {
+          newer = lines.at(-1)?.n
+          break
+        }
 
-        position = end
-        rest = parts.pop() ?? ''
-
-        for (const part of parts) {
-          const line = parse({ text: part })
-
-          if (line && line.n > after && accept({ line })) {
-            lines.push(line)
-          }
-
-          if (lines.length === wanted) {
-            break
-          }
+        if (accept({ line })) {
+          lines.push(line)
         }
       }
-
-      const last = lines.at(-1)
 
       return {
         lines,
         older: lines[0]?.n,
-        newer: last && last.n < lastNumber({
-          fd,
-          size,
-        }) ? last.n : undefined,
+        newer,
       }
     }
 
@@ -266,27 +284,6 @@ export function readChat({
   } finally {
     closeSync(fd)
   }
-}
-
-function lastNumber({
-  fd,
-  size,
-}: {
-  fd: number
-  size: number
-}): number {
-  const tail = readAt({
-    fd,
-    start: Math.max(
-      0,
-      size - CHUNK,
-    ),
-    end: size,
-  }).toString('utf8')
-    .trimEnd()
-    .split('\n')
-
-  return parse({ text: tail.at(-1) ?? '' })?.n ?? 0
 }
 
 export function expandChat({

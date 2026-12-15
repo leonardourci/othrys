@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
-import { firstLine, shortened } from '#titan/calls.ts'
 
 export const CHAT_KINDS = [
   'owner',
@@ -22,17 +21,28 @@ export interface ChatInput {
   text: string
 }
 
-export interface ChatLine {
+export interface ChatLine extends ChatInput {
   n: number
-  id: string
-  at: string
-  kind: ChatKind
-  text: string
   full?: string
 }
 
 const PREVIEW_CHARS = 300
-const TOOL_NOTE_CHARS = 120
+
+function messagePreview({ text }: { text: string }) {
+  let preview = ''
+  let count = 0
+
+  for (const character of text) {
+    if (count === PREVIEW_CHARS) {
+      break
+    }
+
+    preview += character
+    count++
+  }
+
+  return preview
+}
 
 export const chatDir = ({ titanId }: { titanId: string }) => join(
   titanFiles({
@@ -122,7 +132,6 @@ function load({ path }: { path: string }): Known {
   return state
 }
 
-// The data is on disk when this returns, so a pointer or cursor written after it never names bytes a crash can take back.
 async function appendSynced({
   path,
   data,
@@ -137,7 +146,7 @@ async function appendSynced({
   )
 
   try {
-    await handle.write(data)
+    await handle.writeFile(data)
     await handle.sync()
   } finally {
     await handle.close()
@@ -152,6 +161,7 @@ async function write({
   entries: ChatInput[]
 }): Promise<number> {
   const path = chatLogPath({ titanId })
+  const recovering = !known.has(path)
   const state = load({ path })
   const lines: string[] = []
   const outputs = new Map<string, {
@@ -177,14 +187,11 @@ async function write({
 
     const text = redact({ text: entry.text })
     const preview = entry.kind === 'tool'
-      ? shortened({
-        text: firstLine({ text }),
-        max: TOOL_NOTE_CHARS,
-      })
-      : shortened({
-        text,
-        max: PREVIEW_CHARS,
-      })
+      ? text.split(
+        /\r\n?|\n/,
+        1,
+      )[0]
+      : messagePreview({ text })
     const line: ChatLine = {
       n: ++state.n,
       id: entry.id,
@@ -210,10 +217,11 @@ async function write({
         )?.size ?? 0,
         data: '',
       }
-      const offset = pending.offset + Buffer.byteLength(pending.data)
+      const offset = pending.offset
       const length = Buffer.byteLength(body)
 
       pending.data += `${body}\n`
+      pending.offset += length + 1
       outputs.set(
         target,
         pending,
@@ -235,11 +243,11 @@ async function write({
     })
   }
 
-  if (lines.length) {
+  if (lines.length || state.needsNewline || (recovering && state.ids.size)) {
     const separator = state.needsNewline ? '\n' : ''
     await appendSynced({
       path,
-      data: `${separator}${lines.join('\n')}\n`,
+      data: lines.length ? `${separator}${lines.join('\n')}\n` : separator,
     })
     state.needsNewline = false
   }

@@ -1,6 +1,7 @@
-import { rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { appendChat } from '#chat/log.ts'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -71,7 +72,8 @@ test(
   'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind, and expands a long reply',
   async () => {
     const titan = await othrys.titan()
-    const long = `Here is the plan. ${'It has many steps. '.repeat(40)}Done.`
+    const preview = `Here is the plan. ${'a'.repeat(281)}🌍`
+    const long = `${preview}${'It has many steps. '.repeat(40)}Done.`
     await converse({
       titan,
       turns: [
@@ -164,6 +166,7 @@ test(
     expect(replies.lines).toHaveLength(3)
     const pointer = /\[full: (\S+)\]/.exec(replies.lines[1])?.[1]
     expect.assert(pointer)
+    expect(words({ output: replies })[1]).toBe(`${preview} [full: ${pointer}]`)
     expect(replies.lines[1].length).toBeLessThan(long.length)
     expect((await chat({
       titan,
@@ -184,6 +187,121 @@ test(
         truncatedPointer,
       ],
     })).error).toContain('does not name chat text')
+  },
+)
+
+test(
+  'tool notes keep their first line and expand at byte offsets after multibyte output',
+  async () => {
+    const titan = await othrys.titan()
+    const at = '2026-01-01T00:00:00.000Z'
+    const note = `Read: ${'a'.repeat(140_000)}`
+    const result = `${note}\nsecond line`
+    await appendChat({
+      titanId: titan.id,
+      entries: [
+        {
+          id: 'tool-1',
+          kind: 'tool',
+          at,
+          text: 'Search: café\nfound',
+        },
+        {
+          id: 'tool-2',
+          kind: 'tool',
+          at,
+          text: result,
+        },
+        {
+          id: 'milestone-1',
+          kind: 'milestone',
+          at,
+          text: 'Review finished',
+        },
+      ],
+    })
+    const page = await chat({
+      titan,
+      args: [
+        '--kinds',
+        'tool',
+      ],
+    })
+    const pointer = /\[full: (\S+)\]/.exec(page.lines[1])?.[1]
+    expect.assert(pointer)
+    expect(words({ output: page })).toEqual([
+      expect.stringMatching(/^Search: café \[full: \S+\]$/),
+      `${note} [full: ${pointer}]`,
+    ])
+    expect((await chat({
+      titan,
+      args: [
+        '--expand',
+        pointer,
+      ],
+    })).text).toBe(result)
+    const next = await chat({
+      titan,
+      args: [
+        '--after',
+        '2',
+      ],
+    })
+    expect(words({ output: next })).toEqual(['Review finished'])
+  },
+)
+
+test(
+  'replaying a complete last record without its newline makes it visible to forward paging exactly once',
+  async () => {
+    const titan = await othrys.titan()
+    const directory = join(
+      othrysHome(),
+      'titans',
+      titan.id,
+      'chat',
+    )
+    mkdirSync(
+      directory,
+      { recursive: true },
+    )
+    const entry = {
+      id: 'last-reply',
+      at: '2026-01-01T00:00:00.000Z',
+      kind: 'agent' as const,
+      text: 'Saved reply',
+    }
+    writeFileSync(
+      join(
+        directory,
+        'chat.log',
+      ),
+      [
+        JSON.stringify({
+          n: 1,
+          id: 'question',
+          at: entry.at,
+          kind: 'owner',
+          text: 'Any update?',
+        }),
+        JSON.stringify({
+          n: 2,
+          ...entry,
+        }),
+      ].join('\n'),
+    )
+    await appendChat({
+      titanId: titan.id,
+      entries: [entry],
+    })
+    const page = await chat({
+      titan,
+      args: [
+        '--after',
+        '1',
+      ],
+    })
+    expect(words({ output: page })).toEqual(['Saved reply'])
   },
 )
 

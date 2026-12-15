@@ -1,7 +1,7 @@
 import { integer, type Output } from '#core/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { CHAT_KINDS, type ChatKind, type ChatLine } from './log.ts'
-import { CHAT_PAGE, expandChat, readChat } from './read.ts'
+import { expandChat, readChat } from './read.ts'
 
 const lineText = ({ line }: { line: ChatLine }) =>
   `${line.n} ${line.at} ${line.kind} ${line.text.replaceAll(
@@ -65,7 +65,7 @@ export function titanChat({
     limit: integer({
       value: values.limit,
       flag: '--limit',
-    }) ?? CHAT_PAGE,
+    }),
     kinds: kindsOf({ value: values.kinds }),
   })
   const help: string[] = []

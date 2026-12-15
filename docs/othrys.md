@@ -16,6 +16,8 @@ othrys task project <task> --project <name|path> --titan work
 othrys send --text "Review the open work" --titan work
 othrys titan chat --limit 20 --titan work
 othrys titan chat --before <n> --titan work
+othrys titan chat --after <n> --kinds agent,tool --titan work
+othrys titan chat --expand <file@offset+length> --titan work
 othrys send --task <task> --text "Also check mobile" --titan work
 othrys task merge <task> --url <pull-request> --titan work
 othrys task hide <task> --reason "Dropped for now" --titan work

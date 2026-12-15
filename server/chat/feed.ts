@@ -130,16 +130,15 @@ export async function feedChat({
   state: TitanState
 }): Promise<boolean> {
   const saved = readCursor({ titanId })
-  const fresh = !saved && !existsSync(chatLogPath({ titanId }))
-  // A first run takes the log and transcripts as they stand and captures only what comes after; the backfill owns older history.
-  // A lost cursor beside a log replays from the start, and the ids the log holds skip what it already has.
+  const sources = nativeSources({
+    titanId,
+    state,
+    card: TITAN_CARD,
+  })
+  const firstRun = !saved && !existsSync(chatLogPath({ titanId }))
   const cursor: Cursor = saved ?? {
-    seq: fresh ? state.seq : 0,
-    transcripts: Object.fromEntries(!fresh ? [] : nativeSources({
-      titanId,
-      state,
-      card: TITAN_CARD,
-    }).map(source => [
+    seq: firstRun ? state.seq : 0,
+    transcripts: firstRun ? Object.fromEntries(sources.map(source => [
       source.path,
       {
         pos: statSync(
@@ -148,7 +147,7 @@ export async function feedChat({
         )?.size ?? 0,
         identity: '',
       },
-    ])),
+    ])) : {},
   }
 
   if (!saved) {
@@ -173,11 +172,7 @@ export async function feedChat({
 
   let more = false
 
-  for (const source of nativeSources({
-    titanId,
-    state,
-    card: TITAN_CARD,
-  })) {
+  for (const source of sources) {
     const held = cursor.transcripts[source.path] ?? {
       pos: 0,
       identity: '',
@@ -192,7 +187,7 @@ export async function feedChat({
         maxBytes: READ_BYTES,
       })
 
-      if (!read) {
+      if (!read || (read.end === held.pos && read.identity === held.identity)) {
         break
       }
 
@@ -207,10 +202,7 @@ export async function feedChat({
 
       batch.push(...transcriptChat({ entries }))
 
-      if (held.pos !== read.end || held.identity !== read.identity) {
-        cursorAdvanced = true
-      }
-
+      cursorAdvanced = true
       held.pos = read.end
       held.identity = read.identity
       cursor.transcripts[source.path] = held
