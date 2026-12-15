@@ -1,5 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { describe, expect, test } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assert, describe, expect, onTestFinished, test } from 'vitest'
+import { writeClaudeSession } from '#workers/claude-writer.ts'
+import { carryToClaude } from '#workers/provider-switch.ts'
+import type { ConversationEntry } from '#workers/conversation.ts'
 import { readConversation } from '#workers/transcripts.ts'
 
 const records = ({ name }: { name: string }) => readFileSync(
@@ -698,6 +703,592 @@ describe(
         expect(unpaired).toEqual({
           calls: [],
           results: ['earlier'],
+        })
+      },
+    )
+  },
+)
+
+describe(
+  'a Claude session written from a conversation',
+  () => {
+    const written = ({
+      budget,
+      context = read({ name: 'codex-local' }).context,
+    }: {
+      budget: number
+      context?: ConversationEntry[]
+    }) => {
+      const folder = mkdtempSync(join(
+        tmpdir(),
+        'othrys-writer-',
+      ))
+      onTestFinished(() => rmSync(
+        folder,
+        {
+          recursive: true,
+          force: true,
+        },
+      ))
+      const result = writeClaudeSession({
+        context,
+        budget,
+        cwd: '/tmp/writer-cwd',
+        folder,
+      })
+
+      assert(result)
+      const transcript = readFileSync(
+        result.path,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+
+      return {
+        ...result,
+        transcript,
+        back: readConversation({ records: transcript }),
+      }
+    }
+
+    test(
+      'reads back as the same context, with the summary first and calls paired to results',
+      () => {
+        const { back } = written({ budget: 100_000 })
+
+        expect(back.context[0]).toMatchObject({
+          kind: 'compaction',
+          summary: 'Summary: patched a file.',
+        })
+        expect(back.context.slice(1)).toMatchObject([
+          {
+            role: 'user',
+            blocks: [{ text: 'what is this' }],
+          },
+          {
+            role: 'assistant',
+            blocks: [{ text: 'continuing' }],
+          },
+        ])
+        expect(back.unpaired).toEqual({
+          calls: [],
+          results: [],
+        })
+        const images = written({
+          budget: 100_000,
+          context: [
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'image',
+                  mediaType: 'image/png',
+                  data: 'iVBORw0KGgo=',
+                },
+                {
+                  type: 'image',
+                  url: 'https://example.org/image.png',
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(images.back.context).toMatchObject([
+          {
+            blocks: [
+              {
+                type: 'image',
+                mediaType: 'image/png',
+                data: 'iVBORw0KGgo=',
+              },
+              {
+                type: 'image',
+                url: 'https://example.org/image.png',
+              },
+            ],
+          },
+        ])
+      },
+    )
+
+    test(
+      'over the budget it drops the oldest whole messages and never a half of a call and its result',
+      () => {
+        const { back } = written({ budget: 1 })
+
+        expect(back.context.map(entry => entry.kind)).toEqual(['compaction'])
+        expect(back.unpaired).toEqual({
+          calls: [],
+          results: [],
+        })
+
+        const trimmed = written({
+          budget: 150,
+          context: [
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'old'.repeat(500),
+                },
+                {
+                  type: 'tool_call',
+                  id: 'old',
+                  tool: 'Read',
+                  input: {},
+                },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'old',
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'old result',
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'system',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'keep this',
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(trimmed.back.context).toMatchObject([
+          {
+            role: 'user',
+            blocks: [{ text: 'keep this' }],
+          },
+        ])
+
+        const transferable = written({
+          budget: 150,
+          context: [
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'keep the question',
+                },
+                ...Array.from(
+                  { length: 20 },
+                  () => ({
+                    type: 'opaque' as const,
+                    native: 'input_file',
+                  }),
+                ),
+              ],
+            },
+          ],
+        })
+
+        expect(transferable.back.context).toMatchObject([{ blocks: [{ text: 'keep the question' }] }])
+        expect(transferable.skipped).toEqual(['input_file'])
+      },
+    )
+
+    test(
+      'drops a result whose call the context cut off',
+      () => {
+        const { back } = written({ budget: 100_000 })
+
+        expect(JSON.stringify(back.entries)).not.toContain('call_gone')
+      },
+    )
+
+    test(
+      'names what it cannot carry',
+      () => {
+        const {
+          skipped,
+          transcript,
+        } = written({
+          budget: 100_000,
+          context: [
+            {
+              kind: 'unsupported',
+              native: 'web_search_call',
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'hi',
+                },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'tool_call',
+                  id: 'read',
+                  tool: 'Read',
+                  input: { path: '/x' },
+                },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'read',
+                  error: true,
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'failed',
+                    },
+                    {
+                      type: 'opaque',
+                      native: 'input_file',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(skipped).toEqual([
+          'web_search_call',
+          'input_file',
+        ])
+        const compacted = written({
+          budget: 100_000,
+          context: [
+            {
+              kind: 'compaction',
+              summary: 'Summary',
+              extra: [
+                {
+                  type: 'image',
+                  url: 'https://example.org/diagram.png',
+                },
+                {
+                  type: 'tool_result',
+                  id: 'earlier',
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'old result',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(compacted.skipped).toEqual(['tool_result'])
+        expect(compacted.back.context).toMatchObject([
+          {
+            summary: 'Summary',
+            extra: [
+              {
+                type: 'image',
+                url: 'https://example.org/diagram.png',
+              },
+            ],
+          },
+        ])
+        expect(transcript[1].message.content).toEqual([
+          {
+            type: 'tool_use',
+            id: 'read',
+            name: 'Read',
+            input: { path: '/x' },
+          },
+        ])
+        expect(transcript[2].message.content).toEqual([
+          {
+            type: 'tool_result',
+            tool_use_id: 'read',
+            is_error: true,
+            content: [
+              {
+                type: 'text',
+                text: 'failed',
+              },
+            ],
+          },
+        ])
+      },
+    )
+
+    const call = ({
+      id,
+      input = {},
+    }: {
+      id: string
+      input?: unknown
+    }): ConversationEntry => ({
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        {
+          type: 'tool_call',
+          id,
+          tool: 'shell',
+          input,
+        },
+      ],
+    })
+
+    const result = ({ id }: { id: string }): ConversationEntry => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [
+        {
+          type: 'tool_result',
+          id,
+          output: [
+            {
+              type: 'text',
+              text: `out ${id}`,
+            },
+          ],
+        },
+      ],
+    })
+
+    test(
+      'gives Claude an object as a tool input even when the call carried a raw string',
+      () => {
+        const { transcript } = written({
+          budget: 100_000,
+          context: [
+            call({
+              id: 'a',
+              input: '*** Begin Patch',
+            }),
+            result({ id: 'a' }),
+          ],
+        })
+
+        expect(transcript[0].message.content[0].input).toEqual({ input: '*** Begin Patch' })
+      },
+    )
+
+    test(
+      'puts parallel calls in one assistant turn and their results in the next user turn',
+      () => {
+        const { transcript } = written({
+          budget: 100_000,
+          context: [
+            call({ id: 'a' }),
+            call({ id: 'b' }),
+            result({ id: 'a' }),
+            result({ id: 'b' }),
+          ],
+        })
+
+        expect(transcript.map(record => record.type)).toEqual([
+          'assistant',
+          'user',
+        ])
+        expect(transcript[0].message.content.map((block: { id: string }) => block.id)).toEqual([
+          'a',
+          'b',
+        ])
+        const results: { tool_use_id: string }[] = transcript[1].message.content
+        expect(results.map(block => block.tool_use_id)).toEqual([
+          'a',
+          'b',
+        ])
+      },
+    )
+
+    test(
+      'an unsupported block alone does not separate a tool call from its result',
+      () => {
+        const {
+          skipped,
+          back,
+        } = written({
+          budget: 100_000,
+          context: [
+            call({ id: 'read' }),
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'opaque',
+                  native: 'server_tool_use',
+                },
+              ],
+            },
+            result({ id: 'read' }),
+          ],
+        })
+
+        expect(skipped).toEqual(['server_tool_use'])
+        expect(back.context).toMatchObject([
+          {
+            blocks: [
+              {
+                type: 'tool_call',
+                id: 'read',
+              },
+            ],
+          },
+          {
+            blocks: [
+              {
+                type: 'tool_result',
+                id: 'read',
+              },
+            ],
+          },
+        ])
+      },
+    )
+
+    test(
+      'drops a call whose result is not in the next turn and names it',
+      () => {
+        const {
+          transcript,
+          skipped,
+        } = written({
+          budget: 100_000,
+          context: [
+            call({ id: 'a' }),
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'meanwhile',
+                },
+              ],
+            },
+            result({ id: 'a' }),
+          ],
+        })
+
+        expect(JSON.stringify(transcript)).not.toContain('tool_use')
+        expect(skipped).toContain('tool calls without an adjacent result')
+      },
+    )
+  },
+)
+
+describe(
+  'carrying a previous session to Claude',
+  () => {
+    test(
+      'explains why a session without a transcript starts fresh',
+      () => {
+        expect(carryToClaude({
+          agent: {
+            provider: 'codex',
+            sessionId: 'old',
+          },
+          cwd: '/tmp/carry-cwd',
+          folder: tmpdir(),
+        })).toEqual({
+          carried: false,
+          reason: 'its transcript is not available',
+        })
+      },
+    )
+
+    test(
+      'distinguishes an empty conversation from a failure to write the Claude session',
+      () => {
+        const folder = mkdtempSync(join(
+          tmpdir(),
+          'othrys-carry-',
+        ))
+        onTestFinished(() => rmSync(
+          folder,
+          {
+            recursive: true,
+            force: true,
+          },
+        ))
+        const transcript = join(
+          folder,
+          'rollout.jsonl',
+        )
+        writeFileSync(
+          transcript,
+          `${JSON.stringify({
+            type: 'response_item',
+            payload: { type: 'web_search_call' },
+          })}\n`,
+        )
+
+        expect(carryToClaude({
+          agent: {
+            provider: 'codex',
+            sessionId: 'old',
+            transcriptPath: transcript,
+          },
+          cwd: '/tmp/carry-cwd',
+          folder,
+        })).toEqual({
+          carried: false,
+          reason: 'it has no transferable conversation',
+        })
+
+        writeFileSync(
+          transcript,
+          JSON.stringify({
+            type: 'response_item',
+            payload: {
+              type: 'message',
+              role: 'user',
+              content: [
+                {
+                  type: 'input_text',
+                  text: 'carry this',
+                },
+              ],
+            },
+          }),
+        )
+
+        expect(carryToClaude({
+          agent: {
+            provider: 'codex',
+            sessionId: 'old',
+            transcriptPath: transcript,
+          },
+          cwd: '/tmp/carry-cwd',
+          folder: transcript,
+        })).toEqual({
+          carried: false,
+          reason: expect.stringContaining('could not write the Claude session'),
         })
       },
     )
