@@ -618,6 +618,13 @@ test(
     expect(labels({ query: 'settings' })).toContain('Titan dispatch')
     expect(labels({ query: 'restore widths' })).toContain('Reset widths')
     expect(labels({ query: 'model' })).not.toContain('Titan dispatch')
+    expect(labels({ query: 'debugging' })).toEqual(expect.arrayContaining([
+      'Logging',
+      'Keep logs for',
+      'Log size limit',
+    ]))
+    expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
+    expect(labels({ query: 'tailscale serve' })).toContain('Allowed host names')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {
         entry: { label: 'Interface text size' },
