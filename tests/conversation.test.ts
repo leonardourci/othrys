@@ -603,9 +603,12 @@ describe(
   'a Claude compaction',
   () => {
     test(
-      'keeps context injected between its boundary and summary, and the summary images',
+      'keeps injected context and pairs tool blocks in the ordered summary extras',
       () => {
-        const { context } = readConversation({
+        const {
+          context,
+          unpaired,
+        } = readConversation({
           records: [
             {
               type: 'system',
@@ -634,6 +637,33 @@ describe(
                       url: 'https://example.test/a.png',
                     },
                   },
+                  {
+                    type: 'tool_use',
+                    id: 'read-file',
+                    name: 'Read',
+                    input: { file_path: '/x' },
+                  },
+                  {
+                    type: 'tool_result',
+                    tool_use_id: 'earlier',
+                    content: 'old result',
+                  },
+                  {
+                    type: 'text',
+                    text: 'Continued',
+                  },
+                ],
+              },
+            },
+            {
+              type: 'user',
+              message: {
+                content: [
+                  {
+                    type: 'tool_result',
+                    tool_use_id: 'read-file',
+                    content: 'file contents',
+                  },
                 ],
               },
             },
@@ -643,11 +673,19 @@ describe(
         expect(context).toMatchObject([
           {
             kind: 'compaction',
-            summary: 'Summary',
+            summary: 'Summary\nContinued',
             extra: [
               {
                 type: 'image',
                 url: 'https://example.test/a.png',
+              },
+              {
+                type: 'tool_call',
+                id: 'read-file',
+              },
+              {
+                type: 'tool_result',
+                id: 'earlier',
               },
             ],
           },
@@ -655,7 +693,12 @@ describe(
             meta: true,
             blocks: [{ text: 'repo rules' }],
           },
+          { blocks: [{ id: 'read-file' }] },
         ])
+        expect(unpaired).toEqual({
+          calls: [],
+          results: ['earlier'],
+        })
       },
     )
   },

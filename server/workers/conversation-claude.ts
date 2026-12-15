@@ -1,5 +1,5 @@
 import { contentParts } from './conversation.ts'
-import type { ConversationBlock, ConversationContent, ConversationReader } from './conversation.ts'
+import type { ConversationBlock, ConversationContent, ConversationEntry, ConversationReader } from './conversation.ts'
 import { blockText, transcriptString } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 
@@ -181,13 +181,19 @@ export const readClaudeConversation: ConversationReader = ({
   const blocks = messageBlocks({ content: message.content })
 
   if (entry.isCompactSummary === true) {
-    return {
+    const text = blocks.filter(part => part.type === 'text')
+    const extra = blocks.filter(part => part.type !== 'text')
+    const compaction: ConversationEntry = {
       kind: 'compaction',
       at,
-      summary: blocks.filter(part => part.type === 'text').map(part => part.text)
-        .join('\n'),
-      ...blocks.some(part => part.type !== 'text') ? { extra: blocks.filter(part => part.type !== 'text') } : {},
+      summary: text.map(part => part.text).join('\n'),
     }
+
+    if (extra.length > 0) {
+      compaction.extra = extra
+    }
+
+    return compaction
   }
 
   if (blocks.length === 0) {

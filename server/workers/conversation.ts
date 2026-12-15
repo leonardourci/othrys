@@ -44,8 +44,7 @@ type ConversationCompaction = {
   kind: 'compaction'
   at?: string
   summary?: string
-  // Images and other non-text parts of the summary, in order.
-  extra?: ConversationBlock[]
+  extra?: Exclude<ConversationBlock, ConversationText>[]
   opaque?: true
   kept?: ConversationEntry[]
 }
@@ -91,11 +90,13 @@ function unpairedIn({ context }: { context: ConversationEntry[] }) {
   const results = new Set<string>()
 
   for (const entry of context) {
-    if (entry.kind !== 'message') {
+    if (entry.kind === 'unsupported') {
       continue
     }
 
-    for (const block of entry.blocks) {
+    const blocks = entry.kind === 'message' ? entry.blocks : entry.extra ?? []
+
+    for (const block of blocks) {
       if (block.type === 'tool_call') {
         calls.add(block.id)
       } else if (block.type === 'tool_result') {
@@ -134,23 +135,24 @@ export function buildConversation({ entries: read }: {
   entries: ConversationEntry[]
 }): Conversation {
   const entries: ConversationEntry[] = []
+  let pendingBoundary: ConversationCompaction | undefined
 
   for (const entry of read) {
-    const last = entries.at(-1)
-
     if (entry.kind === 'compaction') {
-      const boundary = entries.findLast(({ kind }) => kind === 'compaction')
-      const injectedSince = entries.slice(entries.lastIndexOf(boundary!) + 1)
-        .every(after => after.kind === 'unsupported' || after.kind === 'message' && after.meta)
-      const pendingBoundary = boundary?.kind === 'compaction' && boundary.summary === undefined
-        && !boundary.opaque && !boundary.kept && injectedSince
-
       if (pendingBoundary && entry.summary !== undefined && !entry.kept) {
-        boundary.summary = entry.summary
-        boundary.extra = entry.extra
-        boundary.at = boundary.at ?? entry.at
-      } else {
-        entries.push({ ...entry })
+        pendingBoundary.summary = entry.summary
+        pendingBoundary.extra = entry.extra
+        pendingBoundary.at = pendingBoundary.at ?? entry.at
+        pendingBoundary = undefined
+        continue
+      }
+
+      const boundary = { ...entry }
+      entries.push(boundary)
+      pendingBoundary = undefined
+
+      if (boundary.summary === undefined && !boundary.opaque && !boundary.kept) {
+        pendingBoundary = boundary
       }
 
       continue
@@ -161,6 +163,12 @@ export function buildConversation({ entries: read }: {
 
       continue
     }
+
+    if (!entry.meta) {
+      pendingBoundary = undefined
+    }
+
+    const last = entries.at(-1)
 
     if (entry.id && last?.kind === 'message' && last.id === entry.id && last.role === entry.role) {
       last.blocks.push(...entry.blocks)
