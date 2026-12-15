@@ -65,7 +65,7 @@ export function chatRow({
     const [
       , role = 'tool',
       detail = text,
-    ] = /^(\w+): ([\s\S]*)$/.exec(text) ?? []
+    ] = /^(\w+):(?: |$)([\s\S]*)$/.exec(text) ?? []
 
     return tool ? {
       id: line.id,

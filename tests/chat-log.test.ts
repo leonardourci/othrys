@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
-import { chatRowsReady } from '#chat/rows.ts'
+import { chatRowsReady, readLogRows } from '#chat/rows.ts'
 import { expandChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
@@ -1660,7 +1660,7 @@ test(
             {
               type: 'tool_result',
               tool_use_id: 'toolu_file',
-              content: 'first\nsecond',
+              content: 'first\rsecond\nthird',
             },
           ],
         },
@@ -1690,6 +1690,9 @@ test(
       .map(text => JSON.parse(text))
     const result = lines.find(line => line.kind === 'tool' && line.src?.role === 'tool')
     expect.assert(result?.full)
+    expect(result.text).toBe('tool: first')
+    const savedCall = lines.find(line => line.src?.role === 'Bash')
+    expect.assert(savedCall?.full)
     const output = join(
       chatDir({ titanId: titan.id }),
       'outputs',
@@ -1720,18 +1723,22 @@ test(
       thread: ThreadPage
     }
     expect(opened.type).not.toBe('error')
-    const conversation = opened.thread.conversation!
+    const conversation = opened.thread.conversation
+    expect.assert(conversation)
+    expect(JSON.stringify(opened.thread)).not.toContain(result.full)
+    expect(JSON.stringify(opened.thread)).not.toContain(savedCall.full)
     const notes = [
       ...conversation.entries,
       ...Object.values(conversation.folds).flatMap(fold => fold.notes),
       ...Object.values(conversation.trailing).flat(),
     ]
     const call = notes.find(entry => entry.kind === 'tool' && entry.summary?.tool === 'Bash')
-    expect(call?.summary).toMatchObject({
+    expect.assert(call?.results)
+    expect(call.summary).toMatchObject({
       tool: 'Bash',
       command: 'printf first; printf second',
     })
-    expect(call?.results).toHaveLength(1)
+    expect(call.results).toHaveLength(1)
     renameSync(
       `${output}.held`,
       output,
@@ -1741,15 +1748,15 @@ test(
       args: [
         '$titan',
         '--entry',
-        call!.id,
-        ...call!.results!,
+        call.id,
+        ...call.results,
       ],
     }) as unknown as { texts: Record<string, string> }
-    expect(JSON.parse(details.texts[call!.id])).toEqual({
+    expect(JSON.parse(details.texts[call.id])).toEqual({
       detail,
       command: 'printf first; printf second',
     })
-    expect(details.texts[call!.results![0]]).toBe('first\nsecond')
+    expect(details.texts[call.results[0]]).toBe('first\rsecond\nthird')
     reopened.close()
   },
 )
@@ -1829,6 +1836,14 @@ test(
         kind: 'agent',
         text: 'Finished',
       },
+      {
+        n: 5,
+        id: 'empty-preview',
+        at,
+        kind: 'tool',
+        text: 'Bash: ',
+        full: '2000-01.log@500+100',
+      },
     ]
     writeFileSync(
       chatLogPath({ titanId: titan.id }),
@@ -1851,8 +1866,8 @@ test(
         version: 3,
         sources: {},
         committed: {
-          expected: 4,
-          written: 4,
+          expected: 5,
+          written: 5,
         },
       }),
     )
@@ -1871,9 +1886,16 @@ test(
       'old-result',
       'missing-call',
       'after-tools',
+      'empty-preview',
     ])
+    const history = readLogRows({
+      titanId: titan.id,
+      enough: () => true,
+    })
+    expect(history.found.find(row => row.item.id === 'empty-preview')?.item.role).toBe('Bash')
     expect(chatRowsReady({ titanId: titan.id })).toBe(true)
     expect(migrated[2].summary).toMatchObject({ tool: 'Read' })
+    expect(migrated[2].text).toBe('Read: {')
     expect(migrated[2].full).toBe('2000-01.log@0+500')
     expect(migrated[0].summary).toMatchObject({
       tool: 'Bash',
