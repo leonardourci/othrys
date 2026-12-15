@@ -4,13 +4,15 @@ import { TITAN_ACTOR, localAgentName } from '#core/actors.ts'
 import { log } from '#core/diagnostics.ts'
 import { messageReference } from './message-reference.ts'
 import { TITAN_CARD } from './identity.ts'
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentConfig, AgentRef, ReplyState } from '#workers/model.ts'
 import { redact, redactFragments } from '#oracle/text.ts'
 import { readTranscriptRecord } from '#workers/transcripts.ts'
+import { readTranscript } from '#workers/transcript-read.ts'
+import { chatRowsReady, newestLogRow, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
 import type { TranscriptRecord } from '#workers/provider.ts'
 import { HOST_LABEL, replyRoute, type ReplyRoute } from '#workers/reply-route.ts'
 import { traces } from '#preferences/view.ts'
@@ -623,7 +625,7 @@ export function latestMessage({
 
 // A cursor carries each sources position, so paging cannot skip transcript
 // chunks when reply receipts also fill the latest page.
-export const THREAD_CURSOR = /^n(?:(\d+)\.)?(\d+:\d+)?;r(\d+:\d+)?(?:;m([\w%.!~*'()-]+))?$/
+export const THREAD_CURSOR = /^n(?:(\d+)\.)?(\d+:\d+|L\d+)?;r(\d+:\d+)?(?:;m([\w%.!~*'()-]+))?$/
 type LoggedMessage = TitanEvent
 
 // A moved task's owner replies stay in each Titan it passed through. They are numbered in
@@ -934,6 +936,136 @@ function readNative({
   }
 }
 
+const GAP_BYTES = 256 * 1024
+
+// The rows Titan's thread shows from the chat log, with the transcript's rows the log has not caught up to. A cursor
+// names the line the page stops before.
+function logPage({
+  titanId,
+  card,
+  cursor,
+  enough,
+}: {
+  titanId: string
+  card: Card
+  cursor?: number
+  enough({ found }: { found: ThreadEntry[] }): boolean
+}): {
+  candidates: Candidate[]
+  older?: number
+} | undefined {
+  const newest = cursor === undefined ? newestLogRow({ titanId }) : undefined
+  const path = threadPath({ card })
+  const session = cardSessionId({ card })
+  let gap: Candidate[] = []
+
+  if (cursor === undefined) {
+    if (newest?.session === undefined || newest.offset === undefined) {
+      return undefined
+    }
+
+    if (path && session) {
+      gap = transcriptRowsFrom({
+        path,
+        session,
+        from: session === newest.session ? newest : undefined,
+      })
+    }
+  }
+
+  const rows = readLogRows({
+    titanId,
+    before: cursor,
+    enough: ({ found }) => enough({
+      found: [
+        ...found,
+        ...gap.filter(candidate => !found.some(item => item.id === candidate.item.id))
+          .map(candidate => candidate.item),
+      ],
+    }),
+  })
+  const known = new Set(rows.found.map(row => row.item.id))
+  const beyond = gap.filter(candidate => !known.has(candidate.item.id))
+  const top = (rows.found.at(-1)?.line ?? 0) + 1
+
+  return {
+    candidates: [
+      ...rows.found.map(row => ({
+        item: row.item,
+        native: `L${row.line}`,
+      })),
+      ...beyond.map(candidate => ({
+        ...candidate,
+        native: `L${top}`,
+      })),
+    ],
+    older: rows.older,
+  }
+}
+
+function transcriptRowsFrom({
+  path,
+  session,
+  from,
+}: {
+  path: string
+  session: string
+  from?: ThreadEntry
+}): Candidate[] {
+  const found: Candidate[] = []
+  let position = from?.offset ?? 0
+
+  for (;;) {
+    const read = readTranscript({
+      cursor: {
+        source: path,
+        identity: '',
+        pos: position,
+      },
+      maxBytes: GAP_BYTES,
+    })
+
+    if (!read || read.end === position) {
+      return found
+    }
+
+    for (const line of read.lines) {
+      for (const item of transcriptEntries({
+        parsed: readTranscriptRecord({
+          record: line.record,
+          source: {
+            path,
+            offset: line.pos,
+          },
+        }),
+        offset: line.pos,
+        tools: true,
+        thinking: false,
+        boundaries: true,
+        session,
+      })) {
+        const after = from === undefined || (item.offset ?? 0) > (from.offset ?? 0)
+          || (item.offset === from.offset && (item.block ?? 0) > (from.block ?? 0))
+
+        if (after) {
+          found.push({
+            item: {
+              ...item,
+              reference: messageReference({
+                session,
+                id: item.id,
+                messageId: item.messageId,
+              }),
+            },
+          })
+        }
+      }
+    }
+
+    position = read.end
+  }
+}
+
 type ThreadRead = {
   titanId: string
   state: TitanState
@@ -942,6 +1074,8 @@ type ThreadRead = {
   selectedSession?: boolean
   allTraces?: boolean
   saved?: boolean
+  // Read the transcript even where the chat log could answer.
+  fromTranscript?: boolean
 }
 
 // A conversation page from the task's transcript and saved events, with a log line for how long the read took.
@@ -953,6 +1087,7 @@ export function readThread({
   selectedSession,
   allTraces,
   saved,
+  fromTranscript,
 }: ThreadRead): ThreadPage {
   const started = performance.now()
   const page = readThreadPage({
@@ -963,6 +1098,7 @@ export function readThread({
     selectedSession,
     allTraces,
     saved,
+    fromTranscript,
   })
   log({
     operation: 'history.read',
@@ -985,6 +1121,7 @@ function readThreadPage(
     selectedSession,
     allTraces,
     saved,
+    fromTranscript,
   }: ThreadRead,
 ): ThreadPage {
   const found = replyRoute({ card })
@@ -1030,12 +1167,42 @@ function readThreadPage(
   // A cursor naming a session this thread no longer pages reads no transcript.
   const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
-  for (let position = first; position < sources.length; position++) {
+  const logReady = card.id === TITAN_CARD && !allTraces && !thinking && !saved && !selectedSession
+    && !fromTranscript && chatRowsReady({ titanId })
+  const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
+  const currentGone = sources[0]?.path === undefined || !existsSync(sources[0].path)
+  let loggedRows: ReturnType<typeof logPage> | undefined
+  let missingHistory = false
+
+  // The transcript answers while it can; the log answers where it is gone, and for pages a log cursor names.
+  const fromLogStart = nativeCursor === undefined && currentGone && sourceCursor === undefined
+
+  if (logCursor !== undefined || fromLogStart) {
+    loggedRows = logReady ? logPage({
+      titanId,
+      card,
+      cursor: logCursor,
+      enough: ({ found }) => nativePageReady({ items: found }),
+    }) : logCursor === undefined ? undefined : { candidates: [] }
+  }
+
+  if (loggedRows) {
+    candidates = loggedRows.candidates
+    earlierNative = loggedRows.older !== undefined
+
+    if (!candidates.length && loggedRows.older !== undefined) {
+      emptyNativeCursor = `L${loggedRows.older}`
+    }
+  }
+
+  for (let position = first; !loggedRows && position < sources.length; position++) {
     const source = sources[position]!
     const current = position === 0
     const label = source.index === undefined ? '' : `${source.index}.`
 
     if (!source.path) {
+      missingHistory = true
+
       if (current) {
         result.unavailable = 'No supported transcript is recorded for this session.'
       }
@@ -1049,7 +1216,7 @@ function readThreadPage(
       read = readNative({
         path: source.path,
         session: source.session,
-        cursor: position === first ? nativeCursor : undefined,
+        cursor: position === first && !nativeCursor?.startsWith('L') ? nativeCursor : undefined,
         enough: ({ found }) => nativePageReady({
           items: [
             ...found,
@@ -1062,6 +1229,8 @@ function readThreadPage(
         excludedAt,
       })
     } catch {
+      missingHistory = true
+
       if (current) {
         result.unavailable = 'The recorded transcript is unavailable.'
       }
@@ -1102,6 +1271,31 @@ function readThreadPage(
       earlierNative = position + 1 < sources.length
 
       break
+    }
+  }
+
+  if (!loggedRows && logReady && missingHistory && !earlierNative) {
+    const fallback = readLogRowsBefore({
+      titanId,
+      at: candidates.find(candidate => candidate.native)?.item.at,
+      enough: ({ found }) => nativePageReady({
+        items: [
+          ...found,
+          ...candidates.map(candidate => candidate.item),
+        ],
+      }),
+    })
+
+    if (fallback.found.length) {
+      candidates = [
+        ...fallback.found.map(row => ({
+          item: row.item,
+          native: `L${row.line}`,
+        })),
+        ...candidates,
+      ]
+      earlierNative = fallback.older !== undefined
+      delete result.unavailable
     }
   }
 

@@ -1,5 +1,5 @@
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
@@ -15,11 +15,23 @@ export const CHAT_KINDS = [
 
 export type ChatKind = typeof CHAT_KINDS[number]
 
+// What a transcript entry needs to come back as the row it was.
+interface ChatSource {
+  session: string
+  offset: number
+  role: string
+  reference: string
+  block?: number
+  call?: string
+  final?: boolean
+}
+
 export interface ChatInput {
   id: string
   at: string
   kind: ChatKind
   text: string
+  src?: ChatSource
 }
 
 export interface ChatLine extends ChatInput {
@@ -95,7 +107,10 @@ export function parseChatLine({ text }: { text: string }): ChatLine | undefined 
   }
 }
 
-// ponytail: reads the whole log once per process to learn the last number and every id; index the ids if logs outgrow memory.
+// The last number and the ids of the log's newest lines, enough to skip an entry a replay or an overlapping catch-up hands
+// over again. Older ids are not read: that would stall the server for as long as the log is long.
+const KNOWN_TAIL_BYTES = 4 * 1024 * 1024
+
 function load({ path }: { path: string }): Known {
   const found = known.get(path)
 
@@ -110,13 +125,34 @@ function load({ path }: { path: string }): Known {
   }
 
   if (existsSync(path)) {
-    const contents = readFileSync(
-      path,
-      'utf8',
+    const size = statSync(path).size
+    const start = Math.max(
+      0,
+      size - KNOWN_TAIL_BYTES,
     )
+    const fd = openSync(
+      path,
+      'r',
+    )
+    const buffer = Buffer.alloc(size - start)
+
+    try {
+      readSync(
+        fd,
+        buffer,
+        0,
+        buffer.length,
+        start,
+      )
+    } finally {
+      closeSync(fd)
+    }
+
+    const contents = buffer.toString('utf8')
     state.needsNewline = contents.length > 0 && !contents.endsWith('\n')
 
-    for (const text of contents.split('\n')) {
+    // A window that starts inside a line drops that line's torn head.
+    for (const text of contents.split('\n').slice(start > 0 ? 1 : 0)) {
       const line = parseChatLine({ text })
 
       if (!line) {
@@ -189,6 +225,7 @@ function shapeEntry({
     at: entry.at,
     kind: entry.kind,
     text: preview,
+    ...entry.src ? { src: entry.src } : {},
   }
 
   if (preview !== text) {

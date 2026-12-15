@@ -122,11 +122,11 @@ function* forwardLines({
 function offsetOf({
   fd,
   size,
-  n,
+  reached,
 }: {
   fd: number
   size: number
-  n: number
+  reached({ line }: { line: ChatLine }): boolean
 }): number {
   let low = 0
   let high = size
@@ -140,7 +140,7 @@ function offsetOf({
     })
     const found = probe.next().value
 
-    if (!found || found.line.n >= n) {
+    if (!found || reached({ line: found.line })) {
       high = middle
     } else {
       low = found.offset
@@ -155,12 +155,50 @@ function offsetOf({
       size,
       start: low,
     })) {
-    if (line.n >= n) {
+    if (reached({ line })) {
       return offset
     }
   }
 
   return size
+}
+
+// The number of the first line timed at or after a moment, which a page of earlier lines stops before; the log is in time order
+// but for entries that landed a little late, so this finds the place to start reading, not an exact boundary.
+export function lineAtOrAfter({
+  titanId,
+  at,
+}: {
+  titanId: string
+  at: string
+}): number | undefined {
+  let fd: number
+
+  try {
+    fd = openSync(
+      chatLogPath({ titanId }),
+      'r',
+    )
+  } catch {
+    return undefined
+  }
+
+  try {
+    const size = fstatSync(fd).size
+    const start = offsetOf({
+      fd,
+      size,
+      reached: ({ line }) => line.at >= at,
+    })
+
+    return forwardLines({
+      fd,
+      size,
+      start,
+    }).next().value?.line.n
+  } finally {
+    closeSync(fd)
+  }
 }
 
 export function readChat({
@@ -201,7 +239,7 @@ export function readChat({
       const start = after === 0 ? 0 : offsetOf({
         fd,
         size,
-        n: after + 1,
+        reached: ({ line }) => line.n >= after + 1,
       })
       let newer: number | undefined
 
@@ -232,7 +270,7 @@ export function readChat({
     let end = before === undefined ? size : offsetOf({
       fd,
       size,
-      n: before,
+      reached: ({ line }) => line.n >= before,
     })
     let carry = Buffer.alloc(0)
 
@@ -288,14 +326,10 @@ export function readChat({
   }
 }
 
-export function expandChat({
-  titanId,
-  pointer,
-}: {
-  titanId: string
-  pointer: string
-}): string {
-  const match = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/.exec(pointer)
+const POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
+
+function pointerParts({ pointer }: { pointer: string }) {
+  const match = POINTER.exec(pointer)
 
   if (!match) {
     throw new TitanError({
@@ -304,13 +338,25 @@ export function expandChat({
     })
   }
 
-  let fd: number
+  return {
+    file: match[1],
+    start: Number(match[2]),
+    length: Number(match[3]),
+  }
+}
 
+function openOutput({
+  titanId,
+  file,
+}: {
+  titanId: string
+  file: string
+}): number {
   try {
-    fd = openSync(
+    return openSync(
       outputsPath({
         titanId,
-        file: match[1],
+        file,
       }),
       'r',
     )
@@ -318,47 +364,111 @@ export function expandChat({
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       throw new TitanError({
         code: 'NOT_FOUND',
-        message: `No chat output file ${match[1]}`,
+        message: `No chat output file ${file}`,
       })
     }
 
     throw error
   }
+}
+
+function textAt({
+  fd,
+  pointer,
+}: {
+  fd: number
+  pointer: string
+}): string {
+  const {
+    start,
+    length,
+  } = pointerParts({ pointer })
+  const end = start + length
+
+  if (end > fstatSync(fd).size) {
+    throw new TitanError({
+      code: 'NOT_FOUND',
+      message: `The pointer ${pointer} is past the end of its file`,
+    })
+  }
+
+  const body = readAt({
+    fd,
+    start,
+    end,
+  }).toString('utf8')
 
   try {
-    const start = Number(match[2])
-    const end = start + Number(match[3])
+    const text: unknown = JSON.parse(body)
 
-    if (end > fstatSync(fd).size) {
-      throw new TitanError({
-        code: 'NOT_FOUND',
-        message: `The pointer ${pointer} is past the end of its file`,
-      })
+    if (typeof text === 'string') {
+      return text
     }
-
-    const body = readAt({
-      fd,
-      start,
-      end,
-    }).toString('utf8')
-
-    try {
-      const text: unknown = JSON.parse(body)
-
-      if (typeof text === 'string') {
-        return text
-      }
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) {
-        throw error
-      }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error
     }
-
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: `The pointer ${pointer} does not name chat text`,
-    })
-  } finally {
-    closeSync(fd)
   }
+
+  throw new TitanError({
+    code: 'VALIDATION_ERROR',
+    message: `The pointer ${pointer} does not name chat text`,
+  })
+}
+
+// The whole text each pointer names, opening each output file once.
+export function expandChats({
+  titanId,
+  pointers,
+}: {
+  titanId: string
+  pointers: string[]
+}): Map<string, string> {
+  const files = new Map<string, number>()
+  const texts = new Map<string, string>()
+
+  try {
+    for (const pointer of pointers) {
+      const { file } = pointerParts({ pointer })
+      let fd = files.get(file)
+
+      if (fd === undefined) {
+        fd = openOutput({
+          titanId,
+          file,
+        })
+        files.set(
+          file,
+          fd,
+        )
+      }
+
+      texts.set(
+        pointer,
+        textAt({
+          fd,
+          pointer,
+        }),
+      )
+    }
+  } finally {
+    for (const fd of files.values()) {
+      closeSync(fd)
+    }
+  }
+
+  return texts
+}
+
+export function expandChat({
+  titanId,
+  pointer,
+}: {
+  titanId: string
+  pointer: string
+}): string {
+  return expandChats({
+    titanId,
+    pointers: [pointer],
+  }).get(pointer)!
 }

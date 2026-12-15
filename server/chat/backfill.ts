@@ -22,8 +22,11 @@ interface SourceState {
   unavailable?: string
 }
 
+// Version 2 lines carry what a page needs to rebuild their rows; a state from before it is staged again.
+export const BACKFILL_VERSION = 2
+
 interface BackfillState {
-  version: 1
+  version: number
   sources: Record<string, SourceState>
   events?: { entries: number }
   committed?: {
@@ -46,14 +49,18 @@ function readState({ titanId }: { titanId: string }): BackfillState {
   const path = statePath({ titanId })
 
   if (existsSync(path)) {
-    return JSON.parse(readFileSync(
+    const saved = JSON.parse(readFileSync(
       path,
       'utf8',
     )) as BackfillState
+
+    if (saved.version === BACKFILL_VERSION) {
+      return saved
+    }
   }
 
   return {
-    version: 1,
+    version: BACKFILL_VERSION,
     sources: {},
   }
 }
