@@ -11,18 +11,22 @@ Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track
 
 Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
-![Othrys](docs/media/othrys.png)
-
 ![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
 
-## What's inside
+![Othrys](docs/media/othrys.png)
 
-- **Tasks and workers** track updates, replies and pull request links on task cards. Workers can use isolated copies of your repositories.
-- **Memory** keeps preferences and project knowledge in plain Markdown. Ask Titan to `inscribe` what should carry into future sessions.
-- **Oracle** searches tasks, events and notes when you need to find past work.
-- **Visual reviews** let Titan or any worker open a [Lavish](https://github.com/kunchenguid/lavish-axi) review page with any agent. Ask Titan: "give me a Lavish with the system design for this, more drawings and fewer words".
-- **GitHub integration** follows pull requests and checks. You choose who merges each project's work.
-- **Desktop and phone access** let you use the same Othrys server across devices, with Tailscale for remote access.
+## Key features
+
+- **Pick up on any device, mid-sentence.** Start a message on your laptop and it's already on your phone. Othrys runs one server on your computer, and the desktop app, the browser and your phone all show the same live chat and board. Reach it privately from anywhere over [Tailscale](docs/remote-access.md) (ask Titan to run `/othrys-set-up-remote-access`). Your agents keep working while you're on the bus.
+- **Just talk.** Hold the mic and speak. It's fast and accurate, and it works really well in both English and Portuguese. It shines on a phone, where typing a long brief with your thumbs is nobody's idea of fun.
+- **Use all your subscriptions.** Titan runs Claude Code and Codex workers side by side, across several logins of each. Dispatch rules pick the model and account for each kind of work, and [quota-axi](https://github.com/kunchenguid/quota-axi) sends new work to whichever plan still has room.
+- **No more "any updates?".** Titan follows every task to the finish: pull requests, checks and merges. A helper agent checks on quiet workers and nudges stuck ones. Updates come to you; you don't go chasing them.
+- **Comment, don't copy-paste.** Highlight any part of an agent's reply, leave a comment right there, and send a whole batch at once. No more pasting paragraphs back into the chat just to say "this part".
+- **See it instead of reading it.** Titan and any worker can open a [Lavish](https://github.com/kunchenguid/lavish-axi) review page with any agent. Try *"give me a Lavish with the system design for this, more drawings and fewer words"*, then comment right on the page.
+- **Less slop in your PRs.** Workers run [deslop](https://github.com/leonardourci/deslop) before asking you to merge. It's the quality check that trims filler, catches what tests missed, and asks before it decides anything big.
+- **It remembers how you like things.** Preferences and project know-how live in plain Markdown that you can read and edit. Ask Titan to `inscribe` what should last, so you only explain yourself once.
+- **Parallel work, tidy history.** Each worker gets its own copy of the repository, so five agents never fight over one checkout. Every task keeps its own decisions and context, so nothing important lives only in a working copy, and finished copies get cleaned up.
+
 
 ## Get started
 
@@ -46,17 +50,6 @@ Agree on a task with Titan, then ask it to start a worker. Follow the card's upd
 If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
 
 To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh-axi](https://github.com/kunchenguid/gh-axi), then run `gh auth login`.
-
-## Open it from your phone
-
-Keep Othrys running on your computer and connect it to [Tailscale](https://tailscale.com/).
-
-1. Enable MagicDNS and HTTPS Certificates in the Tailscale admin console.
-2. On your computer, run `tailscale serve --bg 4747` (replace `4747` if Othrys uses another port).
-3. Run `tailscale serve status` to find your HTTPS address. Add its hostname, such as `computer.tailnet.ts.net`, in Othrys under Settings → Access → Allowed host names.
-4. Connect your phone to the same Tailscale network and open that HTTPS address. On Android, you can choose Install app in Chrome to add Othrys to your home screen.
-
-You can also ask Titan to run `/othrys-set-up-remote-access` for guided setup. Use Tailscale Serve to keep access within your tailnet. The [remote access guide](docs/remote-access.md) covers access controls, certificates and turning it off.
 
 ## Learn more
 
