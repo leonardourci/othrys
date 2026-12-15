@@ -40,7 +40,8 @@ othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
 othrys titan chat [--before <n>|--after <n>] [--limit <n>] [--kinds owner,agent,tool,milestone]
-  Shows the newest 50 entries by default. Use a line number to page in either direction.
+  Shows the newest 50 messages with tool notes and markers. Use a line number to page in either direction.
+  Tool-only or milestone-only filters count matching lines instead.
 othrys titan chat --expand <file@offset+length>
 othrys titan processed <record-id>...
 othrys titan upgrade [--event-id <id>]
