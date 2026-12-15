@@ -136,7 +136,7 @@ setInterval(
     }
 
     if (current !== lastBeat) {
-      if (stacks.length > 0) {
+      if (sampledAt > changedAt) {
         parentPort?.postMessage({
           blockedMs: Math.round((recoveredAt ?? now) - changedAt),
           stacks,
