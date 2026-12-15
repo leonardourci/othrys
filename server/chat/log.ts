@@ -367,7 +367,9 @@ async function write({
   await ensureOutputs({ titanId })
 
   for (const entry of entries) {
-    if (state.ids.has(entry.id) || (state.skipEntriesBefore !== undefined && entry.at < state.skipEntriesBefore)) {
+    const cutoff = state.skipEntriesBefore
+
+    if (state.ids.has(entry.id) || (cutoff !== undefined && entry.at < cutoff)) {
       continue
     }
 
