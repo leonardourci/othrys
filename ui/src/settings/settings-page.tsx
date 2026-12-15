@@ -128,6 +128,10 @@ const resetTo = ({ id }: { id: string }) => {
     return UNITS[id] ? `${initial} ${UNITS[id]}` : String(initial)
   }
 
+  if (typeof initial === 'boolean') {
+    return initial ? 'on' : 'off'
+  }
+
   return typeof initial === 'string' ? initial : undefined
 }
 

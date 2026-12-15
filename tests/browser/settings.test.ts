@@ -435,6 +435,7 @@ test(
       { name: /^Reset to default/ },
     ).first()
       .click()
+    await page.getByText('It goes back to its default: system.').waitFor({ state: 'visible' })
     await page.getByRole(
       'button',
       {

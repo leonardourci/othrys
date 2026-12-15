@@ -82,7 +82,7 @@ export function SettingRow({
             onConfirm={reset}
             close={() => setConfirming(false)}
           >
-            It goes back to its default{resetTo ? `, ${resetTo}` : ''}.
+            It goes back to its default{resetTo ? `: ${resetTo}` : ''}.
           </ConfirmDialog>
         )}
       </div>
