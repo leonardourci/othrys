@@ -85,6 +85,8 @@ interface Known {
   n: number
   ids: Set<string>
   needsNewline: boolean
+  // When the log is longer than the ids read, an entry timed before this is taken to be in it already.
+  floor?: string
 }
 
 const writeQueues = new Map<string, Promise<unknown>>()
@@ -207,6 +209,10 @@ function load({ path }: { path: string }): Known {
         line.n,
       )
       state.ids.add(line.id)
+
+      if (start > 0 && (state.floor === undefined || line.at < state.floor)) {
+        state.floor = line.at
+      }
     }
   }
 
@@ -346,7 +352,7 @@ async function write({
   await ensureOutputs({ titanId })
 
   for (const entry of entries) {
-    if (state.ids.has(entry.id)) {
+    if (state.ids.has(entry.id) || (state.floor !== undefined && entry.at < state.floor)) {
       continue
     }
 

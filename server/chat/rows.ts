@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { readBackfillState } from './backfill.ts'
 import { chatLogPath, type ChatLine } from './log.ts'
-import { expandChat, expandChats, lineAtOrAfter, readChat } from './read.ts'
+import { expandChats, lineAtOrAfter, readChat } from './read.ts'
 
 export function chatRowsReady({ titanId }: { titanId: string }): boolean {
   try {
@@ -18,13 +18,11 @@ export function chatRowsReady({ titanId }: { titanId: string }): boolean {
 }
 
 function rowOf({
-  titanId,
   line,
   texts,
 }: {
-  titanId: string
   line: ChatLine
-  texts?: Map<string, string>
+  texts: Map<string, string>
 }): ThreadEntry | undefined {
   const source = line.src
 
@@ -32,10 +30,7 @@ function rowOf({
     return undefined
   }
 
-  const text = line.full ? texts?.get(line.full) ?? expandChat({
-    titanId,
-    pointer: line.full,
-  }) : line.text
+  const text = line.full ? texts.get(line.full) ?? `${line.text} [full text unavailable]` : line.text
   const tool = line.kind === 'tool'
 
   return {
@@ -82,7 +77,6 @@ export function readLogRows({
     })
     const rows = page.lines.flatMap(line => {
       const item = rowOf({
-        titanId,
         line,
         texts,
       })
@@ -121,8 +115,12 @@ export function newestLogRow({ titanId }: { titanId: string }): ThreadEntry | un
   }).lines
 
   return line && rowOf({
-    titanId,
     line,
+    texts: expandChats({
+      titanId,
+      pointers: line.full ? [line.full] : [],
+      lenient: true,
+    }),
   })
 }
 
