@@ -36,7 +36,6 @@ function copyEntry({
   )
 }
 
-// Claude keeps a session's transcript, its subagent and tool-result folder, file history, environment and todos in its config folder.
 function claudeBundle({
   from,
   session,
@@ -83,7 +82,7 @@ function claudeBundle({
   ]
 }
 
-// Copies a session's native data from the login folder it ran under to another account's folder and returns the agent reference that resumes it there; nothing is read back through the shared conversation format. Returns nothing when the data cannot be found, so the caller starts a fresh session.
+// Returns nothing when the session's data cannot be found, so the caller starts a fresh session.
 export function moveNativeSession({
   agent,
   account,
