@@ -154,11 +154,14 @@ function offsetOf({
     }
   }
 
-  for (const { line, offset } of forwardLines({
-    fd,
-    size,
-    start: low,
-  })) {
+  for (const {
+    line,
+    offset,
+  } of forwardLines({
+      fd,
+      size,
+      start: low,
+    })) {
     if (line.n >= n) {
       return offset
     }
