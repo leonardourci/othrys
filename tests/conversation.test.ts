@@ -598,3 +598,65 @@ describe(
     )
   },
 )
+
+describe(
+  'a Claude compaction',
+  () => {
+    test(
+      'keeps context injected between its boundary and summary, and the summary images',
+      () => {
+        const { context } = readConversation({
+          records: [
+            {
+              type: 'system',
+              subtype: 'compact_boundary',
+            },
+            {
+              type: 'attachment',
+              attachment: {
+                type: 'hook_additional_context',
+                content: ['repo rules'],
+              },
+            },
+            {
+              type: 'user',
+              isCompactSummary: true,
+              message: {
+                content: [
+                  {
+                    type: 'text',
+                    text: 'Summary',
+                  },
+                  {
+                    type: 'image',
+                    source: {
+                      type: 'url',
+                      url: 'https://example.test/a.png',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        })
+
+        expect(context).toMatchObject([
+          {
+            kind: 'compaction',
+            summary: 'Summary',
+            extra: [
+              {
+                type: 'image',
+                url: 'https://example.test/a.png',
+              },
+            ],
+          },
+          {
+            meta: true,
+            blocks: [{ text: 'repo rules' }],
+          },
+        ])
+      },
+    )
+  },
+)

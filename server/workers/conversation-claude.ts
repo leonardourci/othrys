@@ -184,7 +184,9 @@ export const readClaudeConversation: ConversationReader = ({
     return {
       kind: 'compaction',
       at,
-      summary: blocks.map(part => part.type === 'text' ? part.text : '').join('\n'),
+      summary: blocks.filter(part => part.type === 'text').map(part => part.text)
+        .join('\n'),
+      ...blocks.some(part => part.type !== 'text') ? { extra: blocks.filter(part => part.type !== 'text') } : {},
     }
   }
 

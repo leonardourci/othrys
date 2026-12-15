@@ -44,6 +44,8 @@ type ConversationCompaction = {
   kind: 'compaction'
   at?: string
   summary?: string
+  // Images and other non-text parts of the summary, in order.
+  extra?: ConversationBlock[]
   opaque?: true
   kept?: ConversationEntry[]
 }
@@ -137,11 +139,16 @@ export function buildConversation({ entries: read }: {
     const last = entries.at(-1)
 
     if (entry.kind === 'compaction') {
-      const pendingBoundary = last?.kind === 'compaction' && last.summary === undefined && !last.opaque && !last.kept
+      const boundary = entries.findLast(({ kind }) => kind === 'compaction')
+      const injectedSince = entries.slice(entries.lastIndexOf(boundary!) + 1)
+        .every(after => after.kind === 'unsupported' || after.kind === 'message' && after.meta)
+      const pendingBoundary = boundary?.kind === 'compaction' && boundary.summary === undefined
+        && !boundary.opaque && !boundary.kept && injectedSince
 
       if (pendingBoundary && entry.summary !== undefined && !entry.kept) {
-        last.summary = entry.summary
-        last.at = last.at ?? entry.at
+        boundary.summary = entry.summary
+        boundary.extra = entry.extra
+        boundary.at = boundary.at ?? entry.at
       } else {
         entries.push({ ...entry })
       }
