@@ -11,9 +11,9 @@ Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track
 
 Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
-![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
-
 ![Othrys](docs/media/othrys.png)
+
+![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
 
 ## Key features
 
