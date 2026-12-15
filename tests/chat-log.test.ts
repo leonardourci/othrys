@@ -1000,7 +1000,10 @@ test(
         agent: {
           provider: 'claude-code',
           sessionId: 'expired',
-          transcriptPath: join(chatDir({ titanId }), 'expired.jsonl'),
+          transcriptPath: join(
+            chatDir({ titanId }),
+            'expired.jsonl',
+          ),
         },
         originCardId: TITAN_CARD,
         taskId: null,
