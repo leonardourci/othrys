@@ -1016,7 +1016,7 @@ function logPage({
   }
 }
 
-function transcriptRowsFrom({
+export function transcriptRowsFrom({
   path,
   session,
   from,

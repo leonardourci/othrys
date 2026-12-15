@@ -55,7 +55,9 @@ function entriesOf({
   source,
   record,
   offset,
+  thinking = false,
 }: {
+  thinking?: boolean
   source: NativeSource
   record: unknown
   offset: number
@@ -66,7 +68,7 @@ function entriesOf({
     path: source.path,
     session: source.session,
     tools: false,
-    thinking: false,
+    thinking,
     boundaries: source.boundaries,
   }).map(item => ({
     ...item,
@@ -183,11 +185,13 @@ export function nativeWindow({
   from,
   to,
   limit = Infinity,
+  thinking = false,
 }: {
   sources: NativeSource[]
   from?: number
   to?: number
   limit?: number
+  thinking?: boolean
 }): {
   entries: SessionEntry[]
   exceeded: boolean
@@ -222,6 +226,7 @@ export function nativeWindow({
           source,
           record: line.record,
           offset: line.pos,
+          thinking,
         })) {
           const time = Date.parse(entry.at ?? '')
 

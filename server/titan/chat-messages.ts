@@ -100,6 +100,35 @@ export const deliveredWords = ({ message }: { message: TitanMessage }) => {
   return words
 }
 
+export function messageEntry({
+  message,
+  boundaries = false,
+  titanRole = 'assistant',
+}: {
+  message: TitanMessage
+  boundaries?: boolean
+  titanRole?: string
+}): ThreadEntry {
+  const role = message.actor === TITAN_ACTOR ? titanRole : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
+  const entered = message.enteredText ?? message.text
+  const shown = message.details ? `${entered}\n\n${message.details}` : entered
+
+  return {
+    id: message.id,
+    reference: message.id,
+    sender: localAgentName({ actor: message.actor }),
+    kind: message.kind === 'divider' ? 'divider' : 'message',
+    role,
+    final: message.actor === TITAN_ACTOR ? true : undefined,
+    text: shown,
+    at: message.at,
+    hidden: boundaries && message.kind !== 'divider'
+      && (message.actor === 'othrys' || message.id.endsWith(':line')),
+    ...(message.task ? { task: message.task } : {}),
+    commit: message.commit,
+  }
+}
+
 export function titanMessages({
   messages,
   transcript,
@@ -239,19 +268,11 @@ export function titanMessages({
         )
       }
     } else if (!report) {
-      const entry: ThreadEntry = {
-        id: message.id,
-        reference: message.id,
-        sender: localAgentName({ actor: message.actor }),
-        kind: message.kind === 'divider' ? 'divider' : 'message',
-        role,
-        final: message.actor === TITAN_ACTOR ? true : undefined,
-        text: shown,
-        at: message.at,
-        hidden: boundaries && message.kind !== 'divider' && (message.actor === 'othrys' || message.id.endsWith(':line')),
-        ...(message.task ? { task: message.task } : {}),
-        commit: message.commit,
-      }
+      const entry = messageEntry({
+        message,
+        boundaries,
+        titanRole,
+      })
       recorded.push(entry)
 
       if (role === 'user' && ownerActor({ actor: message.actor }) && !entry.hidden) {
@@ -303,6 +324,32 @@ export function titanMessages({
     }
   }
 
+  if (receipts) {
+    messageReceipts({
+      owned,
+      copyTimes,
+      waiting,
+    })
+  }
+
+  return [
+    ...recorded,
+    ...transcript.filter(entry => !replaced.has(entry)).map(entry => rewritten.get(entry) ?? entry),
+  ]
+}
+
+export function messageReceipts({
+  owned,
+  copyTimes = new Map<TitanMessage, string>(),
+  waiting,
+}: {
+  owned: {
+    message: TitanMessage
+    entry: ThreadEntry
+  }[]
+  copyTimes?: Map<TitanMessage, string>
+  waiting?: string
+}) {
   // Titan takes the owner's messages in order, so one sent before a received message no longer waits; with no
   // recorded time, it shows no receipt.
   let laterReceived = false
@@ -310,7 +357,7 @@ export function titanMessages({
   for (const {
     message,
     entry,
-  } of receipts ? owned.toReversed() : []) {
+  } of owned.toReversed()) {
     entry.sent = message.at
     // Othrys runs /restart and /upgrade itself, so they never reach the harness.
     const othrysCommand = restartCommand({ text: message.text })
@@ -349,9 +396,4 @@ export function titanMessages({
       }
     }
   }
-
-  return [
-    ...recorded,
-    ...transcript.filter(entry => !replaced.has(entry)).map(entry => rewritten.get(entry) ?? entry),
-  ]
 }
