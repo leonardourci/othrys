@@ -6,6 +6,7 @@ import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition 
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
+import { indexTaskFolders, indexedTaskFolder } from './task-index.ts'
 
 export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const EMPTY: LogPosition = {
@@ -92,13 +93,16 @@ export const taskFiles = ({
   home,
   titan,
   task,
-}: TaskLocation) => join(
+}: TaskLocation) => indexedTaskFolder({
+  home,
+  task: component({ id: task }),
+}) ?? join(
   titanFiles({
     home,
     titan,
   }),
   'tasks',
-  component({ id: task }),
+  task,
 )
 
 function requireDirectory({
@@ -678,6 +682,8 @@ export function* readHomeFilesSteps({
     syncDirectory({ dir: dirname(resolve(home)) })
     syncDirectory({ dir: resolve(home) })
   }
+
+  indexTaskFolders({ home })
 
   const parent = join(
     resolve(home),
