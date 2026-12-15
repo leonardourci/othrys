@@ -27,7 +27,6 @@ Your tasks, conversations and memory stay in local files on the computer running
 - **It remembers how you like things.** Preferences and project know-how live in plain Markdown that you can read and edit. Ask Titan to `inscribe` what should last, so you only explain yourself once.
 - **Parallel work, tidy history.** Each worker gets its own copy of the repository, so five agents never fight over one checkout. Every task keeps its own decisions and context, so nothing important lives only in a working copy, and finished copies get cleaned up.
 
-
 ## Get started
 
 You need Node 22.13 or newer and the pnpm version pinned in `package.json`. Install and sign in to [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/), or both. No database service is required.
