@@ -1105,12 +1105,24 @@ test(
 )
 
 test.each([
-  { oversized: false, interrupted: false },
-  { oversized: true, interrupted: false },
-  { oversized: true, interrupted: true },
+  {
+    oversized: false,
+    interrupted: false,
+  },
+  {
+    oversized: true,
+    interrupted: false,
+  },
+  {
+    oversized: true,
+    interrupted: true,
+  },
 ])(
   'appending to a long log keeps numbering and skips a recent repeat (oversized last line: $oversized, interrupted append: $interrupted)',
-  async ({ oversized, interrupted }) => {
+  async ({
+    oversized,
+    interrupted,
+  }) => {
     const titan = await othrys.titan()
     const directory = join(
       othrysHome(),
