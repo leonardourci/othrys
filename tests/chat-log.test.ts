@@ -1,10 +1,12 @@
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { baselineNewChatLog } from '#chat/feed.ts'
 import { appendChat } from '#chat/log.ts'
+import { loadTitan } from '#core/store.ts'
 import { othrysHome } from '#store/paths.ts'
 import { transcriptPath } from '#workers/claude.ts'
-import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { othrys as runCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -131,6 +133,21 @@ test(
     expect(newest.older).toBe(5)
     expect(newest.newer).toBe(6)
 
+    const plain = await runCli({
+      args: [
+        'titan',
+        'chat',
+        '--titan',
+        titan.id,
+        '--limit',
+        '1',
+      ],
+      env: process.env,
+    })
+    expect(plain.status, plain.stderr).toBe(0)
+    expect(plain.stdout).toContain('third answer')
+    expect(plain.stdout).not.toContain('third question')
+
     const earlier = await chat({
       titan,
       args: [
@@ -190,6 +207,148 @@ test(
         truncatedPointer,
       ],
     })).error).toContain('does not name chat text')
+  },
+)
+
+test(
+  'first capture skips existing history and preserves transcript order for a tool and reply with the same timestamp',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await converse({
+      titan,
+      turns: [
+        {
+          text: 'Old question',
+          reply: 'Old answer',
+        },
+      ],
+    })
+    const path = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => rmSync(
+        join(
+          othrysHome(),
+          'titans',
+          titan.id,
+          'chat',
+        ),
+        { recursive: true },
+      ),
+    })
+    const timestamp = new Date().toISOString()
+    const records = [
+      {
+        type: 'user',
+        timestamp,
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'lookup',
+              content: 'Found one match',
+            },
+          ],
+        },
+      },
+      {
+        type: 'assistant',
+        timestamp,
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: 'Here is the match',
+            },
+          ],
+        },
+      },
+    ]
+    appendFileSync(
+      path,
+      records.map(record => `${JSON.stringify(record)}\n`).join(''),
+    )
+    await until({
+      what: 'the new reply to appear in chat',
+      check: async () => words({ output: await chat({ titan }) }).includes('Here is the match'),
+    })
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      'tool: Found one match',
+      'Here is the match',
+    ])
+  },
+)
+
+test(
+  'a larger transcript replacing the original before the first poll is read from its start',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await converse({
+      titan,
+      turns: [
+        {
+          text: 'Original question',
+          reply: 'Original reply',
+        },
+      ],
+    })
+    const path = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    const titanId = titan.id
+    const { state } = loadTitan({ titanId })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        rmSync(
+          join(
+            othrysHome(),
+            'titans',
+            titanId,
+            'chat',
+          ),
+          { recursive: true },
+        )
+        baselineNewChatLog({
+          titanId,
+          state,
+        })
+        const size = statSync(path).size
+        renameSync(
+          path,
+          `${path}.old`,
+        )
+        const reply = {
+          type: 'assistant',
+          timestamp: new Date().toISOString(),
+          message: {
+            role: 'assistant',
+            content: [
+              {
+                type: 'text',
+                text: 'Replacement reply',
+              },
+            ],
+          },
+        }
+        writeFileSync(
+          path,
+          `${JSON.stringify(reply)}\n${' '.repeat(size)}\n`,
+        )
+      },
+    })
+    await until({
+      what: 'the first reply in the replacement transcript',
+      check: async () => words({ output: await chat({ titan }) }).includes('Replacement reply'),
+    })
   },
 )
 

@@ -17,7 +17,7 @@ import { doneDeadline } from '#tasks/retention-rules.ts'
 import { advanceQueues } from '#workers/advance-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { followUpReplies, repliesToFollow } from '#workers/reply-retry.ts'
-import { feedChat, startChatCapture } from '#chat/feed.ts'
+import { baselineNewChatLog, feedChat } from '#chat/feed.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 import type { createHost } from './host.ts'
@@ -63,7 +63,7 @@ export function createServerTick({
   sources(): ReturnType<typeof createSourceRunner>
   recover(): void | Promise<void>
 }) {
-  startChatCapture({
+  baselineNewChatLog({
     titanId,
     state: state(),
   })

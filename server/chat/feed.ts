@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { ownerActor, reportActor } from '#core/actors.ts'
 import { scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
+import { fileIdentity } from '#store/file-identity.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -98,12 +99,12 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
 
 function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
   const shown = entries.filter(entry => entry.at && !entry.hidden)
-  const replies = shown.filter(entry => entry.kind === 'message' && entry.role.startsWith('assistant'))
-  const tools = shown.filter(entry => entry.kind === 'tool')
+  const visible = shown.filter(entry => entry.kind === 'tool'
+    || (entry.kind === 'message' && entry.role.startsWith('assistant')))
   const toolIds = new Map<string, string>()
 
-  for (const entry of tools) {
-    if (entry.messageId && entry.part === 0) {
+  for (const entry of visible) {
+    if (entry.kind === 'tool' && entry.messageId && entry.part === 0) {
       toolIds.set(
         entry.messageId,
         entry.id,
@@ -111,10 +112,7 @@ function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
     }
   }
 
-  const joined = [
-    ...joinMessageParts({ entries: replies }),
-    ...joinMessageParts({ entries: tools }),
-  ]
+  const joined = joinMessageParts({ entries: visible })
 
   return joined.flatMap((entry): ChatInput[] => {
     if (!entry.at || entry.continued) {
@@ -135,9 +133,7 @@ function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
   })
 }
 
-// Run when a Titan mounts, before it takes any message: a log with no chat log yet starts at the log and transcripts as they stand,
-// and the backfill owns older history. A cursor lost beside a log replays from the start, and the log's ids skip what it holds.
-export function startChatCapture({
+export function baselineNewChatLog({
   titanId,
   state,
 }: {
@@ -156,16 +152,20 @@ export function startChatCapture({
         titanId,
         state,
         card: TITAN_CARD,
-      }).map(source => [
-        source.path,
-        {
-          pos: statSync(
-            source.path,
-            { throwIfNoEntry: false },
-          )?.size ?? 0,
-          identity: '',
-        },
-      ])),
+      }).map(source => {
+        const stat = statSync(
+          source.path,
+          { throwIfNoEntry: false },
+        )
+
+        return [
+          source.path,
+          {
+            pos: stat?.size ?? 0,
+            identity: stat ? fileIdentity({ stat }) : '',
+          },
+        ]
+      })),
     },
   })
 }
