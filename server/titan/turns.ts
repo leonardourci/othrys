@@ -725,7 +725,8 @@ export function createTitanTurns({
           chosen: settings,
         })
 
-        if (running && previousAgent && (!agent || changedSettings || previousAgent.account !== main)) {
+        if (running && previousAgent
+          && (!agent || changedSettings || previousAgent.account !== main)) {
           retire({
             key: sessionId({ agent: previousAgent }),
             entry: running,
