@@ -1,9 +1,9 @@
 import { titanConfig } from '#titan/config.ts'
+import { withAccount } from '#titan/agent-choice.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
-import { harnessAccount } from '#workers/account-choice.ts'
-import { candidates, effectiveDispatch } from '#workers/dispatch-config.ts'
+import { candidates } from '#workers/dispatch-config.ts'
 import { withWriter } from '#core/writer.ts'
 import type { CommandRequest } from './dispatch.ts'
 
@@ -25,16 +25,9 @@ export async function titanAgentCommand({
     })
   }
 
-  const agent = candidates({ value: [JSON.parse(args[0]!)] })[0]!
+  const chosen = candidates({ value: [JSON.parse(args[0]!)] })[0]!
 
-  if (agent.account) {
-    // Refuses an account not registered for this harness.
-    harnessAccount({
-      effective: effectiveDispatch(),
-      harness: agent.harness,
-      prefer: agent.account,
-    })
-  }
+  const account = withAccount({ agent: chosen }).account
 
   const {
     stateSeq,
@@ -45,6 +38,21 @@ export async function titanAgentCommand({
         state: writer.state,
         id: titanId,
       })
+
+      const before = config.titan.agent ?? writer.state.titanAgent
+      let agent = chosen
+
+      if (before?.harness === chosen.harness
+        && (before.account ?? withAccount({ agent: before }).account) !== account) {
+        agent = {
+          ...before,
+          ...chosen,
+        }
+
+        if (chosen.account === undefined) {
+          delete agent.account
+        }
+      }
 
       if (Object.hasOwn(
         writer.state.eventIds,
