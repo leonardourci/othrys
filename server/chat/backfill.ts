@@ -10,6 +10,7 @@ import { cardSessionId } from '#workers/session-attachments.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
+import { expandChat } from './read.ts'
 import { chatDir, chatLinesInFile, commitHistory, stageChat } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
@@ -22,7 +23,7 @@ interface SourceState {
   unavailable?: string
 }
 
-const BACKFILL_VERSION = 2
+const BACKFILL_VERSION = 3
 
 interface BackfillState {
   version: number
@@ -440,6 +441,7 @@ export async function backfillChat({
   progress.committed = await commitHistory({
     titanId,
     staged,
+    expandMessage: expandChat,
   })
   saveState({
     titanId,
