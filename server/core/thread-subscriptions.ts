@@ -10,8 +10,8 @@ import { effectiveView } from '#settings/store.ts'
 import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { appendChat } from '#chat/log.ts'
-import { shownChat } from '#chat/capture.ts'
+import { appendChat, chatLogPath } from '#chat/log.ts'
+import { captureCurrentChat, shownChat } from '#chat/capture.ts'
 import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import type { Card } from '#tasks/model.ts'
@@ -390,13 +390,20 @@ export function createThreadSubscriptions({
     }
   }
 
-  const currentThread = ({
+  const currentThread = async ({
     sub,
     card,
   }: {
     sub: Subscription
     card: Card
   }) => {
+    if (card.id === TITAN_CARD) {
+      await captureCurrentChat({
+        titanId,
+        state: state(),
+      })
+    }
+
     const path = threadPath({ card })
     let native = 'unavailable'
 
@@ -407,7 +414,12 @@ export function createThreadSubscriptions({
       } catch { /* The missing transcript uses the saved event history. */ }
     }
 
+    const chatStat = card.id === TITAN_CARD ? statSync(
+      chatLogPath({ titanId }),
+      { throwIfNoEntry: false },
+    ) : undefined
     const signature = JSON.stringify({
+      chat: chatStat && `${chatStat.ino}:${chatStat.size}:${chatStat.mtimeMs}:${chatStat.ctimeMs}`,
       native,
       path,
       agent: card.agent,
@@ -416,7 +428,7 @@ export function createThreadSubscriptions({
     if (!sub.base || sub.base.signature !== signature) {
       const page = readThread({
         titanId,
-        allTraces: true,
+        allTraces: card.id !== TITAN_CARD,
         state: state(),
         card,
       })
@@ -426,7 +438,7 @@ export function createThreadSubscriptions({
         latest: page,
         read: ({ before }) => readThread({
           titanId,
-          allTraces: true,
+          allTraces: card.id !== TITAN_CARD,
           state: state(),
           card,
           before,
@@ -498,7 +510,8 @@ export function createThreadSubscriptions({
           name: 'conversation refresh',
           run: () => {
             threadTimers.delete(ws)
-            refreshThreadNow({ ws })
+
+            return refreshThreadNow({ ws })
           },
         }),
         LATEST_DELAY_MS,
@@ -506,7 +519,7 @@ export function createThreadSubscriptions({
     )
   }
 
-  const refreshThreadNow = ({
+  const refreshThreadNow = async ({
     ws,
     only,
   }: {
@@ -542,7 +555,7 @@ export function createThreadSubscriptions({
       try {
         const building = performance.now()
         const base = sub.base
-        const page = currentThread({
+        const page = await currentThread({
           sub,
           card,
         })
@@ -669,7 +682,7 @@ export function createThreadSubscriptions({
     const version = sub.readVersion
 
     if (before) {
-      currentThread({
+      await currentThread({
         sub,
         card,
       })
@@ -678,7 +691,7 @@ export function createThreadSubscriptions({
     if (before === undefined && !retain) {
       const prepared = versionThread({
         sub,
-        prepared: currentThread({
+        prepared: await currentThread({
           sub,
           card,
         }),
@@ -694,7 +707,7 @@ export function createThreadSubscriptions({
     const readPage = async ({ before }: { before?: string }): Promise<ThreadPage> => {
       const page = readThread({
         titanId,
-        allTraces: true,
+        allTraces: card.id !== TITAN_CARD,
         state: state(),
         card,
         before,
@@ -756,7 +769,7 @@ export function createThreadSubscriptions({
     }
   }
 
-  const threadEntries = ({
+  const threadEntries = async ({
     sub,
     card,
     ids,
@@ -764,8 +777,8 @@ export function createThreadSubscriptions({
     sub: Subscription
     card: Card
     ids: string[]
-  }): Record<string, string> => {
-    const current = currentThread({
+  }): Promise<Record<string, string>> => {
+    const current = await currentThread({
       sub,
       card,
     })

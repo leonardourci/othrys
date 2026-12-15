@@ -100,16 +100,29 @@ export function threadCommand({
       })
     }
 
-    send({
-      ws,
-      message: {
-        type: 'receipt',
-        id,
-        texts: threadEntries({
-          sub: old,
-          card,
-          ids,
-        }),
+    background({
+      name: 'tool details',
+      run: async () => {
+        try {
+          const texts = await threadEntries({
+            sub: old,
+            card,
+            ids,
+          })
+          send({
+            ws,
+            message: {
+              type: 'receipt',
+              id,
+              texts,
+            },
+          })
+        } catch (error) {
+          fail({
+            error: error instanceof Error ? error.message : String(error),
+            code: error instanceof TitanError ? error.code : 'UNKNOWN',
+          })
+        }
       },
     })
 
