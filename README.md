@@ -13,7 +13,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ## The idea
 
-Talk through a feature with Titan, review the design on a Lavish page, and agree on the trade-offs. Titan starts workers to build it in parallel. While you plan the next feature, you can steer a worker through Titan's chat and review the results as they come in.
+**You decide, agents build.** Settle the idea and the design with Titan: talk it through, look at a Lavish page, agree on the trade-offs. Once a decision is settled, Titan starts the workers and the implementation runs on its own. Meanwhile you're already designing the next thing. You review outcomes, not keystrokes.
 
 ![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
 
@@ -40,7 +40,7 @@ Talk through a feature with Titan, review the design on a Lavish page, and agree
 
 ## Built with Othrys
 
-From October 21 to December 14, 2026, Othrys Titans merged 352 pull requests into this repository. Each change was planned in Titan's chat and written by workers.
+Othrys builds itself. From October 21 to December 14, 2026, its Titans merged 352 pull requests into this repository, each planned in Titan's chat and written by its workers.
 
 ## Get started
 
