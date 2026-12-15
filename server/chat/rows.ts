@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { readBackfillState } from './backfill.ts'
 import { chatLogPath, type ChatKind, type ChatLine } from './log.ts'
-import { expandChats, lineAtOrAfter, readChat } from './read.ts'
+import { expandChat, lineAtOrAfter, readChat } from './read.ts'
 
 const TRANSCRIPT_KINDS: ChatKind[] = [
   'agent',
@@ -22,22 +22,42 @@ export function chatRowsReady({ titanId }: { titanId: string }): boolean {
   }
 }
 
-function toolPointer({
-  kind,
-  full,
-}: ChatLine) {
-  return kind === 'tool' ? full : undefined
+function toolText({
+  role,
+  text,
+}: {
+  role: string
+  text: string
+}): string {
+  return text.startsWith(`${role}: `) ? text.slice(role.length + 2) : text
 }
 
-function rowOf({
+export function readLogTool({
+  titanId,
+  entry,
+}: {
+  titanId: string
+  entry: ThreadEntry
+}): string {
+  if (!entry.output) {
+    return entry.text
+  }
+
+  return toolText({
+    role: entry.role,
+    text: expandChat({
+      titanId,
+      pointer: entry.output,
+    }),
+  })
+}
+
+export function chatRow({
   line,
-  texts,
 }: {
   line: ChatLine
-  texts: Map<string, string>
 }): ThreadEntry {
-  const pointer = toolPointer(line)
-  const text = pointer ? texts.get(pointer) ?? `${line.text} [full text unavailable]` : line.text
+  const text = line.text
   const tool = line.kind === 'tool'
   const source = line.src
 
@@ -45,11 +65,13 @@ function rowOf({
     const [
       , role = 'tool',
       detail = text,
-    ] = /^(\w+): ([\s\S]*)$/.exec(text) ?? []
+    ] = /^([^:\s]+):(?: |$)([\s\S]*)$/.exec(text) ?? []
 
     return tool ? {
       id: line.id,
       kind: 'tool',
+      output: line.full,
+      summary: line.summary,
       role,
       text: detail,
       at: line.at,
@@ -66,7 +88,12 @@ function rowOf({
     id: line.id,
     ...source,
     kind: tool ? 'tool' : 'message',
-    text: tool && text.startsWith(`${source.role}: `) ? text.slice(source.role.length + 2) : text,
+    output: tool ? line.full : undefined,
+    summary: line.summary,
+    text: tool ? toolText({
+      role: source.role,
+      text,
+    }) : text,
     at: line.at,
   }
 }
@@ -97,14 +124,9 @@ export function readLogRows({
       before: cursor,
       kinds: TRANSCRIPT_KINDS,
     })
-    const texts = expandChats({
-      titanId,
-      pointers: page.lines.flatMap(line => toolPointer(line) || []),
-    })
     const rows = page.lines.map(line => ({
-      item: rowOf({
+      item: chatRow({
         line,
-        texts,
       }),
       line: line.n,
     }))

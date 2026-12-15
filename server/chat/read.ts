@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { TitanError } from '#store/errors.ts'
-import { chatLogPath, outputsPath, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
+import { chatLogPath, outputsPath, outputPointer, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
 
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
@@ -293,23 +293,17 @@ export function readChat({
   }
 }
 
-const POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
-
 function pointerParts({ pointer }: { pointer: string }) {
-  const match = POINTER.exec(pointer)
+  const parts = outputPointer({ pointer })
 
-  if (!match) {
+  if (!parts) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'Use a pointer as shown on a chat line: <YYYY-MM>.log@<offset>+<length>',
     })
   }
 
-  return {
-    file: match[1],
-    start: Number(match[2]),
-    length: Number(match[3]),
-  }
+  return parts
 }
 
 function openOutput({
@@ -381,51 +375,6 @@ function textAt({
     code: 'VALIDATION_ERROR',
     message: `The pointer ${pointer} does not name chat text`,
   })
-}
-
-export function expandChats({
-  titanId,
-  pointers,
-}: {
-  titanId: string
-  pointers: string[]
-}): Map<string, string> {
-  const files = new Map<string, number>()
-  const texts = new Map<string, string>()
-
-  try {
-    for (const pointer of pointers) {
-      const parts = pointerParts({ pointer })
-      const { file } = parts
-      let fd = files.get(file)
-
-      if (fd === undefined) {
-        fd = openOutput({
-          titanId,
-          file,
-        })
-        files.set(
-          file,
-          fd,
-        )
-      }
-
-      texts.set(
-        pointer,
-        textAt({
-          fd,
-          pointer,
-          ...parts,
-        }),
-      )
-    }
-  } finally {
-    for (const fd of files.values()) {
-      closeSync(fd)
-    }
-  }
-
-  return texts
 }
 
 export function expandChat({
