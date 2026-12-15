@@ -1,5 +1,6 @@
 import type { Debugger } from 'node:inspector'
 import { Session } from 'node:inspector/promises'
+import { clearTimeout, setTimeout } from 'node:timers'
 import { parentPort, workerData } from 'node:worker_threads'
 import { TEXT_MAX, type LogLine } from '#core/log-line.ts'
 
@@ -92,7 +93,7 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
   try {
     const timeout = new Promise<undefined>(resolve => {
       timer = setTimeout(
-        resolve,
+        () => resolve(undefined),
         PAUSE_TIMEOUT_MS,
       )
     })
