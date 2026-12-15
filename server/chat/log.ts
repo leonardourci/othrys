@@ -1,4 +1,4 @@
-import { appendFile, mkdir } from 'node:fs/promises'
+import { mkdir, open } from 'node:fs/promises'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
@@ -122,6 +122,28 @@ function load({ path }: { path: string }): Known {
   return state
 }
 
+// The data is on disk when this returns, so a pointer or cursor written after it never names bytes a crash can take back.
+async function appendSynced({
+  path,
+  data,
+}: {
+  path: string
+  data: string
+}) {
+  const handle = await open(
+    path,
+    'a',
+    0o600,
+  )
+
+  try {
+    await handle.write(data)
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
 async function write({
   titanId,
   entries,
@@ -132,7 +154,10 @@ async function write({
   const path = chatLogPath({ titanId })
   const state = load({ path })
   const lines: string[] = []
-  const sizes = new Map<string, number>()
+  const outputs = new Map<string, {
+    offset: number
+    data: string
+  }>()
 
   await mkdir(
     join(
@@ -178,20 +203,20 @@ async function write({
         titanId,
         file,
       })
-      const offset = sizes.get(target) ?? statSync(
-        target,
-        { throwIfNoEntry: false },
-      )?.size ?? 0
+      const pending = outputs.get(target) ?? {
+        offset: statSync(
+          target,
+          { throwIfNoEntry: false },
+        )?.size ?? 0,
+        data: '',
+      }
+      const offset = pending.offset + Buffer.byteLength(pending.data)
       const length = Buffer.byteLength(body)
 
-      await appendFile(
+      pending.data += `${body}\n`
+      outputs.set(
         target,
-        `${body}\n`,
-        { mode: 0o600 },
-      )
-      sizes.set(
-        target,
-        offset + length + 1,
+        pending,
       )
       line.full = `${file}@${offset}+${length}`
     }
@@ -200,13 +225,22 @@ async function write({
     lines.push(JSON.stringify(line))
   }
 
+  for (const [
+    target,
+    pending,
+  ] of outputs) {
+    await appendSynced({
+      path: target,
+      data: pending.data,
+    })
+  }
+
   if (lines.length) {
     const separator = state.needsNewline ? '\n' : ''
-    await appendFile(
+    await appendSynced({
       path,
-      `${separator}${lines.join('\n')}\n`,
-      { mode: 0o600 },
-    )
+      data: `${separator}${lines.join('\n')}\n`,
+    })
     state.needsNewline = false
   }
 

@@ -13,7 +13,6 @@ export interface ChatQuery {
   after?: number
   limit?: number
   kinds?: ChatKind[]
-  text?: string
 }
 
 export interface ChatPage {
@@ -137,7 +136,6 @@ export function readChat({
   after,
   limit = CHAT_PAGE,
   kinds,
-  text,
 }: ChatQuery): ChatPage {
   const wanted = Math.min(
     Math.max(
@@ -146,9 +144,7 @@ export function readChat({
     ),
     CHAT_PAGE_MAX,
   )
-  const needle = text?.toLowerCase()
   const accept = ({ line }: { line: ChatLine }) => (!kinds || kinds.includes(line.kind))
-    && (!needle || line.text.toLowerCase().includes(needle))
   let fd: number
 
   try {

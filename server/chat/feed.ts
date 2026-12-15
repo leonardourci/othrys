@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ownerActor, reportActor } from '#core/actors.ts'
 import { scanEvents } from '#core/event-log.ts'
@@ -9,9 +9,9 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
 import { nativeSources } from '#titan/native-window.ts'
 import { recordEntries, type ThreadEntry } from '#titan/transcripts-read.ts'
-import { appendChat, chatDir, type ChatInput } from './log.ts'
+import { appendChat, chatDir, chatLogPath, type ChatInput } from './log.ts'
 
-const READ_BYTES = 256 * 1024
+const READ_BYTES = 64 * 1024
 const RUN_CHUNKS = 4
 
 interface Cursor {
@@ -27,7 +27,7 @@ const cursorPath = ({ titanId }: { titanId: string }) => join(
   'cursor.json',
 )
 
-function readCursor({ titanId }: { titanId: string }): Cursor {
+function readCursor({ titanId }: { titanId: string }): Cursor | undefined {
   const path = cursorPath({ titanId })
 
   if (existsSync(path)) {
@@ -45,10 +45,7 @@ function readCursor({ titanId }: { titanId: string }): Cursor {
     }
   }
 
-  return {
-    seq: 0,
-    transcripts: {},
-  }
+  return undefined
 }
 
 function saveCursor({
@@ -132,7 +129,35 @@ export async function feedChat({
   titanId: string
   state: TitanState
 }): Promise<boolean> {
-  const cursor = readCursor({ titanId })
+  const saved = readCursor({ titanId })
+  const fresh = !saved && !existsSync(chatLogPath({ titanId }))
+  // A first run takes the log and transcripts as they stand and captures only what comes after; the backfill owns older history.
+  // A lost cursor beside a log replays from the start, and the ids the log holds skip what it already has.
+  const cursor: Cursor = saved ?? {
+    seq: fresh ? state.seq : 0,
+    transcripts: Object.fromEntries(!fresh ? [] : nativeSources({
+      titanId,
+      state,
+      card: TITAN_CARD,
+    }).map(source => [
+      source.path,
+      {
+        pos: statSync(
+          source.path,
+          { throwIfNoEntry: false },
+        )?.size ?? 0,
+        identity: '',
+      },
+    ])),
+  }
+
+  if (!saved) {
+    saveCursor({
+      titanId,
+      cursor,
+    })
+  }
+
   const events = [
     ...scanEvents({
       titanId,

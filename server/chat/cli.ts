@@ -67,7 +67,6 @@ export function titanChat({
       flag: '--limit',
     }) ?? CHAT_PAGE,
     kinds: kindsOf({ value: values.kinds }),
-    text: typeof values.text === 'string' ? values.text : undefined,
   })
   const help: string[] = []
 

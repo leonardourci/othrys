@@ -1,4 +1,7 @@
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -65,7 +68,7 @@ async function converse({
 }
 
 test(
-  'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind and text, and expands a long reply',
+  'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind, and expands a long reply',
   async () => {
     const titan = await othrys.titan()
     const long = `Here is the plan. ${'It has many steps. '.repeat(40)}Done.`
@@ -159,16 +162,6 @@ test(
       ],
     })
     expect(replies.lines).toHaveLength(3)
-    expect(words({
-      output: await chat({
-        titan,
-        args: [
-          '--text',
-          'SECOND',
-        ],
-      }),
-    })).toEqual([expect.stringContaining('second question')])
-
     const pointer = /\[full: (\S+)\]/.exec(replies.lines[1])?.[1]
     expect.assert(pointer)
     expect(replies.lines[1].length).toBeLessThan(long.length)
@@ -191,6 +184,57 @@ test(
         truncatedPointer,
       ],
     })).error).toContain('does not name chat text')
+  },
+)
+
+test(
+  'a lost cursor replays the transcript and adds no entry twice',
+  async () => {
+    const titan = await othrys.titan()
+    await converse({
+      titan,
+      turns: [
+        {
+          text: 'before the crash',
+          reply: 'answer before',
+        },
+      ],
+    })
+    await until({
+      what: 'the chat log to hold both entries',
+      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
+    })
+    rmSync(join(
+      othrysHome(),
+      'titans',
+      titan.id,
+      'chat',
+      'cursor.json',
+    ))
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'after the crash',
+      reply: 'answer after',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'after the crash',
+      ],
+    })
+    await until({
+      what: 'the chat log to hold the new turn',
+      check: async () => ((await chat({ titan })).lines ?? []).length >= 4,
+    })
+
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      expect.stringContaining('before the crash'),
+      expect.stringContaining('answer before'),
+      expect.stringContaining('after the crash'),
+      expect.stringContaining('answer after'),
+    ])
   },
 )
 
