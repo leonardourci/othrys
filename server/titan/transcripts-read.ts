@@ -1182,8 +1182,9 @@ function readThreadPage(
   const fromLogStart = canReadLog && firstPage
     && (!sources[0]?.path || !existsSync(sources[0].path))
 
-  // A page the log started keeps going in the log, whatever the view shows since: the log holds no thinking traces.
-  if ((logCursor !== undefined ? logReadable : fromLogStart) && chatRowsReady({ titanId })) {
+  const continueLogPage = logCursor !== undefined && logReadable
+
+  if ((continueLogPage || fromLogStart) && chatRowsReady({ titanId })) {
     loggedRows = logPage({
       titanId,
       card,

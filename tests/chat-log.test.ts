@@ -1367,14 +1367,33 @@ test(
       `${transcript}.deleted`,
     )
     const { state } = loadTitan({ titanId: titan.id })
+    const card = state.cards[TITAN_CARD]
+    expect.assert(card)
+    const latest = readThread({
+      titanId: titan.id,
+      state,
+      card,
+      allTraces: true,
+    })
+    expect(latest.entries.map(entry => entry.text)).not.toContain('first answer')
+    const replies = await chat({
+      titan,
+      args: [
+        '--kinds',
+        'agent',
+      ],
+    })
+    expect.assert(replies.newer)
     const older = readThread({
       titanId: titan.id,
       state,
-      card: state.cards[TITAN_CARD]!,
-      before: 'nL4;r',
+      card,
+      before: `nL${replies.newer};r`,
       allTraces: true,
     })
 
-    expect(older.entries.map(entry => entry.text)).toContain('first answer')
+    const texts = older.entries.map(entry => entry.text)
+    expect(texts).toContain('first answer')
+    expect(texts).not.toContain('second answer')
   },
 )
