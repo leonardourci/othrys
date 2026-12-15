@@ -1292,7 +1292,7 @@ describe(
           to: 'claude',
         })).toEqual({
           carried: false,
-          reason: expect.stringContaining('could not write the Claude session'),
+          reason: expect.stringContaining('could not write the Claude Code session'),
         })
       },
     )
