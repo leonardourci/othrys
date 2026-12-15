@@ -348,7 +348,9 @@ export async function backfillChat({
       continue
     }
 
-    const path = source.path && existsSync(source.path) ? source.path : locate({ session: source.session })
+    const path = source.path && existsSync(source.path)
+      ? source.path
+      : locate({ session: source.session })
 
     if (!path || path.endsWith('.zst')) {
       progress.sources[source.session] = {
@@ -399,7 +401,9 @@ export async function backfillChat({
     'events.jsonl',
   )
 
-  if (!progress.events || chatLinesInFile({ path: eventsFile }).length !== progress.events.entries) {
+  const savedEvents = progress.events
+
+  if (!savedEvents || chatLinesInFile({ path: eventsFile }).length !== savedEvents.entries) {
     rmSync(
       eventsFile,
       { force: true },
