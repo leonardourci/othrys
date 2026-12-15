@@ -154,8 +154,16 @@ function codexItem({
         ],
       }
     }
-    default:
+    case 'reasoning':
+    case 'additional_tools':
+    case 'compaction':
       return undefined
+    default:
+      return {
+        kind: 'unsupported',
+        native: String(payload.type),
+        at,
+      }
   }
 }
 

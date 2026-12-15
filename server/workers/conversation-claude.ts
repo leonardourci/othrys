@@ -3,7 +3,17 @@ import type { ConversationBlock, ConversationContent, ConversationReader } from 
 import { blockText, transcriptString } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 
-const CONTEXT_ATTACHMENTS = new Set([
+const BOOKKEEPING_ATTACHMENTS = new Set([
+  'hook_success',
+  'deferred_tools_record',
+  'deferred_tools_delta',
+  'mcp_instructions_delta',
+  'silent_turn_reminder',
+  'prompt_snapshot',
+  'model',
+  'credential_org',
+])
+const TEXT_ATTACHMENTS = new Set([
   'hook_additional_context',
   'queued_command',
 ])
@@ -135,8 +145,16 @@ export const readClaudeConversation: ConversationReader = ({
   if (entry.type === 'attachment') {
     const attachment = object({ value: entry.attachment })
 
-    if (!CONTEXT_ATTACHMENTS.has(String(attachment.type))) {
+    if (BOOKKEEPING_ATTACHMENTS.has(String(attachment.type))) {
       return undefined
+    }
+
+    if (!TEXT_ATTACHMENTS.has(String(attachment.type))) {
+      return {
+        kind: 'unsupported',
+        native: `attachment:${String(attachment.type)}`,
+        at,
+      }
     }
 
     const content = attachment.type === 'queued_command' ? attachment.prompt : attachment.content

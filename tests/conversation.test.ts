@@ -495,3 +495,58 @@ describe(
     )
   },
 )
+
+describe(
+  'unsupported records',
+  () => {
+    test(
+      'name a Claude attachment that may carry context and skip bookkeeping',
+      () => {
+        const { entries } = readConversation({
+          records: [
+            {
+              type: 'attachment',
+              attachment: { type: 'hook_success' },
+            },
+            {
+              type: 'attachment',
+              attachment: { type: 'edited_text_file' },
+            },
+          ],
+        })
+
+        expect(entries).toEqual([
+          {
+            kind: 'unsupported',
+            native: 'attachment:edited_text_file',
+          },
+        ])
+      },
+    )
+
+    test(
+      'name a Codex item with no role and skip reasoning',
+      () => {
+        const { entries } = readConversation({
+          records: [
+            {
+              type: 'response_item',
+              payload: { type: 'reasoning' },
+            },
+            {
+              type: 'response_item',
+              payload: { type: 'web_search_call' },
+            },
+          ],
+        })
+
+        expect(entries).toEqual([
+          {
+            kind: 'unsupported',
+            native: 'web_search_call',
+          },
+        ])
+      },
+    )
+  },
+)

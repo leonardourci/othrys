@@ -48,7 +48,16 @@ type ConversationCompaction = {
   kept?: ConversationEntry[]
 }
 
-export type ConversationEntry = ConversationMessage | ConversationCompaction
+type ConversationUnsupported = {
+  kind: 'unsupported'
+  native: string
+  at?: string
+}
+
+export type ConversationEntry =
+  | ConversationMessage
+  | ConversationCompaction
+  | ConversationUnsupported
 
 export type Conversation = {
   entries: ConversationEntry[]
@@ -136,6 +145,12 @@ export function buildConversation({ entries: read }: {
       } else {
         entries.push({ ...entry })
       }
+
+      continue
+    }
+
+    if (entry.kind === 'unsupported') {
+      entries.push(entry)
 
       continue
     }
