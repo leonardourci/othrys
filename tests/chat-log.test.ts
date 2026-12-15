@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
+import { captureCurrentChat } from '#chat/capture.ts'
 import { chatRowsReady, readLogRows } from '#chat/rows.ts'
-import { expandChat } from '#chat/read.ts'
+import { expandChat, readChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
@@ -1545,7 +1546,7 @@ test(
     )
     const history = {
       titanId: titan.id,
-      state: loadTitan({ titanId: titan.id }).state,
+      state: () => loadTitan({ titanId: titan.id }).state,
     }
     const path = chatLogPath({ titanId: titan.id })
     const original = readFileSync(
@@ -1649,7 +1650,7 @@ test(
     )
     await backfillChat({
       titanId: titan.id,
-      state: loadTitan({ titanId: titan.id }).state,
+      state: () => loadTitan({ titanId: titan.id }).state,
     })
     expect(words({ output: await chat({ titan }) })).toEqual([
       'Restore this reply',
@@ -1938,7 +1939,7 @@ test(
     )
     await backfillChat({
       titanId: titan.id,
-      state: loadTitan({ titanId: titan.id }).state,
+      state: () => loadTitan({ titanId: titan.id }).state,
     })
     const migrated = readFileSync(
       chatLogPath({ titanId: titan.id }),
@@ -2934,5 +2935,106 @@ test(
     } finally {
       page.close()
     }
+  },
+)
+
+test(
+  'an owner input arriving while capture awaits import keeps its canonical identity once',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const initial = loadTitan({ titanId: titan.id }).state
+    const card = initial.cards[TITAN_CARD]
+    expect.assert(card)
+    expect.assert(initial.config)
+    const path = join(
+      chatDir({ titanId: titan.id }),
+      'arriving-input.jsonl',
+    )
+    writeFileSync(
+      path,
+      '',
+    )
+    let current = {
+      ...initial,
+      cards: {
+        ...initial.cards,
+        [TITAN_CARD]: {
+          ...card,
+          agent: {
+            provider: 'codex',
+            sessionId: 'arriving-input',
+            transcriptPath: path,
+          },
+        },
+      },
+    }
+    const state = () => current
+    const capturing = captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })
+    const message = {
+      id: 'arriving-canonical-input',
+      at: '2026-12-15T10:00:00.000Z',
+      actor: 'web',
+      text: 'Keep the input that arrived during capture once.',
+      action: 'send' as const,
+      titan: initial.config.titan.id,
+    }
+    current = {
+      ...current,
+      titanMessages: [
+        ...current.titanMessages ?? [],
+        message,
+      ],
+    }
+    writeFileSync(
+      path,
+      JSON.stringify({
+        type: 'response_item',
+        timestamp: message.at,
+        payload: {
+          type: 'message',
+          id: 'arriving-native-input',
+          role: 'user',
+          content: [
+            {
+              type: 'input_text',
+              text: message.text,
+            },
+          ],
+        },
+      }) + '\n',
+    )
+    await capturing
+    await captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })
+    expect(readChat({
+      titanId: titan.id,
+      kinds: ['owner'],
+    }).lines.map(line => line.id)).toEqual([message.id])
+    expect(words({
+      output: await chat({
+        titan,
+        args: [
+          '--kinds',
+          'owner',
+        ],
+      }),
+    })).toEqual([message.text])
+    const page = readThread({
+      titanId: titan.id,
+      state: current,
+      card: current.cards[TITAN_CARD],
+    })
+    expect(titanThreadView({
+      state: current,
+      page,
+      tools: false,
+      thinking: false,
+    }).conversation.entries.map(entry => entry.reference)).toEqual([message.id])
   },
 )

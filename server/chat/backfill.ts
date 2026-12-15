@@ -255,7 +255,7 @@ async function stageTranscript({
   state,
 }: {
   titanId: string
-  state: TitanState
+  state(): TitanState
   source: Required<Pick<SourceState, 'session' | 'path'>>
   file: string
 }): Promise<number | undefined> {
@@ -301,7 +301,7 @@ async function stageTranscript({
     }
 
     const entries = transcriptChat({
-      state,
+      state: state(),
       entries: read.lines.flatMap(line => recordEntries({
         record: line.record,
         offset: line.pos,
@@ -427,7 +427,7 @@ async function importChatHistory({
   state,
 }: {
   titanId: string
-  state: TitanState
+  state(): TitanState
 }): Promise<void> {
   const progress = readBackfillState({ titanId })
 
@@ -441,7 +441,7 @@ async function importChatHistory({
   const staged: string[] = []
   const sources = historySources({
     titanId,
-    state,
+    state: state(),
   })
 
   for (const source of sources) {
@@ -558,11 +558,12 @@ const pendingImports = new Map<string, Promise<void>>()
 
 export async function backfillChat({
   titanId,
-  state,
+  state: stateOrRead,
 }: {
   titanId: string
-  state: TitanState
+  state: TitanState | (() => TitanState)
 }): Promise<void> {
+  const state = typeof stateOrRead === 'function' ? stateOrRead : () => stateOrRead
   const key = chatDir({ titanId })
   const pending = pendingImports.get(key)
 

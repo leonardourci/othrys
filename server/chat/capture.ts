@@ -298,12 +298,13 @@ export async function catchUpChat({
 
 export async function captureCurrentChat({
   titanId,
-  state,
+  state: stateOrRead,
 }: {
   titanId: string
-  state: TitanState
+  state: TitanState | (() => TitanState)
 }): Promise<void> {
-  const card = state.cards[TITAN_CARD]
+  const state = typeof stateOrRead === 'function' ? stateOrRead : () => stateOrRead
+  const card = state().cards[TITAN_CARD]
 
   if (!card) {
     return
@@ -313,10 +314,11 @@ export async function captureCurrentChat({
     titanId,
     state,
   })
+  const current = state()
   const latest = newestLogSource({ titanId })
   const sources = nativeSources({
     titanId,
-    state,
+    state: current,
     card: TITAN_CARD,
   })
   const sourceIndex = latest === undefined ? 0
@@ -341,7 +343,7 @@ export async function captureCurrentChat({
     ],
     limit: 1,
   }).lines.at(-1)
-  const messages = messageIndex({ state }).oldestFirst
+  const messages = messageIndex({ state: current }).oldestFirst
     .filter(message => lastOwnerOrMilestone === undefined || message.at >= lastOwnerOrMilestone.at)
     .flatMap(message => messageChat({ message }))
 
@@ -352,7 +354,7 @@ export async function captureCurrentChat({
         ...messages,
         ...transcriptChat({
           entries: transcript,
-          state,
+          state: current,
         }),
       ],
     }),
