@@ -1331,3 +1331,50 @@ test(
     expect(texts).toContain(longReply)
   },
 )
+
+test(
+  'a page the log started keeps paging in the log once the view shows thinking traces',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    const session = await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'first question',
+          reply: 'first answer',
+        },
+        {
+          text: 'second question',
+          reply: 'second answer',
+        },
+      ],
+    })
+    page.close()
+
+    const transcript = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    renameSync(
+      transcript,
+      `${transcript}.deleted`,
+    )
+    const { state } = loadTitan({ titanId: titan.id })
+    const older = readThread({
+      titanId: titan.id,
+      state,
+      card: state.cards[TITAN_CARD]!,
+      before: 'nL4;r',
+      allTraces: true,
+    })
+
+    expect(older.entries.map(entry => entry.text)).toContain('first answer')
+  },
+)
