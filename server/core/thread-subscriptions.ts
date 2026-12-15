@@ -392,6 +392,24 @@ export function createThreadSubscriptions({
     }
   }
 
+  const captureThread = async ({ sub }: { sub: Subscription }) => {
+    try {
+      await captureCurrentChat({
+        titanId,
+        state,
+      })
+    } catch (error) {
+      if (error instanceof TitanError && error.code === 'THREAD_SUPERSEDED' && sub.client) {
+        refreshThread({
+          ws: sub.client,
+          invalidate: false,
+        })
+      }
+
+      throw error
+    }
+  }
+
   const currentThread = async ({
     sub,
     card,
@@ -400,10 +418,7 @@ export function createThreadSubscriptions({
     card: Card
   }) => {
     if (card.id === TITAN_CARD) {
-      await captureCurrentChat({
-        titanId,
-        state,
-      })
+      await captureThread({ sub })
     }
 
     const path = threadPath({ card })
@@ -589,8 +604,10 @@ export function createThreadSubscriptions({
             ms: performance.now() - building,
           })
         }
-      } catch {
-        unavailable()
+      } catch (error) {
+        if (!(error instanceof TitanError && error.code === 'THREAD_SUPERSEDED')) {
+          unavailable()
+        }
       }
     }
   }
@@ -727,10 +744,7 @@ export function createThreadSubscriptions({
 
     try {
       if (retain && card.id === TITAN_CARD) {
-        await captureCurrentChat({
-          titanId,
-          state,
-        })
+        await captureThread({ sub })
       }
 
       let page = await readPage({ before })
