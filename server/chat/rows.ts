@@ -22,7 +22,10 @@ export function chatRowsReady({ titanId }: { titanId: string }): boolean {
   }
 }
 
-function toolPointer({ kind, full }: ChatLine) {
+function toolPointer({
+  kind,
+  full,
+}: ChatLine) {
   return kind === 'tool' ? full : undefined
 }
 

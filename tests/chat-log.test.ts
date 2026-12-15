@@ -218,11 +218,16 @@ test(
       .trim()
       .split('\n')
       .map(line => JSON.parse(line))
-    for (const text of [question, long]) {
+
+    for (const text of [
+      question,
+      long,
+    ]) {
       const message = saved.find(line => line.text === text)
       expect.assert(message)
       expect(message.full).toBeUndefined()
     }
+
     page.close()
   },
 )
@@ -1490,7 +1495,8 @@ test(
     const lines = readFileSync(
       path,
       'utf8',
-    ).trim().split('\n')
+    ).trim()
+      .split('\n')
     const line = JSON.parse(lines[1])
     expect(line.full).toBeUndefined()
     expect(line.text).toBe(text)
