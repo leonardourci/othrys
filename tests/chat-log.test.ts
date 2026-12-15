@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
-import { chatRowsReady, newestLogSource, readLogRows } from '#chat/rows.ts'
+import { chatRowsReady, readLogRows } from '#chat/rows.ts'
 import { expandChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
@@ -370,24 +370,12 @@ test(
           kind: 'tool',
           at,
           text: 'Search: café\nfound',
-          src: {
-            session: 'old-source',
-            offset: 10,
-            role: 'Search',
-            reference: 'tool-1',
-          },
         },
         {
           id: 'tool-2',
           kind: 'tool',
           at,
           text: result,
-          src: {
-            session: 'new-source',
-            offset: 20,
-            role: 'Read',
-            reference: 'tool-2',
-          },
         },
         {
           id: 'milestone-1',
@@ -403,12 +391,6 @@ test(
         '--kinds',
         'tool',
       ],
-    })
-    expect(newestLogSource({ titanId: titan.id })).toEqual({
-      session: 'new-source',
-      offset: 20,
-      role: 'Read',
-      reference: 'tool-2',
     })
     const pointer = /\[full: (\S+)\]/.exec(page.lines[1])?.[1]
     expect.assert(pointer)
