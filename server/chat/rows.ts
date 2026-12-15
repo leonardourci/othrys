@@ -6,7 +6,8 @@ import { expandChat, expandChats, lineAtOrAfter, readChat } from './read.ts'
 
 export function chatRowsReady({ titanId }: { titanId: string }): boolean {
   try {
-    return existsSync(chatLogPath({ titanId })) && readBackfillState({ titanId }).committed !== undefined
+    return existsSync(chatLogPath({ titanId }))
+      && readBackfillState({ titanId }).committed !== undefined
   } catch (error) {
     if (error instanceof SyntaxError) {
       return false

@@ -1164,13 +1164,15 @@ function readThreadPage(
   // A cursor naming a session this thread no longer pages reads no transcript.
   const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
-  const canReadLog = card.id === TITAN_CARD && !allTraces && !thinking && !saved && !selectedSession && !fromTranscript
+  const needsTranscript = allTraces || thinking || saved || selectedSession || fromTranscript
+  const canReadLog = card.id === TITAN_CARD && !needsTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
   let loggedRows: ReturnType<typeof logPage> | undefined
   let missingHistory = false
 
   const firstPage = nativeCursor === undefined && sourceCursor === undefined
-  const fromLogStart = canReadLog && firstPage && (!sources[0]?.path || !existsSync(sources[0].path))
+  const fromLogStart = canReadLog && firstPage
+    && (!sources[0]?.path || !existsSync(sources[0].path))
 
   if ((logCursor !== undefined || fromLogStart) && canReadLog && chatRowsReady({ titanId })) {
     loggedRows = logPage({
