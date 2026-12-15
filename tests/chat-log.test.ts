@@ -1935,12 +1935,24 @@ test(
 )
 
 test.each([
-  { staged: false, interrupted: false },
-  { staged: true, interrupted: false },
-  { staged: false, interrupted: true },
+  {
+    staged: false,
+    interrupted: false,
+  },
+  {
+    staged: true,
+    interrupted: false,
+  },
+  {
+    staged: false,
+    interrupted: true,
+  },
 ])(
   'recreating a missing output file preserves old pointer refusal (staged: $staged, interrupted: $interrupted)',
-  async ({ staged, interrupted }) => {
+  async ({
+    staged,
+    interrupted,
+  }) => {
     const titan = await othrys.titan()
     await prepareChatMigration({ titanId: titan.id })
     const titanId = titan.id
@@ -2006,7 +2018,10 @@ test.each([
     rmSync(output)
 
     if (interrupted) {
-      writeFileSync(output, '')
+      writeFileSync(
+        output,
+        '',
+      )
     }
 
     if (staged) {
