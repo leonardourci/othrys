@@ -628,7 +628,7 @@ test(
 )
 
 test(
-  'searching a section name lists that section’s settings, and clearing returns to the section you were on',
+  'search groups section and description matches, and clearing returns to the previous section',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -645,14 +645,40 @@ test(
       'textbox',
       { name: 'Search settings' },
     )
+    await search.fill('access')
+    await page.getByRole(
+      'region',
+      {
+        name: 'Access',
+        exact: true,
+      },
+    ).getByText(
+      'Allowed host names',
+      { exact: true },
+    ).waitFor({ state: 'visible' })
+    await page.getByRole(
+      'region',
+      {
+        name: 'Titans',
+        exact: true,
+      },
+    ).getByText(
+      'Model and effort',
+      { exact: true },
+    ).waitFor({ state: 'visible' })
+
     await search.fill('Debugging')
+    const debugging = page.getByRole(
+      'region',
+      { name: 'Debugging Othrys' },
+    )
 
     for (const label of [
       'Logging',
       'Keep logs for',
       'Log size limit',
     ]) {
-      await page.getByText(
+      await debugging.getByText(
         label,
         { exact: true },
       ).waitFor({ state: 'visible' })
@@ -683,7 +709,10 @@ test(
       { name: 'Search settings' },
     )
     await search.waitFor({ state: 'visible' })
-    const count = page.locator('.search-bar-count')
+    const searchBar = page.getByRole(
+      'search',
+      { name: 'Search settings' },
+    )
 
     for (const [
       query,
@@ -703,16 +732,22 @@ test(
         ],
       ] as const) {
       await search.fill(query)
-      await count.filter({ hasText: text }).waitFor({ state: 'visible' })
+      const count = searchBar.getByText(text)
+      await count.waitFor({ state: 'visible' })
       const field = await search.boundingBox()
       const status = await count.boundingBox()
 
-      expect(status!.y).toBeGreaterThanOrEqual(field!.y - 2)
-      expect(status!.y + status!.height).toBeLessThanOrEqual(field!.y + field!.height + 2)
-      expect(status!.x).toBeGreaterThan(field!.x)
-    }
+      if (!field || !status) {
+        throw new Error(`Missing search input or count for "${query}"`)
+      }
 
-    await search.fill('dark')
-    expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
+      expect(status.y).toBeGreaterThanOrEqual(field.y - 2)
+      expect(status.y + status.height).toBeLessThanOrEqual(field.y + field.height + 2)
+      expect(status.x).toBeGreaterThanOrEqual(field.x + field.width)
+
+      if (query === 'dark') {
+        expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
+      }
+    }
   },
 )
