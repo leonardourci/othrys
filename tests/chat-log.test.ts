@@ -1,8 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { chatRowsReady } from '#chat/rows.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
+import { loadTitan } from '#core/store.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { titanThreadView } from '#titan/thread-view.ts'
+import { readThread } from '#titan/transcripts-read.ts'
+import { wireThread } from '#titan/thread-wire.ts'
+import { appendToolCalls } from './setup/transcripts.ts'
 import { othrysHome } from '#store/paths.ts'
 import { othrys as runCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -832,5 +839,279 @@ test(
         ],
       })).text).toBe(text)
     }
+  },
+)
+
+const shownRows = ({
+  titanId,
+  fromTranscript,
+}: {
+  titanId: string
+  fromTranscript: boolean
+}) => {
+  const { state } = loadTitan({ titanId })
+  const page = readThread({
+    titanId,
+    state,
+    card: state.cards[TITAN_CARD]!,
+    fromTranscript,
+  })
+  const view = titanThreadView({
+    state,
+    page,
+    tools: true,
+    thinking: false,
+  })
+
+  const { conversation } = wireThread({
+    page: view,
+    tools: true,
+    thinking: false,
+  })
+
+  return {
+    rows: conversation!.entries.map(entry => ({
+      kind: entry.kind,
+      role: entry.role,
+      text: entry.text,
+      at: entry.at,
+    })),
+    folds: conversation!.folds,
+    trailing: conversation!.trailing,
+  }
+}
+
+test(
+  'with its transcript gone, Titan\'s page is built from the chat log and shows the rows the transcript gave',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    const session = await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'first question',
+          reply: 'first answer',
+        },
+        {
+          text: 'second question',
+          reply: `second answer ${'long '.repeat(300)}`,
+        },
+      ],
+    })
+    await appendToolCalls({
+      session,
+      tools: 2,
+    })
+    await until({
+      what: 'the tool notes to reach the log',
+      check: async () => ((await chat({
+        titan,
+        args: [
+          '--kinds',
+          'tool',
+        ],
+      })).lines ?? []).length >= 4,
+    })
+    page.close()
+
+    const expected = shownRows({
+      titanId: titan.id,
+      fromTranscript: true,
+    })
+    expect(expected.rows.length).toBeGreaterThanOrEqual(4)
+    expect(JSON.stringify(expected)).toContain('echo')
+
+    const path = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    renameSync(
+      path,
+      `${path}.deleted`,
+    )
+    expect(shownRows({
+      titanId: titan.id,
+      fromTranscript: false,
+    })).toEqual(expected)
+  },
+)
+
+// Every row a Titan page pages back through, newest page first, until nothing older remains.
+function pagedRows({
+  titanId,
+  fromTranscript,
+}: {
+  titanId: string
+  fromTranscript: boolean
+}) {
+  const { state } = loadTitan({ titanId })
+  const rows: string[] = []
+  let before: string | undefined
+  let pages = 0
+
+  do {
+    const page = readThread({
+      titanId,
+      state,
+      card: state.cards[TITAN_CARD]!,
+      before,
+      fromTranscript,
+    })
+    const { conversation } = titanThreadView({
+      state,
+      page,
+      tools: true,
+      thinking: false,
+    })
+
+    rows.unshift(...conversation.entries.map(entry => `${entry.role}: ${entry.text.slice(
+      0,
+      40,
+    )}`))
+    before = page.older
+    pages++
+  } while (before && pages < 50)
+
+  return {
+    rows,
+    pages,
+  }
+}
+
+test(
+  'older pages come from the log with the same rows as from the transcript, and still do once the transcript is gone',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await converse({
+      titan,
+      turns: Array.from(
+        { length: 25 },
+        (
+          _,
+          turn,
+        ) => ({
+          text: `question ${turn}`,
+          reply: `answer ${turn} ${'detail '.repeat(4000)}`,
+        }),
+      ),
+    })
+
+    // A restart on a Titan whose backfill has not run is a first start after an upgrade.
+    rmSync(
+      join(
+        othrysHome(),
+        'titans',
+        titan.id,
+        'chat',
+        'backfill.json',
+      ),
+      { force: true },
+    )
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the backfill to bring the history in',
+      check: () => chatRowsReady({ titanId: titan.id }),
+    })
+
+    const fromLog = pagedRows({
+      titanId: titan.id,
+      fromTranscript: false,
+    })
+    const fromTranscript = pagedRows({
+      titanId: titan.id,
+      fromTranscript: true,
+    })
+    expect(fromLog.pages).toBeGreaterThan(1)
+    expect(fromLog.rows).toEqual(fromTranscript.rows)
+
+    const path = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    renameSync(
+      path,
+      `${path}.deleted`,
+    )
+    expect(pagedRows({
+      titanId: titan.id,
+      fromTranscript: false,
+    }).rows).toEqual(fromTranscript.rows)
+  },
+)
+
+test(
+  'appending to a log longer than the window the writer reads keeps numbering and skips a recent repeat',
+  async () => {
+    const titan = await othrys.titan()
+    const directory = join(
+      othrysHome(),
+      'titans',
+      titan.id,
+      'chat',
+    )
+    mkdirSync(
+      directory,
+      { recursive: true },
+    )
+    const padding = 'x'.repeat(280)
+    const lines = Array.from(
+      { length: 16000 },
+      (
+        _,
+        index,
+      ) => JSON.stringify({
+        n: index + 1,
+        id: `old-${index}`,
+        at: '2026-01-01T00:00:00.000Z',
+        kind: 'agent',
+        text: padding,
+      }),
+    )
+    writeFileSync(
+      join(
+        directory,
+        'chat.log',
+      ),
+      `${lines.join('\n')}\n`,
+    )
+
+    await appendChat({
+      titanId: titan.id,
+      entries: [
+        {
+          id: 'old-15999',
+          at: '2026-01-01T00:00:00.000Z',
+          kind: 'agent',
+          text: 'a repeat of a recent entry',
+        },
+        {
+          id: 'new-one',
+          at: '2026-01-02T00:00:00.000Z',
+          kind: 'agent',
+          text: 'a new entry',
+        },
+      ],
+    })
+
+    const page = await chat({
+      titan,
+      args: [
+        '--limit',
+        '2',
+      ],
+    })
+    expect(page.lines.map((line: string) => line.split(' ')[0])).toEqual([
+      '16000',
+      '16001',
+    ])
+    expect(words({ output: page })[1]).toBe('a new entry')
   },
 )
