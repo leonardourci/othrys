@@ -8,9 +8,9 @@ import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
-import { readThread, type ThreadEntry } from '#titan/transcripts-read.ts'
+import { readThread, type ThreadPage, type ThreadEntry } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
-import { appendToolCalls } from './setup/transcripts.ts'
+import { appendRecords, appendToolCalls } from './setup/transcripts.ts'
 import { othrysHome } from '#store/paths.ts'
 import { othrys as runCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -1565,6 +1565,158 @@ test(
       reply,
     ])
     page.close()
+  },
+)
+
+test(
+  'log-backed tool rows open without output reads and load full details on demand',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({
+          cardTraceOverrides: {
+            [TITAN_CARD]: {
+              tools: true,
+              thinking: false,
+            },
+          },
+        }),
+      ],
+    })
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    const session = await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'Inspect the file',
+          reply: 'I will inspect it.',
+        },
+      ],
+    })
+    const detail = 'x'.repeat(500)
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_file',
+              name: 'Bash',
+              input: {
+                detail,
+                command: 'printf first; printf second',
+              },
+            },
+          ],
+        },
+        {
+          type: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'toolu_file',
+              content: 'first\nsecond',
+            },
+          ],
+        },
+      ],
+    })
+    await until({
+      what: 'both tool rows in the log',
+      check: async () => ((await chat({
+        titan,
+        args: [
+          '--kinds',
+          'tool',
+        ],
+      })).lines ?? []).length === 2,
+    })
+    const before = await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    }) as unknown as { thread: ThreadPage }
+    expect(JSON.stringify(before.thread.conversation)).toContain('printf first; printf second')
+    page.close()
+    const lines = readFileSync(
+      chatLogPath({ titanId: titan.id }),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(text => JSON.parse(text))
+    const result = lines.find(line => line.kind === 'tool' && line.src?.role === 'tool')
+    expect.assert(result?.full)
+    const output = join(
+      chatDir({ titanId: titan.id }),
+      'outputs',
+      result.full.split('@')[0],
+    )
+    renameSync(
+      output,
+      `${output}.held`,
+    )
+    const transcript = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    renameSync(
+      transcript,
+      `${transcript}.held`,
+    )
+    const reopened = await titan.page()
+    const opened = await reopened.send({
+      name: 'thread',
+      args: [
+        '$titan',
+        `nL${lines.at(-1).n + 1};r`,
+      ],
+    }) as unknown as {
+      type: string
+      thread: ThreadPage
+    }
+    expect(opened.type).not.toBe('error')
+    const conversation = opened.thread.conversation!
+    const notes = [
+      ...conversation.entries,
+      ...Object.values(conversation.folds).flatMap(fold => fold.notes),
+      ...Object.values(conversation.trailing).flat(),
+    ]
+    const call = notes.find(entry => entry.kind === 'tool' && entry.summary?.tool === 'Bash')
+    expect(call?.summary).toMatchObject({
+      tool: 'Bash',
+      command: 'printf first; printf second',
+    })
+    expect(call?.results).toHaveLength(1)
+    renameSync(
+      `${output}.held`,
+      output,
+    )
+    const details = await reopened.send({
+      name: 'thread',
+      args: [
+        '$titan',
+        '--entry',
+        call!.id,
+        ...call!.results!,
+      ],
+    }) as unknown as { texts: Record<string, string> }
+    expect(JSON.parse(details.texts[call!.id])).toEqual({
+      detail,
+      command: 'printf first; printf second',
+    })
+    expect(details.texts[call!.results![0]]).toBe('first\nsecond')
+    reopened.close()
   },
 )
 
