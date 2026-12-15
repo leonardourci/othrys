@@ -1,11 +1,8 @@
-import { appendFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { baselineNewChatLog } from '#chat/feed.ts'
 import { appendChat } from '#chat/log.ts'
-import { loadTitan } from '#core/store.ts'
 import { othrysHome } from '#store/paths.ts'
-import { transcriptPath } from '#workers/claude.ts'
 import { othrys as runCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -33,8 +30,11 @@ const words = ({ output }: { output: { lines?: string[] } }) => (output.lines ??
 async function converse({
   titan,
   turns,
+  logged = false,
 }: {
   titan: Titan
+  // Waits for each turn to reach the chat log before the next message, so the log's order is the order of the talk.
+  logged?: boolean
   turns: {
     text: string
     reply: string
@@ -68,6 +68,13 @@ async function converse({
       what: `Titan to answer ${turn.text}`,
       check: () => session.answered === index + 1,
     })
+
+    if (logged) {
+      await until({
+        what: `the chat log to hold ${turn.text}`,
+        check: async () => ((await chat({ titan })).lines ?? []).length >= 2 * (index + 1),
+      })
+    }
   }
 
   return session
@@ -77,10 +84,16 @@ test(
   'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind, and expands a long reply',
   async () => {
     const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
     const preview = `Here is the plan. ${'a'.repeat(281)}🌍`
     const long = `${preview}${'It has many steps. '.repeat(40)}Done.`
     await converse({
       titan,
+      logged: true,
       turns: [
         {
           text: 'first question',
@@ -210,210 +223,64 @@ test(
         truncatedPointer,
       ],
     })).error).toContain('does not name chat text')
+    page.close()
   },
 )
 
 test(
-  'first capture skips existing history and preserves transcript order for a tool and reply with the same timestamp',
+  'a restart fills what Titan said while no screen was open, and adds nothing twice',
   async () => {
     const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
     const session = await converse({
       titan,
       turns: [
         {
-          text: 'Old question',
-          reply: 'Old answer',
+          text: 'while watching',
+          reply: 'seen live',
         },
       ],
-    })
-    const path = transcriptPath({
-      cwd: session.cwd,
-      session: session.id,
-      folder: session.env.CLAUDE_CONFIG_DIR,
-    })
-    await othrys.restart({
-      restored: titan,
-      whileStopped: () => rmSync(
-        join(
-          othrysHome(),
-          'titans',
-          titan.id,
-          'chat',
-        ),
-        { recursive: true },
-      ),
-    })
-    const timestamp = new Date().toISOString()
-    const records = [
-      {
-        type: 'user',
-        timestamp,
-        message: {
-          role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: 'lookup',
-              content: 'Found one match',
-            },
-          ],
-        },
-      },
-      {
-        type: 'assistant',
-        timestamp,
-        message: {
-          role: 'assistant',
-          content: [
-            {
-              type: 'text',
-              text: 'Here is the match',
-            },
-          ],
-        },
-      },
-    ]
-    appendFileSync(
-      path,
-      records.map(record => `${JSON.stringify(record)}\n`).join(''),
-    )
-    await until({
-      what: 'the new reply to appear in chat',
-      check: async () => words({ output: await chat({ titan }) }).includes('Here is the match'),
-    })
-    expect(words({ output: await chat({ titan }) })).toEqual([
-      'tool: Found one match',
-      'Here is the match',
-    ])
-  },
-)
-
-test(
-  'a larger transcript replacing the original before the first poll is read from its start',
-  async () => {
-    const titan = await othrys.titan()
-    const session = await converse({
-      titan,
-      turns: [
-        {
-          text: 'Original question',
-          reply: 'Original reply',
-        },
-      ],
-    })
-    const path = transcriptPath({
-      cwd: session.cwd,
-      session: session.id,
-      folder: session.env.CLAUDE_CONFIG_DIR,
-    })
-    const titanId = titan.id
-    const { state } = loadTitan({ titanId })
-    await othrys.restart({
-      restored: titan,
-      whileStopped: () => {
-        rmSync(
-          join(
-            othrysHome(),
-            'titans',
-            titanId,
-            'chat',
-          ),
-          { recursive: true },
-        )
-        baselineNewChatLog({
-          titanId,
-          state,
-        })
-        const size = statSync(path).size
-        renameSync(
-          path,
-          `${path}.old`,
-        )
-        const reply = {
-          type: 'assistant',
-          timestamp: new Date().toISOString(),
-          message: {
-            role: 'assistant',
-            content: [
-              {
-                type: 'text',
-                text: 'Replacement reply',
-              },
-            ],
-          },
-        }
-        writeFileSync(
-          path,
-          `${JSON.stringify(reply)}\n${' '.repeat(size)}\n`,
-        )
-      },
     })
     await until({
-      what: 'the first reply in the replacement transcript',
-      check: async () => words({ output: await chat({ titan }) }).includes('Replacement reply'),
+      what: 'the live entries to reach the chat log',
+      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
     })
-  },
-)
-
-test(
-  'a long transcript tool result appears once and expands through its last line',
-  async () => {
-    const titan = await othrys.titan()
-    const session = await converse({
-      titan,
-      turns: [
-        {
-          text: 'Read the report',
-          reply: 'Reading the report.',
-        },
-      ],
+    page.close()
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'while nobody looked',
+      reply: 'unseen reply',
     })
-    const result = `Report\n${'One row of output.\n'.repeat(120)}End of report.`
-    appendFileSync(
-      transcriptPath({
-        cwd: session.cwd,
-        session: session.id,
-        folder: session.env.CLAUDE_CONFIG_DIR,
-      }),
-      `${JSON.stringify({
-        type: 'user',
-        timestamp: new Date().toISOString(),
-        message: {
-          role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: 'read-report',
-              content: result,
-            },
-          ],
-        },
-      })}\n`,
-    )
-    const page = await until({
-      what: 'the report tool result to appear in chat',
-      check: async () => {
-        const output = await chat({
-          titan,
-          args: [
-            '--kinds',
-            'tool',
-          ],
-        })
-
-        return output.lines.length ? output : undefined
-      },
-    })
-    expect(page.lines).toHaveLength(1)
-    const pointer = /\[full: (\S+)\]/.exec(page.lines[0])?.[1]
-    expect.assert(pointer)
-    expect((await chat({
-      titan,
+    await titan.owner({
       args: [
-        '--expand',
-        pointer,
+        'titan',
+        'send',
+        '--text',
+        'while nobody looked',
       ],
-    })).text).toBe(`tool: ${result}`)
+    })
+    await until({
+      what: 'Titan to answer with no screen open',
+      check: () => session.answered === 2,
+    })
+    expect(words({ output: await chat({ titan }) })).toHaveLength(2)
+
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the catch-up to add the unseen turn',
+      check: async () => ((await chat({ titan })).lines ?? []).length >= 4,
+    })
+
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      expect.stringContaining('while watching'),
+      expect.stringContaining('seen live'),
+      expect.stringContaining('while nobody looked'),
+      expect.stringContaining('unseen reply'),
+    ])
   },
 )
 
@@ -529,57 +396,6 @@ test(
       ],
     })
     expect(words({ output: page })).toEqual(['Saved reply'])
-  },
-)
-
-test(
-  'a lost cursor replays the transcript and adds no entry twice',
-  async () => {
-    const titan = await othrys.titan()
-    await converse({
-      titan,
-      turns: [
-        {
-          text: 'before the crash',
-          reply: 'answer before',
-        },
-      ],
-    })
-    await until({
-      what: 'the chat log to hold both entries',
-      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
-    })
-    rmSync(join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'chat',
-      'cursor.json',
-    ))
-    othrys.claude.plan({
-      titan: titan.id,
-      text: 'after the crash',
-      reply: 'answer after',
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'after the crash',
-      ],
-    })
-    await until({
-      what: 'the chat log to hold the new turn',
-      check: async () => ((await chat({ titan })).lines ?? []).length >= 4,
-    })
-
-    expect(words({ output: await chat({ titan }) })).toEqual([
-      expect.stringContaining('before the crash'),
-      expect.stringContaining('answer before'),
-      expect.stringContaining('after the crash'),
-      expect.stringContaining('answer after'),
-    ])
   },
 )
 
