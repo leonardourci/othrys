@@ -144,7 +144,10 @@ test(
       ],
       env: process.env,
     })
-    expect(plain.status, plain.stderr).toBe(0)
+    expect(
+      plain.status,
+      plain.stderr,
+    ).toBe(0)
     expect(plain.stdout).toContain('third answer')
     expect(plain.stdout).not.toContain('third question')
 
