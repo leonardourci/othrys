@@ -39,33 +39,21 @@ export function titanThreadView({
     held,
   } = titanChatQueue({ state })
 
-  const receipts = othrysRunsTitan({ state })
-
-  if (page.logged && receipts) {
+  if (page.logged && othrysRunsTitan({ state })) {
     const byId = new Map(messages.map(message => [
       message.id,
       message,
     ]))
-    const owned = []
-
-    for (const [
-      index,
-      entry,
-    ] of transcript.entries()) {
+    const owned = transcript.flatMap(entry => {
       const message = byId.get(entry.reference ?? entry.id)
 
-      if (!message || !ownMessage({ entry })) {
-        continue
-      }
-
-      const owner = { ...entry }
-      transcript[index] = owner
-      owned.push({
-        message,
-        entry: owner,
-      })
-    }
-
+      return message && ownMessage({ entry }) ? [
+        {
+          message,
+          entry,
+        },
+      ] : []
+    })
     messageReceipts({
       owned,
       waiting: working ? 'Titan is in the middle of a step' : undefined,
@@ -87,7 +75,7 @@ export function titanThreadView({
       card.title,
     ])),
     currentTurn: page.currentTurn,
-    receipts,
+    receipts: othrysRunsTitan({ state }),
   })
 
   return {
