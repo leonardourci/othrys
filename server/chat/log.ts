@@ -1,6 +1,7 @@
-import { mkdir, open } from 'node:fs/promises'
+import { link, mkdir, open, rename, rm } from 'node:fs/promises'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
@@ -75,7 +76,7 @@ interface Known {
   needsNewline: boolean
 }
 
-const writeQueues = new Map<string, Promise<number>>()
+const writeQueues = new Map<string, Promise<unknown>>()
 const known = new Map<string, Known>()
 
 export function parseChatLine({ text }: { text: string }): ChatLine | undefined {
@@ -159,6 +160,93 @@ async function appendSynced({
   }
 }
 
+interface PendingOutputs {
+  offset: number
+  data: string
+}
+
+function shapeEntry({
+  titanId,
+  entry,
+  n,
+  outputs,
+}: {
+  titanId: string
+  entry: ChatInput
+  n: number
+  outputs: Map<string, PendingOutputs>
+}): ChatLine {
+  const text = redact({ text: entry.text })
+  const preview = entry.kind === 'tool'
+    ? text.split(
+      /\r\n?|\n/,
+      1,
+    )[0]
+    : messagePreview({ text })
+  const line: ChatLine = {
+    n,
+    id: entry.id,
+    at: entry.at,
+    kind: entry.kind,
+    text: preview,
+  }
+
+  if (preview !== text) {
+    const file = `${entry.at.slice(
+      0,
+      7,
+    )}.log`
+    const body = JSON.stringify(text)
+    const target = outputsPath({
+      titanId,
+      file,
+    })
+    const pending = outputs.get(target) ?? {
+      offset: statSync(
+        target,
+        { throwIfNoEntry: false },
+      )?.size ?? 0,
+      data: '',
+    }
+    const length = Buffer.byteLength(body)
+
+    line.full = `${file}@${pending.offset}+${length}`
+    pending.data += `${body}\n`
+    pending.offset += length + 1
+    outputs.set(
+      target,
+      pending,
+    )
+  }
+
+  return line
+}
+
+async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> }) {
+  for (const [
+    target,
+    pending,
+  ] of outputs) {
+    await appendSynced({
+      path: target,
+      data: pending.data,
+    })
+  }
+}
+
+async function ensureOutputs({ titanId }: { titanId: string }) {
+  await mkdir(
+    join(
+      chatDir({ titanId }),
+      'outputs',
+    ),
+    {
+      recursive: true,
+      mode: 0o700,
+    },
+  )
+}
+
 async function write({
   titanId,
   entries,
@@ -170,84 +258,27 @@ async function write({
   const recovering = !known.has(path)
   const state = load({ path })
   const lines: string[] = []
-  const outputs = new Map<string, {
-    offset: number
-    data: string
-  }>()
+  const outputs = new Map<string, PendingOutputs>()
 
-  await mkdir(
-    join(
-      chatDir({ titanId }),
-      'outputs',
-    ),
-    {
-      recursive: true,
-      mode: 0o700,
-    },
-  )
+  await ensureOutputs({ titanId })
 
   for (const entry of entries) {
     if (state.ids.has(entry.id)) {
       continue
     }
 
-    const text = redact({ text: entry.text })
-    const preview = entry.kind === 'tool'
-      ? text.split(
-        /\r\n?|\n/,
-        1,
-      )[0]
-      : messagePreview({ text })
-    const line: ChatLine = {
+    const line = shapeEntry({
+      titanId,
+      entry,
       n: ++state.n,
-      id: entry.id,
-      at: entry.at,
-      kind: entry.kind,
-      text: preview,
-    }
-
-    if (preview !== text) {
-      const file = `${entry.at.slice(
-        0,
-        7,
-      )}.log`
-      const body = JSON.stringify(text)
-      const target = outputsPath({
-        titanId,
-        file,
-      })
-      const pending = outputs.get(target) ?? {
-        offset: statSync(
-          target,
-          { throwIfNoEntry: false },
-        )?.size ?? 0,
-        data: '',
-      }
-      const offset = pending.offset
-      const length = Buffer.byteLength(body)
-
-      pending.data += `${body}\n`
-      pending.offset += length + 1
-      outputs.set(
-        target,
-        pending,
-      )
-      line.full = `${file}@${offset}+${length}`
-    }
+      outputs,
+    })
 
     state.ids.add(entry.id)
     lines.push(JSON.stringify(line))
   }
 
-  for (const [
-    target,
-    pending,
-  ] of outputs) {
-    await appendSynced({
-      path: target,
-      data: pending.data,
-    })
-  }
+  await flushOutputs({ outputs })
 
   if (lines.length || state.needsNewline || (recovering && state.ids.size)) {
     const separator = state.needsNewline ? '\n' : ''
@@ -261,6 +292,27 @@ async function write({
   return lines.length
 }
 
+function queueWrite<T>({
+  path,
+  run,
+}: {
+  path: string
+  run(): Promise<T>
+}): Promise<T> {
+  const previous = writeQueues.get(path)
+  const queued = previous ? previous.then(
+    run,
+    run,
+  ) : run()
+
+  writeQueues.set(
+    path,
+    queued,
+  )
+
+  return queued
+}
+
 export function appendChat({
   titanId,
   entries,
@@ -269,23 +321,144 @@ export function appendChat({
   entries: ChatInput[]
 }): Promise<number> {
   const path = chatLogPath({ titanId })
-  const previous = writeQueues.get(path)
-  const writeBatch = () => write({
-    titanId,
-    entries,
-  }).catch(error => {
-    known.delete(path)
-    throw error
-  })
-  const run = previous ? previous.then(
-    writeBatch,
-    writeBatch,
-  ) : writeBatch()
 
-  writeQueues.set(
+  return queueWrite({
+    path,
+    run: async () => {
+      try {
+        return await write({
+          titanId,
+          entries,
+        })
+      } catch (error) {
+        known.delete(path)
+        throw error
+      }
+    },
+  })
+}
+
+export function stageChat({
+  titanId,
+  entries,
+  file,
+}: {
+  titanId: string
+  entries: ChatInput[]
+  file: string
+}) {
+  return queueWrite({
+    path: chatLogPath({ titanId }),
+    run: async () => {
+      const outputs = new Map<string, PendingOutputs>()
+      const lines = entries.map(entry => JSON.stringify(shapeEntry({
+        titanId,
+        entry,
+        n: 0,
+        outputs,
+      })))
+
+      await ensureOutputs({ titanId })
+      await flushOutputs({ outputs })
+
+      if (lines.length) {
+        await appendSynced({
+          path: file,
+          data: `${lines.join('\n')}\n`,
+        })
+      }
+    },
+  })
+}
+
+export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
+  return existsSync(path) ? readFileSync(
+    path,
+    'utf8',
+  ).split('\n')
+    .flatMap(text => parseChatLine({ text }) ?? []) : []
+}
+
+export function commitHistory({
+  titanId,
+  staged,
+}: {
+  titanId: string
+  staged: string[]
+}): Promise<{
+  expected: number
+  written: number
+}> {
+  const path = chatLogPath({ titanId })
+
+  const run = async () => {
+    const lines = new Map<string, ChatLine>()
+
+    for (const line of [
+      ...staged.flatMap(file => chatLinesInFile({ path: file })),
+      ...chatLinesInFile({ path }),
+    ]) {
+      if (!lines.has(line.id)) {
+        lines.set(
+          line.id,
+          line,
+        )
+      }
+    }
+
+    const ordered = [...lines.values()].toSorted((
+      a,
+      b,
+    ) => a.at.localeCompare(b.at))
+      .map((
+        line,
+        index,
+      ) => JSON.stringify({
+        ...line,
+        n: index + 1,
+      }))
+    const next = `${path}.next`
+
+    await ensureOutputs({ titanId })
+    await rm(
+      next,
+      { force: true },
+    )
+    await appendSynced({
+      path: next,
+      data: ordered.length ? `${ordered.join('\n')}\n` : '',
+    })
+    const written = chatLinesInFile({ path: next }).length
+
+    if (written !== ordered.length) {
+      throw new TitanError({
+        code: 'chat_backfill_count',
+        message: `The replacement chat log holds ${written} lines, expected ${ordered.length}`,
+      })
+    }
+
+    await link(
+      path,
+      `${path}.before-backfill`,
+    ).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT' && error.code !== 'EEXIST') {
+        throw error
+      }
+    })
+    await rename(
+      next,
+      path,
+    )
+    known.delete(path)
+
+    return {
+      expected: ordered.length,
+      written,
+    }
+  }
+
+  return queueWrite({
     path,
     run,
-  )
-
-  return run
+  })
 }

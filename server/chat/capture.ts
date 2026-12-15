@@ -50,7 +50,7 @@ function inConversationOrder({ entries }: { entries: ChatInput[] }) {
   ) => first.at.localeCompare(second.at))
 }
 
-function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
+export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
   return events.flatMap((event): ChatInput[] => {
     if (event.type !== 'titan.message') {
       return []
@@ -84,7 +84,7 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
   })
 }
 
-function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
+export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
   const shown = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
   const visible = shown.filter(entry => entry.kind === 'tool'
     || (entry.kind === 'message' && entry.role.startsWith('assistant')))

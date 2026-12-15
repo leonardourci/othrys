@@ -1,0 +1,442 @@
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { scanEvents } from '#core/event-log.ts'
+import type { TitanState } from '#core/model.ts'
+import { privateDir, replaceFile } from '#store/storage.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { recordEntries, threadSources } from '#titan/transcripts-read.ts'
+import { cardSessionId } from '#workers/session-attachments.ts'
+import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
+import { readTranscript } from '#workers/transcript-read.ts'
+import { eventEntries, transcriptChat } from './capture.ts'
+import { chatDir, chatLinesInFile, commitHistory, stageChat } from './log.ts'
+
+const READ_BYTES = 1024 * 1024
+
+interface SourceState {
+  session: string
+  path?: string
+  done?: boolean
+  entries?: number
+  unavailable?: string
+}
+
+interface BackfillState {
+  version: 1
+  sources: Record<string, SourceState>
+  events?: { entries: number }
+  committed?: {
+    expected: number
+    written: number
+  }
+}
+
+const backfillDir = ({ titanId }: { titanId: string }) => join(
+  chatDir({ titanId }),
+  'backfill',
+)
+
+const statePath = ({ titanId }: { titanId: string }) => join(
+  chatDir({ titanId }),
+  'backfill.json',
+)
+
+function readState({ titanId }: { titanId: string }): BackfillState {
+  const path = statePath({ titanId })
+
+  if (existsSync(path)) {
+    return JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )) as BackfillState
+  }
+
+  return {
+    version: 1,
+    sources: {},
+  }
+}
+
+function saveState({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: BackfillState
+}) {
+  privateDir({ dir: chatDir({ titanId }) })
+  replaceFile({
+    path: statePath({ titanId }),
+    text: JSON.stringify(
+      state,
+      null,
+      1,
+    ),
+  })
+}
+
+function loginFolders(): string[] {
+  const registered = Object.values(effectiveDispatch().accounts)
+    .map(account => loginFolder({ account }))
+
+  return [
+    ...new Set([
+      ...registered,
+      join(
+        homedir(),
+        '.claude',
+      ),
+      join(
+        homedir(),
+        '.codex',
+      ),
+    ]),
+  ]
+}
+
+function children({ path }: { path: string }): string[] {
+  try {
+    return readdirSync(path)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && [
+      'ENOENT',
+      'ENOTDIR',
+      'EACCES',
+      'EPERM',
+    ].includes(String(error.code))) {
+      return []
+    }
+
+    throw error
+  }
+}
+
+function locate({ session }: { session: string }): string | undefined {
+  const [
+    provider,
+    id,
+  ] = session.split(/:(.*)/s)
+
+  if (!id || id.includes('/')) {
+    return undefined
+  }
+
+  let compressed: string | undefined
+
+  for (const folder of loginFolders()) {
+    if (provider === 'claude-code' || provider === 'claude') {
+      for (const project of children({
+        path: join(
+          folder,
+          'projects',
+        ),
+      })) {
+        const path = join(
+          folder,
+          'projects',
+          project,
+          `${id}.jsonl`,
+        )
+
+        if (existsSync(path)) {
+          return path
+        }
+      }
+    } else if (provider === 'codex') {
+      const root = join(
+        folder,
+        'sessions',
+      )
+
+      for (const year of children({ path: root })) {
+        for (const month of children({
+          path: join(
+            root,
+            year,
+          ),
+        })) {
+          for (const day of children({
+            path: join(
+              root,
+              year,
+              month,
+            ),
+          })) {
+            const dir = join(
+              root,
+              year,
+              month,
+              day,
+            )
+
+            for (const name of children({ path: dir })) {
+              const plain = name.replace(
+                /\.zst$/,
+                '',
+              )
+
+              if (plain !== `${id}.jsonl` && !plain.endsWith(`-${id}.jsonl`)) {
+                continue
+              }
+
+              const path = join(
+                dir,
+                name,
+              )
+
+              if (plain === name) {
+                return path
+              }
+
+              compressed = path
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return compressed
+}
+
+function historySources({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): SourceState[] {
+  const card = state.cards[TITAN_CARD]
+  const recorded = new Map<string, string | undefined>()
+
+  for (const source of card ? threadSources({
+    titanId,
+    state,
+    card,
+  }) : []) {
+    if (source.session) {
+      recorded.set(
+        source.session,
+        source.path,
+      )
+    }
+  }
+
+  const current = card && cardSessionId({ card })
+  const sessions = new Set(state.titanSessions ?? [])
+
+  if (current) {
+    sessions.add(current)
+  }
+
+  return [...sessions].map(session => ({
+    session,
+    path: recorded.get(session),
+  }))
+}
+
+async function stageTranscript({
+  titanId,
+  source,
+  file,
+}: {
+  titanId: string
+  source: Required<Pick<SourceState, 'session' | 'path'>>
+  file: string
+}): Promise<number | undefined> {
+  let position = 0
+  let count = 0
+
+  let identity = ''
+  let through: number | undefined
+
+  do {
+    let read
+
+    try {
+      read = readTranscript({
+        cursor: {
+          source: source.path,
+          identity,
+          pos: position,
+        },
+        through,
+        maxBytes: READ_BYTES,
+      })
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && [
+        'EACCES',
+        'EPERM',
+        'EISDIR',
+        'EIO',
+      ].includes(String(error.code))) {
+        return undefined
+      }
+
+      throw error
+    }
+
+    if (!read || read.reset) {
+      return undefined
+    }
+
+    identity = read.identity
+
+    if (through === undefined) {
+      through = read.size
+    }
+
+    if (read.end === position) {
+      return count
+    }
+
+    const entries = transcriptChat({
+      entries: read.lines.flatMap(line => recordEntries({
+        record: line.record,
+        offset: line.pos,
+        path: source.path,
+        session: source.session,
+        tools: true,
+        thinking: false,
+      })),
+    })
+
+    await stageChat({
+      titanId,
+      entries,
+      file,
+    })
+    count += entries.length
+    position = read.end
+  } while (position < through)
+
+  return count
+}
+
+export async function backfillChat({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): Promise<void> {
+  const progress = readState({ titanId })
+
+  if (progress.committed) {
+    return
+  }
+
+  const directory = backfillDir({ titanId })
+  privateDir({ dir: directory })
+
+  const staged: string[] = []
+  const sources = historySources({
+    titanId,
+    state,
+  })
+
+  for (const source of sources) {
+    const file = join(
+      directory,
+      `source-${encodeURIComponent(source.session)}.jsonl`,
+    )
+    const held = progress.sources[source.session]
+
+    if (held?.done && chatLinesInFile({ path: file }).length === held.entries) {
+      staged.push(file)
+      continue
+    }
+
+    const path = source.path && existsSync(source.path)
+      ? source.path
+      : locate({ session: source.session })
+
+    if (!path || path.endsWith('.zst')) {
+      progress.sources[source.session] = {
+        session: source.session,
+        path,
+        unavailable: path ? 'the transcript is compressed' : 'no readable transcript found in any login folder',
+      }
+      continue
+    }
+
+    rmSync(
+      file,
+      { force: true },
+    )
+    const entries = await stageTranscript({
+      titanId,
+      source: {
+        session: source.session,
+        path,
+      },
+      file,
+    })
+
+    if (entries === undefined) {
+      progress.sources[source.session] = {
+        session: source.session,
+        path,
+        unavailable: 'could not read a consistent transcript',
+      }
+      continue
+    }
+
+    progress.sources[source.session] = {
+      session: source.session,
+      path,
+      done: true,
+      entries,
+    }
+    saveState({
+      titanId,
+      state: progress,
+    })
+    staged.push(file)
+  }
+
+  const eventsFile = join(
+    directory,
+    'events.jsonl',
+  )
+
+  const savedEvents = progress.events
+
+  if (!savedEvents || chatLinesInFile({ path: eventsFile }).length !== savedEvents.entries) {
+    rmSync(
+      eventsFile,
+      { force: true },
+    )
+    const entries = eventEntries({
+      events: [
+        ...scanEvents({
+          titanId,
+          types: ['titan.message'],
+        }),
+      ],
+    })
+
+    await stageChat({
+      titanId,
+      entries,
+      file: eventsFile,
+    })
+    progress.events = { entries: entries.length }
+    saveState({
+      titanId,
+      state: progress,
+    })
+  }
+
+  staged.push(eventsFile)
+
+  progress.committed = await commitHistory({
+    titanId,
+    staged,
+  })
+  saveState({
+    titanId,
+    state: progress,
+  })
+}
