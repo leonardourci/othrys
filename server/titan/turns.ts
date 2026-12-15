@@ -3,6 +3,8 @@ import { projectsFor } from '#projects/read.ts'
 
 import { createDigestContext } from './digest-context.ts'
 import { refreshLine } from './refresh-line.ts'
+import { titanNotice } from './settings-notice.ts'
+import { carryToClaude } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
@@ -275,7 +277,13 @@ export function createTitanTurns({
   }
 
   // Titan runs Othrys's own CLI without asking; every other prompt waits in Titan's chat.
-  const titanSession = ({ agent }: { agent?: AgentRef }) => {
+  const titanSession = ({
+    agent,
+    switched = false,
+  }: {
+    agent?: AgentRef
+    switched?: boolean
+  }) => {
     const opensNewSession = agent === undefined
     let contextSent = false
 
@@ -290,8 +298,8 @@ export function createTitanTurns({
           compacted,
         }) => {
           const state = loadTitan({ titanId }).state
-          const startsSession = opensNewSession && !contextSent
-          const conversation = startsSession ? conversationContext({
+          const startsSession = (opensNewSession || switched) && !contextSent
+          const conversation = opensNewSession && startsSession ? conversationContext({
             titanId,
             state,
           }) : ''
@@ -734,6 +742,37 @@ export function createTitanTurns({
           }) : undefined
         }
 
+        const switched = !agent && card?.agent && dispatch && card.agent.provider !== provider
+          && provider === providerIdOf({ harness: 'claude' }) && !startsFromSummary({ state }) ? carryToClaude({
+            agent: card.agent,
+            cwd,
+            folder: dispatch.folder,
+          }) : undefined
+
+        if (switched?.carried) {
+          agent = {
+            provider,
+            sessionId: switched.session,
+            cwd,
+            transcriptPath: switched.path,
+            host: 'othrys',
+            resume: true,
+            account: dispatch!.account,
+            loginFolder: dispatch!.folder,
+          }
+        }
+
+        if (switched) {
+          await titanNotice({
+            titanId,
+            id: `switch:${id}`,
+            at: at(),
+            text: switched.carried ? `Carried the previous agent's conversation into the new session${
+              switched.skipped.length ? `, except ${switched.skipped.join(', ')}` : ''}.`
+              : `Could not carry the previous agent's conversation: ${switched.reason}. The new session starts from its summary and the recorded conversation.`,
+          })
+        }
+
         const changedSettings = !sameChosenSettings({
           current: card?.settings,
           chosen: settings,
@@ -762,7 +801,10 @@ export function createTitanTurns({
             cwd,
             agent,
             settings,
-            ...titanSession({ agent }),
+            ...titanSession({
+              agent,
+              switched: switched?.carried,
+            }),
             env: agent?.loginFolder ? accountEnvironment({
               account: {
                 provider: candidate.harness,
