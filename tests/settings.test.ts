@@ -597,7 +597,8 @@ test(
 test(
   'Settings and the Oracle find controls by their descriptions, keywords and offered choices',
   () => {
-    const labels = ({ query }: { query: string }) => searchSettings({ query }).map(({ entry }) => entry.label)
+    const labels = ({ query }: { query: string }) => searchSettings({ query })
+      .map(({ entry }) => entry.label)
 
     expect(labels({ query: 'resize' })).toContain('Titan chat width')
     expect(labels({ query: 'homes' })).toContain('Accounts')

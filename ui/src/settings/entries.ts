@@ -97,7 +97,8 @@ export function searchSettings({
     text,
   }) => {
     const matchesText = terms.every(word => text.includes(word))
-    const matchesKeywords = keywords.every(word => entry.keywords.some(keyword => keyword.toLowerCase().startsWith(word)))
+    const matchesKeywords = keywords.every(word => entry.keywords
+      .some(keyword => keyword.toLowerCase().startsWith(word)))
 
     return matchesText && matchesKeywords ? [
       {
