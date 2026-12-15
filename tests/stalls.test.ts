@@ -72,7 +72,7 @@ const mentions = ({
 const watchedTitan = async () => {
   stallClockOffsetMs = 0
   const titan = await othrys.titan()
-  // The stall clock is shared, so a Titan left mounted keeps waking on every later test's clock jumps and slows them.
+  // Later tests advance the same stall clock and would wake this Titan again.
   onTestFinished(async () => {
     await titan.owner({
       args: [
@@ -1463,7 +1463,7 @@ const startInProject = async ({
     ],
   })
   const copy = started.agent.folder as string
-  // Removing the Titan refuses a copy holding unlanded work, and these tests leave some on purpose.
+  // This hook runs first because unlanded work in the copy blocks Titan removal.
   onTestFinished(() => rmSync(
     copy,
     {
