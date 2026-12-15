@@ -395,7 +395,7 @@ test(
     expect.assert(pointer)
     expect(words({ output: page })).toEqual([
       expect.stringMatching(/^Search: café \[full: \S+\]$/),
-      `${note} [full: ${pointer}]`,
+      expect.stringMatching(/^Read: a+… \[full: \S+\]$/),
     ])
     expect((await chat({
       titan,
@@ -435,7 +435,8 @@ test(
         'tool',
       ],
     })
-    expect(words({ output: lastTool })).toEqual([`${note} [full: ${pointer}]`])
+    expect(words({ output: page })[1].length).toBeLessThan(500)
+    expect(words({ output: lastTool })).toEqual([words({ output: page })[1]])
     expect(lastTool.newer).toBeUndefined()
   },
 )
@@ -1564,5 +1565,150 @@ test(
       reply,
     ])
     page.close()
+  },
+)
+
+test(
+  'the tool format upgrade preserves old output pointers and gives short results a pointer',
+  async () => {
+    const titan = await othrys.titan()
+    const directory = chatDir({ titanId: titan.id })
+    mkdirSync(
+      join(
+        directory,
+        'outputs',
+      ),
+      { recursive: true },
+    )
+    const input = JSON.stringify(
+      {
+        command: 'echo legacy',
+        detail: 'x'.repeat(500),
+      },
+      null,
+      2,
+    )
+    const call = `Bash: ${input}`
+    const body = JSON.stringify(call)
+    const at = '2026-01-01T00:00:00.000Z'
+    const lines = [
+      {
+        n: 1,
+        id: 'old-call',
+        at,
+        kind: 'tool',
+        text: 'Bash: {',
+        full: `2026-01.log@0+${Buffer.byteLength(body)}`,
+        src: {
+          session: 'claude-code:gone',
+          offset: 0,
+          role: 'Bash',
+          reference: 'old-call',
+          call: 'old',
+        },
+      },
+      {
+        n: 2,
+        id: 'old-result',
+        at,
+        kind: 'tool',
+        text: 'tool: completed',
+        src: {
+          session: 'claude-code:gone',
+          offset: 1,
+          role: 'tool',
+          reference: 'old-result',
+          call: 'old',
+        },
+      },
+      {
+        n: 3,
+        id: 'missing-call',
+        at,
+        kind: 'tool',
+        text: 'Read: {',
+        full: '2000-01.log@0+500',
+        src: {
+          session: 'claude-code:gone',
+          offset: 2,
+          role: 'Read',
+          reference: 'missing-call',
+          call: 'missing',
+        },
+      },
+      {
+        n: 4,
+        id: 'after-tools',
+        at,
+        kind: 'agent',
+        text: 'Finished',
+      },
+    ]
+    writeFileSync(
+      chatLogPath({ titanId: titan.id }),
+      lines.map(line => JSON.stringify(line)).join('\n') + '\n',
+    )
+    writeFileSync(
+      join(
+        directory,
+        'outputs',
+        '2026-01.log',
+      ),
+      body + '\n',
+    )
+    writeFileSync(
+      join(
+        directory,
+        'backfill.json',
+      ),
+      JSON.stringify({
+        version: 3,
+        sources: {},
+        committed: {
+          expected: 4,
+          written: 4,
+        },
+      }),
+    )
+    await backfillChat({
+      titanId: titan.id,
+      state: loadTitan({ titanId: titan.id }).state,
+    })
+    const migrated = readFileSync(
+      chatLogPath({ titanId: titan.id }),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(text => JSON.parse(text))
+    expect(migrated.map(line => line.id)).toEqual([
+      'old-call',
+      'old-result',
+      'missing-call',
+      'after-tools',
+    ])
+    expect(chatRowsReady({ titanId: titan.id })).toBe(true)
+    expect(migrated[2].summary).toMatchObject({ tool: 'Read' })
+    expect(migrated[2].full).toBe('2000-01.log@0+500')
+    expect(migrated[0].summary).toMatchObject({
+      tool: 'Bash',
+      command: 'echo legacy',
+    })
+    expect(migrated[0].full).toBe(lines[0].full)
+    expect(migrated[0].text.length).toBeLessThanOrEqual(120)
+    expect(migrated[1].full).toBeTypeOf('string')
+    expect((await chat({
+      titan,
+      args: [
+        '--expand',
+        migrated[0].full,
+      ],
+    })).text).toBe(call)
+    expect((await chat({
+      titan,
+      args: [
+        '--expand',
+        migrated[1].full,
+      ],
+    })).text).toBe('tool: completed')
   },
 )

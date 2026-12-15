@@ -5,6 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
+import { firstLine, type ToolCall } from '#titan/calls.ts'
 
 export const CHAT_KINDS = [
   'owner',
@@ -26,6 +27,7 @@ interface ChatSource {
 }
 
 export interface ChatInput {
+  summary?: ToolCall
   id: string
   at: string
   kind: ChatKind
@@ -259,12 +261,7 @@ function shapeEntry({
   outputs: Map<string, PendingOutputs>
 }): ChatLine {
   const text = redact({ text: entry.text })
-  const preview = entry.kind === 'tool'
-    ? text.split(
-      /\r\n?|\n/,
-      1,
-    )[0]
-    : text
+  const preview = entry.kind === 'tool' ? firstLine({ text }) : text
   const line: ChatLine = {
     n,
     id: entry.id,
@@ -273,11 +270,15 @@ function shapeEntry({
     text: preview,
   }
 
+  if (entry.summary) {
+    line.summary = entry.summary
+  }
+
   if (entry.src) {
     line.src = entry.src
   }
 
-  if (preview !== text) {
+  if (entry.kind === 'tool') {
     const file = `${entry.at.slice(
       0,
       7,
@@ -470,17 +471,11 @@ export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
 export function commitHistory({
   titanId,
   staged,
-  expandMessage,
+  restoreLine,
 }: {
   titanId: string
   staged: string[]
-  expandMessage?({
-    titanId,
-    pointer,
-  }: {
-    titanId: string
-    pointer: string
-  }): string
+  restoreLine?({ line }: { line: ChatLine }): ChatLine
 }): Promise<{
   expected: number
   written: number
@@ -489,30 +484,25 @@ export function commitHistory({
 
   const run = async () => {
     const lines = new Map<string, ChatLine>()
+    const outputs = new Map<string, PendingOutputs>()
 
-    for (const line of [
+    for (const saved of [
       ...staged.flatMap(file => chatLinesInFile({ path: file })),
       ...chatLinesInFile({ path }),
     ]) {
-      if (lines.has(line.id)) {
+      if (lines.has(saved.id)) {
         continue
       }
 
-      if (expandMessage && line.kind !== 'tool' && line.full) {
-        const text = expandMessage({
+      let line = restoreLine ? restoreLine({ line: saved }) : saved
+
+      if (line.kind === 'tool' && !line.full) {
+        line = shapeEntry({
           titanId,
-          pointer: line.full,
+          entry: line,
+          n: line.n,
+          outputs,
         })
-
-        if (!text.startsWith(line.text)) {
-          throw new TitanError({
-            code: 'chat_backfill_mismatch',
-            message: `Chat output ${line.full} does not match the saved preview for ${line.id}`,
-          })
-        }
-
-        line.text = text
-        delete line.full
       }
 
       lines.set(
@@ -535,6 +525,7 @@ export function commitHistory({
     const next = `${path}.next`
 
     await ensureOutputs({ titanId })
+    await flushOutputs({ outputs })
     await rm(
       next,
       { force: true },

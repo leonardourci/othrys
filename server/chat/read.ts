@@ -383,51 +383,6 @@ function textAt({
   })
 }
 
-export function expandChats({
-  titanId,
-  pointers,
-}: {
-  titanId: string
-  pointers: string[]
-}): Map<string, string> {
-  const files = new Map<string, number>()
-  const texts = new Map<string, string>()
-
-  try {
-    for (const pointer of pointers) {
-      const parts = pointerParts({ pointer })
-      const { file } = parts
-      let fd = files.get(file)
-
-      if (fd === undefined) {
-        fd = openOutput({
-          titanId,
-          file,
-        })
-        files.set(
-          file,
-          fd,
-        )
-      }
-
-      texts.set(
-        pointer,
-        textAt({
-          fd,
-          pointer,
-          ...parts,
-        }),
-      )
-    }
-  } finally {
-    for (const fd of files.values()) {
-      closeSync(fd)
-    }
-  }
-
-  return texts
-}
-
 export function expandChat({
   titanId,
   pointer,
