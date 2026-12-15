@@ -623,8 +623,11 @@ test(
       'Keep logs for',
       'Log size limit',
     ]))
+    expect(labels({ query: 'debugging size limit' })).toEqual(['Log size limit'])
     expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
-    expect(labels({ query: 'folder' })).toContain('Accounts')
+    const folderMatches = labels({ query: 'folder' })
+    expect(folderMatches).toContain('Accounts')
+    expect(folderMatches).not.toContain('Logging')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {
         entry: { label: 'Interface text size' },
