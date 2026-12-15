@@ -565,3 +565,45 @@ export function migrateDevelopmentUpgradeChannel(): string | undefined {
 
   return 'Renamed upgradeChannel development to canary'
 }
+
+export function migrateFocusModeDefault(): string | undefined {
+  const marker = join(
+    othrysHome(),
+    'focus-mode-default-v1',
+  )
+
+  if (existsSync(marker)) {
+    return undefined
+  }
+
+  const read = readSettingsFile()
+
+  if (read.issue) {
+    return undefined
+  }
+
+  const enabled = !read.document.global.focusMode
+
+  if (enabled) {
+    updateSettingsFile({
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      update: ({ document }) => ({
+        ...document,
+        global: {
+          ...document.global,
+          focusMode: true,
+        },
+      }),
+    })
+  }
+
+  replaceFile({
+    path: marker,
+    text: '1\n',
+  })
+
+  return enabled ? 'Enabled Focus mode for existing settings' : undefined
+}
