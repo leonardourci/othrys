@@ -879,6 +879,32 @@ describe(
             blocks: [{ text: 'keep this' }],
           },
         ])
+
+        const transferable = written({
+          budget: 150,
+          context: [
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'keep the question',
+                },
+                ...Array.from(
+                  { length: 20 },
+                  () => ({
+                    type: 'opaque' as const,
+                    native: 'input_file',
+                  }),
+                ),
+              ],
+            },
+          ],
+        })
+
+        expect(transferable.back.context).toMatchObject([{ blocks: [{ text: 'keep the question' }] }])
+        expect(transferable.skipped).toEqual(['input_file'])
       },
     )
 
@@ -953,6 +979,44 @@ describe(
         expect(skipped).toEqual([
           'web_search_call',
           'input_file',
+        ])
+        const compacted = written({
+          budget: 100_000,
+          context: [
+            {
+              kind: 'compaction',
+              summary: 'Summary',
+              extra: [
+                {
+                  type: 'image',
+                  url: 'https://example.org/diagram.png',
+                },
+                {
+                  type: 'tool_result',
+                  id: 'earlier',
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'old result',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(compacted.skipped).toEqual(['tool_result'])
+        expect(compacted.back.context).toMatchObject([
+          {
+            summary: 'Summary',
+            extra: [
+              {
+                type: 'image',
+                url: 'https://example.org/diagram.png',
+              },
+            ],
+          },
         ])
         expect(transcript[1].message.content).toEqual([
           {
@@ -1159,7 +1223,7 @@ describe(
     )
 
     test(
-      'says why when the transcript holds nothing it can write',
+      'distinguishes an empty conversation from a failure to write the Claude session',
       () => {
         const folder = mkdtempSync(join(
           tmpdir(),
@@ -1195,6 +1259,36 @@ describe(
         })).toEqual({
           carried: false,
           reason: 'it has no transferable conversation',
+        })
+
+        writeFileSync(
+          transcript,
+          JSON.stringify({
+            type: 'response_item',
+            payload: {
+              type: 'message',
+              role: 'user',
+              content: [
+                {
+                  type: 'input_text',
+                  text: 'carry this',
+                },
+              ],
+            },
+          }),
+        )
+
+        expect(carryToClaude({
+          agent: {
+            provider: 'codex',
+            sessionId: 'old',
+            transcriptPath: transcript,
+          },
+          cwd: '/tmp/carry-cwd',
+          folder: transcript,
+        })).toEqual({
+          carried: false,
+          reason: expect.stringContaining('could not write the Claude session'),
         })
       },
     )

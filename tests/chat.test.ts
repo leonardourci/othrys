@@ -3041,7 +3041,10 @@ test(
     )
     expect(written).toContain('remember the codename')
     expect(written).toContain('Noted: Bluebird.')
-    expect(loadTitan({ titanId: titan.id }).state.titanMessages!.some(message => message.text?.startsWith('Carried the previous agent'))).toBe(true)
+    await until({
+      what: 'the conversation carry notice',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text?.startsWith('Carried the previous agent')) ?? false,
+    })
     page.close()
   },
 )
@@ -3120,9 +3123,10 @@ test.each([
     })
     const fresh = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
     expect(fresh.resumed).toBe(false)
-    const messages = loadTitan({ titanId: titan.id }).state.titanMessages
-
-    expect(messages?.some(message => message.text?.includes(reason))).toBe(true)
+    await until({
+      what: 'the reason Claude started fresh',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text?.includes(reason)) ?? false,
+    })
     page.close()
   },
 )

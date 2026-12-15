@@ -60,7 +60,7 @@ function claudeTurns({ entries }: { entries: ConversationEntry[] }) {
         })
       }
 
-      blocks.push(...(entry.extra ?? []).filter(block => block.type === 'image'))
+      blocks.push(...(entry.extra ?? []))
 
       return blocks.length ? [
         {
@@ -72,16 +72,10 @@ function claudeTurns({ entries }: { entries: ConversationEntry[] }) {
       ] : []
     }
 
-    const blocks: ConversationBlock[] = entry.blocks.filter(block => block.type !== 'opaque')
-
-    if (!blocks.length) {
-      return []
-    }
-
     return [
       {
         role: entry.role === 'assistant' ? 'assistant' as const : 'user' as const,
-        blocks,
+        blocks: entry.blocks,
         at: entry.at,
         summary: false,
       },
@@ -171,33 +165,62 @@ export function writeClaudeSession({
     session,
     folder,
   })
-  const fitted = fitConversation({
-    context,
-    budget,
-  })
   const skipped = new Set<string>()
+  const supported = (block: ConversationBlock) => {
+    if (block.type !== 'opaque') {
+      return true
+    }
 
-  for (const entry of context) {
+    skipped.add(block.native)
+    return false
+  }
+  const transferable = context.flatMap((entry): ConversationEntry[] => {
     if (entry.kind === 'unsupported') {
       skipped.add(entry.native)
-      continue
+      return []
     }
 
-    const blocks = entry.kind === 'message' ? entry.blocks : entry.extra ?? []
-
-    for (const block of blocks) {
-      if (block.type === 'opaque') {
-        skipped.add(block.native)
-      } else if (block.type === 'tool_result') {
-        for (const part of block.output) {
-          if (part.type === 'opaque') {
-            skipped.add(part.native)
-          }
-        }
+    const source = entry.kind === 'message' ? entry.blocks : entry.extra ?? []
+    const blocks = source.filter(supported).map(block => {
+      if (block.type !== 'tool_result') {
+        return block
       }
-    }
-  }
 
+      return {
+        ...block,
+        output: block.output.filter(supported),
+      }
+    })
+
+    if (entry.kind === 'compaction') {
+      const extra = blocks.filter(block => {
+        if (block.type === 'image') {
+          return true
+        }
+
+        skipped.add(block.type)
+        return false
+      })
+
+      return [
+        {
+          ...entry,
+          extra,
+        },
+      ]
+    }
+
+    return [
+      {
+        ...entry,
+        blocks,
+      },
+    ]
+  })
+  const fitted = fitConversation({
+    context: transferable,
+    budget,
+  })
   let parent: string | null = null
   const grouped = keepAdjacentToolPairs({ turns: claudeTurns({ entries: fitted }) })
 
