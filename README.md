@@ -13,6 +13,8 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ![Othrys](docs/media/othrys.png)
 
+![Othrys board with Titan chat: a worker is steered, opens a pull request and merges](docs/media/othrys-demo.gif)
+
 ## What's inside
 
 - **Tasks and workers** track updates, replies and pull request links on task cards. Workers can use isolated copies of your repositories.
