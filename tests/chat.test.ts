@@ -347,6 +347,8 @@ test(
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
     expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
+    expect(before.received[0]).toContain('Refresh: your memory files are listed above')
+    expect(after.received[0]).not.toContain('Refresh:')
     expect(after.received[0]).toContain('Changes since your previous digest')
     expect(after.received[0]).not.toContain('Task cards (all open cards):')
     expect(heard({
@@ -3207,6 +3209,8 @@ test.each([
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
     expect(snapshot).toContain('titan.log')
+    expect(snapshot).toContain(`Refresh: your memory files are listed above and yours is ${memoryPath({ file: `titans/${titan.id}.md` })}`)
+    expect(snapshot).toContain('othrys-use-cli')
     await until({
       what: 'the post-compaction turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
