@@ -744,38 +744,24 @@ export function createTitanTurns({
 
         const switchFrom = card?.agent
         const switchingToClaude = switchFrom?.provider !== provider && provider === providerIdOf({ harness: 'claude' })
-        let carriedConversation = false
-
-        if (!agent && switchFrom && dispatch && switchingToClaude
-          && !startsFromSummary({ state })) {
-          const switched = carryToClaude({
+        const switched = switchFrom && dispatch && switchingToClaude && !startsFromSummary({ state })
+          ? carryToClaude({
             agent: switchFrom,
             cwd,
             folder: dispatch.folder,
-          })
-          carriedConversation = switched.carried
+          }) : undefined
 
-          if (switched.carried) {
-            agent = {
-              provider,
-              sessionId: switched.session,
-              cwd,
-              transcriptPath: switched.path,
-              host: 'othrys',
-              resume: true,
-              account: dispatch.account,
-              loginFolder: dispatch.folder,
-            }
+        if (switched?.carried && dispatch) {
+          agent = {
+            provider,
+            sessionId: switched.session,
+            cwd,
+            transcriptPath: switched.path,
+            host: 'othrys',
+            resume: true,
+            account: dispatch.account,
+            loginFolder: dispatch.folder,
           }
-
-          await titanNotice({
-            titanId,
-            id: `switch:${id}`,
-            at: at(),
-            text: switched.carried ? `Carried the previous agent's conversation into the new session${
-              switched.skipped.length ? `, except ${switched.skipped.join(', ')}` : ''}.`
-              : `Could not carry the previous agent's conversation: ${switched.reason}. The new session starts from its summary and the recorded conversation.`,
-          })
         }
 
         const changedSettings = !sameChosenSettings({
@@ -808,7 +794,7 @@ export function createTitanTurns({
             settings,
             ...titanSession({
               agent,
-              switched: carriedConversation,
+              switched: switched?.carried,
             }),
             env: agent?.loginFolder ? accountEnvironment({
               account: {
@@ -855,7 +841,7 @@ export function createTitanTurns({
               actor,
             }
 
-            if (previousAgent && !agent) {
+            if (previousAgent && (!agent || switched?.carried)) {
               harvestTranscripts({
                 writer,
                 cardIds: [TITAN_CARD],
@@ -950,6 +936,18 @@ export function createTitanTurns({
           session: prepared,
         })
         prepared = undefined
+
+        if (switched) {
+          const exceptions = switched.carried && switched.skipped.length ? `, except ${switched.skipped.join(', ')}` : ''
+          await titanNotice({
+            titanId,
+            id: `switch:${id}`,
+            at: at(),
+            text: switched.carried ? `Carried the previous agent's conversation into the new session${exceptions}.`
+              : `Could not carry the previous agent's conversation: ${switched.reason}. Starting fresh with available context.`,
+          })
+        }
+
         const down = loadTitan({ titanId }).state.titanStatus
 
         if (down?.state === 'down') {

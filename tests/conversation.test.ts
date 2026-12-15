@@ -775,6 +775,42 @@ describe(
           calls: [],
           results: [],
         })
+        const images = written({
+          budget: 100_000,
+          context: [
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'image',
+                  mediaType: 'image/png',
+                  data: 'iVBORw0KGgo=',
+                },
+                {
+                  type: 'image',
+                  url: 'https://example.org/image.png',
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(images.back.context).toMatchObject([
+          {
+            blocks: [
+              {
+                type: 'image',
+                mediaType: 'image/png',
+                data: 'iVBORw0KGgo=',
+              },
+              {
+                type: 'image',
+                url: 'https://example.org/image.png',
+              },
+            ],
+          },
+        ])
       },
     )
 
@@ -1026,6 +1062,52 @@ describe(
     )
 
     test(
+      'an unsupported block alone does not separate a tool call from its result',
+      () => {
+        const {
+          skipped,
+          back,
+        } = written({
+          budget: 100_000,
+          context: [
+            call({ id: 'read' }),
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'opaque',
+                  native: 'server_tool_use',
+                },
+              ],
+            },
+            result({ id: 'read' }),
+          ],
+        })
+
+        expect(skipped).toEqual(['server_tool_use'])
+        expect(back.context).toMatchObject([
+          {
+            blocks: [
+              {
+                type: 'tool_call',
+                id: 'read',
+              },
+            ],
+          },
+          {
+            blocks: [
+              {
+                type: 'tool_result',
+                id: 'read',
+              },
+            ],
+          },
+        ])
+      },
+    )
+
+    test(
       'drops a call whose result is not in the next turn and names it',
       () => {
         const {
@@ -1059,6 +1141,23 @@ describe(
 describe(
   'carrying a previous session to Claude',
   () => {
+    test(
+      'explains why a session without a transcript starts fresh',
+      () => {
+        expect(carryToClaude({
+          agent: {
+            provider: 'codex',
+            sessionId: 'old',
+          },
+          cwd: '/tmp/carry-cwd',
+          folder: tmpdir(),
+        })).toEqual({
+          carried: false,
+          reason: 'its transcript is not available',
+        })
+      },
+    )
+
     test(
       'says why when the transcript holds nothing it can write',
       () => {

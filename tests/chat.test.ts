@@ -3029,6 +3029,8 @@ test(
     })
     const claude = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
     expect(claude.resumed).toBe(true)
+    expect(claude.received[0]).toContain(`Refresh: your memory file is ${memoryPath({ file: `titans/${titan.id}.md` })}`)
+    expect(claude.received[0]).not.toContain('Conversation context:')
     const written = readFileSync(
       transcriptPath({
         cwd: claude.cwd,

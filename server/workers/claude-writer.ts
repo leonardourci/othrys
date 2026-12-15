@@ -72,10 +72,16 @@ function claudeTurns({ entries }: { entries: ConversationEntry[] }) {
       ] : []
     }
 
+    const blocks: ConversationBlock[] = entry.blocks.filter(block => block.type !== 'opaque')
+
+    if (!blocks.length) {
+      return []
+    }
+
     return [
       {
         role: entry.role === 'assistant' ? 'assistant' as const : 'user' as const,
-        blocks: entry.blocks,
+        blocks,
         at: entry.at,
         summary: false,
       },
@@ -93,46 +99,34 @@ const onlyOf = ({
   type: string
 }) => blocks.every(block => block.type === type)
 
-// Claude wants a tool result in the turn right after its call: parallel calls share one assistant turn and their results one user turn, and a call whose result does not follow goes with it.
-function adjacent({ turns }: { turns: ClaudeTurn[] }): {
+function groupParallelTools({ turns }: { turns: ClaudeTurn[] }) {
+  const merged: ClaudeTurn[] = []
+
+  for (const turn of turns) {
+    const last = merged.at(-1)
+    const type = turn.role === 'assistant' ? 'tool_call' : 'tool_result'
+
+    if (last?.role === turn.role && onlyOf({
+      blocks: turn.blocks,
+      type,
+    }) && onlyOf({
+      blocks: last.blocks,
+      type,
+    })) {
+      last.blocks.push(...turn.blocks)
+    } else {
+      merged.push(turn)
+    }
+  }
+
+  return merged
+}
+
+function keepAdjacentToolPairs({ turns }: { turns: ClaudeTurn[] }): {
   turns: ClaudeTurn[]
   dropped: boolean
 } {
-  const merged = turns.reduce<ClaudeTurn[]>(
-    (
-      all,
-      turn,
-    ) => {
-      const last = all.at(-1)
-      const type = turn.role === 'assistant' ? 'tool_call' : 'tool_result'
-      const joins = last?.role === turn.role && !last.summary && !turn.summary
-      && onlyOf({
-        blocks: turn.blocks,
-        type,
-      }) && onlyOf({
-        blocks: last.blocks,
-        type,
-      })
-
-      if (joins) {
-        last.blocks = [
-          ...last.blocks,
-          ...turn.blocks,
-        ]
-
-        return all
-      }
-
-      return [
-        ...all,
-        {
-          ...turn,
-          blocks: [...turn.blocks],
-        },
-      ]
-    },
-    [],
-  )
+  const merged = groupParallelTools({ turns })
   const misplaced = new Set<string>()
 
   for (const [
@@ -205,7 +199,7 @@ export function writeClaudeSession({
   }
 
   let parent: string | null = null
-  const grouped = adjacent({ turns: claudeTurns({ entries: fitted }) })
+  const grouped = keepAdjacentToolPairs({ turns: claudeTurns({ entries: fitted }) })
 
   if (grouped.dropped) {
     skipped.add('tool calls without an adjacent result')
