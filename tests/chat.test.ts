@@ -326,12 +326,14 @@ async function prepareRefreshFiles({ titanId }: { titanId: string }) {
   )
   await appendChat({
     titanId,
-    entries: [{
-      id: randomUUID(),
-      at: new Date().toISOString(),
-      kind: 'owner',
-      text: 'Older chat text that stays on disk.',
-    }],
+    entries: [
+      {
+        id: randomUUID(),
+        at: new Date().toISOString(),
+        kind: 'owner',
+        text: 'Older chat text that stays on disk.',
+      },
+    ],
   })
   const memory = memoryPath({ file: `titans/${titanId}.md` })
   mkdirSync(
