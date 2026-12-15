@@ -5,7 +5,7 @@ import { expandChat, readChat } from './read.ts'
 
 const lineText = ({ line }: { line: ChatLine }) =>
   `${line.n} ${line.at} ${line.kind} ${line.text.replaceAll(
-    '\n',
+    /\r\n?|\n/g,
     ' ',
   )}${line.full ? ` [full: ${line.full}]` : ''}`
 

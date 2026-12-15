@@ -13,17 +13,13 @@ import { appendChat, chatDir, type ChatInput } from './log.ts'
 import { readChat } from './read.ts'
 
 const CATCH_UP_OVERLAP_MS = 60_000
-// With no saved checkpoint, the log's last entry is the best guess; an hour covers entries timed a little before it.
-const FIRST_OVERLAP_MS = 3_600_000
 
 const checkpointPath = ({ titanId }: { titanId: string }) => join(
   chatDir({ titanId }),
   'recovered.json',
 )
 
-// When the last startup catch-up began: what Titan did after it is either logged live or found by the next catch-up,
-// whatever pages were shown in between.
-function readCheckpoint({ titanId }: { titanId: string }): number | undefined {
+function lastRecoveryStartedAt({ titanId }: { titanId: string }): number | undefined {
   const path = checkpointPath({ titanId })
 
   if (!existsSync(path)) {
@@ -172,20 +168,21 @@ export async function catchUpChat({
   initialSpool: Promise<void>
   state(): TitanState
 }): Promise<void> {
-  const last = readChat({
+  const first = readChat({
     titanId,
+    after: 0,
     limit: 1,
   }).lines[0]
 
-  if (!last) {
+  if (!first) {
     return
   }
 
   await initialSpool
   const startedAt = Date.now()
-  const checkpoint = readCheckpoint({ titanId })
+  const checkpoint = lastRecoveryStartedAt({ titanId })
   const from = new Date(checkpoint === undefined
-    ? Date.parse(last.at) - FIRST_OVERLAP_MS
+    ? Date.parse(first.at)
     : checkpoint - CATCH_UP_OVERLAP_MS)
   const events = [
     ...scanEvents({

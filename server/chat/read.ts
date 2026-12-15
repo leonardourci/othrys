@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { TitanError } from '#store/errors.ts'
-import { chatLogPath, outputsPath, type ChatKind, type ChatLine } from './log.ts'
+import { chatLogPath, outputsPath, parseChatLine, type ChatKind, type ChatLine } from './log.ts'
 
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
@@ -56,22 +56,6 @@ function readAt({
   return buffer
 }
 
-const parse = ({ text }: { text: string }): ChatLine | undefined => {
-  if (!text) {
-    return undefined
-  }
-
-  try {
-    return JSON.parse(text) as ChatLine
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      return undefined
-    }
-
-    throw error
-  }
-}
-
 function* forwardLines({
   fd,
   size,
@@ -109,7 +93,7 @@ function* forwardLines({
         break
       }
 
-      const line = parse({ text: part })
+      const line = parseChatLine({ text: part })
 
       if (line) {
         yield {
@@ -125,7 +109,7 @@ function* forwardLines({
     position = end
   }
 
-  const last = parse({ text: rest + decoder.end() })
+  const last = parseChatLine({ text: rest + decoder.end() })
 
   if (last) {
     yield {
@@ -214,7 +198,7 @@ export function readChat({
     const lines: ChatLine[] = []
 
     if (after !== undefined) {
-      const start = offsetOf({
+      const start = after === 0 ? 0 : offsetOf({
         fd,
         size,
         n: after + 1,
@@ -226,14 +210,16 @@ export function readChat({
         size,
         start,
       })) {
+        if (!accept({ line })) {
+          continue
+        }
+
         if (lines.length === wanted) {
           newer = lines.at(-1)?.n
           break
         }
 
-        if (accept({ line })) {
-          lines.push(line)
-        }
+        lines.push(line)
       }
 
       return {
@@ -263,18 +249,22 @@ export function readChat({
         }),
         carry,
       ])
+      end = start
       const newline = start === 0 ? -1 : joined.indexOf(10)
-      const body = start === 0 ? joined : joined.subarray(newline + 1)
+
+      if (start > 0 && newline < 0) {
+        carry = joined
+        continue
+      }
 
       carry = start === 0 ? Buffer.alloc(0) : joined.subarray(
         0,
-        newline < 0 ? joined.length : newline,
+        newline,
       )
-      end = start
+      const body = joined.subarray(newline + 1).toString('utf8')
 
-      for (const part of (newline < 0 && start > 0 ? '' : body.toString('utf8')).split('\n')
-        .reverse()) {
-        const line = parse({ text: part })
+      for (const part of body.split('\n').reverse()) {
+        const line = parseChatLine({ text: part })
 
         if (line && (before === undefined || line.n < before) && accept({ line })) {
           lines.unshift(line)

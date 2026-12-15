@@ -264,16 +264,16 @@ test(
   },
 )
 
-test(
-  'a restart fills what Titan said while no screen was open, even after a later page reached the log, and adds nothing twice',
-  async () => {
+test.each([false, true])(
+  'a restart recovers an unseen turn once after a later page was logged (prior recovery: %s)',
+  async priorRecovery => {
     const titan = await othrys.titan()
     const page = await titan.page()
     await page.send({
       name: 'thread',
       args: ['$titan'],
     })
-    await converse({
+    const liveSession = await converse({
       titan,
       turns: [
         {
@@ -287,24 +287,41 @@ test(
       check: async () => ((await chat({ titan })).lines ?? []).length === 2,
     })
     page.close()
-    await othrys.restart({ restored: titan })
+
+    if (priorRecovery) {
+      await othrys.restart({ restored: titan })
+    }
+
+    const unseen = 'while nobody looked'
     othrys.claude.plan({
       titan: titan.id,
-      text: 'while nobody looked',
+      text: unseen,
       reply: 'unseen reply',
     })
-    const resumed = await titan.chat({ text: 'while nobody looked' })
+    const session = priorRecovery ? await titan.chat({ text: unseen }) : liveSession
+
+    if (!priorRecovery) {
+      await titan.owner({
+        args: [
+          'titan',
+          'send',
+          '--text',
+          unseen,
+        ],
+      })
+    }
+
     await until({
       what: 'Titan to answer with no screen open',
-      check: () => resumed.answered === 1,
+      check: () => session.answered === (priorRecovery ? 1 : 2),
     })
-    // A later page reached the log first, far ahead of the unseen turn.
+    const threeHoursLater = new Date(Date.now() + 3 * 3_600_000)
     await appendChat({
       titanId: titan.id,
       entries: [
         {
           id: 'later-page',
-          at: new Date(Date.now() + 3 * 3_600_000).toISOString(),
+          at: threeHoursLater.toISOString(),
           kind: 'milestone',
           text: 'A later page',
         },
@@ -354,7 +371,7 @@ test(
           id: 'milestone-1',
           kind: 'milestone',
           at,
-          text: 'Review finished',
+          text: 'Review\r\nfinished',
         },
       ],
     })
@@ -386,6 +403,19 @@ test(
       ],
     })
     expect(words({ output: next })).toEqual(['Review finished'])
+    const lastTool = await chat({
+      titan,
+      args: [
+        '--after',
+        '1',
+        '--limit',
+        '1',
+        '--kinds',
+        'tool',
+      ],
+    })
+    expect(words({ output: lastTool })).toEqual([`${note} [full: ${pointer}]`])
+    expect(lastTool.newer).toBeUndefined()
   },
 )
 

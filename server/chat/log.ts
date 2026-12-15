@@ -78,6 +78,22 @@ interface Known {
 const writeQueues = new Map<string, Promise<number>>()
 const known = new Map<string, Known>()
 
+export function parseChatLine({ text }: { text: string }): ChatLine | undefined {
+  if (!text) {
+    return undefined
+  }
+
+  try {
+    return JSON.parse(text) as ChatLine
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return undefined
+    }
+
+    throw error
+  }
+}
+
 // ponytail: reads the whole log once per process to learn the last number and every id; index the ids if logs outgrow memory.
 function load({ path }: { path: string }): Known {
   const found = known.get(path)
@@ -100,20 +116,10 @@ function load({ path }: { path: string }): Known {
     state.needsNewline = contents.length > 0 && !contents.endsWith('\n')
 
     for (const text of contents.split('\n')) {
-      if (!text) {
+      const line = parseChatLine({ text })
+
+      if (!line) {
         continue
-      }
-
-      let line: ChatLine
-
-      try {
-        line = JSON.parse(text) as ChatLine
-      } catch (error) {
-        if (error instanceof SyntaxError) {
-          continue
-        }
-
-        throw error
       }
 
       state.n = Math.max(
