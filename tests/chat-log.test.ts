@@ -943,13 +943,14 @@ test(
   },
 )
 
-// Every row a Titan page pages back through, newest page first, until nothing older remains.
 function pagedRows({
   titanId,
   fromTranscript,
+  restoreAfterFirstPage,
 }: {
   titanId: string
   fromTranscript: boolean
+  restoreAfterFirstPage?: string
 }) {
   const { state } = loadTitan({ titanId })
   const rows: string[] = []
@@ -971,13 +972,20 @@ function pagedRows({
       thinking: false,
     })
 
-    rows.unshift(...conversation.entries.map(entry => `${entry.role}: ${entry.text.slice(
-      0,
-      40,
-    )}`))
+    rows.unshift(...conversation.entries.map(entry => `${entry.role}: ${entry.text}`))
     before = page.older
     pages++
+
+    if (pages === 1 && restoreAfterFirstPage) {
+      expect(before).toMatch(/^n(?:\d+\.)?L\d+;/)
+      renameSync(
+        `${restoreAfterFirstPage}.deleted`,
+        restoreAfterFirstPage,
+      )
+    }
   } while (before && pages < 50)
+
+  expect(before).toBeUndefined()
 
   return {
     rows,
@@ -1003,16 +1011,43 @@ test(
       ),
     })
 
-    // A restart on a Titan whose backfill has not run is a first start after an upgrade.
+    const progress = join(
+      chatDir({ titanId: titan.id }),
+      'backfill.json',
+    )
     rmSync(
-      join(
-        othrysHome(),
-        'titans',
-        titan.id,
-        'chat',
-        'backfill.json',
-      ),
+      progress,
       { force: true },
+    )
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the first import to finish',
+      check: () => chatRowsReady({ titanId: titan.id }),
+    })
+    const logPath = chatLogPath({ titanId: titan.id })
+    const oldLines = readFileSync(
+      logPath,
+      'utf8',
+    ).trimEnd().split('\n').map(text => {
+      const line = JSON.parse(text) as { src?: unknown }
+      delete line.src
+
+      return JSON.stringify(line)
+    })
+    writeFileSync(
+      logPath,
+      `${oldLines.join('\n')}\n`,
+    )
+    writeFileSync(
+      progress,
+      JSON.stringify({
+        version: 1,
+        sources: {},
+        committed: {
+          expected: oldLines.length,
+          written: oldLines.length,
+        },
+      }),
     )
     await othrys.restart({ restored: titan })
     await until({
@@ -1020,7 +1055,7 @@ test(
       check: () => chatRowsReady({ titanId: titan.id }),
     })
 
-    const fromLog = pagedRows({
+    const withTranscript = pagedRows({
       titanId: titan.id,
       fromTranscript: false,
     })
@@ -1028,8 +1063,8 @@ test(
       titanId: titan.id,
       fromTranscript: true,
     })
-    expect(fromLog.pages).toBeGreaterThan(1)
-    expect(fromLog.rows).toEqual(fromTranscript.rows)
+    expect(withTranscript.pages).toBeGreaterThan(1)
+    expect(withTranscript.rows).toEqual(fromTranscript.rows)
 
     const path = transcriptPath({
       cwd: session.cwd,
@@ -1040,16 +1075,26 @@ test(
       path,
       `${path}.deleted`,
     )
+    const afterDeletion = pagedRows({
+      titanId: titan.id,
+      fromTranscript: false,
+    })
+    expect(afterDeletion.pages).toBeGreaterThan(1)
+    expect(afterDeletion.rows).toEqual(fromTranscript.rows)
     expect(pagedRows({
       titanId: titan.id,
       fromTranscript: false,
+      restoreAfterFirstPage: path,
     }).rows).toEqual(fromTranscript.rows)
   },
 )
 
-test(
-  'appending to a log longer than the window the writer reads keeps numbering and skips a recent repeat',
-  async () => {
+test.each([
+  { oversized: false },
+  { oversized: true },
+])(
+  'appending to a long log keeps numbering and skips a recent repeat (oversized last line: $oversized)',
+  async ({ oversized }) => {
     const titan = await othrys.titan()
     const directory = join(
       othrysHome(),
@@ -1062,6 +1107,7 @@ test(
       { recursive: true },
     )
     const padding = 'x'.repeat(280)
+    const largeTool = oversized ? 'x'.repeat(5 * 1024 * 1024) : undefined
     const lines = Array.from(
       { length: 16000 },
       (
@@ -1071,8 +1117,8 @@ test(
         n: index + 1,
         id: `old-${index}`,
         at: '2026-01-01T00:00:00.000Z',
-        kind: 'agent',
-        text: padding,
+        kind: oversized && index === 15999 ? 'tool' : 'agent',
+        text: index === 15999 ? largeTool ?? padding : padding,
       }),
     )
     writeFileSync(

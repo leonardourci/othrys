@@ -22,8 +22,7 @@ interface SourceState {
   unavailable?: string
 }
 
-// Version 2 lines carry what a page needs to rebuild their rows; a state from before it is staged again.
-export const BACKFILL_VERSION = 2
+const BACKFILL_VERSION = 2
 
 interface BackfillState {
   version: number
@@ -45,7 +44,7 @@ const statePath = ({ titanId }: { titanId: string }) => join(
   'backfill.json',
 )
 
-function readState({ titanId }: { titanId: string }): BackfillState {
+export function readBackfillState({ titanId }: { titanId: string }): BackfillState {
   const path = statePath({ titanId })
 
   if (existsSync(path)) {
@@ -328,7 +327,7 @@ export async function backfillChat({
   titanId: string
   state: TitanState
 }): Promise<void> {
-  const progress = readState({ titanId })
+  const progress = readBackfillState({ titanId })
 
   if (progress.committed) {
     return

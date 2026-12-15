@@ -938,8 +938,6 @@ function readNative({
 
 const GAP_BYTES = 256 * 1024
 
-// The rows Titan's thread shows from the chat log, with the transcript's rows the log has not caught up to. A cursor
-// names the line the page stops before.
 function logPage({
   titanId,
   card,
@@ -1074,7 +1072,6 @@ type ThreadRead = {
   selectedSession?: boolean
   allTraces?: boolean
   saved?: boolean
-  // Read the transcript even where the chat log could answer.
   fromTranscript?: boolean
 }
 
@@ -1167,23 +1164,23 @@ function readThreadPage(
   // A cursor naming a session this thread no longer pages reads no transcript.
   const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
-  const logReady = card.id === TITAN_CARD && !allTraces && !thinking && !saved && !selectedSession
-    && !fromTranscript && chatRowsReady({ titanId })
+  const canReadLog = card.id === TITAN_CARD && !allTraces && !thinking && !saved && !selectedSession && !fromTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
-  const currentGone = sources[0]?.path === undefined || !existsSync(sources[0].path)
   let loggedRows: ReturnType<typeof logPage> | undefined
   let missingHistory = false
 
-  // The transcript answers while it can; the log answers where it is gone, and for pages a log cursor names.
-  const fromLogStart = nativeCursor === undefined && currentGone && sourceCursor === undefined
+  const firstPage = nativeCursor === undefined && sourceCursor === undefined
+  const fromLogStart = canReadLog && firstPage && (!sources[0]?.path || !existsSync(sources[0].path))
 
-  if (logCursor !== undefined || fromLogStart) {
-    loggedRows = logReady ? logPage({
+  if ((logCursor !== undefined || fromLogStart) && canReadLog && chatRowsReady({ titanId })) {
+    loggedRows = logPage({
       titanId,
       card,
       cursor: logCursor,
       enough: ({ found }) => nativePageReady({ items: found }),
-    }) : logCursor === undefined ? undefined : { candidates: [] }
+    })
+  } else if (logCursor !== undefined) {
+    loggedRows = { candidates: [] }
   }
 
   if (loggedRows) {
@@ -1274,7 +1271,7 @@ function readThreadPage(
     }
   }
 
-  if (!loggedRows && logReady && missingHistory && !earlierNative) {
+  if (!loggedRows && missingHistory && !earlierNative && canReadLog && chatRowsReady({ titanId })) {
     const fallback = readLogRowsBefore({
       titanId,
       at: candidates.find(candidate => candidate.native)?.item.at,

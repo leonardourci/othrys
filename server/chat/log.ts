@@ -15,7 +15,6 @@ export const CHAT_KINDS = [
 
 export type ChatKind = typeof CHAT_KINDS[number]
 
-// What a transcript entry needs to come back as the row it was.
 interface ChatSource {
   session: string
   offset: number
@@ -107,9 +106,42 @@ export function parseChatLine({ text }: { text: string }): ChatLine | undefined 
   }
 }
 
-// The last number and the ids of the log's newest lines, enough to skip an entry a replay or an overlapping catch-up hands
-// over again. Older ids are not read: that would stall the server for as long as the log is long.
 const KNOWN_TAIL_BYTES = 4 * 1024 * 1024
+
+export function readAt({
+  fd,
+  start,
+  end,
+}: {
+  fd: number
+  start: number
+  end: number
+}): Buffer {
+  const buffer = Buffer.alloc(end - start)
+
+  let offset = 0
+
+  while (offset < buffer.length) {
+    const count = readSync(
+      fd,
+      buffer,
+      offset,
+      buffer.length - offset,
+      start + offset,
+    )
+
+    if (!count) {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: 'Chat file ended during the read',
+      })
+    }
+
+    offset += count
+  }
+
+  return buffer
+}
 
 function load({ path }: { path: string }): Known {
   const found = known.get(path)
@@ -126,24 +158,36 @@ function load({ path }: { path: string }): Known {
 
   if (existsSync(path)) {
     const size = statSync(path).size
-    const start = Math.max(
-      0,
-      size - KNOWN_TAIL_BYTES,
-    )
+    let start = size
     const fd = openSync(
       path,
       'r',
     )
-    const buffer = Buffer.alloc(size - start)
+    let buffer: Buffer = Buffer.alloc(0)
 
     try {
-      readSync(
-        fd,
-        buffer,
-        0,
-        buffer.length,
-        start,
-      )
+      while (start > 0) {
+        const end = start
+        start = Math.max(
+          0,
+          end - KNOWN_TAIL_BYTES,
+        )
+        const chunk = readAt({
+          fd,
+          start,
+          end,
+        })
+        buffer = buffer.length ? Buffer.concat([
+          chunk,
+          buffer,
+        ]) : chunk
+        const newline = buffer.indexOf(10)
+
+        if (start > 0 && newline >= 0 && newline < buffer.length - 1) {
+          buffer = buffer.subarray(newline + 1)
+          break
+        }
+      }
     } finally {
       closeSync(fd)
     }
@@ -151,8 +195,7 @@ function load({ path }: { path: string }): Known {
     const contents = buffer.toString('utf8')
     state.needsNewline = contents.length > 0 && !contents.endsWith('\n')
 
-    // A window that starts inside a line drops that line's torn head.
-    for (const text of contents.split('\n').slice(start > 0 ? 1 : 0)) {
+    for (const text of contents.split('\n')) {
       const line = parseChatLine({ text })
 
       if (!line) {
@@ -225,7 +268,10 @@ function shapeEntry({
     at: entry.at,
     kind: entry.kind,
     text: preview,
-    ...entry.src ? { src: entry.src } : {},
+  }
+
+  if (entry.src) {
+    line.src = entry.src
   }
 
   if (preview !== text) {

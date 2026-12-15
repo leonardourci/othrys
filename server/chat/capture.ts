@@ -110,29 +110,30 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
     const tool = entry.kind === 'tool'
     const id = tool ? toolIds.get(entry.id) ?? entry.id : entry.id
 
-    return [
-      {
-        id,
-        at: entry.at,
-        kind: tool ? 'tool' : 'agent',
-        text: tool ? `${entry.role}: ${entry.text}` : entry.text,
-        ...entry.session && entry.offset !== undefined ? {
-          src: {
-            session: entry.session,
-            offset: entry.offset,
-            role: entry.role,
-            reference: messageReference({
-              session: entry.session,
-              id: entry.id,
-              messageId: entry.messageId,
-            }),
-            ...entry.block === undefined ? {} : { block: entry.block },
-            ...entry.call === undefined ? {} : { call: entry.call },
-            ...entry.final === undefined ? {} : { final: entry.final },
-          },
-        } : {},
-      },
-    ]
+    const input: ChatInput = {
+      id,
+      at: entry.at,
+      kind: tool ? 'tool' : 'agent',
+      text: tool ? `${entry.role}: ${entry.text}` : entry.text,
+    }
+
+    if (entry.session && entry.offset !== undefined) {
+      input.src = {
+        session: entry.session,
+        offset: entry.offset,
+        role: entry.role,
+        reference: messageReference({
+          session: entry.session,
+          id: entry.id,
+          messageId: entry.messageId,
+        }),
+        block: entry.block,
+        call: entry.call,
+        final: entry.final,
+      }
+    }
+
+    return [input]
   })
 }
 

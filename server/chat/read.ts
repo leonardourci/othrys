@@ -1,7 +1,7 @@
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { closeSync, fstatSync, openSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { TitanError } from '#store/errors.ts'
-import { chatLogPath, outputsPath, parseChatLine, type ChatKind, type ChatLine } from './log.ts'
+import { chatLogPath, outputsPath, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
 
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
@@ -19,41 +19,6 @@ export interface ChatPage {
   lines: ChatLine[]
   older?: number
   newer?: number
-}
-
-function readAt({
-  fd,
-  start,
-  end,
-}: {
-  fd: number
-  start: number
-  end: number
-}): Buffer {
-  const buffer = Buffer.alloc(end - start)
-
-  let offset = 0
-
-  while (offset < buffer.length) {
-    const count = readSync(
-      fd,
-      buffer,
-      offset,
-      buffer.length - offset,
-      start + offset,
-    )
-
-    if (!count) {
-      throw new TitanError({
-        code: 'NOT_FOUND',
-        message: 'Chat file ended during the read',
-      })
-    }
-
-    offset += count
-  }
-
-  return buffer
 }
 
 function* forwardLines({
@@ -163,8 +128,6 @@ function offsetOf({
   return size
 }
 
-// The number of the first line timed at or after a moment, which a page of earlier lines stops before; the log is in time order
-// but for entries that landed a little late, so this finds the place to start reading, not an exact boundary.
 export function lineAtOrAfter({
   titanId,
   at,
@@ -179,8 +142,12 @@ export function lineAtOrAfter({
       chatLogPath({ titanId }),
       'r',
     )
-  } catch {
-    return undefined
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return undefined
+    }
+
+    throw error
   }
 
   try {
@@ -375,14 +342,14 @@ function openOutput({
 function textAt({
   fd,
   pointer,
+  start,
+  length,
 }: {
   fd: number
   pointer: string
+  start: number
+  length: number
 }): string {
-  const {
-    start,
-    length,
-  } = pointerParts({ pointer })
   const end = start + length
 
   if (end > fstatSync(fd).size) {
@@ -416,7 +383,6 @@ function textAt({
   })
 }
 
-// The whole text each pointer names, opening each output file once.
 export function expandChats({
   titanId,
   pointers,
@@ -429,7 +395,8 @@ export function expandChats({
 
   try {
     for (const pointer of pointers) {
-      const { file } = pointerParts({ pointer })
+      const parts = pointerParts({ pointer })
+      const { file } = parts
       let fd = files.get(file)
 
       if (fd === undefined) {
@@ -448,6 +415,7 @@ export function expandChats({
         textAt({
           fd,
           pointer,
+          ...parts,
         }),
       )
     }
@@ -467,8 +435,19 @@ export function expandChat({
   titanId: string
   pointer: string
 }): string {
-  return expandChats({
+  const parts = pointerParts({ pointer })
+  const fd = openOutput({
     titanId,
-    pointers: [pointer],
-  }).get(pointer)!
+    file: parts.file,
+  })
+
+  try {
+    return textAt({
+      fd,
+      pointer,
+      ...parts,
+    })
+  } finally {
+    closeSync(fd)
+  }
 }
