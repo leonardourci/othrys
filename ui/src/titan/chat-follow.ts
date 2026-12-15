@@ -48,7 +48,7 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
 
       if (wentUp && remaining > 0) {
         follow({ on: false })
-      } else if (remaining <= 0 || (wentDown && remaining <= END_ROUNDING_TOLERANCE_PX)) {
+      } else if (wentDown && remaining <= END_ROUNDING_TOLERANCE_PX) {
         follow({ on: true })
       }
     },
