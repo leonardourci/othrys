@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
 import { chatRowsReady } from '#chat/rows.ts'
+import { expandChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
@@ -1895,5 +1896,116 @@ test(
         migrated[1].full,
       ],
     })).text).toBe('tool: completed')
+  },
+)
+
+test.each([
+  { staged: false },
+  { staged: true },
+])(
+  'recreating a missing output file preserves old pointer refusal (staged: $staged)',
+  async ({ staged }) => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const titanId = titan.id
+    const at = '2020-02-01T00:00:00.000Z'
+    const oldText = 'tool: same preview\nold result'
+    const newText = 'tool: same preview\nnew result'
+    const directory = join(
+      chatDir({ titanId }),
+      'backfill',
+    )
+    mkdirSync(
+      directory,
+      { recursive: true },
+    )
+    const oldStage = join(
+      directory,
+      'source-old.jsonl',
+    )
+    const newStage = join(
+      directory,
+      'source-new.jsonl',
+    )
+    const oldEntry = {
+      id: 'old-output',
+      at,
+      kind: 'tool' as const,
+      text: oldText,
+    }
+    const newEntry = {
+      id: 'new-output',
+      at,
+      kind: 'tool' as const,
+      text: newText,
+    }
+
+    if (staged) {
+      await stageChat({
+        titanId,
+        file: oldStage,
+        entries: [oldEntry],
+      })
+    } else {
+      await appendChat({
+        titanId,
+        entries: [oldEntry],
+      })
+    }
+
+    const oldFile = staged ? oldStage : chatLogPath({ titanId })
+    const oldLine = JSON.parse(readFileSync(
+      oldFile,
+      'utf8',
+    ).trim()) as { full: string }
+    expect(expandChat({
+      titanId,
+      pointer: oldLine.full,
+    })).toBe(oldText)
+    rmSync(join(
+      chatDir({ titanId }),
+      'outputs',
+      '2020-02.log',
+    ))
+
+    if (staged) {
+      await stageChat({
+        titanId,
+        file: newStage,
+        entries: [newEntry],
+      })
+      await commitHistory({
+        titanId,
+        staged: [
+          oldStage,
+          newStage,
+        ],
+      })
+    } else {
+      await appendChat({
+        titanId,
+        entries: [newEntry],
+      })
+    }
+
+    const lines = readFileSync(
+      chatLogPath({ titanId }),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(text => JSON.parse(text) as {
+        id: string
+        full: string
+      })
+    const newLine = lines.find(line => line.id === newEntry.id)
+    expect.assert(newLine)
+    expect(() => expandChat({
+      titanId,
+      pointer: oldLine.full,
+    })).toThrow()
+    expect(expandChat({
+      titanId,
+      pointer: newLine.full,
+    })).toBe(newText)
   },
 )

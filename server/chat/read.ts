@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { TitanError } from '#store/errors.ts'
-import { chatLogPath, outputsPath, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
+import { chatLogPath, outputsPath, outputPointer, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
 
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
@@ -293,23 +293,17 @@ export function readChat({
   }
 }
 
-const POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
-
 function pointerParts({ pointer }: { pointer: string }) {
-  const match = POINTER.exec(pointer)
+  const parts = outputPointer({ pointer })
 
-  if (!match) {
+  if (!parts) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'Use a pointer as shown on a chat line: <YYYY-MM>.log@<offset>+<length>',
     })
   }
 
-  return {
-    file: match[1],
-    start: Number(match[2]),
-    length: Number(match[3]),
-  }
+  return parts
 }
 
 function openOutput({

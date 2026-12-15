@@ -1,5 +1,5 @@
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
@@ -64,6 +64,35 @@ export const outputsPath = ({
   'outputs',
   file,
 )
+
+const OUTPUT_POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
+
+export function outputPointer({ pointer }: { pointer: string }) {
+  const match = OUTPUT_POINTER.exec(pointer)
+
+  if (!match) {
+    return undefined
+  }
+
+  const start = Number(match[2])
+  const length = Number(match[3])
+
+  const safeRange = [
+    start,
+    length,
+    start + length + 1,
+  ].every(Number.isSafeInteger)
+
+  if (!safeRange) {
+    return undefined
+  }
+
+  return {
+    file: match[1],
+    start,
+    length,
+  }
+}
 
 interface Known {
   n: number
@@ -226,9 +255,11 @@ function load({ path }: { path: string }): Known {
 async function appendSynced({
   path,
   data,
+  minimumSize = 0,
 }: {
   path: string
   data: string
+  minimumSize?: number
 }) {
   const handle = await open(
     path,
@@ -237,6 +268,10 @@ async function appendSynced({
   )
 
   try {
+    if (minimumSize > 0 && (await handle.stat()).size < minimumSize) {
+      await handle.truncate(minimumSize)
+    }
+
     await handle.writeFile(data)
     await handle.sync()
   } finally {
@@ -245,8 +280,60 @@ async function appendSynced({
 }
 
 interface PendingOutputs {
+  start: number
   offset: number
   data: string
+}
+
+function outputStart({
+  titanId,
+  file,
+}: {
+  titanId: string
+  file: string
+}): number {
+  const size = statSync(
+    outputsPath({
+      titanId,
+      file,
+    }),
+    { throwIfNoEntry: false },
+  )?.size
+
+  if (size !== undefined) {
+    return size
+  }
+
+  const directory = join(
+    chatDir({ titanId }),
+    'backfill',
+  )
+  const staged = existsSync(directory)
+    ? readdirSync(directory).filter(name => name.endsWith('.jsonl'))
+      .map(name => join(
+        directory,
+        name,
+      ))
+    : []
+  let start = 0
+
+  for (const path of [
+    chatLogPath({ titanId }),
+    ...staged,
+  ]) {
+    for (const line of chatLinesInFile({ path })) {
+      const pointer = line.full && outputPointer({ pointer: line.full })
+
+      if (pointer && pointer.file === file) {
+        start = Math.max(
+          start,
+          pointer.start + pointer.length + 1,
+        )
+      }
+    }
+  }
+
+  return start
 }
 
 export function toolPreview({ text }: { text: string }): string {
@@ -297,13 +384,20 @@ function shapeEntry({
       titanId,
       file,
     })
-    const pending = outputs.get(target) ?? {
-      offset: statSync(
-        target,
-        { throwIfNoEntry: false },
-      )?.size ?? 0,
-      data: '',
+    let pending = outputs.get(target)
+
+    if (!pending) {
+      const start = outputStart({
+        titanId,
+        file,
+      })
+      pending = {
+        start,
+        offset: start,
+        data: '',
+      }
     }
+
     const length = Buffer.byteLength(body)
 
     line.full = `${file}@${pending.offset}+${length}`
@@ -326,6 +420,7 @@ async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> 
     await appendSynced({
       path: target,
       data: pending.data,
+      minimumSize: pending.start,
     })
   }
 }
