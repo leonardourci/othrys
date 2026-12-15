@@ -626,3 +626,33 @@ test(
     await resetAll.waitFor({ state: 'hidden' })
   },
 )
+
+test(
+  'searching a section name lists that section’s settings, and clearing returns to the section you were on',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    await theme.waitFor({ state: 'visible' })
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('Debugging')
+    await page.getByText(
+      'Log size limit',
+      { exact: true },
+    ).waitFor({ state: 'visible' })
+    await theme.waitFor({ state: 'hidden' })
+
+    await search.clear()
+    await theme.waitFor({ state: 'visible' })
+  },
+)
