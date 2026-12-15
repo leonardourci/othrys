@@ -34,11 +34,10 @@ test(
     const watch = startFreezeWatch()
 
     try {
-      // Let the worker connect and see the first heartbeats.
-      await new Promise(resolve => setTimeout(
-        resolve,
-        500,
-      ))
+      await until({
+        what: 'the freeze watch to start',
+        check: async () => watch.ready ? true : undefined,
+      })
       spinWithoutYielding()
       await until({
         what: 'the freeze line',
@@ -52,8 +51,10 @@ test(
       watch.stop()
     }
 
-    const [line] = freezeLines()
+    const lines = freezeLines()
+    const [line] = lines
 
+    expect(lines).toHaveLength(1)
     expect(line.level).toBe('warn')
     expect(line.ms).toBeGreaterThanOrEqual(1000)
     expect(line.stacks.length).toBeGreaterThan(0)

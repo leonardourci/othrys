@@ -1,115 +1,109 @@
-import { Session } from 'node:inspector'
 import type { Debugger } from 'node:inspector'
+import { Session } from 'node:inspector/promises'
 import { parentPort, workerData } from 'node:worker_threads'
+import { TEXT_MAX, type LogLine } from '#core/log-line.ts'
+
+const FREEZE_MS = 1000
+const PAUSE_TIMEOUT_MS = 2000
+const MAX_STACKS = 10
+const MAX_FRAMES = 12
+const PATH_SEGMENTS = 3
 
 export interface FreezeWorkerData {
   beat: Int32Array
-  thresholdMs: number
   pollMs: number
-  pauseWaitMs: number
-  maxStacks: number
-  maxFrames: number
-  pathSegments: number
 }
 
-export type FreezeMessage = {
+type FreezeStacks = NonNullable<LogLine['stacks']>
+
+export type FreezeMessage = 'ready' | { error: unknown } | {
   blockedMs: number
-  stacks: {
-    // How long the thread had been silent when the stack was read.
-    afterMs: number
-    // How long the pause took to land; a long wait means the thread was in a native call.
-    waitedMs: number
-    stack: string[]
-  }[]
+  stacks: FreezeStacks
 }
 
 const {
   beat,
-  thresholdMs,
   pollMs,
-  pauseWaitMs,
-  maxStacks,
-  maxFrames,
-  pathSegments,
 } = workerData as FreezeWorkerData
 
-const session = new Session()
-session.connectToMainThread()
-
-// A paused frame names its script by id; enabling the debugger reports every script's URL.
-const scriptUrls = new Map<string, string>()
-session.on(
-  'Debugger.scriptParsed',
-  ({ params }) => scriptUrls.set(
-    params.scriptId,
-    params.url,
-  ),
-)
-
-const post = <T>({
-  method,
-  params,
-}: {
-  method: string
-  params?: object
-}) => new Promise<T>((
-  resolve,
-  reject,
-) => {
-  session.post(
-    method,
-    params,
-    // eslint-disable-next-line othrys/object-params -- inspector.Session.post owns its callback signature.
-    (
-      error,
-      result,
-    ) => error ? reject(error) : resolve(result as T),
-  )
-})
-
-const frameLabel = ({ frame }: { frame: Debugger.CallFrame }) => {
-  const path = (scriptUrls.get(frame.location.scriptId) ?? '').split('/').slice(-pathSegments)
-    .join('/')
-
-  return `${frame.functionName || '(anonymous)'} ${path}:${frame.location.lineNumber + 1}`
-}
-
-// A thread inside a native call pauses only once the call returns, so the wait is bounded and reported.
-async function mainThreadStack() {
+async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
+  const session = new Session()
+  const scriptUrls = new Map<string, string>()
   const startedAt = performance.now()
-  let stack: string[] | undefined
+  let timer: NodeJS.Timeout | undefined
 
-  await post({ method: 'Debugger.enable' })
+  session.connectToMainThread()
+  session.on(
+    'Debugger.scriptParsed',
+    ({ params }) => scriptUrls.set(
+      params.scriptId,
+      params.url,
+    ),
+  )
 
-  try {
-    const paused = new Promise<Debugger.PausedEventDataType>(resolve => {
+  const capture = async () => {
+    await session.post('Debugger.enable')
+    const currentBeat = Atomics.load(
+      beat,
+      0,
+    )
+
+    if (currentBeat !== expectedBeat) {
+      return
+    }
+
+    const paused = new Promise<{
+      frames: Debugger.CallFrame[]
+      waitedMs: number
+    }>(resolve => {
       session.once(
         'Debugger.paused',
-        ({ params }) => resolve(params),
+        ({ params }) => resolve({
+          frames: params.callFrames,
+          waitedMs: Math.round(performance.now() - startedAt),
+        }),
       )
     })
-    await post({ method: 'Debugger.pause' })
-    const stopped = await Promise.race([
-      paused,
-      new Promise<undefined>(resolve => {
-        setTimeout(
-          resolve,
-          pauseWaitMs,
-        )
-      }),
-    ])
-    stack = stopped?.callFrames.slice(
+    await session.post('Debugger.pause')
+    const stopped = await paused
+    await session.post('Debugger.resume')
+    const frames = stopped.frames.slice(
       0,
-      maxFrames,
-    ).map(frame => frameLabel({ frame }))
-  } finally {
-    await post({ method: 'Debugger.resume' }).catch(() => {})
-    await post({ method: 'Debugger.disable' }).catch(() => {})
+      MAX_FRAMES,
+    )
+    const stack = frames.map(frame => {
+      const url = scriptUrls.get(frame.location.scriptId) ?? ''
+      const path = url.split(/[?#]/u)[0].split('/').slice(-PATH_SEGMENTS)
+        .join('/')
+      const label = `${frame.functionName || '(anonymous)'} ${path}:${frame.location.lineNumber + 1}`
+
+      return label.slice(
+        0,
+        TEXT_MAX,
+      )
+    })
+
+    return {
+      stack,
+      waitedMs: stopped.waitedMs,
+    }
   }
 
-  return {
-    stack,
-    waitedMs: Math.round(performance.now() - startedAt),
+  try {
+    const timeout = new Promise<undefined>(resolve => {
+      timer = setTimeout(
+        resolve,
+        PAUSE_TIMEOUT_MS,
+      )
+    })
+
+    return await Promise.race([
+      capture(),
+      timeout,
+    ])
+  } finally {
+    clearTimeout(timer)
+    session.disconnect()
   }
 }
 
@@ -118,21 +112,12 @@ let lastBeat = Atomics.load(
   0,
 )
 let changedAt = performance.now()
-let sampledAt = 0
-let stacks: Extract<FreezeMessage, { stacks: unknown }>['stacks'] = []
+let sampledAt = changedAt
+let stacks: FreezeStacks = []
 let sampling = false
+let recoveredAt: number | undefined
 
-const finish = ({ blockedMs }: { blockedMs: number }) => {
-  if (stacks.length > 0) {
-    parentPort?.postMessage({
-      blockedMs,
-      stacks,
-    } satisfies FreezeMessage)
-  }
-
-  stacks = []
-}
-
+parentPort?.postMessage('ready' satisfies FreezeMessage)
 setInterval(
   async () => {
     const now = performance.now()
@@ -141,18 +126,32 @@ setInterval(
       0,
     )
 
-    if (current !== lastBeat) {
-      lastBeat = current
-      finish({ blockedMs: Math.round(now - changedAt) })
-      changedAt = now
+    if (sampling) {
+      if (current !== lastBeat && recoveredAt === undefined) {
+        recoveredAt = now
+      }
 
       return
     }
 
-    const sinceBeat = now - changedAt
-    const due = now - sampledAt >= thresholdMs
+    if (current !== lastBeat) {
+      if (stacks.length > 0) {
+        parentPort?.postMessage({
+          blockedMs: Math.round((recoveredAt ?? now) - changedAt),
+          stacks,
+        } satisfies FreezeMessage)
+        stacks = []
+      }
 
-    if (sampling || sinceBeat < thresholdMs || !due || stacks.length >= maxStacks) {
+      lastBeat = current
+      recoveredAt = undefined
+      changedAt = now
+      sampledAt = now
+
+      return
+    }
+
+    if (now - sampledAt < FREEZE_MS || stacks.length >= MAX_STACKS) {
       return
     }
 
@@ -160,15 +159,16 @@ setInterval(
     sampledAt = now
 
     try {
-      const sample = await mainThreadStack()
+      const sample = await mainThreadStack({ expectedBeat: current })
 
-      if (sample.stack) {
+      if (sample) {
         stacks.push({
-          afterMs: Math.round(sinceBeat),
-          waitedMs: sample.waitedMs,
-          stack: sample.stack,
+          afterMs: Math.round(now - changedAt),
+          ...sample,
         })
       }
+    } catch (error) {
+      parentPort?.postMessage({ error } satisfies FreezeMessage)
     } finally {
       sampling = false
     }

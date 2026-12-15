@@ -30,8 +30,6 @@ export function startServerLogs({
     }),
   })
 
-  // The process line samples the event loop and garbage collection, and the freeze watch names what blocks it, so
-  // both run only while logging is on.
   const follow = ({ mode }: { mode: LogMode }) => {
     setLogMode({ mode })
 

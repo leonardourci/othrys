@@ -8,18 +8,16 @@ const WORKER = new URL(
   import.meta.url,
 )
 
-// The main thread bumps a counter this often; the worker reads it as the server's heartbeat.
-const BEAT_MS = 100
-// A heartbeat this old means the event loop is frozen, the same stall /health would miss.
-const THRESHOLD_MS = 1000
-const POLL_MS = 100
-// A pause the main thread does not answer in this time is dropped.
-const PAUSE_WAIT_MS = 2000
-const MAX_STACKS = 10
-const MAX_FRAMES = 12
-const PATH_SEGMENTS = 3
+const HEARTBEAT_MS = 100
 
-// The worker thread keeps running while the main thread is stuck, so it can log where the main thread froze.
+function logFreezeError({ error }: { error: unknown }) {
+  log({
+    level: 'warn',
+    operation: 'loop.freeze.error',
+    error,
+  })
+}
+
 export function startFreezeWatch() {
   const beat = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
   const worker = new Worker(
@@ -28,12 +26,7 @@ export function startFreezeWatch() {
       execArgv: SOURCE_CONDITIONS,
       workerData: {
         beat,
-        thresholdMs: THRESHOLD_MS,
-        pollMs: POLL_MS,
-        pauseWaitMs: PAUSE_WAIT_MS,
-        maxStacks: MAX_STACKS,
-        maxFrames: MAX_FRAMES,
-        pathSegments: PATH_SEGMENTS,
+        pollMs: HEARTBEAT_MS,
       } satisfies FreezeWorkerData,
     },
   )
@@ -43,40 +36,54 @@ export function startFreezeWatch() {
       0,
       1,
     ),
-    BEAT_MS,
+    HEARTBEAT_MS,
   )
 
+  let ready = false
+
   timer.unref()
-  worker.unref()
   worker.on(
     'message',
-    ({
-      blockedMs,
-      stacks,
-    }: FreezeMessage) => log({
-      level: 'warn',
-      operation: 'loop.freeze',
-      ms: blockedMs,
-      stacks,
-    }),
+    (message: FreezeMessage) => {
+      if (message === 'ready') {
+        ready = true
+
+        return
+      }
+
+      if ('error' in message) {
+        logFreezeError(message)
+
+        return
+      }
+
+      log({
+        level: 'warn',
+        operation: 'loop.freeze',
+        ms: message.blockedMs,
+        stacks: message.stacks,
+      })
+    },
   )
+  worker.unref()
   worker.on(
     'error',
-    error => log({
-      level: 'warn',
-      operation: 'loop.freeze.error',
-      error,
-    }),
+    error => logFreezeError({ error }),
+  )
+
+  worker.once(
+    'exit',
+    () => clearInterval(timer),
   )
 
   return {
+    get ready() {
+      return ready
+    },
     stop() {
       clearInterval(timer)
-      worker.terminate().catch((error: Error) => log({
-        level: 'warn',
-        operation: 'loop.freeze.error',
-        error,
-      }))
+      worker.removeAllListeners('message')
+      worker.terminate().catch((error: Error) => logFreezeError({ error }))
     },
   }
 }

@@ -69,7 +69,6 @@ interface LogFields {
   repeatCount?: number
   pages?: number
   count?: number
-  // The main thread's JavaScript stacks read during a freeze, innermost frame first.
   stacks?: {
     afterMs: number
     waitedMs: number
