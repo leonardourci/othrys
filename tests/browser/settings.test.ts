@@ -349,6 +349,22 @@ test(
     await page.goto(base)
     await theme.waitFor({ state: 'visible' })
 
+    const otherTab = await page.context().newPage()
+    await otherTab.goto(`${base}cards/`)
+    await otherTab.getByRole(
+      'switch',
+      { name: 'Focus mode' },
+    ).waitFor({ state: 'visible' })
+    await otherTab.close()
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('focus mode')
+    await focus.waitFor({ state: 'visible' })
+    await search.clear()
+    await theme.waitFor({ state: 'visible' })
+
     await sections.getByRole(
       'button',
       { name: 'Appearance' },
@@ -365,10 +381,6 @@ test(
     await page.reload()
     await focus.waitFor({ state: 'visible' })
 
-    const search = page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    )
     await search.fill('focus mode')
     await theme.waitFor({ state: 'hidden' })
     await page.goBack()
@@ -506,6 +518,49 @@ test(
     ).click()
     await system.waitFor({ state: 'visible' })
     await resetAll.waitFor({ state: 'hidden' })
+
+    const layout = () => titan.owner({
+      args: [
+        'layout',
+        'show',
+      ],
+    })
+    const defaultWidth = (await layout()).defaults.titan
+    const savedWidth = defaultWidth + 40
+    await titan.owner({
+      args: [
+        'titan',
+        'resize',
+        '--width',
+        String(savedWidth),
+      ],
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Layout',
+        exact: true,
+      },
+    ).click()
+    const resetWidths = page.getByRole(
+      'button',
+      { name: 'Reset widths in every Titan' },
+    )
+    await resetWidths.click()
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    expect((await layout()).widths.titan).toBe(savedWidth)
+    await resetWidths.click()
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Reset',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(async () => (await layout()).widths.titan).toBe(defaultWidth)
   },
 )
 
@@ -524,12 +579,20 @@ test(
     )
     await updates.waitFor({ state: 'visible' })
 
-    if (await updates.getAttribute('aria-checked') === 'true') {
-      await updates.click()
-      await until({
-        what: 'Mac updates to save as off',
-        check: () => !othrys.home().settings.settings.desktopUpdates,
-      })
+    const resetAll = page.getByRole(
+      'button',
+      { name: /^Reset all/ },
+    )
+    if (await resetAll.isVisible()) {
+      await resetAll.click()
+      await page.getByRole('dialog').getByRole(
+        'button',
+        {
+          name: 'Reset all',
+          exact: true,
+        },
+      ).click()
+      await resetAll.waitFor({ state: 'hidden' })
     }
 
     await updates.click()
@@ -537,10 +600,7 @@ test(
       what: 'Mac updates to save as on',
       check: () => othrys.home().settings.settings.desktopUpdates,
     })
-    await page.getByRole(
-      'button',
-      { name: /^Reset all/ },
-    ).waitFor({ state: 'visible' })
+    await resetAll.waitFor({ state: 'visible' })
     await page.locator(
       '.setting-row',
       { has: updates },
@@ -561,5 +621,6 @@ test(
       what: 'Mac updates to reset to off',
       check: () => !othrys.home().settings.settings.desktopUpdates,
     })
+    await resetAll.waitFor({ state: 'hidden' })
   },
 )

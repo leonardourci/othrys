@@ -584,6 +584,7 @@ export function SettingsPage({
   })
 
   const linkedSection = SETTINGS_SECTIONS.find(item => item.id === section)
+  const [current] = useState(() => linkedSection?.id ?? rememberedSection())
   useLayoutEffect(
     () => {
       if (linkedSection && !hidden) {
@@ -604,7 +605,6 @@ export function SettingsPage({
     )
   }
 
-  const current = linkedSection?.id ?? rememberedSection()
   const matchCount = searching ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : undefined
   const bySection = Map.groupBy(
     matches,
@@ -790,12 +790,7 @@ export function SettingsPage({
           query={query}
           search={({ query }) => setQuery(query)}
           clear={() => {
-            if (searching) {
-              setQuery('')
-            } else {
-              back()
-            }
-
+            setQuery('')
             search.current?.focus()
           }}
         />
