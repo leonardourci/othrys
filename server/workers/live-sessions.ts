@@ -32,6 +32,7 @@ import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
+import { mainAnswers } from './session-seam.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -345,9 +346,11 @@ export function createLiveSessions({
       const contract = card.id === TITAN_CARD
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
-          turnEnd: () => reportReminder({
-            task: card.id,
-            entry,
+          main: mainAnswers({
+            turnEnd: () => reportReminder({
+              task: card.id,
+              entry,
+            }),
           }),
         }
 
