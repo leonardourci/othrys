@@ -11,6 +11,10 @@ Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track
 
 Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
+## The idea
+
+**You decide, agents build.** Settle the idea and the design with Titan: talk it through, look at a Lavish page, agree on the trade-offs. Once a decision is settled, Titan starts the workers and the implementation runs on its own. Meanwhile you're already designing the next thing. You review outcomes, not keystrokes.
+
 ![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
 
 ![Othrys](docs/media/othrys.png)
@@ -26,6 +30,17 @@ Your tasks, conversations and memory stay in local files on the computer running
 - **Less slop in your PRs.** Workers run [deslop](https://github.com/leonardourci/deslop) before asking you to merge. It's the quality check that trims filler, catches what tests missed, and asks before it decides anything big.
 - **It remembers how you like things.** Preferences and project know-how live in plain Markdown that you can read and edit. Ask Titan to `inscribe` what should last, so you only explain yourself once.
 - **Parallel work, tidy history.** Each worker gets its own copy of the repository, so five agents never fight over one checkout. Every task keeps its own decisions and context, so nothing important lives only in a working copy, and finished copies get cleaned up.
+
+## Works with
+
+- **Agents:** Claude Code and Codex, several logins of each
+- **GitHub:** pull requests, checks and merges, through `gh` and [gh-axi](https://github.com/kunchenguid/gh-axi)
+- **Access:** desktop app (macOS, Linux), Android, any browser, and [Tailscale](https://tailscale.com/) from anywhere
+- **Tools:** [Lavish](https://github.com/kunchenguid/lavish-axi) review pages, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas
+
+## Built with Othrys
+
+Othrys builds itself. From October 21 to December 14, 2026, its Titans merged 352 pull requests into this repository, each planned in Titan's chat and written by its workers.
 
 ## Get started
 
