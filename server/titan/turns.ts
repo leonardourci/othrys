@@ -302,15 +302,19 @@ export function createTitanTurns({
             checkpointed: true,
           })
 
-          const inside = [
-            ...conversation ? [`Conversation context:\n${sealed({ text: conversation })}`] : [],
-            ...compacted || startsSession ? [refreshLine({ titanId })] : [],
-          ].join('\n')
+          if (!compacted && !startsSession) {
+            return memory
+          }
 
-          return inside ? memory.replace(
-            '</othrys-digest>',
-            `\n${inside}\n</othrys-digest>`,
-          ) : memory
+          const refresh = refreshLine({ titanId })
+          const context = conversation
+            ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
+            : refresh
+
+          return memory.replace(
+            /<\/othrys-digest>$/,
+            closingTag => `\n${context}\n${closingTag}`,
+          )
         },
       }),
     }

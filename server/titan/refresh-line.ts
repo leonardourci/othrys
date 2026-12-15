@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanDir } from '#core/home-migration.ts'
 import { memoryPath, titanFile } from '#memory/files.ts'
@@ -11,9 +11,20 @@ export function refreshLine({ titanId }: { titanId: string }): string {
     'chat.log',
   )
 
-  return [
-    `Refresh: your memory files are listed above and yours is ${memoryPath({ file: titanFile({ titanId }) })}`,
-    `the Othrys usage instructions are the ${CLI_SKILL} and ${ORCHESTRATE_SKILL} skills`,
-    ...existsSync(chatLog) ? [`the chat log with older conversation is ${chatLog}`] : [],
-  ].join('; ') + '. Read them when you need them.'
+  const memory = memoryPath({ file: titanFile({ titanId }) })
+  const pointers = [
+    `Refresh: your memory file is ${memory}`,
+    `For Othrys commands, see the ${CLI_SKILL} and ${ORCHESTRATE_SKILL} skills`,
+  ]
+
+  const log = statSync(
+    chatLog,
+    { throwIfNoEntry: false },
+  )
+
+  if (log?.isFile()) {
+    pointers.push(`Older messages are in ${chatLog}`)
+  }
+
+  return pointers.join('. ') + '.'
 }

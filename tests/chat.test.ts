@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#core/store.ts'
 import { agentsMidTurn } from '#core/host.ts'
 import { nativeHome } from '#core/native-home.ts'
+import { titanDir } from '#core/home-migration.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
@@ -347,7 +348,11 @@ test(
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
     expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
-    expect(before.received[0]).toContain('Refresh: your memory files are listed above')
+    const refresh = before.received[0]?.split('\n').find(line => line.startsWith('Refresh:'))
+    expect(refresh).toContain(memoryPath({ file: `titans/${titan.id}.md` }))
+    expect(refresh).toContain('othrys-use-cli')
+    expect(refresh).toContain('othrys-orchestrate')
+    expect(refresh).not.toContain('chat.log')
     expect(after.received[0]).not.toContain('Refresh:')
     expect(after.received[0]).toContain('Changes since your previous digest')
     expect(after.received[0]).not.toContain('Task cards (all open cards):')
@@ -3178,6 +3183,28 @@ test.each([
       check: () => !queue({ titanId: titan.id })?.working,
     })
 
+    const chatLog = join(
+      titanDir({ titanId: titan.id }),
+      'chat',
+      'chat.log',
+    )
+    mkdirSync(
+      dirname(chatLog),
+      { recursive: true },
+    )
+    writeFileSync(
+      chatLog,
+      'Older chat text that stays on disk.\n',
+    )
+    const memory = memoryPath({ file: `titans/${titan.id}.md` })
+    mkdirSync(
+      dirname(memory),
+      { recursive: true },
+    )
+    writeFileSync(
+      memory,
+      'Private memory that stays on disk.\n',
+    )
     const provider = harness === 'claude' ? othrys.claude : othrys.codex
     provider.plan({
       titan: titan.id,
@@ -3209,8 +3236,13 @@ test.each([
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
     expect(snapshot).toContain('titan.log')
-    expect(snapshot).toContain(`Refresh: your memory files are listed above and yours is ${memoryPath({ file: `titans/${titan.id}.md` })}`)
-    expect(snapshot).toContain('othrys-use-cli')
+    const refresh = snapshot?.split('\n').find(line => line.startsWith('Refresh:'))
+    expect(refresh).toContain(memory)
+    expect(snapshot).not.toContain('Private memory that stays on disk.')
+    expect(refresh).toContain('othrys-use-cli')
+    expect(refresh).toContain('othrys-orchestrate')
+    expect(refresh).toContain(chatLog)
+    expect(snapshot).not.toContain('Older chat text that stays on disk.')
     await until({
       what: 'the post-compaction turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
