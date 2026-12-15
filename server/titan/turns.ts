@@ -2,6 +2,7 @@ import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { createDigestContext } from './digest-context.ts'
+import { refreshLine } from './refresh-line.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
@@ -284,9 +285,13 @@ export function createTitanTurns({
       toolScope: 'titan' as const,
       context: createDigestContext({
         agent,
-        render: async ({ previousDigest }) => {
+        render: async ({
+          previousDigest,
+          compacted,
+        }) => {
           const state = loadTitan({ titanId }).state
-          const conversation = opensNewSession && !contextSent ? conversationContext({
+          const startsSession = opensNewSession && !contextSent
+          const conversation = startsSession ? conversationContext({
             titanId,
             state,
           }) : ''
@@ -297,10 +302,19 @@ export function createTitanTurns({
             checkpointed: true,
           })
 
-          return conversation ? memory.replace(
-            '</othrys-digest>',
-            `\nConversation context:\n${sealed({ text: conversation })}\n</othrys-digest>`,
-          ) : memory
+          if (!compacted && !startsSession) {
+            return memory
+          }
+
+          const refresh = refreshLine({ titanId })
+          const context = conversation
+            ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
+            : refresh
+
+          return memory.replace(
+            /<\/othrys-digest>$/,
+            closingTag => `\n${context}\n${closingTag}`,
+          )
         },
       }),
     }
