@@ -30,11 +30,10 @@ const words = ({ output }: { output: { lines?: string[] } }) => (output.lines ??
 async function converse({
   titan,
   turns,
-  logged = false,
+  waitForLoggedTurn = false,
 }: {
   titan: Titan
-  // Waits for each turn to reach the chat log before the next message, so the log's order is the order of the talk.
-  logged?: boolean
+  waitForLoggedTurn?: boolean
   turns: {
     text: string
     reply: string
@@ -69,7 +68,7 @@ async function converse({
       check: () => session.answered === index + 1,
     })
 
-    if (logged) {
+    if (waitForLoggedTurn) {
       await until({
         what: `the chat log to hold ${turn.text}`,
         check: async () => ((await chat({ titan })).lines ?? []).length >= 2 * (index + 1),
@@ -93,7 +92,7 @@ test(
     const long = `${preview}${'It has many steps. '.repeat(40)}Done.`
     await converse({
       titan,
-      logged: true,
+      waitForLoggedTurn: true,
       turns: [
         {
           text: 'first question',
@@ -223,6 +222,44 @@ test(
         truncatedPointer,
       ],
     })).error).toContain('does not name chat text')
+    page.close()
+  },
+)
+
+test(
+  'opening a conversation with two finished turns logs each question beside its reply',
+  async () => {
+    const titan = await othrys.titan()
+    await converse({
+      titan,
+      turns: [
+        {
+          text: 'Which color?',
+          reply: 'Green.',
+        },
+        {
+          text: 'Which size?',
+          reply: 'Large.',
+        },
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    expect((await chat({ titan })).lines).toEqual([])
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    await until({
+      what: 'both turns to reach the log',
+      check: async () => (await chat({ titan })).lines.length >= 4,
+    })
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      expect.stringContaining('Which color?'),
+      expect.stringContaining('Green.'),
+      expect.stringContaining('Which size?'),
+      expect.stringContaining('Large.'),
+    ])
     page.close()
   },
 )
@@ -384,6 +421,14 @@ test(
         }),
       ].join('\n'),
     )
+    const beforeReplay = await chat({
+      titan,
+      args: [
+        '--after',
+        '1',
+      ],
+    })
+    expect(words({ output: beforeReplay })).toEqual(['Saved reply'])
     await appendChat({
       titanId: titan.id,
       entries: [entry],
@@ -404,6 +449,24 @@ test(
   async () => {
     const titan = await othrys.titan()
     expect((await chat({ titan })).lines).toEqual([])
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'chat',
+        '--before',
+        '3',
+        '--after',
+        '1',
+      ],
+    })).error).toContain('not both')
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'chat',
+        '--kinds',
+        'agent,unknown',
+      ],
+    })).error).toContain('--kinds')
     expect((await titan.ownerRefused({
       args: [
         'titan',

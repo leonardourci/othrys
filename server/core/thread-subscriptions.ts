@@ -54,8 +54,7 @@ export type Subscription = {
   // The last page versioned for the tab, which the next delta is computed from.
   versioned?: ThreadPage
   readVersion?: number
-  // The ids of the entries this tab's pages already handed to the chat log.
-  logged?: Set<string>
+  loggedChatIds?: Set<string>
 }
 
 // The events that can change what titanThreadView shows: anything on Titan's own card, its messages,
@@ -272,35 +271,34 @@ export function createThreadSubscriptions({
     })
   }
 
-  // Each finished entry a Titan page shows goes to the chat log in the background, so showing it never waits on the log.
-  const logShown = ({
+  const logFinishedChat = async ({
     sub,
-    entries,
+    conversation,
+    transcript,
   }: {
     sub: Subscription
-    entries: ThreadPage['entries']
+    conversation: ThreadPage['entries']
+    transcript: ThreadPage['entries']
   }) => {
-    const logged = sub.logged ?? new Set<string>()
-    const fresh = shownChat({ entries }).filter(entry => !logged.has(entry.id))
+    const logged = sub.loggedChatIds ?? new Set<string>()
+    sub.loggedChatIds = logged
+    const entries = shownChat({
+      conversation,
+      transcript,
+    }).filter(entry => !logged.has(entry.id))
 
-    sub.logged = logged
-
-    if (!fresh.length) {
+    if (!entries.length) {
       return
     }
 
-    for (const entry of fresh) {
+    await appendChat({
+      titanId,
+      entries,
+    })
+
+    for (const entry of entries) {
       logged.add(entry.id)
     }
-
-    background({
-      name: 'chat log',
-      run: () => appendChat({
-        titanId,
-        entries: fresh,
-      }),
-      context: { titanId },
-    })
   }
 
   const versionThread = ({
@@ -316,7 +314,7 @@ export function createThreadSubscriptions({
   }): PreparedThread | undefined => {
     const current = state()
 
-    const unwired = prepared
+    const transcript = prepared.entries
     prepared = wireThread({
       page: prepared,
       ...traces({
@@ -326,14 +324,16 @@ export function createThreadSubscriptions({
     })
 
     if (prepared.card === TITAN_CARD) {
-      // The page's own entries hold the tool text the wire form collapses; its conversation holds the owner's messages and milestones.
-      logShown({
-        sub,
-        entries: [
-          ...unwired.entries,
-          ...prepared.conversation?.entries ?? [],
-        ],
-      })
+      const conversation = prepared.conversation?.entries ?? []
+      setImmediate(() => background({
+        name: 'chat log',
+        run: () => logFinishedChat({
+          sub,
+          conversation,
+          transcript,
+        }),
+        context: { titanId },
+      }))
     }
 
     const sent = JSON.stringify(prepared.conversation ? {

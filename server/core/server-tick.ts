@@ -62,11 +62,13 @@ export function createServerTick({
   sources(): ReturnType<typeof createSourceRunner>
   recover(): void | Promise<void>
 }) {
+  const initialSpool = Promise.withResolvers<void>()
   background({
     name: 'chat log catch-up',
     run: () => catchUpChat({
       titanId,
-      state: state(),
+      initialSpool: initialSpool.promise,
+      state,
     }),
     context: { titanId },
   })
@@ -122,6 +124,7 @@ export function createServerTick({
 
           try {
             await ingestSpool({ titanId })
+            initialSpool.resolve()
           } catch (error) {
             spoolDirty = true
             spoolDrainDueAt = Date.now() + SPOOL_RETRY_MS

@@ -124,6 +124,15 @@ function* forwardLines({
 
     position = end
   }
+
+  const last = parse({ text: rest + decoder.end() })
+
+  if (last) {
+    yield {
+      line: last,
+      offset: lineStart,
+    }
+  }
 }
 
 function offsetOf({

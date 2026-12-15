@@ -9,6 +9,15 @@ import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { appendChat, type ChatInput } from './log.ts'
 import { readChat } from './read.ts'
 
+const CATCH_UP_OVERLAP_MS = 3_600_000
+
+function inConversationOrder({ entries }: { entries: ChatInput[] }) {
+  return entries.filter(entry => entry.text.trim() !== '').sort((
+    first,
+    second,
+  ) => first.at.localeCompare(second.at))
+}
+
 function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
   return events.flatMap((event): ChatInput[] => {
     if (event.type !== 'titan.message') {
@@ -26,7 +35,7 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
         {
           id: event.id,
           at: event.at,
-          kind: 'milestone' as const,
+          kind: 'milestone',
           text: data.text,
         },
       ]
@@ -36,7 +45,7 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
       {
         id: event.id,
         at: event.at,
-        kind: 'owner' as const,
+        kind: 'owner',
         text,
       },
     ] : []
@@ -44,7 +53,7 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
 }
 
 function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
-  const shown = entries.filter(entry => entry.at && !entry.hidden)
+  const shown = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
   const visible = shown.filter(entry => entry.kind === 'tool'
     || (entry.kind === 'message' && entry.role.startsWith('assistant')))
   const toolIds = new Map<string, string>()
@@ -79,41 +88,53 @@ function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
   })
 }
 
-// What a Titan thread page shows: the owner's messages (named by the message they answer), Titan's finished replies, its tool notes and its milestone lines.
-// Entries still streaming are logged once they finish.
-export function shownChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
-  const finished = entries.filter(entry => entry.streaming === undefined && entry.at
-    && !entry.hidden)
-  const owner = finished.filter(entry => ownMessage({ entry }) && !entry.othrys)
-    .map((entry): ChatInput => ({
-      id: entry.reference ?? entry.id,
-      at: entry.sent ?? entry.at!,
-      kind: 'owner',
-      text: entry.text,
-    }))
-  const milestones = finished.filter(entry => entry.kind === 'divider').map((entry): ChatInput => ({
-    id: entry.id,
-    at: entry.at!,
-    kind: 'milestone',
-    text: entry.text,
-  }))
-  const agent = transcriptChat({ entries: finished.filter(entry => !ownMessage({ entry })) })
+export function shownChat({
+  conversation,
+  transcript,
+}: {
+  conversation: ThreadEntry[]
+  transcript: ThreadEntry[]
+}): ChatInput[] {
+  const entries: ChatInput[] = []
 
-  return [
-    ...owner,
-    ...milestones,
-    ...agent,
-  ].filter(entry => entry.text.trim() !== '')
+  for (const entry of conversation) {
+    if (!entry.at || entry.hidden || entry.streaming !== undefined) {
+      continue
+    }
+
+    if (entry.kind === 'divider') {
+      entries.push({
+        id: entry.id,
+        at: entry.at,
+        kind: 'milestone',
+        text: entry.text,
+      })
+    } else if (ownMessage({ entry }) && !entry.othrys) {
+      entries.push({
+        id: entry.reference ?? entry.id,
+        at: entry.sent ?? entry.at,
+        kind: 'owner',
+        text: entry.text,
+      })
+    }
+  }
+
+  return inConversationOrder({
+    entries: [
+      ...entries,
+      ...transcriptChat({ entries: transcript }),
+    ],
+  })
 }
 
-// Fills the gap a restart left: whatever Titan's log and transcripts hold after the log's last entry. A Titan with no chat log yet
-// has nothing to fill; the history backfill owns what came before the log.
 export async function catchUpChat({
   titanId,
+  initialSpool,
   state,
 }: {
   titanId: string
-  state: TitanState
+  initialSpool: Promise<void>
+  state(): TitanState
 }): Promise<void> {
   const last = readChat({
     titanId,
@@ -124,8 +145,8 @@ export async function catchUpChat({
     return
   }
 
-  // An hour of overlap covers entries whose time is a little before the last one logged; ids skip what the log has.
-  const from = new Date(Date.parse(last.at) - 3_600_000)
+  await initialSpool
+  const from = new Date(Date.parse(last.at) - CATCH_UP_OVERLAP_MS)
   const events = [
     ...scanEvents({
       titanId,
@@ -136,7 +157,7 @@ export async function catchUpChat({
   const transcript = nativeWindow({
     sources: nativeSources({
       titanId,
-      state,
+      state: state(),
       card: TITAN_CARD,
     }),
     from: from.getTime(),
@@ -144,12 +165,11 @@ export async function catchUpChat({
 
   await appendChat({
     titanId,
-    entries: [
-      ...eventEntries({ events }),
-      ...transcriptChat({ entries: transcript }),
-    ].sort((
-      a,
-      b,
-    ) => a.at.localeCompare(b.at)),
+    entries: inConversationOrder({
+      entries: [
+        ...eventEntries({ events }),
+        ...transcriptChat({ entries: transcript }),
+      ],
+    }),
   })
 }
