@@ -14,7 +14,7 @@ import { createTitanOperations, operationEvent } from '#titan/operations.ts'
 import { recordCompaction } from '#workers/compaction/record.ts'
 import { titanConversation } from '#titan/conversation.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { withWriter } from '#core/writer.ts'
@@ -3131,6 +3131,53 @@ test.each([
         return messages?.some(message => message.text?.includes(reason)) ?? false
       },
     })
+    page.close()
+  },
+)
+
+test(
+  'switching Titan from Claude to Codex resumes a Codex thread that holds the Claude conversation and says so',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const first = await titan.chat({ text: 'remember the codename' })
+    await until({
+      what: 'Claude to answer',
+      check: () => first.answered === 1,
+    })
+    await chooseAgent({
+      page,
+      agent: { harness: 'codex' },
+    })
+    await sendToTitan({
+      titan,
+      text: 'what was it?',
+    })
+    await until({
+      what: 'Codex to hear the next message',
+      check: () => othrys.codex.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.endsWith('what was it?'))),
+    })
+    const codex = othrys.codex.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
+    expect(codex.resumed).toBe(true)
+    const rollout = readdirSync(
+      join(
+        codex.env.CODEX_HOME!,
+        'sessions',
+      ),
+      { recursive: true },
+    ).map(String)
+      .find(name => name.endsWith(`${codex.id}.jsonl`) && name.includes('rollout-'))
+    expect(readFileSync(
+      join(
+        codex.env.CODEX_HOME!,
+        'sessions',
+        rollout!,
+      ),
+      'utf8',
+    )).toContain('remember the codename')
+    const messages = loadTitan({ titanId: titan.id }).state.titanMessages
+    expect(messages?.some(message => message.text?.startsWith('Carried the previous agent'))).toBe(true)
     page.close()
   },
 )

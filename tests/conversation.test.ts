@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, describe, expect, onTestFinished, test } from 'vitest'
 import { writeClaudeSession } from '#workers/claude-writer.ts'
-import { carryToClaude } from '#workers/provider-switch.ts'
+import { writeCodexSession } from '#workers/codex-writer.ts'
+import { carryConversation } from '#workers/provider-switch.ts'
 import type { ConversationEntry } from '#workers/conversation.ts'
 import { readConversation } from '#workers/transcripts.ts'
 
@@ -1208,13 +1209,14 @@ describe(
     test(
       'explains why a session without a transcript starts fresh',
       () => {
-        expect(carryToClaude({
+        expect(carryConversation({
           agent: {
             provider: 'codex',
             sessionId: 'old',
           },
           cwd: '/tmp/carry-cwd',
           folder: tmpdir(),
+          to: 'claude',
         })).toEqual({
           carried: false,
           reason: 'its transcript is not available',
@@ -1248,7 +1250,7 @@ describe(
           })}\n`,
         )
 
-        expect(carryToClaude({
+        expect(carryConversation({
           agent: {
             provider: 'codex',
             sessionId: 'old',
@@ -1256,6 +1258,7 @@ describe(
           },
           cwd: '/tmp/carry-cwd',
           folder,
+          to: 'claude',
         })).toEqual({
           carried: false,
           reason: 'it has no transferable conversation',
@@ -1278,7 +1281,7 @@ describe(
           }),
         )
 
-        expect(carryToClaude({
+        expect(carryConversation({
           agent: {
             provider: 'codex',
             sessionId: 'old',
@@ -1286,10 +1289,244 @@ describe(
           },
           cwd: '/tmp/carry-cwd',
           folder: transcript,
+          to: 'claude',
         })).toEqual({
           carried: false,
-          reason: expect.stringContaining('could not write the Claude session'),
+          reason: expect.stringContaining('could not write the Claude Code session'),
         })
+      },
+    )
+  },
+)
+
+describe(
+  'a Codex rollout written from a conversation',
+  () => {
+    const written = ({
+      budget,
+      context = read({ name: 'claude' }).context,
+    }: {
+      budget: number
+      context?: ConversationEntry[]
+    }) => {
+      const folder = mkdtempSync(join(
+        tmpdir(),
+        'othrys-codex-writer-',
+      ))
+      onTestFinished(() => rmSync(
+        folder,
+        {
+          recursive: true,
+          force: true,
+        },
+      ))
+      const result = writeCodexSession({
+        context,
+        budget,
+        cwd: '/tmp/writer-cwd',
+        folder,
+      })
+      assert(result)
+      const records = readFileSync(
+        result.path,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+
+      return {
+        ...result,
+        records,
+        back: readConversation({ records }),
+      }
+    }
+
+    test(
+      'opens with its session id and reads back the summary and messages after compaction',
+      () => {
+        const {
+          records,
+          session,
+          back,
+        } = written({ budget: 100_000 })
+
+        expect(records[0]).toMatchObject({
+          type: 'session_meta',
+          payload: {
+            id: session,
+            cwd: '/tmp/writer-cwd',
+            cli_version: expect.any(String),
+          },
+        })
+        expect(back.context.map(entry => entry.kind === 'message' ? entry.role : entry.kind)).toEqual([
+          'user',
+          'user',
+          'user',
+        ])
+        expect(JSON.stringify(back.context)).toContain('Summary: we listed files.')
+        expect(back.unpaired).toEqual({
+          calls: [],
+          results: [],
+        })
+      },
+    )
+
+    test(
+      'passes a tool input as the JSON arguments string and the result as text',
+      () => {
+        const { records } = written({
+          context: [
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'tool_call',
+                  id: 'a',
+                  tool: 'Bash',
+                  input: { command: 'ls' },
+                },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'a',
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'one',
+                    },
+                    {
+                      type: 'text',
+                      text: 'two',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          budget: 100_000,
+        })
+        const payloads = records.map(record => record.payload)
+
+        expect(payloads.slice(1)).toMatchObject([
+          {
+            type: 'function_call',
+            call_id: 'a',
+            name: 'Bash',
+            arguments: '{"command":"ls"}',
+          },
+          {
+            type: 'function_call_output',
+            call_id: 'a',
+            output: 'one\ntwo',
+          },
+        ])
+      },
+    )
+
+    test(
+      'keeps images in tool results alongside their text and reports unsupported parts',
+      () => {
+        const { entries } = read({ name: 'claude' })
+        const {
+          back,
+          skipped,
+        } = written({
+          context: entries.slice(
+            0,
+            entries.findIndex(entry => entry.kind === 'compaction'),
+          ),
+          budget: 100_000,
+        })
+
+        expect(skipped).toContain('document')
+        expect(back.context).toContainEqual(expect.objectContaining({
+          role: 'user',
+          blocks: [
+            {
+              type: 'tool_result',
+              id: 'toolu_1',
+              output: [
+                {
+                  type: 'text',
+                  text: 'a\nb',
+                },
+                {
+                  type: 'image',
+                  mediaType: 'image/png',
+                  data: 'iVBORw0KGgo=',
+                },
+              ],
+            },
+          ],
+        }))
+      },
+    )
+
+    test(
+      'over the budget it keeps no half of a call and its result',
+      () => {
+        const { back } = written({ budget: 1 })
+
+        expect(back.context).toHaveLength(1)
+        expect(back.unpaired).toEqual({
+          calls: [],
+          results: [],
+        })
+        const trimmed = written({
+          budget: 200,
+          context: [
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'tool_call',
+                  id: 'large',
+                  tool: 'Write',
+                  input: { content: 'x'.repeat(5000) },
+                },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'large',
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'done',
+                    },
+                  ],
+                },
+                {
+                  type: 'text',
+                  text: 'continue',
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(trimmed.back.context).toMatchObject([
+          {
+            role: 'user',
+            blocks: [
+              {
+                type: 'text',
+                text: 'continue',
+              },
+            ],
+          },
+        ])
       },
     )
   },
