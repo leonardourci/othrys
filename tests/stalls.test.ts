@@ -1,5 +1,5 @@
 import { withWriter } from '#core/writer.ts'
-import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -72,6 +72,16 @@ const mentions = ({
 const watchedTitan = async () => {
   stallClockOffsetMs = 0
   const titan = await othrys.titan()
+  // The stall clock is shared, so a Titan left mounted keeps waking on every later test's clock jumps and slows them.
+  onTestFinished(async () => {
+    await titan.owner({
+      args: [
+        'titan',
+        'remove',
+        titan.id,
+      ],
+    })
+  })
   await titan.owner({
     args: [
       'settings',
@@ -1453,6 +1463,14 @@ const startInProject = async ({
     ],
   })
   const copy = started.agent.folder as string
+  // Removing the Titan refuses a copy holding unlanded work, and these tests leave some on purpose.
+  onTestFinished(() => rmSync(
+    copy,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
   await titan.agent({ cwd: copy })
 
   return copy
