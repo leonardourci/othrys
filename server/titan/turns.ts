@@ -742,27 +742,31 @@ export function createTitanTurns({
           }) : undefined
         }
 
-        const switched = !agent && card?.agent && dispatch && card.agent.provider !== provider
-          && provider === providerIdOf({ harness: 'claude' }) && !startsFromSummary({ state }) ? carryToClaude({
-            agent: card.agent,
+        const previousAgent = card?.agent
+        const switchingToClaude = previousAgent?.provider !== provider && provider === providerIdOf({ harness: 'claude' })
+        let carried = false
+
+        if (!agent && previousAgent && dispatch && switchingToClaude && !startsFromSummary({ state })) {
+          const switched = carryToClaude({
+            agent: previousAgent,
             cwd,
             folder: dispatch.folder,
-          }) : undefined
+          })
+          carried = switched.carried
 
-        if (switched?.carried) {
-          agent = {
-            provider,
-            sessionId: switched.session,
-            cwd,
-            transcriptPath: switched.path,
-            host: 'othrys',
-            resume: true,
-            account: dispatch!.account,
-            loginFolder: dispatch!.folder,
+          if (switched.carried) {
+            agent = {
+              provider,
+              sessionId: switched.session,
+              cwd,
+              transcriptPath: switched.path,
+              host: 'othrys',
+              resume: true,
+              account: dispatch.account,
+              loginFolder: dispatch.folder,
+            }
           }
-        }
 
-        if (switched) {
           await titanNotice({
             titanId,
             id: `switch:${id}`,
@@ -803,7 +807,7 @@ export function createTitanTurns({
             settings,
             ...titanSession({
               agent,
-              switched: switched?.carried,
+              switched: carried,
             }),
             env: agent?.loginFolder ? accountEnvironment({
               account: {

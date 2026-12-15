@@ -1,12 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { writeClaudeSession } from './claude-writer.ts'
 import { readConversation } from './transcripts.ts'
 import type { AgentRef } from './model.ts'
 
-// Estimated tokens of context a new Claude session is given; the harness compacts from there.
-const CLAUDE_CONTEXT_BUDGET = 150_000
+const CLAUDE_CONTEXT_TOKEN_BUDGET = 150_000
 
-export type CarriedSession =
+type CarriedSession =
   | {
     carried: true
     session: string
@@ -18,7 +17,6 @@ export type CarriedSession =
     reason: string
   }
 
-// Moves the context of the previous agent's session into a new Claude session, or says why it cannot.
 export function carryToClaude({
   agent,
   cwd,
@@ -28,48 +26,63 @@ export function carryToClaude({
   cwd: string
   folder: string
 }): CarriedSession {
-  if (!agent.transcriptPath || !existsSync(agent.transcriptPath)) {
+  if (!agent.transcriptPath) {
     return {
       carried: false,
       reason: 'its transcript is not available',
     }
   }
 
-  const records = readFileSync(
-    agent.transcriptPath,
-    'utf8',
-  ).split('\n')
-    .flatMap(line => {
-      try {
-        return [JSON.parse(line) as unknown]
-      } catch {
-        return []
+  let operation = 'read the previous transcript'
+
+  try {
+    const records = readFileSync(
+      agent.transcriptPath,
+      'utf8',
+    ).split('\n')
+      .filter(line => line.trim())
+      .map(line => JSON.parse(line) as unknown)
+    const { context } = readConversation({ records })
+    const first = context[0]
+
+    if (first?.kind === 'compaction' && first.opaque) {
+      return {
+        carried: false,
+        reason: 'its compaction summary is encrypted',
       }
-    })
-  const { context } = readConversation({ records })
-  const first = context[0]
-
-  if (first?.kind === 'compaction' && first.opaque) {
-    return {
-      carried: false,
-      reason: 'its compaction summary is encrypted',
     }
-  }
 
-  if (context.length === 0) {
-    return {
-      carried: false,
-      reason: 'it has no conversation',
-    }
-  }
-
-  return {
-    carried: true,
-    ...writeClaudeSession({
+    operation = 'write the Claude session'
+    const session = writeClaudeSession({
       context,
-      budget: CLAUDE_CONTEXT_BUDGET,
+      budget: CLAUDE_CONTEXT_TOKEN_BUDGET,
       cwd,
       folder,
-    }),
+    })
+
+    if (!session) {
+      return {
+        carried: false,
+        reason: 'it has no transferable conversation',
+      }
+    }
+
+    return {
+      carried: true,
+      ...session,
+    }
+  } catch (error) {
+    let cause = 'invalid transcript'
+
+    if (error instanceof Error && 'code' in error) {
+      cause = String(error.code)
+    } else if (error instanceof Error && !(error instanceof SyntaxError)) {
+      cause = error.name
+    }
+
+    return {
+      carried: false,
+      reason: `could not ${operation} (${cause})`,
+    }
   }
 }

@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { assert, describe, expect, onTestFinished, test } from 'vitest'
 import { writeClaudeSession } from '#workers/claude-writer.ts'
+import type { ConversationEntry } from '#workers/conversation.ts'
 import { readConversation } from '#workers/transcripts.ts'
 
 const records = ({ name }: { name: string }) => readFileSync(
@@ -710,7 +711,13 @@ describe(
 describe(
   'a Claude session written from a conversation',
   () => {
-    const written = ({ budget }: { budget: number }) => {
+    const written = ({
+      budget,
+      context = read({ name: 'codex-local' }).context,
+    }: {
+      budget: number
+      context?: ConversationEntry[]
+    }) => {
       const folder = mkdtempSync(join(
         tmpdir(),
         'othrys-writer-',
@@ -723,22 +730,24 @@ describe(
         },
       ))
       const result = writeClaudeSession({
-        context: read({ name: 'codex-local' }).context,
+        context,
         budget,
         cwd: '/tmp/writer-cwd',
         folder,
       })
 
+      assert(result)
+      const transcript = readFileSync(
+        result.path,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+
       return {
         ...result,
-        back: readConversation({
-          records: readFileSync(
-            result.path,
-            'utf8',
-          ).trim()
-            .split('\n')
-            .map(line => JSON.parse(line)),
-        }),
+        transcript,
+        back: readConversation({ records: transcript }),
       }
     }
 
@@ -778,6 +787,37 @@ describe(
           calls: [],
           results: [],
         })
+
+        const trimmed = written({
+          budget: 150,
+          context: [
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                { type: 'text', text: 'old'.repeat(500) },
+                { type: 'tool_call', id: 'old', tool: 'Read', input: {} },
+              ],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [{ type: 'tool_result', id: 'old', error: false, output: [{ type: 'text', text: 'old result' }] }],
+            },
+            {
+              kind: 'message',
+              role: 'system',
+              blocks: [{ type: 'text', text: 'keep this' }],
+            },
+          ],
+        })
+
+        expect(trimmed.back.context).toMatchObject([
+          {
+            role: 'user',
+            blocks: [{ text: 'keep this' }],
+          },
+        ])
       },
     )
 
@@ -793,46 +833,55 @@ describe(
     test(
       'names what it cannot carry',
       () => {
-        const { skipped } = writtenWithUnsupported()
+        const { skipped, transcript } = written({
+          budget: 100_000,
+          context: [
+            {
+              kind: 'unsupported',
+              native: 'web_search_call',
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [{ type: 'text', text: 'hi' }],
+            },
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'tool_call', id: 'read', tool: 'Read', input: { path: '/x' } }],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'read',
+                  error: true,
+                  output: [
+                    { type: 'text', text: 'failed' },
+                    { type: 'opaque', native: 'input_file' },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
 
-        expect(skipped).toEqual(['web_search_call'])
+        expect(skipped).toEqual(['web_search_call', 'input_file'])
+        expect(transcript[1].message.content).toEqual([
+          { type: 'tool_use', id: 'read', name: 'Read', input: { path: '/x' } },
+        ])
+        expect(transcript[2].message.content).toEqual([
+          {
+            type: 'tool_result',
+            tool_use_id: 'read',
+            is_error: true,
+            content: [{ type: 'text', text: 'failed' }],
+          },
+        ])
       },
     )
   },
 )
 
-function writtenWithUnsupported() {
-  const folder = mkdtempSync(join(
-    tmpdir(),
-    'othrys-writer-',
-  ))
-  onTestFinished(() => rmSync(
-    folder,
-    {
-      recursive: true,
-      force: true,
-    },
-  ))
-
-  return writeClaudeSession({
-    context: [
-      {
-        kind: 'unsupported',
-        native: 'web_search_call',
-      },
-      {
-        kind: 'message',
-        role: 'user',
-        blocks: [
-          {
-            type: 'text',
-            text: 'hi',
-          },
-        ],
-      },
-    ],
-    budget: 100_000,
-    cwd: '/tmp/writer-cwd',
-    folder,
-  })
-}

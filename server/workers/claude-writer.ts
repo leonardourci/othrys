@@ -1,18 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { transcriptPath } from './claude.ts'
 import { fitConversation } from './conversation-fit.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
 
-const API_BLOCKS = new Set([
-  'text',
-  'image',
-  'tool_call',
-  'tool_result',
-])
-
-function apiBlock({ block }: { block: ConversationBlock }): Record<string, unknown> | undefined {
+function apiBlock({ block }: { block: ConversationBlock }): Record<string, unknown> | [] {
   switch (block.type) {
     case 'text':
       return {
@@ -42,31 +35,31 @@ function apiBlock({ block }: { block: ConversationBlock }): Record<string, unkno
       return {
         type: 'tool_result',
         tool_use_id: block.id,
-        content: block.output.map(part => apiBlock({ block: part })),
-        ...(block.error ? { is_error: true } : {}),
+        content: block.output.flatMap(part => apiBlock({ block: part })),
+        is_error: block.error || undefined,
       }
     default:
-      return undefined
+      return []
   }
 }
 
-// What Claude gets for an entry: a compaction becomes the summary as a user message, a system message a user message of its own.
-function turns({ entries }: { entries: ConversationEntry[] }) {
+function claudeTurns({ entries }: { entries: ConversationEntry[] }) {
   return entries.flatMap(entry => {
     if (entry.kind === 'unsupported') {
       return []
     }
 
     if (entry.kind === 'compaction') {
-      const blocks: ConversationBlock[] = [
-        ...entry.summary ? [
-          {
-            type: 'text' as const,
-            text: entry.summary,
-          },
-        ] : [],
-        ...(entry.extra ?? []).filter(block => block.type === 'image'),
-      ]
+      const blocks: ConversationBlock[] = []
+
+      if (entry.summary) {
+        blocks.push({
+          type: 'text',
+          text: entry.summary,
+        })
+      }
+
+      blocks.push(...(entry.extra ?? []).filter(block => block.type === 'image'))
 
       return blocks.length ? [
         {
@@ -89,7 +82,6 @@ function turns({ entries }: { entries: ConversationEntry[] }) {
   })
 }
 
-// Writes a conversation as a Claude session transcript that `resume` accepts, and names what it could not carry.
 export function writeClaudeSession({
   context,
   budget,
@@ -112,15 +104,32 @@ export function writeClaudeSession({
     context,
     budget,
   })
-  const skipped = new Set<string>([
-    ...context.flatMap(entry => entry.kind === 'unsupported' ? [entry.native] : []),
-    ...context.flatMap(entry => entry.kind === 'message' ? entry.blocks : [])
-      .flatMap(block => block.type === 'opaque' ? [block.native] : []),
-  ])
+  const skipped = new Set<string>()
+
+  for (const entry of context) {
+    if (entry.kind === 'unsupported') {
+      skipped.add(entry.native)
+      continue
+    }
+
+    const blocks = entry.kind === 'message' ? entry.blocks : entry.extra ?? []
+
+    for (const block of blocks) {
+      if (block.type === 'opaque') {
+        skipped.add(block.native)
+      } else if (block.type === 'tool_result') {
+        for (const part of block.output) {
+          if (part.type === 'opaque') {
+            skipped.add(part.native)
+          }
+        }
+      }
+    }
+  }
+
   let parent: string | null = null
-  const lines = turns({ entries: fitted }).flatMap(turn => {
-    const content = turn.blocks.filter(block => API_BLOCKS.has(block.type))
-      .map(block => apiBlock({ block }))
+  const lines = claudeTurns({ entries: fitted }).flatMap(turn => {
+    const content = turn.blocks.flatMap<Record<string, unknown>>(block => apiBlock({ block }))
 
     if (content.length === 0) {
       return []
@@ -136,7 +145,7 @@ export function writeClaudeSession({
       sessionId: session,
       cwd,
       userType: 'external',
-      ...turn.summary ? { isCompactSummary: true } : {},
+      isCompactSummary: turn.summary || undefined,
       message: turn.role === 'assistant' ? {
         id: `msg_${randomUUID().replaceAll(
           '-',
@@ -145,7 +154,7 @@ export function writeClaudeSession({
         type: 'message',
         role: 'assistant',
         content,
-        stop_reason: content.some(block => block?.type === 'tool_use') ? 'tool_use' : 'end_turn',
+        stop_reason: content.some(block => block.type === 'tool_use') ? 'tool_use' : 'end_turn',
       } : {
         role: 'user',
         content,
@@ -156,13 +165,24 @@ export function writeClaudeSession({
     return [JSON.stringify(record)]
   })
 
+  if (lines.length === 0) {
+    return undefined
+  }
+
   mkdirSync(
     dirname(path),
-    { recursive: true },
+    {
+      recursive: true,
+      mode: 0o700,
+    },
   )
-  appendFileSync(
+  writeFileSync(
     path,
     `${lines.join('\n')}\n`,
+    {
+      flag: 'wx',
+      mode: 0o600,
+    },
   )
 
   return {

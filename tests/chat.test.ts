@@ -3044,9 +3044,39 @@ test(
   },
 )
 
-test(
-  'switching Titan from Codex to Claude never blocks when the Codex summary is encrypted and says the conversation was not carried',
-  async () => {
+test.each([
+  {
+    reason: 'invalid transcript',
+    record: undefined,
+  },
+  {
+    reason: 'compaction summary is encrypted',
+    record: {
+      type: 'compacted',
+      payload: {
+        message: '',
+        replacement_history: [
+          {
+            type: 'compaction',
+            encrypted_content: 'gAAAA',
+          },
+        ],
+      },
+    },
+  },
+  {
+    reason: 'no transferable conversation',
+    record: {
+      type: 'compacted',
+      payload: {
+        message: '',
+        replacement_history: [{ type: 'web_search_call' }],
+      },
+    },
+  },
+])(
+  'switching Titan from Codex to Claude starts fresh and explains why when there is $reason',
+  async ({ reason, record }) => {
     const titan = await othrys.titan()
     const page = await titan.page()
     await page.send({
@@ -3068,25 +3098,17 @@ test(
         && session.answered === 1),
     })
     const codex = othrys.codex.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
+    const line = record ? JSON.stringify({
+      ...record,
+      timestamp: new Date().toISOString(),
+    }) : '{"type":'
     appendFileSync(
       join(
         codex.env.CODEX_HOME!,
         'sessions',
         `${codex.id}.jsonl`,
       ),
-      `${JSON.stringify({
-        type: 'compacted',
-        timestamp: new Date().toISOString(),
-        payload: {
-          message: '',
-          replacement_history: [
-            {
-              type: 'compaction',
-              encrypted_content: 'gAAAA',
-            },
-          ],
-        },
-      })}\n`,
+      `${line}\n`,
     )
     await chooseAgent({
       page,
@@ -3103,7 +3125,7 @@ test(
     })
     const fresh = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
     expect(fresh.resumed).toBe(false)
-    expect(loadTitan({ titanId: titan.id }).state.titanMessages!.some(message => message.text?.includes('compaction summary is encrypted'))).toBe(true)
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text?.includes(reason))).toBe(true)
     page.close()
   },
 )
