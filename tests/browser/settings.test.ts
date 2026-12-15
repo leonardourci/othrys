@@ -646,13 +646,23 @@ test(
       { name: 'Search settings' },
     )
     await search.fill('Debugging')
-    await page.getByText(
+    for (const label of [
+      'Logging',
+      'Keep logs for',
       'Log size limit',
-      { exact: true },
-    ).waitFor({ state: 'visible' })
+    ]) {
+      await page.getByText(
+        label,
+        { exact: true },
+      ).waitFor({ state: 'visible' })
+    }
     await theme.waitFor({ state: 'hidden' })
 
     await search.clear()
     await theme.waitFor({ state: 'visible' })
+    await page.getByText(
+      'Log size limit',
+      { exact: true },
+    ).waitFor({ state: 'hidden' })
   },
 )
