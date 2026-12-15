@@ -1134,9 +1134,10 @@ export function codexProvider({
                 },
               })
               const manualCompact = compactCommand({ text: said })
+              const contextSource = main?.answers({ kind: 'context' }) && !manualCompact ? main : undefined
               let compacted = false
 
-              if (main?.answers({ kind: 'context' }) && !manualCompact) {
+              if (contextSource) {
                 compacted = rpc.compacted()
               }
 
@@ -1144,8 +1145,8 @@ export function codexProvider({
               carriedContext.delete(message.id)
               let currentContext: string | undefined
 
-              if (main?.answers({ kind: 'context' }) && !manualCompact) {
-                currentContext = await main.ask({
+              if (contextSource) {
+                currentContext = await contextSource.ask({
                   kind: 'context',
                   compacted,
                 })

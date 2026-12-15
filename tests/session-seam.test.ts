@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { inbox } from '#titan/update-queue.ts'
-import type { HostedEvent, HostedSession } from '#workers/provider.ts'
+import type { HostedEvent } from '#workers/provider.ts'
 import { mainAnswers, sessionCommand, withCursors } from '#workers/session-seam.ts'
 
 test(
@@ -20,9 +20,14 @@ test(
       compacted: true,
     })).resolves.toBe('second after compaction')
 
-    const reminding = mainAnswers({ turnEnd: () => Promise.resolve('write your last line') })
+    let reminder: string | undefined = 'write your last line'
+    const reminding = mainAnswers({ turnEnd: () => Promise.resolve(reminder) })
 
+    expect(reminding.answers({ kind: 'context' })).toBe(false)
+    expect(reminding.answers({ kind: 'turnEnd' })).toBe(true)
     await expect(reminding.ask({ kind: 'turnEnd' })).resolves.toBe('write your last line')
+    reminder = undefined
+    await expect(reminding.ask({ kind: 'turnEnd' })).resolves.toBeUndefined()
   },
 )
 
@@ -60,7 +65,7 @@ test(
       interrupt: vi.fn(() => Promise.resolve()),
       set: vi.fn(() => Promise.resolve()),
       close: vi.fn(),
-    } as unknown as HostedSession
+    }
     const entry = {
       input: inbox(),
       session,

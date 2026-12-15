@@ -1,24 +1,18 @@
 import type { Live } from '#core/host-types.ts'
-import type { HostedEvent } from './provider.ts'
+import type { HostedEvent, HostedSession } from './provider.ts'
 
-type SessionRequest = {
+type ContextRequest = {
   kind: 'context'
   compacted?: boolean
-} | { kind: 'turnEnd' }
-
-interface Answers {
-  context: string
-  turnEnd: string | undefined
 }
 
-// What an agent session may ask the rest of Othrys for, as plain data. Main answers on demand from its current
-// state, so the session reads none of it itself.
-export interface MainAnswers {
-  // A session skips the step a request serves when main does not answer that kind.
-  answers({ kind }: { kind: SessionRequest['kind'] }): boolean
-  // eslint-disable-next-line othrys/object-params -- a request is one value that crosses the seam whole.
-  ask<Kind extends SessionRequest['kind']>(request: Extract<SessionRequest, { kind: Kind }>): Promise<Answers[Kind]>
+type TurnEndRequest = {
+  kind: 'turnEnd'
+  compacted?: never
 }
+
+type SessionRequest = ContextRequest | TurnEndRequest
+export type MainAnswers = ReturnType<typeof mainAnswers>
 
 export function mainAnswers({
   context,
@@ -26,17 +20,31 @@ export function mainAnswers({
 }: {
   context?({ compacted }: { compacted?: boolean }): Promise<string>
   turnEnd?(): Promise<string | undefined>
-}): MainAnswers {
+}) {
+  function ask({ kind }: ContextRequest): Promise<string>
+  function ask({ kind }: TurnEndRequest): Promise<string | undefined>
+  function ask({ kind }: SessionRequest): Promise<string | undefined>
+  async function ask({
+    kind,
+    compacted,
+  }: SessionRequest): Promise<string | undefined> {
+    if (kind === 'context' && context) {
+      return context({ compacted })
+    }
+
+    if (kind === 'turnEnd' && turnEnd) {
+      return turnEnd()
+    }
+
+    throw new TypeError(`Main does not answer ${kind} requests`)
+  }
+
   return {
-    answers: ({ kind }) => (kind === 'context' ? context : turnEnd) !== undefined,
-    // eslint-disable-next-line othrys/object-params -- a request is one value that crosses the seam whole.
-    ask: (async (request: SessionRequest) => request.kind === 'context'
-      ? context!({ compacted: request.compacted })
-      : turnEnd!()) as MainAnswers['ask'],
+    answers: ({ kind }: { kind: SessionRequest['kind'] }) => (kind === 'context' ? context : turnEnd) !== undefined,
+    ask,
   }
 }
 
-// What Othrys tells a running session. Opening one is Provider.open.
 export type SessionCommand =
   | {
     kind: 'send'
@@ -53,7 +61,6 @@ export type SessionCommand =
   }
   | { kind: 'close' }
 
-// What a session reports, numbered in the order it reported them so a reader can say where it stopped.
 export interface SessionEvent {
   cursor: number
   event: HostedEvent
@@ -80,7 +87,10 @@ export function sessionCommand({
   entry,
   command,
 }: {
-  entry: Pick<Live, 'input' | 'session'>
+  entry: {
+    input: Live['input']
+    session?: Pick<HostedSession, 'interrupt' | 'set' | 'close'>
+  }
   command: SessionCommand
 }): void | Promise<void> {
   switch (command.kind) {
