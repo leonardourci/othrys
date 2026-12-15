@@ -901,7 +901,7 @@ test(
     })
     const titan = await titanWithLongConversation({
       tieLast: true,
-      exchanges: 32,
+      exchanges: 80,
       lines: PAGED_REPLY_LINES,
     })
     const titanSession = othrys.claude.sessions.findLast(session =>
@@ -1012,7 +1012,7 @@ test(
     await shownText({
       page,
       chat: 'Titan conversation',
-      text: 'answer 32',
+      text: 'answer 80',
     })
     vi.useRealTimers()
 

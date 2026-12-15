@@ -582,6 +582,19 @@ test(
         },
       ],
     })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'user',
+          content: 'A question from native history.',
+        },
+        {
+          type: 'assistant',
+          content: 'The native history answer.',
+        },
+      ],
+    })
     const folder = session.env.CLAUDE_CONFIG_DIR
     expect.assert(folder)
     const original = transcriptPath({
@@ -615,7 +628,7 @@ test(
     await until({
       what: 'the backfill to find the moved transcript',
       check: async () => migration.recoveryReady()
-        && ((await chat({ titan })).lines ?? []).length === 2,
+        && ((await chat({ titan })).lines ?? []).length === 4,
     })
 
     const progress = JSON.parse(readFileSync(
@@ -629,8 +642,8 @@ test(
       sources: Record<string, { entries: number }>
     }
     expect(progress.committed).toEqual({
-      expected: 2,
-      written: 2,
+      expected: 4,
+      written: 4,
     })
     await othrys.restart({
       restored: titan,
@@ -677,13 +690,15 @@ test(
     })
     await until({
       what: 'the live turn to reach the log',
-      check: async () => ((await chat({ titan })).lines ?? []).length === 4,
+      check: async () => ((await chat({ titan })).lines ?? []).length === 6,
     })
     page.close()
 
     expect(words({ output: await chat({ titan }) })).toEqual([
       expect.stringContaining('asked before the log'),
       expect.stringContaining('answered before the log'),
+      'A question from native history.',
+      'The native history answer.',
       expect.stringContaining('asked after the log'),
       expect.stringContaining('answered after the log'),
     ])
@@ -692,7 +707,7 @@ test(
       'utf8',
     )
     await othrys.restart({ restored: titan })
-    expect((await chat({ titan })).lines).toHaveLength(4)
+    expect((await chat({ titan })).lines).toHaveLength(6)
     expect(readFileSync(
       migration.progressPath,
       'utf8',
@@ -2526,6 +2541,10 @@ test(
         session,
         records: [
           {
+            type: 'user',
+            content: 'A question from the native suffix.',
+          },
+          {
             type: 'assistant',
             content: [
               {
@@ -2542,6 +2561,14 @@ test(
       })
       expect(received.read({ card: TITAN_CARD })?.conversation?.entries.map(entry => entry.text)).toContain('Full answer from the saved chat line.')
       expect(words({ output: await chat({ titan }) })).toContain('New native suffix.')
+      const conversation = received.read({ card: TITAN_CARD })?.conversation
+      const texts = conversation?.entries.map(entry => entry.text)
+      expect(texts?.slice(-2)).toEqual([
+        'A question from the native suffix.',
+        'New native suffix.',
+      ])
+      const originalQuestion = texts?.filter(text => text === 'Which source supplies the page?')
+      expect(originalQuestion).toHaveLength(1)
     } finally {
       reopened.close()
     }
@@ -2780,6 +2807,132 @@ test(
         ])
     } finally {
       socket.close()
+    }
+  },
+)
+
+test(
+  'a native reply after an owner-only log page retains only the history already opened',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const owner = Array.from(
+      { length: 60 },
+      (
+        _,
+        index,
+      ): ChatInput => ({
+        id: `owner-only-${index}`,
+        at: new Date(Date.UTC(
+          2020,
+          0,
+          1,
+        ) + index).toISOString(),
+        kind: 'owner',
+        text: `Saved owner ${index}`,
+      }),
+    )
+    await appendChat({
+      titanId: titan.id,
+      entries: owner,
+    })
+    const socket = await titan.page()
+
+    try {
+      const opened = await socket.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      const firstTexts = opened.thread.conversation?.entries.map(entry => entry.text)
+      expect(firstTexts).toEqual(owner.slice(10).map(entry => entry.text))
+      await appendChat({
+        titanId: titan.id,
+        entries: [
+          {
+            id: 'native-after-owners',
+            at: new Date(Date.UTC(
+              2020,
+              0,
+              1,
+            ) + 60).toISOString(),
+            kind: 'agent',
+            text: 'A native reply after the owner page.',
+            src: {
+              session: 'claude-code:native-after-owners',
+              offset: 0,
+              role: 'assistant',
+              reference: 'native-after-owners',
+              final: true,
+            },
+          },
+        ],
+      })
+      const refreshed = await socket.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect(refreshed.thread.conversation?.entries.map(entry => entry.text))
+        .toEqual([
+          ...owner.slice(10).map(entry => entry.text),
+          'A native reply after the owner page.',
+        ])
+      expect(refreshed.thread.older).toBeTruthy()
+    } finally {
+      socket.close()
+    }
+  },
+)
+
+test(
+  'a long Codex owner input is logged once across native transport parts',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const page = await titan.page()
+
+    try {
+      await page.send({
+        name: 'titan-agent',
+        args: [JSON.stringify({ harness: 'codex' })],
+      })
+      const text = `${'A long native owner question. '.repeat(100)}Done.`
+      othrys.codex.plan({
+        titan: titan.id,
+        text,
+        reply: 'The long input is stored once.',
+      })
+      const session = await titan.chat({ text })
+      await until({
+        what: 'the Codex answer',
+        check: () => session.answered === 1
+          && othrys.home().scopes[titan.id]?.queue.chat.working === false,
+      })
+      const opened = await page.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect(opened.thread.conversation?.entries.filter(entry => entry.role === 'user').map(entry => entry.text)).toEqual([text])
+      expect(words({
+        output: await chat({
+          titan,
+          args: [
+            '--kinds',
+            'owner',
+          ],
+        }),
+      })).toEqual([text])
+      await othrys.restart({ restored: titan })
+      expect(words({
+        output: await chat({
+          titan,
+          args: [
+            '--kinds',
+            'owner',
+          ],
+        }),
+      })).toEqual([text])
+    } finally {
+      page.close()
     }
   },
 )
