@@ -69,6 +69,12 @@ interface LogFields {
   repeatCount?: number
   pages?: number
   count?: number
+  // The main thread's JavaScript stacks read during a freeze, innermost frame first.
+  stacks?: {
+    afterMs: number
+    waitedMs: number
+    stack: string[]
+  }[]
   cost?: number
   // The page's tab, so lines from two tabs stay apart.
   tab?: string
@@ -182,6 +188,7 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   readMs: true,
   readCpuMs: true,
   agents: true,
+  stacks: true,
 }
 
 export const LOG_FIELDS = new Set(Object.keys(FIELDS))
