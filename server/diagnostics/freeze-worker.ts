@@ -74,8 +74,7 @@ const frameLabel = ({ frame }: { frame: Debugger.CallFrame }) => {
   return `${frame.functionName || '(anonymous)'} ${path}:${frame.location.lineNumber + 1}`
 }
 
-// Pauses the main thread at its next safe point and reads where it stopped. A thread stuck in a native call
-// pauses only once that call returns, so the wait is bounded and the sample says how late it came.
+// A thread inside a native call pauses only once the call returns, so the wait is bounded and reported.
 async function mainThreadStack() {
   const startedAt = performance.now()
   let stack: string[] | undefined

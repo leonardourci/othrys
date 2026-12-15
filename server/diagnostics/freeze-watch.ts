@@ -19,8 +19,7 @@ const MAX_STACKS = 10
 const MAX_FRAMES = 12
 const PATH_SEGMENTS = 3
 
-// Logs the main thread's JavaScript stack, from a worker thread, each second the event loop stays frozen. The
-// worker reads a heartbeat the main thread keeps, so it keeps working while the main thread is stuck.
+// The worker thread keeps running while the main thread is stuck, so it can log where the main thread froze.
 export function startFreezeWatch() {
   const beat = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
   const worker = new Worker(
