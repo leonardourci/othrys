@@ -375,7 +375,11 @@ const PAGE_TEXT: Record<string, PageText> = {
 
 const PAGE_IDS = Object.keys(PAGE_TEXT)
 
-export const noted = <T extends Record<string, SettingSchema>>({ schema }: { schema: T }): T => Object.fromEntries(Object.entries(schema).map(([
+export const noted = <T extends Record<string, SettingSchema>>({
+  schema,
+}: {
+  schema: T
+}): T => Object.fromEntries(Object.entries(schema).map(([
   id,
   setting,
 ]) => {

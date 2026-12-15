@@ -24,11 +24,14 @@ const optionsOf = ({ schema }: { schema: SettingSchema }) => {
   }))
 }
 
-const entryOf = ([
-  id,
-  schema,
-]: [string, SettingSchema,
-]): SettingEntry[] => {
+const entryOf = ({
+  entry: [
+    id,
+    schema,
+  ],
+}: {
+  entry: [string, SettingSchema]
+}): SettingEntry[] => {
   const page = schema['x-page']
 
   if (!page || !schema.title || !schema.description) {
@@ -54,7 +57,8 @@ const SCHEMAS: Record<string, SettingSchema>[] = [
   PAGE_WIDGETS,
 ]
 
-export const SETTINGS_ENTRIES: SettingEntry[] = SCHEMAS.flatMap(schemas => Object.entries(schemas).flatMap(entryOf))
+export const SETTINGS_ENTRIES: SettingEntry[] = SCHEMAS
+  .flatMap(schemas => Object.entries(schemas).flatMap(entry => entryOf({ entry })))
   .sort((
     a,
     b,
