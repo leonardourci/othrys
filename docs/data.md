@@ -22,7 +22,7 @@ Every setting lives in one file, `settings.json` in the home: `global` holds the
 
 When the server prepares a Titan page, it saves finished entries in `titans/<titan>/chat/chat.log` in the background. It skips known IDs and syncs any full text before syncing the log line. At startup, a Titan with an existing log recovers missing entries from its events and transcripts after queued hooks have been ingested. The first recovery starts at the first logged entry's timestamp. Each successful recovery saves its start time in `chat/recovered.json`. The next recovery starts one minute before that time. Captured replies remain available through `othrys titan chat` after the harness deletes its transcript. Worker conversations still rely on transcripts.
 
-Each JSON line records an append number `n`, an `id`, the original time `at`, a `kind` (`owner`, `agent`, `tool` or `milestone`) and `text`. Owner and Titan messages contain their full text inline. Tool notes show the first line; for longer tool entries, `full` gives the file, byte offset and byte length in `chat/outputs/<YYYY-MM>.log`. Use `othrys titan chat --expand <file@offset+length>` to read the full redacted tool text. Use `grep` or `tail` on `chat.log` to search or follow messages and tool summaries.
+Each JSON line records an append number `n`, an `id`, the original time `at`, a `kind` (`owner`, `agent`, `tool` or `milestone`) and `text`. Owner messages, Titan replies and milestones contain their full redacted text inline. Tool notes show the first line. For multiline tool notes, `full` gives the file, byte offset and byte length in `chat/outputs/<YYYY-MM>.log`. Use `othrys titan chat --expand <file@offset+length>` to read the full redacted tool text. Use `grep` or `tail` on `chat.log` to search or follow messages and tool summaries.
 
 On the first start after upgrading, Othrys imports Titan's earlier replies and tool notes from transcripts and the owner's messages and milestones from `titan.log`. If a recorded transcript path is missing, Othrys searches registered and default login folders. `chat/backfill.json` lists unavailable sessions and tracks completed sources so an interrupted import can reuse them.
 
@@ -30,7 +30,7 @@ Othrys merges the staged entries with the live log in time order, keeps one entr
 
 Titan's chat page reads transcripts first. If the current transcript is missing, the page uses captured replies and tool notes from `chat.log`. If an earlier transcript is missing, the log supplies history before the oldest transcript row. Older pages reached through a log cursor continue reading the log. Thinking traces and hidden rows require transcripts.
 
-Backfill version 2 reimports available transcripts once to save each row's session, offset, role, message reference and tool call. If a transcript has already expired, the page can still show replies and tool notes saved without those fields. The page follows output pointers to read full replies.
+Backfill version 3 restores each available transcript row's session, offset, role, message reference and tool call. If a transcript has expired, the page can still show replies and tool notes saved without those fields. The page reads replies inline and follows output pointers only for tool notes.
 
 On the first append, the writer reads the last 4 MiB for the latest line number and recent IDs. It reads farther back until it finds a complete record or reaches the start of the file. If it read only part of the log, it skips entries dated before the earliest record it read.
 

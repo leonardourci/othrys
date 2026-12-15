@@ -218,7 +218,11 @@ test(
       .trim()
       .split('\n')
       .map(line => JSON.parse(line))
-    expect(saved.find(line => line.text === long)?.full).toBeUndefined()
+    for (const text of [question, long]) {
+      const message = saved.find(line => line.text === text)
+      expect.assert(message)
+      expect(message.full).toBeUndefined()
+    }
     page.close()
   },
 )
@@ -1405,27 +1409,28 @@ test(
     )
     const text = 'A preserved reply 🌍 '.repeat(50)
     const body = JSON.stringify(text)
-    writeFileSync(
-      join(
-        directory,
-        'outputs',
-        '2026-01.log',
+    const at = '2026-01-01T00:00:00.000Z'
+    const first = {
+      n: 1,
+      id: 'first',
+      at,
+      kind: 'agent',
+      text: 'First reply',
+    }
+    const second = {
+      n: 2,
+      id: 'preserved',
+      at,
+      kind: 'agent',
+      text: text.slice(
+        0,
+        300,
       ),
-      body + '\n',
-    )
+      full: `2026-01.log@0+${Buffer.byteLength(body)}`,
+    }
     writeFileSync(
       chatLogPath({ titanId: titan.id }),
-      JSON.stringify({
-        n: 1,
-        id: 'preserved',
-        at: '2026-01-01T00:00:00.000Z',
-        kind: 'agent',
-        text: text.slice(
-          0,
-          300,
-        ),
-        full: `2026-01.log@0+${Buffer.byteLength(body)}`,
-      }) + '\n',
+      `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`,
     )
     writeFileSync(
       join(
@@ -1436,20 +1441,57 @@ test(
         version: 2,
         sources: {},
         committed: {
-          expected: 1,
-          written: 1,
+          expected: 2,
+          written: 2,
         },
       }),
     )
-    await backfillChat({
+    const history = {
       titanId: titan.id,
       state: loadTitan({ titanId: titan.id }).state,
-    })
-    expect(words({ output: await chat({ titan }) })).toEqual([text])
-    const line = JSON.parse(readFileSync(
-      chatLogPath({ titanId: titan.id }),
+    }
+    const path = chatLogPath({ titanId: titan.id })
+    const original = readFileSync(
+      path,
       'utf8',
-    ))
+    )
+    await expect(backfillChat(history)).rejects.toThrow('No chat output file')
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(original)
+    expect(chatRowsReady({ titanId: titan.id })).toBe(false)
+    const output = join(
+      directory,
+      'outputs',
+      '2026-01.log',
+    )
+    writeFileSync(
+      output,
+      body.replace(
+        'reply',
+        'other',
+      ) + '\n',
+    )
+    await expect(backfillChat(history)).rejects.toThrow('preserved')
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(original)
+    writeFileSync(
+      output,
+      body + '\n',
+    )
+    await backfillChat(history)
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      first.text,
+      text,
+    ])
+    const lines = readFileSync(
+      path,
+      'utf8',
+    ).trim().split('\n')
+    const line = JSON.parse(lines[1])
     expect(line.full).toBeUndefined()
     expect(line.text).toBe(text)
   },

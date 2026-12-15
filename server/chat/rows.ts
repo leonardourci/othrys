@@ -22,6 +22,10 @@ export function chatRowsReady({ titanId }: { titanId: string }): boolean {
   }
 }
 
+function toolPointer({ kind, full }: ChatLine) {
+  return kind === 'tool' ? full : undefined
+}
+
 function rowOf({
   line,
   texts,
@@ -29,7 +33,8 @@ function rowOf({
   line: ChatLine
   texts: Map<string, string>
 }): ThreadEntry {
-  const text = line.kind === 'tool' && line.full ? texts.get(line.full) ?? `${line.text} [full text unavailable]` : line.text
+  const pointer = toolPointer(line)
+  const text = pointer ? texts.get(pointer) ?? `${line.text} [full text unavailable]` : line.text
   const tool = line.kind === 'tool'
   const source = line.src
 
@@ -91,7 +96,7 @@ export function readLogRows({
     })
     const texts = expandChats({
       titanId,
-      pointers: page.lines.flatMap(line => line.kind === 'tool' && line.full ? [line.full] : []),
+      pointers: page.lines.flatMap(line => toolPointer(line) || []),
     })
     const rows = page.lines.map(line => ({
       item: rowOf({

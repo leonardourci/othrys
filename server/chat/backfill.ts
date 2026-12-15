@@ -11,7 +11,7 @@ import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
 import { expandChat } from './read.ts'
-import { chatLogPath, chatDir, chatLinesInFile, commitHistory, stageChat } from './log.ts'
+import { chatDir, chatLinesInFile, commitHistory, stageChat } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -438,35 +438,10 @@ export async function backfillChat({
 
   staged.push(eventsFile)
 
-  const restoredEntries = staged.flatMap(file => chatLinesInFile({ path: file }))
-  const restored = new Set(restoredEntries.map(line => line.id))
-  const messagesFile = join(
-    directory,
-    'messages.jsonl',
-  )
-  rmSync(
-    messagesFile,
-    { force: true },
-  )
-  const messages = chatLinesInFile({ path: chatLogPath({ titanId }) })
-    .filter(line => line.kind !== 'tool' && line.full && !restored.has(line.id))
-    .map(line => ({
-      ...line,
-      text: expandChat({
-        titanId,
-        pointer: line.full!,
-      }),
-    }))
-  await stageChat({
-    titanId,
-    entries: messages,
-    file: messagesFile,
-  })
-  staged.push(messagesFile)
-
   progress.committed = await commitHistory({
     titanId,
     staged,
+    expandMessage: expandChat,
   })
   saveState({
     titanId,
