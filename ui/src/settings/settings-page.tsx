@@ -30,7 +30,7 @@ import { changedIds, resetPatch } from './changed.ts'
 import { TitanDefaultsFields } from './titan-defaults.tsx'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
-import { SETTING_ICONS, SETTINGS_SECTIONS, UPGRADE_CHANNEL_OPTIONS, searchSettings, type CatalogEntry } from './catalog.ts'
+import { SETTINGS_SECTIONS, optionsOf, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
   fontSize: 'px',
@@ -64,20 +64,6 @@ const WIDTH_MAX = 2400
 const LOG_DAYS_SLIDER_MAX = 30
 const LOG_SIZE_SLIDER_MAX = 2000
 const LOG_SIZE_STEP = 50
-const LOG_LEVELS = [
-  {
-    value: 'off',
-    label: 'Off',
-  },
-  {
-    value: 'on',
-    label: 'On',
-  },
-  {
-    value: 'detailed',
-    label: 'Detailed',
-  },
-]
 const SUGGESTIONS = [
   'width',
   'model',
@@ -151,7 +137,7 @@ export function SettingPreview({
   settings,
   rule,
 }: Saving & Titan & {
-  entry: CatalogEntry
+  entry: SettingEntry
   state: TitanState
 }): ReactNode {
   switch (entry.id) {
@@ -272,7 +258,7 @@ export function SettingControl({
   dispatchError,
   accountSetup,
 }: Saving & Titan & {
-  entry: CatalogEntry
+  entry: SettingEntry
   state: TitanState
   slide: Slide
   command: Command
@@ -365,7 +351,7 @@ export function SettingControl({
         <Segmented
           label="Logging"
           value={settings.logs}
-          options={LOG_LEVELS}
+          options={optionsOf({ id: 'logs' })}
           onChange={({ value }) => save({ patch: { logs: value } })}
         />
       )
@@ -420,7 +406,7 @@ export function SettingControl({
         <Segmented
           label={entry.label}
           value={settings[entry.id]}
-          options={UPGRADE_CHANNEL_OPTIONS}
+          options={optionsOf({ id: entry.id })}
           onChange={({ value }) => save({ patch: { [entry.id]: value } })}
         />
       )
@@ -464,7 +450,7 @@ export function SettingControl({
       )
     case 'accounts':
       return <AccountSettings command={command} initialProvider={accountSetup} notify={notify} />
-    case 'headsDispatch':
+    case 'dispatch':
       return <DispatchSettings command={command} notify={notify} />
     case 'version':
       return <About upgrade={upgrade} startUpgrade={startUpgrade} />
@@ -713,14 +699,14 @@ export function SettingsPage({
                 />
               )
 
-              if (match.entry.id === 'headsDispatch' || match.entry.id === 'accounts' || match.entry.id === 'voice') {
+              if (match.entry.id === 'dispatch' || match.entry.id === 'accounts' || match.entry.id === 'voice') {
                 return <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4 has-[>.account-settings]:p-0 has-[>.voice-settings]:p-0">{control}</div>
               }
 
               return (
                 <SettingRow
                   key={match.entry.id}
-                  icon={SETTING_ICONS[match.entry.id] ?? 'settings'}
+                  icon={match.entry.icon}
                   label={match.entry.label}
                   description={match.entry.description}
                   terms={match.terms}
