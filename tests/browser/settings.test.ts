@@ -646,6 +646,7 @@ test(
       { name: 'Search settings' },
     )
     await search.fill('Debugging')
+
     for (const label of [
       'Logging',
       'Keep logs for',
@@ -656,6 +657,7 @@ test(
         { exact: true },
       ).waitFor({ state: 'visible' })
     }
+
     await theme.waitFor({ state: 'hidden' })
 
     await search.clear()
