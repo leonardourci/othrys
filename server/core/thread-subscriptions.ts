@@ -402,7 +402,7 @@ export function createThreadSubscriptions({
     if (card.id === TITAN_CARD) {
       await captureCurrentChat({
         titanId,
-        state: state(),
+        state,
       })
     }
 
@@ -729,7 +729,7 @@ export function createThreadSubscriptions({
       if (retain && card.id === TITAN_CARD) {
         await captureCurrentChat({
           titanId,
-          state: state(),
+          state,
         })
       }
 

@@ -70,7 +70,7 @@ export function createServerTick({
       await initialSpool.promise
       await backfillChat({
         titanId,
-        state: state(),
+        state,
       })
       await catchUpChat({
         titanId,
