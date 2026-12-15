@@ -940,5 +940,117 @@ describe(
         ])
       },
     )
+
+    const call = ({
+      id,
+      input = {},
+    }: {
+      id: string
+      input?: unknown
+    }): ConversationEntry => ({
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        {
+          type: 'tool_call',
+          id,
+          tool: 'shell',
+          input,
+        },
+      ],
+    })
+
+    const result = ({ id }: { id: string }): ConversationEntry => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [
+        {
+          type: 'tool_result',
+          id,
+          output: [
+            {
+              type: 'text',
+              text: `out ${id}`,
+            },
+          ],
+        },
+      ],
+    })
+
+    test(
+      'gives Claude an object as a tool input even when the call carried a raw string',
+      () => {
+        const { transcript } = written({
+          budget: 100_000,
+          context: [
+            call({
+              id: 'a',
+              input: '*** Begin Patch',
+            }),
+            result({ id: 'a' }),
+          ],
+        })
+
+        expect(transcript[0].message.content[0].input).toEqual({ input: '*** Begin Patch' })
+      },
+    )
+
+    test(
+      'puts parallel calls in one assistant turn and their results in the next user turn',
+      () => {
+        const { transcript } = written({
+          budget: 100_000,
+          context: [
+            call({ id: 'a' }),
+            call({ id: 'b' }),
+            result({ id: 'a' }),
+            result({ id: 'b' }),
+          ],
+        })
+
+        expect(transcript.map(record => record.type)).toEqual([
+          'assistant',
+          'user',
+        ])
+        expect(transcript[0].message.content.map((block: { id: string }) => block.id)).toEqual([
+          'a',
+          'b',
+        ])
+        const results: { tool_use_id: string }[] = transcript[1].message.content
+        expect(results.map(block => block.tool_use_id)).toEqual([
+          'a',
+          'b',
+        ])
+      },
+    )
+
+    test(
+      'drops a call whose result is not in the next turn and names it',
+      () => {
+        const {
+          transcript,
+          skipped,
+        } = written({
+          budget: 100_000,
+          context: [
+            call({ id: 'a' }),
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'meanwhile',
+                },
+              ],
+            },
+            result({ id: 'a' }),
+          ],
+        })
+
+        expect(JSON.stringify(transcript)).not.toContain('tool_use')
+        expect(skipped).toContain('tool calls without an adjacent result')
+      },
+    )
   },
 )

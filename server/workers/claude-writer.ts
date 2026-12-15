@@ -29,7 +29,8 @@ function apiBlock({ block }: { block: ConversationBlock }): Record<string, unkno
         type: 'tool_use',
         id: block.id,
         name: block.tool,
-        input: block.input ?? {},
+        input: typeof block.input === 'object' && block.input !== null && !Array.isArray(block.input)
+          ? block.input : { input: block.input },
       }
     case 'tool_result':
       return {
@@ -82,6 +83,82 @@ function claudeTurns({ entries }: { entries: ConversationEntry[] }) {
   })
 }
 
+type ClaudeTurn = ReturnType<typeof claudeTurns>[number]
+
+const onlyOf = ({
+  blocks,
+  type,
+}: {
+  blocks: ConversationBlock[]
+  type: string
+}) => blocks.every(block => block.type === type)
+
+// Claude wants a tool result in the turn right after its call: parallel calls share one assistant turn and their results one user turn, and a call whose result does not follow goes with it.
+function adjacent({ turns }: { turns: ClaudeTurn[] }): {
+  turns: ClaudeTurn[]
+  dropped: boolean
+} {
+  const merged = turns.reduce<ClaudeTurn[]>(
+    (
+      all,
+      turn,
+    ) => {
+      const last = all.at(-1)
+      const type = turn.role === 'assistant' ? 'tool_call' : 'tool_result'
+      const joins = last?.role === turn.role && !last.summary && !turn.summary
+      && onlyOf({
+        blocks: turn.blocks,
+        type,
+      }) && onlyOf({
+        blocks: last.blocks,
+        type,
+      })
+
+      if (joins) {
+        last.blocks = [
+          ...last.blocks,
+          ...turn.blocks,
+        ]
+
+        return all
+      }
+
+      return [
+        ...all,
+        {
+          ...turn,
+          blocks: [...turn.blocks],
+        },
+      ]
+    },
+    [],
+  )
+  const misplaced = new Set<string>()
+
+  for (const [
+    index,
+    turn,
+  ] of merged.entries()) {
+    const next = merged[index + 1]
+    const answered = new Set(next?.role === 'user' ? next.blocks.flatMap(block => block.type === 'tool_result' ? [block.id] : []) : [])
+
+    for (const block of turn.blocks) {
+      if (block.type === 'tool_call' && !answered.has(block.id)) {
+        misplaced.add(block.id)
+      }
+    }
+  }
+
+  return {
+    dropped: misplaced.size > 0,
+    turns: merged.map(turn => ({
+      ...turn,
+      blocks: turn.blocks.filter(block => (block.type !== 'tool_call' && block.type !== 'tool_result')
+        || !misplaced.has(block.id)),
+    })),
+  }
+}
+
 export function writeClaudeSession({
   context,
   budget,
@@ -128,7 +205,13 @@ export function writeClaudeSession({
   }
 
   let parent: string | null = null
-  const lines = claudeTurns({ entries: fitted }).flatMap(turn => {
+  const grouped = adjacent({ turns: claudeTurns({ entries: fitted }) })
+
+  if (grouped.dropped) {
+    skipped.add('tool calls without an adjacent result')
+  }
+
+  const lines = grouped.turns.flatMap(turn => {
     const content = turn.blocks.flatMap<Record<string, unknown>>(block => apiBlock({ block }))
 
     if (content.length === 0) {
