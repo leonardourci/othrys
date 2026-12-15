@@ -307,9 +307,7 @@ export function titanMessages({
   provider?: string
   boundaries?: boolean
   titanRole?: string
-  // Why the owner's queued messages wait, when Othrys knows.
   waiting?: string
-  // Only a Titan Othrys runs reports when it took a message.
   receipts?: boolean
 }): ThreadEntry[] {
   transcript = transcript.filter(entry => {

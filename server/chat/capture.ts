@@ -397,15 +397,16 @@ export async function captureCurrentChat({
       }),
     })
 
+    const afterAppend = state()
     observed = sourceVersion({
       sources: nativeSources({
         titanId,
-        state: state(),
+        state: afterAppend,
         card: TITAN_CARD,
       }),
     })
 
-    if (version === observed) {
+    if (version === observed && current.titanMessages === afterAppend.titanMessages) {
       return
     }
   }

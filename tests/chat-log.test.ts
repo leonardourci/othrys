@@ -2624,17 +2624,26 @@ test(
     const { state } = loadTitan({ titanId: titan.id })
     const card = state.cards[TITAN_CARD]
     expect.assert(card?.agent)
+    const savedPage = readThread({
+      titanId: titan.id,
+      state,
+      card,
+    })
+    const managed = titanThreadView({
+      state,
+      page: savedPage,
+      tools: false,
+      thinking: false,
+    })
+    const managedQuestion = managed.conversation.entries.find(entry => entry.text === 'Which source supplies the page?')
+    expect(managedQuestion?.receipt).toBeDefined()
     card.agent = {
       ...card.agent,
       host: undefined,
     }
     const external = titanThreadView({
       state,
-      page: readThread({
-        titanId: titan.id,
-        state,
-        card,
-      }),
+      page: savedPage,
       tools: false,
       thinking: false,
     })
@@ -3135,6 +3144,49 @@ test(
     } finally {
       socket.close()
     }
+  },
+)
+
+test(
+  'a Titan message arriving during append reaches the page without a transcript change',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const initial = loadTitan({ titanId: titan.id }).state
+    expect.assert(initial.config)
+    const message = {
+      id: 'answer-without-transcript',
+      at: '2026-12-15T10:00:00.000Z',
+      actor: 'titan',
+      text: 'An answer saved during capture.',
+      action: 'send' as const,
+      titan: initial.config.titan.id,
+    }
+    let current = initial
+    let arriving = false
+    const state = () => {
+      if (arriving) {
+        arriving = false
+        queueMicrotask(() => {
+          current = {
+            ...initial,
+            titanMessages: [
+              ...initial.titanMessages ?? [],
+              message,
+            ],
+          }
+        })
+      }
+
+      return current
+    }
+    const capturing = captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })
+    arriving = true
+    await capturing
+    expect(readChat({ titanId: titan.id }).lines.map(line => line.text)).toContain(message.text)
   },
 )
 
