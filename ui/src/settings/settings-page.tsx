@@ -17,6 +17,7 @@ import { lastSection, rememberSection } from './section-route.ts'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { About } from '#web-app/about.tsx'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
+import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -59,7 +60,6 @@ export const SETTING_PREVIEWS = new Set([
   'logDays',
   'logMaxMB',
 ])
-const CHANGED = 'changed'
 const WIDTH_SLIDER_MAX = 900
 const WIDTH_MAX = 2400
 // The sliders cover a month of logs and 2 GB; the fields take up to the limits.
@@ -464,7 +464,7 @@ function Empty({
 }) {
   return (
     <div className="settings-empty px-2.5 py-10 text-center text-ui text-muted [&_.settings-chips]:mx-0 [&_.settings-chips]:my-2.5 [&>h3]:mx-0 [&>h3]:mt-0 [&>h3]:mb-1.5 [&>h3]:text-pane [&>h3]:text-ink" role="status">
-      <h3>No setting matches “{query || 'Changed'}”</h3>
+      <h3>No setting matches “{query}”</h3>
       <p>Search looks at names, descriptions, values and related words.</p>
       <div className="settings-chips mt-2.5 flex flex-wrap justify-center gap-1.5">
         {SUGGESTIONS.map(word => (
@@ -509,6 +509,10 @@ export function SettingsPage({
   openSection({ id }: { id: string }): void
 }) {
   const search = useRef<HTMLTextAreaElement>(null)
+  const [
+    resettingAll,
+    setResettingAll,
+  ] = useState(false)
   const [
     query,
     setQuery,
@@ -579,10 +583,8 @@ export function SettingsPage({
     )
   }
 
-  const current = section === CHANGED ? CHANGED : linkedSection?.id ?? rememberedSection()
-  const shown = searching ? matches : matches.filter(({ entry }) => current === CHANGED
-    ? changed.has(entry.id)
-    : entry.section === current)
+  const current = linkedSection?.id ?? rememberedSection()
+  const shown = searching ? matches : matches.filter(({ entry }) => entry.section === current)
   const matchCount = searching ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : undefined
   const sections = SETTINGS_SECTIONS
     .filter(item => shown.some(match => match.entry.section === item.id))
@@ -627,14 +629,6 @@ export function SettingsPage({
             }}
           />
           <nav className="flex flex-col gap-0.5 max-phone:data-searching:hidden" data-searching={searching || undefined} aria-label="Settings sections">
-            <SidebarItem
-              id={CHANGED}
-              label="Changed"
-              icon="edit"
-              count={changed.size || undefined}
-              current={!searching && current === CHANGED}
-              choose={choose}
-            />
             {SETTINGS_SECTIONS.map(item => (
               <SidebarItem
                 key={item.id}
@@ -646,6 +640,16 @@ export function SettingsPage({
                 choose={choose}
               />
             ))}
+            {changed.size > 0 && (
+              <SidebarItem
+                id="reset-all"
+                label="Reset all"
+                icon="reset"
+                count={changed.size}
+                current={false}
+                choose={() => setResettingAll(true)}
+              />
+            )}
           </nav>
         </>
       )}
@@ -742,6 +746,25 @@ export function SettingsPage({
           </SettingsRows>
         </SettingsSection>
       ))}
+      {resettingAll && (
+        <ConfirmDialog
+          title="Reset all settings?"
+          confirm="Reset all"
+          onConfirm={() => save({
+            patch: Object.assign(
+              {},
+              ...[...changed].map(id => resetPatch({
+                id,
+                view,
+                settings,
+              })),
+            ),
+          })}
+          close={() => setResettingAll(false)}
+        >
+          {changed.size === 1 ? 'The one setting you changed goes' : `The ${changed.size} settings you changed go`} back to their defaults.
+        </ConfirmDialog>
+      )}
       {!sections.length && (
         <Empty
           query={query}
