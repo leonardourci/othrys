@@ -300,7 +300,7 @@ function outputStart({
     { throwIfNoEntry: false },
   )?.size
 
-  if (size !== undefined) {
+  if (size !== undefined && size > 0) {
     return size
   }
 

@@ -1765,6 +1765,7 @@ test(
   'the tool format upgrade preserves old output pointers and gives short results a pointer',
   async () => {
     const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
     const directory = chatDir({ titanId: titan.id })
     mkdirSync(
       join(
@@ -1844,6 +1845,13 @@ test(
         text: 'Bash: ',
         full: '2000-01.log@500+100',
       },
+      {
+        n: 6,
+        id: 'legacy-search',
+        at,
+        kind: 'tool',
+        text: 'mcp__project-tools__search: {"query":"history"}',
+      },
     ]
     writeFileSync(
       chatLogPath({ titanId: titan.id }),
@@ -1866,8 +1874,8 @@ test(
         version: 3,
         sources: {},
         committed: {
-          expected: 5,
-          written: 5,
+          expected: 6,
+          written: 6,
         },
       }),
     )
@@ -1887,7 +1895,12 @@ test(
       'missing-call',
       'after-tools',
       'empty-preview',
+      'legacy-search',
     ])
+    expect(migrated[5].summary).toMatchObject({
+      tool: 'mcp__project-tools__search',
+      query: 'history',
+    })
     const history = readLogRows({
       titanId: titan.id,
       enough: () => true,
@@ -1922,11 +1935,12 @@ test(
 )
 
 test.each([
-  { staged: false },
-  { staged: true },
+  { staged: false, interrupted: false },
+  { staged: true, interrupted: false },
+  { staged: false, interrupted: true },
 ])(
-  'recreating a missing output file preserves old pointer refusal (staged: $staged)',
-  async ({ staged }) => {
+  'recreating a missing output file preserves old pointer refusal (staged: $staged, interrupted: $interrupted)',
+  async ({ staged, interrupted }) => {
     const titan = await othrys.titan()
     await prepareChatMigration({ titanId: titan.id })
     const titanId = titan.id
@@ -1984,11 +1998,16 @@ test.each([
       titanId,
       pointer: oldLine.full,
     })).toBe(oldText)
-    rmSync(join(
+    const output = join(
       chatDir({ titanId }),
       'outputs',
       '2020-02.log',
-    ))
+    )
+    rmSync(output)
+
+    if (interrupted) {
+      writeFileSync(output, '')
+    }
 
     if (staged) {
       await stageChat({
