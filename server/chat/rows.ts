@@ -147,11 +147,11 @@ export function readLogRows({
 }
 
 export function newestLogSource({ titanId }: { titanId: string }) {
-  const [line] = readChat({
+  const line = readChat({
     titanId,
     limit: 1,
     kinds: TRANSCRIPT_KINDS,
-  }).lines
+  }).lines.at(-1)
 
   return line?.src
 }
