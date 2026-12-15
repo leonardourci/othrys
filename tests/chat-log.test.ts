@@ -2225,10 +2225,28 @@ test(
     expect(wholeForward.newer).toBeUndefined()
     expect(wholeForward.lines).toEqual(reverse)
 
-    for (const kind of [
-      'tool',
-      'milestone',
-    ]) {
+    for (const {
+      kind,
+      firstNumber,
+      secondNumber,
+      penultimateNumber,
+      lastNumber,
+    } of [
+        {
+          kind: 'tool',
+          firstNumber: '62',
+          secondNumber: '63',
+          penultimateNumber: '660',
+          lastNumber: '661',
+        },
+        {
+          kind: 'milestone',
+          firstNumber: '1',
+          secondNumber: '662',
+          penultimateNumber: '662',
+          lastNumber: '718',
+        },
+      ]) {
       const back = await chat({
         titan,
         args: [
@@ -2279,14 +2297,10 @@ test(
       })
       expect(forwardAgain.lines).toHaveLength(1)
       expect(forwardAgain.lines[0]).not.toBe(forward.lines[0])
-      const matching = entries.flatMap((
-        entry,
-        index,
-      ) => entry.kind === kind ? [String(index + 1)] : [])
-      expect(back.lines[0].split(' ')[0]).toBe(matching.at(-1))
-      expect(backAgain.lines[0].split(' ')[0]).toBe(matching.at(-2))
-      expect(forward.lines[0].split(' ')[0]).toBe(matching[0])
-      expect(forwardAgain.lines[0].split(' ')[0]).toBe(matching[1])
+      expect(back.lines[0].split(' ')[0]).toBe(lastNumber)
+      expect(backAgain.lines[0].split(' ')[0]).toBe(penultimateNumber)
+      expect(forward.lines[0].split(' ')[0]).toBe(firstNumber)
+      expect(forwardAgain.lines[0].split(' ')[0]).toBe(secondNumber)
     }
 
     const beforeTools = reverse.find(line => line.endsWith('owner message 58'))?.split(' ')[0]
