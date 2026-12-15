@@ -1195,3 +1195,58 @@ test.each([
     expect(words({ output: page })[1]).toBe('a new entry')
   },
 )
+
+test(
+  'lines saved before they kept their source still show their text once the transcript is gone',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    const session = await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'an old question',
+          reply: 'an old answer saved without its source',
+        },
+      ],
+    })
+    page.close()
+
+    const path = chatLogPath({ titanId: titan.id })
+    writeFileSync(
+      path,
+      readFileSync(
+        path,
+        'utf8',
+      ).split('\n')
+        .filter(Boolean)
+        .map(text => {
+          const line = JSON.parse(text) as { src?: unknown }
+
+          delete line.src
+
+          return JSON.stringify(line)
+        })
+        .join('\n') + '\n',
+    )
+    const transcript = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    renameSync(
+      transcript,
+      `${transcript}.deleted`,
+    )
+
+    expect(shownRows({
+      titanId: titan.id,
+      fromTranscript: false,
+    }).rows.map(row => row.text)).toContain('an old answer saved without its source')
+  },
+)
