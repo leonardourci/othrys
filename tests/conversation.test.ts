@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, test } from 'vitest'
+import { readConversation } from '#workers/transcripts.ts'
+
+const records = ({ name }: { name: string }) => readFileSync(
+  new URL(
+    `./setup/fixtures/conversations/${name}.jsonl`,
+    import.meta.url,
+  ),
+  'utf8',
+).trim()
+  .split('\n')
+  .map(line => JSON.parse(line))
+
+const read = ({ name }: { name: string }) => readConversation({ records: records({ name }) })
+
+describe(
+  'complete conversation (Claude)',
+  () => {
+    const {
+      entries,
+      context,
+      unpaired,
+    } = read({ name: 'claude' })
+
+    test(
+      'keeps blocks in order with attachments and without hidden reasoning',
+      () => {
+        expect(entries[0]).toMatchObject({
+          role: 'user',
+          blocks: [
+            {
+              type: 'text',
+              text: 'look at this',
+            },
+            {
+              type: 'image',
+              mediaType: 'image/png',
+              data: 'iVBORw0KGgo=',
+            },
+          ],
+        })
+        expect(JSON.stringify(entries)).not.toContain('secret')
+        expect(JSON.stringify(entries)).not.toContain('subagent chatter')
+      },
+    )
+
+    test(
+      'marks injected context as meta',
+      () => {
+        expect(entries[1]).toMatchObject({
+          meta: true,
+          blocks: [{ text: 'remember the repo rules' }],
+        })
+      },
+    )
+
+    test(
+      'joins records of one message and keeps full tool arguments and results paired by id',
+      () => {
+        expect(entries[2]).toMatchObject({
+          role: 'assistant',
+          blocks: [
+            {
+              type: 'tool_call',
+              id: 'toolu_1',
+              tool: 'Bash',
+              input: {
+                command: 'ls -la',
+                description: 'list',
+              },
+            },
+          ],
+        })
+        expect(entries[3]).toMatchObject({
+          blocks: [
+            {
+              type: 'tool_result',
+              id: 'toolu_1',
+              error: true,
+              output: [
+                { text: 'a\nb' },
+                { type: 'image' },
+              ],
+            },
+          ],
+        })
+      },
+    )
+
+    test(
+      'names a block it cannot carry',
+      () => {
+        expect(entries[4]?.kind === 'message' && entries[4].blocks.at(-1)).toEqual({
+          type: 'opaque',
+          native: 'server_tool_use',
+        })
+      },
+    )
+
+    test(
+      'the effective context starts at the harness summary and drops what it replaced',
+      () => {
+        expect(context[0]).toMatchObject({
+          kind: 'compaction',
+          summary: 'Summary: we listed files.',
+        })
+        expect(context).toHaveLength(4)
+        expect(context[1]).toMatchObject({ meta: true })
+        expect(JSON.stringify(context)).not.toContain('toolu_1')
+      },
+    )
+
+    test(
+      'reports a result whose call the compaction cut off',
+      () => {
+        expect(unpaired).toEqual({
+          calls: [],
+          results: ['toolu_2'],
+        })
+      },
+    )
+  },
+)
+
+describe(
+  'complete conversation (Codex)',
+  () => {
+    test(
+      'carries tool calls, results, images and system messages in order, without reasoning',
+      () => {
+        const { entries } = read({ name: 'codex-local' })
+
+        expect(entries.slice(
+          0,
+          6,
+        ).map(entry => entry.kind === 'message' ? entry.role : entry.kind)).toEqual([
+          'system',
+          'user',
+          'assistant',
+          'user',
+          'assistant',
+          'user',
+        ])
+        expect(entries[1]).toMatchObject({
+          blocks: [
+            { text: '<image>' },
+            {
+              type: 'image',
+              mediaType: 'image/png',
+              data: 'iVBORw0KGgo=',
+            },
+            { text: 'what is this' },
+          ],
+        })
+        expect(entries[2]).toMatchObject({
+          blocks: [
+            {
+              type: 'tool_call',
+              id: 'call_1',
+              tool: 'shell',
+              input: { cmd: 'ls' },
+            },
+          ],
+        })
+        expect(entries[5]).toMatchObject({
+          blocks: [
+            {
+              type: 'tool_result',
+              id: 'call_2',
+              output: [{ text: 'done' }],
+            },
+          ],
+        })
+        expect(JSON.stringify(entries)).not.toContain('zzz')
+      },
+    )
+
+    test(
+      'a local compaction becomes its summary plus what the harness kept',
+      () => {
+        const {
+          context,
+          unpaired,
+        } = read({ name: 'codex-local' })
+
+        expect(context).toMatchObject([
+          {
+            kind: 'compaction',
+            summary: 'Summary: patched a file.',
+          },
+          {
+            role: 'user',
+            blocks: [{ text: 'what is this' }],
+          },
+          {
+            role: 'assistant',
+            blocks: [{ text: 'continuing' }],
+          },
+          { blocks: [{ type: 'tool_result' }] },
+        ])
+        expect(unpaired.results).toEqual(['call_gone'])
+      },
+    )
+
+    test(
+      'an encrypted compaction says the summary cannot be exported',
+      () => {
+        const { context } = read({ name: 'codex-encrypted' })
+
+        expect(context[0]).toMatchObject({
+          kind: 'compaction',
+          opaque: true,
+        })
+        expect(context[0]).not.toHaveProperty('summary')
+        expect(context[1]).toMatchObject({ role: 'user' })
+        expect(context.slice(1)).toHaveLength(1)
+      },
+    )
+  },
+)
