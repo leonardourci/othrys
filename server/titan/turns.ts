@@ -42,6 +42,7 @@ import { decidePush } from '#tasks/push.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
 import { accountFor, harnessAccount } from '#workers/account-choice.ts'
+import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#workers/compaction/state.ts'
 import type { CompactInput } from '#workers/compaction/model.ts'
@@ -610,10 +611,15 @@ export function createTitanTurns({
       }
 
       // A model or effort named as what the session already runs with keeps that session.
+      // A different account of the same harness keeps the model and effort the session runs with unless the choice names others.
       const requestedAgent = used && !settingsChanged ? {
         ...chosenAgent,
         model: used.model,
         effort: used.effort,
+      } : used?.harness === chosenAgent.harness ? {
+        ...chosenAgent,
+        model: chosenAgent.model ?? used.model,
+        effort: chosenAgent.effort ?? used.effort,
       } : chosenAgent
 
       await write({
@@ -706,13 +712,20 @@ export function createTitanTurns({
           && card.agent.account === main
           && !startsFromSummary({ state })
           && card.settings?.model === candidate.model
-        const agent = sameIdentity ? card?.agent : undefined
+        const moved = !sameIdentity && card?.agent && dispatch && card.agent.provider === provider
+          && card.agent.account !== main && !startsFromSummary({ state })
+          && card.settings?.model === candidate.model ? moveNativeSession({
+            agent: card.agent,
+            account: dispatch.account,
+            folder: dispatch.folder,
+          }) : undefined
+        const agent = sameIdentity ? card?.agent : moved
         const changedSettings = !sameChosenSettings({
           current: card?.settings,
           chosen: settings,
         })
 
-        if (running && previousAgent && (!agent || changedSettings)) {
+        if (running && previousAgent && (!agent || changedSettings || moved)) {
           retire({
             key: sessionId({ agent: previousAgent }),
             entry: running,
