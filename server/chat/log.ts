@@ -474,7 +474,10 @@ export function commitHistory({
 }: {
   titanId: string
   staged: string[]
-  expandMessage?(input: {
+  expandMessage?({
+    titanId,
+    pointer,
+  }: {
     titanId: string
     pointer: string
   }): string
