@@ -16,7 +16,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
     const channel = page.getByRole(
       'radiogroup',
       { name: 'Upgrade channel' },
@@ -313,5 +313,72 @@ test(
         }
       }
     }
+  },
+)
+
+test(
+  'Settings shows one section at a time with its own link, reopens on the last one, and lists sections first on a phone',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const base = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    const focus = page.getByRole(
+      'switch',
+      { name: 'Focus mode' },
+    )
+
+    await page.goto(`${base}appearance/`)
+    await theme.waitFor({ state: 'visible' })
+    expect(await focus.count()).toBe(0)
+
+    await sections.getByRole(
+      'button',
+      { name: 'Cards and chat' },
+    ).click()
+    await focus.waitFor({ state: 'visible' })
+    await theme.waitFor({ state: 'hidden' })
+    expect(page.url()).toBe(`${base}cards/`)
+
+    await page.reload()
+    await focus.waitFor({ state: 'visible' })
+
+    await page.goto(base)
+    await focus.waitFor({ state: 'visible' })
+
+    await page.setViewportSize({
+      width: 390,
+      height: 800,
+    })
+    await page.goto(base)
+    const appearance = sections.getByRole(
+      'button',
+      {
+        name: 'Appearance',
+        exact: true,
+      },
+    )
+    await appearance.waitFor({ state: 'visible' })
+    await focus.waitFor({ state: 'hidden' })
+
+    await appearance.click()
+    await theme.waitFor({ state: 'visible' })
+    await sections.waitFor({ state: 'hidden' })
+    await page.getByRole(
+      'button',
+      { name: 'Back to Settings' },
+    ).click()
+    await sections.waitFor({ state: 'visible' })
+    await theme.waitFor({ state: 'hidden' })
   },
 )

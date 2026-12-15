@@ -14,10 +14,6 @@ export function SettingsFrame({
   )
 }
 
-export function SettingsSearch({ ...props }: ComponentProps<'div'>) {
-  return <div {...props} className="settings-search sticky top-0 z-20 bg-settings-fade pt-3.5 pb-2.5 [&_.search-bar]:mx-auto [&_.search-bar]:my-0 [&_.search-bar]:max-w-settings-search [&_.search-bar]:px-3 [&_.search-bar]:py-2 [&_.search-bar]:shadow-settings-search [&_.search-bar-eye]:text-muted [&_.search-bar:focus-within]:shadow-settings-focus" />
-}
-
 export function SettingsSection({
   id,
   label,
