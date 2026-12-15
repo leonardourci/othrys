@@ -12,10 +12,9 @@ import type { AgentConfig, AgentRef, ReplyState } from '#workers/model.ts'
 import { redact, redactFragments } from '#oracle/text.ts'
 import { readTranscriptRecord } from '#workers/transcripts.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
-import { nativeSources, nativeWindow } from './native-window.ts'
+import { availableChatRows, nativeSources, nativeWindow } from './native-window.ts'
 import { readChat } from '#chat/read.ts'
-import { chatRow } from '#chat/rows.ts'
-import { chatRowsReady, newestLogSource, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
+import { chatRow, chatRowsReady, newestLogSource, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
 import type { TranscriptRecord } from '#workers/provider.ts'
 import { HOST_LABEL, replyRoute, type ReplyRoute } from '#workers/reply-route.ts'
 import { traces } from '#preferences/view.ts'
@@ -29,7 +28,7 @@ import { isManagedTask } from '#tasks/select.ts'
 import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
 import { threadEntryOrder } from './thread-order.ts'
-import { messageEntry, messageReceipts, ownMessage, titanMessages } from './chat-messages.ts'
+import { messageEntry, ownMessage, titanMessages } from './chat-messages.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { deliveredInputs, replyEchoes } from './task-messages.ts'
 import type { TitanMessage } from './model.ts'
@@ -1042,6 +1041,12 @@ export function transcriptRowsFrom({
       maxBytes: GAP_BYTES,
     })
 
+    if (read?.reset) {
+      from = undefined
+      found.length = 0
+      position = 0
+    }
+
     if (!read || read.end === position) {
       return found
     }
@@ -1183,17 +1188,15 @@ function readThreadPage(
   // A cursor naming a session this thread no longer pages reads no transcript.
   const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
-  if (card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
-    && chatRowsReady({ titanId }) && (before === undefined || nativeCursor?.startsWith('L'))) {
+  const logReadable = card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
+  const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
+
+  if (logReadable && (before === undefined || logCursor !== undefined) && chatRowsReady({ titanId })) {
     const logged = readChat({
       titanId,
-      before: nativeCursor === undefined ? undefined : Number(nativeCursor.slice(1)),
+      before: logCursor,
     })
     const index = messageIndex({ state })
-    const owned: {
-      message: TitanMessage
-      entry: ThreadEntry
-    }[] = []
     const messages: TitanMessage[] = []
     result.logged = true
     result.entries = logged.lines.map(line => {
@@ -1205,7 +1208,9 @@ function readThreadPage(
         return row
       }
 
-      const entry = {
+      messages.push(message)
+
+      return {
         ...row,
         ...messageEntry({
           message,
@@ -1213,40 +1218,33 @@ function readThreadPage(
         }),
         text: row.text,
       }
-      messages.push(message)
-
-      if (ownMessage({ entry })) {
-        owned.push({
-          message,
-          entry,
-        })
-      }
-
-      return entry
     })
 
     const firstAt = logged.lines[0]?.at
-    const nextAt = nativeCursor === undefined ? undefined : readChat({
+    const nextAt = logCursor === undefined ? undefined : readChat({
       titanId,
-      after: Number(nativeCursor.slice(1)) - 1,
+      after: logCursor - 1,
       limit: 1,
     }).lines[0]?.at
 
     if (thinking && firstAt !== undefined) {
-      const thoughts = nativeWindow({
+      const thoughts = availableChatRows({
+        titanId,
         sources: nativeSources({
           titanId,
           state,
           card: TITAN_CARD,
         }),
-        from: Date.parse(firstAt),
-        to: nextAt === undefined ? undefined : Date.parse(nextAt),
-        thinking: true,
-      }).entries.filter(entry => entry.kind === 'thinking')
+        read: ({ source }) => nativeWindow({
+          sources: [source],
+          from: Date.parse(firstAt),
+          to: nextAt === undefined ? undefined : Date.parse(nextAt),
+          thinking: true,
+        }).entries.filter(entry => entry.kind === 'thinking'),
+      })
       result.entries.push(...thoughts)
     }
 
-    messageReceipts({ owned })
     result.messages = messages
 
     if (logged.older !== undefined) {
@@ -1266,9 +1264,7 @@ function readThreadPage(
     return result
   }
 
-  const logReadable = card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
   const canReadLog = logReadable && !thinking
-  const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
   let loggedRows: ReturnType<typeof logPage> | undefined
   let missingHistory = false
 

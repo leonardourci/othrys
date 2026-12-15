@@ -5,11 +5,11 @@ import { scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
-import { nativeSources, nativeWindow } from '#titan/native-window.ts'
-import { messageEntry, ownMessage } from '#titan/chat-messages.ts'
+import { availableChatRows, nativeSources, nativeWindow } from '#titan/native-window.ts'
+import { messageText, ownMessage } from '#titan/chat-messages.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from '#titan/message-reference.ts'
-import { threadSources, transcriptRowsFrom, type ThreadEntry } from '#titan/transcripts-read.ts'
+import { transcriptRowsFrom, type ThreadEntry } from '#titan/transcripts-read.ts'
 import { messageIndex } from '#titan/message-index.ts'
 import { newestLogSource } from './rows.ts'
 import { backfillChat } from './backfill.ts'
@@ -56,11 +56,6 @@ function inConversationOrder({ entries }: { entries: ChatInput[] }) {
 }
 
 function messageChat({ message }: { message: TitanMessage }): ChatInput[] {
-  const text = messageEntry({
-    message,
-    boundaries: true,
-  }).text
-
   if (message.kind === 'divider' || message.kind === 'routine' || message.actor === 'othrys') {
     return [
       {
@@ -72,27 +67,21 @@ function messageChat({ message }: { message: TitanMessage }): ChatInput[] {
     ]
   }
 
-  if (message.actor === TITAN_ACTOR) {
-    return [
-      {
-        id: message.id,
-        at: message.at,
-        kind: 'agent',
-        text,
-      },
-    ]
+  const text = messageText({ message })
+  const titan = message.actor === TITAN_ACTOR
+
+  if (!titan && (!ownerActor({ actor: message.actor }) || reportActor({ actor: message.actor }) || !text)) {
+    return []
   }
 
-  return ownerActor({ actor: message.actor }) && !reportActor({ actor: message.actor }) && text
-    ? [
-      {
-        id: message.id,
-        at: message.at,
-        kind: 'owner',
-        text,
-      },
-    ]
-    : []
+  return [
+    {
+      id: message.id,
+      at: message.at,
+      kind: titan ? 'agent' : 'owner',
+      text,
+    },
+  ]
 }
 
 export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
@@ -273,28 +262,26 @@ export async function captureCurrentChat({
     state,
   })
   const latest = newestLogSource({ titanId })
-  const sources = threadSources({
+  const sources = nativeSources({
     titanId,
     state,
-    card,
-  }).reverse()
+    card: TITAN_CARD,
+  })
   const sourceIndex = latest === undefined ? 0
     : sources.findIndex(source => source.session === latest.session)
-  const transcript = sources.slice(Math.max(
-    0,
-    sourceIndex,
-  )).flatMap(source => {
-    if (!source.path || !source.session || !existsSync(source.path)) {
-      return []
-    }
-
-    return transcriptRowsFrom({
+  const transcript = availableChatRows({
+    titanId,
+    sources: sources.slice(Math.max(
+      0,
+      sourceIndex,
+    )),
+    read: ({ source }) => transcriptRowsFrom({
       path: source.path,
       session: source.session,
       from: source.session === latest?.session ? latest : undefined,
-    }).map(candidate => candidate.item)
+    }).map(candidate => candidate.item),
   })
-  const lastOwner = readChat({
+  const lastOwnerOrMilestone = readChat({
     titanId,
     kinds: [
       'owner',
@@ -303,7 +290,7 @@ export async function captureCurrentChat({
     limit: 1,
   }).lines.at(-1)
   const messages = messageIndex({ state }).oldestFirst
-    .filter(message => lastOwner === undefined || message.at >= lastOwner.at)
+    .filter(message => lastOwnerOrMilestone === undefined || message.at >= lastOwnerOrMilestone.at)
     .flatMap(message => messageChat({ message }))
 
   await appendChat({

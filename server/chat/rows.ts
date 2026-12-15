@@ -62,25 +62,32 @@ export function chatRow({
   const source = line.src
 
   if (!source) {
+    if (!tool) {
+      const milestone = line.kind === 'milestone'
+      const speaker = line.kind === 'owner' ? 'user' : 'assistant'
+
+      return {
+        id: line.id,
+        reference: line.id,
+        kind: milestone ? 'divider' : 'message',
+        role: milestone ? 'Othrys' : speaker,
+        text,
+        at: line.at,
+      }
+    }
+
     const [
       , role = 'tool',
       detail = text,
     ] = /^([^:\s]+):(?: |$)([\s\S]*)$/.exec(text) ?? []
 
-    return tool ? {
+    return {
       id: line.id,
       kind: 'tool',
       output: line.full,
       summary: line.summary,
       role,
       text: detail,
-      at: line.at,
-    } : {
-      id: line.id,
-      reference: line.id,
-      kind: line.kind === 'milestone' ? 'divider' : 'message',
-      role: line.kind === 'owner' ? 'user' : line.kind === 'milestone' ? 'Othrys' : 'assistant',
-      text,
       at: line.at,
     }
   }

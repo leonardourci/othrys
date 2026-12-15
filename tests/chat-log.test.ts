@@ -1451,6 +1451,29 @@ test(
     const texts = older.entries.map(entry => entry.text)
     expect(texts).toContain('first answer')
     expect(texts).not.toContain('second answer')
+
+    mkdirSync(transcript)
+    const reopened = await titan.page()
+
+    try {
+      const saved = await reopened.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect(saved.thread.conversation?.entries.map(entry => entry.text)).toContain('second answer')
+      expect(readThread({
+        titanId: titan.id,
+        state,
+        card,
+        allTraces: true,
+      }).entries.map(entry => entry.text)).toContain('first answer')
+    } finally {
+      reopened.close()
+      rmSync(
+        transcript,
+        { recursive: true },
+      )
+    }
   },
 )
 
@@ -2149,21 +2172,22 @@ test(
       }) as unknown as { thread: ThreadPage }
       expect(first.thread.conversation?.entries.filter(entry => entry.kind === 'message')).toHaveLength(50)
       expect(first.thread.conversation?.entries.find(entry => entry.kind === 'message')?.text).toBe('agent message 65')
-      expect(first.thread.older).toBeTruthy()
+      expect.assert(first.thread.older)
       const second = await socket.send({
         name: 'thread',
         args: [
           TITAN_CARD,
-          first.thread.older!,
+          first.thread.older,
         ],
       }) as unknown as { thread: ThreadPage }
       expect(second.thread.conversation?.entries.filter(entry => entry.kind === 'message')).toHaveLength(100)
       expect(JSON.stringify(second.thread.conversation)).toContain('Compacted within the task')
+      expect.assert(second.thread.older)
       const third = await socket.send({
         name: 'thread',
         args: [
           TITAN_CARD,
-          second.thread.older!,
+          second.thread.older,
         ],
       }) as unknown as { thread: ThreadPage }
       expect(third.thread.older).toBeUndefined()
@@ -2521,6 +2545,74 @@ test(
     } finally {
       reopened.close()
     }
+
+    const previous = received.read({ card: TITAN_CARD })
+    const oldest = previous?.conversation?.entries[0]?.id
+    expect.assert(oldest)
+    const path = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder: session.env.CLAUDE_CONFIG_DIR,
+    })
+    writeFileSync(
+      path,
+      '',
+    )
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: 'Answer after truncation.',
+            },
+          ],
+        },
+      ],
+    })
+    const reconnected = await titan.page()
+
+    try {
+      const restored = await reconnected.send({
+        name: 'thread',
+        args: [
+          TITAN_CARD,
+          '--retain',
+          JSON.stringify({
+            session: previous?.session,
+            oldest,
+          }),
+        ],
+      }) as unknown as { thread: ThreadPage }
+      const answers = restored.thread.conversation?.entries.map(entry => entry.text)
+      expect(answers).toContain('Full answer from the saved chat line.')
+      expect(answers).toContain('Answer after truncation.')
+    } finally {
+      reconnected.close()
+    }
+
+    const { state } = loadTitan({ titanId: titan.id })
+    const card = state.cards[TITAN_CARD]
+    expect.assert(card?.agent)
+    card.agent = {
+      ...card.agent,
+      host: undefined,
+    }
+    const external = titanThreadView({
+      state,
+      page: readThread({
+        titanId: titan.id,
+        state,
+        card,
+      }),
+      tools: false,
+      thinking: false,
+    })
+    const question = external.conversation.entries.find(entry => entry.text === 'Which source supplies the page?')
+    expect.assert(question)
+    expect(question.receipt).toBeUndefined()
   },
 )
 
@@ -2542,8 +2634,8 @@ test(
       ],
     })
     const { state } = loadTitan({ titanId: titan.id })
-    const task = Object.values(state.cards).find(card => card.title === 'Between pages')!
-    expect.assert(task.createdAt)
+    const task = Object.values(state.cards).find(card => card.title === 'Between pages')
+    expect.assert(task?.createdAt)
     const at = Date.parse(task.createdAt)
     const path = join(
       chatDir({ titanId: titan.id }),
@@ -2566,7 +2658,8 @@ test(
         },
       }) + '\n',
     )
-    const card = state.cards[TITAN_CARD]!
+    const card = state.cards[TITAN_CARD]
+    expect.assert(card)
     card.agent = {
       provider: 'claude-code',
       sessionId: 'boundary-session',

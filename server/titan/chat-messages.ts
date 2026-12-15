@@ -100,6 +100,30 @@ export const deliveredWords = ({ message }: { message: TitanMessage }) => {
   return words
 }
 
+function messageRole({
+  message,
+  titanRole,
+}: {
+  message: TitanMessage
+  titanRole: string
+}) {
+  if (message.actor === TITAN_ACTOR) {
+    return titanRole
+  }
+
+  if (message.toOwner) {
+    return message.actor
+  }
+
+  return message.actor === 'othrys' ? 'Othrys' : 'user'
+}
+
+export function messageText({ message }: { message: TitanMessage }) {
+  const entered = message.enteredText ?? message.text
+
+  return message.details ? `${entered}\n\n${message.details}` : entered
+}
+
 export function messageEntry({
   message,
   boundaries = false,
@@ -109,22 +133,21 @@ export function messageEntry({
   boundaries?: boolean
   titanRole?: string
 }): ThreadEntry {
-  const role = message.actor === TITAN_ACTOR ? titanRole : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
-  const entered = message.enteredText ?? message.text
-  const shown = message.details ? `${entered}\n\n${message.details}` : entered
-
   return {
     id: message.id,
     reference: message.id,
     sender: localAgentName({ actor: message.actor }),
     kind: message.kind === 'divider' ? 'divider' : 'message',
-    role,
+    role: messageRole({
+      message,
+      titanRole,
+    }),
     final: message.actor === TITAN_ACTOR ? true : undefined,
-    text: shown,
+    text: messageText({ message }),
     at: message.at,
     hidden: boundaries && message.kind !== 'divider'
       && (message.actor === 'othrys' || message.id.endsWith(':line')),
-    ...(message.task ? { task: message.task } : {}),
+    task: message.task || undefined,
     commit: message.commit,
   }
 }
@@ -224,10 +247,7 @@ export function titanMessages({
 
   for (const message of messages) {
     const report = !message.toOwner && reportActor({ actor: message.actor })
-    const role = message.actor === TITAN_ACTOR ? titanRole : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
     const copies = deliveredWords({ message })
-    const entered = message.enteredText ?? message.text
-    const shown = message.details ? `${entered}\n\n${message.details}` : entered
     const entry = claims.get(message)
 
     if (entry) {
@@ -246,7 +266,7 @@ export function titanMessages({
           ...entry,
           reference: message.id,
           sender: localAgentName({ actor: message.actor }),
-          text: shown,
+          text: messageText({ message }),
         }
 
         if (message.task) {
@@ -275,7 +295,7 @@ export function titanMessages({
       })
       recorded.push(entry)
 
-      if (role === 'user' && ownerActor({ actor: message.actor }) && !entry.hidden) {
+      if (entry.role === 'user' && ownerActor({ actor: message.actor }) && !entry.hidden) {
         owned.push({
           message,
           entry,
