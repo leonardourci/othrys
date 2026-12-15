@@ -239,6 +239,9 @@ test(
         reads: expect.any(Number),
         readMs: expect.any(Number),
         readCpuMs: expect.any(Number),
+        pushes: expect.any(Number),
+        pushMs: expect.any(Number),
+        pushMaxMs: expect.any(Number),
       }),
       expect.objectContaining({
         operation: 'storage',
@@ -866,5 +869,45 @@ test(
         visibility: 'visible',
       }),
     ])
+  },
+)
+
+test(
+  'an owner message to Titan logs where its time went, without its words',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    await until({
+      what: 'the server applies On logging',
+      check: () => logMode() === 'on',
+    })
+    await titan.chat({ text: 'private hop probe words' })
+    const hops = await until({
+      what: 'the message.hops line',
+      check: async () => {
+        await flushLogs()
+
+        return lines().find(line => line.operation === 'message.hops' && line.titanId === titan.id)
+      },
+    })
+
+    expect(hops).toMatchObject({
+      sentToTakenMs: expect.any(Number),
+      takenToStartMs: expect.any(Number),
+      ms: expect.any(Number),
+      loopPeakMs: expect.any(Number),
+    })
+    expect(hops.ms).toBeCloseTo(
+      hops.sentToTakenMs + hops.takenToStartMs,
+      0,
+    )
+    expect(JSON.stringify(hops)).not.toContain('private hop probe words')
   },
 )
