@@ -16,11 +16,7 @@ function folders({ dir }: { dir: string }): string[] {
   }
 }
 
-/**
- * Tasks outside `titans/<titan>/tasks` live under `projects/<project>/tasks`
- * or `titans/<titan>/ideas`. One scan per start records where each one is;
- * everything else resolves to the flat layout without touching the disk.
- */
+// One scan per start; every task not found here lives in the flat layout.
 export function indexTaskFolders({ home }: { home: string }): void {
   const root = resolve(home)
   const found = new Map<string, string>()
