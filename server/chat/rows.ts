@@ -33,7 +33,6 @@ function rowOf({
   const source = line.src
 
   if (!source) {
-    // A line saved before lines kept their source shows its text and time, with no transcript position.
     const [
       , role = 'tool',
       detail = text,
@@ -94,7 +93,7 @@ export function readLogRows({
     })
     const texts = expandChats({
       titanId,
-      pointers: page.lines.flatMap(line => line.src && line.full ? [line.full] : []),
+      pointers: page.lines.flatMap(line => line.full ? [line.full] : []),
     })
     const rows = page.lines.flatMap(line => {
       const item = rowOf({

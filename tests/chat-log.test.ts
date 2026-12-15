@@ -7,7 +7,7 @@ import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
-import { readThread } from '#titan/transcripts-read.ts'
+import { readThread, type ThreadEntry } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import { appendToolCalls } from './setup/transcripts.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -954,6 +954,72 @@ test(
   },
 )
 
+test(
+  'Titan reads an earlier reply from the log and the current reply from its transcript',
+  async () => {
+    const titan = await othrys.titan()
+    const titanId = titan.id
+    const earlier = 'claude-code:expired'
+    await appendChat({
+      titanId,
+      entries: [
+        {
+          id: 'earlier-reply',
+          kind: 'agent',
+          at: '2020-01-01T00:00:00.000Z',
+          text: 'earlier answer',
+          src: {
+            session: earlier,
+            offset: 0,
+            role: 'assistant',
+            reference: 'earlier-reply',
+          },
+        },
+      ],
+    })
+    await converse({
+      titan,
+      turns: [
+        {
+          text: 'current question',
+          reply: 'current answer',
+        },
+      ],
+    })
+    const { state } = loadTitan({ titanId })
+    const card = state.cards[TITAN_CARD]
+    expect.assert(card)
+    state.titanSessions = [
+      earlier,
+      ...state.titanSessions ?? [],
+    ]
+    state.sessions = {
+      ...state.sessions,
+      [earlier]: {
+        id: earlier,
+        agent: {
+          provider: 'claude-code',
+          sessionId: 'expired',
+          transcriptPath: join(chatDir({ titanId }), 'expired.jsonl'),
+        },
+        originCardId: TITAN_CARD,
+        taskId: null,
+        attention: [],
+        sourceRefs: [],
+      },
+    }
+    const page = readThread({
+      titanId,
+      state,
+      card,
+    })
+    expect(page.entries.filter(entry => entry.role.startsWith('assistant')).map(entry => entry.text.trim())).toEqual([
+      'earlier answer',
+      'current answer',
+    ])
+  },
+)
+
 function pagedRows({
   titanId,
   fromTranscript,
@@ -966,7 +1032,7 @@ function pagedRows({
   const { state } = loadTitan({ titanId })
   const card = state.cards[TITAN_CARD]
   expect.assert(card)
-  const rows: string[] = []
+  const rows: Pick<ThreadEntry, 'role' | 'text' | 'session' | 'reference'>[] = []
   let before: string | undefined
   let pages = 0
 
@@ -985,7 +1051,12 @@ function pagedRows({
       thinking: false,
     })
 
-    rows.unshift(...conversation.entries.map(entry => `${entry.role}: ${entry.text}`))
+    rows.unshift(...conversation.entries.map(entry => ({
+      role: entry.role,
+      text: entry.text,
+      session: entry.session,
+      reference: entry.reference,
+    })))
     before = page.older
     pages++
 
@@ -1199,6 +1270,7 @@ test.each([
 test(
   'lines saved before they kept their source still show their text once the transcript is gone',
   async () => {
+    const longReply = `old reply ${'detail '.repeat(80)}end`
     const titan = await othrys.titan()
     const page = await titan.page()
     await page.send({
@@ -1212,6 +1284,10 @@ test(
         {
           text: 'an old question',
           reply: 'an old answer saved without its source',
+        },
+        {
+          text: 'another old question',
+          reply: longReply,
         },
       ],
     })
@@ -1244,9 +1320,11 @@ test(
       `${transcript}.deleted`,
     )
 
-    expect(shownRows({
+    const texts = shownRows({
       titanId: titan.id,
       fromTranscript: false,
-    }).rows.map(row => row.text)).toContain('an old answer saved without its source')
+    }).rows.map(row => row.text)
+    expect(texts).toContain('an old answer saved without its source')
+    expect(texts).toContain(longReply)
   },
 )

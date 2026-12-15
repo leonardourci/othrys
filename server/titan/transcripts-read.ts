@@ -986,7 +986,6 @@ function logPage({
     }),
   })
 
-  // A log with no rows yet has nothing to show; the transcript reads as it did.
   if (cursor === undefined && !rows.found.length) {
     return undefined
   }
@@ -1173,7 +1172,7 @@ function readThreadPage(
   // A cursor naming a session this thread no longer pages reads no transcript.
   const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
-  const needsTranscript = allTraces || thinking || saved || selectedSession || fromTranscript
+  const needsTranscript = thinking || saved || selectedSession || fromTranscript
   const canReadLog = card.id === TITAN_CARD && !needsTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
   let loggedRows: ReturnType<typeof logPage> | undefined
@@ -1197,10 +1196,6 @@ function readThreadPage(
   if (loggedRows) {
     candidates = loggedRows.candidates
     earlierNative = loggedRows.older !== undefined
-
-    if (!candidates.length && loggedRows.older !== undefined) {
-      emptyNativeCursor = `L${loggedRows.older}`
-    }
   }
 
   for (let position = first; !loggedRows && position < sources.length; position++) {
@@ -1224,7 +1219,7 @@ function readThreadPage(
       read = readNative({
         path: source.path,
         session: source.session,
-        cursor: position === first && !nativeCursor?.startsWith('L') ? nativeCursor : undefined,
+        cursor: position === first ? nativeCursor : undefined,
         enough: ({ found }) => nativePageReady({
           items: [
             ...found,
