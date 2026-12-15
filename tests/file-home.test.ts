@@ -541,27 +541,40 @@ test(
       task: 'flat',
       entries: [created({ id: 'flat' })],
     })
+    const projectTask = join(
+      home,
+      'projects',
+      'off-finance',
+      'tasks',
+      'in-project',
+    )
+    const idea = join(
+      home,
+      'titans',
+      'a',
+      'ideas',
+      'an-idea',
+    )
     mkdirSync(
-      join(
-        home,
-        'projects',
-        'off-finance',
-        'tasks',
-        'in-project',
-      ),
+      projectTask,
       { recursive: true },
     )
     mkdirSync(
+      idea,
+      { recursive: true },
+    )
+    writeFileSync(
       join(
         home,
         'titans',
         'a',
-        'ideas',
-        'an-idea',
+        'tasks',
+        'in-project',
       ),
-      { recursive: true },
+      'unrelated file',
     )
-    readHomeFiles({ home })
+    const loaded = readHomeFiles({ home })
+    expect(Object.keys(loaded.get('a')?.tasks ?? {})).toEqual(['flat'])
     const where = ({ task }: { task: string }) => taskFiles({
       home,
       titan: 'a',
@@ -575,19 +588,7 @@ test(
       'tasks',
       'flat',
     ))
-    expect(where({ task: 'in-project' })).toBe(join(
-      home,
-      'projects',
-      'off-finance',
-      'tasks',
-      'in-project',
-    ))
-    expect(where({ task: 'an-idea' })).toBe(join(
-      home,
-      'titans',
-      'a',
-      'ideas',
-      'an-idea',
-    ))
+    expect(where({ task: 'in-project' })).toBe(projectTask)
+    expect(where({ task: 'an-idea' })).toBe(idea)
   },
 )

@@ -32,6 +32,15 @@ function folders({
 export function indexTaskFolders({ home }: { home: string }): void {
   const root = resolve(home)
   const found = new Map<string, string>()
+  function rejectDuplicate({ task }: { task: string }): void {
+    if (found.has(task)) {
+      throw new TitanError({
+        message: `task id in two folders: ${task}`,
+        code: 'CONFLICT',
+      })
+    }
+  }
+
   const projects = join(
     root,
     'projects',
@@ -59,23 +68,7 @@ export function indexTaskFolders({ home }: { home: string }): void {
 
   for (const dir of roots) {
     for (const task of folders({ dir })) {
-      const flat = titanIds.some(titan => lstatSync(
-        join(
-          titans,
-          titan,
-          'tasks',
-          task,
-        ),
-        { throwIfNoEntry: false },
-      ))
-
-      if (found.has(task) || flat) {
-        throw new TitanError({
-          message: `task id in two folders: ${task}`,
-          code: 'CONFLICT',
-        })
-      }
-
+      rejectDuplicate({ task })
       found.set(
         task,
         join(
@@ -83,6 +76,24 @@ export function indexTaskFolders({ home }: { home: string }): void {
           task,
         ),
       )
+    }
+  }
+
+  if (found.size === 0) {
+    indexes.delete(root)
+
+    return
+  }
+
+  for (const titan of titanIds) {
+    const dir = join(
+      titans,
+      titan,
+      'tasks',
+    )
+
+    for (const task of folders({ dir })) {
+      rejectDuplicate({ task })
     }
   }
 
