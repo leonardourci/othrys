@@ -85,8 +85,7 @@ interface Known {
   n: number
   ids: Set<string>
   needsNewline: boolean
-  // When the log is longer than the ids read, an entry timed before this is taken to be in it already.
-  floor?: string
+  skipEntriesBefore?: string
 }
 
 const writeQueues = new Map<string, Promise<unknown>>()
@@ -145,6 +144,42 @@ export function readAt({
   return buffer
 }
 
+function rememberTail({
+  state,
+  buffer,
+  start,
+}: {
+  state: Known
+  buffer: Buffer
+  start: number
+}) {
+  const newline = start > 0 ? buffer.indexOf(10) : -1
+
+  if (start > 0 && newline < 0) {
+    return
+  }
+
+  const contents = buffer.subarray(newline + 1).toString('utf8')
+
+  for (const text of contents.split('\n')) {
+    const line = parseChatLine({ text })
+
+    if (!line) {
+      continue
+    }
+
+    state.n = Math.max(
+      state.n,
+      line.n,
+    )
+    state.ids.add(line.id)
+
+    if (start > 0 && (state.skipEntriesBefore === undefined || line.at < state.skipEntriesBefore)) {
+      state.skipEntriesBefore = line.at
+    }
+  }
+}
+
 function load({ path }: { path: string }): Known {
   const found = known.get(path)
 
@@ -168,7 +203,7 @@ function load({ path }: { path: string }): Known {
     let buffer: Buffer = Buffer.alloc(0)
 
     try {
-      while (start > 0) {
+      while (start > 0 && !state.ids.size) {
         const end = start
         start = Math.max(
           0,
@@ -183,37 +218,17 @@ function load({ path }: { path: string }): Known {
           chunk,
           buffer,
         ]) : chunk
-        const newline = buffer.indexOf(10)
-
-        if (start > 0 && newline >= 0 && newline < buffer.length - 1) {
-          buffer = buffer.subarray(newline + 1)
-          break
-        }
+        rememberTail({
+          state,
+          buffer,
+          start,
+        })
       }
     } finally {
       closeSync(fd)
     }
 
-    const contents = buffer.toString('utf8')
-    state.needsNewline = contents.length > 0 && !contents.endsWith('\n')
-
-    for (const text of contents.split('\n')) {
-      const line = parseChatLine({ text })
-
-      if (!line) {
-        continue
-      }
-
-      state.n = Math.max(
-        state.n,
-        line.n,
-      )
-      state.ids.add(line.id)
-
-      if (start > 0 && (state.floor === undefined || line.at < state.floor)) {
-        state.floor = line.at
-      }
-    }
+    state.needsNewline = size > 0 && buffer.at(-1) !== 10
   }
 
   known.set(
@@ -352,7 +367,7 @@ async function write({
   await ensureOutputs({ titanId })
 
   for (const entry of entries) {
-    if (state.ids.has(entry.id) || (state.floor !== undefined && entry.at < state.floor)) {
+    if (state.ids.has(entry.id) || (state.skipEntriesBefore !== undefined && entry.at < state.skipEntriesBefore)) {
       continue
     }
 

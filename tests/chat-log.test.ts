@@ -850,10 +850,12 @@ const shownRows = ({
   fromTranscript: boolean
 }) => {
   const { state } = loadTitan({ titanId })
+  const card = state.cards[TITAN_CARD]
+  expect.assert(card)
   const page = readThread({
     titanId,
     state,
-    card: state.cards[TITAN_CARD]!,
+    card,
     fromTranscript,
   })
   const view = titanThreadView({
@@ -869,21 +871,24 @@ const shownRows = ({
     thinking: false,
   })
 
+  expect.assert(conversation)
+
   return {
-    rows: conversation!.entries.map(entry => ({
+    rows: conversation.entries.map(entry => ({
       kind: entry.kind,
       role: entry.role,
       text: entry.text,
       at: entry.at,
     })),
-    folds: conversation!.folds,
-    trailing: conversation!.trailing,
+    folds: conversation.folds,
+    trailing: conversation.trailing,
   }
 }
 
 test(
   'with its transcript gone, Titan\'s page is built from the chat log and shows the rows the transcript gave',
   async () => {
+    const longReply = `second answer ${'long '.repeat(300)}`
     const titan = await othrys.titan()
     const page = await titan.page()
     await page.send({
@@ -900,7 +905,7 @@ test(
         },
         {
           text: 'second question',
-          reply: `second answer ${'long '.repeat(300)}`,
+          reply: longReply,
         },
       ],
     })
@@ -925,6 +930,12 @@ test(
       fromTranscript: true,
     })
     expect(expected.rows.length).toBeGreaterThanOrEqual(4)
+    expect(expected.rows.map(row => row.text.trim())).toEqual(expect.arrayContaining([
+      'first question',
+      'first answer',
+      'second question',
+      longReply.trim(),
+    ]))
     expect(JSON.stringify(expected)).toContain('echo')
 
     const path = transcriptPath({
@@ -953,6 +964,8 @@ function pagedRows({
   restoreAfterFirstPage?: string
 }) {
   const { state } = loadTitan({ titanId })
+  const card = state.cards[TITAN_CARD]
+  expect.assert(card)
   const rows: string[] = []
   let before: string | undefined
   let pages = 0
@@ -961,7 +974,7 @@ function pagedRows({
     const page = readThread({
       titanId,
       state,
-      card: state.cards[TITAN_CARD]!,
+      card,
       before,
       fromTranscript,
     })
@@ -1092,11 +1105,12 @@ test(
 )
 
 test.each([
-  { oversized: false },
-  { oversized: true },
+  { oversized: false, interrupted: false },
+  { oversized: true, interrupted: false },
+  { oversized: true, interrupted: true },
 ])(
-  'appending to a long log keeps numbering and skips a recent repeat (oversized last line: $oversized)',
-  async ({ oversized }) => {
+  'appending to a long log keeps numbering and skips a recent repeat (oversized last line: $oversized, interrupted append: $interrupted)',
+  async ({ oversized, interrupted }) => {
     const titan = await othrys.titan()
     const directory = join(
       othrysHome(),
@@ -1128,7 +1142,7 @@ test.each([
         directory,
         'chat.log',
       ),
-      `${lines.join('\n')}\n`,
+      `${lines.join('\n')}\n${interrupted ? '{"n":16001,' : ''}`,
     )
 
     await appendChat({

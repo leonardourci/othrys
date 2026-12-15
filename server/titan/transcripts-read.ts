@@ -12,7 +12,7 @@ import type { AgentConfig, AgentRef, ReplyState } from '#workers/model.ts'
 import { redact, redactFragments } from '#oracle/text.ts'
 import { readTranscriptRecord } from '#workers/transcripts.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
-import { chatRowsReady, newestLogRow, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
+import { chatRowsReady, newestLogSource, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
 import type { TranscriptRecord } from '#workers/provider.ts'
 import { HOST_LABEL, replyRoute, type ReplyRoute } from '#workers/reply-route.ts'
 import { traces } from '#preferences/view.ts'
@@ -952,15 +952,17 @@ function logPage({
   candidates: Candidate[]
   older?: number
 } | undefined {
-  const newest = cursor === undefined ? newestLogRow({ titanId }) : undefined
-  const path = threadPath({ card })
-  const session = cardSessionId({ card })
   let gap: Candidate[] = []
 
   if (cursor === undefined) {
+    const newest = newestLogSource({ titanId })
+
     if (newest?.session === undefined || newest.offset === undefined) {
       return undefined
     }
+
+    const path = threadPath({ card })
+    const session = cardSessionId({ card })
 
     if (path && session) {
       gap = transcriptRowsFrom({
@@ -1008,7 +1010,7 @@ function transcriptRowsFrom({
 }: {
   path: string
   session: string
-  from?: ThreadEntry
+  from?: Pick<ThreadEntry, 'offset' | 'block'>
 }): Candidate[] {
   const found: Candidate[] = []
   let position = from?.offset ?? 0

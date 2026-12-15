@@ -104,7 +104,7 @@ export function readLogRows({
   }
 }
 
-export function newestLogRow({ titanId }: { titanId: string }): ThreadEntry | undefined {
+export function newestLogSource({ titanId }: { titanId: string }) {
   const [line] = readChat({
     titanId,
     limit: 1,
@@ -114,14 +114,7 @@ export function newestLogRow({ titanId }: { titanId: string }): ThreadEntry | un
     ],
   }).lines
 
-  return line && rowOf({
-    line,
-    texts: expandChats({
-      titanId,
-      pointers: line.full ? [line.full] : [],
-      lenient: true,
-    }),
-  })
+  return line?.src
 }
 
 export function readLogRowsBefore({

@@ -386,47 +386,38 @@ function textAt({
 export function expandChats({
   titanId,
   pointers,
-  lenient = false,
 }: {
   titanId: string
   pointers: string[]
-  // Leave out a text whose file or bytes are gone instead of failing the whole read.
-  lenient?: boolean
 }): Map<string, string> {
   const files = new Map<string, number>()
   const texts = new Map<string, string>()
 
   try {
     for (const pointer of pointers) {
-      try {
-        const parts = pointerParts({ pointer })
-        const { file } = parts
-        let fd = files.get(file)
+      const parts = pointerParts({ pointer })
+      const { file } = parts
+      let fd = files.get(file)
 
-        if (fd === undefined) {
-          fd = openOutput({
-            titanId,
-            file,
-          })
-          files.set(
-            file,
-            fd,
-          )
-        }
-
-        texts.set(
-          pointer,
-          textAt({
-            fd,
-            pointer,
-            ...parts,
-          }),
+      if (fd === undefined) {
+        fd = openOutput({
+          titanId,
+          file,
+        })
+        files.set(
+          file,
+          fd,
         )
-      } catch (error) {
-        if (!lenient || !(error instanceof TitanError)) {
-          throw error
-        }
       }
+
+      texts.set(
+        pointer,
+        textAt({
+          fd,
+          pointer,
+          ...parts,
+        }),
+      )
     }
   } finally {
     for (const fd of files.values()) {
