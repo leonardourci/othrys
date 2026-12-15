@@ -264,7 +264,10 @@ test(
   },
 )
 
-test.each([false, true])(
+test.each([
+  false,
+  true,
+])(
   'a restart recovers an unseen turn once after a later page was logged (prior recovery: %s)',
   async priorRecovery => {
     const titan = await othrys.titan()
