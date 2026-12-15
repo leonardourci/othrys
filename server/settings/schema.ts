@@ -12,7 +12,7 @@ import { NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
 import type { Settings } from './model.ts'
-import { noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
+import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES } from './settings.ts'
 
 export interface SettingSchema {
@@ -37,10 +37,9 @@ export interface SettingSchema {
   requires?: string[]
   $schema?: string
   title?: string
-  // What a person sees offered when the schema does not list the choices in an enum.
   examples?: string[]
   'x-page'?: PageNote
-  'x-sections'?: readonly object[]
+  'x-sections'?: typeof SETTINGS_SECTIONS
   'x-widgets'?: Record<string, SettingSchema>
 }
 
@@ -157,6 +156,11 @@ const agentDefaults = ({
   },
 })
 
+const CHANNEL_OPTIONS = UPGRADE_CHANNELS.toSorted((
+  left,
+  right,
+) => Number(right === 'stable') - Number(left === 'stable'))
+
 const RAW_GLOBAL_SCHEMA = {
   voice: {
     type: 'object',
@@ -239,7 +243,7 @@ const RAW_GLOBAL_SCHEMA = {
     requires: ['global.focusMode false'],
   },
   defaultTitanWidth: whole({
-    description: 'The chat width in pixels a new Titan starts with.',
+    description: 'Resize this Titan’s chat and save the width for new Titans.',
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
@@ -337,7 +341,7 @@ const RAW_GLOBAL_SCHEMA = {
   }),
   desktopUpdateChannel: choice({
     description: 'Mac app updates follow stable releases by default. Canary opts into prereleases. Independent of the source upgrade channel.',
-    values: UPGRADE_CHANNELS,
+    values: CHANNEL_OPTIONS,
     default: DEFAULT_SETTINGS.desktopUpdateChannel,
   }),
   desktopStopOnQuit: bool({
@@ -346,7 +350,7 @@ const RAW_GLOBAL_SCHEMA = {
   }),
   upgradeChannel: choice({
     description: 'Stable moves /upgrade to the newest release tag, including returning from a newer canary when the target supports this home format and all checkout commits are published on main. Canary follows main. Both channels use the same home.',
-    values: UPGRADE_CHANNELS,
+    values: CHANNEL_OPTIONS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
 } satisfies Record<Exclude<keyof Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>, DescribedSetting>
@@ -564,12 +568,12 @@ export const SETTINGS_SCHEMA: SettingSchema = {
       schema: {
         dispatch: {
           type: 'object',
-          description: 'Which agent and which login each worker and Titan gets. Titan can update these rules and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
+          description: 'Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
           affects: ['which harness, model and account new workers start on, and which harness and account new Titans start on'],
         },
         accounts: {
           type: 'object',
-          description: 'The Claude Code and Codex logins dispatch may use, by account name.',
+          description: ACCOUNTS_DESCRIPTION,
           propertyNames: text({
             description: 'An account name',
             pattern: NAME,

@@ -378,7 +378,7 @@
         },
         "defaultTitanWidth": {
           "type": "integer",
-          "description": "The chat width in pixels a new Titan starts with.",
+          "description": "Resize this Titan’s chat and save the width for new Titans.",
           "minimum": 240,
           "default": 520,
           "title": "Titan chat width",
@@ -688,8 +688,8 @@
           "type": "string",
           "description": "Mac app updates follow stable releases by default. Canary opts into prereleases. Independent of the source upgrade channel.",
           "enum": [
-            "canary",
-            "stable"
+            "stable",
+            "canary"
           ],
           "default": "stable",
           "title": "Mac app update channel",
@@ -725,8 +725,8 @@
           "type": "string",
           "description": "Stable moves /upgrade to the newest release tag, including returning from a newer canary when the target supports this home format and all checkout commits are published on main. Canary follows main. Both channels use the same home.",
           "enum": [
-            "canary",
-            "stable"
+            "stable",
+            "canary"
           ],
           "default": "stable",
           "title": "Upgrade channel",
@@ -925,7 +925,7 @@
     },
     "dispatch": {
       "type": "object",
-      "description": "Which agent and which login each worker and Titan gets. Titan can update these rules and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
+      "description": "Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
       "affects": [
         "which harness, model and account new workers start on, and which harness and account new Titans start on"
       ],
@@ -951,7 +951,7 @@
     },
     "accounts": {
       "type": "object",
-      "description": "The Claude Code and Codex logins dispatch may use, by account name.",
+      "description": "Claude Code and Codex logins from homes you already use. Titan can also add one for you.",
       "propertyNames": {
         "type": "string",
         "description": "An account name",

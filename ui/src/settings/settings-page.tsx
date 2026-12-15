@@ -30,7 +30,7 @@ import { changedIds, resetPatch } from './changed.ts'
 import { TitanDefaultsFields } from './titan-defaults.tsx'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
-import { SETTINGS_SECTIONS, optionsOf, searchSettings, type SettingEntry } from './entries.ts'
+import { SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
   fontSize: 'px',
@@ -349,9 +349,9 @@ export function SettingControl({
     case 'logs':
       return (
         <Segmented
-          label="Logging"
+          label={entry.label}
           value={settings.logs}
-          options={optionsOf({ id: 'logs' })}
+          options={entry.options}
           onChange={({ value }) => save({ patch: { logs: value } })}
         />
       )
@@ -406,7 +406,7 @@ export function SettingControl({
         <Segmented
           label={entry.label}
           value={settings[entry.id]}
-          options={optionsOf({ id: entry.id })}
+          options={entry.options}
           onChange={({ value }) => save({ patch: { [entry.id]: value } })}
         />
       )

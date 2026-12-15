@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { searchSettings } from '#web-settings/entries.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { beforeAll, expect, test } from 'vitest'
@@ -511,8 +513,7 @@ interface PageEntry {
 
 test(
   'the shipped schema gives every Settings page entry its words, a known section and its own place',
-  async () => {
-    const { readFileSync } = await import('node:fs')
+  () => {
     const schema = JSON.parse(readFileSync(
       new URL(
         '../settings.schema.json',
@@ -526,19 +527,99 @@ test(
       schema.properties.titans.additionalProperties.properties,
       schema.properties,
       schema['x-widgets'],
-    ].flatMap(group => Object.values<PageEntry>(group))
-      .filter(entry => entry['x-page'])
+    ].flatMap(group => Object.entries<PageEntry>(group))
+      .filter(([
+        , entry,
+      ]) => entry['x-page'])
 
-    expect(entries.length).toBeGreaterThan(20)
+    const ids = entries.map(([id]) => id)
+    expect(ids).toEqual(expect.arrayContaining([
+      'voice',
+      'theme',
+      'fontSize',
+      'chatFontSize',
+      'codeFontSize',
+      'defaultTitanWidth',
+      'resetWidths',
+      'lastMessageOnCards',
+      'focusMode',
+      'toolDetails',
+      'thinkingDetails',
+      'doneAfterHours',
+      'reviewMinutes',
+      'helper',
+      'titanAgent',
+      'titanDefaults',
+      'accounts',
+      'dispatch',
+      'logs',
+      'logDays',
+      'logMaxMB',
+      'allowedHosts',
+      'version',
+      'desktopRefreshOnUpgrade',
+      'desktopUpdates',
+      'desktopUpdateChannel',
+      'desktopStopOnQuit',
+      'upgradeChannel',
+    ]))
+    expect(new Set(ids).size).toBe(ids.length)
 
-    for (const entry of entries) {
+    const orders = new Set<number | undefined>()
+
+    for (const [
+      id,
+      entry,
+    ] of entries) {
       expect(entry.title).toBeTruthy()
       expect(entry.description).toBeTruthy()
       expect(sections.has(entry['x-page']?.section)).toBe(true)
+      const order = entry['x-page']?.order
+      expect(Number.isInteger(order), id).toBe(true)
+
+      orders.add(order)
     }
 
-    const orders = entries.map(entry => entry['x-page']?.order)
+    expect(orders.size).toBe(entries.length)
+  },
+)
 
-    expect(new Set(orders).size).toBe(orders.length)
+test(
+  'Settings and the Oracle find controls by their descriptions, keywords and offered choices',
+  () => {
+    const labels = ({ query }: { query: string }) => searchSettings({ query }).map(({ entry }) => entry.label)
+
+    expect(labels({ query: 'resize' })).toContain('Titan chat width')
+    expect(labels({ query: 'homes' })).toContain('Accounts')
+    expect(labels({ query: 'cohere' })).toContain('Voice input')
+    expect(labels({ query: 'choose' })).toContain('Routine helper')
+    expect(labels({ query: 'routing' })).toContain('Titan dispatch')
+    expect(labels({ query: 'settings' })).toContain('Titan dispatch')
+    expect(labels({ query: 'restore widths' })).toContain('Reset widths')
+  },
+)
+
+test(
+  'both upgrade controls offer Stable before Canary with lowercase channel values',
+  () => {
+    const channels = searchSettings({ query: 'channel' })
+
+    for (const label of [
+      'Mac app update channel',
+      'Upgrade channel',
+    ]) {
+      const match = channels.find(({ entry }) => entry.label === label)
+
+      expect(match?.entry.options).toEqual([
+        {
+          value: 'stable',
+          label: 'Stable',
+        },
+        {
+          value: 'canary',
+          label: 'Canary',
+        },
+      ])
+    }
   },
 )

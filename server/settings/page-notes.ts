@@ -1,8 +1,7 @@
 import type { SettingSchema } from './schema.ts'
 
-// How the Settings page lists a setting: its section, place in it, icon, custom widget and the extra words search finds it by.
 export interface PageNote {
-  section: string
+  section: (typeof SETTINGS_SECTIONS)[number]['id']
   order: number
   icon: string
   widget?: string
@@ -20,18 +19,12 @@ const TEXT_SIZE = [
 
 const CARD_TOGGLES = ['expand']
 
-interface PageText {
+interface PageText extends Omit<PageNote, 'order'> {
   title: string
-  section: string
-  icon: string
-  keywords: string[]
   examples?: string[]
-  widget?: string
-  // A setting with no text in settings.json: the page draws it from this description.
-  description?: string
+  widgetDescription?: string
 }
 
-// The Settings page's words and place for each setting; the order of the lines is the order on the page.
 const PAGE_TEXT: Record<string, PageText> = {
   voice: {
     title: 'Voice input',
@@ -101,7 +94,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'layout',
     icon: 'reset',
     widget: 'reset-widths',
-    description: 'Restore saved widths in every Titan.',
+    widgetDescription: 'Restore saved widths in every Titan.',
     keywords: [
       'restore',
       'default',
@@ -201,7 +194,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'agent',
     icon: 'agent',
     widget: 'starting-account',
-    description: 'The provider and named account a new Titan starts on.',
+    widgetDescription: 'The provider and named account a new Titan starts on.',
     keywords: [
       'defaults',
       'login',
@@ -322,7 +315,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'about',
     icon: 'about',
     widget: 'about',
-    description: 'The running build and whether a newer Othrys is available.',
+    widgetDescription: 'The running build and whether a newer Othrys is available.',
     keywords: [
       'update',
       'release',
@@ -404,29 +397,34 @@ export const noted = <T extends Record<string, SettingSchema>>({ schema }: { sch
     keywords,
   } = text
 
+  const page: PageNote = {
+    section,
+    order: PAGE_IDS.indexOf(id),
+    icon,
+    widget,
+    keywords,
+  }
+  const described: SettingSchema = {
+    ...setting,
+    title,
+  }
+
+  if (examples) {
+    described.examples = examples
+  }
+  described['x-page'] = page
+
   return [
     id,
-    {
-      ...setting,
-      title,
-      ...examples ? { examples } : {},
-      'x-page': {
-        section,
-        order: PAGE_IDS.indexOf(id),
-        icon,
-        ...widget ? { widget } : {},
-        keywords,
-      },
-    },
+    described,
   ]
 })) as T
 
-// What the page shows that no setting in settings.json holds: its own controls, with their text.
 export const PAGE_WIDGETS: Record<string, SettingSchema> = noted({
   schema: Object.fromEntries(Object.entries(PAGE_TEXT)
     .filter(([
       , text,
-    ]) => text.description)
+    ]) => text.widgetDescription)
     .map(([
       id,
       text,
@@ -434,10 +432,12 @@ export const PAGE_WIDGETS: Record<string, SettingSchema> = noted({
       id,
       {
         type: 'object',
-        description: text.description,
+        description: text.widgetDescription,
       },
     ])),
 })
+
+export const ACCOUNTS_DESCRIPTION = 'Claude Code and Codex logins from homes you already use. Titan can also add one for you.'
 
 export const SETTINGS_SECTIONS = [
   {
@@ -471,7 +471,7 @@ export const SETTINGS_SECTIONS = [
     id: 'accounts',
     label: 'Accounts',
     icon: 'you',
-    note: 'Claude Code and Codex logins from homes you already use. Titan can also add one for you.',
+    note: ACCOUNTS_DESCRIPTION,
   },
   {
     id: 'routine',
@@ -516,6 +516,5 @@ export const SETTINGS_SECTIONS = [
   id: string
   label: string
   icon: string
-  // A line under the heading that frames the whole section.
   note?: string
 }[]
