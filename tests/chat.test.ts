@@ -3064,16 +3064,6 @@ test.each([
       },
     },
   },
-  {
-    reason: 'no transferable conversation',
-    record: {
-      type: 'compacted',
-      payload: {
-        message: '',
-        replacement_history: [{ type: 'web_search_call' }],
-      },
-    },
-  },
 ])(
   'switching Titan from Codex to Claude starts fresh and explains why when there is $reason',
   async ({

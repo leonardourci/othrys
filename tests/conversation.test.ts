@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, describe, expect, onTestFinished, test } from 'vitest'
 import { writeClaudeSession } from '#workers/claude-writer.ts'
+import { carryToClaude } from '#workers/provider-switch.ts'
 import type { ConversationEntry } from '#workers/conversation.ts'
 import { readConversation } from '#workers/transcripts.ts'
 
@@ -1050,6 +1051,52 @@ describe(
 
         expect(JSON.stringify(transcript)).not.toContain('tool_use')
         expect(skipped).toContain('tool calls without an adjacent result')
+      },
+    )
+  },
+)
+
+describe(
+  'carrying a previous session to Claude',
+  () => {
+    test(
+      'says why when the transcript holds nothing it can write',
+      () => {
+        const folder = mkdtempSync(join(
+          tmpdir(),
+          'othrys-carry-',
+        ))
+        onTestFinished(() => rmSync(
+          folder,
+          {
+            recursive: true,
+            force: true,
+          },
+        ))
+        const transcript = join(
+          folder,
+          'rollout.jsonl',
+        )
+        writeFileSync(
+          transcript,
+          `${JSON.stringify({
+            type: 'response_item',
+            payload: { type: 'web_search_call' },
+          })}\n`,
+        )
+
+        expect(carryToClaude({
+          agent: {
+            provider: 'codex',
+            sessionId: 'old',
+            transcriptPath: transcript,
+          },
+          cwd: '/tmp/carry-cwd',
+          folder,
+        })).toEqual({
+          carried: false,
+          reason: 'it has no transferable conversation',
+        })
       },
     )
   },
