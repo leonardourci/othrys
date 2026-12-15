@@ -1,45 +1,55 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { TITAN_ID } from '#titan/identity.ts'
 
-const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
+export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const indexes = new Map<string, Map<string, string>>()
 
-function folders({ dir }: { dir: string }): string[] {
-  try {
-    return readdirSync(
-      dir,
-      { withFileTypes: true },
-    ).filter(entry => entry.isDirectory() && COMPONENT.test(entry.name))
-      .map(entry => entry.name)
-  } catch {
+function folders({
+  dir,
+  rule = COMPONENT,
+}: {
+  dir: string
+  rule?: RegExp
+}): string[] {
+  const directory = lstatSync(
+    dir,
+    { throwIfNoEntry: false },
+  )
+
+  if (!directory?.isDirectory()) {
     return []
   }
+
+  return readdirSync(
+    dir,
+    { withFileTypes: true },
+  ).filter(entry => entry.isDirectory() && rule.test(entry.name))
+    .map(entry => entry.name)
 }
 
-// One scan per start; every task not found here lives in the flat layout.
 export function indexTaskFolders({ home }: { home: string }): void {
   const root = resolve(home)
   const found = new Map<string, string>()
+  const projects = join(
+    root,
+    'projects',
+  )
+  const titans = join(
+    root,
+    'titans',
+  )
   const roots = [
-    ...folders({
-      dir: join(
-        root,
-        'projects',
-      ),
-    }).map(project => join(
-      root,
-      'projects',
+    ...folders({ dir: projects }).map(project => join(
+      projects,
       project,
       'tasks',
     )),
     ...folders({
-      dir: join(
-        root,
-        'titans',
-      ),
+      dir: titans,
+      rule: TITAN_ID,
     }).map(titan => join(
-      root,
-      'titans',
+      titans,
       titan,
       'ideas',
     )),
@@ -47,17 +57,17 @@ export function indexTaskFolders({ home }: { home: string }): void {
 
   for (const dir of roots) {
     for (const task of folders({ dir })) {
-      const path = join(
-        dir,
-        task,
-      )
-
-      if (!lstatSync(path).isSymbolicLink() && !found.has(task)) {
-        found.set(
-          task,
-          path,
-        )
+      if (found.has(task)) {
+        continue
       }
+
+      found.set(
+        task,
+        join(
+          dir,
+          task,
+        ),
+      )
     }
   }
 
