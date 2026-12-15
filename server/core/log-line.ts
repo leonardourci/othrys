@@ -111,6 +111,12 @@ interface LogFields {
   reads?: number
   readMs?: number
   readCpuMs?: number
+  pushes?: number
+  pushMs?: number
+  pushMaxMs?: number
+  sentToTakenMs?: number
+  takenToStartMs?: number
+  loopPeakMs?: number
   agents?: AgentMemory[]
 }
 
@@ -186,6 +192,12 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   reads: true,
   readMs: true,
   readCpuMs: true,
+  pushes: true,
+  pushMs: true,
+  pushMaxMs: true,
+  sentToTakenMs: true,
+  takenToStartMs: true,
+  loopPeakMs: true,
   agents: true,
   stacks: true,
 }
