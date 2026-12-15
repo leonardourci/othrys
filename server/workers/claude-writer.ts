@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { transcriptPath } from './claude.ts'
-import { fitConversation } from './conversation-fit.ts'
+import { carriable, fitConversation } from './conversation-fit.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
 
 function apiBlock({ block }: { block: ConversationBlock }): Record<string, unknown> | [] {
@@ -165,63 +165,10 @@ export function writeClaudeSession({
     session,
     folder,
   })
-  const skipped = new Set<string>()
-
-  const supported = ({ block }: { block: ConversationBlock }) => {
-    if (block.type !== 'opaque') {
-      return true
-    }
-
-    skipped.add(block.native)
-
-    return false
-  }
-
-  const transferable = context.flatMap((entry): ConversationEntry[] => {
-    if (entry.kind === 'unsupported') {
-      skipped.add(entry.native)
-
-      return []
-    }
-
-    const source = entry.kind === 'message' ? entry.blocks : entry.extra ?? []
-    const blocks = source.filter(block => supported({ block })).map(block => {
-      if (block.type !== 'tool_result') {
-        return block
-      }
-
-      return {
-        ...block,
-        output: block.output.filter(part => supported({ block: part })),
-      }
-    })
-
-    if (entry.kind === 'compaction') {
-      const extra = blocks.flatMap(block => {
-        if (block.type === 'image') {
-          return [block]
-        }
-
-        skipped.add(block.type)
-
-        return []
-      })
-
-      return [
-        {
-          ...entry,
-          extra,
-        },
-      ]
-    }
-
-    return [
-      {
-        ...entry,
-        blocks,
-      },
-    ]
-  })
+  const {
+    entries: transferable,
+    skipped,
+  } = carriable({ context })
   const fitted = fitConversation({
     context: transferable,
     budget,
