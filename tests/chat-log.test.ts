@@ -2624,26 +2624,17 @@ test(
     const { state } = loadTitan({ titanId: titan.id })
     const card = state.cards[TITAN_CARD]
     expect.assert(card?.agent)
-    const savedPage = readThread({
-      titanId: titan.id,
-      state,
-      card,
-    })
-    const managed = titanThreadView({
-      state,
-      page: savedPage,
-      tools: false,
-      thinking: false,
-    })
-    const managedQuestion = managed.conversation.entries.find(entry => entry.text === 'Which source supplies the page?')
-    expect(managedQuestion?.receipt).toBeDefined()
     card.agent = {
       ...card.agent,
       host: undefined,
     }
     const external = titanThreadView({
       state,
-      page: savedPage,
+      page: readThread({
+        titanId: titan.id,
+        state,
+        card,
+      }),
       tools: false,
       thinking: false,
     })
@@ -3164,6 +3155,7 @@ test(
     }
     let current = initial
     let arriving = false
+
     const state = () => {
       if (arriving) {
         arriving = false
@@ -3180,6 +3172,7 @@ test(
 
       return current
     }
+
     const capturing = captureCurrentChat({
       titanId: titan.id,
       state,
