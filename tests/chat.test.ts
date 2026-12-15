@@ -15,6 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { withWriter } from '#core/writer.ts'
+import { transcriptPath } from '#workers/claude.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
@@ -2763,6 +2764,75 @@ test(
       'second after the change',
     ])
     expect(lastRan({ titanId: titan.id })).toMatchObject({ effort: 'low' })
+    page.close()
+  },
+)
+
+test(
+  'switching Titan to another account of the same harness resumes the same session from a copy of its data and keeps its effort',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const other = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-other',
+    )
+    mkdirSync(
+      other,
+      { recursive: true },
+    )
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:other',
+        '--provider',
+        'claude',
+        '--folder',
+        other,
+      ],
+    })
+    const first = await titan.chat({ text: 'before the switch' })
+    await chooseAgent({
+      page,
+      agent: { effort: 'low' },
+    })
+    await chooseAgent({
+      page,
+      agent: { account: 'claude:other' },
+    })
+    await sendToTitan({
+      titan,
+      text: 'after the switch',
+    })
+    await until({
+      what: 'the same session to hear the message under the other account',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.env.CLAUDE_CONFIG_DIR === other && session.received.some(text => text.endsWith('after the switch'))),
+    })
+    const moved = othrys.claude.sessions.find(session => session.env.CLAUDE_CONFIG_DIR === other)!
+    expect(moved).toMatchObject({
+      id: first.id,
+      resumed: true,
+    })
+    expect(readFileSync(
+      transcriptPath({
+        cwd: moved.cwd,
+        session: moved.id,
+        folder: other,
+      }),
+      'utf8',
+    )).toContain('before the switch')
+    expect(existsSync(transcriptPath({
+      cwd: first.cwd,
+      session: first.id,
+      folder: first.env.CLAUDE_CONFIG_DIR,
+    }))).toBe(true)
+    expect(lastRan({ titanId: titan.id })).toMatchObject({
+      account: 'claude:other',
+      effort: 'low',
+    })
     page.close()
   },
 )
