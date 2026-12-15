@@ -1,73 +1,19 @@
-import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import type { AgentRef } from './model.ts'
 
-// The folder a session's transcript lives under, found from the transcript's own path.
-const loginFolderOf = ({
-  path,
-  marker,
-}: {
-  path: string
-  marker: string
-}) => {
-  const at = path.lastIndexOf(`${sep}${marker}${sep}`)
-
-  return at < 0 ? undefined : path.slice(
-    0,
-    at,
-  )
-}
-
-function copyEntry({
-  from,
-  to,
-}: {
-  from: string
-  to: string
-}) {
-  mkdirSync(
-    dirname(to),
-    { recursive: true },
-  )
-  cpSync(
-    from,
-    to,
-    { recursive: true },
-  )
-}
-
-function claudeBundle({
-  from,
+function claudeSessionFiles({
+  folder,
   session,
-  path,
+  transcript,
 }: {
-  from: string
+  folder: string
   session: string
-  path: string
+  transcript: string
 }) {
-  const project = relative(
-    from,
-    dirname(path),
-  )
-  const todos = existsSync(join(
-    from,
-    'todos',
-  )) ? readdirSync(join(
-      from,
-      'todos',
-    )).filter(name => name.startsWith(`${session}-`))
-      .map(name => join(
-        'todos',
-        name,
-      )) : []
-
-  return [
+  const files = [
     join(
-      project,
-      `${session}.jsonl`,
-    ),
-    join(
-      project,
+      dirname(transcript),
       session,
     ),
     join(
@@ -78,11 +24,26 @@ function claudeBundle({
       'session-env',
       session,
     ),
-    ...todos,
   ]
+  const todos = join(
+    folder,
+    'todos',
+  )
+
+  if (existsSync(todos)) {
+    for (const name of readdirSync(todos)) {
+      if (name.startsWith(`${session}-`)) {
+        files.push(join(
+          'todos',
+          name,
+        ))
+      }
+    }
+  }
+
+  return files
 }
 
-// Returns nothing when the session's data cannot be found, so the caller starts a fresh session.
 export function moveNativeSession({
   agent,
   account,
@@ -94,59 +55,76 @@ export function moveNativeSession({
 }): AgentRef | undefined {
   const path = agent.transcriptPath
 
-  if (!path || !existsSync(path)) {
+  if (!path || !statSync(
+    path,
+    { throwIfNoEntry: false },
+  )?.isFile()) {
     return undefined
   }
 
-  const claude = agent.provider !== 'codex'
-  const from = loginFolderOf({
-    path,
-    marker: claude ? 'projects' : 'sessions',
-  })
+  const marker = agent.provider === 'codex' ? 'sessions' : 'projects'
+  const boundary = path.lastIndexOf(`${sep}${marker}${sep}`)
 
-  if (!from) {
+  if (boundary < 0) {
     return undefined
   }
 
-  const files = claude ? claudeBundle({
-    from,
-    session: agent.sessionId,
+  const source = path.slice(
+    0,
+    boundary,
+  ) || sep
+  const transcript = relative(
+    source,
     path,
-  }) : [
-    relative(
-      from,
-      path,
-    ),
-  ]
+  )
+  const transcriptPath = join(
+    folder,
+    transcript,
+  )
 
-  for (const file of files) {
-    if (existsSync(join(
-      from,
-      file,
-    ))) {
-      copyEntry({
-        from: join(
-          from,
-          file,
-        ),
-        to: join(
-          folder,
-          file,
-        ),
-      })
-    }
-  }
-
-  return {
+  const moved = {
     ...agent,
     account,
     loginFolder: folder,
-    transcriptPath: join(
-      folder,
-      relative(
-        from,
-        path,
-      ),
-    ),
+    transcriptPath,
   }
+
+  if (path === transcriptPath) {
+    return moved
+  }
+
+  cpSync(
+    path,
+    transcriptPath,
+  )
+
+  if (agent.provider === 'codex') {
+    return moved
+  }
+
+  const files = claudeSessionFiles({
+    folder: source,
+    session: agent.sessionId,
+    transcript,
+  })
+
+  for (const file of files) {
+    const from = join(
+      source,
+      file,
+    )
+
+    if (existsSync(from)) {
+      cpSync(
+        from,
+        join(
+          folder,
+          file,
+        ),
+        { recursive: true },
+      )
+    }
+  }
+
+  return moved
 }

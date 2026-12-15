@@ -2793,28 +2793,27 @@ test(
         other,
       ],
     })
+    await chooseAgent({
+      page,
+      agent: { model: 'sonnet' },
+    })
     const first = await titan.chat({ text: 'before the switch' })
     await chooseAgent({
       page,
-      agent: { effort: 'low' },
+      agent: {
+        model: 'sonnet',
+        effort: 'low',
+      },
     })
     await chooseAgent({
       page,
       agent: { account: 'claude:other' },
     })
-    await sendToTitan({
-      titan,
-      text: 'after the switch',
-    })
-    await until({
-      what: 'the same session to hear the message under the other account',
-      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
-        && session.env.CLAUDE_CONFIG_DIR === other && session.received.some(text => text.endsWith('after the switch'))),
-    })
-    const moved = othrys.claude.sessions.find(session => session.env.CLAUDE_CONFIG_DIR === other)!
+    const moved = await titan.chat({ text: 'after the switch' })
     expect(moved).toMatchObject({
       id: first.id,
       resumed: true,
+      env: { CLAUDE_CONFIG_DIR: other },
     })
     expect(readFileSync(
       transcriptPath({
@@ -2831,8 +2830,91 @@ test(
     }))).toBe(true)
     expect(lastRan({ titanId: titan.id })).toMatchObject({
       account: 'claude:other',
+      model: 'sonnet',
       effort: 'low',
     })
+    page.close()
+  },
+)
+
+test(
+  'Titan copies the Codex rollout on an account switch and starts fresh if the latest rollout is missing',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'codex-other-',
+    ))
+    onTestFinished(() => rmSync(
+      other,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'codex:other',
+        '--provider',
+        'codex',
+        '--folder',
+        other,
+      ],
+    })
+    await chooseAgent({
+      page,
+      agent: {
+        harness: 'codex',
+        account: 'codex:test',
+      },
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      text: 'remember this',
+      reply: 'the blue notebook',
+    })
+    const first = await titan.chat({ text: 'remember this' })
+    await chooseAgent({
+      page,
+      agent: {
+        harness: 'codex',
+        account: 'codex:other',
+      },
+    })
+    const moved = await titan.chat({ text: 'continue here' })
+    expect(moved).toMatchObject({
+      id: first.id,
+      resumed: true,
+      env: { CODEX_HOME: other },
+    })
+    await until({
+      what: 'Titan to finish the resumed Codex turn',
+      check: () => queue({ titanId: titan.id })?.working === false,
+    })
+    const rollout = join(
+      other,
+      'sessions',
+      `${first.id}.jsonl`,
+    )
+    expect(readFileSync(
+      rollout,
+      'utf8',
+    )).toContain('the blue notebook')
+    unlinkSync(rollout)
+    await chooseAgent({
+      page,
+      agent: {
+        harness: 'codex',
+        account: 'codex:test',
+      },
+    })
+    const fresh = await titan.chat({ text: 'start again' })
+    expect(fresh.env.CODEX_HOME).toBe(first.env.CODEX_HOME)
+    expect(fresh.resumed).toBe(false)
+    expect(fresh.id).not.toBe(first.id)
     page.close()
   },
 )
