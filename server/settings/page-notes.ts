@@ -334,7 +334,7 @@ export const SETTINGS_SECTIONS = [
     id: 'accounts',
     label: 'Accounts',
     icon: 'you',
-    note: 'Claude Code and Codex logins from homes you already use. Titan can also add one for you.',
+    note: ACCOUNTS_DESCRIPTION,
   },
   {
     id: 'routine',
@@ -367,6 +367,5 @@ export const SETTINGS_SECTIONS = [
   id: string
   label: string
   icon: string
-  // A line under the heading that frames the whole section.
   note?: string
 }[]

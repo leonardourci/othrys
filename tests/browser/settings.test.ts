@@ -338,9 +338,25 @@ test(
       { name: 'Focus mode' },
     )
 
+    await page.goto(base)
+    await page.getByRole(
+      'region',
+      {
+        name: 'Titans',
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      { name: /^Remove / },
+    ).first()
+      .waitFor({ state: 'visible' })
+
     await page.goto(`${base}appearance/`)
     await theme.waitFor({ state: 'visible' })
     expect(await focus.count()).toBe(0)
+
+    await page.goto(base)
+    await theme.waitFor({ state: 'visible' })
 
     await sections.getByRole(
       'button',
@@ -380,5 +396,20 @@ test(
     ).click()
     await sections.waitFor({ state: 'visible' })
     await theme.waitFor({ state: 'hidden' })
+
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.pressSequentially('focus mode')
+    expect(await search.inputValue()).toBe('focus mode')
+    await focus.waitFor({ state: 'visible' })
+    await page.getByRole(
+      'button',
+      { name: 'Back to Settings' },
+    ).click()
+    await appearance.waitFor({ state: 'visible' })
+    expect(await search.inputValue()).toBe('')
+    await focus.waitFor({ state: 'hidden' })
   },
 )

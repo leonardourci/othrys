@@ -1416,7 +1416,9 @@ export function createTitanConnection() {
       location.href,
     )
 
-    if (next.origin !== origin || !/^\/titan\/[a-z0-9._-]+\/(?:settings\/(?:[a-z-]+\/)?|memory\/)?$/.test(next.pathname)) {
+    const validPage = SETTINGS_PATH.test(next.pathname) || /^\/titan\/[a-z0-9._-]+\/(?:memory\/)?$/.test(next.pathname)
+
+    if (next.origin !== origin || !validPage) {
       throw new CommandFailure({
         message: 'Invalid Titan URL',
         code: 'VALIDATION_ERROR',

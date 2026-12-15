@@ -1,7 +1,7 @@
 import { VoiceSettingsEditor } from './voice.tsx'
 import { TitanRemoval } from './titan-removal.tsx'
 import { Chip } from '#web-shared/ui/chip.tsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, patchView, resizeViewPatch } from '#preferences/view.ts'
@@ -11,7 +11,7 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
-import { SettingsSection } from './settings-frame.tsx'
+import { SettingsFrame, SettingsSection } from './settings-frame.tsx'
 import { SettingsLayout } from './settings-layout.tsx'
 import { lastSection, rememberSection } from './section-route.ts'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
@@ -505,7 +505,6 @@ export function SettingsPage({
   initialQuery?: string
   accountSetup?: AgentConfig['harness']
   hidden?: boolean
-  // The section the link names; empty on the section list.
   section: string
   openSection({ id }: { id: string }): void
 }) {
@@ -559,20 +558,32 @@ export function SettingsPage({
     }
   })
 
+  const linkedSection = SETTINGS_SECTIONS.find(item => item.id === section)
+  useLayoutEffect(
+    () => {
+      if (linkedSection && !hidden) {
+        rememberSection({ section: linkedSection.id })
+      }
+    },
+    [
+      linkedSection,
+      hidden,
+    ],
+  )
+
   if (!connected) {
     return (
-      <SettingsLayout hidden={hidden} chosen={Boolean(section)}>
+      <SettingsFrame hidden={hidden}>
         <p role="status" className="muted">Waiting for connection…</p>
-      </SettingsLayout>
+      </SettingsFrame>
     )
   }
 
-  const current = section === CHANGED || SETTINGS_SECTIONS.some(item => item.id === section)
-    ? section
-    : lastSection()
-  const shown = matches.filter(match => searching || (current === CHANGED
-    ? changed.has(match.entry.id)
-    : match.entry.section === current))
+  const current = section === CHANGED ? CHANGED : linkedSection?.id ?? rememberedSection()
+  const shown = searching ? matches : matches.filter(({ entry }) => current === CHANGED
+    ? changed.has(entry.id)
+    : entry.section === current)
+  const matchCount = searching ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : undefined
   const sections = SETTINGS_SECTIONS
     .filter(item => shown.some(match => match.entry.section === item.id))
   const counts = Object.fromEntries(SETTINGS_SECTIONS.map(item => [
@@ -582,26 +593,30 @@ export function SettingsPage({
 
   const choose = ({ id }: { id: string }) => {
     setQuery('')
-
-    if (id !== CHANGED) {
-      rememberSection({ section: id })
-    }
-
     openSection({ id })
+  }
+
+  const back = () => {
+    setQuery('')
+
+    if (section) {
+      openSection({ id: '' })
+    }
   }
 
   return (
     <SettingsLayout
       hidden={hidden}
-      chosen={Boolean(section) || searching}
-      back={() => openSection({ id: '' })}
+      section={section}
+      searching={searching}
+      back={back}
       sidebar={(
         <>
           <SearchBar
             label="Search settings"
             query={query}
             setQuery={({ query }) => setQuery(query)}
-            count={searching ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : undefined}
+            count={matchCount}
             placeholder="Search settings"
             inputRef={search}
             onKeyDown={({ event }) => {
@@ -611,7 +626,7 @@ export function SettingsPage({
               }
             }}
           />
-          <nav className="flex flex-col gap-0.5" aria-label="Settings sections">
+          <nav className="flex flex-col gap-0.5 max-phone:data-searching:hidden" data-searching={searching || undefined} aria-label="Settings sections">
             <SidebarItem
               id={CHANGED}
               label="Changed"
@@ -626,7 +641,7 @@ export function SettingsPage({
                 id={item.id}
                 label={item.label}
                 icon={item.icon}
-                count={searching && counts[item.id] ? counts[item.id] : undefined}
+                count={searching ? counts[item.id] : undefined}
                 current={!searching && current === item.id}
                 choose={choose}
               />
@@ -732,13 +747,24 @@ export function SettingsPage({
           query={query}
           search={({ query }) => setQuery(query)}
           clear={() => {
-            setQuery('')
+            if (searching) {
+              setQuery('')
+            } else {
+              back()
+            }
+
             search.current?.focus()
           }}
         />
       )}
     </SettingsLayout>
   )
+}
+
+function rememberedSection() {
+  const saved = lastSection()
+
+  return SETTINGS_SECTIONS.find(item => item.id === saved)?.id ?? 'titans'
 }
 
 function SidebarItem({
@@ -757,15 +783,14 @@ function SidebarItem({
   choose({ id }: { id: string }): void
 }) {
   return (
-    <button
-      type="button"
+    <Button
       aria-current={current || undefined}
-      className="flex items-center gap-2.5 rounded-control border-0 bg-transparent px-2.5 py-2 text-left text-ui text-muted hover:bg-raised hover:text-ink aria-[current]:bg-gold-wash aria-[current]:text-gold max-phone:aria-[current]:bg-transparent max-phone:aria-[current]:text-muted"
+      className="gap-2.5 border-0 px-2.5 py-2 text-left text-muted hover:text-ink aria-[current]:bg-gold-wash aria-[current]:text-gold max-phone:aria-[current]:bg-transparent max-phone:aria-[current]:text-muted"
       onClick={() => choose({ id })}
     >
       <Icon name={icon} size={ICON_SIZE.control} />
       <span className="flex-1">{label}</span>
       {count ? <span className="font-semibold text-gold">{count}</span> : null}
-    </button>
+    </Button>
   )
 }
