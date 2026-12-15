@@ -583,6 +583,7 @@ test(
       'button',
       { name: /^Reset all/ },
     )
+
     if (await resetAll.isVisible()) {
       await resetAll.click()
       await page.getByRole('dialog').getByRole(
@@ -591,7 +592,8 @@ test(
           name: 'Reset all',
           exact: true,
         },
-      ).click()
+      )
+        .click()
       await resetAll.waitFor({ state: 'hidden' })
     }
 
