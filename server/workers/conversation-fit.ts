@@ -53,7 +53,10 @@ export function fitConversation({
   while (first <= last) {
     const start = Math.floor((first + last) / 2)
     const entries = removeUnpairedTools({
-      entries: [...summaries, ...messages.slice(start)],
+      entries: [
+        ...summaries,
+        ...messages.slice(start),
+      ],
     })
 
     if (size({ entries }) > budget) {

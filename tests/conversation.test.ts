@@ -795,19 +795,44 @@ describe(
               kind: 'message',
               role: 'assistant',
               blocks: [
-                { type: 'text', text: 'old'.repeat(500) },
-                { type: 'tool_call', id: 'old', tool: 'Read', input: {} },
+                {
+                  type: 'text',
+                  text: 'old'.repeat(500),
+                },
+                {
+                  type: 'tool_call',
+                  id: 'old',
+                  tool: 'Read',
+                  input: {},
+                },
               ],
             },
             {
               kind: 'message',
               role: 'user',
-              blocks: [{ type: 'tool_result', id: 'old', error: false, output: [{ type: 'text', text: 'old result' }] }],
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'old',
+                  error: false,
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'old result',
+                    },
+                  ],
+                },
+              ],
             },
             {
               kind: 'message',
               role: 'system',
-              blocks: [{ type: 'text', text: 'keep this' }],
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'keep this',
+                },
+              ],
             },
           ],
         })
@@ -833,7 +858,10 @@ describe(
     test(
       'names what it cannot carry',
       () => {
-        const { skipped, transcript } = written({
+        const {
+          skipped,
+          transcript,
+        } = written({
           budget: 100_000,
           context: [
             {
@@ -843,12 +871,24 @@ describe(
             {
               kind: 'message',
               role: 'user',
-              blocks: [{ type: 'text', text: 'hi' }],
+              blocks: [
+                {
+                  type: 'text',
+                  text: 'hi',
+                },
+              ],
             },
             {
               kind: 'message',
               role: 'assistant',
-              blocks: [{ type: 'tool_call', id: 'read', tool: 'Read', input: { path: '/x' } }],
+              blocks: [
+                {
+                  type: 'tool_call',
+                  id: 'read',
+                  tool: 'Read',
+                  input: { path: '/x' },
+                },
+              ],
             },
             {
               kind: 'message',
@@ -859,8 +899,14 @@ describe(
                   id: 'read',
                   error: true,
                   output: [
-                    { type: 'text', text: 'failed' },
-                    { type: 'opaque', native: 'input_file' },
+                    {
+                      type: 'text',
+                      text: 'failed',
+                    },
+                    {
+                      type: 'opaque',
+                      native: 'input_file',
+                    },
                   ],
                 },
               ],
@@ -868,20 +914,32 @@ describe(
           ],
         })
 
-        expect(skipped).toEqual(['web_search_call', 'input_file'])
+        expect(skipped).toEqual([
+          'web_search_call',
+          'input_file',
+        ])
         expect(transcript[1].message.content).toEqual([
-          { type: 'tool_use', id: 'read', name: 'Read', input: { path: '/x' } },
+          {
+            type: 'tool_use',
+            id: 'read',
+            name: 'Read',
+            input: { path: '/x' },
+          },
         ])
         expect(transcript[2].message.content).toEqual([
           {
             type: 'tool_result',
             tool_use_id: 'read',
             is_error: true,
-            content: [{ type: 'text', text: 'failed' }],
+            content: [
+              {
+                type: 'text',
+                text: 'failed',
+              },
+            ],
           },
         ])
       },
     )
   },
 )
-

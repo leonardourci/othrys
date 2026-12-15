@@ -3076,7 +3076,10 @@ test.each([
   },
 ])(
   'switching Titan from Codex to Claude starts fresh and explains why when there is $reason',
-  async ({ reason, record }) => {
+  async ({
+    reason,
+    record,
+  }) => {
     const titan = await othrys.titan()
     const page = await titan.page()
     await page.send({
