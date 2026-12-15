@@ -1,0 +1,11 @@
+{"type": "session_meta", "payload": {"id": "s"}}
+{"timestamp": "2026-12-10T10:00:00Z", "type": "response_item", "payload": {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "be careful"}]}}
+{"timestamp": "2026-12-10T10:00:00Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<image>"}, {"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgo="}, {"type": "input_text", "text": "what is this"}]}}
+{"type": "response_item", "payload": {"type": "reasoning", "encrypted_content": "zzz", "summary": []}}
+{"type": "response_item", "payload": {"type": "function_call", "call_id": "call_1", "name": "shell", "arguments": "{\"cmd\":\"ls\"}"}}
+{"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_1", "output": "a b"}}
+{"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "call_2", "name": "apply_patch", "input": "*** Begin Patch"}}
+{"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_2", "output": [{"type": "input_text", "text": "done"}]}}
+{"timestamp": "2026-12-10T11:00:00Z", "type": "compacted", "payload": {"message": "Summary: patched a file.", "replacement_history": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "what is this"}]}]}}
+{"timestamp": "2026-12-10T10:00:00Z", "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "continuing"}], "id": "m9"}}
+{"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_gone", "output": "orphan"}}

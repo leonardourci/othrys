@@ -1,5 +1,9 @@
 import { readClaudeTranscript } from './claude.ts'
 import { readCodexTranscript } from './codex.ts'
+import { readClaudeConversation } from './conversation-claude.ts'
+import { readCodexConversation } from './conversation-codex.ts'
+import { buildConversation } from './conversation.ts'
+import type { Conversation, ConversationEntry, ConversationReader } from './conversation.ts'
 import type { TranscriptReader, TranscriptRecord } from './provider.ts'
 
 const readers: TranscriptReader[] = [
@@ -33,4 +37,35 @@ export function readTranscriptRecord({
     results: [],
     notes: [],
   }
+}
+
+const conversationReaders: ConversationReader[] = [
+  readCodexConversation,
+  readClaudeConversation,
+]
+
+export function readConversation({
+  records,
+  subagent = false,
+}: {
+  records: unknown[]
+  subagent?: boolean
+}): Conversation {
+  const entries: ConversationEntry[] = []
+
+  for (const record of records) {
+    for (const read of conversationReaders) {
+      const entry = read({
+        record,
+        subagent,
+      })
+
+      if (entry) {
+        entries.push(entry)
+        break
+      }
+    }
+  }
+
+  return buildConversation({ entries })
 }
