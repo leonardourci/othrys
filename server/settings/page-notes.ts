@@ -20,6 +20,14 @@ interface PageText extends Omit<PageNote, 'order' | 'keywords'> {
 }
 
 const PAGE_TEXT: Record<string, PageText> = {
+  titanList: {
+    title: 'Titans',
+    section: 'titans',
+    icon: 'titan',
+    widget: 'titan-list',
+    widgetDescription: 'Hide, show and remove the Titans on this install, and see which repositories more than one Titan claims.',
+    keywords: 'hide show remove delete repository repositories ownership list switcher',
+  },
   voice: {
     title: 'Voice input',
     section: 'voice',
@@ -100,7 +108,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   doneAfterHours: {
     title: 'Hide Done cards',
-    section: 'titan',
+    section: 'titans',
     icon: 'done',
     widget: 'done-cards',
     examples: ['Off'],
@@ -108,7 +116,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   reviewMinutes: {
     title: 'Recheck interval',
-    section: 'reviews',
+    section: 'rechecks',
     icon: 'reminder',
     widget: 'review-minutes',
     keywords: 'timer interval minutes often check',
@@ -127,7 +135,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   titanAgent: {
     title: 'Starting account',
-    section: 'agent',
+    section: 'titans',
     icon: 'agent',
     widget: 'starting-account',
     widgetDescription: 'The provider and named account a new Titan starts on.',
@@ -135,7 +143,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   titanDefaults: {
     title: 'Model and effort',
-    section: 'agent',
+    section: 'titans',
     icon: 'model',
     widget: 'titan-defaults',
     keywords: 'defaults orchestrator opus sonnet codex claude',
@@ -149,28 +157,28 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   dispatch: {
     title: 'Titan dispatch',
-    section: 'dispatch',
+    section: 'titans',
     icon: 'dispatch',
     widget: 'dispatch',
     keywords: 'rules workers agents models effort candidates accounts logins quota routing',
   },
   logs: {
     title: 'Logging',
-    section: 'logs',
+    section: 'debugging',
     icon: 'logs',
     widget: 'log-level',
     keywords: 'debug diagnostics performance metrics memory timing trace',
   },
   logDays: {
     title: 'Keep logs for',
-    section: 'logs',
+    section: 'debugging',
     icon: 'log-days',
     widget: 'log-days',
     keywords: 'retention days clean delete storage',
   },
   logMaxMB: {
     title: 'Log size limit',
-    section: 'logs',
+    section: 'debugging',
     icon: 'log-size',
     widget: 'log-size',
     keywords: 'disk space size megabytes storage',
@@ -295,6 +303,12 @@ export const ACCOUNTS_DESCRIPTION = 'Claude Code and Codex logins from homes you
 
 export const SETTINGS_SECTIONS = [
   {
+    id: 'titans',
+    label: 'Titans',
+    icon: 'titan',
+    note: 'Which Titans show, what a new Titan starts with and which agent and login each worker gets. Titan can update the dispatch rules and records each change in chat.',
+  },
+  {
     id: 'voice',
     label: 'Voice',
     icon: 'mic',
@@ -317,15 +331,10 @@ export const SETTINGS_SECTIONS = [
     icon: 'cards',
   },
   {
-    id: 'titan',
-    label: 'Titan',
-    icon: 'titan',
-  },
-  {
     id: 'accounts',
     label: 'Accounts',
     icon: 'you',
-    note: ACCOUNTS_DESCRIPTION,
+    note: 'Claude Code and Codex logins from homes you already use. Titan can also add one for you.',
   },
   {
     id: 'routine',
@@ -333,33 +342,21 @@ export const SETTINGS_SECTIONS = [
     icon: 'helper',
   },
   {
-    id: 'reviews',
+    id: 'rechecks',
     label: 'Rechecks',
     icon: 'reminder',
-  },
-  {
-    id: 'agent',
-    label: 'Titan defaults',
-    icon: 'model',
-    note: 'What a new Titan starts with. Existing Titans and worker dispatch keep their choices.',
-  },
-  {
-    id: 'dispatch',
-    label: 'Titan dispatch',
-    icon: 'dispatch',
-    note: 'Which agent and which login each worker gets. Titan can update these settings and records each change in chat.',
-  },
-  {
-    id: 'logs',
-    label: 'Logs',
-    icon: 'logs',
-    note: 'Timestamped lines on this machine for debugging Othrys: what each action did, how long it took and how much memory the server used. Read them from the home’s logs folder.',
   },
   {
     id: 'access',
     label: 'Access',
     icon: 'world',
     note: 'Othrys listens only on this computer. A name listed here, such as the one tailscale serve answers on, opens it from your other devices without a password.',
+  },
+  {
+    id: 'debugging',
+    label: 'Debugging Othrys',
+    icon: 'logs',
+    note: 'Timestamped lines on this machine for debugging Othrys: what each action did, how long it took and how much memory the server used. Read them from the home’s logs folder.',
   },
   {
     id: 'about',
@@ -370,5 +367,6 @@ export const SETTINGS_SECTIONS = [
   id: string
   label: string
   icon: string
+  // A line under the heading that frames the whole section.
   note?: string
 }[]
