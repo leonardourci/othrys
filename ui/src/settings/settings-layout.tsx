@@ -22,7 +22,7 @@ export function SettingsLayout({
 
   return (
     <section hidden={hidden} className="settings-page flex min-h-0 w-full flex-1 gap-8 px-settings-wide text-ui leading-normal agent-controls settings-columns max-phone:flex-col max-phone:gap-0 max-phone:px-5" aria-label="Settings">
-      <aside className="settings-sidebar flex w-64 flex-col gap-3 overflow-y-auto pt-7 pb-6 phone:shrink-0 max-phone:w-full max-phone:data-chosen:hidden" data-chosen={hideSidebar || undefined}>
+      <aside className="settings-sidebar flex w-64 flex-col gap-3 overflow-y-auto pt-7 pb-6 max-phone:w-full max-phone:data-chosen:hidden phone:shrink-0" data-chosen={hideSidebar || undefined}>
         <h1 className="m-0 font-brand text-pane font-bold" data-settings-heading tabIndex={-1}>Settings</h1>
         {sidebar}
       </aside>

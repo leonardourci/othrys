@@ -348,7 +348,8 @@ test(
     ).getByRole(
       'button',
       { name: /^Remove / },
-    ).first()
+    )
+      .first()
       .waitFor({ state: 'visible' })
 
     await page.goto(`${base}appearance/`)

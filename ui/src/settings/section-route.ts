@@ -13,11 +13,17 @@ export const sectionUrl = ({
 }) => `/titan/${encodeURIComponent(titanId)}/settings/${section && `${section}/`}`
 
 function reportStorageError({ error }: { error: unknown }) {
-  if (!(error instanceof DOMException) || !['SecurityError', 'QuotaExceededError'].includes(error.name)) {
+  if (!(error instanceof DOMException) || ![
+    'SecurityError',
+    'QuotaExceededError',
+  ].includes(error.name)) {
     throw error
   }
 
-  console.warn('Cannot persist the last Settings section', error)
+  console.warn(
+    'Cannot persist the last Settings section',
+    error,
+  )
 }
 
 export function lastSection() {
