@@ -7,13 +7,14 @@ import { expandChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
+import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
 import { readThread, type ThreadPage, type ThreadEntry } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import { appendRecords, appendToolCalls } from './setup/transcripts.ts'
 import { othrysHome } from '#store/paths.ts'
-import { othrys as runCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { othrys as runCli, openPage, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -1048,6 +1049,12 @@ test(
         sourceRefs: [],
       },
     }
+    const socket = await titan.page()
+    await socket.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    socket.close()
     const page = readThread({
       titanId,
       state,
@@ -1124,7 +1131,7 @@ test(
     const session = await converse({
       titan,
       turns: Array.from(
-        { length: 25 },
+        { length: 26 },
         (
           _,
           turn,
@@ -1424,7 +1431,7 @@ test(
       card,
       allTraces: true,
     })
-    expect(latest.entries.map(entry => entry.text)).not.toContain('first answer')
+    expect(latest.entries.map(entry => entry.text)).toContain('first answer')
     const replies = await chat({
       titan,
       args: [
@@ -2133,6 +2140,39 @@ test(
       titanId: titan.id,
       entries,
     })
+    const socket = await titan.page()
+
+    try {
+      const first = await socket.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect(first.thread.conversation?.entries.filter(entry => entry.kind === 'message')).toHaveLength(50)
+      expect(first.thread.conversation?.entries.find(entry => entry.kind === 'message')?.text).toBe('agent message 65')
+      expect(first.thread.older).toBeTruthy()
+      const second = await socket.send({
+        name: 'thread',
+        args: [
+          TITAN_CARD,
+          first.thread.older!,
+        ],
+      }) as unknown as { thread: ThreadPage }
+      expect(second.thread.conversation?.entries.filter(entry => entry.kind === 'message')).toHaveLength(100)
+      expect(JSON.stringify(second.thread.conversation)).toContain('Compacted within the task')
+      const third = await socket.send({
+        name: 'thread',
+        args: [
+          TITAN_CARD,
+          second.thread.older!,
+        ],
+      }) as unknown as { thread: ThreadPage }
+      expect(third.thread.older).toBeUndefined()
+      expect(third.thread.conversation?.entries.filter(entry => entry.kind === 'message').map(entry => entry.text))
+        .toEqual(entries.filter(entry => entry.kind === 'owner' || entry.kind === 'agent').map(entry => entry.text))
+    } finally {
+      socket.close()
+    }
+
     const messages = ({ lines = [] }: { lines?: string[] }) => words({
       output: {
         lines: lines.filter(line => /^\d+ \S+ (owner|agent) /.test(line)),
@@ -2342,5 +2382,311 @@ test(
       'owner message 62',
     ])
     expect(mixed.lines.filter((line: string) => line.includes(' tool '))).toHaveLength(600)
+  },
+)
+
+test(
+  'an open and live refresh use the saved full-text rows while the native transcript is still present',
+  async () => {
+    const titan = await othrys.titan()
+    const socket = await titan.page()
+    await socket.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    const session = await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'Which source supplies the page?',
+          reply: 'Original native answer.',
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Direct answer',
+        '--key',
+        'direct-answer',
+      ],
+    })
+    await titan.as({ session }).run({
+      args: [
+        'send',
+        '--task',
+        'direct-answer',
+        '--to-owner',
+        '--text',
+        'A direct Titan message.',
+      ],
+    })
+    await socket.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--actor',
+        'titan',
+        '--text',
+        'An ordinary Titan answer.',
+      ],
+    })
+    await titan.as({ session }).run({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"fontSize":15}',
+      ],
+    })
+    await socket.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    socket.close()
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const path = chatLogPath({ titanId: titan.id })
+        const lines = readFileSync(
+          path,
+          'utf8',
+        ).trimEnd()
+          .split('\n')
+          .map(text => {
+            const line = JSON.parse(text)
+
+            if (line.kind === 'agent' && line.text.trim() === 'Original native answer.') {
+              line.text = 'Full answer from the saved chat line.'
+            }
+
+            return JSON.stringify(line)
+          })
+        writeFileSync(
+          path,
+          `${lines.join('\n')}\n`,
+        )
+      },
+    })
+    const received = createThreadReceiver()
+    const reopened = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+      },
+    })
+
+    try {
+      const opened = await reopened.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect(opened.thread.conversation?.entries.map(entry => entry.text)).toContain('Full answer from the saved chat line.')
+      expect(opened.thread.conversation?.entries.map(entry => entry.text)).not.toContain('Original native answer.')
+      expect(opened.thread.conversation?.entries.map(entry => entry.text)).toContain('A direct Titan message.')
+      expect(opened.thread.conversation?.entries.map(entry => entry.text)).toContain('An ordinary Titan answer.')
+      expect(opened.thread.conversation?.entries.find(entry => entry.text === 'Changed settings: fontSize'))
+        .toMatchObject({
+          role: 'Othrys',
+          kind: 'message',
+        })
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: [
+              {
+                type: 'text',
+                text: 'New native suffix.',
+              },
+            ],
+          },
+        ],
+      })
+      await until({
+        what: 'the native suffix to be captured and pushed beside the log-backed answer',
+        check: () => received.read({ card: TITAN_CARD })?.conversation?.entries.some(entry => entry.text === 'New native suffix.'),
+      })
+      expect(received.read({ card: TITAN_CARD })?.conversation?.entries.map(entry => entry.text)).toContain('Full answer from the saved chat line.')
+      expect(words({ output: await chat({ titan }) })).toContain('New native suffix.')
+    } finally {
+      reopened.close()
+    }
+  },
+)
+
+test(
+  'thinking and task actions between two message pages travel with the older page',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--actor',
+        'titan',
+        '--title',
+        'Between pages',
+        '--key',
+        'between-pages',
+      ],
+    })
+    const { state } = loadTitan({ titanId: titan.id })
+    const task = Object.values(state.cards).find(card => card.title === 'Between pages')!
+    expect.assert(task.createdAt)
+    const at = Date.parse(task.createdAt)
+    const path = join(
+      chatDir({ titanId: titan.id }),
+      'thinking.jsonl',
+    )
+    writeFileSync(
+      path,
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'boundary-thought',
+        timestamp: new Date(at - 1000).toISOString(),
+        message: {
+          id: 'boundary-thought',
+          content: [
+            {
+              type: 'thinking',
+              thinking: 'Thinking between the owner and answer.',
+            },
+          ],
+        },
+      }) + '\n',
+    )
+    const card = state.cards[TITAN_CARD]!
+    card.agent = {
+      provider: 'claude-code',
+      sessionId: 'boundary-session',
+      transcriptPath: path,
+    }
+    await appendChat({
+      titanId: titan.id,
+      entries: Array.from(
+        { length: 52 },
+        (
+          _,
+          index,
+        ) => ({
+          id: `boundary-message-${index}`,
+          at: new Date(at + (index < 2 ? index - 3 : index - 1) * 1000).toISOString(),
+          kind: index % 2 === 0 ? 'agent' as const : 'owner' as const,
+          text: `Boundary message ${index}`,
+        }),
+      ),
+    })
+    const newest = readThread({
+      titanId: titan.id,
+      state,
+      card,
+      allTraces: true,
+    })
+    expect(newest.entries.some(entry => entry.kind === 'thinking')).toBe(false)
+    expect(newest.entries.filter(entry => entry.kind === 'message')).toHaveLength(50)
+    expect(newest.older).toBeTruthy()
+    const older = readThread({
+      titanId: titan.id,
+      state,
+      card,
+      before: newest.older,
+      allTraces: true,
+    })
+    expect(older.entries.filter(entry => entry.kind === 'message').map(entry => entry.text))
+      .toEqual([
+        'Boundary message 0',
+        'Boundary message 1',
+      ])
+    expect(older.entries.filter(entry => entry.kind === 'thinking').map(entry => entry.text))
+      .toEqual(['Thinking between the owner and answer.'])
+    expect(new Set(older.actions?.map(event => state.cards[event.cardId]?.title))).toEqual(new Set(['Between pages']))
+  },
+)
+
+test(
+  'a committed v4 log imports omitted Titan answers ahead of its recent messages',
+  async () => {
+    const titan = await othrys.titan()
+    const migration = await prepareChatMigration({ titanId: titan.id })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--actor',
+        'titan',
+        '--text',
+        'An earlier direct answer.',
+      ],
+    })
+    const recent = Array.from(
+      { length: 50 },
+      (
+        _,
+        index,
+      ): ChatInput => ({
+        id: `recent-${index}`,
+        at: new Date(Date.now() + index + 1).toISOString(),
+        kind: 'owner',
+        text: `Recent owner ${index}`,
+      }),
+    )
+    await appendChat({
+      titanId: titan.id,
+      entries: recent,
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const progress = JSON.parse(readFileSync(
+          migration.progressPath,
+          'utf8',
+        ))
+        writeFileSync(
+          migration.progressPath,
+          JSON.stringify({
+            ...progress,
+            version: 4,
+          }),
+        )
+      },
+    })
+    const socket = await titan.page()
+
+    try {
+      const newest = await socket.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      const shown = newest.thread.conversation?.entries.map(entry => entry.text)
+      expect(shown).toEqual(recent.map(entry => entry.text))
+      expect(words({
+        output: await chat({
+          titan,
+          args: [
+            '--after',
+            '0',
+            '--limit',
+            '500',
+          ],
+        }),
+      }))
+        .toEqual([
+          'An earlier direct answer.',
+          ...recent.map(entry => entry.text),
+        ])
+    } finally {
+      socket.close()
+    }
   },
 )
