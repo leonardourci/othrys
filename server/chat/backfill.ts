@@ -9,6 +9,7 @@ import { scanEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { unavailableTranscript } from '#titan/native-window.ts'
 import { recordEntries, threadSources } from '#titan/transcripts-read.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
@@ -251,8 +252,10 @@ async function stageTranscript({
   titanId,
   source,
   file,
+  state,
 }: {
   titanId: string
+  state: TitanState
   source: Required<Pick<SourceState, 'session' | 'path'>>
   file: string
 }): Promise<number | undefined> {
@@ -276,12 +279,7 @@ async function stageTranscript({
         maxBytes: READ_BYTES,
       })
     } catch (error) {
-      if (error instanceof Error && 'code' in error && [
-        'EACCES',
-        'EPERM',
-        'EISDIR',
-        'EIO',
-      ].includes(String(error.code))) {
+      if (unavailableTranscript({ error })) {
         return undefined
       }
 
@@ -303,6 +301,7 @@ async function stageTranscript({
     }
 
     const entries = transcriptChat({
+      state,
       entries: read.lines.flatMap(line => recordEntries({
         record: line.record,
         offset: line.pos,
@@ -476,6 +475,7 @@ async function importChatHistory({
     )
     const entries = await stageTranscript({
       titanId,
+      state,
       source: {
         session: source.session,
         path,

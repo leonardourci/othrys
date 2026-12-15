@@ -6,11 +6,11 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
 import { availableChatRows, nativeSources, nativeWindow } from '#titan/native-window.ts'
-import { messageText, ownMessage } from '#titan/chat-messages.ts'
+import { injectedInstructions, messageCopies, messageText, ownMessage } from '#titan/chat-messages.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from '#titan/message-reference.ts'
 import { transcriptRowsFrom, type ThreadEntry } from '#titan/transcripts-read.ts'
-import { messageIndex } from '#titan/message-index.ts'
+import { MESSAGE_WINDOW, messageIndex, windowMessages } from '#titan/message-index.ts'
 import { newestLogSource } from './rows.ts'
 import { backfillChat } from './backfill.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
@@ -70,7 +70,9 @@ function messageChat({ message }: { message: TitanMessage }): ChatInput[] {
   const text = messageText({ message })
   const titan = message.actor === TITAN_ACTOR
 
-  if (!titan && (!ownerActor({ actor: message.actor }) || reportActor({ actor: message.actor }) || !text)) {
+  const owner = ownerActor({ actor: message.actor }) && !reportActor({ actor: message.actor })
+
+  if (!titan && (!owner || !text)) {
     return []
   }
 
@@ -95,13 +97,17 @@ export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] 
   }) : [])
 }
 
-export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
-  const shown = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
-  const visible = shown.filter(entry => entry.kind === 'tool'
-    || (entry.kind === 'message' && entry.role.startsWith('assistant')))
+export function transcriptChat({
+  entries,
+  state,
+}: {
+  entries: ThreadEntry[]
+  state: TitanState
+}): ChatInput[] {
+  const parts = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
   const toolIds = new Map<string, string>()
 
-  for (const entry of visible) {
+  for (const entry of parts) {
     if (entry.kind === 'tool' && entry.messageId && entry.part === 0) {
       toolIds.set(
         entry.messageId,
@@ -109,6 +115,36 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
       )
     }
   }
+
+  const shown = joinMessageParts({ entries: parts })
+  const index = messageIndex({ state })
+  const messages = windowMessages({
+    index,
+    start: Math.max(
+      0,
+      index.oldestFirst.length - MESSAGE_WINDOW,
+    ),
+    end: index.oldestFirst.length,
+    transcript: shown,
+  })
+  const { claimed: copied } = messageCopies({
+    messages,
+    transcript: shown,
+  })
+  const visible = shown.filter(entry => {
+    if (entry.kind === 'tool' || entry.kind === 'message' && entry.role.startsWith('assistant')) {
+      return true
+    }
+
+    const provider = state.sessions?.[entry.session ?? '']?.agent.provider
+      ?? state.cards[TITAN_CARD]?.agent?.provider
+
+    return ownMessage({ entry }) && !entry.othrys && !copied.has(entry)
+      && !injectedInstructions({
+        entry,
+        provider,
+      })
+  })
 
   const joined = joinMessageParts({ entries: visible })
 
@@ -120,10 +156,18 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
     const tool = entry.kind === 'tool'
     const id = tool ? toolIds.get(entry.id) ?? entry.id : entry.id
 
+    let kind: ChatInput['kind'] = 'agent'
+
+    if (tool) {
+      kind = 'tool'
+    } else if (ownMessage({ entry })) {
+      kind = 'owner'
+    }
+
     const input: ChatInput = {
       id,
       at: entry.at,
-      kind: tool ? 'tool' : 'agent',
+      kind,
       summary: entry.summary,
       text: tool ? `${entry.role}: ${entry.text}` : entry.text,
     }
@@ -151,7 +195,9 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
 export function shownChat({
   conversation,
   transcript,
+  state,
 }: {
+  state: TitanState
   conversation: ThreadEntry[]
   transcript: ThreadEntry[]
 }): ChatInput[] {
@@ -182,7 +228,10 @@ export function shownChat({
   return inConversationOrder({
     entries: [
       ...entries,
-      ...transcriptChat({ entries: transcript }),
+      ...transcriptChat({
+        entries: transcript,
+        state,
+      }),
     ],
   })
 }
@@ -233,7 +282,10 @@ export async function catchUpChat({
     entries: inConversationOrder({
       entries: [
         ...eventEntries({ events }),
-        ...transcriptChat({ entries: transcript }),
+        ...transcriptChat({
+          entries: transcript,
+          state: state(),
+        }),
       ],
     }),
   })
@@ -298,7 +350,10 @@ export async function captureCurrentChat({
     entries: inConversationOrder({
       entries: [
         ...messages,
-        ...transcriptChat({ entries: transcript }),
+        ...transcriptChat({
+          entries: transcript,
+          state,
+        }),
       ],
     }),
   })
