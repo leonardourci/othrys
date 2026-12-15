@@ -1028,12 +1028,14 @@ test(
     const oldLines = readFileSync(
       logPath,
       'utf8',
-    ).trimEnd().split('\n').map(text => {
-      const line = JSON.parse(text) as { src?: unknown }
-      delete line.src
+    ).trimEnd()
+      .split('\n')
+      .map(text => {
+        const line = JSON.parse(text) as { src?: unknown }
+        delete line.src
 
-      return JSON.stringify(line)
-    })
+        return JSON.stringify(line)
+      })
     writeFileSync(
       logPath,
       `${oldLines.join('\n')}\n`,
