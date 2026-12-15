@@ -412,6 +412,7 @@ export const noted = <T extends Record<string, SettingSchema>>({ schema }: { sch
   if (examples) {
     described.examples = examples
   }
+
   described['x-page'] = page
 
   return [

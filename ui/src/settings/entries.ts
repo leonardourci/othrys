@@ -35,14 +35,16 @@ const entryOf = ([
     return []
   }
 
-  return [{
-    ...page,
-    id,
-    label: schema.title,
-    description: schema.description,
-    options: optionsOf({ schema }),
-    examples: schema.examples ?? [],
-  }]
+  return [
+    {
+      ...page,
+      id,
+      label: schema.title,
+      description: schema.description,
+      options: optionsOf({ schema }),
+      examples: schema.examples ?? [],
+    },
+  ]
 }
 
 const SCHEMAS: Record<string, SettingSchema>[] = [

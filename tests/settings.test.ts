@@ -575,7 +575,10 @@ test(
       expect(entry.description).toBeTruthy()
       expect(sections.has(entry['x-page']?.section)).toBe(true)
       const order = entry['x-page']?.order
-      expect(Number.isInteger(order), id).toBe(true)
+      expect(
+        Number.isInteger(order),
+        id,
+      ).toBe(true)
 
       orders.add(order)
     }
