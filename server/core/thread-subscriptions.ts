@@ -9,6 +9,8 @@ import { effectiveView } from '#settings/store.ts'
 import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { appendChat } from '#chat/log.ts'
+import { shownChat } from '#chat/capture.ts'
 import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import type { Card } from '#tasks/model.ts'
@@ -52,6 +54,7 @@ export type Subscription = {
   // The last page versioned for the tab, which the next delta is computed from.
   versioned?: ThreadPage
   readVersion?: number
+  loggedChatIds?: Set<string>
 }
 
 // The events that can change what titanThreadView shows: anything on Titan's own card, its messages,
@@ -268,6 +271,36 @@ export function createThreadSubscriptions({
     })
   }
 
+  const logFinishedChat = async ({
+    sub,
+    conversation,
+    transcript,
+  }: {
+    sub: Subscription
+    conversation: ThreadPage['entries']
+    transcript: ThreadPage['entries']
+  }) => {
+    const logged = sub.loggedChatIds ?? new Set<string>()
+    sub.loggedChatIds = logged
+    const entries = shownChat({
+      conversation,
+      transcript,
+    }).filter(entry => !logged.has(entry.id))
+
+    if (!entries.length) {
+      return
+    }
+
+    await appendChat({
+      titanId,
+      entries,
+    })
+
+    for (const entry of entries) {
+      logged.add(entry.id)
+    }
+  }
+
   const versionThread = ({
     sub,
     prepared,
@@ -280,6 +313,8 @@ export function createThreadSubscriptions({
     older?: boolean
   }): PreparedThread | undefined => {
     const current = state()
+
+    const transcript = prepared.entries
     prepared = wireThread({
       page: prepared,
       ...traces({
@@ -287,6 +322,20 @@ export function createThreadSubscriptions({
         card: prepared.card,
       }),
     })
+
+    if (prepared.card === TITAN_CARD) {
+      const conversation = prepared.conversation?.entries ?? []
+      setImmediate(() => background({
+        name: 'chat log',
+        run: () => logFinishedChat({
+          sub,
+          conversation,
+          transcript,
+        }),
+        context: { titanId },
+      }))
+    }
+
     const sent = JSON.stringify(prepared.conversation ? {
       ...prepared,
       conversation: {

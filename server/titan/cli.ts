@@ -4,6 +4,7 @@ import { inform } from '#core/command-notices.ts'
 import { removeTitanCommand } from './remove.ts'
 import { projectRows } from '#projects/read.ts'
 import { MESSAGE_LOOKUP_OPTIONS, messageLookup } from './message-lookup-cli.ts'
+import { titanChat } from '#chat/cli.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { parse, WRITE, required, meta, commit, guard, type Options, type Output } from '#core/cli-support.ts'
 import { hideDone } from '#tasks/retention.ts'
@@ -447,6 +448,8 @@ export const TITAN_OPTIONS: Options = {
   key: { type: 'string' },
   width: { type: 'string' },
   text: { type: 'string' },
+  kinds: { type: 'string' },
+  expand: { type: 'string' },
   after: { type: 'string' },
   budget: { type: 'string' },
   through: { type: 'string' },
@@ -509,6 +512,13 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       values,
       titanId,
       task: values.task as string | undefined,
+    })
+  }
+
+  if (positionals[0] === 'chat') {
+    return titanChat({
+      values,
+      titanId,
     })
   }
 
