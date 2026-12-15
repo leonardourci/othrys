@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { TitanError } from './errors.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 
 export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
@@ -39,16 +40,17 @@ export function indexTaskFolders({ home }: { home: string }): void {
     root,
     'titans',
   )
+  const titanIds = folders({
+    dir: titans,
+    rule: TITAN_ID,
+  })
   const roots = [
     ...folders({ dir: projects }).map(project => join(
       projects,
       project,
       'tasks',
     )),
-    ...folders({
-      dir: titans,
-      rule: TITAN_ID,
-    }).map(titan => join(
+    ...titanIds.map(titan => join(
       titans,
       titan,
       'ideas',
@@ -57,8 +59,21 @@ export function indexTaskFolders({ home }: { home: string }): void {
 
   for (const dir of roots) {
     for (const task of folders({ dir })) {
-      if (found.has(task)) {
-        continue
+      const flat = titanIds.some(titan => lstatSync(
+        join(
+          titans,
+          titan,
+          'tasks',
+          task,
+        ),
+        { throwIfNoEntry: false },
+      ))
+
+      if (found.has(task) || flat) {
+        throw new TitanError({
+          message: `task id in two folders: ${task}`,
+          code: 'CONFLICT',
+        })
       }
 
       found.set(
