@@ -18,6 +18,7 @@
   --spacing-resize-handle: calc(50% - --spacing(8));
   --spacing-resize-grip: calc(50% - --spacing(5.5));
   --spacing-settings: max(--spacing(5), calc((100% - var(--spacing-settings-content)) / 2));
+  --spacing-settings-wide: max(--spacing(5), calc((100% - 1040px) / 2));
   --background-image-preview-image: linear-gradient(135deg, var(--color-gold-wash), var(--color-blue));
   --background-image-preview-theme: linear-gradient(135deg, var(--color-tile-light) 50%, var(--color-tile-dark) 50%);
   --background-image-settings-fade: linear-gradient(var(--color-background) 82%, transparent);

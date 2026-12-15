@@ -1,5 +1,6 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Button } from './controls.tsx'
+import { ConfirmDialog } from './confirm-dialog.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 
 export function Highlight({
@@ -53,6 +54,11 @@ export function SettingRow({
   action?: ReactNode
   children?: ReactNode
 }) {
+  const [
+    confirming,
+    setConfirming,
+  ] = useState(false)
+
   return (
     <div className="setting-row group/setting grid grid-cols-setting items-start gap-(--settings-column-gap) border-t border-subtle px-5 py-4 data-preview:grid-cols-setting-preview max-phone:data-preview:grid-cols-setting" data-changed={changed || undefined} data-preview={preview ? '' : undefined}>
       <span className="setting-icon grid size-setting-icon place-items-center rounded-control border border-subtle bg-raised text-muted group-data-changed/setting:border-gold-line group-data-changed/setting:bg-gold-wash group-data-changed/setting:text-gold"><Icon name={icon} size={ICON_SIZE.control} /></span>
@@ -65,9 +71,19 @@ export function SettingRow({
         {description && <p className="setting-description mx-0 mt-0.75 mb-2.5 text-ui text-muted"><Highlight text={description} terms={terms} /></p>}
         {children && <div className="setting-control min-w-0">{children}</div>}
         {changed && reset && (
-          <Button className="setting-reset mt-1.5 min-h-0 gap-1 bg-transparent p-0 text-meta text-gold enabled:hover:bg-transparent enabled:hover:underline" onClick={reset}>
+          <Button className="setting-reset mt-1.5 min-h-0 gap-1 bg-transparent p-0 text-meta text-gold enabled:hover:bg-transparent enabled:hover:underline" onClick={() => setConfirming(true)}>
             <Icon name="reset" size={ICON_SIZE.badge} />Reset to default{resetTo ? ` (${resetTo})` : ''}
           </Button>
+        )}
+        {confirming && reset && (
+          <ConfirmDialog
+            title={`Reset ${label}?`}
+            confirm="Reset"
+            onConfirm={reset}
+            close={() => setConfirming(false)}
+          >
+            It goes back to its default{resetTo ? `: ${resetTo}` : ''}.
+          </ConfirmDialog>
         )}
       </div>
       {preview && <div className="setting-preview flex min-w-0 flex-col max-phone:col-span-full">{preview}</div>}
