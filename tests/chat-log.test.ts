@@ -1,8 +1,9 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { appendChat } from '#chat/log.ts'
 import { othrysHome } from '#store/paths.ts'
+import { transcriptPath } from '#workers/claude.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -66,6 +67,8 @@ async function converse({
       check: () => session.answered === index + 1,
     })
   }
+
+  return session
 }
 
 test(
@@ -187,6 +190,68 @@ test(
         truncatedPointer,
       ],
     })).error).toContain('does not name chat text')
+  },
+)
+
+test(
+  'a long transcript tool result appears once and expands through its last line',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await converse({
+      titan,
+      turns: [
+        {
+          text: 'Read the report',
+          reply: 'Reading the report.',
+        },
+      ],
+    })
+    const result = `Report\n${'One row of output.\n'.repeat(120)}End of report.`
+    appendFileSync(
+      transcriptPath({
+        cwd: session.cwd,
+        session: session.id,
+        folder: session.env.CLAUDE_CONFIG_DIR,
+      }),
+      `${JSON.stringify({
+        type: 'user',
+        timestamp: new Date().toISOString(),
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'read-report',
+              content: result,
+            },
+          ],
+        },
+      })}\n`,
+    )
+    const page = await until({
+      what: 'the report tool result to appear in chat',
+      check: async () => {
+        const output = await chat({
+          titan,
+          args: [
+            '--kinds',
+            'tool',
+          ],
+        })
+
+        return output.lines.length ? output : undefined
+      },
+    })
+    expect(page.lines).toHaveLength(1)
+    const pointer = /\[full: (\S+)\]/.exec(page.lines[0])?.[1]
+    expect.assert(pointer)
+    expect((await chat({
+      titan,
+      args: [
+        '--expand',
+        pointer,
+      ],
+    })).text).toBe(`tool: ${result}`)
   },
 )
 

@@ -97,23 +97,36 @@ function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
 }
 
 function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
-  const shown = entries.filter(entry => entry.at && !entry.hidden && !entry.continued
-    && (entry.kind === 'tool' || (entry.kind === 'message' && entry.role.startsWith('assistant'))))
+  const shown = entries.filter(entry => entry.at && !entry.hidden)
+  const replies = shown.filter(entry => entry.kind === 'message' && entry.role.startsWith('assistant'))
+  const tools = shown.filter(entry => entry.kind === 'tool')
+  const toolIds = new Map<string, string>()
+
+  for (const entry of tools) {
+    if (entry.messageId && entry.part === 0) {
+      toolIds.set(
+        entry.messageId,
+        entry.id,
+      )
+    }
+  }
+
   const joined = [
-    ...joinMessageParts({ entries: shown.filter(entry => entry.kind === 'message') }),
-    ...shown.filter(entry => entry.kind === 'tool'),
+    ...joinMessageParts({ entries: replies }),
+    ...joinMessageParts({ entries: tools }),
   ]
 
   return joined.flatMap((entry): ChatInput[] => {
-    if (!entry.at) {
+    if (!entry.at || entry.continued) {
       return []
     }
 
     const tool = entry.kind === 'tool'
+    const id = tool ? toolIds.get(entry.id) ?? entry.id : entry.id
 
     return [
       {
-        id: entry.id,
+        id,
         at: entry.at,
         kind: tool ? 'tool' : 'agent',
         text: tool ? `${entry.role}: ${entry.text}` : entry.text,
