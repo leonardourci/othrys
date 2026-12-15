@@ -249,6 +249,15 @@ interface PendingOutputs {
   data: string
 }
 
+export function toolPreview({ text }: { text: string }): string {
+  const [line] = text.split(
+    /[\r\n]/,
+    1,
+  )
+
+  return firstLine({ text: line })
+}
+
 function shapeEntry({
   titanId,
   entry,
@@ -261,7 +270,7 @@ function shapeEntry({
   outputs: Map<string, PendingOutputs>
 }): ChatLine {
   const text = redact({ text: entry.text })
-  const preview = entry.kind === 'tool' ? firstLine({ text }) : text
+  const preview = entry.kind === 'tool' ? toolPreview({ text }) : text
   const line: ChatLine = {
     n,
     id: entry.id,

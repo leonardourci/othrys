@@ -1,6 +1,5 @@
 import { TitanError } from '#store/errors.ts'
 import { log } from '#core/diagnostics.ts'
-import { firstLine } from '#titan/calls.ts'
 import { toolSummary } from '#titan/thread-wire.ts'
 import { chatRow } from './rows.ts'
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -16,7 +15,7 @@ import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
 import { expandChat } from './read.ts'
-import { chatDir, chatLinesInFile, commitHistory, stageChat, type ChatLine } from './log.ts'
+import { chatDir, chatLinesInFile, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -341,7 +340,7 @@ function restoredText({
     titanId,
     pointer: line.full,
   })
-  const matchesSummary = line.kind === 'tool' && firstLine({ text }) === line.text
+  const matchesSummary = line.kind === 'tool' && toolPreview({ text }) === line.text
 
   if (!text.startsWith(line.text) && !matchesSummary) {
     throw new TitanError({
@@ -402,7 +401,7 @@ function restoreLine({
     return {
       ...line,
       summary,
-      text: line.full ? firstLine({ text: line.text }) : line.text,
+      text: line.full ? toolPreview({ text: line.text }) : line.text,
     }
   }
 
