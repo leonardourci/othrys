@@ -624,7 +624,7 @@ test(
       'Log size limit',
     ]))
     expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
-    expect(labels({ query: 'tailscale serve' })).toContain('Allowed host names')
+    expect(labels({ query: 'folder' })).toContain('Accounts')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {
         entry: { label: 'Interface text size' },
