@@ -33,7 +33,12 @@ test(
     setLogMode({ mode: 'on' })
     openLogs()
     const watch = startFreezeWatch()
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({
+      toFake: [
+        'setInterval',
+        'clearInterval',
+      ],
+    })
     const ticks = startLoopDelayTicks()
 
     try {
