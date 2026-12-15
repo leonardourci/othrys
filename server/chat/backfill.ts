@@ -1,3 +1,7 @@
+import { TitanError } from '#store/errors.ts'
+import { log } from '#core/diagnostics.ts'
+import { toolSummary } from '#titan/thread-wire.ts'
+import { chatRow } from './rows.ts'
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +14,8 @@ import { cardSessionId } from '#workers/session-attachments.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
-import { chatDir, chatLinesInFile, commitHistory, stageChat } from './log.ts'
+import { expandChat } from './read.ts'
+import { chatDir, chatLinesInFile, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -22,7 +27,7 @@ interface SourceState {
   unavailable?: string
 }
 
-const BACKFILL_VERSION = 2
+const BACKFILL_VERSION = 4
 
 interface BackfillState {
   version: number
@@ -320,6 +325,104 @@ async function stageTranscript({
   return count
 }
 
+function restoredText({
+  titanId,
+  line,
+}: {
+  titanId: string
+  line: ChatLine
+}): string {
+  if (!line.full) {
+    return line.text
+  }
+
+  const text = expandChat({
+    titanId,
+    pointer: line.full,
+  })
+  const matchesSummary = line.kind === 'tool' && toolPreview({ text }) === line.text
+
+  if (!text.startsWith(line.text) && !matchesSummary) {
+    throw new TitanError({
+      code: 'chat_backfill_mismatch',
+      message: `Chat output ${line.full} does not match the saved preview for ${line.id}`,
+    })
+  }
+
+  return text
+}
+
+function restoreLine({
+  titanId,
+  line,
+}: {
+  titanId: string
+  line: ChatLine
+}): ChatLine {
+  if (line.kind === 'tool') {
+    let entry = chatRow({ line })
+    const call = entry.role !== 'tool'
+    let summary = line.summary
+
+    if (call && !summary) {
+      try {
+        const text = restoredText({
+          titanId,
+          line,
+        })
+        entry = chatRow({
+          line: {
+            ...line,
+            text,
+          },
+        })
+      } catch (error) {
+        const unavailable = error instanceof TitanError && [
+          'NOT_FOUND',
+          'VALIDATION_ERROR',
+          'chat_backfill_mismatch',
+        ].includes(error.code)
+
+        if (!unavailable) {
+          throw error
+        }
+
+        log({
+          level: 'warn',
+          operation: 'chat.backfill.tool',
+          titanId,
+          error,
+        })
+      }
+
+      summary = toolSummary({ entry })
+    }
+
+    return {
+      ...line,
+      summary,
+      text: line.full ? toolPreview({ text: line.text }) : line.text,
+    }
+  }
+
+  if (!line.full) {
+    return line
+  }
+
+  const text = restoredText({
+    titanId,
+    line,
+  })
+
+  const inline = {
+    ...line,
+    text,
+  }
+  delete inline.full
+
+  return inline
+}
+
 export async function backfillChat({
   titanId,
   state,
@@ -440,6 +543,10 @@ export async function backfillChat({
   progress.committed = await commitHistory({
     titanId,
     staged,
+    restoreLine: ({ line }) => restoreLine({
+      titanId,
+      line,
+    }),
   })
   saveState({
     titanId,

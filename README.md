@@ -17,8 +17,6 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
 
-![Othrys](docs/media/othrys.png)
-
 ## Key features
 
 - **Pick up on any device, mid-sentence.** Start a message on your laptop and it's already on your phone. Othrys runs one server on your computer, and the desktop app, the browser and your phone all show the same live chat and board. Reach it privately from anywhere over [Tailscale](docs/remote-access.md) (ask Titan to run `/othrys-set-up-remote-access`). Your agents keep working while you're on the bus.

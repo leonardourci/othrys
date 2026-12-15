@@ -19,7 +19,7 @@ import { traces } from '#preferences/view.ts'
 import { taskReceipt } from './transcripts-task.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { movedHistory } from '#tasks/move-history.ts'
-import { shortened, type ActionRead, type ToolCall } from './calls.ts'
+import { callOf, shortened, type ActionRead, type ToolCall } from './calls.ts'
 import { readAction } from './transcript-calls.ts'
 import { effectiveView } from '#settings/store.ts'
 import { isManagedTask } from '#tasks/select.ts'
@@ -81,6 +81,7 @@ export interface ThreadEntry {
   messageId?: string
   part?: number
   collapsed?: boolean
+  output?: string
   summary?: ToolCall
   results?: string[]
 }
@@ -376,6 +377,11 @@ function transcriptEntries({
     return entry
   })
 
+  const summaries = new Map(parsed.calls.map(call => [
+    call.id,
+    callOf(call),
+  ]))
+
   for (const trace of parsed.traces) {
     if (!showsKind({
       kind: trace.kind,
@@ -397,6 +403,7 @@ function transcriptEntries({
 
     if (trace.call !== undefined) {
       entry.call = trace.call
+      entry.summary = summaries.get(trace.call)
     }
 
     entries.push(entry)

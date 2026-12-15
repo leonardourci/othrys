@@ -1,10 +1,11 @@
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
+import { firstLine, type ToolCall } from '#titan/calls.ts'
 
 export const CHAT_KINDS = [
   'owner',
@@ -26,6 +27,7 @@ interface ChatSource {
 }
 
 export interface ChatInput {
+  summary?: ToolCall
   id: string
   at: string
   kind: ChatKind
@@ -36,24 +38,6 @@ export interface ChatInput {
 export interface ChatLine extends ChatInput {
   n: number
   full?: string
-}
-
-const PREVIEW_CHARS = 300
-
-function messagePreview({ text }: { text: string }) {
-  let preview = ''
-  let count = 0
-
-  for (const character of text) {
-    if (count === PREVIEW_CHARS) {
-      break
-    }
-
-    preview += character
-    count++
-  }
-
-  return preview
 }
 
 export const chatDir = ({ titanId }: { titanId: string }) => join(
@@ -80,6 +64,35 @@ export const outputsPath = ({
   'outputs',
   file,
 )
+
+const OUTPUT_POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
+
+export function outputPointer({ pointer }: { pointer: string }) {
+  const match = OUTPUT_POINTER.exec(pointer)
+
+  if (!match) {
+    return undefined
+  }
+
+  const start = Number(match[2])
+  const length = Number(match[3])
+
+  const safeRange = [
+    start,
+    length,
+    start + length + 1,
+  ].every(Number.isSafeInteger)
+
+  if (!safeRange) {
+    return undefined
+  }
+
+  return {
+    file: match[1],
+    start,
+    length,
+  }
+}
 
 interface Known {
   n: number
@@ -242,9 +255,11 @@ function load({ path }: { path: string }): Known {
 async function appendSynced({
   path,
   data,
+  minimumSize = 0,
 }: {
   path: string
   data: string
+  minimumSize?: number
 }) {
   const handle = await open(
     path,
@@ -253,6 +268,10 @@ async function appendSynced({
   )
 
   try {
+    if (minimumSize > 0 && (await handle.stat()).size < minimumSize) {
+      await handle.truncate(minimumSize)
+    }
+
     await handle.writeFile(data)
     await handle.sync()
   } finally {
@@ -261,8 +280,69 @@ async function appendSynced({
 }
 
 interface PendingOutputs {
+  start: number
   offset: number
   data: string
+}
+
+function outputStart({
+  titanId,
+  file,
+}: {
+  titanId: string
+  file: string
+}): number {
+  const size = statSync(
+    outputsPath({
+      titanId,
+      file,
+    }),
+    { throwIfNoEntry: false },
+  )?.size
+
+  if (size !== undefined && size > 0) {
+    return size
+  }
+
+  const directory = join(
+    chatDir({ titanId }),
+    'backfill',
+  )
+  const staged = existsSync(directory)
+    ? readdirSync(directory).filter(name => name.endsWith('.jsonl'))
+      .map(name => join(
+        directory,
+        name,
+      ))
+    : []
+  let start = 0
+
+  for (const path of [
+    chatLogPath({ titanId }),
+    ...staged,
+  ]) {
+    for (const line of chatLinesInFile({ path })) {
+      const pointer = line.full && outputPointer({ pointer: line.full })
+
+      if (pointer && pointer.file === file) {
+        start = Math.max(
+          start,
+          pointer.start + pointer.length + 1,
+        )
+      }
+    }
+  }
+
+  return start
+}
+
+export function toolPreview({ text }: { text: string }): string {
+  const [line] = text.split(
+    /[\r\n]/,
+    1,
+  )
+
+  return firstLine({ text: line })
 }
 
 function shapeEntry({
@@ -277,12 +357,7 @@ function shapeEntry({
   outputs: Map<string, PendingOutputs>
 }): ChatLine {
   const text = redact({ text: entry.text })
-  const preview = entry.kind === 'tool'
-    ? text.split(
-      /\r\n?|\n/,
-      1,
-    )[0]
-    : messagePreview({ text })
+  const preview = entry.kind === 'tool' ? toolPreview({ text }) : text
   const line: ChatLine = {
     n,
     id: entry.id,
@@ -291,11 +366,15 @@ function shapeEntry({
     text: preview,
   }
 
+  if (entry.summary) {
+    line.summary = entry.summary
+  }
+
   if (entry.src) {
     line.src = entry.src
   }
 
-  if (preview !== text) {
+  if (entry.kind === 'tool') {
     const file = `${entry.at.slice(
       0,
       7,
@@ -305,13 +384,20 @@ function shapeEntry({
       titanId,
       file,
     })
-    const pending = outputs.get(target) ?? {
-      offset: statSync(
-        target,
-        { throwIfNoEntry: false },
-      )?.size ?? 0,
-      data: '',
+    let pending = outputs.get(target)
+
+    if (!pending) {
+      const start = outputStart({
+        titanId,
+        file,
+      })
+      pending = {
+        start,
+        offset: start,
+        data: '',
+      }
     }
+
     const length = Buffer.byteLength(body)
 
     line.full = `${file}@${pending.offset}+${length}`
@@ -334,6 +420,7 @@ async function flushOutputs({ outputs }: { outputs: Map<string, PendingOutputs> 
     await appendSynced({
       path: target,
       data: pending.data,
+      minimumSize: pending.start,
     })
   }
 }
@@ -488,9 +575,11 @@ export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
 export function commitHistory({
   titanId,
   staged,
+  restoreLine,
 }: {
   titanId: string
   staged: string[]
+  restoreLine?({ line }: { line: ChatLine }): ChatLine
 }): Promise<{
   expected: number
   written: number
@@ -499,17 +588,31 @@ export function commitHistory({
 
   const run = async () => {
     const lines = new Map<string, ChatLine>()
+    const outputs = new Map<string, PendingOutputs>()
 
-    for (const line of [
+    for (const saved of [
       ...staged.flatMap(file => chatLinesInFile({ path: file })),
       ...chatLinesInFile({ path }),
     ]) {
-      if (!lines.has(line.id)) {
-        lines.set(
-          line.id,
-          line,
-        )
+      if (lines.has(saved.id)) {
+        continue
       }
+
+      let line = restoreLine ? restoreLine({ line: saved }) : saved
+
+      if (line.kind === 'tool' && !line.full) {
+        line = shapeEntry({
+          titanId,
+          entry: line,
+          n: line.n,
+          outputs,
+        })
+      }
+
+      lines.set(
+        line.id,
+        line,
+      )
     }
 
     const ordered = [...lines.values()].toSorted((
@@ -526,6 +629,7 @@ export function commitHistory({
     const next = `${path}.next`
 
     await ensureOutputs({ titanId })
+    await flushOutputs({ outputs })
     await rm(
       next,
       { force: true },

@@ -114,6 +114,7 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
       id,
       at: entry.at,
       kind: tool ? 'tool' : 'agent',
+      summary: entry.summary,
       text: tool ? `${entry.role}: ${entry.text}` : entry.text,
     }
 

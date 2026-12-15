@@ -1,3 +1,4 @@
+import { readLogTool } from '#chat/rows.ts'
 import { TitanError } from '#store/errors.ts'
 import { threadDelta, type ThreadDelta } from '#titan/thread-delta.ts'
 import { statSync } from 'node:fs'
@@ -810,7 +811,10 @@ export function createThreadSubscriptions({
 
       return [
         id,
-        ordered.map(entry => entry.text).join(''),
+        ordered.map(entry => readLogTool({
+          titanId,
+          entry,
+        })).join(''),
       ]
     }))
   }

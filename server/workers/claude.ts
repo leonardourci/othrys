@@ -278,8 +278,7 @@ export function claudeProvider({
       outputSchema,
       toolScope,
       allow,
-      context,
-      turnEnd,
+      main,
       spawned,
     }) {
       const restricted = toolScope === 'routine' ? await claudeTools({
@@ -361,7 +360,7 @@ export function claudeProvider({
               const compact = compactCommand({ text })
               manualCompact ||= compact
               const generation = inputGeneration
-              const rendered = context && !compact ? await context({}) : undefined
+              const rendered = main?.answers({ kind: 'context' }) && !compact ? await main.ask({ kind: 'context' }) : undefined
               const prefix = [
                 unsentContext,
                 rendered,
@@ -475,7 +474,7 @@ export function claudeProvider({
               ...(allowedTools.length ? { allowedTools } : {}),
               disallowedTools,
               hooks: {
-                ...(context ? {
+                ...(main?.answers({ kind: 'context' }) ? {
                   SessionStart: [
                     {
                       matcher: 'compact',
@@ -483,14 +482,17 @@ export function claudeProvider({
                         async () => ({
                           hookSpecificOutput: {
                             hookEventName: 'SessionStart' as const,
-                            additionalContext: await context({ compacted: true }),
+                            additionalContext: await main.ask({
+                              kind: 'context',
+                              compacted: true,
+                            }),
                           },
                         }),
                       ],
                     },
                   ],
                 } : {}),
-                ...(turnEnd ? {
+                ...(main?.answers({ kind: 'turnEnd' }) ? {
                   Stop: [
                     {
                       hooks: [
@@ -504,7 +506,7 @@ export function claudeProvider({
                             return {}
                           }
 
-                          const reminder = await turnEnd()
+                          const reminder = await main.ask({ kind: 'turnEnd' })
 
                           if (!reminder) {
                             return {}

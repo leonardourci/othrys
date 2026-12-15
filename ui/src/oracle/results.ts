@@ -9,7 +9,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { Hit } from '#oracle/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { liveTask } from '#tasks/select.ts'
-import { searchSettings,SETTING_ICONS,SETTINGS_CATALOG,SETTINGS_SECTIONS,type SettingsMatch } from '#web-settings/catalog.ts'
+import { searchSettings,SETTINGS_ENTRIES,SETTINGS_SECTIONS,type SettingsMatch } from '#web-settings/entries.ts'
 import { relativeTime } from '#web-tasks/brief.ts'
 import { filterCards } from '#web-tasks/view.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
@@ -182,7 +182,7 @@ export const menuActions = ({
 
   return [
     ...actions.filter(named).map(action => actionResult({ action })),
-    ...SETTINGS_CATALOG.filter(named).map(entry => settingResult({
+    ...SETTINGS_ENTRIES.filter(named).map(entry => settingResult({
       match: {
         entry,
         terms: [],
@@ -365,7 +365,7 @@ export const resultIcon = ({ result }: { result: OracleResult }) => {
     case 'project':
       return 'project'
     case 'setting':
-      return SETTING_ICONS[result.match.entry.id] ?? 'settings'
+      return result.match.entry.icon
     case 'panel':
       return result.panel.panel === 'projects' ? 'project' : 'agent'
     case 'action':

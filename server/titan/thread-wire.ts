@@ -17,6 +17,20 @@ const parsedInput = ({ text }: { text: string }) => {
 
 const textId = ({ entry }: { entry: ThreadEntry }) => entry.messageId ?? entry.id
 
+export function toolSummary({
+  entry,
+  text = entry.text,
+}: {
+  entry: ThreadEntry
+  text?: string
+}) {
+  return entry.summary ?? callOf(transcriptCall({
+    id: entry.call ?? textId({ entry }),
+    tool: entry.role,
+    input: parsedInput({ text }),
+  }))
+}
+
 function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
   const texts = new Map<string, string>()
 
@@ -52,6 +66,7 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
       id,
       text: '',
       collapsed: true,
+      output: undefined,
       messageId: undefined,
       part: undefined,
       continued: undefined,
@@ -71,11 +86,10 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
 
     const call = {
       ...collapsed,
-      summary: callOf(transcriptCall({
-        id: entry.call ?? id,
-        tool: entry.role,
-        input: parsedInput({ text }),
-      })),
+      summary: toolSummary({
+        entry,
+        text,
+      }),
       results: [],
     }
 
