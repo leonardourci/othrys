@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { scanEvents } from '#core/event-log.ts'
@@ -10,7 +10,7 @@ import { cardSessionId } from '#workers/session-attachments.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
-import { chatDir, commitHistory, stageChat } from './log.ts'
+import { chatDir, chatLinesInFile, commitHistory, stageChat } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -46,16 +46,10 @@ function readState({ titanId }: { titanId: string }): BackfillState {
   const path = statePath({ titanId })
 
   if (existsSync(path)) {
-    try {
-      return JSON.parse(readFileSync(
-        path,
-        'utf8',
-      )) as BackfillState
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) {
-        throw error
-      }
-    }
+    return JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )) as BackfillState
   }
 
   return {
@@ -82,7 +76,6 @@ function saveState({
   })
 }
 
-// Every login folder Othrys knows, registered or default, since a Titan may have run under any of them.
 function loginFolders(): string[] {
   const registered = Object.values(effectiveDispatch().accounts)
     .map(account => loginFolder({ account }))
@@ -105,20 +98,29 @@ function loginFolders(): string[] {
 function children({ path }: { path: string }): string[] {
   try {
     return readdirSync(path)
-  } catch {
-    return []
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(String(error.code))) {
+      return []
+    }
+
+    throw error
   }
 }
 
-// Where a session's transcript is in any login folder, when the path Othrys recorded is gone.
 function locate({ session }: { session: string }): string | undefined {
   const [
     provider,
     id,
   ] = session.split(/:(.*)/s)
 
+  if (!id || id.includes('/')) {
+    return undefined
+  }
+
+  let compressed: string | undefined
+
   for (const folder of loginFolders()) {
-    if (provider === 'claude-code') {
+    if (provider === 'claude-code' || provider === 'claude') {
       for (const project of children({
         path: join(
           folder,
@@ -162,13 +164,23 @@ function locate({ session }: { session: string }): string | undefined {
               month,
               day,
             )
-            const name = children({ path: dir }).find(file => file.includes(id) && file.endsWith('.jsonl'))
+            for (const name of children({ path: dir })) {
+              const plain = name.replace(/\.zst$/, '')
 
-            if (name) {
-              return join(
+              if (plain !== `${id}.jsonl` && !plain.endsWith(`-${id}.jsonl`)) {
+                continue
+              }
+
+              const path = join(
                 dir,
                 name,
               )
+
+              if (plain === name) {
+                return path
+              }
+
+              compressed = path
             }
           }
         }
@@ -176,10 +188,9 @@ function locate({ session }: { session: string }): string | undefined {
     }
   }
 
-  return undefined
+  return compressed
 }
 
-// Every session Titan ever ran, with its transcript wherever it is now; one that cannot be read is listed, not skipped silently.
 function historySources({
   titanId,
   state,
@@ -204,32 +215,16 @@ function historySources({
   }
 
   const current = card && cardSessionId({ card })
-  const sessions = new Set([
-    ...state.titanSessions ?? [],
-    ...recorded.keys(),
-    ...current ? [current] : [],
-  ])
+  const sessions = new Set(state.titanSessions ?? [])
 
-  return [...sessions].map((session): SourceState => {
-    const path = recorded.get(session)
-    const found = path && existsSync(path) ? path : locate({ session })
+  if (current) {
+    sessions.add(current)
+  }
 
-    if (!found) {
-      return {
-        session,
-        unavailable: 'no transcript found in any login folder',
-      }
-    }
-
-    return found.endsWith('.zst') ? {
-      session,
-      path: found,
-      unavailable: 'the transcript is compressed',
-    } : {
-      session,
-      path: found,
-    }
-  })
+  return [...sessions].map(session => ({
+    session,
+    path: recorded.get(session),
+  }))
 }
 
 async function stageTranscript({
@@ -240,21 +235,45 @@ async function stageTranscript({
   titanId: string
   source: Required<Pick<SourceState, 'session' | 'path'>>
   file: string
-}): Promise<number> {
+}): Promise<number | undefined> {
   let position = 0
   let count = 0
 
-  for (;;) {
-    const read = readTranscript({
-      cursor: {
-        source: source.path,
-        identity: '',
-        pos: position,
-      },
-      maxBytes: READ_BYTES,
-    })
+  let identity = ''
+  let through: number | undefined
 
-    if (!read || read.end === position) {
+  do {
+    let read
+
+    try {
+      read = readTranscript({
+        cursor: {
+          source: source.path,
+          identity,
+          pos: position,
+        },
+        through,
+        maxBytes: READ_BYTES,
+      })
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && ['EACCES', 'EPERM', 'EISDIR', 'EIO'].includes(String(error.code))) {
+        return undefined
+      }
+
+      throw error
+    }
+
+    if (!read || read.reset) {
+      return undefined
+    }
+
+    identity = read.identity
+
+    if (through === undefined) {
+      through = read.size
+    }
+
+    if (read.end === position) {
       return count
     }
 
@@ -276,11 +295,11 @@ async function stageTranscript({
     })
     count += entries.length
     position = read.end
-  }
+  } while (position < through)
+
+  return count
 }
 
-// Brings every past session and owner message into the chat log, once. Each source is staged on its own and recorded as done, so an
-// interrupted run goes on from the next one; the commit adds what the log lacks and leaves every original file as it was.
 export async function backfillChat({
   titanId,
   state,
@@ -295,57 +314,69 @@ export async function backfillChat({
   }
 
   const directory = backfillDir({ titanId })
-  mkdirSync(
-    directory,
-    {
-      recursive: true,
-      mode: 0o700,
-    },
-  )
+  privateDir({ dir: directory })
 
   const staged: string[] = []
+  const sources = historySources({
+    titanId,
+    state,
+  })
 
-  for (const [
-    index,
-    source,
-  ] of historySources({
-      titanId,
-      state,
-    }).entries()) {
+  for (const source of sources) {
     const file = join(
       directory,
-      `source-${index}.jsonl`,
+      `source-${encodeURIComponent(source.session)}.jsonl`,
     )
     const held = progress.sources[source.session]
 
-    if (source.unavailable || !source.path) {
-      progress.sources[source.session] = source
+    if (held?.done && chatLinesInFile({ path: file }).length === held.entries) {
+      staged.push(file)
       continue
     }
 
-    if (!held?.done || held.path !== source.path) {
-      rmSync(
-        file,
-        { force: true },
-      )
+    const path = source.path && existsSync(source.path) ? source.path : locate({ session: source.session })
+
+    if (!path || path.endsWith('.zst')) {
       progress.sources[source.session] = {
-        ...source,
-        done: true,
-        entries: await stageTranscript({
-          titanId,
-          source: {
-            session: source.session,
-            path: source.path,
-          },
-          file,
-        }),
+        session: source.session,
+        path,
+        unavailable: path ? 'the transcript is compressed' : 'no readable transcript found in any login folder',
       }
-      saveState({
-        titanId,
-        state: progress,
-      })
+      continue
     }
 
+    rmSync(
+      file,
+      { force: true },
+    )
+    const entries = await stageTranscript({
+      titanId,
+      source: {
+        session: source.session,
+        path,
+      },
+      file,
+    })
+
+    if (entries === undefined) {
+      progress.sources[source.session] = {
+        session: source.session,
+        path,
+        unavailable: 'could not read a consistent transcript',
+      }
+      continue
+    }
+
+    progress.sources[source.session] = {
+      session: source.session,
+      path,
+      done: true,
+      entries,
+    }
+    saveState({
+      titanId,
+      state: progress,
+    })
     staged.push(file)
   }
 
@@ -354,7 +385,7 @@ export async function backfillChat({
     'events.jsonl',
   )
 
-  if (!progress.events) {
+  if (!progress.events || chatLinesInFile({ path: eventsFile }).length !== progress.events.entries) {
     rmSync(
       eventsFile,
       { force: true },
@@ -382,16 +413,10 @@ export async function backfillChat({
 
   staged.push(eventsFile)
 
-  const committed = await commitHistory({
+  progress.committed = await commitHistory({
     titanId,
     staged,
   })
-
-  if (committed.expected !== committed.written) {
-    throw new Error(`The chat log holds ${committed.written} lines after the backfill, expected ${committed.expected}`)
-  }
-
-  progress.committed = committed
   saveState({
     titanId,
     state: progress,

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { appendChat, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
+import { appendChat, chatDir, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
+import { transcriptPath } from '#workers/claude.ts'
 import { othrysHome } from '#store/paths.ts'
 import { othrys as runCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
@@ -522,7 +523,7 @@ test(
   'a first start brings earlier turns into the log before the live ones, once, with matching counts',
   async () => {
     const titan = await othrys.titan()
-    await converse({
+    const session = await converse({
       titan,
       turns: [
         {
@@ -537,19 +538,76 @@ test(
       titan.id,
       'chat',
     )
-    // The Titan mounted with no history, so its backfill has already run empty; a first start after an upgrade has not.
-    rmSync(
-      join(
-        chatFolder,
-        'backfill.json',
-      ),
-      { force: true },
+    const progressPath = join(
+      chatFolder,
+      'backfill.json',
+    )
+    const folder = session.env.CLAUDE_CONFIG_DIR
+    expect.assert(folder)
+    const original = transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder,
+    })
+    const moved = join(
+      folder,
+      'projects',
+      'previous-project',
+    )
+    mkdirSync(
+      moved,
+      { recursive: true },
+    )
+    const relocated = join(
+      moved,
+      `${session.id}.jsonl`,
+    )
+    renameSync(
+      original,
+      relocated,
+    )
+    rmSync(progressPath)
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the backfill to find the moved transcript',
+      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
+    })
+
+    const progress = JSON.parse(readFileSync(
+      progressPath,
+      'utf8',
+    )) as {
+      committed: {
+        expected: number
+        written: number
+      }
+      sources: Record<string, { entries: number }>
+    }
+    expect(progress.committed).toEqual({
+      expected: 2,
+      written: 2,
+    })
+    renameSync(
+      relocated,
+      `${relocated}.expired`,
+    )
+    rmSync(chatLogPath({ titanId: titan.id }))
+    writeFileSync(
+      progressPath,
+      JSON.stringify({
+        ...progress,
+        committed: undefined,
+      }),
     )
     await othrys.restart({ restored: titan })
     await until({
-      what: 'the backfill to bring in the earlier turn',
-      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
+      what: 'the interrupted backfill to recover the staged reply after its transcript expired',
+      check: async () => words({ output: await chat({ titan }) }).some(text => text.includes('answered before the log')),
     })
+    renameSync(
+      `${relocated}.expired`,
+      original,
+    )
 
     const page = await titan.page()
     await page.send({
@@ -578,22 +636,16 @@ test(
       expect.stringContaining('asked after the log'),
       expect.stringContaining('answered after the log'),
     ])
-    const progress = JSON.parse(readFileSync(
-      join(
-        chatFolder,
-        'backfill.json',
-      ),
+    const committed = readFileSync(
+      progressPath,
       'utf8',
-    )) as {
-      committed: {
-        expected: number
-        written: number
-      }
-    }
-    expect(progress.committed.written).toBe(progress.committed.expected)
-
+    )
     await othrys.restart({ restored: titan })
-    expect(((await chat({ titan })).lines ?? [])).toHaveLength(4)
+    expect((await chat({ titan })).lines).toHaveLength(4)
+    expect(readFileSync(
+      progressPath,
+      'utf8',
+    )).toBe(committed)
   },
 )
 
@@ -662,7 +714,15 @@ test(
       'old reply xx',
       'live reply',
     ])
-    expect(existsSync(`${chatLogPath({ titanId: titan.id })}.before-backfill`)).toBe(true)
+    const backup = `${chatLogPath({ titanId: titan.id })}.before-backfill`
+    expect(existsSync(backup)).toBe(true)
+    expect(JSON.parse(readFileSync(
+      backup,
+      'utf8',
+    ))).toEqual({
+      ...live,
+      n: 1,
+    })
     const pointer = /\[full: (\S+)\]/.exec(log.lines[1])?.[1]
     expect.assert(pointer)
     expect((await chat({
@@ -672,5 +732,105 @@ test(
         pointer,
       ],
     })).text).toBe(long)
+  },
+)
+
+test(
+  'a missing transcript is listed as unavailable and the owner message still imports',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await converse({
+      titan,
+      turns: [
+        {
+          text: 'saved owner message',
+          reply: 'expired reply',
+        },
+      ],
+    })
+    const folder = session.env.CLAUDE_CONFIG_DIR
+    expect.assert(folder)
+    rmSync(transcriptPath({
+      cwd: session.cwd,
+      session: session.id,
+      folder,
+    }))
+    const progressPath = join(
+      chatDir({ titanId: titan.id }),
+      'backfill.json',
+    )
+    rmSync(progressPath)
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the owner message to import without its transcript',
+      check: async () => words({ output: await chat({ titan }) }).includes('saved owner message'),
+    })
+    const progress = JSON.parse(readFileSync(
+      progressPath,
+      'utf8',
+    )) as { sources: Record<string, { unavailable?: string }> }
+
+    expect(Object.entries(progress.sources)).toContainEqual([
+      expect.stringContaining(session.id),
+      expect.objectContaining({ unavailable: expect.any(String) }),
+    ])
+    expect(words({ output: await chat({ titan }) })).toEqual(['saved owner message'])
+  },
+)
+
+test(
+  'concurrent stages keep distinct full texts in the same monthly output file',
+  async () => {
+    const titan = await othrys.titan()
+    const titanId = titan.id
+    const replies = [
+      'a'.repeat(401),
+      'b'.repeat(402),
+    ]
+    const staged = replies.map((
+      _,
+      index,
+    ) => join(
+      chatDir({ titanId }),
+      `history-${index}.jsonl`,
+    ))
+
+    await Promise.all(staged.map((
+      file,
+      index,
+    ) => stageChat({
+      titanId,
+      file,
+      entries: [
+        {
+          id: `entry-${index}`,
+          at: `2026-02-0${index + 1}T00:00:00.000Z`,
+          kind: 'agent',
+          text: replies[index],
+        },
+      ],
+    })))
+    await commitHistory({
+      titanId,
+      staged,
+    })
+
+    const page = await chat({ titan })
+    expect(page.lines).toHaveLength(2)
+
+    for (const [
+      index,
+      text,
+    ] of replies.entries()) {
+      const pointer = /\[full: (\S+)\]/.exec(page.lines[index])?.[1]
+      expect.assert(pointer)
+      expect((await chat({
+        titan,
+        args: [
+          '--expand',
+          pointer,
+        ],
+      })).text).toBe(text)
+    }
   },
 )

@@ -1,6 +1,7 @@
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
@@ -75,7 +76,7 @@ interface Known {
   needsNewline: boolean
 }
 
-const writeQueues = new Map<string, Promise<number>>()
+const writeQueues = new Map<string, Promise<unknown>>()
 const known = new Map<string, Known>()
 
 export function parseChatLine({ text }: { text: string }): ChatLine | undefined {
@@ -164,7 +165,6 @@ interface PendingOutputs {
   data: string
 }
 
-// One log line for an entry; a text that does not fit its preview is queued in outputs, which the caller syncs before the line.
 function shapeEntry({
   titanId,
   entry,
@@ -292,6 +292,27 @@ async function write({
   return lines.length
 }
 
+function queueWrite<T>({
+  path,
+  run,
+}: {
+  path: string
+  run(): Promise<T>
+}): Promise<T> {
+  const previous = writeQueues.get(path)
+  const queued = previous ? previous.then(
+    run,
+    run,
+  ) : run()
+
+  writeQueues.set(
+    path,
+    queued,
+  )
+
+  return queued
+}
+
 export function appendChat({
   titanId,
   entries,
@@ -300,29 +321,24 @@ export function appendChat({
   entries: ChatInput[]
 }): Promise<number> {
   const path = chatLogPath({ titanId })
-  const previous = writeQueues.get(path)
-  const writeBatch = () => write({
-    titanId,
-    entries,
-  }).catch(error => {
-    known.delete(path)
-    throw error
-  })
-  const run = previous ? previous.then(
-    writeBatch,
-    writeBatch,
-  ) : writeBatch()
 
-  writeQueues.set(
+  return queueWrite({
     path,
-    run,
-  )
-
-  return run
+    run: async () => {
+      try {
+        return await write({
+          titanId,
+          entries,
+        })
+      } catch (error) {
+        known.delete(path)
+        throw error
+      }
+    },
+  })
 }
 
-// Writes entries as unnumbered lines of a staging file, their long texts already in outputs, for commitHistory to number.
-export async function stageChat({
+export function stageChat({
   titanId,
   entries,
   file,
@@ -331,26 +347,31 @@ export async function stageChat({
   entries: ChatInput[]
   file: string
 }) {
-  const outputs = new Map<string, PendingOutputs>()
-  const lines = entries.map(entry => JSON.stringify(shapeEntry({
-    titanId,
-    entry,
-    n: 0,
-    outputs,
-  })))
+  return queueWrite({
+    path: chatLogPath({ titanId }),
+    run: async () => {
+      const outputs = new Map<string, PendingOutputs>()
+      const lines = entries.map(entry => JSON.stringify(shapeEntry({
+        titanId,
+        entry,
+        n: 0,
+        outputs,
+      })))
 
-  await ensureOutputs({ titanId })
-  await flushOutputs({ outputs })
+      await ensureOutputs({ titanId })
+      await flushOutputs({ outputs })
 
-  if (lines.length) {
-    await appendSynced({
-      path: file,
-      data: `${lines.join('\n')}\n`,
-    })
-  }
+      if (lines.length) {
+        await appendSynced({
+          path: file,
+          data: `${lines.join('\n')}\n`,
+        })
+      }
+    },
+  })
 }
 
-function linesOf({ path }: { path: string }): ChatLine[] {
+export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
   return existsSync(path) ? readFileSync(
     path,
     'utf8',
@@ -358,9 +379,6 @@ function linesOf({ path }: { path: string }): ChatLine[] {
     .flatMap(text => parseChatLine({ text }) ?? []) : []
 }
 
-// Puts the staged history before the live lines: one file in time order, numbered afresh, swapped in whole.
-// The log it replaces stays beside it as chat.log.before-backfill. It runs in the same queue as appends, so no entry
-// lands between reading the log and swapping it.
 export function commitHistory({
   titanId,
   staged,
@@ -377,8 +395,8 @@ export function commitHistory({
     const lines = new Map<string, ChatLine>()
 
     for (const line of [
-      ...staged.flatMap(file => linesOf({ path: file })),
-      ...linesOf({ path }),
+      ...staged.flatMap(file => chatLinesInFile({ path: file })),
+      ...chatLinesInFile({ path }),
     ]) {
       if (!lines.has(line.id)) {
         lines.set(
@@ -410,6 +428,15 @@ export function commitHistory({
       path: next,
       data: ordered.length ? `${ordered.join('\n')}\n` : '',
     })
+    const written = chatLinesInFile({ path: next }).length
+
+    if (written !== ordered.length) {
+      throw new TitanError({
+        code: 'chat_backfill_count',
+        message: `The replacement chat log holds ${written} lines, expected ${ordered.length}`,
+      })
+    }
+
     await link(
       path,
       `${path}.before-backfill`,
@@ -426,23 +453,12 @@ export function commitHistory({
 
     return {
       expected: ordered.length,
-      written: linesOf({ path }).length,
+      written,
     }
   }
 
-  const previous = writeQueues.get(path)
-  const queued = previous ? previous.then(
-    run,
-    run,
-  ) : run()
-
-  writeQueues.set(
+  return queueWrite({
     path,
-    queued.then(
-      () => 0,
-      () => 0,
-    ),
-  )
-
-  return queued
+    run,
+  })
 }
