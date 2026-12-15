@@ -77,8 +77,9 @@ export function chatRow({
       at: line.at,
     } : {
       id: line.id,
-      kind: 'message',
-      role: 'assistant',
+      reference: line.id,
+      kind: line.kind === 'milestone' ? 'divider' : 'message',
+      role: line.kind === 'owner' ? 'user' : line.kind === 'milestone' ? 'Othrys' : 'assistant',
       text,
       at: line.at,
     }
@@ -147,13 +148,22 @@ export function readLogRows({
 }
 
 export function newestLogSource({ titanId }: { titanId: string }) {
-  const line = readChat({
-    titanId,
-    limit: 1,
-    kinds: TRANSCRIPT_KINDS,
-  }).lines.at(-1)
+  let before: number | undefined
 
-  return line?.src
+  for (;;) {
+    const page = readChat({
+      titanId,
+      before,
+      kinds: TRANSCRIPT_KINDS,
+    })
+    const source = page.lines.findLast(line => line.src !== undefined)?.src
+
+    if (source || page.older === undefined) {
+      return source
+    }
+
+    before = page.older
+  }
 }
 
 export function readLogRowsBefore({

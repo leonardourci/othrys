@@ -27,7 +27,7 @@ interface SourceState {
   unavailable?: string
 }
 
-const BACKFILL_VERSION = 4
+const BACKFILL_VERSION = 5
 
 interface BackfillState {
   version: number
@@ -423,7 +423,7 @@ function restoreLine({
   return inline
 }
 
-export async function backfillChat({
+async function importChatHistory({
   titanId,
   state,
 }: {
@@ -552,4 +552,36 @@ export async function backfillChat({
     titanId,
     state: progress,
   })
+}
+
+const pendingImports = new Map<string, Promise<void>>()
+
+export async function backfillChat({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): Promise<void> {
+  const key = chatDir({ titanId })
+  const pending = pendingImports.get(key)
+
+  if (pending) {
+    return pending
+  }
+
+  const importing = importChatHistory({
+    titanId,
+    state,
+  })
+  pendingImports.set(
+    key,
+    importing,
+  )
+
+  try {
+    await importing
+  } finally {
+    pendingImports.delete(key)
+  }
 }
