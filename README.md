@@ -20,6 +20,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 - **Tasks and workers** track updates, replies and pull request links on task cards. Workers can use isolated copies of your repositories.
 - **Memory** keeps preferences and project knowledge in plain Markdown. Ask Titan to `inscribe` what should carry into future sessions.
 - **Oracle** searches tasks, events and notes when you need to find past work.
+- **Visual reviews** let Titan or any worker open a [Lavish](https://github.com/kunchenguid/lavish-axi) review page with any agent. Ask Titan: "give me a Lavish with the system design for this, more drawings and fewer words".
 - **GitHub integration** follows pull requests and checks. You choose who merges each project's work.
 - **Desktop and phone access** let you use the same Othrys server across devices, with Tailscale for remote access.
 
