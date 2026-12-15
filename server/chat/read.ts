@@ -183,6 +183,8 @@ export function readChat({
     CHAT_PAGE_MAX,
   )
   const accept = ({ line }: { line: ChatLine }) => (!kinds || kinds.includes(line.kind))
+  const messages = kinds === undefined || kinds.includes('owner') || kinds.includes('agent')
+  const counts = ({ line }: { line: ChatLine }) => !messages || line.kind === 'owner' || line.kind === 'agent'
   let fd: number
 
   try {
@@ -201,6 +203,7 @@ export function readChat({
   try {
     const size = fstatSync(fd).size
     const lines: ChatLine[] = []
+    let count = 0
 
     if (after !== undefined) {
       const start = after === 0 ? 0 : offsetOf({
@@ -219,12 +222,13 @@ export function readChat({
           continue
         }
 
-        if (lines.length === wanted) {
+        if (counts({ line }) && count === wanted) {
           newer = lines.at(-1)?.n
           break
         }
 
         lines.push(line)
+        count += Number(counts({ line }))
       }
 
       return {
@@ -240,8 +244,9 @@ export function readChat({
       reached: ({ line }) => line.n >= before,
     })
     let carry = Buffer.alloc(0)
+    let older: number | undefined
 
-    while (end > 0 && lines.length < wanted) {
+    while (end > 0 && older === undefined) {
       const start = Math.max(
         0,
         end - CHUNK,
@@ -271,21 +276,23 @@ export function readChat({
       for (const part of body.split('\n').reverse()) {
         const line = parseChatLine({ text: part })
 
-        if (line && (before === undefined || line.n < before) && accept({ line })) {
-          lines.unshift(line)
+        if (!line || (before !== undefined && line.n >= before) || !accept({ line })) {
+          continue
         }
 
-        if (lines.length === wanted) {
+        if (counts({ line }) && count === wanted) {
+          older = lines[0]?.n
           break
         }
+
+        lines.unshift(line)
+        count += Number(counts({ line }))
       }
     }
 
-    const first = lines[0]
-
     return {
       lines,
-      older: first && lines.length === wanted && first.n > 1 ? first.n : undefined,
+      older,
       newer: lines.at(-1)?.n,
     }
   } finally {
