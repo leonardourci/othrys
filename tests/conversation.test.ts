@@ -1302,7 +1302,13 @@ describe(
 describe(
   'a Codex rollout written from a conversation',
   () => {
-    const written = ({ budget }: { budget: number }) => {
+    const written = ({
+      budget,
+      context = read({ name: 'claude' }).context,
+    }: {
+      budget: number
+      context?: ConversationEntry[]
+    }) => {
       const folder = mkdtempSync(join(
         tmpdir(),
         'othrys-codex-writer-',
@@ -1315,11 +1321,12 @@ describe(
         },
       ))
       const result = writeCodexSession({
-        context: read({ name: 'claude' }).context,
+        context,
         budget,
         cwd: '/tmp/writer-cwd',
         folder,
-      })!
+      })
+      assert(result)
       const records = readFileSync(
         result.path,
         'utf8',
@@ -1335,7 +1342,7 @@ describe(
     }
 
     test(
-      'opens with its session id and reads back the summary, the messages and a paired call',
+      'opens with its session id and reads back the summary and messages after compaction',
       () => {
         const {
           records,
@@ -1367,18 +1374,7 @@ describe(
     test(
       'passes a tool input as the JSON arguments string and the result as text',
       () => {
-        const folder = mkdtempSync(join(
-          tmpdir(),
-          'othrys-codex-writer-',
-        ))
-        onTestFinished(() => rmSync(
-          folder,
-          {
-            recursive: true,
-            force: true,
-          },
-        ))
-        const result = writeCodexSession({
+        const { records } = written({
           context: [
             {
               kind: 'message',
@@ -1414,15 +1410,8 @@ describe(
             },
           ],
           budget: 100_000,
-          cwd: '/tmp/writer-cwd',
-          folder,
-        })!
-        const payloads = readFileSync(
-          result.path,
-          'utf8',
-        ).trim()
-          .split('\n')
-          .map(line => JSON.parse(line).payload)
+        })
+        const payloads = records.map(record => record.payload)
 
         expect(payloads.slice(1)).toMatchObject([
           {
@@ -1441,14 +1430,89 @@ describe(
     )
 
     test(
+      'keeps images in tool results alongside their text and reports unsupported parts',
+      () => {
+        const { entries } = read({ name: 'claude' })
+        const { back, skipped } = written({
+          context: entries.slice(0, entries.findIndex(entry => entry.kind === 'compaction')),
+          budget: 100_000,
+        })
+
+        expect(skipped).toContain('document')
+        expect(back.context).toContainEqual(expect.objectContaining({
+          role: 'user',
+          blocks: [
+            {
+              type: 'tool_result',
+              id: 'toolu_1',
+              output: [
+                {
+                  type: 'text',
+                  text: 'a\nb',
+                },
+                {
+                  type: 'image',
+                  mediaType: 'image/png',
+                  data: 'iVBORw0KGgo=',
+                },
+              ],
+            },
+          ],
+        }))
+      },
+    )
+
+    test(
       'over the budget it keeps no half of a call and its result',
       () => {
         const { back } = written({ budget: 1 })
 
+        expect(back.context).toHaveLength(1)
         expect(back.unpaired).toEqual({
           calls: [],
           results: [],
         })
+        const trimmed = written({
+          budget: 200,
+          context: [
+            {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{
+                type: 'tool_call',
+                id: 'large',
+                tool: 'Write',
+                input: { content: 'x'.repeat(5000) },
+              }],
+            },
+            {
+              kind: 'message',
+              role: 'user',
+              blocks: [
+                {
+                  type: 'tool_result',
+                  id: 'large',
+                  output: [{
+                    type: 'text',
+                    text: 'done',
+                  }],
+                },
+                {
+                  type: 'text',
+                  text: 'continue',
+                },
+              ],
+            },
+          ],
+        })
+
+        expect(trimmed.back.context).toMatchObject([{
+          role: 'user',
+          blocks: [{
+            type: 'text',
+            text: 'continue',
+          }],
+        }])
       },
     )
   },

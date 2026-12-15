@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { transcriptPath } from './claude.ts'
-import { carriable, fitConversation } from './conversation-fit.ts'
+import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
 
 function apiBlock({ block }: { block: ConversationBlock }): Record<string, unknown> | [] {
@@ -168,7 +168,7 @@ export function writeClaudeSession({
   const {
     entries: transferable,
     skipped,
-  } = carriable({ context })
+  } = filterSupportedEntries({ context })
   const fitted = fitConversation({
     context: transferable,
     budget,

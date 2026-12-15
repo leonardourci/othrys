@@ -70,8 +70,7 @@ export function fitConversation({
   return fitted
 }
 
-// The entries a provider writer can carry: records and blocks it cannot read are left out and named.
-export function carriable({ context }: { context: ConversationEntry[] }): {
+export function filterSupportedEntries({ context }: { context: ConversationEntry[] }): {
   entries: ConversationEntry[]
   skipped: Set<string>
 } {

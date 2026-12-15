@@ -24,7 +24,6 @@ type SessionWriter = ({
   skipped: string[]
 } | undefined
 
-// One writer per harness; the type makes a new harness name its writer here.
 const WRITERS: Record<Harness, SessionWriter> = {
   claude: writeClaudeSession,
   codex: writeCodexSession,

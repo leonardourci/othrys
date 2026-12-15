@@ -1,13 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { carriable, fitConversation } from './conversation-fit.ts'
-import type { ConversationBlock, ConversationEntry } from './conversation.ts'
+import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
+import type { ConversationBlock, ConversationContent, ConversationEntry } from './conversation.ts'
 
 type Item = Record<string, unknown>
 
-function text({ blocks }: { blocks: ConversationBlock[] }): string {
-  return blocks.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+function toolOutput({ blocks }: { blocks: ConversationContent[] }): string | Item[] {
+  if (blocks.every(block => block.type === 'text')) {
+    return blocks.map(block => block.text).join('\n')
+  }
+
+  return blocks.flatMap((block): Item[] => {
+    if (block.type === 'text') {
+      return [{
+        type: 'input_text',
+        text: block.text,
+      }]
+    }
+
+    return image({ block })
+  })
 }
 
 function image({ block }: { block: ConversationBlock }): Item[] {
@@ -29,15 +42,16 @@ function items({ entry }: { entry: ConversationEntry }): Item[] {
   }
 
   if (entry.kind === 'compaction') {
-    const content = [
-      ...entry.summary ? [
-        {
-          type: 'input_text',
-          text: entry.summary,
-        },
-      ] : [],
-      ...(entry.extra ?? []).flatMap(block => image({ block })),
-    ]
+    const content: Item[] = []
+
+    if (entry.summary) {
+      content.push({
+        type: 'input_text',
+        text: entry.summary,
+      })
+    }
+
+    content.push(...(entry.extra ?? []).flatMap(block => image({ block })))
 
     return content.length ? [
       {
@@ -85,7 +99,7 @@ function items({ entry }: { entry: ConversationEntry }): Item[] {
           {
             type: 'function_call_output',
             call_id: block.id,
-            output: text({ blocks: block.output }),
+            output: toolOutput({ blocks: block.output }),
           },
         ]
       default:
@@ -94,7 +108,6 @@ function items({ entry }: { entry: ConversationEntry }): Item[] {
   })
 }
 
-// Writes a conversation as a Codex rollout that `thread/resume` finds under the account's home, and names what it could not carry.
 export function writeCodexSession({
   context,
   budget,
@@ -111,7 +124,7 @@ export function writeCodexSession({
   const {
     entries: carried,
     skipped,
-  } = carriable({ context })
+  } = filterSupportedEntries({ context })
   const lines = fitConversation({
     context: carried,
     budget,
@@ -121,23 +134,23 @@ export function writeCodexSession({
     return undefined
   }
 
-  const now = new Date()
-  const stamp = now.toISOString()
+  const stamp = new Date().toISOString()
   const day = stamp.slice(
     0,
     10,
   ).split('-')
+  const rolloutTime = stamp.slice(
+    0,
+    19,
+  ).replaceAll(
+    ':',
+    '-',
+  )
   const path = join(
     folder,
     'sessions',
     ...day,
-    `rollout-${stamp.slice(
-      0,
-      19,
-    ).replaceAll(
-      ':',
-      '-',
-    )}-${session}.jsonl`,
+    `rollout-${rolloutTime}-${session}.jsonl`,
   )
   const records = [
     {
