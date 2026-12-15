@@ -1,11 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { TitanError } from '#store/errors.ts'
 import { TITAN_ACTOR, ownerActor, reportActor } from '#core/actors.ts'
 import { scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
-import { availableChatRows, nativeSources, nativeWindow } from '#titan/native-window.ts'
+import { availableChatRows, nativeSources, nativeWindow, unavailableTranscript, type NativeSource } from '#titan/native-window.ts'
 import { injectedInstructions, messageCopies, messageText, ownMessage } from '#titan/chat-messages.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from '#titan/message-reference.ts'
@@ -18,6 +19,7 @@ import { appendChat, chatDir, type ChatInput } from './log.ts'
 import { readChat } from './read.ts'
 
 const CATCH_UP_OVERLAP_MS = 60_000
+const CAPTURE_ATTEMPTS = 3
 
 const checkpointPath = ({ titanId }: { titanId: string }) => join(
   chatDir({ titanId }),
@@ -296,6 +298,36 @@ export async function catchUpChat({
   })
 }
 
+function sourceVersion({ sources }: { sources: NativeSource[] }): string {
+  return JSON.stringify(sources.map(source => {
+    try {
+      const stat = statSync(
+        source.path,
+        { throwIfNoEntry: false },
+      )
+
+      return [
+        source.session,
+        source.path,
+        stat?.ino,
+        stat?.size,
+        stat?.mtimeMs,
+        stat?.ctimeMs,
+      ]
+    } catch (error) {
+      if (!unavailableTranscript({ error })) {
+        throw error
+      }
+
+      return [
+        source.session,
+        source.path,
+        'unavailable',
+      ]
+    }
+  }))
+}
+
 export async function captureCurrentChat({
   titanId,
   state,
@@ -313,49 +345,74 @@ export async function captureCurrentChat({
     titanId,
     state,
   })
-  const current = state()
-  const latest = newestLogSource({ titanId })
-  const sources = nativeSources({
-    titanId,
-    state: current,
-    card: TITAN_CARD,
-  })
-  const sourceIndex = latest === undefined ? 0
-    : sources.findIndex(source => source.session === latest.session)
-  const transcript = availableChatRows({
-    titanId,
-    sources: sources.slice(Math.max(
-      0,
-      sourceIndex,
-    )),
-    read: ({ source }) => transcriptRowsFrom({
-      path: source.path,
-      session: source.session,
-      from: source.session === latest?.session ? latest : undefined,
-    }).map(candidate => candidate.item),
-  })
-  const lastOwnerOrMilestone = readChat({
-    titanId,
-    kinds: [
-      'owner',
-      'milestone',
-    ],
-    limit: 1,
-  }).lines.at(-1)
-  const messages = messageIndex({ state: current }).oldestFirst
-    .filter(message => lastOwnerOrMilestone === undefined || message.at >= lastOwnerOrMilestone.at)
-    .flatMap(message => messageChat({ message }))
 
-  await appendChat({
-    titanId,
-    entries: inConversationOrder({
-      entries: [
-        ...messages,
-        ...transcriptChat({
-          entries: transcript,
-          state: current,
-        }),
+  let observed: string | undefined
+
+  for (let attempt = 0; attempt < CAPTURE_ATTEMPTS; attempt++) {
+    const current = state()
+    const latest = newestLogSource({ titanId })
+    const sources = nativeSources({
+      titanId,
+      state: current,
+      card: TITAN_CARD,
+    })
+    const version = sourceVersion({ sources })
+    const sourceIndex = latest === undefined ? 0
+      : sources.findIndex(source => source.session === latest.session)
+    const transcript = availableChatRows({
+      titanId,
+      sources: sources.slice(Math.max(
+        0,
+        sourceIndex,
+      )),
+      read: ({ source }) => transcriptRowsFrom({
+        path: source.path,
+        session: source.session,
+        from: source.session === latest?.session ? latest : undefined,
+      }).map(candidate => candidate.item),
+    })
+    const lastOwnerOrMilestone = readChat({
+      titanId,
+      kinds: [
+        'owner',
+        'milestone',
       ],
-    }),
+      limit: 1,
+    }).lines.at(-1)
+    const from = lastOwnerOrMilestone?.at
+    const messages = messageIndex({ state: current }).oldestFirst
+      .filter(message => from === undefined || message.at >= from)
+      .flatMap(message => messageChat({ message }))
+
+    await appendChat({
+      titanId,
+      entries: inConversationOrder({
+        entries: [
+          ...messages,
+          ...transcriptChat({
+            entries: transcript,
+            state: current,
+          }),
+        ],
+      }),
+    })
+
+    observed = sourceVersion({
+      sources: nativeSources({
+        titanId,
+        state: state(),
+        card: TITAN_CARD,
+      }),
+    })
+
+    if (version === observed) {
+      return
+    }
+  }
+
+  throw new TitanError({
+    code: 'THREAD_SUPERSEDED',
+    message: 'The transcript changed during conversation capture',
+    cause: observed,
   })
 }
