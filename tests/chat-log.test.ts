@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { backfillChat } from '#chat/backfill.ts'
 import { chatRowsReady } from '#chat/rows.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
@@ -88,7 +89,7 @@ async function converse({
 }
 
 test(
-  'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind, and expands a long reply',
+  'the chat log holds the owner\'s messages and Titan\'s replies in order, pages back from its end, filters by kind, and keeps a long reply inline',
   async () => {
     const titan = await othrys.titan()
     const page = await titan.page()
@@ -98,6 +99,7 @@ test(
     })
     const preview = `Here is the plan. ${'a'.repeat(281)}🌍`
     const long = `${preview}${'It has many steps. '.repeat(40)}Done.`
+    const question = `second question ${'with details '.repeat(40)}complete.`
     await converse({
       titan,
       waitForLoggedTurn: true,
@@ -107,7 +109,7 @@ test(
           reply: 'first answer',
         },
         {
-          text: 'second question',
+          text: question,
           reply: long,
         },
         {
@@ -130,6 +132,7 @@ test(
       expect.stringContaining('third question'),
       expect.stringContaining('third answer'),
     ])
+    expect(words({ output: all })[2]).toBe(question)
     expect(all.lines.map((line: string) => Number(line.split(' ')[0]))).toEqual([
       1,
       2,
@@ -207,29 +210,15 @@ test(
       ],
     })
     expect(replies.lines).toHaveLength(3)
-    const pointer = /\[full: (\S+)\]/.exec(replies.lines[1])?.[1]
-    expect.assert(pointer)
-    expect(words({ output: replies })[1]).toBe(`${preview} [full: ${pointer}]`)
-    expect(replies.lines[1].length).toBeLessThan(long.length)
-    expect((await chat({
-      titan,
-      args: [
-        '--expand',
-        pointer,
-      ],
-    })).text).toBe(long)
-    const truncatedPointer = pointer.replace(
-      /\+\d+$/,
-      '+1',
+    expect(words({ output: replies })[1]).toBe(long)
+    const saved = readFileSync(
+      chatLogPath({ titanId: titan.id }),
+      'utf8',
     )
-    expect((await titan.ownerRefused({
-      args: [
-        'titan',
-        'chat',
-        '--expand',
-        truncatedPointer,
-      ],
-    })).error).toContain('does not name chat text')
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    expect(saved.find(line => line.text === long)?.full).toBeUndefined()
     page.close()
   },
 )
@@ -406,6 +395,18 @@ test(
         pointer,
       ],
     })).text).toBe(result)
+    const truncatedPointer = pointer.replace(
+      /\+\d+$/,
+      '+1',
+    )
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'chat',
+        '--expand',
+        truncatedPointer,
+      ],
+    })).error).toContain('does not name chat text')
     const next = await chat({
       titan,
       args: [
@@ -730,15 +731,7 @@ test(
       ...live,
       n: 1,
     })
-    const pointer = /\[full: (\S+)\]/.exec(log.lines[1])?.[1]
-    expect.assert(pointer)
-    expect((await chat({
-      titan,
-      args: [
-        '--expand',
-        pointer,
-      ],
-    })).text).toBe(long)
+    expect(words({ output: log })[1]).toBe(long)
   },
 )
 
@@ -791,8 +784,8 @@ test(
     const titan = await othrys.titan()
     const titanId = titan.id
     const replies = [
-      'a'.repeat(401),
-      'b'.repeat(402),
+      'a'.repeat(401) + '\noutput',
+      'b'.repeat(402) + '\noutput',
     ]
     const staged = replies.map((
       _,
@@ -812,7 +805,7 @@ test(
         {
           id: `entry-${index}`,
           at: `2026-02-0${index + 1}T00:00:00.000Z`,
-          kind: 'agent',
+          kind: 'tool',
           text: replies[index],
         },
       ],
@@ -1395,5 +1388,133 @@ test(
     const texts = older.entries.map(entry => entry.text)
     expect(texts).toContain('first answer')
     expect(texts).not.toContain('second answer')
+  },
+)
+
+test(
+  'rewriting history inlines saved messages even when their transcript is gone',
+  async () => {
+    const titan = await othrys.titan()
+    const directory = chatDir({ titanId: titan.id })
+    mkdirSync(
+      join(
+        directory,
+        'outputs',
+      ),
+      { recursive: true },
+    )
+    const text = 'A preserved reply 🌍 '.repeat(50)
+    const body = JSON.stringify(text)
+    writeFileSync(
+      join(
+        directory,
+        'outputs',
+        '2026-01.log',
+      ),
+      body + '\n',
+    )
+    writeFileSync(
+      chatLogPath({ titanId: titan.id }),
+      JSON.stringify({
+        n: 1,
+        id: 'preserved',
+        at: '2026-01-01T00:00:00.000Z',
+        kind: 'agent',
+        text: text.slice(
+          0,
+          300,
+        ),
+        full: `2026-01.log@0+${Buffer.byteLength(body)}`,
+      }) + '\n',
+    )
+    writeFileSync(
+      join(
+        directory,
+        'backfill.json',
+      ),
+      JSON.stringify({
+        version: 2,
+        sources: {},
+        committed: {
+          expected: 1,
+          written: 1,
+        },
+      }),
+    )
+    await backfillChat({
+      titanId: titan.id,
+      state: loadTitan({ titanId: titan.id }).state,
+    })
+    expect(words({ output: await chat({ titan }) })).toEqual([text])
+    const line = JSON.parse(readFileSync(
+      chatLogPath({ titanId: titan.id }),
+      'utf8',
+    ))
+    expect(line.full).toBeUndefined()
+    expect(line.text).toBe(text)
+  },
+)
+
+test(
+  'history import restores a missing output blob from the recorded transcript',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    const reply = `An answer ${'with details '.repeat(40)}complete.`
+    await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'Restore this reply',
+          reply,
+        },
+      ],
+    })
+    const directory = chatDir({ titanId: titan.id })
+    const lines = readFileSync(
+      chatLogPath({ titanId: titan.id }),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(text => JSON.parse(text))
+    writeFileSync(
+      chatLogPath({ titanId: titan.id }),
+      lines.map(line => JSON.stringify(line.kind === 'agent' ? {
+        ...line,
+        text: reply.slice(
+          0,
+          300,
+        ),
+        full: '2000-01.log@0+1000',
+      } : line)).join('\n') + '\n',
+    )
+    writeFileSync(
+      join(
+        directory,
+        'backfill.json',
+      ),
+      JSON.stringify({
+        version: 2,
+        sources: {},
+        committed: {
+          expected: 2,
+          written: 2,
+        },
+      }),
+    )
+    await backfillChat({
+      titanId: titan.id,
+      state: loadTitan({ titanId: titan.id }).state,
+    })
+    expect(words({ output: await chat({ titan }) })).toEqual([
+      'Restore this reply',
+      reply,
+    ])
+    page.close()
   },
 )

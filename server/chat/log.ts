@@ -38,24 +38,6 @@ export interface ChatLine extends ChatInput {
   full?: string
 }
 
-const PREVIEW_CHARS = 300
-
-function messagePreview({ text }: { text: string }) {
-  let preview = ''
-  let count = 0
-
-  for (const character of text) {
-    if (count === PREVIEW_CHARS) {
-      break
-    }
-
-    preview += character
-    count++
-  }
-
-  return preview
-}
-
 export const chatDir = ({ titanId }: { titanId: string }) => join(
   titanFiles({
     home: othrysHome(),
@@ -282,7 +264,7 @@ function shapeEntry({
       /\r\n?|\n/,
       1,
     )[0]
-    : messagePreview({ text })
+    : text
   const line: ChatLine = {
     n,
     id: entry.id,
