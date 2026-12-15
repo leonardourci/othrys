@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
-import { chatRowsReady, readLogRows } from '#chat/rows.ts'
+import { chatRowsReady, newestLogSource, readLogRows } from '#chat/rows.ts'
 import { expandChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
@@ -370,12 +370,24 @@ test(
           kind: 'tool',
           at,
           text: 'Search: café\nfound',
+          src: {
+            session: 'old-source',
+            offset: 10,
+            role: 'Search',
+            reference: 'tool-1',
+          },
         },
         {
           id: 'tool-2',
           kind: 'tool',
           at,
           text: result,
+          src: {
+            session: 'new-source',
+            offset: 20,
+            role: 'Read',
+            reference: 'tool-2',
+          },
         },
         {
           id: 'milestone-1',
@@ -391,6 +403,12 @@ test(
         '--kinds',
         'tool',
       ],
+    })
+    expect(newestLogSource({ titanId: titan.id })).toEqual({
+      session: 'new-source',
+      offset: 20,
+      role: 'Read',
+      reference: 'tool-2',
     })
     const pointer = /\[full: (\S+)\]/.exec(page.lines[1])?.[1]
     expect.assert(pointer)
@@ -2213,5 +2231,80 @@ test(
     expect(messages(whole)).toHaveLength(115)
     expect(whole.older).toBeUndefined()
     expect(whole.lines).toEqual(reverse)
+
+    for (const kind of [
+      'tool',
+      'milestone',
+    ]) {
+      const back = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+        ],
+      })
+      expect(back.lines).toHaveLength(1)
+      expect(back.older).toBeDefined()
+      const backAgain = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+          '--before',
+          String(back.older),
+        ],
+      })
+      expect(backAgain.lines).toHaveLength(1)
+      expect(backAgain.lines[0]).not.toBe(back.lines[0])
+      const forward = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+          '--after',
+          '0',
+        ],
+      })
+      expect(forward.lines).toHaveLength(1)
+      expect(forward.newer).toBeDefined()
+      const forwardAgain = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+          '--after',
+          String(forward.newer),
+        ],
+      })
+      expect(forwardAgain.lines).toHaveLength(1)
+      expect(forwardAgain.lines[0]).not.toBe(forward.lines[0])
+    }
+
+    const beforeTools = reverse.find(line => line.endsWith('owner message 58'))?.split(' ')[0]
+    expect.assert(beforeTools)
+    const mixed = await chat({
+      titan,
+      args: [
+        '--limit',
+        '2',
+        '--kinds',
+        'owner,tool',
+        '--after',
+        beforeTools,
+      ],
+    })
+    expect(messages(mixed)).toEqual([
+      'owner message 60',
+      'owner message 62',
+    ])
+    expect(mixed.lines.filter((line: string) => line.includes(' tool '))).toHaveLength(600)
   },
 )
