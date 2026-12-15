@@ -386,10 +386,12 @@ test(
         && line !== null && 'key' in line && line.key === 'global.focusMode'
         && 'actor' in line && line.actor === 'othrys')
     const migrated = focusChanges()
-    expect(migrated).toMatchObject([{
-      before: false,
-      after: true,
-    }])
+    expect(migrated).toMatchObject([
+      {
+        before: false,
+        after: true,
+      },
+    ])
     editSettings({
       change: ({ document }) => {
         document.global.focusMode = false
