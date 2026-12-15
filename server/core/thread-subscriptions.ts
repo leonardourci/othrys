@@ -564,7 +564,12 @@ export function createThreadSubscriptions({
           // A rebuilt Titan page's size comes from its signature, the page apart from its version fields;
           // a live update's is on its detailed socket.send line, so it is not measured twice.
           const signature = live ? undefined : prepared.signature
-          recordPush({ ms: performance.now() - building })
+          const ms = performance.now() - building
+
+          if (live) {
+            recordPush({ ms })
+          }
+
           log({
             operation: live ? 'thread.live' : 'thread.page',
             detailed: live,
@@ -573,7 +578,7 @@ export function createThreadSubscriptions({
             count: prepared.thread.entries.length,
             bytes: signature === undefined ? undefined : Buffer.byteLength(signature),
             backlog: ws.bufferedAmount,
-            ms: performance.now() - building,
+            ms,
           })
         }
       } catch {

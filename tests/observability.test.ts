@@ -18,6 +18,7 @@ import { runProcess } from '#core/run-process.ts'
 import { join } from 'node:path'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
+import { recordPush, takePushTotals } from '#core/push-totals.ts'
 import { othrys as othrysCommand, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -141,6 +142,9 @@ test(
       child: cache,
       ids: { titanId: titan.id },
     })
+    takePushTotals()
+    recordPush({ ms: 4 })
+    recordPush({ ms: 7 })
     const sample = startProcessLines({ every: 20 })
 
     try {
@@ -198,6 +202,11 @@ test(
     })
     await flushLogs()
     const recorded = lines()
+    expect(takePushTotals()).toEqual({
+      pushes: 0,
+      pushMs: 0,
+      pushMaxMs: 0,
+    })
     expect(recorded).toContainEqual(expect.objectContaining({
       source: 'web',
       operation: 'page.slow-interaction',
@@ -239,9 +248,9 @@ test(
         reads: expect.any(Number),
         readMs: expect.any(Number),
         readCpuMs: expect.any(Number),
-        pushes: expect.any(Number),
-        pushMs: expect.any(Number),
-        pushMaxMs: expect.any(Number),
+        pushes: 2,
+        pushMs: 11,
+        pushMaxMs: 7,
       }),
       expect.objectContaining({
         operation: 'storage',
@@ -889,15 +898,30 @@ test(
       check: () => logMode() === 'on',
     })
     await titan.chat({ text: 'private hop probe words' })
-    const hops = await until({
-      what: 'the message.hops line',
+    const recorded = await until({
+      what: 'the owner message receipt and turn start',
       check: async () => {
         await flushLogs()
 
-        return lines().find(line => line.operation === 'message.hops' && line.titanId === titan.id)
+        const events = lines().filter(line => line.titanId === titan.id)
+        const taken = events.find(line => line.operation === 'message.taken')
+
+        if (!taken || !events.some(line => line.operation === 'turn.start' && line.sessionId === taken.sessionId)) {
+          return undefined
+        }
+
+        return events
       },
     })
-
+    const messages = recorded.filter(line => line.operation === 'message.hops')
+    expect(messages).toHaveLength(1)
+    const [hops] = messages
+    expect(hops.correlationId).toEqual(expect.any(String))
+    expect(recorded).toContainEqual(expect.objectContaining({
+      operation: 'message.taken',
+      correlationId: hops.correlationId,
+      sessionId: hops.sessionId,
+    }))
     expect(hops).toMatchObject({
       sentToTakenMs: expect.any(Number),
       takenToStartMs: expect.any(Number),

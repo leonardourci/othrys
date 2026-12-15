@@ -1,3 +1,4 @@
+import { ownerActor } from '#core/actors.ts'
 import { loadTitan } from '#core/store.ts'
 import { log } from '#core/diagnostics.ts'
 import { loopPeakSince } from '#diagnostics/loop-delay.ts'
@@ -9,7 +10,6 @@ export interface MessageHop {
   inputId: string
 }
 
-// When the server recorded the owner's message to Titan; other inputs and cards' replies carry no send time.
 export function ownerSentAt({
   titanId,
   card,
@@ -24,27 +24,30 @@ export function ownerSentAt({
   }
 
   const message = loadTitan({ titanId }).state.titanMessages?.find(item => item.id === inputId)
-  const sentAt = message ? Date.parse(message.at) : Number.NaN
+
+  if (!message || message.toOwner || !ownerActor({ actor: message.actor })) {
+    return undefined
+  }
+
+  const sentAt = Date.parse(message.at)
 
   return Number.isNaN(sentAt) ? undefined : sentAt
 }
 
-// One line per owner message: where its time went and how bad the event loop was meanwhile. A message that joins a
-// running turn has no turn start to wait for.
 export function logMessageHops({
   hop,
   titanId,
   key,
   card,
-  started,
+  turnStartedAt,
 }: {
   hop: MessageHop
   titanId: string
   key: string
   card: string
-  started?: number
+  turnStartedAt?: number
 }) {
-  const end = started ?? hop.takenAt
+  const end = turnStartedAt ?? hop.takenAt
 
   log({
     operation: 'message.hops',
@@ -53,7 +56,7 @@ export function logMessageHops({
     sessionId: key,
     correlationId: hop.inputId,
     sentToTakenMs: hop.takenAt - hop.sentAt,
-    takenToStartMs: started === undefined ? undefined : started - hop.takenAt,
+    takenToStartMs: turnStartedAt === undefined ? undefined : turnStartedAt - hop.takenAt,
     ms: end - hop.sentAt,
     loopPeakMs: loopPeakSince({ at: hop.sentAt }),
   })

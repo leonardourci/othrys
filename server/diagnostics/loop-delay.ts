@@ -4,28 +4,31 @@ import { oneDecimal } from '#core/log-line.ts'
 const TICK_MS = 1000
 const RESOLUTION_MS = 10
 const NS_PER_MS = 1e6
-// Two minutes of ticks, enough to cover a message from its send to its turn start.
-const KEPT_TICKS = 120
+const HISTORY_SECONDS = 120
 
 const ticks: {
-  at: number
+  endedAt: number
   maxMs: number
 }[] = []
 
-export function startLoopDelayTicks() {
+let sampler: ReturnType<typeof createSampler> | undefined
+let readers = 0
+
+function createSampler() {
   const delay = monitorEventLoopDelay({ resolution: RESOLUTION_MS })
+  const peakMs = () => Math.max(
+    0,
+    delay.max / NS_PER_MS - RESOLUTION_MS,
+  )
   delay.enable()
   const timer = setInterval(
     () => {
       ticks.push({
-        at: Date.now(),
-        maxMs: Math.max(
-          0,
-          delay.max / NS_PER_MS - RESOLUTION_MS,
-        ),
+        endedAt: Date.now(),
+        maxMs: peakMs(),
       })
 
-      if (ticks.length > KEPT_TICKS) {
+      if (ticks.length > HISTORY_SECONDS) {
         ticks.shift()
       }
 
@@ -35,25 +38,51 @@ export function startLoopDelayTicks() {
   ).unref()
 
   return {
+    peakMs,
     stop() {
       clearInterval(timer)
       delay.disable()
+      ticks.length = 0
     },
   }
 }
 
-// The worst event-loop delay in any one-second tick that overlaps the time since `at` (epoch ms).
+export function startLoopDelayTicks() {
+  if (!sampler) {
+    sampler = createSampler()
+  }
+
+  readers += 1
+  let stopped = false
+
+  return {
+    stop() {
+      if (stopped) {
+        return
+      }
+
+      stopped = true
+      readers -= 1
+
+      if (!readers) {
+        sampler?.stop()
+        sampler = undefined
+      }
+    },
+  }
+}
+
 export function loopPeakSince({ at }: { at: number }) {
-  const peak = ticks.filter(tick => tick.at >= at).reduce(
-    (
-      worst,
-      tick,
-    ) => Math.max(
-      worst,
-      tick.maxMs,
-    ),
-    0,
-  )
+  let peak = sampler?.peakMs() ?? 0
+
+  for (const tick of ticks) {
+    if (tick.endedAt >= at) {
+      peak = Math.max(
+        peak,
+        tick.maxMs,
+      )
+    }
+  }
 
   return oneDecimal({ value: peak })
 }

@@ -153,10 +153,9 @@ setInterval(
       return
     }
 
-    const sampledThisFreeze = sampledAt > changedAt
+    const interval = sampledAt > changedAt ? STACK_EVERY_MS : FREEZE_MS
 
-    if (now - (sampledThisFreeze ? sampledAt : changedAt) < (sampledThisFreeze ? STACK_EVERY_MS : FREEZE_MS)
-      || stacks.length >= MAX_STACKS) {
+    if (now - sampledAt < interval || stacks.length >= MAX_STACKS) {
       return
     }
 

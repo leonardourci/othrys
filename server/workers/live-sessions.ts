@@ -665,7 +665,7 @@ export function createLiveSessions({
       const compactionIds = new Map<string, string>()
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
-      let hop: MessageHop | undefined
+      const pendingHops = new Map<string, MessageHop>()
 
       for await (const { event: received } of withCursors({
         events: entry.session.run({ input: input() }),
@@ -675,17 +675,19 @@ export function createLiveSessions({
         if (received === 'working' && turnStarted === undefined) {
           turnStarted = performance.now()
 
-          if (hop) {
+          const turnStartedAt = Date.now()
+
+          for (const hop of pendingHops.values()) {
             logMessageHops({
               hop,
               titanId: currentOwner().titanId,
               key,
               card: card.id,
-              started: Date.now(),
+              turnStartedAt,
             })
-            hop = undefined
           }
 
+          pendingHops.clear()
           log({
             operation: 'turn.start',
             titanId: currentOwner().titanId,
@@ -743,6 +745,7 @@ export function createLiveSessions({
         const confirmed = receipt?.phase === 'confirmed' ? receipt : undefined
 
         if (receipt?.phase === 'taken') {
+          const takenAt = Date.now()
           const sentAt = ownerSentAt({
             titanId: currentOwner().titanId,
             card: card.id,
@@ -752,12 +755,15 @@ export function createLiveSessions({
           if (sentAt !== undefined) {
             const taken = {
               sentAt,
-              takenAt: Date.now(),
+              takenAt,
               inputId: receipt.inputId,
             }
 
             if (turnStarted === undefined) {
-              hop = taken
+              pendingHops.set(
+                receipt.inputId,
+                taken,
+              )
             } else {
               logMessageHops({
                 hop: taken,
@@ -814,6 +820,7 @@ export function createLiveSessions({
 
         // A refused input is never confirmed, so nothing will take the owner's messages it carried.
         if (refused) {
+          pendingHops.delete(receipt.inputId)
           const carried = entry.carried.get(receipt.inputId) ?? []
 
           if (card.id === TITAN_CARD && !receipt.stopped) {
