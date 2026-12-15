@@ -1,7 +1,7 @@
 import type { Live } from '#core/host-types.ts'
 import type { HostedEvent } from './provider.ts'
 
-export type SessionRequest = {
+type SessionRequest = {
   kind: 'context'
   compacted?: boolean
 } | { kind: 'turnEnd' }
