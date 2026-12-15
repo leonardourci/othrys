@@ -1433,8 +1433,14 @@ describe(
       'keeps images in tool results alongside their text and reports unsupported parts',
       () => {
         const { entries } = read({ name: 'claude' })
-        const { back, skipped } = written({
-          context: entries.slice(0, entries.findIndex(entry => entry.kind === 'compaction')),
+        const {
+          back,
+          skipped,
+        } = written({
+          context: entries.slice(
+            0,
+            entries.findIndex(entry => entry.kind === 'compaction'),
+          ),
           budget: 100_000,
         })
 
@@ -1478,12 +1484,14 @@ describe(
             {
               kind: 'message',
               role: 'assistant',
-              blocks: [{
-                type: 'tool_call',
-                id: 'large',
-                tool: 'Write',
-                input: { content: 'x'.repeat(5000) },
-              }],
+              blocks: [
+                {
+                  type: 'tool_call',
+                  id: 'large',
+                  tool: 'Write',
+                  input: { content: 'x'.repeat(5000) },
+                },
+              ],
             },
             {
               kind: 'message',
@@ -1492,10 +1500,12 @@ describe(
                 {
                   type: 'tool_result',
                   id: 'large',
-                  output: [{
-                    type: 'text',
-                    text: 'done',
-                  }],
+                  output: [
+                    {
+                      type: 'text',
+                      text: 'done',
+                    },
+                  ],
                 },
                 {
                   type: 'text',
@@ -1506,13 +1516,17 @@ describe(
           ],
         })
 
-        expect(trimmed.back.context).toMatchObject([{
-          role: 'user',
-          blocks: [{
-            type: 'text',
-            text: 'continue',
-          }],
-        }])
+        expect(trimmed.back.context).toMatchObject([
+          {
+            role: 'user',
+            blocks: [
+              {
+                type: 'text',
+                text: 'continue',
+              },
+            ],
+          },
+        ])
       },
     )
   },

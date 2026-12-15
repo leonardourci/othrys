@@ -13,10 +13,12 @@ function toolOutput({ blocks }: { blocks: ConversationContent[] }): string | Ite
 
   return blocks.flatMap((block): Item[] => {
     if (block.type === 'text') {
-      return [{
-        type: 'input_text',
-        text: block.text,
-      }]
+      return [
+        {
+          type: 'input_text',
+          text: block.text,
+        },
+      ]
     }
 
     return image({ block })
