@@ -589,7 +589,10 @@ export function SettingsPage({
 
   const current = linkedSection?.id ?? rememberedSection()
   const matchCount = searching ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : undefined
-  const bySection = Map.groupBy(matches, ({ entry }) => entry.section)
+  const bySection = Map.groupBy(
+    matches,
+    ({ entry }) => entry.section,
+  )
   const sections = SETTINGS_SECTIONS
     .filter(item => (searching || item.id === current) && bySection.has(item.id))
 

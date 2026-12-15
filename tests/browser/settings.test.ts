@@ -481,7 +481,8 @@ test(
         name: 'Reset',
         exact: true,
       },
-    ).click()
+    )
+      .click()
     await system.waitFor({ state: 'visible' })
 
     await theme.getByRole(
