@@ -73,8 +73,8 @@ importers:
         specifier: 1.13.0
         version: 1.13.0
       deslop:
-        specifier: https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz
-        version: https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz
+        specifier: https://github.com/leonardourci/deslop/releases/download/v0.3.1/deslop.tgz
+        version: https://github.com/leonardourci/deslop/releases/download/v0.3.1/deslop.tgz
       electron:
         specifier: 45.6.1
         version: 45.6.1
@@ -1412,9 +1412,9 @@ packages:
     resolution: {integrity: sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==}
     engines: {node: '>= 0.8'}
 
-  deslop@https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz:
-    resolution: {integrity: sha512-nGkUbgksLwB55ZkldT4JePd3/FIyqywTu1KPP45nVtVRJAJGLIGKfgtT6/75/lLplFiLCiYD8GhkalKEcmTUEw==, tarball: https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz}
-    version: 0.3.0
+  deslop@https://github.com/leonardourci/deslop/releases/download/v0.3.1/deslop.tgz:
+    resolution: {integrity: sha512-EyDlAnHJtH2TaOK2Rs7LX+vHazLyD5RvCN1b5knelchk+apPZlZHrBSW3YGrsa9y2mND5f39EM4dyzpMHPJtlw==, tarball: https://github.com/leonardourci/deslop/releases/download/v0.3.1/deslop.tgz}
+    version: 0.3.1
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -4133,7 +4133,7 @@ snapshots:
 
   depd@2.0.0: {}
 
-  deslop@https://github.com/leonardourci/deslop/releases/download/v0.3.0/deslop.tgz:
+  deslop@https://github.com/leonardourci/deslop/releases/download/v0.3.1/deslop.tgz:
     dependencies:
       '@eslint/eslintrc': 3.3.7
       '@eslint/js': 10.0.1(eslint@10.15.0(jiti@2.7.0))
