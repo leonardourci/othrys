@@ -2905,7 +2905,7 @@ test(
       await until({
         what: 'the Codex answer',
         check: () => session.answered === 1
-          && othrys.home().scopes[titan.id]?.queue.chat.working === false,
+          && othrys.home().scopes[titan.id]?.queue?.chat?.working === false,
       })
       const opened = await page.send({
         name: 'thread',
