@@ -14,7 +14,7 @@ import { reportReminder } from './final-report.ts'
 import type { AgentRef, AgentSession } from './model.ts'
 import type { Presence } from './presence.ts'
 import type { HostedSession, Provider } from './provider.ts'
-import { mainAnswers } from './session-seam.ts'
+import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { DEFAULT_PROVIDER, PROVIDERS, harnessOf, knownProvider } from './providers.ts'
 import { sessionId, withoutInterrupted } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
@@ -665,9 +665,15 @@ export function createWorkerStarts({
         )
       }
 
-      entry.input.push({
-        id: inputId ?? `${id}:launch-input`,
-        text: prompt,
+      sessionCommand({
+        entry,
+        command: {
+          kind: 'send',
+          input: {
+            id: inputId ?? `${id}:launch-input`,
+            text: prompt,
+          },
+        },
       })
 
       return {

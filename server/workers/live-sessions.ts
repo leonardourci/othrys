@@ -32,7 +32,7 @@ import { steeringMessages } from './inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
-import { mainAnswers } from './session-seam.ts'
+import { mainAnswers, sessionCommand, withCursors } from './session-seam.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -219,7 +219,10 @@ export function createLiveSessions({
     }
 
     if (entry.session) {
-      entry.session.close()
+      sessionCommand({
+        entry,
+        command: { kind: 'close' },
+      })
       log({
         operation: 'session.close',
         titanId,
@@ -383,7 +386,10 @@ export function createLiveSessions({
       }
 
       if (closing() || currentOwner().live.get(key) !== entry) {
-        entry.session.close()
+        sessionCommand({
+          entry,
+          command: { kind: 'close' },
+        })
 
         return
       }
@@ -659,9 +665,8 @@ export function createLiveSessions({
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
 
-      for await (const received of entry.session.run({
-        input: input(),
-
+      for await (const { event: received } of withCursors({
+        events: entry.session.run({ input: input() }),
       })) {
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
@@ -1404,9 +1409,15 @@ export function createLiveSessions({
           actor: 'othrys',
         }),
       })
-      resumed.input.push({
-        id: randomUUID(),
-        text,
+      sessionCommand({
+        entry: resumed,
+        command: {
+          kind: 'send',
+          input: {
+            id: randomUUID(),
+            text,
+          },
+        },
       })
     } catch (error) {
       deferTools({

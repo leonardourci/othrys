@@ -2,7 +2,7 @@ import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { createDigestContext } from './digest-context.ts'
-import { mainAnswers } from '#workers/session-seam.ts'
+import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
@@ -1027,16 +1027,22 @@ export function createTitanTurns({
           })
         }
 
-        entry.input.push({
-          text: compacting ? text : [
-            context,
-            replyRules,
-            inputText + helperText,
-          ].filter(Boolean).join('\n'),
-          original: original ?? text,
-          id,
-          agent: requestedAgent,
-          carried: recap?.carried ?? carried,
+        sessionCommand({
+          entry,
+          command: {
+            kind: 'send',
+            input: {
+              text: compacting ? text : [
+                context,
+                replyRules,
+                inputText + helperText,
+              ].filter(Boolean).join('\n'),
+              original: original ?? text,
+              id,
+              agent: requestedAgent,
+              carried: recap?.carried ?? carried,
+            },
+          },
         })
         readWake({ id })
 
