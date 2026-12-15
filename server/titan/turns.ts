@@ -5,7 +5,7 @@ import { createDigestContext } from './digest-context.ts'
 import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
-import { carryToClaude } from '#workers/provider-switch.ts'
+import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
@@ -746,13 +746,13 @@ export function createTitanTurns({
         }
 
         const switchFrom = card?.agent
-        const switchingToClaude = switchFrom?.provider !== provider && provider === providerIdOf({ harness: 'claude' })
-        const switched = switchFrom && dispatch && switchingToClaude
+        const switched = switchFrom && dispatch && switchFrom.provider !== provider
           && !startsFromSummary({ state })
-          ? carryToClaude({
+          ? carryConversation({
             agent: switchFrom,
             cwd,
             folder: dispatch.folder,
+            to: candidate.harness,
           }) : undefined
 
         if (switched?.carried && dispatch) {

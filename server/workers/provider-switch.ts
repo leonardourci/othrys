@@ -1,9 +1,34 @@
 import { readFileSync } from 'node:fs'
 import { writeClaudeSession } from './claude-writer.ts'
+import { writeCodexSession } from './codex-writer.ts'
 import { readConversation } from './transcripts.ts'
 import type { AgentRef } from './model.ts'
+import { PROVIDERS, type Harness } from './providers.ts'
+import type { ConversationEntry } from './conversation.ts'
 
-const CLAUDE_CONTEXT_TOKEN_BUDGET = 150_000
+const CONTEXT_TOKEN_BUDGET = 150_000
+
+type SessionWriter = ({
+  context,
+  budget,
+  cwd,
+  folder,
+}: {
+  context: ConversationEntry[]
+  budget: number
+  cwd: string
+  folder: string
+}) => {
+  session: string
+  path: string
+  skipped: string[]
+} | undefined
+
+// One writer per harness; the type makes a new harness name its writer here.
+const WRITERS: Record<Harness, SessionWriter> = {
+  claude: writeClaudeSession,
+  codex: writeCodexSession,
+}
 
 type CarriedSession =
   | {
@@ -17,14 +42,16 @@ type CarriedSession =
     reason: string
   }
 
-export function carryToClaude({
+export function carryConversation({
   agent,
   cwd,
   folder,
+  to,
 }: {
   agent: AgentRef
   cwd: string
   folder: string
+  to: Harness
 }): CarriedSession {
   if (!agent.transcriptPath) {
     return {
@@ -52,10 +79,10 @@ export function carryToClaude({
       }
     }
 
-    operation = 'write the Claude session'
-    const session = writeClaudeSession({
+    operation = `write the ${PROVIDERS[to].name} session`
+    const session = WRITERS[to]({
       context,
-      budget: CLAUDE_CONTEXT_TOKEN_BUDGET,
+      budget: CONTEXT_TOKEN_BUDGET,
       cwd,
       folder,
     })
