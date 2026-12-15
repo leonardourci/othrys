@@ -18,6 +18,7 @@ import { TitanError } from '#store/errors.ts'
 import { applyDecision } from '#core/decision.ts'
 import type { Live } from '#core/host-types.ts'
 import type { Writer } from '#core/writer.ts'
+import { sessionCommand } from './session-seam.ts'
 
 // A message reaching a hosted agent: persisted steering or a direct input, and the direct reply settled on the provider's receipt.
 export function createHostedDelivery({
@@ -342,10 +343,16 @@ export function createHostedDelivery({
     entry.sentAt = Date.now()
 
     if (direct || card.id === TITAN_CARD) {
-      entry.input.push({
-        text,
-        original,
-        id: inputId,
+      sessionCommand({
+        entry,
+        command: {
+          kind: 'send',
+          input: {
+            text,
+            original,
+            id: inputId,
+          },
+        },
       })
 
       // Its reply stays queued until the provider confirms the agent got it.

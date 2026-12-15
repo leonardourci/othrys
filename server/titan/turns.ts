@@ -2,6 +2,7 @@ import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { createDigestContext } from './digest-context.ts'
+import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
@@ -283,39 +284,41 @@ export function createTitanTurns({
       instructions: titanInstructions(),
       allow: TITAN_COMMANDS,
       toolScope: 'titan' as const,
-      context: createDigestContext({
-        agent,
-        render: async ({
-          previousDigest,
-          compacted,
-        }) => {
-          const state = loadTitan({ titanId }).state
-          const startsSession = opensNewSession && !contextSent
-          const conversation = startsSession ? conversationContext({
-            titanId,
-            state,
-          }) : ''
-          contextSent = true
-
-          const memory = await digest({
+      main: mainAnswers({
+        context: createDigestContext({
+          agent,
+          render: async ({
             previousDigest,
-            checkpointed: true,
-          })
+            compacted,
+          }) => {
+            const state = loadTitan({ titanId }).state
+            const startsSession = opensNewSession && !contextSent
+            const conversation = startsSession ? conversationContext({
+              titanId,
+              state,
+            }) : ''
+            contextSent = true
 
-          if (!compacted && !startsSession) {
-            return memory
-          }
+            const memory = await digest({
+              previousDigest,
+              checkpointed: true,
+            })
 
-          const refresh = refreshLine({ titanId })
-          const context = conversation
-            ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
-            : refresh
+            if (!compacted && !startsSession) {
+              return memory
+            }
 
-          return memory.replace(
-            /<\/othrys-digest>$/,
-            closingTag => `\n${context}\n${closingTag}`,
-          )
-        },
+            const refresh = refreshLine({ titanId })
+            const context = conversation
+              ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
+              : refresh
+
+            return memory.replace(
+              /<\/othrys-digest>$/,
+              closingTag => `\n${context}\n${closingTag}`,
+            )
+          },
+        }),
       }),
     }
   }
@@ -1024,16 +1027,22 @@ export function createTitanTurns({
           })
         }
 
-        entry.input.push({
-          text: compacting ? text : [
-            context,
-            replyRules,
-            inputText + helperText,
-          ].filter(Boolean).join('\n'),
-          original: original ?? text,
-          id,
-          agent: requestedAgent,
-          carried: recap?.carried ?? carried,
+        sessionCommand({
+          entry,
+          command: {
+            kind: 'send',
+            input: {
+              text: compacting ? text : [
+                context,
+                replyRules,
+                inputText + helperText,
+              ].filter(Boolean).join('\n'),
+              original: original ?? text,
+              id,
+              agent: requestedAgent,
+              carried: recap?.carried ?? carried,
+            },
+          },
         })
         readWake({ id })
 

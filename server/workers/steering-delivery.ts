@@ -11,6 +11,7 @@ import type { Card } from '#tasks/model.ts'
 import { sessionId } from './session-attachments.ts'
 import type { Live } from '#core/host-types.ts'
 import type { Writer } from '#core/writer.ts'
+import { sessionCommand } from './session-seam.ts'
 
 function keyForSteering({
   card,
@@ -210,14 +211,20 @@ export function createSteeringDelivery({
     }
 
     // Messages never tried before go in as their words; a repeat only names their IDs.
-    entry.input.push({
-      id: `steering:${keyForSteering({
-        card,
-        ids,
-      })}`,
-      text: '',
-      steeringIds: ids,
-      inline: messages.every(message => !message.attempts.length),
+    sessionCommand({
+      entry,
+      command: {
+        kind: 'send',
+        input: {
+          id: `steering:${keyForSteering({
+            card,
+            ids,
+          })}`,
+          text: '',
+          steeringIds: ids,
+          inline: messages.every(message => !message.attempts.length),
+        },
+      },
     })
     await write({
       fn: ({ writer }) => {

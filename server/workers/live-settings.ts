@@ -1,6 +1,7 @@
 import type { Host, Live } from '#core/host-types.ts'
 import type { Writer } from '#core/writer.ts'
 import { TitanError } from '#store/errors.ts'
+import { sessionCommand } from './session-seam.ts'
 import type { Card } from '#tasks/model.ts'
 import { harnessControls } from './controls.ts'
 import type { AgentRef } from './model.ts'
@@ -90,9 +91,13 @@ export function createLiveSettings({
         throw new Error('Provider is still loading')
       }
 
-      await running.session.set({
-        setting,
-        value,
+      await sessionCommand({
+        entry: running,
+        command: {
+          kind: 'set',
+          setting,
+          value,
+        },
       })
     } catch {
       // Some settings require replacing the process after its native work settles.

@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
 import type { AgentRef, AgentSettings } from './model.ts'
+import type { MainAnswers } from './session-seam.ts'
 
 export type HostedText = {
   type: 'text'
@@ -303,8 +304,7 @@ export interface Provider {
     capabilities,
     toolScope,
     allow,
-    context,
-    turnEnd,
+    main,
     spawned,
   }: {
     cwd: string
@@ -312,8 +312,7 @@ export interface Provider {
     outputSchema?: Record<string, unknown>
     capabilities?: string[]
     toolScope?: 'routine' | 'titan'
-    context?({ compacted }: { compacted?: boolean }): Promise<string>
-    turnEnd?(): Promise<string | undefined>
+    main?: MainAnswers
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
     agent?: AgentRef

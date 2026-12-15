@@ -20,6 +20,7 @@ import { harnessOf } from './providers.ts'
 import { decideReply } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
 import { startTask } from './start.ts'
+import { sessionCommand } from './session-seam.ts'
 
 export const waitingCardInput = ({ reply }: { reply: Reply }) =>
   !!reply.worker && !reply.worker.session && reply.state === 'queued'
@@ -266,7 +267,13 @@ export function createCardInputs({
       const running = current && live.get(sessionId({ agent: current }))
 
       if (change !== 'none' && running?.session) {
-        await running.session.interrupt({ cancelQueued: false })
+        await sessionCommand({
+          entry: running,
+          command: {
+            kind: 'interrupt',
+            cancelQueued: false,
+          },
+        })
       }
 
       if (change === 'session') {

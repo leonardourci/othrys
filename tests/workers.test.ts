@@ -33,6 +33,7 @@ import { codexProvider } from '#workers/codex.ts'
 import { codexProcesses } from '#workers/codex-processes.ts'
 import { confirms, findOption, harnessControls } from '#workers/controls.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
+import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
 import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 
@@ -3175,17 +3176,19 @@ test(
       settings: {},
       env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
       signal: new AbortController().signal,
-      context: async () => {
-        renders++
+      main: mainAnswers({
+        context: async () => {
+          renders++
 
-        if (renders === 1) {
-          await new Promise<void>(resolve => {
-            release = resolve
-          })
-        }
+          if (renders === 1) {
+            await new Promise<void>(resolve => {
+              release = resolve
+            })
+          }
 
-        return `Synthetic context ${renders}`
-      },
+          return `Synthetic context ${renders}`
+        },
+      }),
     })
     const {
       input,
@@ -3651,9 +3654,11 @@ test(
       settings: {},
       env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
       signal: new AbortController().signal,
-      context: async () => {
-        throw new Error('Memory access kept changing; retry the command')
-      },
+      main: mainAnswers({
+        context: async () => {
+          throw new Error('Memory access kept changing; retry the command')
+        },
+      }),
     })
 
     const input = async function* () {

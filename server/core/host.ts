@@ -61,6 +61,7 @@ import { createTitanOperations, createTitanOutage } from '#titan/operations.ts'
 import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#workers/compaction/control.ts'
 import { createSteeringDelivery } from '#workers/steering-delivery.ts'
 import { applyDecision } from './decision.ts'
+import { sessionCommand } from '#workers/session-seam.ts'
 
 export type { QueryFn } from '#workers/claude.ts'
 
@@ -1021,7 +1022,13 @@ export function createHost({
     entry.stopping = true
 
     try {
-      await entry.session?.interrupt({ cancelQueued: true })
+      await sessionCommand({
+        entry,
+        command: {
+          kind: 'interrupt',
+          cancelQueued: true,
+        },
+      })
     } catch (error) {
       entry.stopping = false
 
