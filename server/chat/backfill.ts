@@ -558,12 +558,11 @@ const pendingImports = new Map<string, Promise<void>>()
 
 export async function backfillChat({
   titanId,
-  state: stateOrRead,
+  state,
 }: {
   titanId: string
-  state: TitanState | (() => TitanState)
+  state(): TitanState
 }): Promise<void> {
-  const state = typeof stateOrRead === 'function' ? stateOrRead : () => stateOrRead
   const key = chatDir({ titanId })
   const pending = pendingImports.get(key)
 

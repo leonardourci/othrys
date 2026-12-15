@@ -298,12 +298,11 @@ export async function catchUpChat({
 
 export async function captureCurrentChat({
   titanId,
-  state: stateOrRead,
+  state,
 }: {
   titanId: string
-  state: TitanState | (() => TitanState)
+  state(): TitanState
 }): Promise<void> {
-  const state = typeof stateOrRead === 'function' ? stateOrRead : () => stateOrRead
   const card = state().cards[TITAN_CARD]
 
   if (!card) {
