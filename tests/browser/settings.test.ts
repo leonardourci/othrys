@@ -668,3 +668,51 @@ test(
     ).waitFor({ state: 'hidden' })
   },
 )
+
+test(
+  'the search count stays on the input’s line for one match, many matches and none, and highlights only the matched word',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.waitFor({ state: 'visible' })
+    const count = page.locator('.search-bar-count')
+
+    for (const [
+      query,
+      text,
+    ] of [
+        [
+          'dark',
+          /^1 match$/,
+        ],
+        [
+          'd',
+          /^\d\d matches$/,
+        ],
+        [
+          'zzzz',
+          /^0 matches$/,
+        ],
+      ] as const) {
+      await search.fill(query)
+      await count.filter({ hasText: text }).waitFor({ state: 'visible' })
+      const field = await search.boundingBox()
+      const status = await count.boundingBox()
+
+      expect(status!.y).toBeGreaterThanOrEqual(field!.y - 2)
+      expect(status!.y + status!.height).toBeLessThanOrEqual(field!.y + field!.height + 2)
+      expect(status!.x).toBeGreaterThan(field!.x)
+    }
+
+    await search.fill('dark')
+    expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
+  },
+)

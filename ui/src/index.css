@@ -36,7 +36,7 @@
   --spacing-workspace-frame: calc(100vw - --spacing(6));
   --spacing-workspace-axis-top: calc(var(--spacing-topbar-height) + --spacing(2.5));
   --spacing-oracle-excerpt: 9em;
-  --spacing-search-basis: 140px;
+  --spacing-search-basis: 100px;
   --color-background: #ffffff;
   --color-surface: #ffffff;
   --color-raised: #f5f5f5;
