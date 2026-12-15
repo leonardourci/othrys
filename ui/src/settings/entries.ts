@@ -85,19 +85,24 @@ export function searchSettings({
   entries?: SettingEntry[]
 }): SettingsMatch[] {
   const asked = tokens({ text: query })
-  const direct = new Set(asked
-    .filter(word => entries.some(entry => directText({ entry }).includes(word))))
+  const searchable = entries.map(entry => ({
+    entry,
+    text: directText({ entry }),
+  }))
+  const terms = asked.filter(word => searchable.some(({ text }) => text.includes(word)))
+  const keywords = asked.filter(word => !terms.includes(word))
 
-  return entries.flatMap(entry => {
-    const text = directText({ entry })
-    const found = asked.every(word => direct.has(word)
-      ? text.includes(word)
-      : entry.keywords.some(keyword => keyword.toLowerCase().startsWith(word)))
+  return searchable.flatMap(({
+    entry,
+    text,
+  }) => {
+    const matchesText = terms.every(word => text.includes(word))
+    const matchesKeywords = keywords.every(word => entry.keywords.some(keyword => keyword.toLowerCase().startsWith(word)))
 
-    return found ? [
+    return matchesText && matchesKeywords ? [
       {
         entry,
-        terms: asked.filter(word => direct.has(word)),
+        terms,
       },
     ] : []
   })

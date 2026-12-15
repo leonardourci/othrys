@@ -565,6 +565,8 @@ test(
     ]))
     expect(new Set(ids).size).toBe(ids.length)
 
+    const results = searchSettings({ query: '' })
+    expect(results).toHaveLength(entries.length)
     const orders = new Set<number | undefined>()
 
     for (const [
@@ -574,6 +576,11 @@ test(
       expect(entry.title).toBeTruthy()
       expect(entry.description).toBeTruthy()
       expect(sections.has(entry['x-page']?.section)).toBe(true)
+      expect(results.find(match => match.entry.id === id)?.entry).toMatchObject({
+        label: entry.title,
+        description: entry.description,
+        section: entry['x-page']?.section,
+      })
       const order = entry['x-page']?.order
       expect(
         Number.isInteger(order),

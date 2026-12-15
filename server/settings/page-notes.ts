@@ -19,6 +19,12 @@ const TEXT_SIZE = [
 
 const CARD_TOGGLES = ['expand']
 
+const DESKTOP_UPDATE_KEYWORDS = [
+  'mac',
+  'desktop',
+  'update',
+]
+
 interface PageText extends Omit<PageNote, 'order'> {
   title: string
   examples?: string[]
@@ -328,31 +334,19 @@ const PAGE_TEXT: Record<string, PageText> = {
     title: 'Refresh Mac app after source upgrades',
     section: 'about',
     icon: 'settings',
-    keywords: [
-      'mac',
-      'desktop',
-      'update',
-    ],
+    keywords: DESKTOP_UPDATE_KEYWORDS,
   },
   desktopUpdates: {
     title: 'Automatic Mac app updates',
     section: 'about',
     icon: 'settings',
-    keywords: [
-      'mac',
-      'desktop',
-      'update',
-    ],
+    keywords: DESKTOP_UPDATE_KEYWORDS,
   },
   desktopUpdateChannel: {
     title: 'Mac app update channel',
     section: 'about',
     icon: 'settings',
-    keywords: [
-      'mac',
-      'desktop',
-      'update',
-    ],
+    keywords: DESKTOP_UPDATE_KEYWORDS,
   },
   desktopStopOnQuit: {
     title: 'Stop Othrys when quitting the app',
