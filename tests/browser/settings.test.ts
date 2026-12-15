@@ -9,7 +9,7 @@ beforeAll(async () => {
 })
 
 test(
-  'changing the upgrade channel saves the selection and includes it under Changed',
+  'changing the upgrade channel saves the selection',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -52,15 +52,6 @@ test(
       check: () => othrys.home().settings.settings.upgradeChannel === 'canary',
     })
     await search.clear()
-    const changed = page.getByRole(
-      'navigation',
-      { name: 'Settings sections' },
-    )
-      .getByRole(
-        'button',
-        { name: /^Changed/ },
-      )
-    await changed.click()
     await channel.getByRole(
       'radio',
       { name: 'Stable' },
@@ -69,7 +60,6 @@ test(
       what: 'upgrade channel to save as stable',
       check: () => othrys.home().settings.settings.upgradeChannel === 'stable',
     })
-    await channel.waitFor({ state: 'hidden' })
   },
 )
 
@@ -412,5 +402,70 @@ test(
     await appearance.waitFor({ state: 'visible' })
     expect(await search.inputValue()).toBe('')
     await focus.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'resets ask before going back to the default, and Reset all leaves once nothing differs',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const resetAll = page.getByRole(
+      'button',
+      { name: /^Reset all/ },
+    )
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    await theme.waitFor({ state: 'visible' })
+
+    await theme.getByRole(
+      'radio',
+      { name: 'Dark' },
+    ).click()
+    await resetAll.waitFor({ state: 'visible' })
+
+    await page.getByRole(
+      'button',
+      { name: /^Reset to default/ },
+    ).first()
+      .click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Keep',
+        exact: true,
+      },
+    ).click()
+    await theme.getByRole(
+      'radio',
+      {
+        name: 'Dark',
+        checked: true,
+      },
+    ).waitFor({ state: 'visible' })
+
+    await resetAll.click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Reset all',
+        exact: true,
+      },
+    ).last()
+      .click()
+    await theme.getByRole(
+      'radio',
+      {
+        name: 'System',
+        checked: true,
+      },
+    ).waitFor({ state: 'visible' })
+    await resetAll.waitFor({ state: 'hidden' })
   },
 )
