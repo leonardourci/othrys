@@ -4,6 +4,138 @@
   "type": "object",
   "description": "Every Othrys setting. Unknown fields are preserved for compatibility with newer versions. Othrys validates known fields, applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.",
   "additionalProperties": true,
+  "x-sections": [
+    {
+      "id": "voice",
+      "label": "Voice",
+      "icon": "mic",
+      "note": "Speak into any composer. Transcription runs on your chosen server."
+    },
+    {
+      "id": "appearance",
+      "label": "Appearance",
+      "icon": "theme"
+    },
+    {
+      "id": "layout",
+      "label": "Layout",
+      "icon": "columns",
+      "note": "Save widths and resize this Titan."
+    },
+    {
+      "id": "cards",
+      "label": "Cards and chat",
+      "icon": "cards"
+    },
+    {
+      "id": "titan",
+      "label": "Titan",
+      "icon": "titan"
+    },
+    {
+      "id": "accounts",
+      "label": "Accounts",
+      "icon": "you",
+      "note": "Claude Code and Codex logins from homes you already use. Titan can also add one for you."
+    },
+    {
+      "id": "routine",
+      "label": "Routine helper",
+      "icon": "helper"
+    },
+    {
+      "id": "reviews",
+      "label": "Rechecks",
+      "icon": "reminder"
+    },
+    {
+      "id": "agent",
+      "label": "Titan defaults",
+      "icon": "model",
+      "note": "What a new Titan starts with. Existing Titans and worker dispatch keep their choices."
+    },
+    {
+      "id": "dispatch",
+      "label": "Titan dispatch",
+      "icon": "dispatch",
+      "note": "Which agent and which login each worker gets. Titan can update these settings and records each change in chat."
+    },
+    {
+      "id": "logs",
+      "label": "Logs",
+      "icon": "logs",
+      "note": "Timestamped lines on this machine for debugging Othrys: what each action did, how long it took and how much memory the server used. Read them from the home’s logs folder."
+    },
+    {
+      "id": "access",
+      "label": "Access",
+      "icon": "world",
+      "note": "Othrys listens only on this computer. A name listed here, such as the one tailscale serve answers on, opens it from your other devices without a password."
+    },
+    {
+      "id": "about",
+      "label": "About",
+      "icon": "about"
+    }
+  ],
+  "x-widgets": {
+    "resetWidths": {
+      "type": "object",
+      "description": "Restore saved widths in every Titan.",
+      "title": "Reset widths",
+      "x-page": {
+        "section": "layout",
+        "order": 6,
+        "icon": "reset",
+        "widget": "reset-widths",
+        "keywords": [
+          "restore",
+          "default",
+          "size"
+        ]
+      }
+    },
+    "titanAgent": {
+      "type": "object",
+      "description": "The provider and named account a new Titan starts on.",
+      "title": "Starting account",
+      "x-page": {
+        "section": "agent",
+        "order": 14,
+        "icon": "agent",
+        "widget": "starting-account",
+        "keywords": [
+          "defaults",
+          "login",
+          "provider",
+          "orchestrator",
+          "opus",
+          "sonnet",
+          "codex",
+          "claude",
+          "fast"
+        ]
+      }
+    },
+    "version": {
+      "type": "object",
+      "description": "The running build and whether a newer Othrys is available.",
+      "title": "Version and upgrade",
+      "x-page": {
+        "section": "about",
+        "order": 22,
+        "icon": "about",
+        "widget": "about",
+        "keywords": [
+          "update",
+          "release",
+          "build",
+          "license",
+          "credits"
+        ]
+      }
+    }
+  },
   "properties": {
     "$schema": {
       "type": "string",
@@ -59,6 +191,22 @@
                 "never"
               ]
             }
+          },
+          "title": "Voice input",
+          "x-page": {
+            "section": "voice",
+            "order": 0,
+            "icon": "mic",
+            "widget": "voice",
+            "keywords": [
+              "microphone",
+              "speech",
+              "audio",
+              "transcription",
+              "Cohere",
+              "download",
+              "language"
+            ]
           }
         },
         "theme": {
@@ -69,28 +217,87 @@
             "light",
             "dark"
           ],
-          "default": "system"
+          "default": "system",
+          "title": "Theme",
+          "x-page": {
+            "section": "appearance",
+            "order": 1,
+            "icon": "theme",
+            "widget": "theme",
+            "keywords": [
+              "color",
+              "night",
+              "mode",
+              "appearance"
+            ]
+          }
         },
         "fontSize": {
           "type": "integer",
           "description": "Cards and their tags, columns, menus and labels.",
           "minimum": 12,
           "maximum": 20,
-          "default": 14
+          "default": 14,
+          "title": "Interface text size",
+          "x-page": {
+            "section": "appearance",
+            "order": 2,
+            "icon": "text-size",
+            "widget": "text-size",
+            "keywords": [
+              "font",
+              "bigger",
+              "smaller",
+              "zoom",
+              "scale",
+              "readable"
+            ]
+          }
         },
         "chatFontSize": {
           "type": "integer",
           "description": "Messages in Titan’s chat and in task conversations. Task mentions, skills, commands, links and images scale with the text.",
           "minimum": 12,
           "maximum": 22,
-          "default": 16
+          "default": 16,
+          "title": "Chat text size",
+          "x-page": {
+            "section": "appearance",
+            "order": 3,
+            "icon": "comment",
+            "widget": "chat-text-size",
+            "keywords": [
+              "font",
+              "bigger",
+              "smaller",
+              "zoom",
+              "scale",
+              "readable"
+            ]
+          }
         },
         "codeFontSize": {
           "type": "integer",
           "description": "Code blocks, commands and diffs.",
           "minimum": 10,
           "maximum": 20,
-          "default": 13
+          "default": 13,
+          "title": "Code text size",
+          "x-page": {
+            "section": "appearance",
+            "order": 4,
+            "icon": "tool",
+            "widget": "code-text-size",
+            "keywords": [
+              "font",
+              "bigger",
+              "smaller",
+              "zoom",
+              "scale",
+              "readable",
+              "monospace"
+            ]
+          }
         },
         "focusMode": {
           "type": "boolean",
@@ -99,12 +306,36 @@
           "affects": [
             "global.toolDetails",
             "global.thinkingDetails"
-          ]
+          ],
+          "title": "Focus mode",
+          "x-page": {
+            "section": "cards",
+            "order": 8,
+            "icon": "focus",
+            "widget": "focus-mode",
+            "keywords": [
+              "quiet",
+              "clean",
+              "distraction"
+            ]
+          }
         },
         "lastMessageOnCards": {
           "type": "boolean",
           "description": "Show each worker’s latest message at the bottom of its card.",
-          "default": true
+          "default": true,
+          "title": "Agent updates on cards",
+          "x-page": {
+            "section": "cards",
+            "order": 7,
+            "icon": "cards",
+            "widget": "card-updates",
+            "keywords": [
+              "preview",
+              "status",
+              "progress"
+            ]
+          }
         },
         "toolDetails": {
           "type": "boolean",
@@ -112,7 +343,19 @@
           "default": false,
           "requires": [
             "global.focusMode false"
-          ]
+          ],
+          "title": "Tool call details",
+          "x-page": {
+            "section": "cards",
+            "order": 9,
+            "icon": "tool",
+            "widget": "tool-details",
+            "keywords": [
+              "commands",
+              "calls",
+              "expand"
+            ]
+          }
         },
         "thinkingDetails": {
           "type": "boolean",
@@ -120,13 +363,37 @@
           "default": false,
           "requires": [
             "global.focusMode false"
-          ]
+          ],
+          "title": "Thinking details",
+          "x-page": {
+            "section": "cards",
+            "order": 10,
+            "icon": "thinking",
+            "widget": "thinking-details",
+            "keywords": [
+              "reasoning",
+              "expand"
+            ]
+          }
         },
         "defaultTitanWidth": {
           "type": "integer",
           "description": "The chat width in pixels a new Titan starts with.",
           "minimum": 240,
-          "default": 520
+          "default": 520,
+          "title": "Titan chat width",
+          "x-page": {
+            "section": "layout",
+            "order": 5,
+            "icon": "chat-width",
+            "widget": "titan-width",
+            "keywords": [
+              "wide",
+              "narrow",
+              "size",
+              "panel"
+            ]
+          }
         },
         "titanDefaults": {
           "type": "object",
@@ -204,7 +471,22 @@
           },
           "affects": [
             "the model and effort of Titans created from now on"
-          ]
+          ],
+          "title": "Model and effort",
+          "x-page": {
+            "section": "agent",
+            "order": 15,
+            "icon": "model",
+            "widget": "titan-defaults",
+            "keywords": [
+              "defaults",
+              "orchestrator",
+              "opus",
+              "sonnet",
+              "codex",
+              "claude"
+            ]
+          }
         },
         "doneAfterHours": {
           "description": "Take finished cards off the Titan once they have been in Done this long, in hours; 0 hides them at once and off keeps them. They stay in History and the Oracle.",
@@ -221,7 +503,24 @@
               "minimum": 0,
               "maximum": 876000
             }
-          ]
+          ],
+          "title": "Hide Done cards",
+          "examples": [
+            "Off"
+          ],
+          "x-page": {
+            "section": "titan",
+            "order": 11,
+            "icon": "done",
+            "widget": "done-cards",
+            "keywords": [
+              "archive",
+              "clean",
+              "finished",
+              "completed",
+              "retention"
+            ]
+          }
         },
         "oracleRememberFilters": {
           "type": "boolean",
@@ -260,21 +559,65 @@
             "on",
             "detailed"
           ],
-          "default": "on"
+          "default": "on",
+          "title": "Logging",
+          "x-page": {
+            "section": "logs",
+            "order": 18,
+            "icon": "logs",
+            "widget": "log-level",
+            "keywords": [
+              "debug",
+              "diagnostics",
+              "performance",
+              "metrics",
+              "memory",
+              "timing",
+              "trace"
+            ]
+          }
         },
         "logDays": {
           "type": "integer",
           "description": "Days of logs kept, today included; older days are deleted automatically.",
           "minimum": 1,
           "maximum": 365,
-          "default": 7
+          "default": 7,
+          "title": "Keep logs for",
+          "x-page": {
+            "section": "logs",
+            "order": 19,
+            "icon": "log-days",
+            "widget": "log-days",
+            "keywords": [
+              "retention",
+              "days",
+              "clean",
+              "delete",
+              "storage"
+            ]
+          }
         },
         "logMaxMB": {
           "type": "integer",
           "description": "The most space the logs take together, in MB. Older days go first; today’s file stays, and past the limit it keeps only warnings and errors.",
           "minimum": 1,
           "maximum": 100000,
-          "default": 500
+          "default": 500,
+          "title": "Log size limit",
+          "x-page": {
+            "section": "logs",
+            "order": 20,
+            "icon": "log-size",
+            "widget": "log-size",
+            "keywords": [
+              "disk",
+              "space",
+              "size",
+              "megabytes",
+              "storage"
+            ]
+          }
         },
         "allowedHosts": {
           "type": "array",
@@ -286,7 +629,23 @@
             "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\\d{1,5})?$"
           },
           "uniqueItems": true,
-          "default": []
+          "default": [],
+          "title": "Allowed host names",
+          "x-page": {
+            "section": "access",
+            "order": 21,
+            "icon": "world",
+            "widget": "allowed-hosts",
+            "keywords": [
+              "tailscale",
+              "phone",
+              "remote",
+              "network",
+              "origin",
+              "domain",
+              "https"
+            ]
+          }
         },
         "androidRefreshOnUpgrade": {
           "type": "boolean",
@@ -296,12 +655,34 @@
         "desktopRefreshOnUpgrade": {
           "type": "boolean",
           "description": "After a source upgrade builds successfully on Mac, rebuild and replace an existing /Applications/Othrys.app from the same checkout. Relaunch its window without stopping the service.",
-          "default": false
+          "default": false,
+          "title": "Refresh Mac app after source upgrades",
+          "x-page": {
+            "section": "about",
+            "order": 23,
+            "icon": "settings",
+            "keywords": [
+              "mac",
+              "desktop",
+              "update"
+            ]
+          }
         },
         "desktopUpdates": {
           "type": "boolean",
           "description": "Download and install Mac app updates from GitHub Releases. Off until Developer ID signing is available. The bundled service restarts only between agent turns; existing source installations are left running.",
-          "default": false
+          "default": false,
+          "title": "Automatic Mac app updates",
+          "x-page": {
+            "section": "about",
+            "order": 24,
+            "icon": "settings",
+            "keywords": [
+              "mac",
+              "desktop",
+              "update"
+            ]
+          }
         },
         "desktopUpdateChannel": {
           "type": "string",
@@ -310,12 +691,35 @@
             "canary",
             "stable"
           ],
-          "default": "stable"
+          "default": "stable",
+          "title": "Mac app update channel",
+          "x-page": {
+            "section": "about",
+            "order": 25,
+            "icon": "settings",
+            "keywords": [
+              "mac",
+              "desktop",
+              "update"
+            ]
+          }
         },
         "desktopStopOnQuit": {
           "type": "boolean",
           "description": "Stop the Mac app’s bundled Othrys service when quitting the app. Existing installations are never stopped by the app.",
-          "default": false
+          "default": false,
+          "title": "Stop Othrys when quitting the app",
+          "x-page": {
+            "section": "about",
+            "order": 26,
+            "icon": "about",
+            "keywords": [
+              "mac",
+              "desktop",
+              "quit",
+              "service"
+            ]
+          }
         },
         "upgradeChannel": {
           "type": "string",
@@ -324,7 +728,16 @@
             "canary",
             "stable"
           ],
-          "default": "stable"
+          "default": "stable",
+          "title": "Upgrade channel",
+          "x-page": {
+            "section": "about",
+            "order": 27,
+            "icon": "upgrade",
+            "keywords": [
+              "update"
+            ]
+          }
         }
       }
     },
@@ -455,7 +868,26 @@
             ],
             "requires": [
               "accounts.<account> registered for its harness, when it names one"
-            ]
+            ],
+            "title": "Routine helper",
+            "examples": [
+              "Automatic",
+              "Off",
+              "Choose"
+            ],
+            "x-page": {
+              "section": "routine",
+              "order": 13,
+              "icon": "helper",
+              "widget": "helper",
+              "keywords": [
+                "cheaper",
+                "quota",
+                "sonnet",
+                "luna",
+                "wakes"
+              ]
+            }
           },
           "helperTurnMinutes": {
             "type": "integer",
@@ -472,17 +904,50 @@
             "default": 10,
             "affects": [
               "periodic review of this Titan’s tasks"
-            ]
+            ],
+            "title": "Recheck interval",
+            "x-page": {
+              "section": "reviews",
+              "order": 12,
+              "icon": "reminder",
+              "widget": "review-minutes",
+              "keywords": [
+                "timer",
+                "interval",
+                "minutes",
+                "often",
+                "check"
+              ]
+            }
           }
         }
       }
     },
     "dispatch": {
       "type": "object",
-      "description": "Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
+      "description": "Which agent and which login each worker and Titan gets. Titan can update these rules and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
       "affects": [
         "which harness, model and account new workers start on, and which harness and account new Titans start on"
-      ]
+      ],
+      "title": "Titan dispatch",
+      "x-page": {
+        "section": "dispatch",
+        "order": 17,
+        "icon": "dispatch",
+        "widget": "dispatch",
+        "keywords": [
+          "rules",
+          "workers",
+          "agents",
+          "models",
+          "effort",
+          "candidates",
+          "accounts",
+          "logins",
+          "quota",
+          "routing"
+        ]
+      }
     },
     "accounts": {
       "type": "object",
@@ -522,6 +987,22 @@
             "maxLength": 80
           }
         }
+      },
+      "title": "Accounts",
+      "x-page": {
+        "section": "accounts",
+        "order": 16,
+        "icon": "you",
+        "widget": "accounts",
+        "keywords": [
+          "login",
+          "provider",
+          "home",
+          "folder",
+          "register",
+          "claude",
+          "codex"
+        ]
       }
     },
     "projects": {

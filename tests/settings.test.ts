@@ -499,3 +499,46 @@ test(
     }
   },
 )
+
+interface PageEntry {
+  title?: string
+  description?: string
+  'x-page'?: {
+    section: string
+    order: number
+  }
+}
+
+test(
+  'the shipped schema gives every Settings page entry its words, a known section and its own place',
+  async () => {
+    const { readFileSync } = await import('node:fs')
+    const schema = JSON.parse(readFileSync(
+      new URL(
+        '../settings.schema.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ))
+    const sections = new Set(schema['x-sections'].map(({ id }: { id: string }) => id))
+    const entries = [
+      schema.properties.global.properties,
+      schema.properties.titans.additionalProperties.properties,
+      schema.properties,
+      schema['x-widgets'],
+    ].flatMap(group => Object.values<PageEntry>(group))
+      .filter(entry => entry['x-page'])
+
+    expect(entries.length).toBeGreaterThan(20)
+
+    for (const entry of entries) {
+      expect(entry.title).toBeTruthy()
+      expect(entry.description).toBeTruthy()
+      expect(sections.has(entry['x-page']?.section)).toBe(true)
+    }
+
+    const orders = entries.map(entry => entry['x-page']?.order)
+
+    expect(new Set(orders).size).toBe(orders.length)
+  },
+)
