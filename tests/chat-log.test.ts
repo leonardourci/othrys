@@ -536,14 +536,40 @@ test(
   },
 )
 
+async function prepareChatMigration({ titanId }: { titanId: string }) {
+  await until({
+    what: 'the initial empty chat import to finish',
+    check: () => chatRowsReady({ titanId }),
+  })
+  const folder = chatDir({ titanId })
+  const progressPath = join(
+    folder,
+    'backfill.json',
+  )
+  const recoveredPath = join(
+    folder,
+    'recovered.json',
+  )
+
+  return {
+    progressPath,
+    recoveredPath,
+    resetBackfill() {
+      rmSync(progressPath)
+      rmSync(
+        recoveredPath,
+        { force: true },
+      )
+    },
+    recoveryReady: () => chatRowsReady({ titanId }) && existsSync(recoveredPath),
+  }
+}
+
 test(
   'a first start brings earlier turns into the log before the live ones, once, with matching counts',
   async () => {
     const titan = await othrys.titan()
-    await until({
-      what: 'the initial empty chat import to finish',
-      check: () => chatRowsReady({ titanId: titan.id }),
-    })
+    const migration = await prepareChatMigration({ titanId: titan.id })
     const session = await converse({
       titan,
       turns: [
@@ -553,20 +579,6 @@ test(
         },
       ],
     })
-    const chatFolder = join(
-      othrysHome(),
-      'titans',
-      titan.id,
-      'chat',
-    )
-    const progressPath = join(
-      chatFolder,
-      'backfill.json',
-    )
-    const recoveredPath = join(
-      chatFolder,
-      'recovered.json',
-    )
     const folder = session.env.CLAUDE_CONFIG_DIR
     expect.assert(folder)
     const original = transcriptPath({
@@ -594,17 +606,17 @@ test(
           original,
           relocated,
         )
-        rmSync(progressPath)
+        migration.resetBackfill()
       },
     })
     await until({
       what: 'the backfill to find the moved transcript',
-      check: async () => chatRowsReady({ titanId: titan.id }) && existsSync(recoveredPath)
+      check: async () => migration.recoveryReady()
         && ((await chat({ titan })).lines ?? []).length === 2,
     })
 
     const progress = JSON.parse(readFileSync(
-      progressPath,
+      migration.progressPath,
       'utf8',
     )) as {
       committed: {
@@ -625,9 +637,9 @@ test(
           `${relocated}.expired`,
         )
         rmSync(chatLogPath({ titanId: titan.id }))
-        rmSync(recoveredPath)
+        rmSync(migration.recoveredPath)
         writeFileSync(
-          progressPath,
+          migration.progressPath,
           JSON.stringify({
             ...progress,
             committed: undefined,
@@ -637,7 +649,7 @@ test(
     })
     await until({
       what: 'the interrupted backfill to recover the staged reply after its transcript expired',
-      check: async () => chatRowsReady({ titanId: titan.id }) && existsSync(recoveredPath)
+      check: async () => migration.recoveryReady()
         && words({ output: await chat({ titan }) }).some(text => text.includes('answered before the log')),
     })
     renameSync(
@@ -673,13 +685,13 @@ test(
       expect.stringContaining('answered after the log'),
     ])
     const committed = readFileSync(
-      progressPath,
+      migration.progressPath,
       'utf8',
     )
     await othrys.restart({ restored: titan })
     expect((await chat({ titan })).lines).toHaveLength(4)
     expect(readFileSync(
-      progressPath,
+      migration.progressPath,
       'utf8',
     )).toBe(committed)
   },
@@ -767,10 +779,7 @@ test(
   'a missing transcript is listed as unavailable and the owner message still imports',
   async () => {
     const titan = await othrys.titan()
-    await until({
-      what: 'the initial empty chat import to finish',
-      check: () => chatRowsReady({ titanId: titan.id }),
-    })
+    const migration = await prepareChatMigration({ titanId: titan.id })
     const session = await converse({
       titan,
       turns: [
@@ -782,14 +791,6 @@ test(
     })
     const folder = session.env.CLAUDE_CONFIG_DIR
     expect.assert(folder)
-    const progressPath = join(
-      chatDir({ titanId: titan.id }),
-      'backfill.json',
-    )
-    const recoveredPath = join(
-      chatDir({ titanId: titan.id }),
-      'recovered.json',
-    )
     await othrys.restart({
       restored: titan,
       whileStopped: () => {
@@ -798,20 +799,16 @@ test(
           session: session.id,
           folder,
         }))
-        rmSync(progressPath)
-        rmSync(
-          recoveredPath,
-          { force: true },
-        )
+        migration.resetBackfill()
       },
     })
     await until({
       what: 'the owner message to import without its transcript',
-      check: async () => chatRowsReady({ titanId: titan.id }) && existsSync(recoveredPath)
+      check: async () => migration.recoveryReady()
         && words({ output: await chat({ titan }) }).includes('saved owner message'),
     })
     const progress = JSON.parse(readFileSync(
-      progressPath,
+      migration.progressPath,
       'utf8',
     )) as { sources: Record<string, { unavailable?: string }> }
 
