@@ -954,17 +954,18 @@ function logPage({
 } | undefined {
   let gap: Candidate[] = []
 
-  if (cursor === undefined) {
+  const path = threadPath({ card })
+
+  if (cursor === undefined && path && existsSync(path)) {
     const newest = newestLogSource({ titanId })
 
     if (newest?.session === undefined || newest.offset === undefined) {
       return undefined
     }
 
-    const path = threadPath({ card })
     const session = cardSessionId({ card })
 
-    if (path && session) {
+    if (session) {
       gap = transcriptRowsFrom({
         path,
         session,
@@ -984,6 +985,12 @@ function logPage({
       ],
     }),
   })
+
+  // A log with no rows yet has nothing to show; the transcript reads as it did.
+  if (cursor === undefined && !rows.found.length) {
+    return undefined
+  }
+
   const known = new Set(rows.found.map(row => row.item.id))
   const beyond = gap.filter(candidate => !known.has(candidate.item.id))
   const top = (rows.found.at(-1)?.line ?? 0) + 1

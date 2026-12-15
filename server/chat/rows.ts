@@ -24,14 +24,35 @@ function rowOf({
   line: ChatLine
   texts: Map<string, string>
 }): ThreadEntry | undefined {
-  const source = line.src
-
-  if (!source || (line.kind !== 'agent' && line.kind !== 'tool')) {
+  if (line.kind !== 'agent' && line.kind !== 'tool') {
     return undefined
   }
 
   const text = line.full ? texts.get(line.full) ?? `${line.text} [full text unavailable]` : line.text
   const tool = line.kind === 'tool'
+  const source = line.src
+
+  if (!source) {
+    // A line saved before lines kept their source shows its text and time, with no transcript position.
+    const [
+      , role = 'tool',
+      detail = text,
+    ] = /^(\w+): ([\s\S]*)$/.exec(text) ?? []
+
+    return tool ? {
+      id: line.id,
+      kind: 'tool',
+      role,
+      text: detail,
+      at: line.at,
+    } : {
+      id: line.id,
+      kind: 'message',
+      role: 'assistant',
+      text,
+      at: line.at,
+    }
+  }
 
   return {
     id: line.id,
