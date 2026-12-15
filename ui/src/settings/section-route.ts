@@ -1,6 +1,6 @@
 const LAST_SECTION = 'othrys:settings-section'
 
-export const DEFAULT_SECTION = 'titans'
+const DEFAULT_SECTION = 'titans'
 
 export const SETTINGS_PATH = /\/settings\/(?:([a-z-]+)\/)?$/
 
