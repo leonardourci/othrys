@@ -1172,8 +1172,8 @@ function readThreadPage(
   // A cursor naming a session this thread no longer pages reads no transcript.
   const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
-  const needsTranscript = thinking || saved || selectedSession || fromTranscript
-  const canReadLog = card.id === TITAN_CARD && !needsTranscript
+  const logReadable = card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
+  const canReadLog = logReadable && !thinking
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
   let loggedRows: ReturnType<typeof logPage> | undefined
   let missingHistory = false
@@ -1182,7 +1182,8 @@ function readThreadPage(
   const fromLogStart = canReadLog && firstPage
     && (!sources[0]?.path || !existsSync(sources[0].path))
 
-  if ((logCursor !== undefined || fromLogStart) && canReadLog && chatRowsReady({ titanId })) {
+  // A page the log started keeps going in the log, whatever the view shows since: the log holds no thinking traces.
+  if ((logCursor !== undefined ? logReadable : fromLogStart) && chatRowsReady({ titanId })) {
     loggedRows = logPage({
       titanId,
       card,
