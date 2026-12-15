@@ -125,7 +125,7 @@ function codexItem({
       const role = payload.role === 'developer' ? 'system' : payload.role
 
       if (role !== 'user' && role !== 'assistant' && role !== 'system') {
-        return undefined
+        break
       }
 
       return {
@@ -156,14 +156,13 @@ function codexItem({
     }
     case 'reasoning':
     case 'additional_tools':
-    case 'compaction':
       return undefined
-    default:
-      return {
-        kind: 'unsupported',
-        native: String(payload.type),
-        at,
-      }
+  }
+
+  return {
+    kind: 'unsupported',
+    native: String(payload.type),
+    at,
   }
 }
 
@@ -188,18 +187,32 @@ export const readCodexConversation: ConversationReader = ({ record }) => {
   }
 
   const history = Array.isArray(payload.replacement_history) ? payload.replacement_history : []
-  const summary = typeof payload.message === 'string' && payload.message.trim() !== '' ? payload.message : undefined
+  const kept: ConversationEntry[] = []
+  let encrypted = false
+
+  for (const item of history) {
+    const replacement = object({ value: item })
+
+    if (replacement.type === 'compaction' && replacement.encrypted_content) {
+      encrypted = true
+      continue
+    }
+
+    const retained = codexItem({ payload: replacement })
+
+    if (retained) {
+      kept.push(retained)
+    }
+  }
 
   const compaction: ConversationEntry = {
     kind: 'compaction',
     at,
-    kept: history
-      .map(item => codexItem({ payload: object({ value: item }) }))
-      .filter(item => item !== undefined),
+    kept,
   }
 
-  if (summary) {
-    compaction.summary = summary
+  if (!encrypted && typeof payload.message === 'string' && payload.message.trim() !== '') {
+    compaction.summary = payload.message
   } else {
     compaction.opaque = true
   }

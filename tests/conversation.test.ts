@@ -437,7 +437,7 @@ describe(
                     type: 'function_call',
                     call_id: 'open',
                     name: 'read',
-                    arguments: '{}',
+                    arguments: '{"path":',
                   },
                 ],
               },
@@ -460,6 +460,7 @@ describe(
         })
         expect(context[0]).not.toHaveProperty('opaque')
         expect(context[1]).toMatchObject({ blocks: [{ input: ' 123 ' }] })
+        expect(context[2]).toMatchObject({ blocks: [{ input: '{"path":' }] })
         expect(context[3]).toMatchObject({
           blocks: [
             {
@@ -491,6 +492,30 @@ describe(
         expect(context[0]).not.toHaveProperty('summary')
         expect(context[1]).toMatchObject({ role: 'user' })
         expect(context.slice(1)).toHaveLength(1)
+
+        const { context: withLabel } = readConversation({
+          records: [
+            {
+              type: 'compacted',
+              payload: {
+                message: 'Conversation compacted',
+                replacement_history: [
+                  {
+                    type: 'compaction',
+                    encrypted_content: 'encrypted',
+                  },
+                ],
+              },
+            },
+          ],
+        })
+
+        expect(withLabel).toEqual([
+          {
+            kind: 'compaction',
+            opaque: true,
+          },
+        ])
       },
     )
   },
@@ -537,6 +562,21 @@ describe(
               type: 'response_item',
               payload: { type: 'web_search_call' },
             },
+            {
+              type: 'response_item',
+              payload: {
+                type: 'compaction',
+                encrypted_content: 'encrypted',
+              },
+            },
+            {
+              type: 'response_item',
+              payload: {
+                type: 'message',
+                role: 'unknown',
+                content: 'retained',
+              },
+            },
           ],
         })
 
@@ -544,6 +584,14 @@ describe(
           {
             kind: 'unsupported',
             native: 'web_search_call',
+          },
+          {
+            kind: 'unsupported',
+            native: 'compaction',
+          },
+          {
+            kind: 'unsupported',
+            native: 'message',
           },
         ])
       },
