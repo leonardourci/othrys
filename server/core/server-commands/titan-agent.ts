@@ -25,17 +25,18 @@ export async function titanAgentCommand({
     })
   }
 
-  const agent = candidates({ value: [JSON.parse(args[0]!)] })[0]!
+  const chosen = candidates({ value: [JSON.parse(args[0]!)] })[0]!
 
-  if (agent.account) {
+  if (chosen.account) {
     // Refuses an account not registered for this harness.
     harnessAccount({
       effective: effectiveDispatch(),
-      harness: agent.harness,
-      prefer: agent.account,
+      harness: chosen.harness,
+      prefer: chosen.account,
     })
   }
 
+  let agent = chosen
   const {
     stateSeq,
   } = await withWriter({
@@ -45,6 +46,20 @@ export async function titanAgentCommand({
         state: writer.state,
         id: titanId,
       })
+
+      const before = config.titan.agent ?? writer.state.titanAgent
+
+      // Another account of the same harness keeps the model, effort, mode and Fast the choice leaves unnamed.
+      if (before && before.harness === chosen.harness && before.account !== chosen.account) {
+        agent = {
+          ...before,
+          ...chosen,
+        }
+
+        if (chosen.account === undefined) {
+          delete agent.account
+        }
+      }
 
       if (Object.hasOwn(
         writer.state.eventIds,
