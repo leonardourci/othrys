@@ -1,10 +1,11 @@
 import { statSync } from 'node:fs'
+import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { readTranscriptRecord } from '#workers/transcripts.ts'
 import { TITAN_CARD } from './identity.ts'
 import { messageReference } from './message-reference.ts'
-import { recordEntries, threadSources, type SessionEntry } from './transcripts-read.ts'
+import { recordEntries, threadSources, type SessionEntry, type ThreadEntry } from './transcripts-read.ts'
 
 // Each read holds at most this much of a transcript, whatever the file's size.
 const CHUNK_BYTES = 256 * 1024
@@ -49,6 +50,44 @@ export function nativeSources({
       boundaries: card === TITAN_CARD,
     },
   ] : [])
+}
+
+export function unavailableTranscript({ error }: { error: unknown }) {
+  return error instanceof Error && 'code' in error && [
+    'EACCES',
+    'EPERM',
+    'EISDIR',
+    'EIO',
+  ].includes(String(error.code))
+}
+
+export function availableChatRows({
+  titanId,
+  sources,
+  read,
+}: {
+  titanId: string
+  sources: NativeSource[]
+  read({ source }: { source: NativeSource }): ThreadEntry[]
+}): ThreadEntry[] {
+  return sources.flatMap(source => {
+    try {
+      return read({ source })
+    } catch (error) {
+      if (!unavailableTranscript({ error })) {
+        throw error
+      }
+
+      log({
+        level: 'warn',
+        operation: 'chat.transcript',
+        titanId,
+        error,
+      })
+
+      return []
+    }
+  })
 }
 
 function entriesOf({
