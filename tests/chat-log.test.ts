@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
@@ -3036,5 +3036,169 @@ test(
       tools: false,
       thinking: false,
     }).conversation.entries.map(entry => entry.reference)).toEqual([message.id])
+  },
+)
+
+test(
+  'a native answer arriving during the log append is visible when capture finishes',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const initial = loadTitan({ titanId: titan.id }).state
+    const card = initial.cards[TITAN_CARD]
+    expect.assert(card)
+    const path = join(
+      chatDir({ titanId: titan.id }),
+      'answer-during-append.jsonl',
+    )
+    writeFileSync(
+      path,
+      '',
+    )
+    const current = {
+      ...initial,
+      cards: {
+        ...initial.cards,
+        [TITAN_CARD]: {
+          ...card,
+          agent: {
+            provider: 'codex',
+            sessionId: 'answer-during-append',
+            transcriptPath: path,
+          },
+        },
+      },
+    }
+    const question = 'Which answer arrived during the append?'
+    const answer = 'The answer captured before the page is returned.'
+    await appendChat({
+      titanId: titan.id,
+      entries: [
+        {
+          id: 'append-owner',
+          at: '2026-12-15T10:00:00.000Z',
+          kind: 'owner',
+          text: question,
+        },
+      ],
+    })
+    let arriving = false
+
+    const state = () => {
+      if (arriving) {
+        arriving = false
+        queueMicrotask(() => writeFileSync(
+          path,
+          JSON.stringify({
+            type: 'response_item',
+            timestamp: '2026-12-15T10:00:01.000Z',
+            payload: {
+              type: 'message',
+              id: 'append-native-answer',
+              role: 'assistant',
+              phase: 'final_answer',
+              content: [
+                {
+                  type: 'output_text',
+                  text: answer,
+                },
+              ],
+            },
+          }) + '\n',
+        ))
+      }
+
+      return current
+    }
+
+    const capturing = captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })
+    arriving = true
+    await capturing
+    expect(readChat({ titanId: titan.id }).lines.map(line => line.text)).toEqual([
+      question,
+      answer,
+    ])
+    const socket = await titan.page()
+
+    try {
+      const opened = await socket.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect(opened.thread.conversation?.entries.map(entry => entry.text)).toEqual([
+        question,
+        answer,
+      ])
+    } finally {
+      socket.close()
+    }
+  },
+)
+
+test(
+  'capture stops with the last source observation when the transcript never settles',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const initial = loadTitan({ titanId: titan.id }).state
+    const card = initial.cards[TITAN_CARD]
+    expect.assert(card)
+    const path = join(
+      chatDir({ titanId: titan.id }),
+      'changing-transcript.jsonl',
+    )
+    writeFileSync(
+      path,
+      '',
+    )
+    const current = {
+      ...initial,
+      cards: {
+        ...initial.cards,
+        [TITAN_CARD]: {
+          ...card,
+          agent: {
+            provider: 'codex',
+            sessionId: 'changing-transcript',
+            transcriptPath: path,
+          },
+        },
+      },
+    }
+
+    const state = () => {
+      const offset = readFileSync(path).length
+      appendFileSync(
+        path,
+        JSON.stringify({
+          type: 'response_item',
+          timestamp: '2026-12-15T10:00:00.000Z',
+          payload: {
+            type: 'message',
+            id: `changing-answer-${offset}`,
+            role: 'assistant',
+            content: [
+              {
+                type: 'output_text',
+                text: 'The transcript is still changing.',
+              },
+            ],
+          },
+        }) + '\n',
+      )
+
+      return current
+    }
+
+    await expect(captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })).rejects.toMatchObject({
+      code: 'THREAD_SUPERSEDED',
+      cause: expect.stringContaining(path),
+    })
   },
 )
