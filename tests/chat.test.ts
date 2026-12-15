@@ -3125,7 +3125,11 @@ test.each([
     expect(fresh.resumed).toBe(false)
     await until({
       what: 'the reason Claude started fresh',
-      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text?.includes(reason)) ?? false,
+      check: () => {
+        const messages = loadTitan({ titanId: titan.id }).state.titanMessages
+
+        return messages?.some(message => message.text?.includes(reason)) ?? false
+      },
     })
     page.close()
   },

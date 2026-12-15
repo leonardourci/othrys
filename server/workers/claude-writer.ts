@@ -167,7 +167,7 @@ export function writeClaudeSession({
   })
   const skipped = new Set<string>()
 
-  const supported = (block: ConversationBlock) => {
+  const supported = ({ block }: { block: ConversationBlock }) => {
     if (block.type !== 'opaque') {
       return true
     }
@@ -185,26 +185,26 @@ export function writeClaudeSession({
     }
 
     const source = entry.kind === 'message' ? entry.blocks : entry.extra ?? []
-    const blocks = source.filter(supported).map(block => {
+    const blocks = source.filter(block => supported({ block })).map(block => {
       if (block.type !== 'tool_result') {
         return block
       }
 
       return {
         ...block,
-        output: block.output.filter(supported),
+        output: block.output.filter(part => supported({ block: part })),
       }
     })
 
     if (entry.kind === 'compaction') {
-      const extra = blocks.filter(block => {
+      const extra = blocks.flatMap(block => {
         if (block.type === 'image') {
-          return true
+          return [block]
         }
 
         skipped.add(block.type)
 
-        return false
+        return []
       })
 
       return [
