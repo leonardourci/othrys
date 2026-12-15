@@ -14,7 +14,10 @@ function image({ value }: { value: Record<string, unknown> }): ConversationConte
   const url = transcriptString({ value: source.url })
 
   if (!data && !url) {
-    return { type: 'opaque', native: 'image' }
+    return {
+      type: 'opaque',
+      native: 'image',
+    }
   }
 
   return {
@@ -60,7 +63,10 @@ function block({ raw }: { raw: unknown }): ConversationBlock | undefined {
   switch (value.type) {
     case 'tool_use':
       if (typeof value.id !== 'string' || !value.id || typeof value.name !== 'string' || !value.name) {
-        return { type: 'opaque', native: value.type }
+        return {
+          type: 'opaque',
+          native: value.type,
+        }
       }
 
       return {
@@ -71,7 +77,10 @@ function block({ raw }: { raw: unknown }): ConversationBlock | undefined {
       }
     case 'tool_result': {
       if (typeof value.tool_use_id !== 'string' || !value.tool_use_id) {
-        return { type: 'opaque', native: value.type }
+        return {
+          type: 'opaque',
+          native: value.type,
+        }
       }
 
       const output = contentParts({ content: value.content })

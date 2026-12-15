@@ -9,7 +9,10 @@ function image({ value }: { value: Record<string, unknown> }): ConversationConte
   const url = typeof value.image_url === 'string' ? value.image_url : undefined
 
   if (!url) {
-    return { type: 'opaque', native: 'input_image' }
+    return {
+      type: 'opaque',
+      native: 'input_image',
+    }
   }
 
   const data = DATA_URL.exec(url)
@@ -68,12 +71,21 @@ function parsedInput({ text }: { text: unknown }): unknown {
   }
 }
 
-function toolBlock({ payload, role }: { payload: Record<string, unknown>, role: 'assistant' | 'user' }): ConversationBlock {
+function toolBlock({
+  payload,
+  role,
+}: {
+  payload: Record<string, unknown>
+  role: 'assistant' | 'user'
+}): ConversationBlock {
   const id = transcriptString({ value: payload.call_id })
   const native = String(payload.type)
 
   if (!id) {
-    return { type: 'opaque', native }
+    return {
+      type: 'opaque',
+      native,
+    }
   }
 
   if (role === 'user') {
@@ -87,7 +99,10 @@ function toolBlock({ payload, role }: { payload: Record<string, unknown>, role: 
   const tool = transcriptString({ value: payload.name })
 
   if (!tool) {
-    return { type: 'opaque', native }
+    return {
+      type: 'opaque',
+      native,
+    }
   }
 
   return {
@@ -131,7 +146,12 @@ function codexItem({
         kind: 'message',
         role,
         at,
-        blocks: [toolBlock({ payload, role })],
+        blocks: [
+          toolBlock({
+            payload,
+            role,
+          }),
+        ],
       }
     }
     default:

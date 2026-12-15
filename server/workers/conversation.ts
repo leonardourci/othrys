@@ -107,9 +107,16 @@ function effectiveContext({ entries }: { entries: ConversationEntry[] }): Conver
     return entries
   }
 
-  const { kept = [], ...boundary } = compaction
+  const {
+    kept = [],
+    ...boundary
+  } = compaction
 
-  return [boundary, ...kept, ...entries.slice(start + 1)]
+  return [
+    boundary,
+    ...kept,
+    ...entries.slice(start + 1),
+  ]
 }
 
 export function buildConversation({ entries: read }: {
@@ -129,6 +136,7 @@ export function buildConversation({ entries: read }: {
       } else {
         entries.push({ ...entry })
       }
+
       continue
     }
 

@@ -55,7 +55,10 @@ export function readConversation({
 
   for (const record of records) {
     for (const read of conversationReaders) {
-      const entry = read({ record, subagent })
+      const entry = read({
+        record,
+        subagent,
+      })
 
       if (entry) {
         entries.push(entry)
