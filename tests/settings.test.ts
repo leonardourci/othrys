@@ -607,6 +607,13 @@ test(
     expect(labels({ query: 'routing' })).toContain('Titan dispatch')
     expect(labels({ query: 'settings' })).toContain('Titan dispatch')
     expect(labels({ query: 'restore widths' })).toContain('Reset widths')
+    expect(labels({ query: 'model' })).not.toContain('Titan dispatch')
+    expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
+      {
+        entry: { label: 'Interface text size' },
+        terms: ['interface'],
+      },
+    ])
   },
 )
 

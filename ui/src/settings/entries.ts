@@ -24,14 +24,14 @@ const optionsOf = ({ schema }: { schema: SettingSchema }) => {
   }))
 }
 
-const entryOf = ({
-  entry: [
-    id,
-    schema,
-  ],
+const entriesOf = ({
+  schemas,
 }: {
-  entry: [string, SettingSchema]
-}): SettingEntry[] => {
+  schemas: Record<string, SettingSchema>
+}): SettingEntry[] => Object.entries(schemas).flatMap(([
+  id,
+  schema,
+]) => {
   const page = schema['x-page']
 
   if (!page || !schema.title || !schema.description) {
@@ -48,7 +48,7 @@ const entryOf = ({
       examples: schema.examples ?? [],
     },
   ]
-}
+})
 
 const SCHEMAS: Record<string, SettingSchema>[] = [
   GLOBAL_SCHEMA,
@@ -58,7 +58,7 @@ const SCHEMAS: Record<string, SettingSchema>[] = [
 ]
 
 export const SETTINGS_ENTRIES: SettingEntry[] = SCHEMAS
-  .flatMap(schemas => Object.entries(schemas).flatMap(entry => entryOf({ entry })))
+  .flatMap(schemas => entriesOf({ schemas }))
   .sort((
     a,
     b,

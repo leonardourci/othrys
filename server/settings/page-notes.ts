@@ -17,8 +17,6 @@ const TEXT_SIZE = [
   'readable',
 ]
 
-const CARD_TOGGLES = ['expand']
-
 const DESKTOP_UPDATE_KEYWORDS = [
   'mac',
   'desktop',
@@ -137,7 +135,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     keywords: [
       'commands',
       'calls',
-      ...CARD_TOGGLES,
+      'expand',
     ],
   },
   thinkingDetails: {
@@ -147,7 +145,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'thinking-details',
     keywords: [
       'reasoning',
-      ...CARD_TOGGLES,
+      'expand',
     ],
   },
   doneAfterHours: {
