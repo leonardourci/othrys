@@ -33,6 +33,7 @@ import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { mainAnswers, sessionCommand, withCursors } from './session-seam.ts'
+import { logMessageHops, ownerSentAt, type MessageHop } from './message-hops.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -664,6 +665,7 @@ export function createLiveSessions({
       const compactionIds = new Map<string, string>()
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
+      let hop: MessageHop | undefined
 
       for await (const { event: received } of withCursors({
         events: entry.session.run({ input: input() }),
@@ -672,6 +674,18 @@ export function createLiveSessions({
 
         if (received === 'working' && turnStarted === undefined) {
           turnStarted = performance.now()
+
+          if (hop) {
+            logMessageHops({
+              hop,
+              titanId: currentOwner().titanId,
+              key,
+              card: card.id,
+              started: Date.now(),
+            })
+            hop = undefined
+          }
+
           log({
             operation: 'turn.start',
             titanId: currentOwner().titanId,
@@ -727,6 +741,33 @@ export function createLiveSessions({
 
         const refused = receipt?.phase === 'refused'
         const confirmed = receipt?.phase === 'confirmed' ? receipt : undefined
+
+        if (receipt?.phase === 'taken') {
+          const sentAt = ownerSentAt({
+            titanId: currentOwner().titanId,
+            card: card.id,
+            inputId: receipt.inputId,
+          })
+
+          if (sentAt !== undefined) {
+            const taken = {
+              sentAt,
+              takenAt: Date.now(),
+              inputId: receipt.inputId,
+            }
+
+            if (turnStarted === undefined) {
+              hop = taken
+            } else {
+              logMessageHops({
+                hop: taken,
+                titanId: currentOwner().titanId,
+                key,
+                card: card.id,
+              })
+            }
+          }
+        }
 
         if (receipt && (refused || receipt.phase === 'taken')) {
           log({
