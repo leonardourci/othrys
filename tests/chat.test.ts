@@ -348,7 +348,9 @@ test(
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
     expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
-    const refresh = before.received[0]?.split('\n').find(line => line.startsWith('Refresh:'))
+    const refreshLines = before.received[0]?.split('\n').filter(line => line.startsWith('Refresh:'))
+    expect(refreshLines).toHaveLength(1)
+    const refresh = refreshLines?.[0]
     expect(refresh).toContain(memoryPath({ file: `titans/${titan.id}.md` }))
     expect(refresh).toContain('othrys-use-cli')
     expect(refresh).toContain('othrys-orchestrate')
@@ -3236,7 +3238,9 @@ test.each([
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
     expect(snapshot).toContain('titan.log')
-    const refresh = snapshot?.split('\n').find(line => line.startsWith('Refresh:'))
+    const refreshLines = snapshot?.split('\n').filter(line => line.startsWith('Refresh:'))
+    expect(refreshLines).toHaveLength(1)
+    const refresh = refreshLines?.[0]
     expect(refresh).toContain(memory)
     expect(snapshot).not.toContain('Private memory that stays on disk.')
     expect(refresh).toContain('othrys-use-cli')
