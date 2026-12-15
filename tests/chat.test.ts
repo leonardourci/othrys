@@ -2992,6 +2992,123 @@ test(
 )
 
 test(
+  'switching Titan from Codex to Claude resumes a Claude session that holds the Codex conversation and says so',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      text: 'remember the codename',
+      reply: 'Noted: Bluebird.',
+    })
+    await sendToTitan({
+      titan,
+      text: 'remember the codename',
+    })
+    await until({
+      what: 'Codex to answer',
+      check: () => othrys.codex.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.answered === 1),
+    })
+    await chooseAgent({
+      page,
+      agent: {},
+    })
+    await sendToTitan({
+      titan,
+      text: 'what was it?',
+    })
+    await until({
+      what: 'Claude to hear the next message',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.endsWith('what was it?'))),
+    })
+    const claude = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
+    expect(claude.resumed).toBe(true)
+    const written = readFileSync(
+      transcriptPath({
+        cwd: claude.cwd,
+        session: claude.id,
+        folder: claude.env.CLAUDE_CONFIG_DIR,
+      }),
+      'utf8',
+    )
+    expect(written).toContain('remember the codename')
+    expect(written).toContain('Noted: Bluebird.')
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages!.some(message => message.text?.startsWith('Carried the previous agent'))).toBe(true)
+    page.close()
+  },
+)
+
+test(
+  'switching Titan from Codex to Claude never blocks when the Codex summary is encrypted and says the conversation was not carried',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      text: 'before the encrypted summary',
+      reply: 'Seen.',
+    })
+    await sendToTitan({
+      titan,
+      text: 'before the encrypted summary',
+    })
+    await until({
+      what: 'Codex to answer',
+      check: () => othrys.codex.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.answered === 1),
+    })
+    const codex = othrys.codex.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
+    appendFileSync(
+      join(
+        codex.env.CODEX_HOME!,
+        'sessions',
+        `${codex.id}.jsonl`,
+      ),
+      `${JSON.stringify({
+        type: 'compacted',
+        timestamp: new Date().toISOString(),
+        payload: {
+          message: '',
+          replacement_history: [
+            {
+              type: 'compaction',
+              encrypted_content: 'gAAAA',
+            },
+          ],
+        },
+      })}\n`,
+    )
+    await chooseAgent({
+      page,
+      agent: {},
+    })
+    await sendToTitan({
+      titan,
+      text: 'carry on',
+    })
+    await until({
+      what: 'Claude to hear the message',
+      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.endsWith('carry on'))),
+    })
+    const fresh = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
+    expect(fresh.resumed).toBe(false)
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages!.some(message => message.text?.includes('compaction summary is encrypted'))).toBe(true)
+    page.close()
+  },
+)
+
+test(
   'a queued operation recap waits for a later operation and keeps the first stop boundary',
   async () => {
     const titan = await othrys.titan()

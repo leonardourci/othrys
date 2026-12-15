@@ -1,5 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { describe, expect, test } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, onTestFinished, test } from 'vitest'
+import { writeClaudeSession } from '#workers/claude-writer.ts'
 import { readConversation } from '#workers/transcripts.ts'
 
 const records = ({ name }: { name: string }) => readFileSync(
@@ -703,3 +706,133 @@ describe(
     )
   },
 )
+
+describe(
+  'a Claude session written from a conversation',
+  () => {
+    const written = ({ budget }: { budget: number }) => {
+      const folder = mkdtempSync(join(
+        tmpdir(),
+        'othrys-writer-',
+      ))
+      onTestFinished(() => rmSync(
+        folder,
+        {
+          recursive: true,
+          force: true,
+        },
+      ))
+      const result = writeClaudeSession({
+        context: read({ name: 'codex-local' }).context,
+        budget,
+        cwd: '/tmp/writer-cwd',
+        folder,
+      })
+
+      return {
+        ...result,
+        back: readConversation({
+          records: readFileSync(
+            result.path,
+            'utf8',
+          ).trim()
+            .split('\n')
+            .map(line => JSON.parse(line)),
+        }),
+      }
+    }
+
+    test(
+      'reads back as the same context, with the summary first and calls paired to results',
+      () => {
+        const { back } = written({ budget: 100_000 })
+
+        expect(back.context[0]).toMatchObject({
+          kind: 'compaction',
+          summary: 'Summary: patched a file.',
+        })
+        expect(back.context.slice(1)).toMatchObject([
+          {
+            role: 'user',
+            blocks: [{ text: 'what is this' }],
+          },
+          {
+            role: 'assistant',
+            blocks: [{ text: 'continuing' }],
+          },
+        ])
+        expect(back.unpaired).toEqual({
+          calls: [],
+          results: [],
+        })
+      },
+    )
+
+    test(
+      'over the budget it drops the oldest whole messages and never a half of a call and its result',
+      () => {
+        const { back } = written({ budget: 1 })
+
+        expect(back.context.map(entry => entry.kind)).toEqual(['compaction'])
+        expect(back.unpaired).toEqual({
+          calls: [],
+          results: [],
+        })
+      },
+    )
+
+    test(
+      'drops a result whose call the context cut off',
+      () => {
+        const { back } = written({ budget: 100_000 })
+
+        expect(JSON.stringify(back.entries)).not.toContain('call_gone')
+      },
+    )
+
+    test(
+      'names what it cannot carry',
+      () => {
+        const { skipped } = writtenWithUnsupported()
+
+        expect(skipped).toEqual(['web_search_call'])
+      },
+    )
+  },
+)
+
+function writtenWithUnsupported() {
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'othrys-writer-',
+  ))
+  onTestFinished(() => rmSync(
+    folder,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
+
+  return writeClaudeSession({
+    context: [
+      {
+        kind: 'unsupported',
+        native: 'web_search_call',
+      },
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [
+          {
+            type: 'text',
+            text: 'hi',
+          },
+        ],
+      },
+    ],
+    budget: 100_000,
+    cwd: '/tmp/writer-cwd',
+    folder,
+  })
+}
