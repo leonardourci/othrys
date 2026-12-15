@@ -2213,6 +2213,17 @@ test(
     expect(messages(whole)).toHaveLength(115)
     expect(whole.older).toBeUndefined()
     expect(whole.lines).toEqual(reverse)
+    const wholeForward = await chat({
+      titan,
+      args: [
+        '--after',
+        '0',
+        '--limit',
+        '115',
+      ],
+    })
+    expect(wholeForward.newer).toBeUndefined()
+    expect(wholeForward.lines).toEqual(reverse)
 
     for (const kind of [
       'tool',
@@ -2268,6 +2279,14 @@ test(
       })
       expect(forwardAgain.lines).toHaveLength(1)
       expect(forwardAgain.lines[0]).not.toBe(forward.lines[0])
+      const matching = entries.flatMap((
+        entry,
+        index,
+      ) => entry.kind === kind ? [String(index + 1)] : [])
+      expect(back.lines[0].split(' ')[0]).toBe(matching.at(-1))
+      expect(backAgain.lines[0].split(' ')[0]).toBe(matching.at(-2))
+      expect(forward.lines[0].split(' ')[0]).toBe(matching[0])
+      expect(forwardAgain.lines[0].split(' ')[0]).toBe(matching[1])
     }
 
     const beforeTools = reverse.find(line => line.endsWith('owner message 58'))?.split(' ')[0]

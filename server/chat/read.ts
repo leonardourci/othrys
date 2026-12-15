@@ -6,6 +6,10 @@ import { chatLogPath, outputsPath, outputPointer, parseChatLine, readAt, type Ch
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
 const CHAT_PAGE_MAX = 500
+const MESSAGE_KINDS: ChatKind[] = [
+  'owner',
+  'agent',
+]
 
 export interface ChatQuery {
   titanId: string
@@ -183,8 +187,7 @@ export function readChat({
     CHAT_PAGE_MAX,
   )
   const accept = ({ line }: { line: ChatLine }) => (!kinds || kinds.includes(line.kind))
-  const messages = kinds === undefined || kinds.includes('owner') || kinds.includes('agent')
-  const counts = ({ line }: { line: ChatLine }) => !messages || line.kind === 'owner' || line.kind === 'agent'
+  const countMessages = kinds === undefined || kinds.some(kind => MESSAGE_KINDS.includes(kind))
   let fd: number
 
   try {
@@ -205,6 +208,20 @@ export function readChat({
     const lines: ChatLine[] = []
     let count = 0
 
+    function addToPage({ line }: { line: ChatLine }): boolean {
+      if (!countMessages || MESSAGE_KINDS.includes(line.kind)) {
+        if (count === wanted) {
+          return false
+        }
+
+        count += 1
+      }
+
+      lines.push(line)
+
+      return true
+    }
+
     if (after !== undefined) {
       const start = after === 0 ? 0 : offsetOf({
         fd,
@@ -222,13 +239,10 @@ export function readChat({
           continue
         }
 
-        if (counts({ line }) && count === wanted) {
+        if (!addToPage({ line })) {
           newer = lines.at(-1)?.n
           break
         }
-
-        lines.push(line)
-        count += Number(counts({ line }))
       }
 
       return {
@@ -280,15 +294,14 @@ export function readChat({
           continue
         }
 
-        if (counts({ line }) && count === wanted) {
-          older = lines[0]?.n
+        if (!addToPage({ line })) {
+          older = lines.at(-1)?.n
           break
         }
-
-        lines.unshift(line)
-        count += Number(counts({ line }))
       }
     }
+
+    lines.reverse()
 
     return {
       lines,
