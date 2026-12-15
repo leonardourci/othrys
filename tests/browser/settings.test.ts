@@ -626,3 +626,130 @@ test(
     await resetAll.waitFor({ state: 'hidden' })
   },
 )
+
+test(
+  'search groups section and description matches, and clearing returns to the previous section',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    await theme.waitFor({ state: 'visible' })
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('access')
+    await page.getByRole(
+      'region',
+      {
+        name: 'Access',
+        exact: true,
+      },
+    ).getByText(
+      'Allowed host names',
+      { exact: true },
+    )
+      .waitFor({ state: 'visible' })
+    await page.getByRole(
+      'region',
+      {
+        name: 'Titans',
+        exact: true,
+      },
+    ).getByText(
+      'Model and effort',
+      { exact: true },
+    )
+      .waitFor({ state: 'visible' })
+
+    await search.fill('Debugging')
+    const debugging = page.getByRole(
+      'region',
+      { name: 'Debugging Othrys' },
+    )
+
+    for (const label of [
+      'Logging',
+      'Keep logs for',
+      'Log size limit',
+    ]) {
+      await debugging.getByText(
+        label,
+        { exact: true },
+      ).waitFor({ state: 'visible' })
+    }
+
+    await theme.waitFor({ state: 'hidden' })
+
+    await search.clear()
+    await theme.waitFor({ state: 'visible' })
+    await page.getByText(
+      'Log size limit',
+      { exact: true },
+    ).waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'the search count stays on the input’s line for one match, many matches and none, and highlights only the matched word',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.waitFor({ state: 'visible' })
+    const searchBar = page.getByRole(
+      'search',
+      { name: 'Search settings' },
+    )
+
+    for (const [
+      query,
+      text,
+    ] of [
+        [
+          'dark',
+          /^1 match$/,
+        ],
+        [
+          'd',
+          /^\d\d matches$/,
+        ],
+        [
+          'zzzz',
+          /^0 matches$/,
+        ],
+      ] as const) {
+      await search.fill(query)
+      const count = searchBar.getByText(text)
+      await count.waitFor({ state: 'visible' })
+      const field = await search.boundingBox()
+      const status = await count.boundingBox()
+
+      if (!field || !status) {
+        throw new Error(`Missing search input or count for "${query}"`)
+      }
+
+      expect(status.y).toBeGreaterThanOrEqual(field.y - 2)
+      expect(status.y + status.height).toBeLessThanOrEqual(field.y + field.height + 2)
+      expect(status.x).toBeGreaterThanOrEqual(field.x + field.width)
+
+      if (query === 'dark') {
+        expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
+      }
+    }
+  },
+)
