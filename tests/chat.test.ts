@@ -15,6 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { withWriter } from '#core/writer.ts'
+import { transcriptPath } from '#workers/claude.ts'
 import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
@@ -2763,6 +2764,157 @@ test(
       'second after the change',
     ])
     expect(lastRan({ titanId: titan.id })).toMatchObject({ effort: 'low' })
+    page.close()
+  },
+)
+
+test(
+  'switching Titan to another account of the same harness resumes the same session from a copy of its data and keeps its effort',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const other = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-other',
+    )
+    mkdirSync(
+      other,
+      { recursive: true },
+    )
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:other',
+        '--provider',
+        'claude',
+        '--folder',
+        other,
+      ],
+    })
+    await chooseAgent({
+      page,
+      agent: { model: 'sonnet' },
+    })
+    const first = await titan.chat({ text: 'before the switch' })
+    await chooseAgent({
+      page,
+      agent: {
+        model: 'sonnet',
+        effort: 'low',
+      },
+    })
+    await chooseAgent({
+      page,
+      agent: { account: 'claude:other' },
+    })
+    const moved = await titan.chat({ text: 'after the switch' })
+    expect(moved).toMatchObject({
+      id: first.id,
+      resumed: true,
+      env: { CLAUDE_CONFIG_DIR: other },
+    })
+    expect(readFileSync(
+      transcriptPath({
+        cwd: moved.cwd,
+        session: moved.id,
+        folder: other,
+      }),
+      'utf8',
+    )).toContain('before the switch')
+    expect(existsSync(transcriptPath({
+      cwd: first.cwd,
+      session: first.id,
+      folder: first.env.CLAUDE_CONFIG_DIR,
+    }))).toBe(true)
+    expect(lastRan({ titanId: titan.id })).toMatchObject({
+      account: 'claude:other',
+      model: 'sonnet',
+      effort: 'low',
+    })
+    page.close()
+  },
+)
+
+test(
+  'Titan copies the Codex rollout on an account switch and starts fresh if the latest rollout is missing',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const other = mkdtempSync(join(
+      tmpdir(),
+      'codex-other-',
+    ))
+    onTestFinished(() => rmSync(
+      other,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'codex:other',
+        '--provider',
+        'codex',
+        '--folder',
+        other,
+      ],
+    })
+    await chooseAgent({
+      page,
+      agent: {
+        harness: 'codex',
+        account: 'codex:test',
+      },
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      text: 'remember this',
+      reply: 'the blue notebook',
+    })
+    const first = await titan.chat({ text: 'remember this' })
+    await chooseAgent({
+      page,
+      agent: {
+        harness: 'codex',
+        account: 'codex:other',
+      },
+    })
+    const moved = await titan.chat({ text: 'continue here' })
+    expect(moved).toMatchObject({
+      id: first.id,
+      resumed: true,
+      env: { CODEX_HOME: other },
+    })
+    await until({
+      what: 'Titan to finish the resumed Codex turn',
+      check: () => queue({ titanId: titan.id })?.working === false,
+    })
+    const rollout = join(
+      other,
+      'sessions',
+      `${first.id}.jsonl`,
+    )
+    expect(readFileSync(
+      rollout,
+      'utf8',
+    )).toContain('the blue notebook')
+    unlinkSync(rollout)
+    await chooseAgent({
+      page,
+      agent: {
+        harness: 'codex',
+        account: 'codex:test',
+      },
+    })
+    const fresh = await titan.chat({ text: 'start again' })
+    expect(fresh.env.CODEX_HOME).toBe(first.env.CODEX_HOME)
+    expect(fresh.resumed).toBe(false)
+    expect(fresh.id).not.toBe(first.id)
     page.close()
   },
 )

@@ -42,6 +42,7 @@ import { decidePush } from '#tasks/push.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
 import { accountFor, harnessAccount } from '#workers/account-choice.ts'
+import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#workers/compaction/state.ts'
 import type { CompactInput } from '#workers/compaction/model.ts'
@@ -609,12 +610,15 @@ export function createTitanTurns({
         })
       }
 
-      // A model or effort named as what the session already runs with keeps that session.
-      const requestedAgent = used && !settingsChanged ? {
-        ...chosenAgent,
-        model: used.model,
-        effort: used.effort,
-      } : chosenAgent
+      const requestedAgent = { ...chosenAgent }
+
+      if (used && !settingsChanged) {
+        requestedAgent.model = used.model
+        requestedAgent.effort = used.effort
+      } else if (used?.harness === chosenAgent.harness && used.account !== chosenAgent.account) {
+        requestedAgent.model = chosenAgent.model ?? used.model
+        requestedAgent.effort = chosenAgent.effort ?? used.effort
+      }
 
       await write({
         fn: ({ writer }) => {
@@ -674,6 +678,7 @@ export function createTitanTurns({
         const running = previousAgent && live.get(sessionId({ agent: previousAgent }))
         // A person's message joins Titan's running turn when the same session takes it; Othrys's own wakes wait for the turn to end.
         const sameSession = previousAgent?.provider === provider
+          && previousAgent.account === main
           && sameChosenSettings({
             current: card?.settings,
             chosen: settings,
@@ -702,17 +707,26 @@ export function createTitanTurns({
 
         state = loadTitan({ titanId }).state
         card = state.cards[TITAN_CARD]
-        const sameIdentity = card?.agent?.provider === provider
-          && card.agent.account === main
+        const resumable = card?.agent?.provider === provider
           && !startsFromSummary({ state })
-          && card.settings?.model === candidate.model
-        const agent = sameIdentity ? card?.agent : undefined
+          && card.settings?.model === candidate.model ? card.agent : undefined
+        let agent = resumable
+
+        if (resumable && resumable.account !== main) {
+          agent = dispatch ? moveNativeSession({
+            agent: resumable,
+            account: dispatch.account,
+            folder: dispatch.folder,
+          }) : undefined
+        }
+
         const changedSettings = !sameChosenSettings({
           current: card?.settings,
           chosen: settings,
         })
 
-        if (running && previousAgent && (!agent || changedSettings)) {
+        if (running && previousAgent
+          && (!agent || changedSettings || previousAgent.account !== main)) {
           retire({
             key: sessionId({ agent: previousAgent }),
             entry: running,
