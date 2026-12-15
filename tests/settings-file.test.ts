@@ -318,6 +318,95 @@ test(
   },
 )
 
+function focusModeMarker() {
+  return join(
+    othrysHome(),
+    'focus-mode-default-v1',
+  )
+}
+
+test(
+  'existing settings start in Focus mode once and later choices survive restarts',
+  async () => {
+    const titan = await othrys.titan()
+    const original = savedSettings().global
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.global.focusMode = original.focusMode
+        document.global.theme = original.theme
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.global.focusMode = false
+      },
+    })
+    expect((await settings({ titan })).focusMode).toBe(false)
+    await othrys.restart()
+    expect((await settings({ titan })).focusMode).toBe(false)
+    const journalStart = changeLines().length
+    await othrys.restart({
+      whileStopped: () => {
+        rmSync(
+          focusModeMarker(),
+          { force: true },
+        )
+        editSettings({
+          change: ({ document }) => {
+            document.global.focusMode = false
+            document.global.theme = 'purple'
+          },
+        })
+      },
+    })
+    expect(savedSettings().global.focusMode).toBe(false)
+    expect(savedSettings().global.theme).toBe('purple')
+    expect(existsSync(focusModeMarker())).toBe(false)
+    expect((await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue).toContain('global.theme')
+    await othrys.restart({
+      whileStopped: () => editSettings({
+        change: ({ document }) => {
+          document.global.theme = original.theme
+        },
+      }),
+    })
+    expect(savedSettings().global.focusMode).toBe(true)
+    expect((await settings({ titan })).focusMode).toBe(true)
+    await until({
+      what: 'shared settings to enable Focus mode',
+      check: () => othrys.home().settings.settings.focusMode === true,
+    })
+    const focusChanges = () => changeLines().slice(journalStart)
+      .filter(line => typeof line === 'object'
+        && line !== null && 'key' in line && line.key === 'global.focusMode'
+        && 'actor' in line && line.actor === 'othrys')
+    const migrated = focusChanges()
+    expect(migrated).toMatchObject([{
+      before: false,
+      after: true,
+    }])
+    editSettings({
+      change: ({ document }) => {
+        document.global.focusMode = false
+      },
+    })
+    expect((await settings({ titan })).focusMode).toBe(false)
+    await othrys.restart()
+    expect(savedSettings().global.focusMode).toBe(false)
+    expect((await settings({ titan })).focusMode).toBe(false)
+    await until({
+      what: 'shared settings to retain the later Focus mode choice',
+      check: () => othrys.home().settings.settings.focusMode === false,
+    })
+    expect(focusChanges()).toEqual(migrated)
+  },
+)
+
 test(
   'a home from before settings.json moves into it once at startup and its old files go; a move that cannot check refuses to start and keeps them',
   async () => {
@@ -394,6 +483,7 @@ test(
           before: {},
           after: {
             theme,
+            focusMode: false,
             allowedHosts: ['mac.example.ts.net'],
             helper: 'off',
             reviewMinutes: 25,
@@ -458,6 +548,10 @@ test(
     expect(existsSync(old.settings)).toBe(true)
     expect(existsSync(old.dispatch)).toBe(true)
     rmSync(settingsPath())
+    rmSync(
+      focusModeMarker(),
+      { force: true },
+    )
     await othrys.start()
     expect(existsSync(join(
       home,
@@ -470,6 +564,7 @@ test(
     const document = savedSettings()
     expect(document.global).toMatchObject({
       theme: 'dark',
+      focusMode: true,
       allowedHosts: ['mac.example.ts.net'],
     })
     expect(document.titans[titan.id]).toMatchObject({
@@ -503,93 +598,6 @@ test(
       path: folder,
       merge: 'titan',
     }))
-  },
-)
-
-test(
-  'existing settings start in Focus mode once and later choices survive restarts',
-  async () => {
-    const titan = await othrys.titan()
-    const original = savedSettings().global.focusMode
-    const originalTheme = savedSettings().global.theme
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        document.global.focusMode = original
-        document.global.theme = originalTheme
-      },
-    }))
-    editSettings({
-      change: ({ document }) => {
-        document.global.focusMode = false
-      },
-    })
-    expect((await settings({ titan })).focusMode).toBe(false)
-    await othrys.restart()
-    expect((await settings({ titan })).focusMode).toBe(false)
-    await othrys.restart({
-      whileStopped: () => {
-        rmSync(
-          join(
-            othrysHome(),
-            'focus-mode-default-v1',
-          ),
-          { force: true },
-        )
-        editSettings({
-          change: ({ document }) => {
-            document.global.focusMode = false
-            document.global.theme = 'purple'
-          },
-        })
-      },
-    })
-    expect(savedSettings().global.focusMode).toBe(false)
-    expect(savedSettings().global.theme).toBe('purple')
-    expect(existsSync(join(
-      othrysHome(),
-      'focus-mode-default-v1',
-    ))).toBe(false)
-    expect((await titan.owner({
-      args: [
-        'settings',
-        'show',
-      ],
-    })).issue).toContain('global.theme')
-    await othrys.restart({
-      whileStopped: () => editSettings({
-        change: ({ document }) => {
-          document.global.theme = originalTheme
-        },
-      }),
-    })
-    expect(savedSettings().global.focusMode).toBe(true)
-    expect((await settings({ titan })).focusMode).toBe(true)
-    await until({
-      what: 'shared settings to enable Focus mode',
-      check: () => othrys.home().settings.settings.focusMode === true,
-    })
-    const focusChanges = () => changeLines().filter(line => typeof line === 'object'
-      && line !== null && 'key' in line && line.key === 'global.focusMode'
-      && 'actor' in line && line.actor === 'othrys')
-    const migrated = focusChanges()
-    expect(migrated.at(-1)).toMatchObject({
-      before: false,
-      after: true,
-    })
-    editSettings({
-      change: ({ document }) => {
-        document.global.focusMode = false
-      },
-    })
-    expect((await settings({ titan })).focusMode).toBe(false)
-    await othrys.restart()
-    expect(savedSettings().global.focusMode).toBe(false)
-    expect((await settings({ titan })).focusMode).toBe(false)
-    await until({
-      what: 'shared settings to retain the later Focus mode choice',
-      check: () => othrys.home().settings.settings.focusMode === false,
-    })
-    expect(focusChanges()).toEqual(migrated)
   },
 )
 

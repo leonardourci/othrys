@@ -582,9 +582,9 @@ export function migrateFocusModeDefault(): string | undefined {
     return undefined
   }
 
-  const enabled = !read.document.global.focusMode
+  const needsReset = read.document.global.focusMode === false
 
-  if (enabled) {
+  if (needsReset) {
     updateSettingsFile({
       meta: {
         actor: 'othrys',
@@ -605,5 +605,5 @@ export function migrateFocusModeDefault(): string | undefined {
     text: '1\n',
   })
 
-  return enabled ? 'Enabled Focus mode for existing settings' : undefined
+  return needsReset ? 'Enabled Focus mode for existing settings' : undefined
 }
