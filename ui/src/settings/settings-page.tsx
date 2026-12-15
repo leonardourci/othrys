@@ -588,14 +588,10 @@ export function SettingsPage({
   }
 
   const current = linkedSection?.id ?? rememberedSection()
-  const shown = searching ? matches : matches.filter(({ entry }) => entry.section === current)
-  const matchCount = searching ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : undefined
+  const matchCount = searching ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : undefined
+  const bySection = Map.groupBy(matches, ({ entry }) => entry.section)
   const sections = SETTINGS_SECTIONS
-    .filter(item => shown.some(match => match.entry.section === item.id))
-  const counts = Object.fromEntries(SETTINGS_SECTIONS.map(item => [
-    item.id,
-    matches.filter(match => match.entry.section === item.id).length,
-  ]))
+    .filter(item => (searching || item.id === current) && bySection.has(item.id))
 
   const choose = ({ id }: { id: string }) => {
     setQuery('')
@@ -639,7 +635,7 @@ export function SettingsPage({
                 id={item.id}
                 label={item.label}
                 icon={item.icon}
-                count={searching ? counts[item.id] : undefined}
+                count={searching ? bySection.get(item.id)?.length : undefined}
                 current={!searching && current === item.id}
                 choose={choose}
               />
@@ -667,7 +663,7 @@ export function SettingsPage({
           note={'note' in item ? item.note : undefined}
         >
           <SettingsRows>
-            {shown.filter(match => match.entry.section === item.id).map(match => {
+            {bySection.get(item.id)?.map(match => {
               if (match.entry.id === 'titanList') {
                 return (
                   <div key={match.entry.id} className="settings-wide min-w-0 px-5 py-4">
@@ -766,7 +762,7 @@ export function SettingsPage({
           })}
           close={() => setResettingAll(false)}
         >
-          {changed.size === 1 ? 'The one setting you changed goes' : `The ${changed.size} settings you changed go`} back to their defaults.
+          {changed.size === 1 ? 'One setting will return to its default.' : `${changed.size} settings will return to their defaults.`}
         </ConfirmDialog>
       )}
       {!sections.length && (

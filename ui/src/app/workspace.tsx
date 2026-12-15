@@ -1517,18 +1517,24 @@ export function TitanView({
                 <SettingsPage
                   titans={navigation.titans}
                   commandFor={titan.commandFor}
-                  key={settingsQuery}
+                  key={`${navigation.section}:${settingsQuery}`}
                   initialQuery={settingsQuery}
                   accountSetup={accountSetup}
                   hidden={page !== 'settings'}
                   section={navigation.section}
-                  openSection={({ id }) => navigatePage({
-                    url: sectionUrl({
-                      titanId: navigation.titanId,
-                      section: id,
-                    }),
-                  })
-                    .catch((error: Error) => notify({ text: error.message }))}
+                  openSection={async ({ id }) => {
+                    try {
+                      await navigatePage({
+                        url: sectionUrl({
+                          titanId: navigation.titanId,
+                          section: id,
+                        }),
+                      })
+                      setSettingsQuery('')
+                    } catch (error) {
+                      notify({ text: error instanceof Error ? error.message : String(error) })
+                    }
+                  }}
                   state={state}
                   connected={connected}
                   view={view}

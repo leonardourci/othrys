@@ -351,6 +351,11 @@ test(
 
     await sections.getByRole(
       'button',
+      { name: 'Appearance' },
+    ).click()
+    await page.waitForURL(`${base}appearance/`)
+    await sections.getByRole(
+      'button',
       { name: 'Cards and chat' },
     ).click()
     await focus.waitFor({ state: 'visible' })
@@ -358,6 +363,18 @@ test(
     expect(page.url()).toBe(`${base}cards/`)
 
     await page.reload()
+    await focus.waitFor({ state: 'visible' })
+
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('focus mode')
+    await theme.waitFor({ state: 'hidden' })
+    await page.goBack()
+    await theme.waitFor({ state: 'visible' })
+    expect(await search.inputValue()).toBe('')
+    await page.goForward()
     await focus.waitFor({ state: 'visible' })
 
     await page.goto(base)
@@ -388,10 +405,6 @@ test(
     await sections.waitFor({ state: 'visible' })
     await theme.waitFor({ state: 'hidden' })
 
-    const search = page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    )
     await search.pressSequentially('focus mode')
     expect(await search.inputValue()).toBe('focus mode')
     await focus.waitFor({ state: 'visible' })
@@ -430,11 +443,14 @@ test(
     ).click()
     await resetAll.waitFor({ state: 'visible' })
 
-    await page.getByRole(
+    const resetTheme = page.getByRole(
       'button',
-      { name: /^Reset to default/ },
-    ).first()
-      .click()
+      {
+        name: 'Reset to default (system)',
+        exact: true,
+      },
+    )
+    await resetTheme.click()
     await page.getByText('It goes back to its default: system.').waitFor({ state: 'visible' })
     await page.getByRole(
       'button',
@@ -451,22 +467,43 @@ test(
       },
     ).waitFor({ state: 'visible' })
 
-    await resetAll.click()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Reset all',
-        exact: true,
-      },
-    ).last()
-      .click()
-    await theme.getByRole(
+    const system = theme.getByRole(
       'radio',
       {
         name: 'System',
         checked: true,
       },
-    ).waitFor({ state: 'visible' })
+    )
+    await resetTheme.click()
+    await page.getByRole('dialog').getByRole(
+      'button',
+      {
+        name: 'Reset',
+        exact: true,
+      },
+    ).click()
+    await system.waitFor({ state: 'visible' })
+
+    await theme.getByRole(
+      'radio',
+      { name: 'Dark' },
+    ).click()
+    await resetAll.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    await resetTheme.waitFor({ state: 'visible' })
+    await resetAll.click()
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Reset all',
+        exact: true,
+      },
+    ).click()
+    await system.waitFor({ state: 'visible' })
     await resetAll.waitFor({ state: 'hidden' })
   },
 )

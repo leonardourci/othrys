@@ -26,7 +26,7 @@ export function SettingsLayout({
         <h1 className="m-0 font-brand text-pane font-bold" data-settings-heading tabIndex={-1}>Settings</h1>
         {sidebar}
       </aside>
-      <div key={section} className="settings-content min-w-0 flex-1 overflow-y-auto pb-30 max-phone:hidden max-phone:data-chosen:block" data-chosen={showContent || undefined}>
+      <div className="settings-content min-w-0 flex-1 overflow-y-auto pb-30 max-phone:hidden max-phone:data-chosen:block" data-chosen={showContent || undefined}>
         <div className="mt-5 hidden max-phone:block">
           <Button aria-label="Back to Settings" className="p-0 text-muted" onClick={back}>
             <Icon name="arrow_left" size={ICON_SIZE.control} />Settings
