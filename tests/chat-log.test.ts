@@ -2225,6 +2225,27 @@ test(
     expect(wholeForward.newer).toBeUndefined()
     expect(wholeForward.lines).toEqual(reverse)
 
+    const throughTools = await chat({
+      titan,
+      args: [
+        '--after',
+        '0',
+        '--limit',
+        '60',
+      ],
+    })
+    expect(String(throughTools.newer)).toBe('662')
+    expect(words({ output: throughTools }).at(-1)).toBe('Compacted within the task')
+    const backThroughTools = await chat({
+      titan,
+      args: [
+        '--limit',
+        '55',
+      ],
+    })
+    expect(String(backThroughTools.older)).toBe('62')
+    expect(backThroughTools.lines[0]).toMatch(/^62 \S+ tool /)
+
     for (const {
       kind,
       firstNumber,
