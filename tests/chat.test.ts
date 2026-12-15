@@ -4,6 +4,7 @@ import { loadTitan } from '#core/store.ts'
 import { agentsMidTurn } from '#core/host.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { titanDir } from '#core/home-migration.ts'
+import { appendChat } from '#chat/log.ts'
 import { refreshLine } from '#titan/refresh-line.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
@@ -317,22 +318,35 @@ test(
   },
 )
 
-function prepareChatLog({ titanId }: { titanId: string }) {
+async function prepareRefreshFiles({ titanId }: { titanId: string }) {
   const chatLog = join(
     titanDir({ titanId }),
     'chat',
     'chat.log',
   )
+  await appendChat({
+    titanId,
+    entries: [{
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      kind: 'owner',
+      text: 'Older chat text that stays on disk.',
+    }],
+  })
+  const memory = memoryPath({ file: `titans/${titanId}.md` })
   mkdirSync(
-    dirname(chatLog),
+    dirname(memory),
     { recursive: true },
   )
-  appendFileSync(
-    chatLog,
-    'Older chat text that stays on disk.\n',
+  writeFileSync(
+    memory,
+    'Private memory that stays on disk.\n',
   )
 
-  return chatLog
+  return {
+    chatLog,
+    memory,
+  }
 }
 
 function expectRefresh({
@@ -352,6 +366,7 @@ function expectRefresh({
   expect(refresh).toContain('othrys-orchestrate')
   expect(refresh).toContain(chatLog)
   expect(context).not.toContain('Older chat text that stays on disk.')
+  expect(context).not.toContain('Private memory that stays on disk.')
 }
 
 test(
@@ -368,7 +383,7 @@ test(
   'after a restart Titan resumes its own session with its conversation, and the next message reaches it once',
   async () => {
     const titan = await othrys.titan()
-    const chatLog = prepareChatLog({ titanId: titan.id })
+    const files = await prepareRefreshFiles({ titanId: titan.id })
     othrys.claude.plan({
       titan: titan.id,
       text: 'remember the codename',
@@ -399,8 +414,7 @@ test(
     expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
     expectRefresh({
       context: before.received[0],
-      memory: memoryPath({ file: `titans/${titan.id}.md` }),
-      chatLog,
+      ...files,
     })
     expect(after.received[0]).not.toContain('Refresh:')
     expect(after.received[0]).toContain('Changes since your previous digest')
@@ -3232,16 +3246,7 @@ test.each([
       check: () => !queue({ titanId: titan.id })?.working,
     })
 
-    const chatLog = prepareChatLog({ titanId: titan.id })
-    const memory = memoryPath({ file: `titans/${titan.id}.md` })
-    mkdirSync(
-      dirname(memory),
-      { recursive: true },
-    )
-    writeFileSync(
-      memory,
-      'Private memory that stays on disk.\n',
-    )
+    const files = await prepareRefreshFiles({ titanId: titan.id })
     const provider = harness === 'claude' ? othrys.claude : othrys.codex
     provider.plan({
       titan: titan.id,
@@ -3275,10 +3280,8 @@ test.each([
     expect(snapshot).toContain('titan.log')
     expectRefresh({
       context: snapshot,
-      memory,
-      chatLog,
+      ...files,
     })
-    expect(snapshot).not.toContain('Private memory that stays on disk.')
     await until({
       what: 'the post-compaction turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,

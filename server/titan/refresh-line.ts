@@ -1,16 +1,10 @@
 import { statSync } from 'node:fs'
-import { join } from 'node:path'
-import { titanDir } from '#core/home-migration.ts'
+import { chatLogPath } from '#chat/log.ts'
 import { memoryPath, titanFile } from '#memory/files.ts'
 import { CLI_SKILL, ORCHESTRATE_SKILL } from '#setup/skill-names.ts'
 
 export function refreshLine({ titanId }: { titanId: string }): string {
-  const chatLog = join(
-    titanDir({ titanId }),
-    'chat',
-    'chat.log',
-  )
-
+  const chatLog = chatLogPath({ titanId })
   const memory = memoryPath({ file: titanFile({ titanId }) })
   const pointers = [
     `Refresh: your memory file is ${memory}`,
