@@ -38,24 +38,6 @@ export interface ChatLine extends ChatInput {
   full?: string
 }
 
-const PREVIEW_CHARS = 300
-
-function messagePreview({ text }: { text: string }) {
-  let preview = ''
-  let count = 0
-
-  for (const character of text) {
-    if (count === PREVIEW_CHARS) {
-      break
-    }
-
-    preview += character
-    count++
-  }
-
-  return preview
-}
-
 export const chatDir = ({ titanId }: { titanId: string }) => join(
   titanFiles({
     home: othrysHome(),
@@ -282,7 +264,7 @@ function shapeEntry({
       /\r\n?|\n/,
       1,
     )[0]
-    : messagePreview({ text })
+    : text
   const line: ChatLine = {
     n,
     id: entry.id,
@@ -488,9 +470,17 @@ export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
 export function commitHistory({
   titanId,
   staged,
+  expandMessage,
 }: {
   titanId: string
   staged: string[]
+  expandMessage?({
+    titanId,
+    pointer,
+  }: {
+    titanId: string
+    pointer: string
+  }): string
 }): Promise<{
   expected: number
   written: number
@@ -504,12 +494,31 @@ export function commitHistory({
       ...staged.flatMap(file => chatLinesInFile({ path: file })),
       ...chatLinesInFile({ path }),
     ]) {
-      if (!lines.has(line.id)) {
-        lines.set(
-          line.id,
-          line,
-        )
+      if (lines.has(line.id)) {
+        continue
       }
+
+      if (expandMessage && line.kind !== 'tool' && line.full) {
+        const text = expandMessage({
+          titanId,
+          pointer: line.full,
+        })
+
+        if (!text.startsWith(line.text)) {
+          throw new TitanError({
+            code: 'chat_backfill_mismatch',
+            message: `Chat output ${line.full} does not match the saved preview for ${line.id}`,
+          })
+        }
+
+        line.text = text
+        delete line.full
+      }
+
+      lines.set(
+        line.id,
+        line,
+      )
     }
 
     const ordered = [...lines.values()].toSorted((
