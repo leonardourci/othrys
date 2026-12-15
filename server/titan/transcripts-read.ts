@@ -1191,7 +1191,9 @@ function readThreadPage(
   const logReadable = card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
 
-  if (logReadable && (before === undefined || logCursor !== undefined) && chatRowsReady({ titanId })) {
+  const logRequested = logReadable && (before === undefined || logCursor !== undefined)
+
+  if (logRequested && chatRowsReady({ titanId })) {
     const logged = readChat({
       titanId,
       before: logCursor,

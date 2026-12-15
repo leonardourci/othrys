@@ -152,6 +152,147 @@ export function messageEntry({
   }
 }
 
+export function messageCopies({
+  messages,
+  transcript,
+}: {
+  messages: TitanMessage[]
+  transcript: ThreadEntry[]
+}) {
+  const replaced = new Set<ThreadEntry>()
+  const ownCopies = new Map(transcript.filter(entry => ownMessage({ entry })).map(entry => [
+    entry,
+    normalizedMessageText(entry),
+  ]))
+
+  const claims = new Map<TitanMessage, ThreadEntry>(), claimed = new Set<ThreadEntry>()
+
+  if (!ownCopies.size) {
+    return {
+      ownCopies,
+      claims,
+      replaced,
+      claimed,
+    }
+  }
+
+  const pairable = messages.filter(message => message.actor !== TITAN_ACTOR && message.actor !== 'othrys' && !message.stopped)
+  const messageIds = new Set(messages.map(message => message.id))
+  const byInput = new Map<string, ThreadEntry[]>()
+  const byWords = new Map<string, ThreadEntry[]>()
+  const positions = new Map<ThreadEntry, number>()
+
+  for (const [
+    entry,
+    words,
+  ] of ownCopies) {
+    positions.set(
+      entry,
+      positions.size,
+    )
+
+    if (entry.inputUuid !== undefined) {
+      const parts = byInput.get(entry.inputUuid) ?? []
+      parts.push(entry)
+      byInput.set(
+        entry.inputUuid,
+        parts,
+      )
+    }
+
+    const recordedInput = entry.inputUuid !== undefined && messageIds.has(entry.inputUuid)
+
+    if (!recordedInput) {
+      const copies = byWords.get(words) ?? []
+      copies.push(entry)
+      byWords.set(
+        words,
+        copies,
+      )
+    }
+  }
+
+  const claim = ({
+    message,
+    copy,
+  }: {
+    message: TitanMessage
+    copy?: ThreadEntry
+  }) => {
+    if (copy) {
+      claimed.add(copy)
+      claims.set(
+        message,
+        copy,
+      )
+    }
+  }
+
+  for (const message of pairable) {
+    const recordedLines = byInput.get(message.id) ?? []
+    const [
+      copy,
+      ...otherParts
+    ] = recordedLines
+    claim({
+      message,
+      copy,
+    })
+
+    for (const part of otherParts) {
+      claimed.add(part)
+      replaced.add(part)
+    }
+  }
+
+  const newestFirst = pairable.toReversed()
+
+  for (const message of newestFirst) {
+    if (claims.has(message)) {
+      continue
+    }
+
+    let copy: ThreadEntry | undefined
+    let lastPosition = -1
+
+    for (const words of deliveredWords({ message })) {
+      const candidates = byWords.get(words)
+
+      if (!candidates) {
+        continue
+      }
+
+      let last = candidates.at(-1)
+
+      while (last && claimed.has(last)) {
+        candidates.pop()
+        last = candidates.at(-1)
+      }
+
+      const candidate = candidates.findLast(entry => !claimed.has(entry)
+        && (entry.at === undefined || entry.at >= message.at))
+      const position = candidate === undefined ? -1 : positions.get(candidate) ?? -1
+
+      if (position > lastPosition) {
+        copy = candidate
+        lastPosition = position
+      }
+    }
+
+    claim({
+      message,
+      copy,
+    })
+  }
+
+  return {
+    ownCopies,
+    claims,
+    replaced,
+    claimed,
+  }
+}
+
 export function titanMessages({
   messages,
   transcript,
@@ -179,71 +320,17 @@ export function titanMessages({
       provider,
     })
   })
-  const recorded: ThreadEntry[] = [], replaced = new Set<ThreadEntry>()
+  const recorded: ThreadEntry[] = []
   const owned: Owned[] = []
   const rewritten = new Map<ThreadEntry, ThreadEntry>()
-  const ownCopies = new Map(transcript.filter(entry => ownMessage({ entry })).map(entry => [
-    entry,
-    normalizedMessageText(entry),
-  ]))
-
-  const claims = new Map<TitanMessage, ThreadEntry>(), claimed = new Set<ThreadEntry>()
-  const pairable = messages.filter(message => message.actor !== TITAN_ACTOR && message.actor !== 'othrys' && !message.stopped)
-  const messageIds = new Set(messages.map(message => message.id))
-
-  const claim = ({
-    message,
-    copy,
-  }: {
-    message: TitanMessage
-    copy?: ThreadEntry
-  }) => {
-    if (copy) {
-      claimed.add(copy)
-      claims.set(
-        message,
-        copy,
-      )
-    }
-  }
-
-  for (const message of pairable) {
-    const recordedLines = transcript.filter(entry => entry.inputUuid === message.id
-      && ownCopies.has(entry))
-    const [
-      copy,
-      ...otherParts
-    ] = recordedLines
-    claim({
-      message,
-      copy,
-    })
-
-    for (const part of otherParts) {
-      claimed.add(part)
-      replaced.add(part)
-    }
-  }
-
-  const newestFirst = pairable.toReversed()
-
-  for (const message of newestFirst) {
-    if (claims.has(message)) {
-      continue
-    }
-
-    const copies = deliveredWords({ message })
-    claim({
-      message,
-      copy: transcript.findLast(entry => {
-        const words = ownCopies.get(entry)
-        const othersCopy = entry.inputUuid !== undefined && messageIds.has(entry.inputUuid)
-
-        return !claimed.has(entry) && !othersCopy && words !== undefined && copies.has(words)
-          && (entry.at === undefined || entry.at >= message.at)
-      }),
-    })
-  }
+  const {
+    ownCopies,
+    claims,
+    replaced,
+  } = messageCopies({
+    messages,
+    transcript,
+  })
 
   for (const message of messages) {
     const report = !message.toOwner && reportActor({ actor: message.actor })
