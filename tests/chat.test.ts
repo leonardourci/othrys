@@ -3128,7 +3128,9 @@ test.each([
     })
     const fresh = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id)!
     expect(fresh.resumed).toBe(false)
-    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text?.includes(reason))).toBe(true)
+    const messages = loadTitan({ titanId: titan.id }).state.titanMessages
+
+    expect(messages?.some(message => message.text?.includes(reason))).toBe(true)
     page.close()
   },
 )

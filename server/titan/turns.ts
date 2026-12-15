@@ -744,15 +744,16 @@ export function createTitanTurns({
 
         const previousAgent = card?.agent
         const switchingToClaude = previousAgent?.provider !== provider && provider === providerIdOf({ harness: 'claude' })
-        let carried = false
+        let carriedConversation = false
 
-        if (!agent && previousAgent && dispatch && switchingToClaude && !startsFromSummary({ state })) {
+        if (!agent && previousAgent && dispatch && switchingToClaude
+          && !startsFromSummary({ state })) {
           const switched = carryToClaude({
             agent: previousAgent,
             cwd,
             folder: dispatch.folder,
           })
-          carried = switched.carried
+          carriedConversation = switched.carried
 
           if (switched.carried) {
             agent = {
@@ -807,7 +808,7 @@ export function createTitanTurns({
             settings,
             ...titanSession({
               agent,
-              switched: carried,
+              switched: carriedConversation,
             }),
             env: agent?.loginFolder ? accountEnvironment({
               account: {

@@ -814,7 +814,6 @@ describe(
                 {
                   type: 'tool_result',
                   id: 'old',
-                  error: false,
                   output: [
                     {
                       type: 'text',
