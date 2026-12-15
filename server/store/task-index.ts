@@ -32,6 +32,7 @@ function folders({
 export function indexTaskFolders({ home }: { home: string }): void {
   const root = resolve(home)
   const found = new Map<string, string>()
+
   function rejectDuplicate({ task }: { task: string }): void {
     if (found.has(task)) {
       throw new TitanError({
