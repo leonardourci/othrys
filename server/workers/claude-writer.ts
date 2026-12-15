@@ -166,17 +166,21 @@ export function writeClaudeSession({
     folder,
   })
   const skipped = new Set<string>()
+
   const supported = (block: ConversationBlock) => {
     if (block.type !== 'opaque') {
       return true
     }
 
     skipped.add(block.native)
+
     return false
   }
+
   const transferable = context.flatMap((entry): ConversationEntry[] => {
     if (entry.kind === 'unsupported') {
       skipped.add(entry.native)
+
       return []
     }
 
@@ -199,6 +203,7 @@ export function writeClaudeSession({
         }
 
         skipped.add(block.type)
+
         return false
       })
 
