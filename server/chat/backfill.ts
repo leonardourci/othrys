@@ -99,7 +99,12 @@ function children({ path }: { path: string }): string[] {
   try {
     return readdirSync(path)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(String(error.code))) {
+    if (error instanceof Error && 'code' in error && [
+      'ENOENT',
+      'ENOTDIR',
+      'EACCES',
+      'EPERM',
+    ].includes(String(error.code))) {
       return []
     }
 
@@ -164,8 +169,12 @@ function locate({ session }: { session: string }): string | undefined {
               month,
               day,
             )
+
             for (const name of children({ path: dir })) {
-              const plain = name.replace(/\.zst$/, '')
+              const plain = name.replace(
+                /\.zst$/,
+                '',
+              )
 
               if (plain !== `${id}.jsonl` && !plain.endsWith(`-${id}.jsonl`)) {
                 continue
@@ -256,7 +265,12 @@ async function stageTranscript({
         maxBytes: READ_BYTES,
       })
     } catch (error) {
-      if (error instanceof Error && 'code' in error && ['EACCES', 'EPERM', 'EISDIR', 'EIO'].includes(String(error.code))) {
+      if (error instanceof Error && 'code' in error && [
+        'EACCES',
+        'EPERM',
+        'EISDIR',
+        'EIO',
+      ].includes(String(error.code))) {
         return undefined
       }
 
