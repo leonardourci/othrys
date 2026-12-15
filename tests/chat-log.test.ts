@@ -1141,6 +1141,12 @@ test.each([
           text: 'a repeat of a recent entry',
         },
         {
+          id: 'older-than-the-window',
+          at: '2025-01-01T00:00:00.000Z',
+          kind: 'agent',
+          text: 'an entry from before the ids the writer read',
+        },
+        {
           id: 'new-one',
           at: '2026-01-02T00:00:00.000Z',
           kind: 'agent',
