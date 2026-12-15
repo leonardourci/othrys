@@ -12,6 +12,7 @@ import { NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
 import type { Settings } from './model.ts'
+import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
 import { DEFAULT_SETTINGS, HOST_HEADER, MAX_LOG_DAYS, MAX_LOG_MB, MAX_TIMER_MINUTES } from './settings.ts'
 
 export interface SettingSchema {
@@ -36,6 +37,14 @@ export interface SettingSchema {
   requires?: string[]
   $schema?: string
   title?: string
+  examples?: string[]
+  'x-page'?: PageNote
+}
+
+interface SettingsRoot extends SettingSchema {
+  properties: Record<string, SettingSchema>
+  'x-sections': typeof SETTINGS_SECTIONS
+  'x-widgets': Record<string, SettingSchema>
 }
 
 type DescribedSetting = SettingSchema & { description: string }
@@ -151,7 +160,12 @@ const agentDefaults = ({
   },
 })
 
-export const GLOBAL_SCHEMA = {
+const CHANNEL_OPTIONS = UPGRADE_CHANNELS.toSorted((
+  left,
+  right,
+) => Number(right === 'stable') - Number(left === 'stable'))
+
+const RAW_GLOBAL_SCHEMA = {
   voice: {
     type: 'object',
     description: 'The transcription server, model, spoken language and idle model unload.',
@@ -233,7 +247,7 @@ export const GLOBAL_SCHEMA = {
     requires: ['global.focusMode false'],
   },
   defaultTitanWidth: whole({
-    description: 'The chat width in pixels a new Titan starts with.',
+    description: 'Resize this Titan’s chat and save the width for new Titans.',
     minimum: VIEW_SIZE_LIMITS.titanWidth.min,
     default: DEFAULT_SETTINGS.defaultTitanWidth,
   }),
@@ -331,7 +345,7 @@ export const GLOBAL_SCHEMA = {
   }),
   desktopUpdateChannel: choice({
     description: 'Mac app updates follow stable releases by default. Canary opts into prereleases. Independent of the source upgrade channel.',
-    values: UPGRADE_CHANNELS,
+    values: CHANNEL_OPTIONS,
     default: DEFAULT_SETTINGS.desktopUpdateChannel,
   }),
   desktopStopOnQuit: bool({
@@ -340,10 +354,12 @@ export const GLOBAL_SCHEMA = {
   }),
   upgradeChannel: choice({
     description: 'Stable moves /upgrade to the newest release tag, including returning from a newer canary when the target supports this home format and all checkout commits are published on main. Canary follows main. Both channels use the same home.',
-    values: UPGRADE_CHANNELS,
+    values: CHANNEL_OPTIONS,
     default: DEFAULT_SETTINGS.upgradeChannel,
   }),
 } satisfies Record<Exclude<keyof Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'>, DescribedSetting>
+
+export const GLOBAL_SCHEMA = noted({ schema: RAW_GLOBAL_SCHEMA })
 
 const HELPER_AGENT: SettingSchema = {
   type: 'object',
@@ -379,7 +395,7 @@ const HELPER_AGENT: SettingSchema = {
 
 const NON_BLANK = /\S/
 
-export const TITAN_SCHEMA = {
+const RAW_TITAN_SCHEMA = {
   name: text({
     description: 'The Titan’s name in the Titan list and its chat.',
     pattern: NON_BLANK,
@@ -433,6 +449,8 @@ export const TITAN_SCHEMA = {
     affects: ['periodic review of this Titan’s tasks'],
   },
 } satisfies Record<string, DescribedSetting>
+
+export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
 
 const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   repo: {
@@ -521,12 +539,14 @@ const object = ({
   properties,
 })
 
-export const SETTINGS_SCHEMA: SettingSchema = {
+export const SETTINGS_SCHEMA: SettingsRoot = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'Othrys settings.json',
   type: 'object',
   description: 'Every Othrys setting. Unknown fields are preserved for compatibility with newer versions. Othrys validates known fields, applies each valid edit at once, keeps the last valid settings while an edit is invalid, and records each applied change in settings-changes.jsonl.',
   additionalProperties: true,
+  'x-sections': SETTINGS_SECTIONS,
+  'x-widgets': PAGE_WIDGETS,
   properties: {
     $schema: {
       type: 'string',
@@ -548,39 +568,43 @@ export const SETTINGS_SCHEMA: SettingSchema = {
         properties: TITAN_SCHEMA,
       }),
     },
-    dispatch: {
-      type: 'object',
-      description: 'Worker and Titan dispatch rules. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
-      affects: ['which harness, model and account new workers start on, and which harness and account new Titans start on'],
-    },
-    accounts: {
-      type: 'object',
-      description: 'The Claude Code and Codex logins dispatch may use, by account name.',
-      propertyNames: text({
-        description: 'An account name',
-        pattern: NAME,
-      }),
-      additionalProperties: {
-        type: 'object',
-        description: 'One login',
-        additionalProperties: true,
-        required: [
-          'provider',
-          'folder',
-        ],
-        properties: {
-          provider: choice({
-            description: 'The harness this login is for',
-            values: HARNESSES,
+    ...noted({
+      schema: {
+        dispatch: {
+          type: 'object',
+          description: 'Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
+          affects: ['which harness, model and account new workers start on, and which harness and account new Titans start on'],
+        },
+        accounts: {
+          type: 'object',
+          description: ACCOUNTS_DESCRIPTION,
+          propertyNames: text({
+            description: 'An account name',
+            pattern: NAME,
           }),
-          folder: text({ description: 'The login folder, such as ~/.claude' }),
-          label: {
-            ...text({ description: 'A name to show instead of the account name' }),
-            maxLength: ACCOUNT_LABEL_MAX,
+          additionalProperties: {
+            type: 'object',
+            description: 'One login',
+            additionalProperties: true,
+            required: [
+              'provider',
+              'folder',
+            ],
+            properties: {
+              provider: choice({
+                description: 'The harness this login is for',
+                values: HARNESSES,
+              }),
+              folder: text({ description: 'The login folder, such as ~/.claude' }),
+              label: {
+                ...text({ description: 'A name to show instead of the account name' }),
+                maxLength: ACCOUNT_LABEL_MAX,
+              },
+            },
           },
         },
       },
-    },
+    }),
     projects: {
       type: 'object',
       description: 'The board columns by name, the same name as each one’s memory file, memory/projects/<name>.md.',

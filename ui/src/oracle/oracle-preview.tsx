@@ -17,7 +17,7 @@ import type { DoneAfterHours } from '#settings/model.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { changedIds, resetPatch } from '#web-settings/changed.ts'
-import { SETTING_ICONS, type SettingsMatch } from '#web-settings/catalog.ts'
+import type { SettingsMatch } from '#web-settings/entries.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
@@ -287,7 +287,7 @@ function SettingResult({
 
   return (
     <SettingRow
-      icon={SETTING_ICONS[entry.id] ?? 'settings'}
+      icon={entry.icon}
       label={entry.label}
       description={entry.description}
       terms={match.terms}
