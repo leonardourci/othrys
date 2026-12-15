@@ -283,10 +283,12 @@ export function createThreadSubscriptions({
   }) => {
     const logged = sub.loggedChatIds ?? new Set<string>()
     sub.loggedChatIds = logged
-    const entries = shownChat({
+    const chatCapture = {
       conversation,
       transcript,
-    }).filter(entry => !logged.has(entry.id))
+      state: state(),
+    }
+    const entries = shownChat(chatCapture).filter(entry => !logged.has(entry.id))
 
     if (!entries.length) {
       return
@@ -324,7 +326,7 @@ export function createThreadSubscriptions({
       }),
     })
 
-    if (prepared.card === TITAN_CARD) {
+    if (prepared.card === TITAN_CARD && !prepared.logged) {
       const conversation = prepared.conversation?.entries ?? []
       setImmediate(() => background({
         name: 'chat log',
@@ -724,6 +726,13 @@ export function createThreadSubscriptions({
     }
 
     try {
+      if (retain && card.id === TITAN_CARD) {
+        await captureCurrentChat({
+          titanId,
+          state: state(),
+        })
+      }
+
       let page = await readPage({ before })
 
       if (retain && !before) {
