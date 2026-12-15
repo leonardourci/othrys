@@ -24,6 +24,10 @@ const NON_VIEW_KEYS = [
   'logMaxMB',
   'allowedHosts',
   'upgradeChannel',
+  'desktopRefreshOnUpgrade',
+  'desktopUpdates',
+  'desktopUpdateChannel',
+  'desktopStopOnQuit',
 ] as const
 
 export function changedIds({

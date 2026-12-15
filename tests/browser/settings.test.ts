@@ -508,3 +508,58 @@ test(
     await resetAll.waitFor({ state: 'hidden' })
   },
 )
+
+test(
+  'changing only a Mac app setting shows Reset all, and resetting restores it',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    const updates = page.getByRole(
+      'switch',
+      { name: 'Automatic Mac app updates' },
+    )
+    await updates.waitFor({ state: 'visible' })
+
+    if (await updates.getAttribute('aria-checked') === 'true') {
+      await updates.click()
+      await until({
+        what: 'Mac updates to save as off',
+        check: () => !othrys.home().settings.settings.desktopUpdates,
+      })
+    }
+
+    await updates.click()
+    await until({
+      what: 'Mac updates to save as on',
+      check: () => othrys.home().settings.settings.desktopUpdates,
+    })
+    await page.getByRole(
+      'button',
+      { name: /^Reset all/ },
+    ).waitFor({ state: 'visible' })
+    await page.locator(
+      '.setting-row',
+      { has: updates },
+    )
+      .getByRole(
+        'button',
+        { name: /^Reset to default/ },
+      )
+      .click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Reset',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'Mac updates to reset to off',
+      check: () => !othrys.home().settings.settings.desktopUpdates,
+    })
+  },
+)

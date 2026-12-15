@@ -222,6 +222,11 @@ function ResetWidths({
   command: Command
   notify({ text }: { text: string }): void
 }) {
+  const [
+    confirming,
+    setConfirming,
+  ] = useState(false)
+
   const reset = async () => {
     try {
       await command({
@@ -243,7 +248,19 @@ function ResetWidths({
   }
 
   return (
-    <Button onClick={reset}>Reset widths in every Titan</Button>
+    <>
+      <Button onClick={() => setConfirming(true)}>Reset widths in every Titan</Button>
+      {confirming && (
+        <ConfirmDialog
+          title="Reset widths in every Titan?"
+          confirm="Reset"
+          onConfirm={reset}
+          close={() => setConfirming(false)}
+        >
+          Every Titan goes back to its default widths.
+        </ConfirmDialog>
+      )}
+    </>
   )
 }
 
