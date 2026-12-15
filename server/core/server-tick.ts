@@ -17,6 +17,8 @@ import { doneDeadline } from '#tasks/retention-rules.ts'
 import { advanceQueues } from '#workers/advance-queue.ts'
 import { steeringToFollow } from '#workers/inbox-follow-up.ts'
 import { followUpReplies, repliesToFollow } from '#workers/reply-retry.ts'
+import { backfillChat } from '#chat/backfill.ts'
+import { catchUpChat } from '#chat/capture.ts'
 import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 import type { createHost } from './host.ts'
@@ -61,6 +63,23 @@ export function createServerTick({
   sources(): ReturnType<typeof createSourceRunner>
   recover(): void | Promise<void>
 }) {
+  const initialSpool = Promise.withResolvers<void>()
+  background({
+    name: 'chat log backfill',
+    run: async () => {
+      await initialSpool.promise
+      await backfillChat({
+        titanId,
+        state: state(),
+      })
+      await catchUpChat({
+        titanId,
+        initialSpool: initialSpool.promise,
+        state,
+      })
+    },
+    context: { titanId },
+  })
   const discoveredAt = new Map<string, number>()
   const followingTasks = () => needsPullRequestFollow({ state: state() })
   const discoveringTasks = () => discoverableTasks({ state: state() }).length > 0
@@ -113,6 +132,7 @@ export function createServerTick({
 
           try {
             await ingestSpool({ titanId })
+            initialSpool.resolve()
           } catch (error) {
             spoolDirty = true
             spoolDrainDueAt = Date.now() + SPOOL_RETRY_MS
