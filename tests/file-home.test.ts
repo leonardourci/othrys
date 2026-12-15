@@ -525,3 +525,70 @@ test(
     expect(readHomeFiles({ home }).get('a')?.tasks.healthy?.position).toEqual(after)
   },
 )
+
+test(
+  'a task folder is found wherever it lives and every other task keeps its flat folder',
+  () => {
+    const home = homeFolder()
+    createTitanFiles({
+      home,
+      titan: 'a',
+      entries: [configured()],
+    })
+    createTaskFiles({
+      home,
+      titan: 'a',
+      task: 'flat',
+      entries: [created({ id: 'flat' })],
+    })
+    const projectTask = join(
+      home,
+      'projects',
+      'off-finance',
+      'tasks',
+      'in-project',
+    )
+    const idea = join(
+      home,
+      'titans',
+      'a',
+      'ideas',
+      'an-idea',
+    )
+    mkdirSync(
+      projectTask,
+      { recursive: true },
+    )
+    mkdirSync(
+      idea,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        home,
+        'titans',
+        'a',
+        'tasks',
+        'in-project',
+      ),
+      'unrelated file',
+    )
+    const loaded = readHomeFiles({ home })
+    expect(Object.keys(loaded.get('a')?.tasks ?? {})).toEqual(['flat'])
+    const where = ({ task }: { task: string }) => taskFiles({
+      home,
+      titan: 'a',
+      task,
+    })
+
+    expect(where({ task: 'flat' })).toBe(join(
+      home,
+      'titans',
+      'a',
+      'tasks',
+      'flat',
+    ))
+    expect(where({ task: 'in-project' })).toBe(projectTask)
+    expect(where({ task: 'an-idea' })).toBe(idea)
+  },
+)
