@@ -655,7 +655,8 @@ test(
     ).getByText(
       'Allowed host names',
       { exact: true },
-    ).waitFor({ state: 'visible' })
+    )
+      .waitFor({ state: 'visible' })
     await page.getByRole(
       'region',
       {
@@ -665,7 +666,8 @@ test(
     ).getByText(
       'Model and effort',
       { exact: true },
-    ).waitFor({ state: 'visible' })
+    )
+      .waitFor({ state: 'visible' })
 
     await search.fill('Debugging')
     const debugging = page.getByRole(
