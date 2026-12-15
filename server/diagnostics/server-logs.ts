@@ -2,6 +2,7 @@ import { background } from '#core/background.ts'
 import { closeLogs, openLogs, setLogMode, type LogMode } from '#core/diagnostics.ts'
 import type { Settings } from '#settings/model.ts'
 import { cleanLogs, MB } from './log-files.ts'
+import { startFreezeWatch } from './freeze-watch.ts'
 import { startProcessLines } from './process-line.ts'
 
 // Cleanup reclaims expired days and reports refused appends.
@@ -19,6 +20,7 @@ export function startServerLogs({
 }) {
   let current = settings
   let processLines: ReturnType<typeof startProcessLines> | undefined
+  let freezeWatch: ReturnType<typeof startFreezeWatch> | undefined
 
   const cleanNow = () => background({
     name: 'log cleanup',
@@ -28,15 +30,17 @@ export function startServerLogs({
     }),
   })
 
-  // The process line samples the event loop and garbage collection, so it runs only while logging is on.
   const follow = ({ mode }: { mode: LogMode }) => {
     setLogMode({ mode })
 
     if (mode === 'off') {
       processLines?.stop()
       processLines = undefined
+      freezeWatch?.stop()
+      freezeWatch = undefined
     } else if (!processLines) {
       processLines = startProcessLines({ every: processLineMs })
+      freezeWatch = startFreezeWatch()
     }
   }
 
@@ -63,6 +67,7 @@ export function startServerLogs({
     close() {
       clearInterval(timer)
       processLines?.stop()
+      freezeWatch?.stop()
       closeLogs()
     },
   }
