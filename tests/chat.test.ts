@@ -4,6 +4,7 @@ import { loadTitan } from '#core/store.ts'
 import { agentsMidTurn } from '#core/host.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { titanDir } from '#core/home-migration.ts'
+import { refreshLine } from '#titan/refresh-line.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { titanSend } from '#titan/send-cli.ts'
@@ -316,10 +317,58 @@ test(
   },
 )
 
+function prepareChatLog({ titanId }: { titanId: string }) {
+  const chatLog = join(
+    titanDir({ titanId }),
+    'chat',
+    'chat.log',
+  )
+  mkdirSync(
+    dirname(chatLog),
+    { recursive: true },
+  )
+  appendFileSync(
+    chatLog,
+    'Older chat text that stays on disk.\n',
+  )
+
+  return chatLog
+}
+
+function expectRefresh({
+  context,
+  memory,
+  chatLog,
+}: {
+  context: string | undefined
+  memory: string
+  chatLog: string
+}) {
+  const lines = context?.split('\n').filter(line => line.startsWith('Refresh:'))
+  expect(lines).toHaveLength(1)
+  const refresh = lines?.[0]
+  expect(refresh).toContain(memory)
+  expect(refresh).toContain('othrys-use-cli')
+  expect(refresh).toContain('othrys-orchestrate')
+  expect(refresh).toContain(chatLog)
+  expect(context).not.toContain('Older chat text that stays on disk.')
+}
+
+test(
+  'a Titan without a chat log still gets its memory path without a link to a missing log',
+  () => {
+    const titanId = randomUUID()
+    const refresh = refreshLine({ titanId })
+    expect(refresh).toContain(memoryPath({ file: `titans/${titanId}.md` }))
+    expect(refresh).not.toContain('chat.log')
+  },
+)
+
 test(
   'after a restart Titan resumes its own session with its conversation, and the next message reaches it once',
   async () => {
     const titan = await othrys.titan()
+    const chatLog = prepareChatLog({ titanId: titan.id })
     othrys.claude.plan({
       titan: titan.id,
       text: 'remember the codename',
@@ -348,13 +397,11 @@ test(
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
     expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
-    const refreshLines = before.received[0]?.split('\n').filter(line => line.startsWith('Refresh:'))
-    expect(refreshLines).toHaveLength(1)
-    const refresh = refreshLines?.[0]
-    expect(refresh).toContain(memoryPath({ file: `titans/${titan.id}.md` }))
-    expect(refresh).toContain('othrys-use-cli')
-    expect(refresh).toContain('othrys-orchestrate')
-    expect(refresh).not.toContain('chat.log')
+    expectRefresh({
+      context: before.received[0],
+      memory: memoryPath({ file: `titans/${titan.id}.md` }),
+      chatLog,
+    })
     expect(after.received[0]).not.toContain('Refresh:')
     expect(after.received[0]).toContain('Changes since your previous digest')
     expect(after.received[0]).not.toContain('Task cards (all open cards):')
@@ -3185,19 +3232,7 @@ test.each([
       check: () => !queue({ titanId: titan.id })?.working,
     })
 
-    const chatLog = join(
-      titanDir({ titanId: titan.id }),
-      'chat',
-      'chat.log',
-    )
-    mkdirSync(
-      dirname(chatLog),
-      { recursive: true },
-    )
-    writeFileSync(
-      chatLog,
-      'Older chat text that stays on disk.\n',
-    )
+    const chatLog = prepareChatLog({ titanId: titan.id })
     const memory = memoryPath({ file: `titans/${titan.id}.md` })
     mkdirSync(
       dirname(memory),
@@ -3238,15 +3273,12 @@ test.each([
     expect(snapshot).toContain('https://example.com/lavish')
     expect(snapshot).toContain('https://example.com/active-review')
     expect(snapshot).toContain('titan.log')
-    const refreshLines = snapshot?.split('\n').filter(line => line.startsWith('Refresh:'))
-    expect(refreshLines).toHaveLength(1)
-    const refresh = refreshLines?.[0]
-    expect(refresh).toContain(memory)
+    expectRefresh({
+      context: snapshot,
+      memory,
+      chatLog,
+    })
     expect(snapshot).not.toContain('Private memory that stays on disk.')
-    expect(refresh).toContain('othrys-use-cli')
-    expect(refresh).toContain('othrys-orchestrate')
-    expect(refresh).toContain(chatLog)
-    expect(snapshot).not.toContain('Older chat text that stays on disk.')
     await until({
       what: 'the post-compaction turn to finish',
       check: () => !queue({ titanId: titan.id })?.working,
