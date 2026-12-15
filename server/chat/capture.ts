@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { ownerActor, reportActor } from '#core/actors.ts'
 import { scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
@@ -6,10 +8,44 @@ import { joinMessageParts } from '#titan/history.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
 import { ownMessage } from '#titan/chat-messages.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
-import { appendChat, type ChatInput } from './log.ts'
+import { privateDir, replaceFile } from '#store/storage.ts'
+import { appendChat, chatDir, type ChatInput } from './log.ts'
 import { readChat } from './read.ts'
 
-const CATCH_UP_OVERLAP_MS = 3_600_000
+const CATCH_UP_OVERLAP_MS = 60_000
+// With no saved checkpoint, the log's last entry is the best guess; an hour covers entries timed a little before it.
+const FIRST_OVERLAP_MS = 3_600_000
+
+const checkpointPath = ({ titanId }: { titanId: string }) => join(
+  chatDir({ titanId }),
+  'recovered.json',
+)
+
+// When the last startup catch-up began: what Titan did after it is either logged live or found by the next catch-up,
+// whatever pages were shown in between.
+function readCheckpoint({ titanId }: { titanId: string }): number | undefined {
+  const path = checkpointPath({ titanId })
+
+  if (!existsSync(path)) {
+    return undefined
+  }
+
+  try {
+    const { at } = JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )) as { at: string }
+    const time = Date.parse(at)
+
+    return Number.isNaN(time) ? undefined : time
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return undefined
+    }
+
+    throw error
+  }
+}
 
 function inConversationOrder({ entries }: { entries: ChatInput[] }) {
   return entries.filter(entry => entry.text.trim() !== '').sort((
@@ -146,7 +182,11 @@ export async function catchUpChat({
   }
 
   await initialSpool
-  const from = new Date(Date.parse(last.at) - CATCH_UP_OVERLAP_MS)
+  const startedAt = Date.now()
+  const checkpoint = readCheckpoint({ titanId })
+  const from = new Date(checkpoint === undefined
+    ? Date.parse(last.at) - FIRST_OVERLAP_MS
+    : checkpoint - CATCH_UP_OVERLAP_MS)
   const events = [
     ...scanEvents({
       titanId,
@@ -171,5 +211,10 @@ export async function catchUpChat({
         ...transcriptChat({ entries: transcript }),
       ],
     }),
+  })
+  privateDir({ dir: chatDir({ titanId }) })
+  replaceFile({
+    path: checkpointPath({ titanId }),
+    text: JSON.stringify({ at: new Date(startedAt).toISOString() }),
   })
 }

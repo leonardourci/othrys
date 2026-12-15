@@ -44,7 +44,7 @@ function messagePreview({ text }: { text: string }) {
   return preview
 }
 
-const chatDir = ({ titanId }: { titanId: string }) => join(
+export const chatDir = ({ titanId }: { titanId: string }) => join(
   titanFiles({
     home: othrysHome(),
     titan: titanId,

@@ -265,7 +265,7 @@ test(
 )
 
 test(
-  'a restart fills what Titan said while no screen was open, and adds nothing twice',
+  'a restart fills what Titan said while no screen was open, even after a later page reached the log, and adds nothing twice',
   async () => {
     const titan = await othrys.titan()
     const page = await titan.page()
@@ -273,7 +273,7 @@ test(
       name: 'thread',
       args: ['$titan'],
     })
-    const session = await converse({
+    await converse({
       titan,
       turns: [
         {
@@ -287,34 +287,41 @@ test(
       check: async () => ((await chat({ titan })).lines ?? []).length === 2,
     })
     page.close()
+    await othrys.restart({ restored: titan })
     othrys.claude.plan({
       titan: titan.id,
       text: 'while nobody looked',
       reply: 'unseen reply',
     })
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'while nobody looked',
-      ],
-    })
+    const resumed = await titan.chat({ text: 'while nobody looked' })
     await until({
       what: 'Titan to answer with no screen open',
-      check: () => session.answered === 2,
+      check: () => resumed.answered === 1,
     })
-    expect(words({ output: await chat({ titan }) })).toHaveLength(2)
+    // A later page reached the log first, far ahead of the unseen turn.
+    await appendChat({
+      titanId: titan.id,
+      entries: [
+        {
+          id: 'later-page',
+          at: new Date(Date.now() + 3 * 3_600_000).toISOString(),
+          kind: 'milestone',
+          text: 'A later page',
+        },
+      ],
+    })
+    expect(words({ output: await chat({ titan }) })).toHaveLength(3)
 
     await othrys.restart({ restored: titan })
     await until({
       what: 'the catch-up to add the unseen turn',
-      check: async () => ((await chat({ titan })).lines ?? []).length >= 4,
+      check: async () => ((await chat({ titan })).lines ?? []).length >= 5,
     })
 
     expect(words({ output: await chat({ titan }) })).toEqual([
       expect.stringContaining('while watching'),
       expect.stringContaining('seen live'),
+      expect.stringContaining('A later page'),
       expect.stringContaining('while nobody looked'),
       expect.stringContaining('unseen reply'),
     ])
