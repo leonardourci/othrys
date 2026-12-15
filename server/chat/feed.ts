@@ -135,6 +135,41 @@ function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
   })
 }
 
+// Run when a Titan mounts, before it takes any message: a log with no chat log yet starts at the log and transcripts as they stand,
+// and the backfill owns older history. A cursor lost beside a log replays from the start, and the log's ids skip what it holds.
+export function startChatCapture({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}) {
+  if (readCursor({ titanId }) || existsSync(chatLogPath({ titanId }))) {
+    return
+  }
+
+  saveCursor({
+    titanId,
+    cursor: {
+      seq: state.seq,
+      transcripts: Object.fromEntries(nativeSources({
+        titanId,
+        state,
+        card: TITAN_CARD,
+      }).map(source => [
+        source.path,
+        {
+          pos: statSync(
+            source.path,
+            { throwIfNoEntry: false },
+          )?.size ?? 0,
+          identity: '',
+        },
+      ])),
+    },
+  })
+}
+
 export async function feedChat({
   titanId,
   state,
@@ -142,33 +177,15 @@ export async function feedChat({
   titanId: string
   state: TitanState
 }): Promise<boolean> {
-  const saved = readCursor({ titanId })
+  const cursor: Cursor = readCursor({ titanId }) ?? {
+    seq: 0,
+    transcripts: {},
+  }
   const sources = nativeSources({
     titanId,
     state,
     card: TITAN_CARD,
   })
-  const firstRun = !saved && !existsSync(chatLogPath({ titanId }))
-  const cursor: Cursor = saved ?? {
-    seq: firstRun ? state.seq : 0,
-    transcripts: firstRun ? Object.fromEntries(sources.map(source => [
-      source.path,
-      {
-        pos: statSync(
-          source.path,
-          { throwIfNoEntry: false },
-        )?.size ?? 0,
-        identity: '',
-      },
-    ])) : {},
-  }
-
-  if (!saved) {
-    saveCursor({
-      titanId,
-      cursor,
-    })
-  }
 
   const events = [
     ...scanEvents({
