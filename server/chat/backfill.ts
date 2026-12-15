@@ -22,8 +22,10 @@ interface SourceState {
   unavailable?: string
 }
 
+const BACKFILL_VERSION = 2
+
 interface BackfillState {
-  version: 1
+  version: number
   sources: Record<string, SourceState>
   events?: { entries: number }
   committed?: {
@@ -42,18 +44,22 @@ const statePath = ({ titanId }: { titanId: string }) => join(
   'backfill.json',
 )
 
-function readState({ titanId }: { titanId: string }): BackfillState {
+export function readBackfillState({ titanId }: { titanId: string }): BackfillState {
   const path = statePath({ titanId })
 
   if (existsSync(path)) {
-    return JSON.parse(readFileSync(
+    const saved = JSON.parse(readFileSync(
       path,
       'utf8',
     )) as BackfillState
+
+    if (saved.version === BACKFILL_VERSION) {
+      return saved
+    }
   }
 
   return {
-    version: 1,
+    version: BACKFILL_VERSION,
     sources: {},
   }
 }
@@ -321,7 +327,7 @@ export async function backfillChat({
   titanId: string
   state: TitanState
 }): Promise<void> {
-  const progress = readState({ titanId })
+  const progress = readBackfillState({ titanId })
 
   if (progress.committed) {
     return

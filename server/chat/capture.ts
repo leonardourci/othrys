@@ -7,6 +7,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
 import { ownMessage } from '#titan/chat-messages.ts'
+import { messageReference } from '#titan/message-reference.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { appendChat, chatDir, type ChatInput } from './log.ts'
@@ -109,14 +110,30 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
     const tool = entry.kind === 'tool'
     const id = tool ? toolIds.get(entry.id) ?? entry.id : entry.id
 
-    return [
-      {
-        id,
-        at: entry.at,
-        kind: tool ? 'tool' : 'agent',
-        text: tool ? `${entry.role}: ${entry.text}` : entry.text,
-      },
-    ]
+    const input: ChatInput = {
+      id,
+      at: entry.at,
+      kind: tool ? 'tool' : 'agent',
+      text: tool ? `${entry.role}: ${entry.text}` : entry.text,
+    }
+
+    if (entry.session && entry.offset !== undefined) {
+      input.src = {
+        session: entry.session,
+        offset: entry.offset,
+        role: entry.role,
+        reference: messageReference({
+          session: entry.session,
+          id: entry.id,
+          messageId: entry.messageId,
+        }),
+        block: entry.block,
+        call: entry.call,
+        final: entry.final,
+      }
+    }
+
+    return [input]
   })
 }
 

@@ -1,5 +1,5 @@
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
@@ -15,11 +15,22 @@ export const CHAT_KINDS = [
 
 export type ChatKind = typeof CHAT_KINDS[number]
 
+interface ChatSource {
+  session: string
+  offset: number
+  role: string
+  reference: string
+  block?: number
+  call?: string
+  final?: boolean
+}
+
 export interface ChatInput {
   id: string
   at: string
   kind: ChatKind
   text: string
+  src?: ChatSource
 }
 
 export interface ChatLine extends ChatInput {
@@ -74,6 +85,7 @@ interface Known {
   n: number
   ids: Set<string>
   needsNewline: boolean
+  skipEntriesBefore?: string
 }
 
 const writeQueues = new Map<string, Promise<unknown>>()
@@ -95,7 +107,79 @@ export function parseChatLine({ text }: { text: string }): ChatLine | undefined 
   }
 }
 
-// ponytail: reads the whole log once per process to learn the last number and every id; index the ids if logs outgrow memory.
+const KNOWN_TAIL_BYTES = 4 * 1024 * 1024
+
+export function readAt({
+  fd,
+  start,
+  end,
+}: {
+  fd: number
+  start: number
+  end: number
+}): Buffer {
+  const buffer = Buffer.alloc(end - start)
+
+  let offset = 0
+
+  while (offset < buffer.length) {
+    const count = readSync(
+      fd,
+      buffer,
+      offset,
+      buffer.length - offset,
+      start + offset,
+    )
+
+    if (!count) {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: 'Chat file ended during the read',
+      })
+    }
+
+    offset += count
+  }
+
+  return buffer
+}
+
+function rememberTail({
+  state,
+  buffer,
+  start,
+}: {
+  state: Known
+  buffer: Buffer
+  start: number
+}) {
+  const newline = start > 0 ? buffer.indexOf(10) : -1
+
+  if (start > 0 && newline < 0) {
+    return
+  }
+
+  const contents = buffer.subarray(newline + 1).toString('utf8')
+
+  for (const text of contents.split('\n')) {
+    const line = parseChatLine({ text })
+
+    if (!line) {
+      continue
+    }
+
+    state.n = Math.max(
+      state.n,
+      line.n,
+    )
+    state.ids.add(line.id)
+
+    if (start > 0 && (state.skipEntriesBefore === undefined || line.at < state.skipEntriesBefore)) {
+      state.skipEntriesBefore = line.at
+    }
+  }
+}
+
 function load({ path }: { path: string }): Known {
   const found = known.get(path)
 
@@ -110,25 +194,41 @@ function load({ path }: { path: string }): Known {
   }
 
   if (existsSync(path)) {
-    const contents = readFileSync(
+    const size = statSync(path).size
+    let start = size
+    const fd = openSync(
       path,
-      'utf8',
+      'r',
     )
-    state.needsNewline = contents.length > 0 && !contents.endsWith('\n')
+    let buffer: Buffer = Buffer.alloc(0)
 
-    for (const text of contents.split('\n')) {
-      const line = parseChatLine({ text })
-
-      if (!line) {
-        continue
+    try {
+      while (start > 0 && !state.ids.size) {
+        const end = start
+        start = Math.max(
+          0,
+          end - KNOWN_TAIL_BYTES,
+        )
+        const chunk = readAt({
+          fd,
+          start,
+          end,
+        })
+        buffer = buffer.length ? Buffer.concat([
+          chunk,
+          buffer,
+        ]) : chunk
+        rememberTail({
+          state,
+          buffer,
+          start,
+        })
       }
-
-      state.n = Math.max(
-        state.n,
-        line.n,
-      )
-      state.ids.add(line.id)
+    } finally {
+      closeSync(fd)
     }
+
+    state.needsNewline = size > 0 && buffer.at(-1) !== 10
   }
 
   known.set(
@@ -189,6 +289,10 @@ function shapeEntry({
     at: entry.at,
     kind: entry.kind,
     text: preview,
+  }
+
+  if (entry.src) {
+    line.src = entry.src
   }
 
   if (preview !== text) {
@@ -263,7 +367,9 @@ async function write({
   await ensureOutputs({ titanId })
 
   for (const entry of entries) {
-    if (state.ids.has(entry.id)) {
+    const cutoff = state.skipEntriesBefore
+
+    if (state.ids.has(entry.id) || (cutoff !== undefined && entry.at < cutoff)) {
       continue
     }
 
