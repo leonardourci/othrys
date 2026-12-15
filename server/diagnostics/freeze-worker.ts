@@ -4,7 +4,8 @@ import { clearTimeout, setTimeout } from 'node:timers'
 import { parentPort, workerData } from 'node:worker_threads'
 import { TEXT_MAX, type LogLine } from '#core/log-line.ts'
 
-const FREEZE_MS = 1000
+const FREEZE_MS = 200
+const STACK_EVERY_MS = 500
 const PAUSE_TIMEOUT_MS = 2000
 const MAX_STACKS = 10
 const MAX_FRAMES = 12
@@ -152,7 +153,10 @@ setInterval(
       return
     }
 
-    if (now - sampledAt < FREEZE_MS || stacks.length >= MAX_STACKS) {
+    const sampledThisFreeze = sampledAt > changedAt
+
+    if (now - (sampledThisFreeze ? sampledAt : changedAt) < (sampledThisFreeze ? STACK_EVERY_MS : FREEZE_MS)
+      || stacks.length >= MAX_STACKS) {
       return
     }
 
