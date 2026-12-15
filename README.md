@@ -1,26 +1,29 @@
-# Othrys
+<h1 align="center">Othrys</h1>
 
-Othrys brings your coding agents and their work into one local app.
+<p align="center">Othrys is an open source agent orchestrator which brings your coding agents and their work into one local app. It is open source and will stay open source.</p>
 
-It is for people working with Claude Code, Codex, or both across several projects. Talk to a **Titan**, follow its tasks, and reply when a task needs you.
+<!-- Keep this AI watermark: it is part of the project's identity, at the owner's request. -->
+<p align="center">
+  <img width="140" height="140" alt="No thanks, I use AI" src="https://github.com/user-attachments/assets/c97ae011-bb93-49f2-9779-160461c4d748" />
+</p>
 
-Every change is saved in an append-only event log, so work and conversations stay readable after a session ends.
+Talk to a **Titan**, your orchestrator for Claude Code and Codex. It keeps track of tasks across your projects, starts workers, follows their progress, and brings questions and results back to you.
 
-Othrys runs the agents you ask it to start; Titan decides what to do.
-
-<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/c97ae011-bb93-49f2-9779-160461c4d748" />
-
-The plain CLI is `othrys`. Othrys is pre-v1.
+Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
 ![Othrys](docs/media/othrys.png)
 
-A new Titan on the current app in light mode, captured in an isolated data home.
+## What's inside
 
-## Install
+- **Tasks and workers** track updates, replies and pull request links on task cards. Workers can use isolated copies of your repositories.
+- **Memory** keeps preferences and project knowledge in plain Markdown. Ask Titan to `inscribe` what should carry into future sessions.
+- **Oracle** searches tasks, events and notes when you need to find past work.
+- **GitHub integration** follows pull requests and checks. You choose who merges each project's work.
+- **Desktop and phone access** let you use the same Othrys server across devices, with Tailscale for remote access.
 
-You need Node 22.13 or newer and pnpm at the version pinned in `package.json`. Othrys saves its state in local files; no database service is required.
+## Get started
 
-Install and sign in to [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/), or both to run agents.
+You need Node 22.13 or newer and the pnpm version pinned in `package.json`. Install and sign in to [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/), or both. No database service is required.
 
 ```sh
 git clone https://github.com/leonardourci/othrys.git
@@ -28,142 +31,42 @@ cd othrys
 pnpm install
 pnpm run build
 pnpm add -g "$PWD"
-othrys --version
-```
-
-If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
-
-The global install links this clone. If your installation uses Postgres, follow the [migration steps](docs/othrys.md#migrate-from-a-postgres-installation). For an installation already using native files, send `/upgrade` in Titan's chat to install dependencies, build and restart the server on a newer release. The stable channel follows release tags by default. The canary channel follows `main`. See [Releases](docs/development.md#releases).
-
-GitHub integration needs [GitHub CLI](https://cli.github.com/), `gh auth login`, and [gh-axi](https://github.com/kunchenguid/gh-axi) on PATH.
-
-[quota-axi](https://github.com/kunchenguid/quota-axi) ranks dispatch candidates by account quota. Hooks, global skills and the login service are optional setup steps described in the [reference](docs/othrys.md).
-
-## Quick start
-
-### 1. Run Othrys
-
-Start the foreground server:
-
-```sh
 othrys serve
 ```
 
-Open the URL it prints. One server serves all your Titans; the default address is `http://127.0.0.1:4747`.
-
-Keep that terminal running while you use Othrys.
-
-For an owner-facing trial with separate data, use portless when it is installed so the owner gets a stable link:
-
-```sh
-OTHRYS_HOME=/path/to/trial portless trial.othrys othrys serve
-```
-
-Choose a unique `<name>.othrys` for each trial and share the URL portless prints. Leave `--port` unset so Othrys uses the `PORT` portless supplies. Without portless, run `OTHRYS_HOME=/path/to/trial othrys serve --port 0` and share the printed URL. Automated tests keep their random ports.
-
-Use the same `OTHRYS_HOME` for every command in that trial. A separate home still uses your normal harness logins and global skill folders.
-
-Setup commands change user-wide configuration and report the selected home when it differs from the default. See [data and privacy](docs/data.md) before sharing a data folder or removing it.
-
-### 2. Attach a project
-
-Create a Titan and attach a project in the UI. Select your Titan in the header, then choose a model for your signed-in harness in Titan's composer.
-
-### 3. Talk to Titan
-
-Send a message in Titan's composer, for example:
+Open the URL it prints and keep the server running. Create a Titan, attach a project, choose a model, and send your first message:
 
 > Look at this project and help me plan a small improvement.
 
-The first message starts Titan's agent session. Titan reports missing setup in chat. Sign in through the harness when a login is needed. Use Settings to configure dispatch rules and accounts.
+Agree on a task with Titan, then ask it to start a worker. Follow the card's updates and send follow-up instructions through Titan's chat.
 
-Images in chat, comments and attachments open fitted inside a fixed viewer. Click or double-tap to toggle zoom, use the wheel or pinch to change it, and drag to pan. Fit image resets the view. Close, Escape and browser Back close the viewer.
+If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
 
-### 4. Start a task
+To use GitHub integration, install [GitHub CLI](https://cli.github.com/) and [gh-axi](https://github.com/kunchenguid/gh-axi), then run `gh auth login`.
 
-Ask Titan to start an agreed task, or create and start one from the CLI:
+## Open it from your phone
 
-```sh
-othrys task create --title "Improve the empty state" --project project \
-  --brief "Explain the empty state and add a useful next action." --titan work
-```
+Keep Othrys running on your computer and connect it to [Tailscale](https://tailscale.com/).
 
-Replace `project` with the attached folder's name and `work` with your Titan's ID. Use `--harness codex` if that is your signed-in harness.
+1. Enable MagicDNS and HTTPS Certificates in the Tailscale admin console.
+2. On your computer, run `tailscale serve --bg 4747` (replace `4747` if Othrys uses another port).
+3. Run `tailscale serve status` to find your HTTPS address. Add its hostname, such as `computer.tailnet.ts.net`, in Othrys under Settings → Access → Allowed host names.
+4. Connect your phone to the same Tailscale network and open that HTTPS address. On Android, you can choose Install app in Chrome to add Othrys to your home screen.
 
-Open the card to follow the worker's updates, and send follow-up instructions through Titan's chat. Stop a foreground server with Ctrl+C.
+You can also ask Titan to run `/othrys-set-up-remote-access` for guided setup. Use Tailscale Serve to keep access within your tailnet. The [remote access guide](docs/remote-access.md) covers access controls, certificates and turning it off.
 
-Writing fields wrap and grow with their text; chat drafts keep their height limit and scroll inside. Enter keeps each field’s submit or focus action, and Shift+Enter adds a line only in multiline fields. On a touch screen, Enter in a chat draft adds a line and only Send sends. Select text in a reply to comment on it or quote it, from the pill by the selection or the bar above the composer.
+## Learn more
 
-## Core ideas
-
-### Titan
-
-A Titan is an orchestrator and its tasks. It can work across several projects, keep context, dispatch workers, and bring decisions back to you.
-
-### Tasks and columns
-
-A task’s Description holds its instructions. Write it when creating the task or change it with Edit task. The worker receives it when starting. Saved edits go into the attached worker’s inbox, and Othrys delivers them automatically to eligible hosted sessions. A task also holds updates, conversation and links. The task badge and CLI report its status from hosted turns, hooks, the worker's log and the task record. Chat shows a status line during active work or when there is an error.
-
-You can create tasks and columns inline and move cards yourself. A finished agent turn leaves the task open until its completion requirements are met.
-
-### Workers
-
-Each task has at most one attached worker at a time. Othrys can host Claude Code and Codex, or run your own command.
-
-Workers report their state and send messages to Titan. Hooks also let you attach existing interactive sessions.
-
-### Projects and landing
-
-A project is a board column with a plain name, the same name as its memory file. A column with a repository folder gives workers isolated copies and follows their pull requests; a column without one only tracks, asks and closes its tasks.
-
-Work lands through a ready pull request or on a branch. Each project picks who merges: you, Titan once checks are green, or Othrys by itself once checks are green. No choice is the default when you add a project.
-
-### Memory and Oracle
-
-Memory is plain Markdown under `~/.othrys/memory/` (or `$OTHRYS_HOME/memory/`). Each Titan reads `owner.md`, its polis file, its own file and its attached projects' files. A worker receives its project's file when it starts, and is told to read `workers.md`, the rules for every worker, before asking Titan for permission or starting a long or heavy job. **Inscribe** sweeps Titan's conversation since the last successful pass and saves durable preferences and project know-how into those files. Task state stays on the board and in task logs.
-
-Nothing inscribes on its own: run the `inscribe` skill from Titan's chat when you want a pass. `/inscribe-compact` asks Titan for a pass and compacts its session once the pass finishes; messages you send meanwhile wait until after the compaction. If the pass fails, or Titan ends its turn without finishing one, Othrys does not compact and the command shows the error. A plain `/compact` compacts at once.
-
-The **Oracle** searches tasks, their events and notes by keyword, matching word forms, synonyms and near spellings. It reads new history into a derived SQLite cache when you search.
-
-## CLI reference
-
-Use `othrys --help` for syntax and the [plain CLI reference](docs/othrys.md) for details. Workers append reports to their assigned `worker.log`. Titan and workers read each task's `state.md` for its current state, and `titan.log`, `task.log`, `worker.log` and the optional snapshot directly for history.
-
-| Command | Description |
-| --- | --- |
-| `othrys titan` | Show the current Titan. |
-| `othrys task create` | Create a task and start its worker. |
-| `othrys task ack` | Acknowledge one instruction read by its assigned worker. |
-| `othrys send --text <message>` | Send to Titan, or add `--task <id>` for a worker. |
-| `othrys send --task <task> --to-owner --text <message>` | Send a task message that needs the owner's reply. |
-| `othrys serve` | Run the app server. |
-| `othrys setup` | Set up the service, hooks or skills. |
-| `othrys debug health` | Check the running app. |
-
-### Flags
-
-| Flag | Description |
-| --- | --- |
-| `--titan <name>` | Titan to use (default: assigned Titan or `default`). |
-| `--json` | Print a JSON receipt for a script. |
-| `--port <n>` | Port for `serve`; `0` picks a free one. |
-| `--idempotency-key <key>` | Retry `send` with the same key and message if its receipt is lost. |
-| `--event-id <id>` | Reuse the same ID when retrying `task create`. |
-| `--help`, `--version` | Show command help or the installed version. |
-
-## Documentation
-
-- [othrys reference](docs/othrys.md): immediate actions and native records.
+- [Othrys reference](docs/othrys.md): setup, CLI commands and everyday use.
+- [Desktop and Android apps](docs/shells.md): install and connect the app shells.
+- [Open Othrys from your phone](docs/remote-access.md): remote access with Tailscale.
 - [Hooks and sessions](docs/hooks-and-sessions.md): attach existing agents and deliver replies.
-- [Data, privacy and uninstall](docs/data.md): storage, retained history and removal.
-- [Open Othrys from your phone](docs/remote-access.md): Tailscale Serve, allowed host names and installing the app.
-- [Development](docs/development.md): build, tests and verification.
+- [Data, privacy and uninstall](docs/data.md): local storage, retained history and removal.
+- [Development](docs/development.md): builds, tests, upgrades and releases.
 - [Contributing](CONTRIBUTING.md): propose a change and open a pull request.
 - [Security](SECURITY.md): report a vulnerability privately.
 
 ## License
-
 [Apache-2.0](LICENSE). Copyright 2026 Leonardo G. Urci.
 
 Bundled third-party fonts, icons and artwork keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
