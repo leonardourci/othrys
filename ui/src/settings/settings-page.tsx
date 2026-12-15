@@ -346,15 +346,6 @@ export function SettingControl({
       return <HideDone hours={settings.doneAfterHours} save={save} slide={slideTo({ key: 'doneAfterHours' })} />
     case 'reviewMinutes':
       return <ReviewCadence minutes={settings.reviewMinutes} save={save} slide={slideTo({ key: 'reviewMinutes' })} />
-    case 'logs':
-      return (
-        <Segmented
-          label={entry.label}
-          value={settings.logs}
-          options={entry.options}
-          onChange={({ value }) => save({ patch: { logs: value } })}
-        />
-      )
     case 'logDays':
       return (
         <NumberField
@@ -400,6 +391,7 @@ export function SettingControl({
           onChange={({ value }) => save({ patch: { [entry.id]: value } })}
         />
       )
+    case 'logs':
     case 'desktopUpdateChannel':
     case 'upgradeChannel':
       return (

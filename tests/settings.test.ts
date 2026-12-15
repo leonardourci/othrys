@@ -567,7 +567,7 @@ test(
 
     const results = searchSettings({ query: '' })
     expect(results).toHaveLength(entries.length)
-    const orders = new Set<number | undefined>()
+    const idsByOrder = new Map<number, string>()
 
     for (const [
       id,
@@ -587,10 +587,20 @@ test(
         id,
       ).toBe(true)
 
-      orders.add(order)
+      if (order !== undefined) {
+        idsByOrder.set(
+          order,
+          id,
+        )
+      }
     }
 
-    expect(orders.size).toBe(entries.length)
+    expect(idsByOrder.size).toBe(entries.length)
+    const orders = [...idsByOrder.keys()].sort((
+      left,
+      right,
+    ) => left - right)
+    expect(results.map(({ entry }) => entry.id)).toEqual(orders.map(order => idsByOrder.get(order)))
   },
 )
 
@@ -612,6 +622,28 @@ test(
       {
         entry: { label: 'Interface text size' },
         terms: ['interface'],
+      },
+    ])
+  },
+)
+
+test(
+  'Logging offers Off, On and Detailed in order with lowercase values',
+  () => {
+    const logging = searchSettings({ query: 'detailed' }).find(({ entry }) => entry.label === 'Logging')
+
+    expect(logging?.entry.options).toEqual([
+      {
+        value: 'off',
+        label: 'Off',
+      },
+      {
+        value: 'on',
+        label: 'On',
+      },
+      {
+        value: 'detailed',
+        label: 'Detailed',
       },
     ])
   },

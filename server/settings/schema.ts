@@ -39,8 +39,12 @@ export interface SettingSchema {
   title?: string
   examples?: string[]
   'x-page'?: PageNote
-  'x-sections'?: typeof SETTINGS_SECTIONS
-  'x-widgets'?: Record<string, SettingSchema>
+}
+
+interface SettingsRoot extends SettingSchema {
+  properties: Record<string, SettingSchema>
+  'x-sections': typeof SETTINGS_SECTIONS
+  'x-widgets': Record<string, SettingSchema>
 }
 
 type DescribedSetting = SettingSchema & { description: string }
@@ -535,7 +539,7 @@ const object = ({
   properties,
 })
 
-export const SETTINGS_SCHEMA: SettingSchema = {
+export const SETTINGS_SCHEMA: SettingsRoot = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'Othrys settings.json',
   type: 'object',

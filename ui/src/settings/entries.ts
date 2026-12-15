@@ -1,8 +1,8 @@
 import { tokens } from '#oracle/query.ts'
 import { GLOBAL_SCHEMA, SETTINGS_SCHEMA, TITAN_SCHEMA, type SettingSchema } from '#settings/schema.ts'
-import { PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from '#settings/page-notes.ts'
+import type { PageNote } from '#settings/page-notes.ts'
 
-export { SETTINGS_SECTIONS }
+export const SETTINGS_SECTIONS = SETTINGS_SCHEMA['x-sections']
 
 export interface SettingEntry extends PageNote {
   id: string
@@ -53,8 +53,8 @@ const entriesOf = ({
 const SCHEMAS: Record<string, SettingSchema>[] = [
   GLOBAL_SCHEMA,
   TITAN_SCHEMA,
-  SETTINGS_SCHEMA.properties ?? {},
-  PAGE_WIDGETS,
+  SETTINGS_SCHEMA.properties,
+  SETTINGS_SCHEMA['x-widgets'],
 ]
 
 export const SETTINGS_ENTRIES: SettingEntry[] = SCHEMAS
