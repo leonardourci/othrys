@@ -147,6 +147,7 @@ function conversationOrder({
 export function titanConversation({
   messages,
   transcript,
+  reconciled = false,
   provider,
   actions,
   working,
@@ -159,6 +160,7 @@ export function titanConversation({
   held = new Set<string>(),
 }: {
   held?: Set<string>
+  reconciled?: boolean
   messages: TitanMessage[]
   transcript: ThreadEntry[]
   provider?: string
@@ -185,7 +187,7 @@ export function titanConversation({
     })
   }
 
-  const merged = titanMessages({
+  const merged = reconciled ? inputs : titanMessages({
     messages,
     transcript: inputs,
     provider,
@@ -200,7 +202,7 @@ export function titanConversation({
     messages,
     entries: merged,
   })
-  const reconciled = merged.filter(entry => {
+  const ordered = merged.filter(entry => {
     const at = shownAt({ entry })
 
     return oldest === undefined || at === undefined || at >= oldest
@@ -218,7 +220,7 @@ export function titanConversation({
 
   const heldEntries: ThreadEntry[] = []
 
-  for (const entry of reconciled) {
+  for (const entry of ordered) {
     const undelivered = held.has(entry.reference ?? '') || entry.receipt === 'failed'
 
     if (ownMessage({ entry }) && undelivered) {
