@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { localToken } from '#core/server-state.ts'
 import { MAX_BODY } from '#core/server-protocol.ts'
 import { dirname, join } from 'node:path'
+import { COMMANDS } from '#cli/commands/index.ts'
 import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys
@@ -232,6 +233,198 @@ describe(
         })
         expect(started.status).toBe(0)
         await titan.agent({ cwd: titan.folder({ name: 'public-start' }) })
+      },
+    )
+
+    it(
+      'shows the pick of a level without starting anything, and premium and --prefer need the owner\'s words',
+      async () => {
+        const shown = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+          ],
+        })
+        expect(shown.status).toBe(0)
+        expect(shown.stdout).toContain(`dispatch: medium for Titan ${titan.id}`)
+        expect(shown.stdout).toContain('pick: claude:test harness default model effort medium')
+        expect(shown.stdout).toContain('Run `othrys task create')
+
+        const refusals = [
+          {
+            args: [
+              '--level',
+              'premium',
+            ],
+            error: 'premium needs --ask',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              '{"harness":"claude","model":"claude-opus-5-5"}',
+            ],
+            error: '--prefer needs --ask',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              'not json',
+              '--ask',
+              'use opus',
+            ],
+            error: '--prefer is not valid JSON',
+          },
+          {
+            args: [
+              '--level',
+              'extreme',
+            ],
+            error: '--level extreme is not one of simple, medium, hard, premium',
+          },
+        ]
+
+        for (const {
+          args,
+          error,
+        } of refusals) {
+          const refused = await run({
+            args: [
+              'dispatch',
+              ...args,
+            ],
+          })
+          expect(
+            refused.status,
+            args.join(' '),
+          ).toBe(2)
+          expect(refused.stderr).toContain(`error: ${error}`)
+          expect(refused.stderr).toContain('fix: ')
+          expect(refused.stderr).toContain('example: othrys dispatch --level medium')
+        }
+
+        const premium = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'premium',
+            '--ask',
+            'use the best model for this',
+          ],
+        })
+        expect(premium.status).toBe(0)
+        expect(premium.stdout).toContain(`dispatch: premium for Titan ${titan.id}`)
+
+        const preferred = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+            '--prefer',
+            '{"harness":"claude","model":"claude-opus-5-5"}',
+            '--ask',
+            'use opus',
+          ],
+        })
+        expect(preferred.status).toBe(0)
+        expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
+        expect(preferred.stdout).toContain('owner override')
+      },
+    )
+
+    it(
+      'names the missing flag, its fix and an example when a required flag is dropped from any defined command',
+      async () => {
+        expect(COMMANDS.length).toBeGreaterThan(0)
+
+        for (const command of COMMANDS) {
+          const valid = Object.entries(command.flags).filter(([
+            , flag,
+          ]) => flag.required)
+            .map(([
+              name,
+              flag,
+            ]) => [
+              name,
+              flag.type === 'choice' ? flag.values[0]! : 'x',
+            ] as const)
+
+          for (const [dropped] of valid) {
+            const refused = await run({
+              args: [
+                command.name,
+                ...valid.filter(([name]) => name !== dropped).flatMap(([
+                  name,
+                  value,
+                ]) => [
+                  `--${name}`,
+                  value,
+                ]),
+              ],
+            })
+            const label = `${command.name} without --${dropped}`
+            expect(
+              refused.status,
+              label,
+            ).toBe(2)
+            expect(
+              refused.stderr,
+              label,
+            ).toContain(`error: missing --${dropped}`)
+            expect(
+              refused.stderr,
+              label,
+            ).toContain(`fix: add --${dropped}`)
+            expect(
+              refused.stderr,
+              label,
+            ).toContain(`example: ${command.example}`)
+          }
+        }
+      },
+    )
+
+    it(
+      'builds its help from the command definitions',
+      async () => {
+        const all = await run({ args: ['--help'] })
+        expect(all.stdout).toContain('othrys dispatch --level <simple|medium|hard|premium>')
+        expect(all.stdout).toContain('othrys help [command]')
+
+        for (const args of [
+          [
+            'help',
+            'dispatch',
+          ],
+          [
+            'dispatch',
+            '--help',
+          ],
+        ]) {
+          const one = await run({ args })
+          expect(
+            one.status,
+            args.join(' '),
+          ).toBe(0)
+          expect(one.stdout).toContain('flags:')
+          expect(one.stdout).toContain('--level <simple|medium|hard|premium>')
+          expect(one.stdout).toContain('Required.')
+          expect(one.stdout).toContain('example: othrys dispatch --level medium')
+        }
+
+        const unknown = await run({
+          args: [
+            'help',
+            'nope',
+          ],
+        })
+        expect(unknown.status).toBe(2)
+        expect(unknown.stderr).toContain('error: no command named nope')
+        expect(unknown.stderr).toContain('fix: choose one of dispatch')
       },
     )
 
