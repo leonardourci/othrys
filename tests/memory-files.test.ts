@@ -1,7 +1,7 @@
+import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { memoryDir } from '#memory/files.ts'
 import { onMemoryChange } from '#memory/watch.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
@@ -18,10 +18,7 @@ const write = ({
   file: string
   text: string
 }) => {
-  const path = join(
-    memoryDir(),
-    file,
-  )
+  const path = memoryFilePath({ file })
   mkdirSync(
     dirname(path),
     { recursive: true },
@@ -89,10 +86,7 @@ test(
       ],
     })).toMatchObject({ type: 'receipt' })
     expect(readFileSync(
-      join(
-        memoryDir(),
-        'titans/saved.md',
-      ),
+      memoryFilePath({ file: 'titans/saved.md' }),
       'utf8',
     )).toBe('# Saved from the phone\n')
     await until({

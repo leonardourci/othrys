@@ -12,7 +12,7 @@ Save durable preferences and project know-how directly to memory. Running inscri
 
 ## The memory files
 
-Edit the Markdown files under `memory/` in the Othrys home (`$OTHRYS_HOME`, default `~/.othrys`).
+Edit the Markdown memory files in the Othrys home (`$OTHRYS_HOME`, default `~/.othrys`): `memory/` holds the owner, polis, worker and archive files, `titans/<titan>/memory.md` the Titan's and `projects/<name>/memory.md` each project's.
 
 | File | Holds | Sections, in this order |
 |---|---|---|

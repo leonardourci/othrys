@@ -30,7 +30,7 @@ export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, s
   const parts = new Map([
     [
       'memory',
-      `Your memory is the Markdown files under ${memoryDir()}, whatever memory your harness keeps of its own; read and edit them with ordinary file tools.`,
+      `Your memory is the Markdown files named below (the owner, polis, worker and archive files are under ${memoryDir()}), whatever memory your harness keeps of its own; read and edit them with ordinary file tools.`,
     ],
   ])
 

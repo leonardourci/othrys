@@ -1,5 +1,8 @@
 import { background } from '#core/background.ts'
 import { watchPath } from '#core/watch.ts'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { othrysHome } from '#store/paths.ts'
 import { memoryDir, memoryFiles, type MemoryFile } from './files.ts'
 
 const MEMORY_SETTLE_MS = 100
@@ -40,6 +43,27 @@ const changedFiles = ({
   return [...names].filter(file => previous.get(file) !== current.get(file)).sort()
 }
 
+// Titan memory sits in each Titan's folder; a recursive watch would follow every task and transcript.
+function titanFolders(): string[] {
+  const titans = join(
+    othrysHome(),
+    'titans',
+  )
+
+  try {
+    return readdirSync(
+      titans,
+      { withFileTypes: true },
+    ).filter(entry => entry.isDirectory())
+      .map(entry => join(
+        titans,
+        entry.name,
+      ))
+  } catch {
+    return []
+  }
+}
+
 export function watchMemory({ interval }: { interval: number }) {
   let files = memoryFiles()
   let settling: ReturnType<typeof setTimeout> | undefined
@@ -77,19 +101,46 @@ export function watchMemory({ interval }: { interval: number }) {
     settling.unref()
   }
 
-  const watcher = watchPath({
-    path: memoryDir(),
-    changed: settle,
-    interval,
-    recursive: true,
-  })
+  const watchers = [
+    watchPath({
+      path: memoryDir(),
+      changed: settle,
+      interval,
+      recursive: true,
+    }),
+    watchPath({
+      path: join(
+        othrysHome(),
+        'projects',
+      ),
+      changed: settle,
+      interval,
+      recursive: true,
+    }),
+    watchPath({
+      path: join(
+        othrysHome(),
+        'titans',
+      ),
+      changed: settle,
+      interval,
+    }),
+    ...titanFolders().map(path => watchPath({
+      path,
+      changed: settle,
+      interval,
+    })),
+  ]
 
   return {
     files: () => files,
     refresh,
     close() {
       clearTimeout(settling)
-      watcher.close()
+
+      for (const watcher of watchers) {
+        watcher.close()
+      }
     },
   }
 }

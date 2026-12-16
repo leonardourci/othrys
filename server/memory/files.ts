@@ -2,6 +2,8 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
+import { TITAN_ID } from '#titan/identity.ts'
+import { COMPONENT } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { ownerPolis } from './owner-polis.ts'
 import { OWNER_FILE } from './names.ts'
@@ -35,13 +37,38 @@ function invalidMemoryFile({ file }: { file: string }): never {
 const validMemoryName = ({ file }: { file: string }) => file.endsWith('.md') && !/[\\\0]/.test(file)
   && file.split('/').every(part => part && !part.startsWith('.'))
 
+// Project and Titan memory sit with their folders; every other file keeps its place under memory/.
+function folderMemory({ file }: { file: string }): {
+  root: string
+  parts: string[]
+} | undefined {
+  const [
+    , kind,
+    id,
+  ] = /^(projects|titans)\/([^/]+)\.md$/.exec(file) ?? []
+
+  if (!kind || !id || !(kind === 'projects' ? COMPONENT : TITAN_ID).test(id)) {
+    return undefined
+  }
+
+  return {
+    root: othrysHome(),
+    parts: [
+      kind,
+      id,
+      'memory.md',
+    ],
+  }
+}
+
 export function memoryPath({ file }: { file: string }): string {
   if (!validMemoryName({ file })) {
     invalidMemoryFile({ file })
   }
 
-  const parts = file.split('/')
-  let path = memoryDir()
+  const folder = folderMemory({ file })
+  const parts = folder?.parts ?? file.split('/')
+  let path = folder?.root ?? memoryDir()
 
   for (const [
     index,
@@ -124,55 +151,92 @@ export interface MemoryFile {
   revision: string
 }
 
-export function memoryFiles(): MemoryFile[] {
-  const root = memoryDir()
+function describe({
+  file,
+  path,
+}: {
+  file: string
+  path: string
+}): MemoryFile[] {
+  const stat = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+
+  if (!stat?.isFile() || !validMemoryName({ file })) {
+    return []
+  }
+
+  return [
+    {
+      file,
+      bytes: stat.size,
+      changed: stat.mtimeMs,
+      revision: `${stat.dev}:${stat.ino}:${stat.ctimeMs}`,
+    },
+  ]
+}
+
+function folderFiles({ kind }: { kind: 'projects' | 'titans' }): MemoryFile[] {
+  const parent = join(
+    othrysHome(),
+    kind,
+  )
 
   if (!lstatSync(
-    root,
+    parent,
     { throwIfNoEntry: false },
   )?.isDirectory()) {
     return []
   }
 
-  return readdirSync(
+  return readdirSync(parent).flatMap(id => describe({
+    file: `${kind}/${id}.md`,
+    path: join(
+      parent,
+      id,
+      'memory.md',
+    ),
+  }))
+}
+
+export function memoryFiles(): MemoryFile[] {
+  const root = memoryDir()
+  const shared = lstatSync(
     root,
-    {
-      recursive: true,
-      withFileTypes: true,
-    },
-  ).filter(entry => entry.isFile() && entry.name.endsWith('.md'))
-    .flatMap(entry => {
-      const path = join(
-        entry.parentPath,
-        entry.name,
-      )
-      const file = relative(
-        root,
-        path,
-      ).split(sep)
-        .join('/')
-      const stat = lstatSync(
-        path,
-        { throwIfNoEntry: false },
-      )
+    { throwIfNoEntry: false },
+  )?.isDirectory() ? readdirSync(
+      root,
+      {
+        recursive: true,
+        withFileTypes: true,
+      },
+    ).filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+      .flatMap(entry => {
+        const path = join(
+          entry.parentPath,
+          entry.name,
+        )
+        const file = relative(
+          root,
+          path,
+        ).split(sep)
+          .join('/')
 
-      if (!stat?.isFile() || !validMemoryName({ file })) {
-        return []
-      }
-
-      return [
-        {
+        return file.startsWith('projects/') || file.startsWith('titans/') ? [] : describe({
           file,
-          bytes: stat.size,
-          changed: stat.mtimeMs,
-          revision: `${stat.dev}:${stat.ino}:${stat.ctimeMs}`,
-        },
-      ]
-    })
-    .sort((
-      a,
-      b,
-    ) => a.file.localeCompare(b.file))
+          path,
+        })
+      }) : []
+
+  return [
+    ...shared,
+    ...folderFiles({ kind: 'projects' }),
+    ...folderFiles({ kind: 'titans' }),
+  ].sort((
+    a,
+    b,
+  ) => a.file.localeCompare(b.file))
 }
 
 export function titanMemoryFiles({

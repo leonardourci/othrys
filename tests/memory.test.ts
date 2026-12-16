@@ -1,3 +1,4 @@
+import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -10,11 +11,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const memoryFile = ({ file }: { file: string }) => join(
-  process.env.OTHRYS_HOME!,
-  'memory',
-  file,
-)
+const memoryFile = memoryFilePath
 
 const writeMemory = ({
   file,
