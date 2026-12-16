@@ -29,6 +29,23 @@ export function cardStatus({
     }
   }
 
+  const outcome = card.outcome
+
+  if (outcome && completedOutcome({ outcome }) && agentActivity({
+    card,
+    cards,
+    sessions,
+    sessionsWithWorkingChild,
+    ownSessionOnly: true,
+  }) !== 'working') {
+    return {
+      kind: 'done',
+      state: 'done',
+      text: outcome.state,
+      at: card.doneAt,
+    }
+  }
+
   const activity = agentActivity({
     card,
     cards,
@@ -42,17 +59,6 @@ export function cardStatus({
       state: 'working',
       text: 'running',
       at: card.workingSince,
-    }
-  }
-
-  const outcome = card.outcome
-
-  if (outcome && completedOutcome({ outcome })) {
-    return {
-      kind: 'done',
-      state: 'done',
-      text: outcome.state,
-      at: card.doneAt,
     }
   }
 

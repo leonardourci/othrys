@@ -14,7 +14,8 @@ import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
-import { cardStatus, currentState } from '#tasks/card-status.ts'
+import { declaredWaitDeadline } from '#tasks/worker-wait.ts'
+import { cardStatus, currentState, type CardStatus } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
@@ -68,6 +69,42 @@ export const clip = ({
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
 
+function overdueSuffix({
+  card,
+  working,
+}: {
+  card: Card
+  working: boolean
+}): string {
+  const line = card.workerLog?.latest
+
+  if (line?.code !== 'waiting' || working || card.needsYou || taskDone({ card })) {
+    return ''
+  }
+
+  const deadline = declaredWaitDeadline({ line })
+
+  return Date.now() >= deadline ? ` (overdue since ${new Date(deadline).toISOString()})` : ''
+}
+
+function workerWord({
+  status,
+  activity,
+}: {
+  status: CardStatus
+  activity?: string
+}): string {
+  if (status.kind === 'working') {
+    return 'working'
+  }
+
+  if (activity === 'working') {
+    return status.kind === 'needs-you' ? 'working' : 'idle'
+  }
+
+  return activity ?? 'idle'
+}
+
 export function taskStateLines({
   state,
   card,
@@ -84,14 +121,17 @@ export function taskStateLines({
     cards: state.cards,
     sessions: state.sessions,
     sessionsWithWorkingChild,
-  }).text
+  })
   const latest = currentState({
     card,
     workerOnly: true,
   })
   const ownerMessage = latestOwnerMessage({ card })
   const activity = card.sessionActivity ?? card.activity
-  const worker = card.agent ? `${card.agent.provider} ${activity ?? 'idle'}` : 'no worker'
+  const worker = card.agent ? `${card.agent.provider} ${workerWord({
+    status,
+    activity,
+  })}` : 'no worker'
   const unwatched = unwatchedPullRequests({ card })
   const waiting = [
     ...taskReadiness({
@@ -108,7 +148,7 @@ export function taskStateLines({
     })} · ${taskColumn({
       state,
       card,
-    })} · ${status} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
+    })} · ${status.text} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
     ...(card.queue ? [
       `queue: next for ${card.queue.session}, position ${queuePosition({
         state: queued,
@@ -154,6 +194,9 @@ export function taskStateLines({
     lines.push(`latest: ${clip({
       text: latest.text,
       size: 160,
+    })}${overdueSuffix({
+      card,
+      working: status.kind === 'working',
     })}`)
   }
 

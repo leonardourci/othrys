@@ -8,6 +8,7 @@ import { scanEvents } from './event-log.ts'
 import type { Host, Live } from './host-types.ts'
 import { loadTitan } from './store.ts'
 import type { Writer } from './writer.ts'
+import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.ts'
 import { hostedTitan, titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#titan/chat-queue.ts'
 import type { TitanMessage } from '#titan/model.ts'
@@ -316,6 +317,24 @@ export function createHostRecovery({
             agent: session.agent,
             note: 'Othrys stopped during this turn. Send a message to continue it.',
             resumeAttemptId,
+          })
+        }
+
+        for (const child of staleChildSessions({ state: writer.state })) {
+          applyDecision({
+            writer,
+            decision: decideSessionFacts({
+              state: writer.state,
+              session: child,
+              fields: {
+                agent: child.agent,
+                activity: 'ended',
+              },
+              meta: {
+                at: at(),
+                actor: 'othrys',
+              },
+            }),
           })
         }
       },

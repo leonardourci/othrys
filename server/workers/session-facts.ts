@@ -7,10 +7,11 @@ import { isStaleSource, sameSource, offerTitle } from '#tasks/events.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
 import { checkRevision } from '#tasks/push-rules.ts'
-import { sessionId, projectSession, sessionTask, memoryOnlySession } from './session-attachments.ts'
+import { sessionId, rootSessionId, projectSession, sessionTask, memoryOnlySession } from './session-attachments.ts'
 import type { AgentSession } from './model.ts'
 import { WAKE_TURN, WAKE_HANDLED } from '#titan/wake-ids.ts'
 import { ownerInputUuid } from './input.ts'
+import { completedOutcome } from '#tasks/delivery/model.ts'
 
 export function isSessionSource({ source }: { source?: SourceRef }): boolean {
   return !source || [
@@ -112,6 +113,51 @@ function sessionActivity({
   }
 
   target.sessionActivity = activity
+}
+
+const sessionWorking = ({ session }: { session: AgentSession }) =>
+  (session.sessionActivity ?? session.activity) === 'working'
+
+export function endChildSessions({
+  state,
+  root,
+  at,
+  seq,
+}: {
+  state: TitanState
+  root: string
+  at: string
+  seq: number
+}): void {
+  for (const child of Object.values(state.sessions ?? {})) {
+    const ofRoot = child.agent.agentId && rootSessionId({ agent: child.agent }) === root
+
+    if (ofRoot && sessionWorking({ session: child })) {
+      sessionActivity({
+        target: child,
+        activity: 'ended',
+        at,
+        seq,
+      })
+    }
+  }
+}
+
+export function staleChildSessions({ state }: { state: TitanState }): AgentSession[] {
+  const sessions = state.sessions ?? {}
+
+  return Object.values(sessions).filter(child => {
+    if (!child.agent.agentId || !sessionWorking({ session: child })) {
+      return false
+    }
+
+    const root = sessions[rootSessionId({ agent: child.agent })]
+    const rootWorking = root !== undefined && sessionWorking({ session: root })
+    const card = root?.taskId ? state.cards[root.taskId] : undefined
+    const cardClosed = completedOutcome({ outcome: card?.outcome })
+
+    return !rootWorking || cardClosed
+  })
 }
 
 function transcriptSize({ agent }: { agent: AgentSession['agent'] }): number | undefined {
@@ -455,6 +501,15 @@ export function applySessionFacts({
       seq: event.seq,
     })
     session.activityObservedAt = activityAt
+
+    if (ended && !fields.agent.agentId) {
+      endChildSessions({
+        state,
+        root: session.id,
+        at: event.at,
+        seq: event.seq,
+      })
+    }
   }
 
   if (fileOrdered && state.config?.titan.session === session.id) {
