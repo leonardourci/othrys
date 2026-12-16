@@ -283,7 +283,7 @@ if (process.argv.includes('serve')) {
           payload,
           'dist/store/home-format.json',
         ),
-        JSON.stringify({ version: 2 }),
+        JSON.stringify({ version: 3 }),
       )
     }
 
@@ -293,7 +293,7 @@ if (process.argv.includes('serve')) {
         'install.sh': `mkdir -p node_modules/upgrade-runtime-value
 echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value/index.js
 `,
-        ...(activeFormat ? { 'server/store/home-format.json': JSON.stringify({ version: 2 }) } : {}),
+        ...(activeFormat ? { 'server/store/home-format.json': JSON.stringify({ version: 3 }) } : {}),
       },
       message: 'new runtime',
     })
@@ -517,7 +517,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
 
         writeFileSync(
           marker,
-          JSON.stringify({ version: 1 }),
+          JSON.stringify({ version: 2 }),
         )
       }
     }
@@ -571,7 +571,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
         'incompatible-home',
       )
       mkdirSync(incompatibleHome)
-      const launcherOnlyFormat = JSON.stringify({ version: 2 })
+      const launcherOnlyFormat = JSON.stringify({ version: 3 })
       writeFileSync(
         join(
           incompatibleHome,
@@ -766,7 +766,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
             home,
             'home-format.json',
           ),
-          JSON.stringify({ version: 2 }),
+          JSON.stringify({ version: 3 }),
         )
         const newerHome = join(
           root,

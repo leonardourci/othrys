@@ -19,13 +19,13 @@ test(
     expect(JSON.parse(readFileSync(
       formatPath(),
       'utf8',
-    ))).toMatchObject({ version: 1 })
+    ))).toMatchObject({ version: 2 })
     await othrys.restart({
       whileStopped: () => {
         writeFileSync(
           formatPath(),
           JSON.stringify({
-            version: 1,
+            version: 2,
             future: { preserved: true },
           }),
         )
@@ -35,12 +35,12 @@ test(
       formatPath(),
       'utf8',
     ))).toEqual({
-      version: 1,
+      version: 2,
       future: { preserved: true },
     })
 
     const marker = JSON.stringify({
-      version: 2,
+      version: 3,
       future: { preserved: true },
     })
     const home = othrysHome()
@@ -98,7 +98,7 @@ test(
         home,
         'home-format.json',
       ),
-      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: 3 }),
     )
     const result = spawnSync(
       process.execPath,

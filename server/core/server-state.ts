@@ -299,11 +299,16 @@ export async function startupRevision(): Promise<string | undefined> {
 export async function claimServer({
   prepare,
   supportedVersion,
+  allowOldLayout,
 }: {
   prepare?(): void
   supportedVersion?: number
+  allowOldLayout?: boolean
 } = {}): Promise<() => void> {
-  ensureHomeFormat({ supportedVersion })
+  ensureHomeFormat({
+    supportedVersion,
+    allowOldLayout,
+  })
   const path = join(
     othrysHome(),
     'server.lock',
