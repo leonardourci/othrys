@@ -117,6 +117,18 @@ test(
 )
 
 test(
+  'changed UI files reject pointer hover handlers in JSX spreads and custom easing',
+  async () => {
+    const messages = await messagesFor({
+      source: 'export const Probe = () => <div className="ease-out" {...{ onPointerOver: () => null }} />',
+    })
+
+    expect(messages).toMatch(/hover styles/)
+    expect(messages).toMatch(/duration-base/)
+  },
+)
+
+test(
   'icon imports are restricted outside the UI even when loaded lazily',
   async () => {
     const messages = await messagesFor({
@@ -130,7 +142,9 @@ test(
 
 test.each([
   { source: 'export const icons = import(`lucide-react/icons/camera`)' },
+  { source: 'export const load = ({ name }) => import(`lucide-react/icons/${name}`)' },
   { source: 'export const icons = require(`lucide-react`)' },
+  { source: "import icons = require('lucide-react')" },
   { source: "export type Camera = typeof import('lucide-react').Camera" },
 ])(
   'rejects a known icon library in $source',

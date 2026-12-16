@@ -12,13 +12,15 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
 const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for ui/src/.'
 
-const ICON_LIBRARIES = /^(?:lucide(?:-react)?|react-icons|@heroicons|@phosphor-icons|phosphor-react|@radix-ui\u002freact-icons|@mui\u002ficons-material|feather-icons|react-feather|@fortawesome|bootstrap-icons|react-bootstrap-icons|remixicon|@remixicon|iconoir-react|@iconify)(?:\u002f|$)/
+const ICON_PACKAGES = /^(?:lucide(?:-react)?|react-icons|@heroicons|@phosphor-icons|phosphor-react|@radix-ui\u002freact-icons|@mui\u002ficons-material|feather-icons|react-feather|@fortawesome|bootstrap-icons|react-bootstrap-icons|remixicon|@remixicon|iconoir-react|@iconify)/
+const ICON_LIBRARIES = new RegExp(`${ICON_PACKAGES.source}(?:\\u002f|$)`)
+const ICON_SUBPATH = new RegExp(`${ICON_PACKAGES.source}\\u002f`)
 const ICON_MESSAGE = 'Use Tabler and identity icons from #web-shared/icons.tsx instead of another icon library.'
 const ICON_IMPORT = {
   regex: ICON_LIBRARIES.source,
   message: ICON_MESSAGE,
 }
-const ICON_TEMPLATE = `[expressions.length=0][quasis.0.value.cooked=${ICON_LIBRARIES}]`
+const ICON_TEMPLATE = `:matches([expressions.length=0][quasis.0.value.cooked=${ICON_LIBRARIES}], [quasis.0.value.cooked=${ICON_SUBPATH}])`
 const LAZY_ICON_IMPORT = {
   selector: [
     `ImportExpression[source.value=${ICON_LIBRARIES}]`,
@@ -26,6 +28,7 @@ const LAZY_ICON_IMPORT = {
     `CallExpression[callee.name="require"][arguments.0.value=${ICON_LIBRARIES}]`,
     `CallExpression[callee.name="require"] > TemplateLiteral.arguments:first-child${ICON_TEMPLATE}`,
     `TSImportType[argument.literal.value=${ICON_LIBRARIES}]`,
+    `TSExternalModuleReference[expression.value=${ICON_LIBRARIES}]`,
   ].join(', '),
   message: ICON_MESSAGE,
 }
@@ -112,8 +115,12 @@ const STANDARD_CLASSES = [
   },
 ]
 
+const HOVER_HANDLER = /^on(?:Mouse.*|Pointer(?:Enter|Over)(?:Capture)?)$/
 const HOVER_RESTRICTION = {
-  selector: 'JSXAttribute[name.name=/^on(?:Mouse.*|Pointer(?:Enter|Over)(?:Capture)?)$/]',
+  selector: [
+    `JSXAttribute[name.name=${HOVER_HANDLER}]`,
+    `JSXSpreadAttribute > ObjectExpression > Property:matches([computed=false][key.name=${HOVER_HANDLER}], [key.value=${HOVER_HANDLER}])`,
+  ].join(', '),
   message: 'Use hover: for hover styles and keep every action reachable by tap.',
 }
 
