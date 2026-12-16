@@ -9,6 +9,7 @@ import { othrysHome } from '#store/paths.ts'
 import { migrateOldLayout } from '#store/layout-migration.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { jsonCopyReusing } from './json-copy.ts'
+import { recordHomePublish } from './push-totals.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion } from '#cli/version.ts'
@@ -229,6 +230,7 @@ export async function startServer({
   let upgradeStatus: UpgradeStatus | null = null
 
   const publishHome = () => {
+    const started = performance.now()
     const next = jsonCopyReusing({
       previous: home,
       value: {
@@ -259,6 +261,8 @@ export async function startServer({
         send({ message })
       }
     }
+
+    recordHomePublish({ ms: performance.now() - started })
   }
 
   const titansChanged = () => {

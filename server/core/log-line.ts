@@ -114,6 +114,9 @@ interface LogFields {
   pushes?: number
   pushMs?: number
   pushMaxMs?: number
+  homePublishes?: number
+  homePublishMs?: number
+  homePublishMaxMs?: number
   sentToTakenMs?: number
   takenToStartMs?: number
   loopPeakMs?: number
@@ -195,6 +198,9 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   pushes: true,
   pushMs: true,
   pushMaxMs: true,
+  homePublishes: true,
+  homePublishMs: true,
+  homePublishMaxMs: true,
   sentToTakenMs: true,
   takenToStartMs: true,
   loopPeakMs: true,
