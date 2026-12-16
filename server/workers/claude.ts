@@ -361,13 +361,13 @@ export function claudeProvider({
               const compact = compactCommand({ text })
               manualCompact ||= compact
 
+              const generation = inputGeneration
               const owner = compact ? undefined : item.ownerMessageId
 
               if (owner !== undefined && !transcriptUuids) {
                 transcriptUuids = await recordedUuids({ path })
               }
 
-              const generation = inputGeneration
               const rendered = main?.answers({ kind: 'context' }) && !compact ? await main.ask({ kind: 'context' }) : undefined
               const prefix = [
                 unsentContext,
