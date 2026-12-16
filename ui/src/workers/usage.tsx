@@ -162,7 +162,7 @@ export function Usage({
           </UsageStack>
         ) : (
           <Tooltip asChild content={usage?.unavailable}>
-            <span className="context-empty py-1 text-xs leading-compact opacity-70">Usage unavailable</span>
+            <span className="context-empty py-1 text-meta leading-compact opacity-70">Usage unavailable</span>
           </Tooltip>
         )}
       </UsageSection>

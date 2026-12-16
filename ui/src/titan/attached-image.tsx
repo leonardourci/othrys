@@ -260,7 +260,7 @@ export function MessageImage({
   if (!attachmentSource({ path: src })) {
     return (
       <Tooltip asChild content={title}>
-        <span className="message-image-fallback inline text-xs text-muted">Image unavailable: {label}</span>
+        <span className="message-image-fallback inline text-meta text-muted">Image unavailable: {label}</span>
       </Tooltip>
     )
   }
