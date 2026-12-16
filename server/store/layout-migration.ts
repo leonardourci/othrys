@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
@@ -7,7 +7,7 @@ import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
 import { COMPONENT, ideasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
-import { privateDir, replaceFile } from './storage.ts'
+import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
 const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
@@ -378,6 +378,35 @@ function checkedManifest({ home }: { home: string }): Manifest {
   return manifest
 }
 
+function syncTree({ dir }: { dir: string }): void {
+  for (const entry of readdirSync(
+    dir,
+    { withFileTypes: true },
+  )) {
+    const path = join(
+      dir,
+      entry.name,
+    )
+
+    if (entry.isDirectory()) {
+      syncTree({ dir: path })
+    } else if (entry.isFile()) {
+      const fd = openSync(
+        path,
+        'r',
+      )
+
+      try {
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
+    }
+  }
+
+  syncDirectory({ dir })
+}
+
 export function copyIntoNewLayout({ home }: { home: string }): Manifest {
   requireOldLayout({ home })
   const manifest = checkedManifest({ home })
@@ -418,10 +447,12 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
         ),
         text: `${item.titan}\n`,
       })
+      syncTree({ dir: staged })
       renameSync(
         staged,
         item.to,
       )
+      syncDirectory({ dir: dirname(item.to) })
     } else if (!sameLog({
       home,
       item,

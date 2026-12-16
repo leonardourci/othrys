@@ -494,7 +494,12 @@ export async function finishSettingsMove({
         name,
       )))
 
-      if (!hasProjectFiles) {
+      const legacyLogs = readdirSync(join(
+        oldMemory,
+        entry,
+      )).every(name => name.endsWith('.jsonl'))
+
+      if (!hasProjectFiles && legacyLogs) {
         rmSync(
           join(
             oldMemory,
