@@ -156,6 +156,7 @@ test(
     })
     expect(await remote({ titanId: titan.id })).toMatchObject({
       route: 'othrys',
+      funnel: false,
       allowed: true,
       link: `https://${NAME}/`,
     })
@@ -191,6 +192,9 @@ test(
       })
       const malformed = await remote({ titanId: titan.id })
       expect(malformed.route).toBe('unknown')
+      if (serve.AllowFunnel[`${NAME}:443`] === 0) {
+        expect(malformed).not.toHaveProperty('funnel')
+      }
       expect(malformed).not.toHaveProperty('link')
     }
 
@@ -219,6 +223,15 @@ test(
 
     fakeTailscale({
       status: running,
+      serve: {
+        AllowFunnel: { [`${NAME}:443`]: true },
+        Web: configured.Web,
+      },
+    })
+    expect((await check({ titanId: titan.id }))[0].missing).toContain('Funnel')
+
+    fakeTailscale({
+      status: running,
       serve: serving({ port: port + 1 }),
     })
     expect(await remote({ titanId: titan.id })).not.toHaveProperty('link')
@@ -236,6 +249,7 @@ test(
     })
     const unreadable = await remote({ titanId: titan.id })
     expect(unreadable.route).toBe('unknown')
+    expect(unreadable).not.toHaveProperty('funnel')
     expect(unreadable).not.toHaveProperty('link')
     expect((await check({ titanId: titan.id }))[0].missing).toContain('Serve status')
 

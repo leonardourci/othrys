@@ -61,32 +61,39 @@ async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve
   }
 }
 
-function routeFor({
+function funnelFor({
   serve,
-  name,
-  port,
+  host,
 }: {
   serve: ServeStatus | null | undefined
-  name: string
-  port: number
-}): NonNullable<RemoteAccess['route']> {
-  if (!serve) {
-    return 'unknown'
+  host: string
+}) {
+  if (!serve || (serve.AllowFunnel !== undefined && !isObject({ value: serve.AllowFunnel }))) {
+    return undefined
   }
-
-  const host = `${name}:443`
 
   const funnel = serve.AllowFunnel?.[host]
 
-  if (funnel !== undefined && typeof funnel !== 'boolean') {
-    return 'unknown'
+  if (funnel === undefined) {
+    return false
   }
 
+  return typeof funnel === 'boolean' ? funnel : undefined
+}
+
+function routeFor({
+  serve,
+  host,
+  port,
+}: {
+  serve: ServeStatus
+  host: string
+  port: number
+}): NonNullable<RemoteAccess['route']> {
   const listener = serve.TCP?.['443']
   const site = serve.Web?.[host]
   const root = site?.Handlers?.['/']
   const sections = [
-    serve.AllowFunnel,
     serve.TCP,
     listener,
     serve.Web,
@@ -159,22 +166,27 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
       '--json',
     ],
   })
-  const route = routeFor({
+  const host = `${name}:443`
+  const funnel = funnelFor({
     serve,
-    name,
-    port,
+    host,
   })
+  const route = serve && funnel !== undefined ? routeFor({
+    serve,
+    host,
+    port,
+  }) : 'unknown'
   const allowed = readSettings().settings.allowedHosts.includes(name)
 
   const remote: RemoteAccess = {
     tailscale: 'ready',
     name,
     route,
-    funnel: serve?.AllowFunnel?.[`${name}:443`] === true,
+    funnel,
     allowed,
   }
 
-  if (route === 'othrys' && allowed && !remote.funnel) {
+  if (route === 'othrys' && allowed && funnel === false) {
     remote.link = `https://${name}/`
   }
 
@@ -223,19 +235,19 @@ export function remoteIssues({ remote }: { remote: RemoteAccess }) {
     })
   }
 
-  if (remote.route === 'unknown') {
-    return row({
-      missing: 'Othrys could not read Tailscale Serve status',
-      by: 'owner',
-      fix: 'check `tailscale serve status --json` before changing any routes',
-    })
-  }
-
   if (remote.funnel) {
     return row({
       missing: `Tailscale Funnel publishes ${remote.name} to the internet`,
       by: 'owner',
       fix: 'run `tailscale funnel --https=443 off`',
+    })
+  }
+
+  if (remote.route === 'unknown') {
+    return row({
+      missing: 'Othrys could not read Tailscale Serve status',
+      by: 'owner',
+      fix: 'check `tailscale serve status --json` before changing any routes',
     })
   }
 
