@@ -451,8 +451,8 @@ test(
 
     const failedStarts = {
       NOT_FOUND: [
-        '--rule',
-        'no-such-rule',
+        '--level',
+        'no-such-level',
       ],
     }
 

@@ -85,6 +85,35 @@ export function othrys({
   })
 }
 
+// Starting a worker needs a level; tests that don't care which one get medium.
+const NO_LEVEL_NEEDED = [
+  '--level',
+  '--harness',
+  '--account',
+  '--model',
+  '--via',
+  '--command',
+]
+
+function withTestLevel({ args }: { args: string[] }): string[] {
+  const [
+    command,
+    action,
+  ] = args
+  const waits = [
+    '--no-start',
+    '--hold',
+    '--on',
+  ].some(flag => args.includes(flag))
+  const starts = command === 'task' && (action === 'start' || (action === 'create' && !waits))
+
+  return starts && !NO_LEVEL_NEEDED.some(flag => args.includes(flag)) ? [
+    ...args,
+    '--level',
+    'medium',
+  ] : args
+}
+
 export const operation = async ({
   args,
   env,
@@ -182,13 +211,16 @@ function fakeLogins({ root }: { root: string }) {
   writeFileSync(
     quota,
     `#!/usr/bin/env node
-const { existsSync } = require('node:fs')
+const { existsSync, readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const provider = process.argv[process.argv.indexOf('--provider') + 1]
-// A login folder holding a file named \`exhausted\` has no quota left.
+// A login folder holding a file named \`exhausted\` has no quota left, \`percent\` names what is left, and \`unreadable\` makes the read fail.
 const folder = process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? ''
+if (existsSync(join(folder, 'unreadable'))) process.exit(1)
 const spent = existsSync(join(folder, 'exhausted'))
-const effectiveAvailability = spent ? [{ scope: 'all_models', status: 'known', effectivePercentRemaining: 0 }] : []
+const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
+const effectiveAvailability = spent ? [{ scope: 'all_models', status: 'known', effectivePercentRemaining: 0 }]
+  : percent === undefined ? [] : [{ scope: 'all_models', status: 'known', effectivePercentRemaining: percent }]
 if (process.argv.includes('models')) console.log('{}')
 else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability } }] }))
 `,
@@ -205,6 +237,18 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
     },
     document: {
       rules: {},
+      levels: Object.fromEntries([
+        'simple',
+        'medium',
+        'hard',
+      ].map(level => [
+        level,
+        {
+          when: `${level} work`,
+          effort: 'medium',
+          models: [{ harness: 'claude' }],
+        },
+      ])),
       main: 'claude:test',
       default: [{ harness: 'claude' }],
       workers: {
@@ -407,7 +451,7 @@ function titanClient({
     input?: string
   }) => operation({
     args: [
-      ...args,
+      ...withTestLevel({ args }),
       '--titan',
       titanId,
     ],
