@@ -171,6 +171,5 @@
       "tests/browser/!(*.test).ts"
     ]
   },
-  "checkFixAttempts": 1,
   "agentTimeoutMinutes": 45
 }
