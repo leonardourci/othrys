@@ -5733,13 +5733,20 @@ test(
         ),
         '',
       )
+      const levelStart = [
+        'task',
+        'start',
+        'named',
+        '--level',
+        'medium',
+      ]
+      const signedOut = await titan.ownerRefused({ args: levelStart })
+      expect(signedOut.code).toBe('ACCOUNT_SIGNED_OUT')
       await titan.owner({
         args: [
-          'task',
-          'start',
-          'named',
-          '--level',
-          'medium',
+          ...levelStart,
+          '--harness',
+          'claude',
         ],
       })
       await until({

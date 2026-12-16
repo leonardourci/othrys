@@ -24,7 +24,7 @@ import { agentNotices } from '#titan/titan-session.ts'
 
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
-othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--level <level> | --no-start] [--behind <task>]
+othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--level <level>] [--behind <task>] [--no-start]
 othrys task start <task> --level <level>
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]

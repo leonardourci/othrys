@@ -767,7 +767,7 @@ async function chooseCandidate({
         )
       }
 
-      if (reading.auth === 'signed-out' && (ownerOverride || level !== undefined)) {
+      if (reading.auth === 'signed-out' && ownerOverride) {
         skip({
           who: key,
           reason: 'signed out',
