@@ -24,7 +24,7 @@ import { agentNotices } from '#titan/titan-session.ts'
 
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
-othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>]
+othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--no-start]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
@@ -95,6 +95,7 @@ const CREATE_OPTIONS: Options = {
   rule: { type: 'string' },
   folder: { type: 'string' },
   'in-place': { type: 'boolean' },
+  'no-start': { type: 'boolean' },
 }
 
 const ROUTES: Record<string, {

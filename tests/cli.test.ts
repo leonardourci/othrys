@@ -40,6 +40,7 @@ describe(
         })
         expect(help.status).toBe(0)
         expect(help.stdout).toContain('usage: othrys')
+        expect(help.stdout).toMatch(/^othrys task create\b.*\[--no-start\]/m)
         expect(help.stdout).toContain('worker.log')
         expect(help.stdout).not.toContain('help[')
         const version = await othrys({
@@ -94,6 +95,57 @@ describe(
           ],
         })).status).toBe(0)
         expect((await titan.task({ key: 'plain-outcome' })).status).toBe('not started, no reason given')
+      },
+    )
+
+    it(
+      'saves a task without a worker through the public create command and replays it without a second card',
+      async () => {
+        const folder = titan.folder({ name: 'deferred-project' })
+        await titan.owner({
+          args: [
+            'project',
+            'add',
+            folder,
+          ],
+        })
+        const args = [
+          'task',
+          'create',
+          '--no-start',
+          '--event-id',
+          'public-unstarted-1',
+          '--title',
+          'Public unstarted',
+          '--brief',
+          'Review the export settings',
+          '--project',
+          folder,
+          '--json',
+        ]
+        const first = await run({ args })
+        expect(first.status).toBe(0)
+        const receipt = parsed(first)
+        expect(receipt).toMatchObject({
+          task: expect.any(String),
+          launch: 'not started',
+        })
+        const replay = await run({ args })
+        expect(replay.status).toBe(0)
+        expect(parsed(replay).task).toBe(receipt.task)
+        expect(await titan.task({ key: receipt.task })).toMatchObject({
+          title: 'Public unstarted',
+          project: 'deferred-project',
+          status: 'not started, no reason given',
+        })
+        const brief = join(
+          taskFolder({ task: receipt.task }),
+          'brief.md',
+        )
+        expect(readFileSync(
+          brief,
+          'utf8',
+        )).toContain('Review the export settings')
       },
     )
 
