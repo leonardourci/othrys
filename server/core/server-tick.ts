@@ -68,12 +68,23 @@ export function createServerTick({
     name: 'chat log backfill',
     run: async () => {
       await initialSpool.promise
+
+      if (closed()) {
+        return
+      }
+
       await backfillChat({
         titanId,
         state,
       })
+
+      if (closed()) {
+        return
+      }
+
       await catchUpChat({
         titanId,
+        closed,
         initialSpool: initialSpool.promise,
         state,
       })

@@ -250,13 +250,19 @@ export function shownChat({
 
 export async function catchUpChat({
   titanId,
+  closed,
   initialSpool,
   state,
 }: {
   titanId: string
   initialSpool: Promise<void>
   state(): TitanState
+  closed(): boolean
 }): Promise<void> {
+  if (closed()) {
+    return
+  }
+
   const first = readChat({
     titanId,
     after: 0,
@@ -268,7 +274,17 @@ export async function catchUpChat({
   }
 
   await initialSpool
+
+  if (closed()) {
+    return
+  }
+
   await prepareEvents({ titanId })
+
+  if (closed()) {
+    return
+  }
+
   const startedAt = Date.now()
   const checkpoint = lastRecoveryStartedAt({ titanId })
   const from = new Date(checkpoint === undefined
@@ -303,6 +319,11 @@ export async function catchUpChat({
       ],
     }),
   })
+
+  if (closed()) {
+    return
+  }
+
   privateDir({ dir: chatDir({ titanId }) })
   replaceFile({
     path: checkpointPath({ titanId }),

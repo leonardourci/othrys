@@ -6,6 +6,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { openedNativeHome } from '#core/native-home.ts'
 import { prepareEvents, scanEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
@@ -251,6 +252,7 @@ function historySources({
 
 async function stageTranscript({
   titanId,
+  active,
   source,
   file,
   state,
@@ -259,6 +261,7 @@ async function stageTranscript({
   state(): TitanState
   source: Required<Pick<SourceState, 'session' | 'path'>>
   file: string
+  active(): boolean
 }): Promise<number | undefined> {
   let position = 0
   let count = 0
@@ -267,6 +270,10 @@ async function stageTranscript({
   let through: number | undefined
 
   do {
+    if (!active()) {
+      return undefined
+    }
+
     let read
 
     try {
@@ -436,7 +443,18 @@ async function importChatHistory({
     return
   }
 
+  const home = openedNativeHome()
+
+  if (!home) {
+    return
+  }
+
+  const active = () => openedNativeHome() === home
   await prepareEvents({ titanId })
+
+  if (!active()) {
+    return
+  }
 
   const directory = backfillDir({ titanId })
   privateDir({ dir: directory })
@@ -448,6 +466,10 @@ async function importChatHistory({
   })
 
   for (const source of sources) {
+    if (!active()) {
+      return
+    }
+
     const file = join(
       directory,
       `source-${encodeURIComponent(source.session)}.jsonl`,
@@ -462,6 +484,10 @@ async function importChatHistory({
     const path = source.path && existsSync(source.path)
       ? source.path
       : await locate({ session: source.session })
+
+    if (!active()) {
+      return
+    }
 
     if (!path || path.endsWith('.zst')) {
       progress.sources[source.session] = {
@@ -478,6 +504,7 @@ async function importChatHistory({
     )
     const entries = await stageTranscript({
       titanId,
+      active,
       state,
       source: {
         session: source.session,
@@ -485,6 +512,10 @@ async function importChatHistory({
       },
       file,
     })
+
+    if (!active()) {
+      return
+    }
 
     if (entries === undefined) {
       progress.sources[source.session] = {
@@ -515,7 +546,15 @@ async function importChatHistory({
 
   const savedEvents = progress.events
 
-  if (!savedEvents || await countChatLines({ path: eventsFile }) !== savedEvents.entries) {
+  const eventsComplete = savedEvents && await countChatLines({
+    path: eventsFile,
+  }) === savedEvents.entries
+
+  if (!active()) {
+    return
+  }
+
+  if (!eventsComplete) {
     rmSync(
       eventsFile,
       { force: true },
@@ -534,6 +573,11 @@ async function importChatHistory({
       entries,
       file: eventsFile,
     })
+
+    if (!active()) {
+      return
+    }
+
     progress.events = { entries: entries.length }
     saveState({
       titanId,
@@ -551,10 +595,13 @@ async function importChatHistory({
       line,
     }),
   })
-  saveState({
-    titanId,
-    state: progress,
-  })
+
+  if (active()) {
+    saveState({
+      titanId,
+      state: progress,
+    })
+  }
 }
 
 const pendingImports = new Map<string, Promise<void>>()
