@@ -134,7 +134,7 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
       return titan
     }
   } catch {
-    // reported below
+    // an unreadable first line leaves the owner unknown
   }
 
   return undefined
