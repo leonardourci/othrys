@@ -6,7 +6,7 @@ ESLint checks type sizes, weights, colors, transition timing and mouse handlers 
 
 | Standard | Rule | Enforced by |
 | --- | --- | --- |
-| Fonts | The interface and chat use one reading family (`--font-sans`, `--font-chat`); GFS Neohellenic is the brand (`--font-brand`) and JetBrains Mono is code (`--font-mono`). | Review: add no other `@font-face` |
+| Fonts | The interface and chat use Atkinson Hyperlegible Next (`--font-sans`, `--font-chat`), bundled in `ui/public/fonts/`; GFS Neohellenic is the brand (`--font-brand`) and JetBrains Mono is code (`--font-mono`). | Review: add no other `@font-face` |
 | Type sizes | Only the scale the text-size settings drive: `text-meta`, `text-ui`, `text-code`, `text-chat`, `text-pane`, `text-workspace`. | `better-tailwindcss/no-restricted-classes` rejects Tailwind's `text-xs` to `text-9xl` |
 | Weights | Three: `font-normal` (400), `font-medium` (500), `font-bold` (700). | Lint rejects the other weights and `font-label` |
 | Colors | Theme tokens only (`bg-raised`, `text-muted`, `border-line`). Light and dark come from the tokens. | Lint rejects palette colors such as `bg-red-500`, `white` and `black`, and arbitrary values |
