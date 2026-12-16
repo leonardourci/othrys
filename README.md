@@ -38,7 +38,7 @@ Your tasks, conversations and memory stay in local files on the computer running
 
 ## Built with Othrys
 
-Othrys builds itself. From October 21 to December 14, 2026, its Titans merged 352 pull requests into this repository, each planned in Titan's chat and written by its workers.
+From October 21 to December 16, 2026, Othrys Titans merged 388 pull requests into this repository. Each was planned in Titan's chat and written by its workers.
 
 ## Get started
 
