@@ -38,6 +38,7 @@ import { Messages,type ChatEntry } from './messages.tsx'
 import { useOthrysLookup } from './othrys-action.ts'
 import { TITAN_SEND_SETTLED,readUnsent,saveUnsent } from './outbox.ts'
 import { Running } from './running-indicator.tsx'
+import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 // What the chat shows until the server's first queue arrives.
 const EMPTY_CHAT_QUEUE: TitanChatQueue = {
@@ -586,7 +587,7 @@ export const TitanChat = memo(function TitanChat({
     <aside
       className={`titan-chat relative flex min-h-0 flex-col overflow-visible rounded-xl border border-line bg-surface max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
-      style={{
+      style={runtimeStyle({
         width: width ?? view.titanWidth,
         flexBasis: width ?? view.titanWidth,
       })}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type UIEvent } from 'react'
 import { createChatFollow, END_ROUNDING_TOLERANCE_PX, watchHistoryFocus } from './chat-follow.ts'
 import { MESSAGE_SCROLL } from './comment-motion.ts'
+import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const OPENING_KEYS = new Set([
   'Enter',
@@ -134,15 +135,18 @@ export function useChatScroll() {
         return
       }
 
+      let appliedGutter = ''
+
       const sizes = new ResizeObserver(() => {
         const frame = element.closest<HTMLElement>('.chat-frame')
         const gutterSide = `${(element.offsetWidth - element.clientWidth) / 2}px`
 
-        if (frame && frame.style.getPropertyValue('--chat-scrollbar') !== gutterSide) {
-          frame.style.setProperty(
-            '--chat-scrollbar',
-            gutterSide,
-          )
+        if (frame && appliedGutter !== gutterSide) {
+          appliedGutter = gutterSide
+          applyRuntimeStyle({
+            element: frame,
+            values: { chatScrollbar: gutterSide },
+          })
         }
 
         keepPlace()

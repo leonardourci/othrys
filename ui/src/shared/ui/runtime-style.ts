@@ -7,6 +7,10 @@ const DIMENSIONS = [
   'top',
   'fontSize',
   'maxHeight',
+  'minHeight',
+  'minWidth',
+  'flexBasis',
+  'animationDuration',
 ] as const
 const TRANSFORMS = [
   'translate',
@@ -19,6 +23,8 @@ const VARIABLES = {
   codeFont: '--text-code',
   sliderFill: '--fill',
   settingsSearchHeight: '--settings-search-height',
+  commentJumpDuration: '--comment-jump-duration',
+  chatScrollbar: '--chat-scrollbar',
 } as const
 
 type Dimension = typeof DIMENSIONS[number]

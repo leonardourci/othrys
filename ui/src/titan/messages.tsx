@@ -43,6 +43,7 @@ import { MessageText } from './streaming.tsx'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
+import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
 let highlights = 0
@@ -798,14 +799,19 @@ export function Messages({
         const range = selected.getRangeAt(0).getBoundingClientRect()
         const box = host.getBoundingClientRect(), half = element.offsetWidth / 2
         const center = range.left + range.width / 2 - box.left
-        element.style.top = `${range.bottom - box.top}px`
-        element.style.left = `${Math.max(
-          half,
-          Math.min(
-            center,
-            box.width - half,
-          ),
-        ) - half}px`
+        applyRuntimeStyle({
+          element,
+          values: {
+            top: `${range.bottom - box.top}px`,
+            left: `${Math.max(
+              half,
+              Math.min(
+                center,
+                box.width - half,
+              ),
+            ) - half}px`,
+          },
+        })
       }
 
       placePillBesideLiveSelection()

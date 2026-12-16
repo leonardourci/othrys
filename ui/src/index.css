@@ -541,3 +541,33 @@ kbd {
 ::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }
 
 .image-viewport { contain: strict; }
+
+@utility flex-reference { flex: 1 1 38%; }
+@utility font-shorthand-inherit { font: inherit; }
+@utility font-weight-inherit { font-weight: inherit; }
+@utility text-size-inherit { font-size: inherit; }
+@utility whitespace-inherit { white-space: inherit; }
+@utility scrollbar-gutter-both { scrollbar-gutter: stable both-edges; }
+@utility overflow-anchor-none { overflow-anchor: none; }
+@utility user-drag-none { -webkit-user-drag: none; }
+@utility content-empty { content: ''; }
+@utility content-othrys-label { content: 'Othrys'; }
+@utility animation-comment-jump {
+  animation-name: comment-jump;
+  animation-fill-mode: both;
+  animation-timing-function: var(--ease-ui);
+}
+@utility animation-delay-step { animation-delay: var(--transition-duration-fast); }
+@utility animation-delay-step-2 { animation-delay: calc(2 * var(--transition-duration-fast)); }
+@utility transition-comment-card { transition: var(--transition-comment-card); }
+
+.chat-frame {
+  --chat-max: var(--spacing-chat-max);
+  --chat-pad: var(--spacing-chat-pad);
+  --chat-gap: var(--spacing-chat-gap);
+  --chat-inset: max(calc(var(--chat-pad) + var(--chat-scrollbar, 0px)), calc((100% - var(--chat-max)) / 2));
+  @variant max-phone { --chat-pad: var(--spacing-chat-pad-phone); }
+}
+.composer-bar { --composer-control-h: var(--spacing-composer-control); }
+.messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
+.copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }
