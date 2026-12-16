@@ -753,3 +753,76 @@ test(
     }
   },
 )
+
+test(
+  'hovering the enabled Reset all confirm button keeps its gold fill and dark label in both themes',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    const updates = page.getByRole(
+      'switch',
+      { name: 'Automatic Mac app updates' },
+    )
+    await updates.waitFor({ state: 'visible' })
+    await updates.click()
+    await page.getByRole(
+      'button',
+      { name: /^Reset all/ },
+    ).click()
+    const confirm = page.getByRole(
+      'dialog',
+      { name: 'Reset all settings?' },
+    ).getByRole(
+      'button',
+      { name: 'Reset all' },
+    )
+    await confirm.waitFor({ state: 'visible' })
+    const colors = () => confirm.evaluate(element => {
+      const style = getComputedStyle(element)
+
+      return {
+        fill: style.backgroundColor,
+        label: style.color,
+      }
+    })
+
+    for (const theme of [
+      'light',
+      'dark',
+    ]) {
+      await titan.owner({
+        args: [
+          'view',
+          'set',
+          '--json',
+          JSON.stringify({ theme }),
+        ],
+      })
+      await until({
+        what: `the ${theme} theme`,
+        check: () => page.locator('html').getAttribute('data-theme')
+          .then(value => value === theme),
+      })
+      await page.mouse.move(
+        1,
+        1,
+      )
+      await page.waitForTimeout(400)
+      const resting = await colors()
+      await confirm.hover()
+      await page.waitForTimeout(400)
+
+      expect(await colors()).toEqual(resting)
+    }
+
+    await confirm.click()
+    await until({
+      what: 'Mac updates to reset to off',
+      check: () => !othrys.home().settings.settings.desktopUpdates,
+    })
+  },
+)
