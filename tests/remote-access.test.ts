@@ -163,6 +163,39 @@ test(
 
     fakeTailscale({
       status: running,
+      serve: { TCP: { 443: { HTTPS: true } } },
+    })
+    const [freeRoot] = await check({ titanId: titan.id })
+    expect(freeRoot.fix).toContain('tailscale serve')
+    expect(freeRoot.fix).not.toContain('allowedHosts')
+
+    const configured = serving({ port })
+
+    for (const serve of [
+      {
+        ...configured,
+        AllowFunnel: { [`${NAME}:443`]: 0 },
+      },
+      {
+        ...configured,
+        Web: { [`${NAME}:443`]: { Handlers: { '/': { Proxy: [`http://127.0.0.1:${port}`] } } } },
+      },
+      {
+        ...configured,
+        Web: { [`${NAME}:443`]: { Handlers: [] } },
+      },
+    ]) {
+      fakeTailscale({
+        status: running,
+        serve,
+      })
+      const malformed = await remote({ titanId: titan.id })
+      expect(malformed.route).toBe('unknown')
+      expect(malformed).not.toHaveProperty('link')
+    }
+
+    fakeTailscale({
+      status: running,
       serve: { Web: serving({ port }).Web },
     })
     const withoutListener = await remote({ titanId: titan.id })

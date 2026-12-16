@@ -19,6 +19,10 @@ type ServeStatus = {
 
 const TAILSCALE_TIMEOUT_MS = 5000
 
+function isObject({ value }: { value: unknown }) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve', 'status', '--json'] }): Promise<T | null | undefined> {
   try {
     const { stdout } = await runFile({
@@ -30,7 +34,7 @@ async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve
 
     const result: unknown = JSON.parse(stdout)
 
-    if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    if (!isObject({ value: result })) {
       return null
     }
 
@@ -71,23 +75,42 @@ function routeFor({
 
   const host = `${name}:443`
 
-  if (serve.AllowFunnel?.[host]) {
+  const funnel = serve.AllowFunnel?.[host]
+
+  if (funnel === true) {
     return 'funnel'
   }
 
+  if (funnel !== undefined && typeof funnel !== 'boolean') {
+    return 'unknown'
+  }
+
   const listener = serve.TCP?.['443']
+  const site = serve.Web?.[host]
+  const root = site?.Handlers?.['/']
+  const sections = [
+    serve.AllowFunnel,
+    serve.TCP,
+    listener,
+    serve.Web,
+    site,
+    site?.Handlers,
+    root,
+  ]
+
+  if (sections.some(value => value !== undefined && !isObject({ value }))) {
+    return 'unknown'
+  }
 
   if (listener && listener.HTTPS !== true) {
     return 'elsewhere'
   }
 
-  const root = serve.Web?.[host]?.Handlers?.['/']
-
   if (!root) {
     return 'free'
   }
 
-  if (!listener) {
+  if (!listener || (root.Proxy !== undefined && typeof root.Proxy !== 'string')) {
     return 'unknown'
   }
 
@@ -227,10 +250,12 @@ export function remoteIssues({ remote }: { remote: RemoteAccess }) {
   }
 
   if (remote.route === 'free') {
+    const serve = 'run `tailscale serve --bg <port>` with the Othrys port'
+
     return row({
-      missing: `Tailscale Serve does not answer on ${remote.name}`,
+      missing: `Tailscale Serve does not answer at the root of ${remote.name}`,
       by: 'titan',
-      fix: 'run `tailscale serve --bg <port>` with the Othrys port, and add the name to allowedHosts in settings.json',
+      fix: remote.allowed ? serve : `${serve}, and add the name to allowedHosts in settings.json`,
     })
   }
 
