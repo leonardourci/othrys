@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { afterAll, expect, test } from 'vitest'
+import { afterAll, expect, test, vi } from 'vitest'
+import { loopPeakSince, startLoopDelayTicks } from '#diagnostics/loop-delay.ts'
 import { closeLogs, flushLogs, openLogs, setLogMode } from '#core/diagnostics.ts'
 import { startFreezeWatch } from '#diagnostics/freeze-watch.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -32,32 +33,49 @@ test(
     setLogMode({ mode: 'on' })
     openLogs()
     const watch = startFreezeWatch()
+    vi.useFakeTimers({
+      toFake: [
+        'setInterval',
+        'clearInterval',
+      ],
+    })
+    const ticks = startLoopDelayTicks()
 
     try {
       await until({
         what: 'the freeze watch to start',
         check: async () => watch.ready ? true : undefined,
       })
+      const at = Date.now()
       spinWithoutYielding()
-      await until({
-        what: 'the freeze line',
+      const spinning = await until({
+        what: 'the freeze line with the blocking stack',
         check: async () => {
           await flushLogs()
 
-          return freezeLines().at(0)
+          return freezeLines().find(freeze => freeze.stacks.some(
+            ({ stack }: { stack: string[] }) => stack.some(frame => /spinWithoutYielding .*freeze-watch\.test\.ts:\d+/.test(frame)),
+          ))
         },
       })
+      expect(spinning.level).toBe('warn')
+      expect(spinning.ms).toBeGreaterThanOrEqual(200)
+      expect(spinning.stacks[0].afterMs).toBeGreaterThanOrEqual(200)
+      expect(spinning.stacks[0].afterMs).toBeLessThan(1000)
+      const peak = loopPeakSince({ at })
+      expect(peak).toBeGreaterThanOrEqual(200)
+      vi.advanceTimersByTime(1000)
+      expect(loopPeakSince({ at })).toBe(peak)
+      const afterFirstTick = Date.now() + 1
+      expect(loopPeakSince({ at: afterFirstTick })).toBe(0)
+      vi.advanceTimersByTime(119_000)
+      expect(loopPeakSince({ at })).toBe(peak)
+      vi.advanceTimersByTime(1000)
+      expect(loopPeakSince({ at })).toBe(0)
     } finally {
+      ticks.stop()
+      vi.useRealTimers()
       watch.stop()
     }
-
-    const lines = freezeLines()
-    const [line] = lines
-
-    expect(lines).toHaveLength(1)
-    expect(line.level).toBe('warn')
-    expect(line.ms).toBeGreaterThanOrEqual(1000)
-    expect(line.stacks.length).toBeGreaterThan(0)
-    expect(line.stacks[0].stack.join('\n')).toMatch(/spinWithoutYielding .*freeze-watch\.test\.ts:\d+/)
   },
 )

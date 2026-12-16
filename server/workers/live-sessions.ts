@@ -33,6 +33,7 @@ import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { mainAnswers, sessionCommand, withCursors } from './session-seam.ts'
+import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -664,6 +665,7 @@ export function createLiveSessions({
       const compactionIds = new Map<string, string>()
       // When the running turn began, from the first sign of work after the last turn ended.
       let turnStarted: number | undefined
+      const pendingHops = new Map<string, MessageHop>()
 
       for await (const { event: received } of withCursors({
         events: entry.session.run({ input: input() }),
@@ -672,6 +674,19 @@ export function createLiveSessions({
 
         if (received === 'working' && turnStarted === undefined) {
           turnStarted = performance.now()
+
+          const turnStartedAt = Date.now()
+
+          for (const hop of pendingHops.values()) {
+            logMessageHops({
+              hop,
+              titanId: currentOwner().titanId,
+              key,
+              turnStartedAt,
+            })
+          }
+
+          pendingHops.clear()
           log({
             operation: 'turn.start',
             titanId: currentOwner().titanId,
@@ -728,6 +743,30 @@ export function createLiveSessions({
         const refused = receipt?.phase === 'refused'
         const confirmed = receipt?.phase === 'confirmed' ? receipt : undefined
 
+        if (card.id === TITAN_CARD && receipt?.phase === 'taken') {
+          const { titanId } = currentOwner()
+          const hops = ownerMessageHops({
+            titanId,
+            inputId: receipt.inputId,
+            carried: entry.carried.get(receipt.inputId) ?? [],
+          })
+
+          for (const hop of hops) {
+            if (turnStarted === undefined) {
+              pendingHops.set(
+                hop.messageId,
+                hop,
+              )
+            } else {
+              logMessageHops({
+                hop,
+                titanId,
+                key,
+              })
+            }
+          }
+        }
+
         if (receipt && (refused || receipt.phase === 'taken')) {
           log({
             operation: refused ? 'message.refused' : 'message.taken',
@@ -774,6 +813,13 @@ export function createLiveSessions({
         // A refused input is never confirmed, so nothing will take the owner's messages it carried.
         if (refused) {
           const carried = entry.carried.get(receipt.inputId) ?? []
+
+          for (const id of [
+            receipt.inputId,
+            ...carried,
+          ]) {
+            pendingHops.delete(id)
+          }
 
           if (card.id === TITAN_CARD && !receipt.stopped) {
             note({

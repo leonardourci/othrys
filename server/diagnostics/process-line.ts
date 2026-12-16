@@ -1,5 +1,6 @@
 import { openedNativeHome } from '#core/native-home.ts'
 import { takeReadTotals } from '#core/event-log.ts'
+import { takePushTotals } from '#core/push-totals.ts'
 import { getHeapSpaceStatistics } from 'node:v8'
 import { monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks'
 import { logFiles } from './log-files.ts'
@@ -7,6 +8,7 @@ import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
 import { oneDecimal, SAMPLE_MS } from '#core/log-line.ts'
 import { logAgentMemory } from '#workers/agent-memory.ts'
+import { startLoopDelayTicks } from './loop-delay.ts'
 
 // How often the event-loop delay histogram samples; a stall shorter than this is not seen.
 const LOOP_DELAY_RESOLUTION_MS = 20
@@ -41,6 +43,7 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
   let cpu = process.cpuUsage()
 
   delay.enable()
+  const ticks = startLoopDelayTicks()
   observer.observe({ entryTypes: ['gc'] })
 
   // The histogram records the time between its timer's firings, so the interval itself is taken off; a timer that
@@ -79,6 +82,7 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
       gcMs: oneDecimal({ value: gc.ms }),
       gcMaxMs: oneDecimal({ value: gc.maxMs }),
       ...takeReadTotals(),
+      ...takePushTotals(),
     })
 
     background({
@@ -138,6 +142,7 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
     stop() {
       controller.abort()
       clearInterval(timer)
+      ticks.stop()
       delay.disable()
       observer.disconnect()
     },
