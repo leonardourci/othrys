@@ -130,7 +130,7 @@ export function transcriptChat({
     }
   }
 
-  const shown = joinMessageParts({ entries: parts })
+  const joined = joinMessageParts({ entries: parts })
   const index = messageIndex({ state })
   const messages = windowMessages({
     index,
@@ -139,13 +139,13 @@ export function transcriptChat({
       index.oldestFirst.length - MESSAGE_WINDOW,
     ),
     end: index.oldestFirst.length,
-    transcript: shown,
+    transcript: joined,
   })
   const { claimed: copied } = messageCopies({
     messages,
-    transcript: shown,
+    transcript: joined,
   })
-  const visible = shown.filter(entry => {
+  const visible = joined.filter(entry => {
     if (entry.kind === 'tool' || entry.kind === 'message' && entry.role.startsWith('assistant')) {
       return true
     }
@@ -160,9 +160,7 @@ export function transcriptChat({
       })
   })
 
-  const joined = joinMessageParts({ entries: visible })
-
-  return joined.flatMap((entry): ChatInput[] => {
+  return visible.flatMap((entry): ChatInput[] => {
     if (!entry.at || entry.continued) {
       return []
     }

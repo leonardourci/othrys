@@ -1030,25 +1030,35 @@ export function transcriptRowsFrom({
 }): Candidate[] {
   const found: Candidate[] = []
   let position = from?.offset ?? 0
+  let through: number | undefined
 
-  for (;;) {
+  while (through === undefined || position < through) {
     const read = readTranscript({
       cursor: {
         source: path,
         identity: '',
         pos: position,
       },
+      through,
       maxBytes: GAP_BYTES,
     })
 
-    if (read?.reset) {
+    if (!read) {
+      break
+    }
+
+    if (through === undefined) {
+      through = read.size
+    }
+
+    if (read.reset) {
       from = undefined
       found.length = 0
       position = 0
     }
 
-    if (!read || read.end === position) {
-      return found
+    if (read.end === position) {
+      break
     }
 
     for (const line of read.lines) {
@@ -1086,6 +1096,8 @@ export function transcriptRowsFrom({
 
     position = read.end
   }
+
+  return found
 }
 
 type ThreadRead = {

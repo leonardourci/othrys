@@ -1,6 +1,7 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
 import { captureCurrentChat } from '#chat/capture.ts'
 import { chatRowsReady, readLogRows } from '#chat/rows.ts'
@@ -3393,8 +3394,9 @@ test(
       },
     }
 
-    const state = () => {
-      const offset = readFileSync(path).length
+    let answer = 0
+    const appendAnswer = () => {
+      answer++
       appendFileSync(
         path,
         JSON.stringify({
@@ -3402,7 +3404,7 @@ test(
           timestamp: '2026-12-15T10:00:00.000Z',
           payload: {
             type: 'message',
-            id: `changing-answer-${offset}`,
+            id: `changing-answer-${answer}`,
             role: 'assistant',
             content: [
               {
@@ -3413,6 +3415,10 @@ test(
           },
         }) + '\n',
       )
+    }
+
+    const state = () => {
+      appendAnswer()
 
       return current
     }
@@ -3424,5 +3430,37 @@ test(
       code: 'THREAD_SUPERSEDED',
       cause: expect.stringContaining(path),
     })
+
+    const open = fs.openSync
+    const lastAnswer = answer + 12
+    const opens = vi.spyOn(
+      fs,
+      'openSync',
+    ).mockImplementation((
+      file,
+      flags,
+      mode,
+    ) => {
+      if (file === path && flags === 'r' && answer < lastAnswer) {
+        appendAnswer()
+      }
+
+      return open(
+        file,
+        flags,
+        mode,
+      )
+    })
+    syncBuiltinESMExports()
+
+    try {
+      await expect(captureCurrentChat({
+        titanId: titan.id,
+        state: () => current,
+      })).rejects.toMatchObject({ code: 'THREAD_SUPERSEDED' })
+    } finally {
+      opens.mockRestore()
+      syncBuiltinESMExports()
+    }
   },
 )
