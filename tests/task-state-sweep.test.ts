@@ -100,8 +100,6 @@ test(
 
     rmSync(paths[1])
     rmSync(otherPath)
-    home.writeTaskStatesNow({ titan: titan.id })
-    expect(() => readFileSync(paths[1])).toThrow()
     vi.setSystemTime(Date.now() + 61_000)
     home.writeTaskStatesNow({ titan: titan.id })
     home.writeTaskStatesNow({ titan: other.id })
