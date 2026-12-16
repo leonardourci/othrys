@@ -50,10 +50,12 @@ export function copySettlingRefusal({
   return new TitanError({
     message: `Task ${task} is settling its copy; try again when cleanup finishes`,
     code,
-    help: [`Read ${taskLogPath({
-      dir: titanDir({ titanId }),
-      task,
-    })} for the copy's state`],
+    help: [
+      `Read ${taskLogPath({
+        dir: titanDir({ titanId }),
+        task,
+      })} for the copy's state`,
+    ],
   })
 }
 

@@ -467,6 +467,7 @@ export function moveTaskFiles({
     task,
   })
   requireDirectory({ dir })
+
   if (indexedTaskOwner({
     home,
     task,
