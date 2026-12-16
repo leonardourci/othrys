@@ -54,6 +54,7 @@ One folder per feature. Code for a feature lives in its folder. Inside a feature
 | `server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
 | `server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
 | `server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
+| `server/documents/` | the home's `documents/` folder, where agents save research, design, guide and notes documents under one header template, and the move of the old `research/` folder into it |
 | `server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `server/preferences/` | view and layout preferences and their commands |
 | `server/settings/` | `settings.json`, the one file every setting lives in: its JSON Schema (written out as `settings.schema.json`), reading, checking and writing it, its change lines, Titan state's view of it, the `settings` command and the one-time move from older homes |
