@@ -26,19 +26,40 @@ function directories({ path }: { path: string }) {
   return readdirSync(
     path,
     { withFileTypes: true },
-  ).filter(entry => entry.isDirectory()).map(entry => join(
-    path,
-    entry.name,
-  ))
+  ).filter(entry => entry.isDirectory())
+    .map(entry => join(
+      path,
+      entry.name,
+    ))
 }
 
 function taskFolders({ home }: { home: string }) {
-  const projects = directories({ path: join(home, 'projects') })
-  const titans = directories({ path: join(home, 'titans') })
+  const projects = directories({
+    path: join(
+      home,
+      'projects',
+    ),
+  })
+  const titans = directories({
+    path: join(
+      home,
+      'titans',
+    ),
+  })
 
   return [
-    ...projects.flatMap(project => directories({ path: join(project, 'tasks') })),
-    ...titans.flatMap(titan => directories({ path: join(titan, 'ideas') })),
+    ...projects.flatMap(project => directories({
+      path: join(
+        project,
+        'tasks',
+      ),
+    })),
+    ...titans.flatMap(titan => directories({
+      path: join(
+        titan,
+        'ideas',
+      ),
+    })),
   ]
 }
 
@@ -62,15 +83,31 @@ function documentOwners({
 }) {
   const claims = new Map<string, Claim>()
   const paths = names.map(name => {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const escaped = name.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      '\\$&',
+    )
     const path = new RegExp(String.raw`(?:^|[/\s"'(\x60])research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nr])`)
 
-    return { name, path }
+    return {
+      name,
+      path,
+    }
   })
 
   for (const folder of taskFolders({ home })) {
-    const taskLog = read({ path: join(folder, 'task.log') })
-    const workerLog = read({ path: join(folder, 'worker.log') })
+    const taskLog = read({
+      path: join(
+        folder,
+        'task.log',
+      ),
+    })
+    const workerLog = read({
+      path: join(
+        folder,
+        'worker.log',
+      ),
+    })
 
     if (!taskLog || !(workerLog.includes('research/') || taskLog.includes('research/'))) {
       continue
@@ -82,7 +119,10 @@ function documentOwners({
       continue
     }
 
-    const first = taskLog.split('\n', 1)[0]
+    const first = taskLog.split(
+      '\n',
+      1,
+    )[0]
     let creation
 
     try {
@@ -96,7 +136,10 @@ function documentOwners({
       continue
     }
 
-    const { at, event } = creation ?? {}
+    const {
+      at,
+      event,
+    } = creation ?? {}
 
     if (!event?.taskId || !event.titanId || typeof at !== 'string') {
       continue
@@ -109,7 +152,10 @@ function documentOwners({
       title: event.data?.title ?? '',
     }
 
-    for (const { name, path } of mentions) {
+    for (const {
+      name,
+      path,
+    } of mentions) {
       const reportedByWorker = path.test(workerLog)
 
       const previous = claims.get(name)
@@ -122,11 +168,14 @@ function documentOwners({
         continue
       }
 
-      claims.set(name, {
-        owner,
-        createdAt: at,
-        reportedByWorker,
-      })
+      claims.set(
+        name,
+        {
+          owner,
+          createdAt: at,
+          reportedByWorker,
+        },
+      )
     }
   }
 
@@ -156,12 +205,18 @@ function headerFor({
   owner?: Owner
 }) {
   const fields = {
-    title: owner?.title || name.replace(/\.md$/i, ''),
+    title: owner?.title || name.replace(
+      /\.md$/i,
+      '',
+    ),
     kind: kindOf({ name }),
     titan: owner?.titan ?? '',
     task: owner?.task ?? '',
     project: owner?.project || undefined,
-    date: dateOf({ name, path }),
+    date: dateOf({
+      name,
+      path,
+    }),
   }
 
   return `---\n${stringify(fields)}---\n\n`
@@ -182,14 +237,23 @@ export function planResearchMove({ home }: { home: string }): Move[] {
   const pending: Move[] = []
 
   for (const name of readdirSync(research).sort()) {
-    const source = join(research, name)
-    const target = join(destination, name)
+    const source = join(
+      research,
+      name,
+    )
+    const target = join(
+      destination,
+      name,
+    )
     const move: Move = { name }
     moves.push(move)
 
     if (lstatSync(source).isSymbolicLink()) {
       move.skip = 'already a symlink'
-    } else if (name === TEMPLATE_NAME || lstatSync(target, { throwIfNoEntry: false })) {
+    } else if (name === TEMPLATE_NAME || lstatSync(
+      target,
+      { throwIfNoEntry: false },
+    )) {
       move.skip = 'documents/ already has this name'
     } else {
       pending.push(move)
@@ -208,13 +272,19 @@ export function planResearchMove({ home }: { home: string }): Move[] {
   for (const move of pending) {
     const { name } = move
     move.owner = claims.get(name)?.owner
-    const path = join(research, name)
+    const path = join(
+      research,
+      name,
+    )
 
     if (!/\.md$/i.test(name) || !lstatSync(path).isFile()) {
       continue
     }
 
-    const text = readFileSync(path, 'utf8')
+    const text = readFileSync(
+      path,
+      'utf8',
+    )
     const hasHeader = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/.test(text)
 
     if (!hasHeader) {
@@ -248,27 +318,51 @@ export function applyResearchMove({
       documentsDir({ home }),
       move.name,
     )
-    if (lstatSync(to, { throwIfNoEntry: false })) {
+
+    if (lstatSync(
+      to,
+      { throwIfNoEntry: false },
+    )) {
       throw new Error(`Destination already exists: ${to}`)
     }
 
     if (move.header) {
-      const link = join(home, 'research', randomUUID())
+      const link = join(
+        home,
+        'research',
+        randomUUID(),
+      )
       const body = readFileSync(from)
-      const destination = openSync(to, 'wx', statSync(from).mode)
+      const destination = openSync(
+        to,
+        'wx',
+        statSync(from).mode,
+      )
 
       try {
         try {
-          writeFileSync(destination, move.header)
-          writeFileSync(destination, body)
+          writeFileSync(
+            destination,
+            move.header,
+          )
+          writeFileSync(
+            destination,
+            body,
+          )
         } finally {
           closeSync(destination)
         }
 
-        symlinkSync(resolve(to), link)
+        symlinkSync(
+          resolve(to),
+          link,
+        )
 
         try {
-          renameSync(link, from)
+          renameSync(
+            link,
+            from,
+          )
         } catch (error) {
           unlinkSync(link)
           throw error
@@ -281,12 +375,21 @@ export function applyResearchMove({
       continue
     }
 
-    renameSync(from, to)
+    renameSync(
+      from,
+      to,
+    )
 
     try {
-      symlinkSync(resolve(to), from)
+      symlinkSync(
+        resolve(to),
+        from,
+      )
     } catch (error) {
-      renameSync(to, from)
+      renameSync(
+        to,
+        from,
+      )
       throw error
     }
   }
