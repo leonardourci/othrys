@@ -1,6 +1,6 @@
 import { INSCRIBE_SKILL, SET_UP_SKILL } from '#setup/skill-names.ts'
 import { skillPrefix } from '#workers/providers.ts'
-import { isServerCommand, UPGRADE_SUGGESTION, RESTART_SUGGESTION, CHANGELOG_SUGGESTION } from '#upgrade/model.ts'
+import { isServerCommand, UPGRADE_SUGGESTION, RESTART_SUGGESTION } from '#upgrade/model.ts'
 import { TITAN_CARD } from './identity.ts'
 import { INSCRIBE_COMPACT_COMMAND } from './inscribe-compact.ts'
 import type { Catalog, Suggestion } from './transcripts-catalog.ts'
@@ -64,7 +64,6 @@ export function withBuiltInSkills({
       INSCRIBE_COMPACT_SUGGESTION,
       UPGRADE_SUGGESTION,
       RESTART_SUGGESTION,
-      CHANGELOG_SUGGESTION,
       ADD_PROJECT_SUGGESTION,
       ...external,
     ],

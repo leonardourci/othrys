@@ -2,7 +2,7 @@ import { ADD_PROJECT_COMMAND } from '#titan/built-in-skills.ts'
 import type { Suggestion } from '#titan/transcripts-catalog.ts'
 import type { SkillReference } from '#titan/transcripts-skill-reference.ts'
 import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
-import { CHANGELOG_COMMAND, isServerCommand, RESTART_COMMAND, UPGRADE_COMMAND } from '#upgrade/model.ts'
+import { isServerCommand, RESTART_COMMAND, UPGRADE_COMMAND } from '#upgrade/model.ts'
 
 const BUILTIN_ICONS: Record<string, string> = {
   [INSCRIBE_SKILL]: 'inscribe',
@@ -12,10 +12,6 @@ const COMPACT_NAME = /compact/i
 export function skillIcon({ skill }: { skill: SkillReference }): string {
   if (skill.command === UPGRADE_COMMAND) {
     return 'upgrade'
-  }
-
-  if (skill.command === CHANGELOG_COMMAND) {
-    return 'changelog'
   }
 
   if (skill.command === RESTART_COMMAND) {

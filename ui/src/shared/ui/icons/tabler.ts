@@ -30,7 +30,6 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   download: IconDownload,
 
   restart: IconRotateClockwise,
-  changelog: IconFileText,
   upgrade: IconCircleArrowUp,
   fix: IconTool,
   close: IconX,

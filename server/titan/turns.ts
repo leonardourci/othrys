@@ -5,7 +5,6 @@ import { createDigestContext } from './digest-context.ts'
 import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
-import { changelogText, latestRelease } from '#upgrade/release-notes.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
@@ -44,7 +43,7 @@ import { startupGrowthCheck } from '#memory/growth.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
-import { changelogCommand, restartCommand, upgradeCommand } from '#upgrade/model.ts'
+import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
 import { accountFor, harnessAccount } from '#workers/account-choice.ts'
 import { moveNativeSession } from '#workers/session-move.ts'
@@ -411,27 +410,6 @@ export function createTitanTurns({
     }
   }
 
-  const postChangelog = async ({ id }: { id: string }) => {
-    let notes: string
-
-    try {
-      notes = changelogText({
-        releases: [await latestRelease()],
-        agents: false,
-      }) || 'There are no release notes yet.'
-    } catch (error) {
-      notes = `Could not read the release notes: ${(error as Error).message}`
-    }
-
-    await titanNotice({
-      titanId,
-      id: titanDeliveryId({ message: { id } }),
-      at: at(),
-      text: notes,
-      multiline: true,
-    })
-  }
-
   const titan: Host['titan'] = async ({
     text,
     original,
@@ -450,12 +428,6 @@ export function createTitanTurns({
     if (ownerActor({ actor }) && restartCommand({ text })) {
       await upgrades.restart({ id })
       queued()
-
-      return { state: 'queued' }
-    }
-
-    if (ownerActor({ actor }) && changelogCommand({ text })) {
-      await postChangelog({ id })
 
       return { state: 'queued' }
     }

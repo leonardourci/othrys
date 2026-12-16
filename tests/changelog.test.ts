@@ -140,24 +140,10 @@ test(
 )
 
 test(
-  '/changelog shows the notes in the chat, and an upgrade posts its For agents notes once the server restarts',
+  'an upgrade posts its For agents notes in the chat once the server restarts',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        '/changelog',
-      ],
-    })
     const messages = () => loadTitan({ titanId: titan.id }).state.titanMessages ?? []
-
-    const shown = await until({
-      what: 'the release notes in the chat',
-      check: () => messages().find(message => message.text.includes('Faster boards')),
-    })
-    expect(shown.text).not.toContain('Downloads')
 
     await withWriter({
       titanId: titan.id,
