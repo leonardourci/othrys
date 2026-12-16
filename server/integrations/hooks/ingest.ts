@@ -262,9 +262,10 @@ export function drainSpool({ writer }: {
   let ingested = 0
   let rejected = 0
   const harvest = new Set<string>()
-  const names = spoolNames({ dir: writer.dir })
+  let names: string[] | undefined
 
   try {
+    names = spoolNames({ dir: writer.dir })
     const abandoned = removeAbandonedSpoolFiles({
       dir: writer.dir,
       names,

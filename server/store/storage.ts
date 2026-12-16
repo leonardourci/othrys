@@ -242,7 +242,6 @@ export const withRegistryLock = <T>({ fn }: {
 
 const ABANDONED_SPOOL_FILE_AGE_MS = 60_000
 
-// One directory read stands for both passes over the spool; a missing spool is an empty one.
 export function spoolNames({ dir }: { dir: string }): string[] {
   try {
     return readdirSync(spoolDir({ dir }))

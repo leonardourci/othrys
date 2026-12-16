@@ -2,7 +2,7 @@ import { setImmediate as immediate } from 'node:timers/promises'
 import { removeAbandonedSpoolFiles, replaceFile, spoolDir, spoolFiles, spoolNames, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
 import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
 import { readSnapshot, writeSnapshot } from '#store/snapshot.ts'
@@ -841,58 +841,45 @@ test.each([
 
 test(
   'the spool lists its events oldest first, ignores hidden files, clears abandoned temporary files and reads as empty when missing',
-  () => {
-    const dir = mkdtempSync(join(
-      tmpdir(),
-      'spool-',
+  ({ onTestFinished }) => {
+    const dir = folder()
+    onTestFinished(() => rmSync(
+      dir,
+      { recursive: true },
     ))
     expect(spoolFiles({ dir })).toEqual([])
     expect(removeAbandonedSpoolFiles({ dir })).toBe(0)
 
     const spool = spoolDir({ dir })
-    mkdirSync(
-      spool,
-      { recursive: true },
-    )
-    const longAgo = new Date(Date.now() - 600_000)
+    mkdirSync(spool)
+    const now = Date.parse(AT)
+    const minute = 60_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    onTestFinished(() => {
+      clock.mockRestore()
+    })
 
-    for (const [
-      name,
-      at,
-    ] of [
-        [
-          'b.json',
-          new Date(Date.now() - 2000),
-        ],
-        [
-          'a.json',
-          new Date(Date.now() - 1000),
-        ],
-        [
-          '.hidden.json',
-          new Date(),
-        ],
-        [
-          '.tmp-old',
-          longAgo,
-        ],
-        [
-          '.tmp-new',
-          new Date(),
-        ],
-      ] as const) {
+    const ages = {
+      'b.json': 2000,
+      'a.json': 1000,
+      '.hidden.json': 0,
+      '.tmp-old': minute + 1000,
+      '.tmp-cutoff': minute,
+      '.tmp-new': 0,
+    }
+
+    for (const [name, age] of Object.entries(ages)) {
+      const file = join(
+        spool,
+        name,
+      )
+      const at = new Date(now - age)
       writeFileSync(
-        join(
-          spool,
-          name,
-        ),
+        file,
         '{}',
       )
       utimesSync(
-        join(
-          spool,
-          name,
-        ),
+        file,
         at,
         at,
       )
@@ -915,9 +902,25 @@ test(
     expect(spoolFiles({
       dir,
       names,
-    }).map(file => file.split('/').pop())).toEqual([
+    }).map(file => basename(file))).toEqual([
       'b.json',
       'a.json',
     ])
+  },
+)
+
+test(
+  'a file in place of the spool directory surfaces a listing error',
+  ({ onTestFinished }) => {
+    const dir = folder()
+    onTestFinished(() => rmSync(
+      dir,
+      { recursive: true },
+    ))
+    writeFileSync(
+      spoolDir({ dir }),
+      '',
+    )
+    expect(() => spoolFiles({ dir })).toThrow()
   },
 )
