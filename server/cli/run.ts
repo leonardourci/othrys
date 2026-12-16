@@ -95,6 +95,7 @@ const CREATE_OPTIONS: Options = {
   rule: { type: 'string' },
   folder: { type: 'string' },
   'in-place': { type: 'boolean' },
+  'no-start': { type: 'boolean' },
 }
 
 const ROUTES: Record<string, {

@@ -99,6 +99,26 @@ describe(
     )
 
     it(
+      'saves a task without a worker through the public create command and replays it without a second card',
+      async () => {
+        const args = [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          'public-unstarted',
+          '--event-id',
+          'public-unstarted-1',
+          '--title',
+          'Public unstarted',
+        ]
+        expect((await run({ args })).status).toBe(0)
+        expect((await run({ args })).status).toBe(0)
+        expect((await titan.task({ key: 'public-unstarted' })).status).toBe('not started, no reason given')
+      },
+    )
+
+    it(
       'runs the task and diagnostic actions the docs name',
       async () => {
         await titan.owner({
