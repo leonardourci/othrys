@@ -9,12 +9,22 @@ const ROOT = join(
 )
 const eslint = new ESLint({ cwd: ROOT })
 let probe: string
+let chatProbe: string
+let unchanged: string
 
 beforeAll(() => {
   const directory = mkdtempSync(join(
     ROOT,
     'ui/src/standards-',
   ))
+  const chatDirectory = mkdtempSync(join(
+    ROOT,
+    'ui/src/titan/standards-',
+  ))
+  unchanged = join(
+    directory,
+    'unchanged.tsx',
+  )
   probe = join(
     directory,
     'é[1].tsx',
@@ -23,11 +33,25 @@ beforeAll(() => {
     probe,
     '',
   )
-
-  return () => rmSync(
-    directory,
-    { recursive: true },
+  chatProbe = join(
+    chatDirectory,
+    'chat.tsx',
   )
+  writeFileSync(
+    chatProbe,
+    '',
+  )
+
+  return () => {
+    rmSync(
+      chatDirectory,
+      { recursive: true },
+    )
+    rmSync(
+      directory,
+      { recursive: true },
+    )
+  }
 })
 
 async function messagesFor({
@@ -101,5 +125,47 @@ test(
     })
 
     expect(messages).toMatch(/icon library/)
+  },
+)
+
+test.each([
+  { source: 'export const icons = import(`lucide-react/icons/camera`)' },
+  { source: 'export const icons = require(`lucide-react`)' },
+  { source: "export type Camera = typeof import('lucide-react').Camera" },
+])(
+  'rejects a known icon library in $source',
+  async ({ source }) => {
+    const messages = await messagesFor({ source })
+
+    expect(messages).toMatch(/icon library/)
+  },
+)
+
+test(
+  'unchanged UI files keep the existing arbitrary value rule without the new size restriction',
+  async () => {
+    const messages = await messagesFor({
+      filePath: unchanged,
+      source: 'export const Probe = () => <div className="p-[7px] text-sm" />',
+    })
+
+    expect(messages).toMatch(/arbitrary value/)
+    expect(messages).not.toMatch(/type scale/)
+  },
+)
+
+test(
+  'changed chat files keep the styling exception but still reject other icon libraries',
+  async () => {
+    const messages = await messagesFor({
+      filePath: chatProbe,
+      source: `import { Camera } from 'lucide-react'
+
+export const Probe = () => <Camera className="text-sm" onPointerEnter={() => null} />
+`,
+    })
+
+    expect(messages).toMatch(/icon library/)
+    expect(messages).not.toMatch(/type scale|hover styles/)
   },
 )

@@ -18,8 +18,15 @@ const ICON_IMPORT = {
   regex: ICON_LIBRARIES.source,
   message: ICON_MESSAGE,
 }
+const ICON_TEMPLATE = `[expressions.length=0][quasis.0.value.cooked=${ICON_LIBRARIES}]`
 const LAZY_ICON_IMPORT = {
-  selector: `ImportExpression[source.value=${ICON_LIBRARIES}], CallExpression[callee.name="require"][arguments.0.value=${ICON_LIBRARIES}]`,
+  selector: [
+    `ImportExpression[source.value=${ICON_LIBRARIES}]`,
+    `ImportExpression > TemplateLiteral.source${ICON_TEMPLATE}`,
+    `CallExpression[callee.name="require"][arguments.0.value=${ICON_LIBRARIES}]`,
+    `CallExpression[callee.name="require"] > TemplateLiteral.arguments:first-child${ICON_TEMPLATE}`,
+    `TSImportType[argument.literal.value=${ICON_LIBRARIES}]`,
+  ].join(', '),
   message: ICON_MESSAGE,
 }
 
@@ -41,6 +48,7 @@ const STYLED_WEB = ['ui/**/*.{ts,tsx}']
 const CHAT_STYLES = ['ui/src/titan/**/*.{ts,tsx}']
 
 const CHANGED_UI_FILES = changedFiles()
+const isChanged = CHANGED_UI_FILES.has.bind(CHANGED_UI_FILES)
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
 const COLOR_UTILITIES = 'bg|text|border|border-[xytblrse]|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|divide|accent|caret|decoration|shadow|inset-shadow|drop-shadow|text-shadow|placeholder'
@@ -483,12 +491,11 @@ export default tseslint.config(
     },
   },
   {
-    files: STYLED_WEB,
-    ignores: [
-      ...CHAT_STYLES,
-      // eslint-disable-next-line othrys/object-params -- ESLint owns the ignores signature.
-      file => !CHANGED_UI_FILES.has(file),
-    ],
+    files: [[
+      ...STYLED_WEB,
+      isChanged,
+    ]],
+    ignores: CHAT_STYLES,
     rules: {
       'better-tailwindcss/no-restricted-classes': [
         'error',
@@ -510,9 +517,10 @@ export default tseslint.config(
     },
   },
   {
-    files: [RUNTIME_STYLE],
-    // eslint-disable-next-line othrys/object-params -- ESLint owns the ignores signature.
-    ignores: [file => !CHANGED_UI_FILES.has(file)],
+    files: [[
+      RUNTIME_STYLE,
+      isChanged,
+    ]],
     rules: {
       'no-restricted-syntax': [
         'error',
