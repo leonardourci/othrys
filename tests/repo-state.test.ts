@@ -222,6 +222,30 @@ test(
 
     for (const damaged of [
       {
+        fetchedAt: 'invalid',
+        issues: [],
+        pullRequests: [],
+      },
+      {
+        fetchedAt,
+        issues: [{
+          number: 0,
+          title: 'Missing number',
+          author: 'ana',
+        }],
+        pullRequests: [],
+      },
+      {
+        fetchedAt,
+        issues: [],
+        pullRequests: [{
+          number: 9,
+          title: 'Fix the cart',
+          author: 'bo',
+          review: 'invalid',
+        }],
+      },
+      {
         issues: [null],
         pullRequests: [],
       },

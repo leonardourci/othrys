@@ -2,7 +2,7 @@ import { log } from '#core/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
 import { githubApi } from './pull-request.ts'
-import { REPO_LIST_LIMIT, repoStatePath, validRepoState, type RepoState } from './repo-state-file.ts'
+import { REPO_LIST_LIMIT, repoStatePath, reviewState, validRepoState, type RepoState } from './repo-state-file.ts'
 
 const QUERY = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){'
   + `issues(first:${REPO_LIST_LIMIT},states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title author{login}}}`
@@ -15,12 +15,6 @@ interface Node {
   author: { login: string } | null
   isDraft?: boolean
   reviewDecision?: string | null
-}
-
-const REVIEWS: Record<string, string> = {
-  APPROVED: 'approved',
-  CHANGES_REQUESTED: 'changes requested',
-  REVIEW_REQUIRED: 'review required',
 }
 
 function nodes({
@@ -83,7 +77,7 @@ async function fetchRepoState({ repository }: { repository: string }): Promise<R
       key: 'pullRequests',
     }).map(node => ({
       ...issueFields(node),
-      review: node.isDraft ? 'draft' : REVIEWS[node.reviewDecision ?? ''] ?? 'no review decision',
+      review: reviewState(node),
     })),
   }
 }

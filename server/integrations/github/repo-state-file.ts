@@ -5,6 +5,32 @@ import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 
 export const REPO_LIST_LIMIT = 50
+const REVIEW_DECISIONS: Record<string, string> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes requested',
+  REVIEW_REQUIRED: 'review required',
+}
+const DRAFT = 'draft'
+const NO_REVIEW_DECISION = 'no review decision'
+const REVIEW_STATES = new Set([
+  DRAFT,
+  NO_REVIEW_DECISION,
+  ...Object.values(REVIEW_DECISIONS),
+])
+
+export function reviewState({
+  isDraft,
+  reviewDecision,
+}: {
+  isDraft?: boolean
+  reviewDecision?: string | null
+}): string {
+  if (isDraft) {
+    return DRAFT
+  }
+
+  return REVIEW_DECISIONS[reviewDecision ?? ''] ?? NO_REVIEW_DECISION
+}
 
 interface RepoItem {
   number: number
@@ -39,11 +65,16 @@ export function repoStatePath({
 }
 
 function validItem({ item }: { item: RepoItem }): boolean {
-  return Number.isInteger(item?.number) && typeof item.title === 'string' && typeof item.author === 'string'
+  return Number.isSafeInteger(item?.number) && item.number > 0
+    && typeof item.title === 'string' && typeof item.author === 'string'
 }
 
 export function validRepoState({ state }: { state: RepoState }): boolean {
-  if (typeof state.fetchedAt !== 'string' || !Array.isArray(state.issues) || !Array.isArray(state.pullRequests)) {
+  if (typeof state.fetchedAt !== 'string' || !Number.isFinite(Date.parse(state.fetchedAt))) {
+    return false
+  }
+
+  if (!Array.isArray(state.issues) || !Array.isArray(state.pullRequests)) {
     return false
   }
 
@@ -52,7 +83,7 @@ export function validRepoState({ state }: { state: RepoState }): boolean {
   }
 
   return state.issues.every(item => validItem({ item }))
-    && state.pullRequests.every(item => validItem({ item }) && typeof item.review === 'string')
+    && state.pullRequests.every(item => validItem({ item }) && REVIEW_STATES.has(item.review))
 }
 
 export function readRepoState({
