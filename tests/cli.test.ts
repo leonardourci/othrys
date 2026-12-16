@@ -40,7 +40,7 @@ describe(
         })
         expect(help.status).toBe(0)
         expect(help.stdout).toContain('usage: othrys')
-        expect(help.stdout).toContain('[--no-start]')
+        expect(help.stdout).toMatch(/^othrys task create\b.*\[--no-start\]/m)
         expect(help.stdout).toContain('worker.log')
         expect(help.stdout).not.toContain('help[')
         const version = await othrys({
