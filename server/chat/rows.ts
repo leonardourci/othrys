@@ -178,6 +178,29 @@ export function newestChatLine({
   }
 }
 
+// The log line to page before so the next rows are the ones older than a transcript position in a session.
+export function lineBeforeSource({
+  titanId,
+  session,
+  offset,
+  block = 0,
+}: {
+  titanId: string
+  session: string
+  offset: number
+  block?: number
+}): number | undefined {
+  const line = newestChatLine({
+    titanId,
+    matches: ({ line }) => line.src?.session === session && (
+      line.src.offset < offset
+      || (line.src.offset === offset && (line.src.block ?? 0) < block)
+    ),
+  })
+
+  return line && line.n + 1
+}
+
 export function newestLogSource({ titanId }: { titanId: string }) {
   return newestChatLine({
     titanId,
