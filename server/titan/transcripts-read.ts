@@ -1095,6 +1095,7 @@ type ThreadRead = {
   before?: string
   selectedSession?: boolean
   allTraces?: boolean
+  thinkingFrom?: string | null
   saved?: boolean
   fromTranscript?: boolean
 }
@@ -1107,6 +1108,7 @@ export function readThread({
   before,
   selectedSession,
   allTraces,
+  thinkingFrom,
   saved,
   fromTranscript,
 }: ThreadRead): ThreadPage {
@@ -1118,6 +1120,7 @@ export function readThread({
     before,
     selectedSession,
     allTraces,
+    thinkingFrom,
     saved,
     fromTranscript,
   })
@@ -1141,6 +1144,7 @@ function readThreadPage(
     before,
     selectedSession,
     allTraces,
+    thinkingFrom,
     saved,
     fromTranscript,
   }: ThreadRead,
@@ -1229,7 +1233,16 @@ function readThreadPage(
       limit: 1,
     }).lines[0]?.at
 
-    if (thinking && firstAt !== undefined) {
+    if (thinking) {
+      let from: number | undefined
+
+      if (logged.older !== undefined && firstAt !== undefined && thinkingFrom !== null) {
+        from = Math.min(
+          Date.parse(firstAt),
+          Date.parse(thinkingFrom ?? firstAt),
+        )
+      }
+
       const thoughts = availableChatRows({
         titanId,
         sources: nativeSources({
@@ -1239,7 +1252,7 @@ function readThreadPage(
         }),
         read: ({ source }) => nativeWindow({
           sources: [source],
-          from: Date.parse(firstAt),
+          from,
           to: nextAt === undefined ? undefined : Date.parse(nextAt),
           thinking: true,
         }).entries.filter(entry => entry.kind === 'thinking'),
