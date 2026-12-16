@@ -171,5 +171,6 @@
       "tests/browser/!(*.test).ts"
     ]
   },
-  "agentTimeoutMinutes": 45
+  "agentTimeoutMinutes": 45,
+  "tryBrowser": "exec \"$(pnpm --silent exec node -p 'require(\"playwright-core\").chromium.executablePath()')\" --headless=new --remote-debugging-port=$DESLOP_BROWSER_PORT --user-data-dir=\"$DESLOP_TRY_DIR/profile\""
 }
