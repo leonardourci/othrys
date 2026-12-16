@@ -335,7 +335,7 @@ export function Switch({
       onClick={() => run({ save: () => onChange({ value: !checked }) })}
     >
       <span className="switch-track h-4 w-7 shrink-0 rounded-card border border-control bg-hover p-0.5 group-aria-checked/switch:border-gold-line group-aria-checked/switch:bg-gold-fill in-[.settings-page]:bg-raised">
-        <span className="block size-2.5 rounded-full bg-muted transition-transform duration-base ease-ui group-aria-checked/switch:translate-x-2.75 group-aria-checked/switch:bg-gold-ink in-[.settings-page]:bg-control in-[.settings-page]:duration-base in-[.settings-page]:group-aria-checked/switch:translate-x-3" />
+        <span className="block size-2.5 rounded-full bg-muted transition-transform duration-base ease-ui group-aria-checked/switch:translate-x-2.75 group-aria-checked/switch:bg-gold-ink in-[.settings-page]:bg-control in-[.settings-page]:group-aria-checked/switch:translate-x-3" />
       </span>
       {caption ?? (!quiet && label)}
     </Button>

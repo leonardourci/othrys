@@ -1,46 +1,49 @@
 import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL(
+  '../',
+  import.meta.url,
+))
 
 const git = ({ args }) => execFileSync(
   'git',
   args,
   {
     encoding: 'utf8',
-    stdio: [
-      'ignore',
-      'pipe',
-      'ignore',
-    ],
+    cwd: ROOT,
   },
-).trim()
+)
 
-// Files that differ from main, committed or not, plus new untracked ones. Anything git cannot answer counts as no changes.
 export default function changedFiles() {
-  try {
-    const base = git({
-      args: [
-        'merge-base',
-        'HEAD',
-        'origin/main',
-      ],
-    })
-    const changed = git({
-      args: [
-        'diff',
-        '--name-only',
-        '--diff-filter=ACMR',
-        base,
-      ],
-    })
-    const untracked = git({
-      args: [
-        'ls-files',
-        '--others',
-        '--exclude-standard',
-      ],
-    })
+  const changed = git({
+    args: [
+      'diff',
+      '--merge-base',
+      '--name-only',
+      '-z',
+      '--diff-filter=ACMRT',
+      'origin/main',
+      '--',
+      'ui/',
+    ],
+  })
+  const untracked = git({
+    args: [
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '-z',
+      '--',
+      'ui/',
+    ],
+  })
 
-    return `${changed}\n${untracked}`.split('\n').filter(Boolean)
-  } catch {
-    return []
-  }
+  const paths = (changed + untracked).split('\0').filter(Boolean)
+
+  return new Set(paths.map(file => resolve(
+    ROOT,
+    file,
+  )))
 }

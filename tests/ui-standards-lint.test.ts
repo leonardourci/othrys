@@ -1,39 +1,48 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ESLint } from 'eslint'
-import { afterAll, expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 
 const ROOT = join(
   import.meta.dirname,
   '..',
 )
-const PROBE_DIR = join(
-  ROOT,
-  'ui/src/shared/ui',
-)
-const PROBE = join(
-  PROBE_DIR,
-  'standards-probe.tsx',
-)
+const eslint = new ESLint({ cwd: ROOT })
+let probe: string
 
-afterAll(() => rmSync(
-  PROBE,
-  { force: true },
-))
-
-async function messagesFor({ source }: { source: string }) {
-  mkdirSync(
-    PROBE_DIR,
-    { recursive: true },
+beforeAll(() => {
+  const directory = mkdtempSync(join(
+    ROOT,
+    'ui/src/standards-',
+  ))
+  probe = join(
+    directory,
+    'é[1].tsx',
   )
   writeFileSync(
-    PROBE,
-    source,
+    probe,
+    '',
   )
 
-  const [result] = await new ESLint({ cwd: ROOT }).lintFiles([PROBE])
+  return () => rmSync(
+    directory,
+    { recursive: true },
+  )
+})
 
-  return new Set(result.messages.map(message => message.message))
+async function messagesFor({
+  source,
+  filePath = probe,
+}: {
+  source: string
+  filePath?: string
+}) {
+  const [result] = await eslint.lintText(
+    source,
+    { filePath },
+  )
+
+  return result.messages.map(message => message.message).join('\n')
 }
 
 test(
@@ -46,12 +55,12 @@ export const Probe = () => <div className="font-light text-sm bg-red-500 duratio
 `,
     })
 
-    expect([...messages].join('\n')).toMatch(/type scale/)
-    expect([...messages].join('\n')).toMatch(/three weights/)
-    expect([...messages].join('\n')).toMatch(/color token/)
-    expect([...messages].join('\n')).toMatch(/duration-base/)
-    expect([...messages].join('\n')).toMatch(/real mouse/)
-    expect([...messages].join('\n')).toMatch(/icon library/)
+    expect(messages).toMatch(/type scale/)
+    expect(messages).toMatch(/three weights/)
+    expect(messages).toMatch(/color token/)
+    expect(messages).toMatch(/duration-base/)
+    expect(messages).toMatch(/hover styles/)
+    expect(messages).toMatch(/icon library/)
   },
 )
 
@@ -59,10 +68,38 @@ test(
   'a changed UI file that follows the standards passes them',
   async () => {
     const messages = await messagesFor({
-      source: `export const Probe = () => <div className="bg-raised font-medium text-ui text-muted enabled:hover:bg-hover" />
+      source: `export const Probe = () => <div className="bg-raised text-ui font-medium text-muted duration-base ease-ui enabled:hover:bg-hover" />
 `,
     })
 
-    expect([...messages].join('\n')).not.toMatch(/type scale|three weights|color token|duration-base|real mouse|icon library/)
+    expect(messages).toBe('')
+  },
+)
+
+test(
+  'variants and modifiers cannot bypass the standards',
+  async () => {
+    const messages = await messagesFor({
+      source: `export const Probe = () => <div className="hover:text-sm/6 font-semibold! inset-ring-black/50! delay-150!" onMouseDown={() => null} />
+`,
+    })
+
+    expect(messages).toMatch(/type scale/)
+    expect(messages).toMatch(/three weights/)
+    expect(messages).toMatch(/color token/)
+    expect(messages).toMatch(/duration-base/)
+    expect(messages).toMatch(/hover styles/)
+  },
+)
+
+test(
+  'icon imports are restricted outside the UI even when loaded lazily',
+  async () => {
+    const messages = await messagesFor({
+      filePath: 'tests/icons.ts',
+      source: "export const icons = import('lucide-react/icons/camera')",
+    })
+
+    expect(messages).toMatch(/icon library/)
   },
 )
