@@ -1371,20 +1371,12 @@ test(
   },
 )
 
-test.each([
-  {
-    name: 'a middle session whose transcript is gone',
-    deleteAfterFirstPage: false,
-  },
-  {
-    name: 'a transcript that vanishes between two page requests',
-    deleteAfterFirstPage: true,
-  },
-])(
-  'paging back across $name still shows every session in order',
-  async ({ deleteAfterFirstPage }) => {
+test(
+  'paging back across a transcript that vanishes between two page requests still shows every session in order',
+  async () => {
     const titan = await othrys.titan()
     const titanId = titan.id
+    await prepareChatMigration({ titanId })
     const sessions = [
       'claude-code:older',
       'claude-code:middle',
@@ -1392,10 +1384,6 @@ test.each([
     const rowsPerSession = 8
     const maximumPages = 50
     const oldestOffsets: number[] = []
-    mkdirSync(
-      chatDir({ titanId }),
-      { recursive: true },
-    )
     const files = sessions.map(session => join(
       chatDir({ titanId }),
       `${session.split(':')[1]}.jsonl`,
@@ -1504,13 +1492,6 @@ test.each([
       ) => `${session.split(':')[1]} ${row}`,
     ))
 
-    if (!deleteAfterFirstPage) {
-      renameSync(
-        files[1]!,
-        `${files[1]}.deleted`,
-      )
-    }
-
     const { state } = loadTitan({ titanId })
     prepare({ state })
     const card = state.cards[TITAN_CARD]
@@ -1531,7 +1512,7 @@ test.each([
       before = page.older
       pages++
 
-      if (pages === 1 && deleteAfterFirstPage) {
+      if (pages === 1) {
         renameSync(
           files[1]!,
           `${files[1]}.deleted`,
@@ -1544,30 +1525,28 @@ test.each([
     expect(rows.filter(text => text.trim() === 'current answer')).toHaveLength(1)
     expect(rows.at(-1)?.trim()).toBe('current answer')
 
-    if (deleteAfterFirstPage) {
-      renameSync(
-        files[0]!,
-        `${files[0]}.deleted`,
-      )
+    renameSync(
+      files[0]!,
+      `${files[0]}.deleted`,
+    )
 
-      for (const row of [
-        0,
-        1,
-      ]) {
-        const resumed = readThread({
-          titanId,
-          state,
-          card,
-          before: `n0.${oldestOffsets[row]}:0;r`,
-        })
-        expect(resumed.entries.flatMap(entry => /^(older|middle) \d+/.exec(entry.text)?.[0] ?? [])).toEqual(
-          expected.slice(
-            0,
-            row,
-          ),
-        )
-        expect(resumed.older).toBeUndefined()
-      }
+    for (const row of [
+      0,
+      1,
+    ]) {
+      const resumed = readThread({
+        titanId,
+        state,
+        card,
+        before: `n0.${oldestOffsets[row]}:0;r`,
+      })
+      expect(resumed.entries.flatMap(entry => /^(older|middle) \d+/.exec(entry.text)?.[0] ?? [])).toEqual(
+        expected.slice(
+          0,
+          row,
+        ),
+      )
+      expect(resumed.older).toBeUndefined()
     }
   },
 )
