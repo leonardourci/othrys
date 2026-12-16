@@ -3,7 +3,6 @@ import { open } from 'node:fs/promises'
 import { fileIdentity } from '#store/file-identity.ts'
 
 const UUID_CHUNK_BYTES = 1024 * 1024
-const NEWLINE = 10
 
 export interface TranscriptRead {
   size: number
@@ -137,63 +136,46 @@ export async function recordedUuids({ path }: { path: string }): Promise<Set<str
     return uuids
   }
 
-  const collect = ({ lines }: { lines: Buffer }) => {
-    for (const line of lines.toString('utf8').split('\n')) {
-      try {
-        const { uuid } = JSON.parse(line) as { uuid?: unknown }
-
-        if (typeof uuid === 'string') {
-          uuids.add(uuid)
-        }
-      } catch {
-        // A blank or partial line holds no record.
-      }
-    }
-  }
-
   try {
-    const chunk = Buffer.alloc(UUID_CHUNK_BYTES)
-    let unfinished: Buffer = Buffer.alloc(0)
-    let position = 0
+    const { size } = await file.stat()
 
-    for (;;) {
-      const { bytesRead } = await file.read(
-        chunk,
-        0,
-        UUID_CHUNK_BYTES,
-        position,
-      )
-
-      if (bytesRead === 0) {
-        collect({ lines: unfinished })
-
-        return uuids
-      }
-
-      position += bytesRead
-      const read = Buffer.concat([
-        unfinished,
-        chunk.subarray(
-          0,
-          bytesRead,
-        ),
-      ])
-      const end = read.lastIndexOf(NEWLINE)
-
-      if (end === -1) {
-        unfinished = read
-
-        continue
-      }
-
-      collect({
-        lines: read.subarray(
-          0,
-          end,
-        ),
-      })
-      unfinished = read.subarray(end + 1)
+    if (size === 0) {
+      return uuids
     }
+
+    const stream = file.createReadStream({
+      autoClose: false,
+      encoding: 'utf8',
+      highWaterMark: UUID_CHUNK_BYTES,
+      end: size - 1,
+    })
+    let unfinished = ''
+
+    for await (const chunk of stream) {
+      const lines = String(chunk).split('\n')
+      lines[0] = unfinished + lines[0]
+      unfinished = lines.pop() ?? ''
+
+      for (const line of lines) {
+        let record: unknown
+
+        try {
+          record = JSON.parse(line)
+        } catch (error) {
+          if (error instanceof SyntaxError) {
+            continue
+          }
+
+          throw error
+        }
+
+        if (record && typeof record === 'object' && 'uuid' in record && typeof record.uuid === 'string') {
+          uuids.add(record.uuid)
+        }
+      }
+    }
+
+    return uuids
   } finally {
     await file.close()
   }

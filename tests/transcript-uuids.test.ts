@@ -33,12 +33,14 @@ test(
     const head = `{"type":"user","uuid":"${first}"}\n`
     const middle = `{"type":"user","uuid":"${cut}"}\n`
     const tail = `{"type":"user","parentUuid":"${parent}","uuid":"${last}"}\n`
+    const nested = '{"message":{"uuid":"nested"}}\n'
+    const unfinished = '{"uuid":"unterminated"}'
     const splitInsideKey = middle.indexOf('id"')
     const padding = ' '.repeat(CHUNK_BYTES - head.length - splitInsideKey)
 
     writeFileSync(
       path,
-      `${head}${padding}${middle}${tail}`,
+      `${head}${padding}${middle}${nested}null\n{invalid}\n${tail}${unfinished}`,
     )
 
     const uuids = await recordedUuids({ path })
