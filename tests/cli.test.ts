@@ -363,7 +363,7 @@ describe(
             '--level',
             'medium',
             '--prefer',
-            '{"harness":"claude","model":"claude-opus-5-5"}',
+            '{"harness":"claude","model":"claude-opus-5-5","fast":true}',
             '--ask',
             'use opus',
           ],
@@ -371,7 +371,7 @@ describe(
         expect(preferred.status).toBe(0)
         expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
         expect(preferred.stdout).toContain('owner override')
-        expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5')
+        expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5 --fast on')
       },
     )
 

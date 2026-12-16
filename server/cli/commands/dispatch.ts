@@ -47,6 +47,20 @@ function preferOf({ prefer }: { prefer?: string }): {
   }
 }
 
+function startFlag({
+  name,
+  value,
+}: {
+  name: string
+  value: unknown
+}): string {
+  if (typeof value === 'boolean') {
+    return `--${name} ${value ? 'on' : 'off'}`
+  }
+
+  return `--${name} ${String(value)}`
+}
+
 export const dispatchCommand = defineCommand({
   name: 'dispatch',
   summary: 'Shows which agent a task would start on at a level, without starting anything.',
@@ -76,15 +90,16 @@ export const dispatchCommand = defineCommand({
   },
   check: ({ input }) => {
     preferOf({ prefer: input.prefer })
+    const hasOwnerWords = Boolean(input.ask?.trim())
 
-    if (input.prefer !== undefined && !input.ask?.trim()) {
+    if (input.prefer !== undefined && !hasOwnerWords) {
       throw new UsageError({
         message: '--prefer needs --ask',
         fix: 'add --ask "<the owner\'s exact words>"; the quote confirms the owner asked for this agent',
       })
     }
 
-    if (input.level === 'premium' && !input.ask?.trim()) {
+    if (input.level === 'premium' && !hasOwnerWords) {
       throw new UsageError({
         message: 'premium needs --ask',
         fix: 'add --ask "<the owner\'s exact words>"; premium is only for what the owner asked for',
@@ -133,7 +148,10 @@ export const dispatchCommand = defineCommand({
       ...Object.entries(prefer.override ?? {}).map(([
         name,
         value,
-      ]) => `--${name} ${String(value)}`),
+      ]) => startFlag({
+        name,
+        value,
+      })),
     ].join(' ')
 
     return [

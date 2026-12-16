@@ -63,7 +63,8 @@ ${COMMANDS.map(command => command.usage).join('\n')}
 othrys help [command]
 
 To start a worker, pass --level simple, medium, hard or premium (premium needs
---ask with the owner's words), or choose --harness, --account or --model. Adjust the choice with --effort or --fast.
+--ask with the owner's words), or choose --harness, --account or --model.
+Adjust the choice with --effort or --fast.
 With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
@@ -519,9 +520,9 @@ export async function runCli({
 
     const blockedCreate = requestInvocation().name === 'task create' && output && typeof output === 'object' && 'blocker' in output && output.blocker
 
-    const defined = definedCommand({ name: command }) !== undefined
+    const showsHints = definedCommand({ name: command }) !== undefined
 
-    if (!blockedCreate && !defined && output && typeof output === 'object' && !Array.isArray(output)) {
+    if (!blockedCreate && !showsHints && output && typeof output === 'object' && !Array.isArray(output)) {
       output = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'help'))
     }
 

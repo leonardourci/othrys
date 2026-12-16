@@ -17,7 +17,7 @@ type Flag =
   })
   | (FlagBase & { type: 'boolean' })
 
-export type Flags = Record<string, Flag>
+type Flags = Record<string, Flag>
 
 type FlagValue<F extends Flag> = F extends {
   type: 'choice'
@@ -52,7 +52,7 @@ export class UsageError extends TitanError {
   }
 }
 
-export interface CommandDefinition<F extends Flags> {
+interface CommandDefinition<F extends Flags> {
   name: string
   summary: string
   flags: F
@@ -65,20 +65,11 @@ export interface CommandDefinition<F extends Flags> {
     input: Input<F>
     titanId: string
   }): Promise<Record<string, unknown>> | Record<string, unknown>
-  hints?({
-    input,
-    output,
-  }: {
-    input: Input<F>
-    output: Record<string, unknown>
-  }): string[]
+  hints?({ input }: { input: Input<F> }): string[]
 }
 
 export interface Command {
   name: string
-  summary: string
-  flags: Flags
-  example: string
   usage: string
   help: string
   execute({ args }: { args: string[] }): Promise<Record<string, unknown>>
@@ -170,11 +161,9 @@ function optionsOf({ flags }: { flags: Flags }): Options {
 function missing({
   name,
   flag,
-  example,
 }: {
   name: string
   flag: Flag
-  example: string
 }): UsageError {
   return new UsageError({
     message: `missing --${name}`,
@@ -182,7 +171,6 @@ function missing({
       name,
       flag,
     })}; ${flag.description}`,
-    example,
   })
 }
 
@@ -241,7 +229,6 @@ export function defineCommand<const F extends Flags>({
             throw missing({
               name,
               flag,
-              example: definition.example,
             })
           }
 
@@ -263,10 +250,7 @@ export function defineCommand<const F extends Flags>({
         input: input as Input<Flags>,
         titanId: parsed.titanId,
       })
-      const hints = definition.hints?.({
-        input: input as Input<Flags>,
-        output,
-      }) ?? []
+      const hints = definition.hints?.({ input: input as Input<Flags> }) ?? []
 
       return hints.length ? {
         ...output,
@@ -287,9 +271,6 @@ export function defineCommand<const F extends Flags>({
 
   return {
     name: definition.name,
-    summary: definition.summary,
-    flags,
-    example,
     usage: usageOf({ definition }),
     help: helpOf({ definition }),
     execute,
