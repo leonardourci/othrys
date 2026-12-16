@@ -103,7 +103,7 @@ export async function reportReminder({
       recorded: card.workerLogDir,
     })
 
-    return `<othrys-wake>You are ending your turn without a final line in ${path}. Before ending, append one line that describes the task's current state: done: <summary>, needs-you: <question>, blocked: <why>, or waiting: <what> [until <ISO time or minutes>].</othrys-wake>`
+    return `<othrys-wake>You are ending your turn without a final line in ${path}. Before ending, append one line that describes the task's current state: done: <summary>, needs-you: <message>, blocked: <why>, or waiting: <what> [until <ISO time or minutes>].</othrys-wake>`
   } catch (error) {
     log({
       level: 'warn',

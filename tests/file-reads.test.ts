@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { readCommand } from '#routine-helper/read-grant.ts'
 import { recordContext } from '#titan/file-context.ts'
@@ -145,5 +145,16 @@ test(
     })
     expect(context).toContain(taskLog)
     expect(context).toContain(workerLog)
+
+    vi.stubEnv(
+      'OTHRYS_HOME',
+      relative(
+        process.cwd(),
+        home,
+      ),
+    )
+    const generic = recordContext({ titanId: 'file-reads' })
+    expect(generic).toContain(`${home}/projects/<project>/tasks/<task>/state.md`)
+    expect(generic).toContain(`${home}/titans/file-reads/ideas/<task>`)
   },
 )
