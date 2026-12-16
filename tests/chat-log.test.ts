@@ -1384,10 +1384,6 @@ test(
     const rowsPerSession = 8
     const maximumPages = 50
     const oldestOffsets: number[] = []
-    mkdirSync(
-      chatDir({ titanId }),
-      { recursive: true },
-    )
     const files = sessions.map(session => join(
       chatDir({ titanId }),
       `${session.split(':')[1]}.jsonl`,
