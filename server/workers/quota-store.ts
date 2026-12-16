@@ -70,7 +70,9 @@ export function keptReading({
       return undefined
     }
 
-    if (!Number.isFinite(Date.parse(reading.readAt)) || (reading.models !== undefined && !Array.isArray(reading.models))) {
+    const invalidModels = reading.models !== undefined && !Array.isArray(reading.models)
+
+    if (!Number.isFinite(Date.parse(reading.readAt)) || invalidModels) {
       return undefined
     }
 
