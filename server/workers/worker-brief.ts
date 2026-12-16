@@ -54,9 +54,9 @@ function workerHeader({
     `Append one line to "${workerTaskDir({
       titanId,
       task: id,
-    })}/worker.log" using needs-you: <message>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, or note: <progress>, or reply: <plain text> to wake Titan with a message.`,
-    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: for a review, the owner or a set time; wait for CI in the foreground, because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
-    'After you push, start deslop at once: it waits for the repository\'s CI checks itself. Run deslop directly, never under heavy-run. Answer deslop\'s routine questions yourself, including ones tagged [blocker]; ask Titan only about product or design choices.',
+    })}/worker.log" using needs-you: <message>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url> <label>, note: <progress>, or reply: <plain text> to wake Titan with a message.`,
+    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: for a review, the owner or a set time. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
+    "Start deslop directly after pushing, never under heavy-run. It waits for the repository's CI checks. Use deslop answer for routine questions, including those tagged [blocker], even if the project instructions leave the procedure open. Ask Titan about unsettled product or design choices.",
     recordContext({
       titanId,
       task: id,

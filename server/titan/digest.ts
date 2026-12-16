@@ -291,7 +291,7 @@ function digestParts({
 
         return `- ${id} · ${name} · ${counts.needsYou} / ${counts.working} / ${counts.waiting} / ${counts.done}`
       }),
-      'Counts include sub-tasks. Read each task state.md (under projects/<project>/tasks/) for its project.',
+      'Counts include sub-tasks. Read state.md in projects/<project>/tasks/<task>/ for project tasks or titans/<titan>/ideas/<task>/ for tasks without a project.',
     ].join('\n'),
   )
   const totals = new Map<string, number>()
