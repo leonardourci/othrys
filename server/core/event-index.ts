@@ -297,9 +297,9 @@ export class EventIndex {
       return selection.ids.flatMap(id => (this.byId.get(id) ?? []).map(row => [row]))
     }
 
-    const all = this.all.sorted()
-
     if (selection.seqs) {
+      const all = this.all.sorted()
+
       return selection.seqs.map(seq => all.slice(
         firstIndexAtOrAfterSeq({
           list: all,
@@ -335,7 +335,7 @@ export class EventIndex {
     return groups.sort((
       a,
       b,
-    ) => size({ group: a }) - size({ group: b }))[0] ?? [all]
+    ) => size({ group: a }) - size({ group: b }))[0] ?? [this.all.sorted()]
   }
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
