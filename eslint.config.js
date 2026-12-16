@@ -486,6 +486,7 @@ export default tseslint.config(
     files: STYLED_WEB,
     ignores: [
       ...CHAT_STYLES,
+      // eslint-disable-next-line othrys/object-params -- ESLint owns the ignores signature.
       file => !CHANGED_UI_FILES.has(file),
     ],
     rules: {
@@ -510,6 +511,7 @@ export default tseslint.config(
   },
   {
     files: [RUNTIME_STYLE],
+    // eslint-disable-next-line othrys/object-params -- ESLint owns the ignores signature.
     ignores: [file => !CHANGED_UI_FILES.has(file)],
     rules: {
       'no-restricted-syntax': [
