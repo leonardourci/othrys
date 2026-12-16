@@ -24,6 +24,8 @@ export const isServerCommand = ({ item }: { item?: Suggestion }): boolean =>
 export const serverCommandText = ({ text }: { text: string }) =>
   SERVER_COMMANDS.includes(text.trim())
 
+export const UPGRADE_NOTES_ID_PREFIX = 'upgrade-notes:'
+
 export const UPGRADE_SUGGESTION: Suggestion = {
   command: UPGRADE_COMMAND,
   description: 'Upgrade Othrys and restart its server. Workers keep going; any the restart pauses pick up again on their own.',

@@ -2,10 +2,9 @@ import { readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 
-// The release an upgrade restarts into, and the Titans that have already handled its For agents notes.
 interface NotesNotice {
   version: string
-  done: string[]
+  handledBy: string[]
 }
 
 const noticeFile = () => join(
@@ -25,7 +24,7 @@ const write = ({ notice }: { notice: NotesNotice }) => {
 export const saveNotesNotice = ({ version }: { version: string }) => write({
   notice: {
     version,
-    done: [],
+    handledBy: [],
   },
 })
 
@@ -52,18 +51,18 @@ function readNotice(): NotesNotice | undefined {
 export function notesVersionFor({ titanId }: { titanId: string }): string | undefined {
   const notice = readNotice()
 
-  return notice && !notice.done.includes(titanId) ? notice.version : undefined
+  return notice && !notice.handledBy.includes(titanId) ? notice.version : undefined
 }
 
 export function notesHandled({ titanId }: { titanId: string }) {
   const notice = readNotice()
 
-  if (notice && !notice.done.includes(titanId)) {
+  if (notice && !notice.handledBy.includes(titanId)) {
     write({
       notice: {
         ...notice,
-        done: [
-          ...notice.done,
+        handledBy: [
+          ...notice.handledBy,
           titanId,
         ],
       },

@@ -21,7 +21,8 @@ import { WAKE_TURN } from '#titan/wake-ids.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { agentNotesOf, UPGRADE_NOTES_PREFIX, upgradedText } from '#upgrade/release-notes.ts'
+import { agentNotesOf, upgradedText } from '#upgrade/release-notes.ts'
+import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
 import { notesHandled, notesVersionFor } from '#upgrade/notes-notice.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } from '#upgrade/restart-notice.ts'
@@ -173,15 +174,24 @@ export function createHostRecovery({
     }
   }
 
-  const postUpgradeNotes = async ({ version }: { version: string }) => {
+  const postUpgradeNotes = async () => {
+    const version = notesVersionFor({ titanId })
+
+    if (!version) {
+      return
+    }
+
     let text: string | undefined
 
     try {
       const notes = await agentNotesOf({ version })
-      text = notes && upgradedText({
-        version,
-        notes,
-      })
+
+      if (notes) {
+        text = upgradedText({
+          version,
+          notes,
+        })
+      }
     } catch (error) {
       text = `Othrys upgraded to ${version}. Could not read its For agents notes: ${(error as Error).message}. Run \`othrys changelog --agents\`.`
     }
@@ -189,7 +199,7 @@ export function createHostRecovery({
     if (text) {
       await titanNotice({
         titanId,
-        id: `${UPGRADE_NOTES_PREFIX}${version}`,
+        id: `${UPGRADE_NOTES_ID_PREFIX}${version}`,
         at: at(),
         text,
         multiline: true,
@@ -209,14 +219,11 @@ export function createHostRecovery({
       state: loadTitan({ titanId }).state,
     }) && fenced
     await upgrades.recover()
-    const version = notesVersionFor({ titanId })
-
-    if (version) {
-      background({
-        name: 'upgrade notes',
-        run: () => postUpgradeNotes({ version }),
-      })
-    }
+    background({
+      name: 'upgrade notes',
+      context: { titanId },
+      run: postUpgradeNotes,
+    })
 
     if (fenced) {
       await recoverHandoffs({ titanId })

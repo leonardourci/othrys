@@ -23,10 +23,6 @@ export const changelog = guard({
     return {
       releases: releases.map(release => release.tag),
       notes: notes || (agents ? 'none: no For agents section in these releases' : 'none: no release notes'),
-      help: [
-        'Run `othrys changelog --since <version>` for every release after that version',
-        'Run `othrys changelog --agents` for only the For agents sections',
-      ],
     }
   },
 })

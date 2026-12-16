@@ -134,13 +134,18 @@ if (args[0] === 'api') {
         'releases.json',
       ),
     })
-    payload({
-      value: releaseRead({
-        all,
-        which: releases[2],
-        route,
-      }),
+    const release = releaseRead({
+      all,
+      which: releases[2],
+      route,
     })
+
+    if (release === undefined) {
+      console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
+      process.exit(1)
+    }
+
+    payload({ value: release })
     process.exit(0)
   }
 

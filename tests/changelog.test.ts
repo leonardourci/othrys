@@ -132,10 +132,20 @@ test(
 )
 
 test(
-  'an upgrade posts its For agents notes in the chat once the server restarts',
+  'an upgrade posts its For agents notes in every Titan\'s chat once the server restarts, and says when it cannot read them',
   async () => {
     const titan = await othrys.titan()
-    const messages = () => loadTitan({ titanId: titan.id }).state.titanMessages ?? []
+    const other = await othrys.titan()
+    const upgradeNotes = ({
+      titanId,
+      version,
+    }: {
+      titanId: string
+      version: string
+    }) => until({
+      what: `the ${version} upgrade notes in Titan ${titanId}'s chat`,
+      check: () => (loadTitan({ titanId }).state.titanMessages ?? []).find(message => message.id === `upgrade-notes:${version}`)?.text,
+    })
 
     saveNotesNotice({ version: 'v0.4.0' })
     await withWriter({
@@ -173,12 +183,24 @@ test(
     })
     await othrys.restart()
 
-    const text = await until({
-      what: 'the upgrade notes in the chat',
-      check: () => messages().find(message => message.id === 'upgrade-notes:v0.4.0')?.text,
+    const text = await upgradeNotes({
+      titanId: titan.id,
+      version: 'v0.4.0',
     })
     expect(text).toBe('Othrys upgraded to v0.4.0. For agents:\n- Update or restart running workers: their instructions changed.\n- `task show` now prints the cost.')
     const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
     expect(notes.map(note => note.text)).toContain(text)
+    expect(await upgradeNotes({
+      titanId: other.id,
+      version: 'v0.4.0',
+    })).toBe(text)
+
+    saveNotesNotice({ version: 'v0.5.0' })
+    await othrys.restart()
+
+    expect(await upgradeNotes({
+      titanId: titan.id,
+      version: 'v0.5.0',
+    })).toMatch(/^Othrys upgraded to v0\.5\.0\. Could not read its For agents notes: [\s\S]+\. Run `othrys changelog --agents`\.$/)
   },
 )
