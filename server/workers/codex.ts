@@ -11,6 +11,7 @@ import { nativeSession, type NativeEvent, type NativeSession } from './native-se
 import { compactCommand } from './compact-command.ts'
 import { object, count, taskContext, textContent } from './transcript-usage.ts'
 import type { TranscriptUsageReader, HostedInput, HostedCompaction, HostedText, HostedTool, HostedThinking, HostedUsage, ModelOption, Provider } from './provider.ts'
+import { lowerAgentPriority } from './agent-priority.ts'
 
 export type SpawnCodex = ({
   cwd,
@@ -825,21 +826,26 @@ export function codexProvider({
   spawnCodex = ({
     cwd,
     env,
-  }) => spawn(
-    'codex',
-    [
-      'app-server',
-      '--listen',
-      'stdio://',
-    ],
-    {
-      cwd,
-      env,
-      stdio: 'pipe',
-      // Its own process group, so a later start can stop it together with the tools it ran.
-      detached: true,
-    },
-  ),
+  }) => {
+    const child = spawn(
+      'codex',
+      [
+        'app-server',
+        '--listen',
+        'stdio://',
+      ],
+      {
+        cwd,
+        env,
+        stdio: 'pipe',
+        // Its own process group, so a later start can stop it together with the tools it ran.
+        detached: true,
+      },
+    )
+    lowerAgentPriority({ child })
+
+    return child
+  },
 }: { spawnCodex?: SpawnCodex }): Provider {
   return {
     compact: true,
