@@ -5,6 +5,7 @@ import { withSettings } from '#settings/overlay.ts'
 import { folderColumns } from '#projects/read.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { recordContext } from '#titan/file-context.ts'
+import { describeRepoState, readRepoState } from '#integrations/github/repo-state-file.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
 const CONTEXT_TASKS = 5
@@ -47,6 +48,19 @@ if (project) {
       card,
       status,
     }) => `${card.id}: ${card.title} (${status.text})`),
+    ...(project.github ?? []).flatMap(repository => {
+      const github = readRepoState({
+        titanId,
+        repository: repository.toLowerCase(),
+      })
+
+      return github ? [
+        describeRepoState({
+          repository,
+          state: github,
+        }),
+      ] : []
+    }),
     recordContext({ titanId }),
   ].join('\n'))
 }

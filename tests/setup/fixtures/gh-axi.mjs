@@ -197,6 +197,20 @@ if (args[0] === 'api') {
         },
       })
     }
+  } else if (args.includes('graphql') && query.includes('issues(')) {
+    payload({
+      value: {
+        data: {
+          repository: read({
+            file: join(
+              root,
+              repo,
+              'repo-state.json',
+            ),
+          }),
+        },
+      },
+    })
   } else if (args.includes('graphql') && queued) {
     if (!repo) {
       notFound({ number: queued[1] })
