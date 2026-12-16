@@ -192,7 +192,11 @@ function folderFiles({ kind }: { kind: 'projects' | 'titans' }): MemoryFile[] {
 
     return describe({
       file,
-      path: join(parent, entry.name, 'memory.md'),
+      path: join(
+        parent,
+        entry.name,
+        'memory.md',
+      ),
     })
   })
 }

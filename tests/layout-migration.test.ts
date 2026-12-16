@@ -391,12 +391,28 @@ test(
   () => {
     const home = oldHome()
 
-    for (const titan of ['a', 'b']) {
-      rmSyncFolder({ path: join(home, 'titans', titan, 'tasks') })
+    for (const titan of [
+      'a',
+      'b',
+    ]) {
+      rmSyncFolder({
+        path: join(
+          home,
+          'titans',
+          titan,
+          'tasks',
+        ),
+      })
     }
 
     expect(migrateOldLayout({ home })).toBe(true)
-    expect(readFileSync(join(home, 'titans/a/memory.md'), 'utf8')).toBe('a notes\n')
+    expect(readFileSync(
+      join(
+        home,
+        'titans/a/memory.md',
+      ),
+      'utf8',
+    )).toBe('a notes\n')
   },
 )
 
@@ -404,10 +420,19 @@ test(
   'retained originals cannot trigger a downgrade of a newer home',
   () => {
     const home = oldHome()
-    const marker = join(home, 'home-format.json')
-    writeFileSync(marker, '{"version":3}')
+    const marker = join(
+      home,
+      'home-format.json',
+    )
+    writeFileSync(
+      marker,
+      '{"version":3}',
+    )
     expect(migrateOldLayout({ home })).toBe(false)
-    expect(readFileSync(marker, 'utf8')).toBe('{"version":3}')
+    expect(readFileSync(
+      marker,
+      'utf8',
+    )).toBe('{"version":3}')
     expect(readManifest({ home })).toBeUndefined()
   },
 )
@@ -417,7 +442,12 @@ test(
   () => {
     const home = oldHome()
     copyIntoNewLayout({ home })
-    oldTask({ home, titan: 'a', task: 'in-project', project: 'changed' })
+    oldTask({
+      home,
+      titan: 'a',
+      task: 'in-project',
+      project: 'changed',
+    })
     expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
   },
 )
@@ -426,11 +456,27 @@ test(
   'a byte-identical task with a corrupt interior record blocks the switch',
   () => {
     const home = oldHome()
-    const log = join(home, 'titans/a/tasks/in-project/task.log')
-    const first = readFileSync(log, 'utf8')
-    writeFileSync(log, first + 'broken\n' + line({ n: 3, id: 'later', event: {} }))
+    const log = join(
+      home,
+      'titans/a/tasks/in-project/task.log',
+    )
+    const first = readFileSync(
+      log,
+      'utf8',
+    )
+    writeFileSync(
+      log,
+      first + 'broken\n' + line({
+        n: 3,
+        id: 'later',
+        event: {},
+      }),
+    )
     expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
-    expect(existsSync(join(home, 'home-format.json'))).toBe(false)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
   },
 )
 
@@ -438,13 +484,31 @@ test(
   'a conflicting project memory file survives an attempted migration',
   () => {
     const home = oldHome()
-    const project = join(home, 'projects/off-finance')
-    mkdirSync(project, { recursive: true })
-    const memory = join(project, 'memory.md')
-    writeFileSync(memory, 'independent notes\n')
+    const project = join(
+      home,
+      'projects/off-finance',
+    )
+    mkdirSync(
+      project,
+      { recursive: true },
+    )
+    const memory = join(
+      project,
+      'memory.md',
+    )
+    writeFileSync(
+      memory,
+      'independent notes\n',
+    )
     expect(() => migrateOldLayout({ home })).toThrow(/differs/)
-    expect(readFileSync(memory, 'utf8')).toBe('independent notes\n')
-    expect(existsSync(join(home, 'home-format.json'))).toBe(false)
+    expect(readFileSync(
+      memory,
+      'utf8',
+    )).toBe('independent notes\n')
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
   },
 )
 
@@ -453,9 +517,18 @@ test(
   () => {
     const home = oldHome()
     migrateOldLayout({ home })
-    const original = join(home, 'memory/titans/a.md')
-    writeFileSync(original, 'late edit\n')
+    const original = join(
+      home,
+      'memory/titans/a.md',
+    )
+    writeFileSync(
+      original,
+      'late edit\n',
+    )
     expect(() => removeOldLayout({ home })).toThrow(/originals changed/)
-    expect(readFileSync(original, 'utf8')).toBe('late edit\n')
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('late edit\n')
   },
 )

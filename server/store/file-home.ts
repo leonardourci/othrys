@@ -229,12 +229,21 @@ export function createTitanFiles({
     dir,
     'memory.md',
   )
-  const memoryOnly = lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()
-    && lstatSync(memory, { throwIfNoEntry: false })?.isFile()
+  const memoryOnly = lstatSync(
+    dir,
+    { throwIfNoEntry: false },
+  )?.isDirectory()
+    && lstatSync(
+      memory,
+      { throwIfNoEntry: false },
+    )?.isFile()
     && readdirSync(dir).length === 1
 
   if (memoryOnly) {
-    const stage = mkdtempSync(join(dirname(dir), '.pending-titan-'))
+    const stage = mkdtempSync(join(
+      dirname(dir),
+      '.pending-titan-',
+    ))
 
     try {
       const position = publishFolder({
@@ -244,14 +253,27 @@ export function createTitanFiles({
         entries,
       })
       linkSync(
-        join(stage, titan, 'titan.log'),
-        join(dir, 'titan.log'),
+        join(
+          stage,
+          titan,
+          'titan.log',
+        ),
+        join(
+          dir,
+          'titan.log',
+        ),
       )
       syncDirectory({ dir })
 
       return position
     } finally {
-      rmSync(stage, { recursive: true, force: true })
+      rmSync(
+        stage,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
     }
   }
 

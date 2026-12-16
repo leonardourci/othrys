@@ -618,7 +618,10 @@ test(
     expect(Object.keys(titans.get('b')?.tasks ?? {})).toEqual(['p-for-b'])
     expect(Object.keys(titans.get('a')?.tasks ?? {})).toEqual(['p-handed-to-a'])
     writeFileSync(
-      join(home, 'projects/off-finance/tasks/p-handed-to-a/owner'),
+      join(
+        home,
+        'projects/off-finance/tasks/p-handed-to-a/owner',
+      ),
       'invalid owner!\n',
     )
     expect(() => readHomeFiles({ home })).toThrow(/Invalid task owner/)
@@ -684,13 +687,20 @@ test(
 
     expect(() => readHomeFiles({ home })).toThrow('task id in two folders: twice')
     writeFileSync(
-      join(home, 'projects/off-finance/tasks/twice/moved'),
+      join(
+        home,
+        'projects/off-finance/tasks/twice/moved',
+      ),
       'stale marker\n',
     )
     expect(() => readHomeFiles({ home })).toThrow('task id in two folders: twice')
     seed({
       home,
-      dir: ['projects', 'off-finance', 'tasks'],
+      dir: [
+        'projects',
+        'off-finance',
+        'tasks',
+      ],
       id: 'twice',
     })
     expect(() => readHomeFiles({ home })).toThrow('task id in two folders: twice')
@@ -718,16 +728,33 @@ test(
       ),
       'notes\n',
     )
-    const folder = join(home, 'titans', 'a')
-    const otherNotes = join(home, 'titans', '.a-memory.md')
-    writeFileSync(otherNotes, 'unrelated notes\n')
-    const before = readFileSync(join(folder, 'memory.md'))
+    const folder = join(
+      home,
+      'titans',
+      'a',
+    )
+    const otherNotes = join(
+      home,
+      'titans',
+      '.a-memory.md',
+    )
+    writeFileSync(
+      otherNotes,
+      'unrelated notes\n',
+    )
+    const before = readFileSync(join(
+      folder,
+      'memory.md',
+    ))
     expect(() => createTitanFiles({
       home,
       titan: 'a',
       entries: [created({ id: 'invalid-first-fact' })],
     })).toThrow()
-    expect(readFileSync(join(folder, 'memory.md'))).toEqual(before)
+    expect(readFileSync(join(
+      folder,
+      'memory.md',
+    ))).toEqual(before)
     createTitanFiles({
       home,
       titan: 'a',
@@ -743,7 +770,10 @@ test(
       ),
       'utf8',
     )).toBe('notes\n')
-    expect(readFileSync(otherNotes, 'utf8')).toBe('unrelated notes\n')
+    expect(readFileSync(
+      otherNotes,
+      'utf8',
+    )).toBe('unrelated notes\n')
     expect(existsSync(join(
       home,
       'titans',

@@ -19,6 +19,7 @@ export async function followProjectChange({
       task,
       project,
     })
+
     if (!moved) {
       return
     }

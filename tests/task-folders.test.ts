@@ -53,8 +53,14 @@ test(
       alpha,
       'task.log',
     ))).toBe(true)
-    const report = join(alpha, 'worker.log')
-    appendFileSync(report, 'note: before move\n')
+    const report = join(
+      alpha,
+      'worker.log',
+    )
+    appendFileSync(
+      report,
+      'note: before move\n',
+    )
     await titan.owner({
       args: [
         'task',
@@ -93,8 +99,17 @@ test(
       home,
       task,
     })).toBe(beta)
-    appendFileSync(report, 'note: after move\n')
-    expect(readFileSync(join(beta, 'worker.log'), 'utf8')).toContain('note: after move\n')
+    appendFileSync(
+      report,
+      'note: after move\n',
+    )
+    expect(readFileSync(
+      join(
+        beta,
+        'worker.log',
+      ),
+      'utf8',
+    )).toContain('note: after move\n')
     await othrys.restart()
     expect(taskFolder({
       home,
@@ -136,13 +151,22 @@ test(
         project,
       ],
     })
-    const destination = join(process.env.OTHRYS_HOME!, 'projects', project, 'tasks', task)
+    const destination = join(
+      process.env.OTHRYS_HOME!,
+      'projects',
+      project,
+      'tasks',
+      task,
+    )
     await until({
       what: 'a recorded worker message naming the new folder',
       check: () => {
         const card = loadTitan({ titanId: titan.id }).state.cards[task]
 
-        return JSON.stringify([card?.replies, card?.steering]).includes(destination)
+        return JSON.stringify([
+          card?.replies,
+          card?.steering,
+        ]).includes(destination)
       },
     })
   },

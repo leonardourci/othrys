@@ -119,6 +119,7 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
     if (TITAN_ID.test(saved)) {
       return saved
     }
+
     throw new TitanError({
       code: 'LOG_CORRUPT',
       message: `Invalid task owner in ${dir}`,
@@ -156,7 +157,13 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
 const ideasOwner = ({ parent }: { parent: string }) => basename(parent) === 'ideas' ? basename(dirname(parent)) : undefined
 
 function isMovedStub({ dir }: { dir: string }): boolean {
-  const marker = lstatSync(join(dir, MOVED_MARKER), { throwIfNoEntry: false })
+  const marker = lstatSync(
+    join(
+      dir,
+      MOVED_MARKER,
+    ),
+    { throwIfNoEntry: false },
+  )
 
   if (!marker?.isFile()) {
     return false
@@ -402,9 +409,15 @@ export function relocateTaskFolder({
     `${to}\n`,
   )
 
-  const report = join(to, 'worker.log')
+  const report = join(
+    to,
+    'worker.log',
+  )
 
-  if (lstatSync(report, { throwIfNoEntry: false })) {
+  if (lstatSync(
+    report,
+    { throwIfNoEntry: false },
+  )) {
     linkSync(
       report,
       join(

@@ -430,7 +430,10 @@ test(
     const output = migrate({ home })
 
     const memory = ({ file }: { file: string }) => readFileSync(
-      memoryFilePath({ home, file }),
+      memoryFilePath({
+        home,
+        file,
+      }),
       'utf8',
     )
 

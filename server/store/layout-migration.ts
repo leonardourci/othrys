@@ -13,9 +13,17 @@ const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
 
 function homeVersion({ home }: { home: string }): number | undefined {
-  const marker = join(home, 'home-format.json')
+  const marker = join(
+    home,
+    'home-format.json',
+  )
 
-  return existsSync(marker) ? readFormatVersion({ text: readFileSync(marker, 'utf8') }) : undefined
+  return existsSync(marker) ? readFormatVersion({
+    text: readFileSync(
+      marker,
+      'utf8',
+    ),
+  }) : undefined
 }
 
 function requireOldLayout({ home }: { home: string }): void {
@@ -170,8 +178,15 @@ function plan({ home }: { home: string }): Manifest {
 
   const memory: MemoryItem[] = []
 
-  for (const kind of ['projects', 'titans']) {
-    const dir = join(root, 'memory', kind)
+  for (const kind of [
+    'projects',
+    'titans',
+  ]) {
+    const dir = join(
+      root,
+      'memory',
+      kind,
+    )
     const validId = kind === 'projects' ? COMPONENT : TITAN_ID
 
     if (!existsSync(dir)) {
@@ -179,16 +194,27 @@ function plan({ home }: { home: string }): Manifest {
     }
 
     for (const name of readdirSync(dir).sort()) {
-      const id = name.slice(0, -3)
+      const id = name.slice(
+        0,
+        -3,
+      )
 
       if (!name.endsWith('.md') || !validId.test(id)) {
         continue
       }
 
-      const from = join(dir, name)
+      const from = join(
+        dir,
+        name,
+      )
       memory.push({
         from,
-        to: join(root, kind, id, 'memory.md'),
+        to: join(
+          root,
+          kind,
+          id,
+          'memory.md',
+        ),
         sha: sha({ path: from }),
       })
     }
@@ -251,10 +277,16 @@ function checkedManifest({ home }: { home: string }): Manifest {
     return current
   }
 
-  if (!isDeepStrictEqual(current, {
-    ...manifest,
-    items: manifest.items.map(item => ({ ...item, copied: false })),
-  })) {
+  if (!isDeepStrictEqual(
+    current,
+    {
+      ...manifest,
+      items: manifest.items.map(item => ({
+        ...item,
+        copied: false,
+      })),
+    },
+  )) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'The new layout is not verified: the originals changed during migration',
@@ -351,7 +383,10 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
     })
     replaceFile({
       path: to,
-      text: readFileSync(from, 'utf8'),
+      text: readFileSync(
+        from,
+        'utf8',
+      ),
     })
   }
 
@@ -371,6 +406,7 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   }
 
   const problems: string[] = []
+
   for (const item of manifest.items) {
     if (!item.copied || !existsSync(item.to) || !sameLog({
       item,
@@ -400,7 +436,10 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
 
     if (!task || task.issue) {
       problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
-    } else if (!sameLog({ item, dir: item.to })) {
+    } else if (!sameLog({
+      item,
+      dir: item.to,
+    })) {
       problems.push(`${item.task}: the log changed during recovery`)
     }
   }
@@ -427,9 +466,18 @@ export function removeOldLayout({ home }: { home: string }): number {
   }
 
   const remaining = plan({ home })
-  const originals = new Map([...manifest.items, ...manifest.memory].map(item => [item.from, item.sha] as const))
+  const originals = new Map([
+    ...manifest.items,
+    ...manifest.memory,
+  ].map(item => [
+    item.from,
+    item.sha,
+  ] as const))
 
-  for (const item of [...remaining.items, ...remaining.memory]) {
+  for (const item of [
+    ...remaining.items,
+    ...remaining.memory,
+  ]) {
     if (originals.get(item.from) !== item.sha) {
       throw new TitanError({
         code: 'VALIDATION_ERROR',
@@ -500,7 +548,14 @@ export function migrateOldLayout({ home }: { home: string }): boolean {
     return false
   }
 
-  const hasOldMemory = ['projects', 'titans'].some(kind => existsSync(join(home, 'memory', kind)))
+  const hasOldMemory = [
+    'projects',
+    'titans',
+  ].some(kind => existsSync(join(
+    home,
+    'memory',
+    kind,
+  )))
 
   if (version === undefined && !hasOldMemory && !hasOldTaskFolders({ home })) {
     return false
