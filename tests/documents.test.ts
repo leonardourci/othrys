@@ -542,3 +542,52 @@ test(
     ))).toBe(false)
   },
 )
+
+test(
+  'a symlinked documents/ folder is refused before any file moves',
+  ({ onTestFinished }) => {
+    const home = mkdtempSync(join(
+      tmpdir(),
+      'documents-linked-',
+    ))
+    onTestFinished(() => rmSync(
+      home,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    write({
+      path: join(
+        home,
+        'research',
+        'a.md',
+      ),
+      text: 'body\n',
+    })
+    mkdirSync(join(
+      home,
+      'elsewhere',
+    ))
+    symlinkSync(
+      join(
+        home,
+        'elsewhere',
+      ),
+      join(
+        home,
+        'documents',
+      ),
+    )
+
+    expect(() => migrate({
+      home,
+      args: ['--apply'],
+    })).toThrow()
+    expect(existsSync(join(
+      home,
+      'research',
+      'a.md',
+    ))).toBe(true)
+  },
+)

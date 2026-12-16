@@ -258,6 +258,13 @@ export function planResearchMove({ home }: { home: string }): Move[] {
     return []
   }
 
+  if (lstatSync(
+    documentsDir({ home }),
+    { throwIfNoEntry: false },
+  )?.isSymbolicLink()) {
+    throw new Error(`${documentsDir({ home })} is a symlink. Replace it with a real folder before moving.`)
+  }
+
   if (sourceFolder.isSymbolicLink()) {
     throw new Error(`${research} is a symlink. Replace it with a real folder before moving.`)
   }
@@ -416,11 +423,10 @@ export function applyResearchMove({
         from,
       )
     } catch (error) {
-      renameSync(
-        to,
-        from,
+      throw new Error(
+        `${from} was recreated during the move; the moved file is at ${to}`,
+        { cause: error },
       )
-      throw error
     }
   }
 }
