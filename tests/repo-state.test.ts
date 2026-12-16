@@ -168,6 +168,13 @@ test(
               isDraft: false,
               reviewDecision: 'REVIEW_REQUIRED',
             },
+            {
+              number: 13,
+              title: 'Update API docs',
+              author: { login: 'ana' },
+              isDraft: false,
+              reviewDecision: null,
+            },
           ],
         },
       }),
@@ -191,6 +198,7 @@ test(
     expect(apiOverview).toContain('open issues: none')
     expect(apiOverview).toContain('#11 Add endpoint (ana, approved)')
     expect(apiOverview).toContain('#12 Add pagination (bo, review required)')
+    expect(apiOverview).toContain('#13 Update API docs (ana, no review decision)')
     expect(apiOverview).not.toContain('Cart loses items')
     expect(existsSync(join(
       hookGithub,
@@ -203,21 +211,43 @@ test(
       throw new Error('Missing scratch Othrys home')
     }
 
-    writeRecord({
-      file: join(
-        home,
-        'titans',
-        titan.id,
-        'github',
-        'o__shop.json',
-      ),
-      content: JSON.stringify({
-        issues: [null],
+    const cache = join(
+      home,
+      'titans',
+      titan.id,
+      'github',
+      'o__shop.json',
+    )
+    const fetchedAt = '2026-12-16T12:00:00.000Z'
+
+    for (const damaged of [
+      { issues: [null], pullRequests: [] },
+      { fetchedAt, issues: [null], pullRequests: [] },
+      {
+        fetchedAt,
+        issues: Array.from(
+          { length: 51 },
+          (_, index) => ({
+            number: index + 1,
+            title: 'Extra issue',
+            author: 'ana',
+          }),
+        ),
         pullRequests: [],
-      }),
-    })
-    const tasksOnly = summary()
-    expect(tasksOnly).toContain('Fix the cart')
-    expect(tasksOnly).not.toContain('GitHub o/shop')
+      },
+      {
+        fetchedAt,
+        issues: [],
+        pullRequests: [{ number: 9, title: 'Fix the cart', author: 'bo' }],
+      },
+    ]) {
+      writeRecord({
+        file: cache,
+        content: JSON.stringify(damaged),
+      })
+      const tasksOnly = summary()
+      expect(tasksOnly).toContain('Fix the cart')
+      expect(tasksOnly).not.toContain('GitHub o/shop')
+    }
   },
 )

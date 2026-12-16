@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 
+export const REPO_LIST_LIMIT = 50
+
 interface RepoItem {
   number: number
   title: string
@@ -40,6 +42,19 @@ function validItem({ item }: { item: RepoItem }): boolean {
   return Number.isInteger(item?.number) && typeof item.title === 'string' && typeof item.author === 'string'
 }
 
+export function validRepoState({ state }: { state: RepoState }): boolean {
+  if (typeof state.fetchedAt !== 'string' || !Array.isArray(state.issues) || !Array.isArray(state.pullRequests)) {
+    return false
+  }
+
+  if (state.issues.length > REPO_LIST_LIMIT || state.pullRequests.length > REPO_LIST_LIMIT) {
+    return false
+  }
+
+  return state.issues.every(item => validItem({ item }))
+    && state.pullRequests.every(item => validItem({ item }) && typeof item.review === 'string')
+}
+
 export function readRepoState({
   titanId,
   repository,
@@ -56,14 +71,7 @@ export function readRepoState({
       'utf8',
     )) as RepoState | null
 
-    if (typeof state?.fetchedAt !== 'string'
-      || !Array.isArray(state.issues) || !Array.isArray(state.pullRequests)
-      || !state.issues.every(item => validItem({ item }))
-      || !state.pullRequests.every(item => validItem({ item }) && typeof item.review === 'string')) {
-      return undefined
-    }
-
-    return state
+    return state && validRepoState({ state }) ? state : undefined
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       log({

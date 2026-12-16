@@ -2,13 +2,11 @@ import { log } from '#core/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
 import { githubApi } from './pull-request.ts'
-import { repoStatePath, type RepoState } from './repo-state-file.ts'
-
-const LIST_LIMIT = 50
+import { REPO_LIST_LIMIT, repoStatePath, validRepoState, type RepoState } from './repo-state-file.ts'
 
 const QUERY = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){'
-  + `issues(first:${LIST_LIMIT},states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title author{login}}}`
-  + `pullRequests(first:${LIST_LIMIT},states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title isDraft reviewDecision author{login}}}`
+  + `issues(first:${REPO_LIST_LIMIT},states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title author{login}}}`
+  + `pullRequests(first:${REPO_LIST_LIMIT},states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title isDraft reviewDecision author{login}}}`
   + '}}'
 
 interface Node {
@@ -85,7 +83,7 @@ async function fetchRepoState({ repository }: { repository: string }): Promise<R
       key: 'pullRequests',
     }).map(node => ({
       ...issueFields(node),
-      review: node.isDraft ? 'draft' : REVIEWS[node.reviewDecision ?? ''] ?? 'no review yet',
+      review: node.isDraft ? 'draft' : REVIEWS[node.reviewDecision ?? ''] ?? 'no review decision',
     })),
   }
 }
@@ -104,6 +102,10 @@ export async function refreshRepoState({
 
     if (closed()) {
       return
+    }
+
+    if (!validRepoState({ state })) {
+      throw new Error(`GitHub returned invalid repository state for ${repository}`)
     }
 
     const path = repoStatePath({
