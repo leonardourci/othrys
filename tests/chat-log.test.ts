@@ -282,11 +282,7 @@ test.each([
   'a restart recovers an unseen reply once after its owner and a later page were logged (prior recovery: $priorRecovery)',
   async ({ priorRecovery }) => {
     const titan = await othrys.titan()
-    const page = await titan.page()
-    await page.send({
-      name: 'thread',
-      args: ['$titan'],
-    })
+    const migration = await prepareChatMigration({ titanId: titan.id })
     const liveSession = await converse({
       titan,
       turns: [
@@ -296,15 +292,19 @@ test.each([
         },
       ],
     })
-    await until({
-      what: 'the live entries to reach the chat log',
-      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
+    await captureCurrentChat({
+      titanId: titan.id,
+      state: () => loadTitan({ titanId: titan.id }).state,
     })
+    expect(readChat({ titanId: titan.id }).lines).toHaveLength(2)
     const saved = readFileSync(chatLogPath({ titanId: titan.id }))
-    page.close()
 
     if (priorRecovery) {
       await othrys.restart({ restored: titan })
+      await until({
+        what: 'the prior chat recovery to finish',
+        check: migration.recoveryReady,
+      })
     }
 
     const unseen = 'while nobody looked'
