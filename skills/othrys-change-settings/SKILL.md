@@ -23,3 +23,8 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 - Use `repo` for the local repository folder and `github` for the `owner/repo` entries that route pull requests. A repository claimed by multiple columns cannot route pull requests automatically.
 - For a merge policy change, set the owner's choice of `owner`, `titan` or `auto`. Ask if the request leaves that choice open.
 - Use `othrys-arrange-columns` for board layout.
+
+## Dispatch levels and a Titan's accounts
+
+- `dispatch.levels` holds up to four levels: `simple`, `medium`, `hard` and `premium`. Each has a `when` line, a default `effort` and an ordered `models` list; a model entry may set its own `effort`. A level may be left out.
+- `titans.<id>.dispatch.use` lists the account names and providers (`claude`, `codex`) that Titan's workers may use. Once a Titan has a list, everything outside it is blocked for its workers; with no list there is no limit. It holds accounts and providers only, never models: models come from the levels. Add an entry only when the owner asks for it.
