@@ -3194,6 +3194,23 @@ test(
     })
     expect(readChat({ titanId: titan.id }).lines).toEqual([])
     reporting = false
+    await appendChat({
+      titanId: titan.id,
+      entries: [
+        {
+          id: 'native-question',
+          at: '2026-12-15T10:00:01.000Z',
+          kind: 'owner',
+          text: 'A native question with a later timestamp.',
+          src: {
+            session: 'codex:native-question',
+            offset: 0,
+            role: 'user',
+            reference: 'native-question',
+          },
+        },
+      ],
+    })
     const capturing = captureCurrentChat({
       titanId: titan.id,
       state,

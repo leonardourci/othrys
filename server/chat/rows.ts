@@ -154,23 +154,35 @@ export function readLogRows({
   }
 }
 
-export function newestLogSource({ titanId }: { titanId: string }) {
+export function newestChatLine({
+  titanId,
+  matches,
+}: {
+  titanId: string
+  matches(line: ChatLine): boolean
+}) {
   let before: number | undefined
 
   for (;;) {
     const page = readChat({
       titanId,
       before,
-      kinds: TRANSCRIPT_KINDS,
     })
-    const source = page.lines.findLast(line => line.src !== undefined)?.src
+    const line = page.lines.findLast(matches)
 
-    if (source || page.older === undefined) {
-      return source
+    if (line || page.older === undefined) {
+      return line
     }
 
     before = page.older
   }
+}
+
+export function newestLogSource({ titanId }: { titanId: string }) {
+  return newestChatLine({
+    titanId,
+    matches: line => line.src !== undefined,
+  })?.src
 }
 
 export function readLogRowsBefore({

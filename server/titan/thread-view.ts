@@ -39,7 +39,9 @@ export function titanThreadView({
     held,
   } = titanChatQueue({ state })
 
-  if (page.logged && othrysRunsTitan({ state })) {
+  const receipts = othrysRunsTitan({ state })
+
+  if (page.logged && receipts) {
     const byId = new Map(messages.map(message => [
       message.id,
       message,
@@ -75,7 +77,7 @@ export function titanThreadView({
       card.title,
     ])),
     currentTurn: page.currentTurn,
-    receipts: othrysRunsTitan({ state }),
+    receipts,
   })
 
   return {

@@ -12,7 +12,7 @@ import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from '#titan/message-reference.ts'
 import { transcriptRowsFrom, type ThreadEntry } from '#titan/transcripts-read.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from '#titan/message-index.ts'
-import { newestLogSource } from './rows.ts'
+import { newestChatLine, newestLogSource } from './rows.ts'
 import { backfillChat } from './backfill.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { appendChat, chatDir, type ChatInput } from './log.ts'
@@ -383,15 +383,11 @@ export async function captureCurrentChat({
         from: source.session === latest?.session ? latest : undefined,
       }).map(candidate => candidate.item),
     })
-    const lastOwnerOrMilestone = readChat({
+    const { positions } = messageIndex({ state: current })
+    const from = positions.size ? newestChatLine({
       titanId,
-      kinds: [
-        'owner',
-        'milestone',
-      ],
-      limit: 1,
-    }).lines.at(-1)
-    const from = lastOwnerOrMilestone?.at
+      matches: line => !line.src && positions.has(line.id),
+    })?.at : undefined
     const messages = messagesSince({
       state: current,
       from,

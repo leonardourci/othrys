@@ -1720,6 +1720,7 @@ test.each([
       const at = await row.locator('time').getAttribute('datetime')
       expect.assert(at)
       expect(Number.isNaN(Date.parse(at))).toBe(false)
+      expect(at).toBe(await bubble.locator('[data-message-at]').first().getAttribute('data-message-at'))
       expect(await row.getByRole(
         'button',
         {
