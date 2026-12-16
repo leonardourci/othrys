@@ -462,6 +462,11 @@ test(
         exact: true,
       },
     )
+    const fill = () => resetTheme.evaluate(element => getComputedStyle(element).backgroundColor)
+    const resting = await fill()
+    await resetTheme.hover()
+    expect(await resetTheme.evaluate(element => element.matches(':hover'))).toBe(true)
+    await expect.poll(fill).not.toBe(resting)
     await resetTheme.click()
     await page.getByText('It goes back to its default: system.').waitFor({ state: 'visible' })
     await page.getByRole(
