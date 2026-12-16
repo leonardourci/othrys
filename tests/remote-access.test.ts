@@ -1,8 +1,9 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { infoPath } from '#core/server-state.ts'
+import type { SetupItem } from '#setup/check.ts'
 import { operation, parsed, startOthrys, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 
@@ -17,9 +18,11 @@ const NAME = 'studio.tail1234.ts.net'
 function fakeTailscale({
   status,
   serve,
+  statusExit = 0,
 }: {
   status: unknown
   serve: unknown
+  statusExit?: number
 }) {
   const folder = mkdtempSync(join(
     tmpdir(),
@@ -30,7 +33,7 @@ function fakeTailscale({
       folder,
       'status.json',
     ),
-    JSON.stringify(status),
+    status === undefined ? '' : JSON.stringify(status),
   )
   writeFileSync(
     join(
@@ -47,7 +50,7 @@ function fakeTailscale({
     script,
     `#!/bin/sh
 case "$*" in
-"status --json") cat "${folder}/status.json";;
+"status --json") cat "${folder}/status.json"; exit ${statusExit};;
 "serve status --json") cat "${folder}/serve.json";;
 *) echo "$*" >> "${folder}/unexpected"; exit 78;;
 esac
@@ -57,10 +60,12 @@ esac
     script,
     0o755,
   )
-  const path = process.env.PATH
-  process.env.PATH = `${folder}:${path}`
+  vi.stubEnv(
+    'PATH',
+    `${folder}:${process.env.PATH}`,
+  )
   onTestFinished(() => {
-    process.env.PATH = path
+    vi.unstubAllEnvs()
     expect(existsSync(join(
       folder,
       'unexpected',
@@ -79,8 +84,9 @@ const serving = ({
   port: number
   funnel?: boolean
 }) => ({
+  TCP: { 443: { HTTPS: true } },
   Web: { [`${NAME}:443`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } },
-  ...funnel ? { AllowFunnel: { [`${NAME}:443`]: true } } : {},
+  AllowFunnel: { [`${NAME}:443`]: funnel },
 })
 
 const remote = async ({ titanId }: { titanId: string }) => {
@@ -97,18 +103,20 @@ const remote = async ({ titanId }: { titanId: string }) => {
   return output.remote as Record<string, unknown>
 }
 
-const check = async ({ titanId }: { titanId: string }) => ((parsed(await operation({
-  env: process.env,
-  args: [
-    'setup',
-    'check',
-    '--titan',
-    titanId,
-  ],
-})).missing ?? []) as {
-  name: string
-  missing: string
-}[]).filter(item => item.name === 'remote-access')
+const check = async ({ titanId }: { titanId: string }) => {
+  const output = parsed(await operation({
+    env: process.env,
+    args: [
+      'setup',
+      'check',
+      '--titan',
+      titanId,
+    ],
+  }))
+  const issues: SetupItem[] = output.missing ?? []
+
+  return issues.filter(item => item.name === 'remote-access')
+}
 
 test(
   'Othrys reports one verified link once Serve reaches it and the name is allowed, and names each part that is wrong before that',
@@ -155,6 +163,14 @@ test(
 
     fakeTailscale({
       status: running,
+      serve: { Web: serving({ port }).Web },
+    })
+    const withoutListener = await remote({ titanId: titan.id })
+    expect(withoutListener).not.toHaveProperty('link')
+    expect(withoutListener.route).toBe('unknown')
+
+    fakeTailscale({
+      status: running,
       serve: serving({
         port,
         funnel: true,
@@ -197,6 +213,13 @@ test(
       serve: {},
     })
     expect((await check({ titanId: titan.id }))[0].missing).toContain('signed out')
+
+    fakeTailscale({
+      status: undefined,
+      serve: {},
+    })
+    expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'unknown' })
+    expect((await check({ titanId: titan.id }))[0].missing).toContain('Tailscale status')
   },
 )
 
@@ -204,7 +227,31 @@ test(
   'a computer without Tailscale gets no remote-access row',
   async () => {
     const titan = await othrys.titan()
+    vi.stubEnv(
+      'PATH',
+      mkdtempSync(join(
+        tmpdir(),
+        'empty-',
+      )),
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'missing' })
     expect(await check({ titanId: titan.id })).toEqual([])
+  },
+)
+
+test(
+  'setup reports a Tailscale status command that exits unsuccessfully',
+  async () => {
+    const titan = await othrys.titan()
+    fakeTailscale({
+      status: running,
+      statusExit: 1,
+      serve: {},
+    })
+    expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'unknown' })
+    expect((await check({ titanId: titan.id }))[0].missing).toContain('Tailscale status')
   },
 )

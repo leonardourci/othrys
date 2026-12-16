@@ -3,7 +3,7 @@ import { runFile } from '#core/run-process.ts'
 import { readSettings } from '#settings/store.ts'
 
 export type RemoteAccess = {
-  tailscale: 'missing' | 'not-running' | 'no-name' | 'ready'
+  tailscale: 'missing' | 'unknown' | 'not-running' | 'no-name' | 'ready'
   name?: string
   route?: 'othrys' | 'free' | 'elsewhere' | 'funnel' | 'unknown'
   allowed?: boolean
@@ -19,7 +19,7 @@ type ServeStatus = {
 
 const TAILSCALE_TIMEOUT_MS = 5000
 
-async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve', 'status', '--json'] }): Promise<T | null> {
+async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve', 'status', '--json'] }): Promise<T | null | undefined> {
   try {
     const { stdout } = await runFile({
       command: 'tailscale',
@@ -28,7 +28,13 @@ async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve
       cacheMs: 0,
     })
 
-    return JSON.parse(stdout) as T
+    const result: unknown = JSON.parse(stdout)
+
+    if (!result || typeof result !== 'object' || Array.isArray(result)) {
+      return null
+    }
+
+    return result as T
   } catch (error) {
     const {
       code,
@@ -38,7 +44,11 @@ async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve
       killed?: boolean
     }
 
-    if (code === 'ENOENT' || typeof code === 'number' || error instanceof SyntaxError || killed) {
+    if (code === 'ENOENT') {
+      return undefined
+    }
+
+    if (code === 'EACCES' || typeof code === 'number' || error instanceof SyntaxError || killed) {
       return null
     }
 
@@ -51,7 +61,7 @@ function routeFor({
   name,
   port,
 }: {
-  serve: ServeStatus | null
+  serve: ServeStatus | null | undefined
   name: string
   port: number
 }): NonNullable<RemoteAccess['route']> {
@@ -67,7 +77,7 @@ function routeFor({
 
   const listener = serve.TCP?.['443']
 
-  if (listener && !listener.HTTPS) {
+  if (listener && listener.HTTPS !== true) {
     return 'elsewhere'
   }
 
@@ -75,6 +85,10 @@ function routeFor({
 
   if (!root) {
     return 'free'
+  }
+
+  if (!listener) {
+    return 'unknown'
   }
 
   return new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${port}/?$`).test(root.Proxy ?? '') ? 'othrys' : 'elsewhere'
@@ -91,15 +105,25 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
     ],
   })
 
-  if (!status) {
+  if (status === undefined) {
     return { tailscale: 'missing' }
+  }
+
+  if (!status || typeof status.BackendState !== 'string') {
+    return { tailscale: 'unknown' }
   }
 
   if (status.BackendState !== 'Running') {
     return { tailscale: 'not-running' }
   }
 
-  const name = status.Self?.DNSName?.replace(
+  const dnsName = status.Self?.DNSName
+
+  if (dnsName !== undefined && typeof dnsName !== 'string') {
+    return { tailscale: 'unknown' }
+  }
+
+  const name = dnsName?.replace(
     /\.$/,
     '',
   )
@@ -152,6 +176,14 @@ export function remoteIssues({ remote }: { remote: RemoteAccess }) {
 
   if (remote.tailscale === 'missing') {
     return []
+  }
+
+  if (remote.tailscale === 'unknown') {
+    return row({
+      missing: 'Othrys could not read Tailscale status',
+      by: 'owner',
+      fix: 'check `tailscale status --json` before changing any routes',
+    })
   }
 
   if (remote.tailscale === 'not-running') {
