@@ -114,6 +114,16 @@ export function applyTitan({
     for (const message of state.titanMessages ?? []) {
       if (event.data.messages.includes(message.id) && !message.received) {
         message.stopped = true
+
+        const card = message.toOwner && message.task ? state.cards[message.task] : undefined
+
+        if (card?.needsYou?.id === message.id) {
+          card.needsYou = null
+          touch({
+            card,
+            event,
+          })
+        }
       }
     }
 

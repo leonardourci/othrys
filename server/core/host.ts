@@ -1,6 +1,6 @@
 import { workerTaskDir } from '#workers/worker-log.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
-import { stopTitanInputs } from '#titan/stop-inputs.ts'
+import { stopTitanInputs, withdrawOwnerMessage } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#titan/chat-queue.ts'
 import { compactCommand } from '#workers/compact-command.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
@@ -1435,6 +1435,21 @@ export function createHost({
       cancel,
     } = {}) => {
       if (cancel) {
+        const toOwner = loadTitan({ titanId }).state.titanMessages
+          ?.find(message => message.id === cancel && message.toOwner && !message.stopped)
+
+        if (toOwner) {
+          await write({
+            fn: ({ writer }) => withdrawOwnerMessage({
+              writer,
+              id: cancel,
+              at: at(),
+            }),
+          })
+
+          return { cancelled: cancel }
+        }
+
         const listed = titanChatQueue({ state: loadTitan({ titanId }).state }).compactInputs
           .some(input => input.id === cancel && !upgradeCommand({ text: input.text }))
 
