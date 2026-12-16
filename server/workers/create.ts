@@ -37,7 +37,8 @@ function chooseWait({ values }: { values: Values }): Wait | undefined {
   }
 
   const wait = given[0]
-  const startFlag = START_FLAGS.find(name => values[name] !== undefined)
+  // A create behind another task may still start its own worker, so --behind keeps its level.
+  const startFlag = START_FLAGS.find(name => values[name] !== undefined && !(wait === 'queue' && name === 'level'))
 
   if (wait && startFlag) {
     throw new TitanError({

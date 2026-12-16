@@ -168,8 +168,25 @@ export interface TaskQueue {
 // Settings a start asks for in place of its heads dispatch candidate's own.
 export type StartOverride = Partial<Pick<AgentConfig, 'account' | 'model' | 'effort' | 'mode' | 'fast'>>
 
+// What a dispatch chose and why, saved with the launch so the card can show it.
+export interface DispatchRecord {
+  level?: string
+  account: string
+  model?: string
+  effort?: string
+  skipped: {
+    who: string
+    reason: string
+  }[]
+  lastGood: {
+    account: string
+    readAt: string
+  }[]
+}
+
 export interface AgentLaunch {
   dispatch?: string
+  record?: DispatchRecord
   override?: StartOverride
   via: 'command' | 'hooks' | 'othrys'
   at: string

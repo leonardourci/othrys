@@ -51,7 +51,7 @@ export function startOverride({
 
 export const START_FLAGS = [
   'via',
-  'rule',
+  'level',
   'harness',
   'account',
   'model',
@@ -69,7 +69,7 @@ export const flagGiven = ({ value }: { value: unknown }) =>
 export function startFlags({ values }: { values: Record<string, unknown> }) {
   return {
     via: values.via as string | undefined,
-    rule: values.rule as string | undefined,
+    level: values.level as string | undefined,
     harness: values.harness as string | undefined,
     override: startOverride({ values }),
     tools: values.tool as string[] | undefined,
