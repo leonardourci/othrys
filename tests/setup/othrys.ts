@@ -85,8 +85,7 @@ export function othrys({
   })
 }
 
-// Starting a worker needs a level; tests that don't care which one get medium.
-const NO_LEVEL_NEEDED = [
+const EXPLICIT_START_FLAGS = [
   '--level',
   '--harness',
   '--account',
@@ -107,7 +106,9 @@ function withTestLevel({ args }: { args: string[] }): string[] {
   ].some(flag => args.includes(flag))
   const starts = command === 'task' && (action === 'start' || (action === 'create' && !waits))
 
-  return starts && !NO_LEVEL_NEEDED.some(flag => args.includes(flag)) ? [
+  const explicit = EXPLICIT_START_FLAGS.some(flag => args.some(arg => arg === flag || arg.startsWith(`${flag}=`)))
+
+  return starts && !explicit ? [
     ...args,
     '--level',
     'medium',
@@ -214,13 +215,17 @@ function fakeLogins({ root }: { root: string }) {
 const { existsSync, readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const provider = process.argv[process.argv.indexOf('--provider') + 1]
-// A login folder holding a file named \`exhausted\` has no quota left, \`percent\` names what is left, and \`unreadable\` makes the read fail.
 const folder = process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? ''
 if (existsSync(join(folder, 'unreadable'))) process.exit(1)
+if (existsSync(join(folder, 'signed-out'))) {
+  console.log(JSON.stringify({ providers: [{ provider, state: { authStatus: 'unusable' } }] }))
+  process.exit(0)
+}
 const spent = existsSync(join(folder, 'exhausted'))
 const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
-const effectiveAvailability = spent ? [{ scope: 'all_models', status: 'known', effectivePercentRemaining: 0 }]
-  : percent === undefined ? [] : [{ scope: 'all_models', status: 'known', effectivePercentRemaining: percent }]
+const remaining = spent ? 0 : percent
+const effectiveAvailability = remaining === undefined ? [] : [{ scope: 'all_models', status: 'known', effectivePercentRemaining: remaining }]
+if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
 if (process.argv.includes('models')) console.log('{}')
 else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability } }] }))
 `,

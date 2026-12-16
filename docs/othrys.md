@@ -11,7 +11,7 @@ othrys restore othrys-export.json
 othrys debug health --titan work --json
 othrys titan --titan work
 othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>' --titan work
-othrys task create --title "Fix the empty state" --brief "Implement and check the empty state" --project app --titan work
+othrys task create --title "Fix the empty state" --brief "Implement and check the empty state" --level medium --project app --titan work
 othrys task project <task> --project <name|path> --titan work
 othrys send --text "Review the open work" --titan work
 othrys titan chat --limit 20 --titan work
@@ -24,7 +24,7 @@ othrys task hide <task> --reason "Dropped for now" --titan work
 othrys task unhide <task> --titan work
 ```
 
-`task create` saves the task and starts its worker. Name a dispatch level with `--level simple|medium|hard|premium`, or pass an explicit `--harness`, `--account`, `--model`, `--effort` or `--fast` instead. A start with neither is refused with `missing level for dispatch`. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, columns, dispatch and view settings in the UI or by editing `settings.json` in the home; Titan edits it with the `othrys-change-settings` skill. See [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
+`task create` saves the task and starts its worker. For `task create` and `task start`, pass `--level simple|medium|hard|premium` or choose a `--harness`, `--account` or `--model`. Without either choice the start fails with `missing level for dispatch`. Use `--effort` and `--fast` to adjust the choice. With `--behind`, the level applies if the task cannot queue and needs its own worker. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure dispatch levels in `settings.json` in the home. Titan edits it with the `othrys-change-settings` skill. See [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
 
 `send` addresses Titan by default, or a task's worker with `--task`. Give `--text` or `--file <path|->`. Choose an `--idempotency-key` before the first attempt and reuse the same key and message if the receipt is lost. A queued receipt records acceptance for delivery. Titan adds `--to-owner` to a task message addressed to the owner. Its card shows needs you with that text until the owner replies on the card or the task is done or cancelled; worker instructions never clear it. The owner waiting list is derived from each card's latest unanswered message to the owner, appears in every Titan wake, and wakes Titan again every four hours while the message remains unanswered.
 

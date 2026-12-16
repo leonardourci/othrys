@@ -1,17 +1,18 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import type { QuotaReading } from './dispatch.ts'
 
-export interface KeptReading {
+interface KeptReading {
+  folder: string
+  provider: string
   readAt: string
   effective: NonNullable<QuotaReading['effective']>
   models?: QuotaReading['models']
 }
 
-// A cache of each account's last readable quota, so an unreadable one still ranks; deleting it only loses that fallback.
-const keptPath = ({ account }: { account: string }) => join(
+const quotaCachePath = ({ account }: { account: string }) => join(
   othrysHome(),
   'runtime',
   'quota',
@@ -20,10 +21,14 @@ const keptPath = ({ account }: { account: string }) => join(
 
 export function keepReading({
   account,
+  folder,
+  provider,
   reading,
   at,
 }: {
   account: string
+  folder: string
+  provider: string
   reading: QuotaReading
   at: Date
 }): void {
@@ -31,38 +36,47 @@ export function keepReading({
     return
   }
 
-  privateDir({
-    dir: join(
-      othrysHome(),
-      'runtime',
-      'quota',
-    ),
-  })
+  const path = quotaCachePath({ account })
+  privateDir({ dir: dirname(path) })
   const kept: KeptReading = {
+    folder,
+    provider,
     readAt: at.toISOString(),
     effective: reading.effective,
     ...(reading.models ? { models: reading.models } : {}),
   }
   replaceFile({
-    path: keptPath({ account }),
+    path,
     text: `${JSON.stringify(kept)}\n`,
   })
 }
 
-export function keptReading({ account }: { account: string }): KeptReading | undefined {
-  const path = keptPath({ account })
-
-  if (!existsSync(path)) {
-    return undefined
-  }
-
+export function keptReading({
+  account,
+  folder,
+  provider,
+}: {
+  account: string
+  folder: string
+  provider: string
+}): KeptReading | undefined {
   try {
-    return JSON.parse(readFileSync(
-      path,
+    const reading = JSON.parse(readFileSync(
+      quotaCachePath({ account }),
       'utf8',
-    )) as KeptReading
+    )) as KeptReading | null
+
+    if (!reading?.effective || reading.folder !== folder || reading.provider !== provider) {
+      return undefined
+    }
+
+    if (!Number.isFinite(Date.parse(reading.readAt)) || (reading.models !== undefined && !Array.isArray(reading.models))) {
+      return undefined
+    }
+
+    return reading
   } catch (error) {
-    if (error instanceof SyntaxError) {
+    if (error instanceof SyntaxError || (error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
       return undefined
     }
 

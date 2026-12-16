@@ -26,7 +26,7 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 
 ## Dispatch levels and a Titan's accounts
 
-Worker starts pick their model from the level named with `--level` and skip every account or provider outside the Titan's `use` list. The settings page still edits the older `rules`, which only the Titan's own agent reads.
+Worker starts pick their model from the level named with `--level` and skip accounts outside the Titan's `use` list. The Titan's own agent and the Settings preview still use `rules`.
 
 - `dispatch.levels` may contain `simple`, `medium`, `hard` and `premium`. There is no default level. Each level needs a `when` line, a default `effort` and at least one entry in `models`, in preference order. A model may override the level’s effort.
 - `titans.<id>.dispatch.use` lists registered account names or providers (`claude`, `codex`). List each entry once. Omit `use` for no limit. An empty list is invalid. Add an entry only when the owner asks for it.

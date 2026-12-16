@@ -5579,6 +5579,25 @@ test(
       ],
     })
     expect(unknown.code).toBe('NOT_FOUND')
+    for (const level of [
+      'simple',
+      'medium',
+      'hard',
+    ]) {
+      expect(unknown.help?.join(' ')).toContain(level)
+    }
+    const unknownWithHarness = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'leveled',
+        '--level',
+        'extreme',
+        '--harness',
+        'claude',
+      ],
+    })
+    expect(unknownWithHarness.code).toBe('NOT_FOUND')
     expect(othrys.claude.sessions.some(session => session.cwd === folder)).toBe(false)
 
     await titan.owner({
@@ -5703,6 +5722,28 @@ test(
       })
       expect(outside.code).toBe('ACCOUNT_NOT_ALLOWED')
       expect(othrys.claude.sessions.some(session => session.cwd === named.folder)).toBe(false)
+
+      limit({ use: ['claude'] })
+      writeFileSync(
+        join(
+          spent,
+          'signed-out',
+        ),
+        '',
+      )
+      await titan.owner({
+        args: [
+          'task',
+          'start',
+          'named',
+          '--level',
+          'medium',
+        ],
+      })
+      await until({
+        what: 'the next allowed login to start after a signed-out login',
+        check: () => taskStateText({ task: named.task }).includes('skipped: claude:other (signed out)'),
+      })
     } finally {
       limit({})
       await order({ accounts: ['claude:test'] })
@@ -5751,6 +5792,7 @@ test(
       for (const name of [
         'percent',
         'unreadable',
+        'unknown',
       ]) {
         mark({ name })
       }
@@ -5818,13 +5860,20 @@ test(
       name: 'percent',
     })
     mark({
+      name: 'unknown',
+      text: '',
+    })
+    const unknown = await start({ key: 'unknown-quota' })
+    expect((await titan.ownerRefused({ args: unknown.args })).code).toBe('DISPATCH_EXHAUSTED')
+    mark({ name: 'unknown' })
+    mark({
       name: 'unreadable',
       text: '',
     })
     const stillSpent = await start({ key: 'still-spent' })
     const refused = await titan.ownerRefused({ args: stillSpent.args })
     expect(refused.code).toBe('DISPATCH_EXHAUSTED')
-    expect(refused.error).toContain('last good reading')
+    expect(refused.error).toMatch(/last good reading (?:\d+h )?\d+m old/)
     expect(othrys.claude.sessions.some(session => session.cwd === stillSpent.folder)).toBe(false)
   },
 )
