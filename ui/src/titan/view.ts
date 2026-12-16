@@ -1,7 +1,7 @@
 import { CHIP_CHARACTER } from '#titan/mentions.ts'
 
 const COMMAND = new RegExp(
-  `(?:^|[\\s${CHIP_CHARACTER}])(?=(\\/[^@\\r\\n${CHIP_CHARACTER}]*$))`,
+  String.raw`(?:^|[\s${CHIP_CHARACTER}])(?=([/][^@\r\n${CHIP_CHARACTER}]*$))`,
   'gu',
 )
 

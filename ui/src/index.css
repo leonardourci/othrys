@@ -161,6 +161,13 @@
   --spacing-chat-gap: 24px;
   --spacing-chat-row: 96px;
   --spacing-jump: 34px;
+  --spacing-jump-center: calc(50% - var(--spacing-jump) / 2);
+  --spacing-composer-viewport: min(50vh, var(--spacing-composer-max));
+  --spacing-composer-half: min(50%, var(--spacing-composer-max));
+  --spacing-running: calc(100% - --spacing(8));
+  --leading-account-label: 1.1;
+  --transition-property-left: left;
+  --transition-property-field: border-color, box-shadow;
   --spacing-action-reference: min(4.5em, 100%);
   --spacing-action: min(28ch, 100%);
   --animate-live-label: live-label-in var(--transition-duration-base) var(--ease-ui) var(--transition-duration-fast) backwards;
@@ -528,3 +535,32 @@ kbd {
 ::highlight(othrys-comment-emphasis) { background-color: var(--comment-emphasis); text-decoration: underline; text-decoration-color: var(--color-gold); }
 
 .image-viewport { contain: strict; }
+
+@utility flex-reference { flex: 1 1 38%; }
+@utility font-shorthand-inherit { font: inherit; }
+@utility font-weight-inherit { font-weight: inherit; }
+@theme inline {
+  --spacing-running-chat: calc(100% - 2 * var(--chat-inset));
+  --spacing-chat-tool-gap: calc(--spacing(1) - var(--chat-gap));
+  --spacing-chat-meta-gap: calc(--spacing(1.5) - var(--chat-gap));
+  --spacing-chat-meta-gap-wide: calc(--spacing(2) - var(--chat-gap));
+}
+@utility scrollbar-gutter-both { scrollbar-gutter: stable both-edges; }
+@utility overflow-anchor-none { overflow-anchor: none; }
+@utility user-drag-none { -webkit-user-drag: none; }
+@utility content-empty { content: ''; }
+@utility content-othrys-label { --tw-content: 'Othrys'; content: var(--tw-content); }
+@utility animation-delay-step { animation-delay: var(--transition-duration-fast); }
+@utility animation-delay-step-2 { animation-delay: calc(2 * var(--transition-duration-fast)); }
+@utility transition-comment-card { transition: var(--transition-comment-card); }
+
+.chat-frame {
+  --chat-max: var(--spacing-chat-max);
+  --chat-pad: var(--spacing-chat-pad);
+  --chat-gap: var(--spacing-chat-gap);
+  --chat-inset: max(calc(var(--chat-pad) + var(--chat-scrollbar, 0px)), calc((100% - var(--chat-max)) / 2));
+  @variant max-phone { --chat-pad: var(--spacing-chat-pad-phone); }
+}
+.composer-bar { --composer-control-h: var(--spacing-composer-control); }
+.messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
+.copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }

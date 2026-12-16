@@ -20,7 +20,7 @@ export function SkillBadge({
 
   return (
     <DraftChip
-      className="draft-skill cursor-default! [&_.tooltip-anchor]:inline [&_.task-label]:inline [&_.task-label]:[font:inherit] [&_.task-label]:leading-none [&_.task-label]:whitespace-[inherit] [&_.task-label]:border-0 [&_.task-label]:px-(--spacing-skill-label) [&_.task-label]:py-0 [&_.task-label]:-mx-(--spacing-skill-label) [&_.task-label]:my-0 [&_.task-label]:rounded-preview [&_.task-label]:shadow-skill-label"
+      className="draft-skill cursor-default! [&_.task-label]:-mx-(--spacing-skill-label) [&_.task-label]:my-0 [&_.task-label]:inline [&_.task-label]:rounded-preview [&_.task-label]:border-0 [&_.task-label]:px-(--spacing-skill-label) [&_.task-label]:py-0 [&_.task-label]:leading-none [&_.task-label]:whitespace-inherit [&_.task-label]:shadow-skill-label [&_.task-label]:font-shorthand-inherit [&_.tooltip-anchor]:inline"
       data-kind="skill"
       onMouseDown={event => {
         if (remove) {
@@ -44,7 +44,7 @@ export function SkillBadge({
           <span className="skill-remove-slot relative">
             {ICON_SPACE}
             <Button
-              className="skill-remove absolute left-0 top-1/2 -translate-y-1/2 inline-flex align-baseline items-center justify-center size-attachment-icon min-h-0 p-0 border-0 [font:inherit] leading-none text-inherit"
+              className="skill-remove absolute top-1/2 left-0 inline-flex size-attachment-icon min-h-0 -translate-y-1/2 items-center justify-center border-0 p-0 align-baseline leading-none text-inherit font-shorthand-inherit"
               tabIndex={-1}
               aria-label={`Remove /${skill.name}`}
               onClick={remove}

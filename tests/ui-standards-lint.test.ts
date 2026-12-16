@@ -230,7 +230,7 @@ test(
 )
 
 test(
-  'chat files keep the arbitrary value exception but follow the other standards',
+  'chat files follow every standard, arbitrary values included',
   async () => {
     const messages = await messagesFor({
       filePath: chatProbe,
@@ -243,6 +243,6 @@ export const Probe = () => <Camera className="p-[7px] text-sm" onPointerEnter={(
     expect(messages).toMatch(/icon library/)
     expect(messages).toMatch(/type scale/)
     expect(messages).toMatch(/hover styles/)
-    expect(messages).not.toMatch(/arbitrary value/)
+    expect(messages).toMatch(/arbitrary value/)
   },
 )

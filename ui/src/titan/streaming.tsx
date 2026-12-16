@@ -629,7 +629,7 @@ export function WorkingDots() {
         0,
         1,
         2,
-      ].map(index => <i key={index} className="size-1 rounded-full bg-current animate-reply-dot motion-reduce:animate-reply-dot-fade [&:nth-child(2)]:[animation-delay:var(--transition-duration-fast)] [&:nth-child(3)]:[animation-delay:calc(2*var(--transition-duration-fast))]" />)}
+      ].map(index => <i key={index} className="size-1 animate-reply-dot rounded-full bg-current motion-reduce:animate-reply-dot-fade [&:nth-child(2)]:animation-delay-step [&:nth-child(3)]:animation-delay-step-2" />)}
     </span>
   )
 }
