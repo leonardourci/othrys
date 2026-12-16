@@ -375,7 +375,7 @@ function TitanDropdown({
 }
 
 export function MenuTitle({ titan }: { titan: TitanSummary }) {
-  return <p className="px-2.5 pt-1 pb-1.5 text-meta font-semibold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
+  return <p className="px-2.5 pt-1 pb-1.5 text-meta font-bold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
 }
 
 function OtherTitan({

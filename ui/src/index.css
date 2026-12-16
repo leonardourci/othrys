@@ -119,7 +119,6 @@
   --text-count: 11px;
   --spacing-usage-content: calc(100vw - 50px);
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
-  --font-weight-label: 650;
   --spacing-column: 100cqh;
   --spacing-card-details: 220px;
   --spacing-card-chat: var(--spacing-card-min);
@@ -343,7 +342,7 @@ h1, h2, h3, p {
 h1, h2 {
   @apply text-pane font-bold; }
 h3 {
-  @apply font-semibold; }
+  @apply font-bold; }
 :focus-visible {
   @apply outline-2 outline-gold outline-offset-3; }
 kbd {

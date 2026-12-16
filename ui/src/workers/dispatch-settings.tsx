@@ -268,13 +268,13 @@ function RuleGroup({
         <div className="dispatch-rule-text contents [&>:first-child]:justify-self-start [&>:not(:first-child)]:col-span-full">
           {fixed ? (
             <>
-              <span className="dispatch-rule-name inline-flex items-center gap-1 px-1.5 font-mono font-semibold [&_svg]:text-muted"><Icon name="dispatch" size={ICON_SIZE.inline} />default</span>
+              <span className="dispatch-rule-name inline-flex items-center gap-1 px-1.5 font-mono font-bold [&_svg]:text-muted"><Icon name="dispatch" size={ICON_SIZE.inline} />default</span>
               <span className="dispatch-when-fixed px-1.5 text-meta text-muted">Tasks without a named rule.</span>
             </>
           ) : (
             <>
               <Input
-                className={`${CELL_CLASSES} dispatch-rule-input w-auto max-w-full min-w-dispatch-name font-mono font-semibold`}
+                className={`${CELL_CLASSES} dispatch-rule-input w-auto max-w-full min-w-dispatch-name font-mono font-bold`}
                 aria-label="Rule name"
                 aria-invalid={broken({}) || undefined}
                 data-changed={!saved || undefined}

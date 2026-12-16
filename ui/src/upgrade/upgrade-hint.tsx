@@ -40,7 +40,7 @@ export function UpgradeHint({
       trigger={<Tooltip content="Upgrade available"><Icon name="upgrade" size={ICON_SIZE.inline} /><span className="upgrade-hint-label max-phone:hidden">Upgrade</span></Tooltip>}
     >
       {({ close }) => (
-        <div className="upgrade-popover grid gap-2 font-sans text-ui leading-detail tracking-normal [&_p]:m-0 [&_p]:text-muted [&_strong]:font-semibold">
+        <div className="upgrade-popover grid gap-2 font-sans text-ui leading-detail tracking-normal [&_p]:m-0 [&_p]:text-muted [&_strong]:font-bold">
           <strong>Upgrade available</strong>
           <p>
             Checked {checkedDay({ at: status.checkedAt })} at {clock({ at: status.checkedAt })}.

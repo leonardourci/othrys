@@ -253,7 +253,7 @@ function Table({
     cell,
     n,
   ) => (
-    <Cell key={n} style={align[n]} className="border border-line py-1.25 px-2.25 max-w-90 text-left [&:is(th)]:bg-raised [&:is(th)]:font-semibold [.card_&]:py-0.75 [.card_&]:px-1.25">{inline({
+    <Cell key={n} style={align[n]} className="border border-line py-1.25 px-2.25 max-w-90 text-left [&:is(th)]:bg-raised [&:is(th)]:font-bold [.card_&]:py-0.75 [.card_&]:px-1.25">{inline({
       tokens: cell.tokens,
       openTask,
       columnLook,

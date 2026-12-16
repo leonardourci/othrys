@@ -828,7 +828,7 @@ function SidebarItem({
     >
       <Icon name={icon} size={ICON_SIZE.control} />
       <span className="flex-1">{label}</span>
-      {count ? <span className="font-semibold text-gold">{count}</span> : null}
+      {count ? <span className="font-bold text-gold">{count}</span> : null}
     </Button>
   )
 }
