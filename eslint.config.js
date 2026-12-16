@@ -46,9 +46,6 @@ const IMPORT_RESTRICTIONS = [
 
 const STYLED_WEB = ['ui/**/*.{ts,tsx}']
 
-// Chat rebuild removes this temporary styling exception and its scoped file list.
-const CHAT_STYLES = ['ui/src/titan/**/*.{ts,tsx}']
-
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
 const PALETTE_COLOR = `(?:(?:${PALETTE})-\\d+|white|black)`
 const COLOR_UTILITIES = 'bg|text|border|border-[xytblrse]|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|divide|accent|caret|decoration|shadow|inset-shadow|drop-shadow|text-shadow|placeholder'
@@ -191,7 +188,6 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
-    ignores: CHAT_STYLES,
     rules: {
       'better-tailwindcss/enforce-consistent-class-order': 'error',
       'better-tailwindcss/no-restricted-classes': [
@@ -202,18 +198,6 @@ export default tseslint.config(
             ...ARBITRARY_CLASSES,
             ...STANDARD_CLASSES,
           ],
-        },
-      ],
-    },
-  },
-  {
-    files: CHAT_STYLES,
-    rules: {
-      'better-tailwindcss/no-restricted-classes': [
-        'error',
-        {
-          selectors: CLASS_SELECTORS,
-          restrict: STANDARD_CLASSES,
         },
       ],
     },
@@ -481,7 +465,6 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
-    ignores: CHAT_STYLES,
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -492,10 +475,7 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
-    ignores: [
-      ...CHAT_STYLES,
-      RUNTIME_STYLE,
-    ],
+    ignores: [RUNTIME_STYLE],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -513,16 +493,6 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
-        HOVER_RESTRICTION,
-      ],
-    },
-  },
-  {
-    files: CHAT_STYLES,
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...IMPORT_RESTRICTIONS,
         HOVER_RESTRICTION,
       ],
     },
