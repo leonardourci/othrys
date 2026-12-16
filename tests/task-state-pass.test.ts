@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
@@ -20,11 +21,7 @@ test(
       ],
     })
     const path = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      created.card.id as string,
+      taskFolder({ task: created.card.id as string }),
       'state.md',
     )
     const spy = vi.spyOn(

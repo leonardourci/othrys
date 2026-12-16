@@ -6,14 +6,21 @@ The daemon keeps canonical state in memory and appends native facts to one Titan
 
 ```text
 $OTHRYS_HOME/
+├── projects/<project>/
+│   ├── memory.md
+│   └── tasks/<task>/
+│       ├── task.log
+│       ├── activity.log
+│       ├── worker.log
+│       ├── brief.md
+│       ├── owner          the Titan that handles the task
+│       └── state.md
 └── titans/<titan>/
     ├── titan.log
     ├── activity.log
     ├── snapshot.json
-    └── tasks/<task>/
-        ├── task.log
-        ├── activity.log
-        └── state.md
+    ├── memory.md
+    └── ideas/<task>/      tasks with no project, same files
 ```
 
 `activity.log` uses the same line format as the other logs and holds the scope's turn records. The store does not fold it: the daemon reads it at open to place its records in the event sequence and to set each session's turn fields, and appends to it after the commit's decisions. A torn final line is truncated like any log tail; a file that cannot be read is reported and left alone, and Othrys stops appending to it.
@@ -22,7 +29,9 @@ Each log line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `i
 
 Reference conversion applies to application sequence fields and history boundaries. Opaque tool inputs retain literal fields named `native` or `seq`. Compaction and current inscribe cutoffs use their durable decisions as anchors when the preceding live observation has no log entry.
 
-The first Titan fact is `config`; the first task fact is `created`. Task membership comes from the task folders, including when a snapshot lists a task that has since moved or omits a new task. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
+The first Titan fact is `config` and the first task fact is `created`. The task's `owner` file identifies its Titan even if a snapshot lists a previous owner. If the file is missing, Othrys reads `titanId` from the created event. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
+
+At startup, Othrys copies format 1 tasks and memory to the folders above. It checks the copied logs and their Titan assignments before writing format 2 to `home-format.json`. To run the migration manually, stop the server and run `pnpm migrate-projects-as-folders` with the intended `OTHRYS_HOME`. The originals remain until you run `pnpm migrate-projects-as-folders cleanup`. Cleanup checks the copies against the migration manifest and refuses if their contents or locations have changed.
 
 Only the daemon opens the store for writing or recovery. Workers read files and append to their own `worker.log`; they must not use the daemon's log repair functions. The host owns the single daemon instance. The store does not acquire filesystem or database locks.
 
@@ -35,11 +44,11 @@ Within a process, opening the same canonical home twice refuses with `STORE_OPEN
 | Operation | Result |
 |---|---|
 | `createTitan({titan, facts})` | Publishes a Titan folder with its first facts. |
-| `createTask({titan, task, facts})` | Publishes a task folder under an existing Titan. |
+| `createTask({titan, task, facts})` | Publishes a task in its project or in the Titan's ideas folder. |
 | `changeTitan({titan, decide})` | Decides and appends Titan facts in queue order. |
 | `changeTask({titan, task, decide})` | Decides and appends task facts in queue order. |
 | `change({decide})` | Reads the durable queue prefix and validates every changed scope before appending a command’s facts. |
-| `moveTask({from, to, task, id, at, by})` | Records the move and renames the task folder. |
+| `moveTask({from, to, task, id, at, by})` | Records the move and updates the task's `owner` file in place. |
 | `titans()` | Lists the native Titans loaded in memory. |
 | `read({titan})` | Returns a copy of its state, task states, worker cursors and scope errors. |
 | `locateTask({task})` | Resolves the task's current Titan and folder. |
@@ -64,7 +73,9 @@ An append or sync failure returns `WRITE_FAILED`, with no success receipt. Some 
 
 A failed `change()` may have persisted some scopes before another scope failed. Rerunning `decide` reads the recovered state and can choose different facts. Retry the original scope changes and facts with their native IDs, or independently verify completion in every scope before treating that command as complete.
 
-A move first syncs a `moved` fact in the task log, then renames the folder and syncs both parents. Recovery validates the task's replay before completing an interrupted rename and reconciles directory syncs before recovered receipts can succeed. The directory is authoritative after rename. Retrying an older move returns its original receipt even if a later move changed the holder. General decisions cannot append move facts. Copy paths stored in task facts stay unchanged; the integration places worker copies outside Titan folders.
+A move to another Titan first syncs a `moved` fact in the task log, then updates `owner`. Recovery validates the task's replay before completing an interrupted ownership change. Retrying an older move returns its original receipt even if a later move changed the holder. General decisions cannot append move facts. Worker copies stay outside Titan folders and keep their recorded paths.
+
+Changing the project moves the folder to the new project. Clearing the project moves it to the current Titan's ideas folder. The old folder retains a `moved` marker and a hard link to `worker.log` so workers can keep reporting through the old path.
 
 A worker handoff retains its checkout intent until both task logs and the checkout agree. If a crash records the handoff in only one task log, startup completes the other projection using the same decision ID. Changed checkout contents keep both tasks fenced until recovery can verify the recorded branch and commit.
 

@@ -1,5 +1,8 @@
 import { background } from '#core/background.ts'
 import { watchPath } from '#core/watch.ts'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { othrysHome } from '#store/paths.ts'
 import { memoryDir, memoryFiles, type MemoryFile } from './files.ts'
 
 const MEMORY_SETTLE_MS = 100
@@ -40,6 +43,25 @@ const changedFiles = ({
   return [...names].filter(file => previous.get(file) !== current.get(file)).sort()
 }
 
+function memoryFolders({ root }: { root: string }): string[] {
+  try {
+    return readdirSync(
+      root,
+      { withFileTypes: true },
+    ).filter(entry => entry.isDirectory())
+      .map(entry => join(
+        root,
+        entry.name,
+      ))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    return []
+  }
+}
+
 export function watchMemory({ interval }: { interval: number }) {
   let files = memoryFiles()
   let settling: ReturnType<typeof setTimeout> | undefined
@@ -77,19 +99,76 @@ export function watchMemory({ interval }: { interval: number }) {
     settling.unref()
   }
 
-  const watcher = watchPath({
-    path: memoryDir(),
-    changed: settle,
-    interval,
-    recursive: true,
-  })
+  const roots = [
+    'projects',
+    'titans',
+  ].map(kind => join(
+    othrysHome(),
+    kind,
+  ))
+  const folders = new Map<string, ReturnType<typeof watchPath>>()
+
+  const watchFolders = () => {
+    const paths = new Set(roots.flatMap(root => memoryFolders({ root })))
+
+    for (const [
+      path,
+      watcher,
+    ] of folders) {
+      if (!paths.has(path)) {
+        watcher.close()
+        folders.delete(path)
+      }
+    }
+
+    for (const path of paths) {
+      if (!folders.has(path)) {
+        folders.set(
+          path,
+          watchPath({
+            path,
+            interval,
+            changed: ({ filename }) => {
+              if (!filename || filename === 'memory.md') {
+                settle()
+              }
+            },
+          }),
+        )
+      }
+    }
+
+    settle()
+  }
+
+  const watchers = [
+    watchPath({
+      path: memoryDir(),
+      changed: settle,
+      interval,
+      recursive: true,
+    }),
+    ...roots.map(path => watchPath({
+      path,
+      changed: watchFolders,
+      interval,
+    })),
+  ]
+  watchFolders()
 
   return {
     files: () => files,
     refresh,
     close() {
       clearTimeout(settling)
-      watcher.close()
+
+      for (const watcher of watchers) {
+        watcher.close()
+      }
+
+      for (const watcher of folders.values()) {
+        watcher.close()
+      }
     },
   }
 }

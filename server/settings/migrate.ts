@@ -483,14 +483,34 @@ export async function finishSettingsMove({
     'memory',
   ))
 
-  if (memoryMoved) {
-    rmSync(
+  if (memoryMoved && existsSync(oldMemory)) {
+    for (const entry of readdirSync(
       oldMemory,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
+      { withFileTypes: true },
+    )) {
+      if (!entry.isDirectory()) {
+        continue
+      }
+
+      const folder = join(
+        oldMemory,
+        entry.name,
+      )
+      const files = readdirSync(
+        folder,
+        { withFileTypes: true },
+      )
+
+      if (files.length && files.every(file => file.isFile() && file.name.endsWith('.jsonl'))) {
+        rmSync(
+          folder,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+    }
   }
 
   rmSync(

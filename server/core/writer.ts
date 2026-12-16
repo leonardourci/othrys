@@ -21,6 +21,7 @@ import { replayOwned } from './reducer.ts'
 import { draft } from './draft.ts'
 import { pullRequestColumn } from '#tasks/delivery/link-column.ts'
 import { log } from './diagnostics.ts'
+import { background } from './background.ts'
 import { durableEvent } from './event-policy.ts'
 import { appendActivity, isTurnRecord, turnFact, turnSession } from './activity-log.ts'
 import type { LogFact } from '#store/log.ts'
@@ -757,6 +758,22 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
               operation: 'events.after-commit',
               titanId: stage.id,
               error,
+            })
+          }
+        }
+      }
+
+      for (const stage of stages) {
+        for (const event of stage.pending) {
+          if (event.type === 'task.project') {
+            background({
+              name: 'task folder follows project',
+              run: async () => (await import('#tasks/relocate.ts')).followProjectChange({
+                titanId: stage.id,
+                task: event.cardId,
+                project: event.data.after ?? undefined,
+                eventId: event.id,
+              }),
             })
           }
         }

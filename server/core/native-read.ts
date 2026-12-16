@@ -8,6 +8,7 @@ import { assembleNative, nativeId, nativeReferences, reduceNative, type NativeSt
 import { NativePositions } from './native-positions.ts'
 import type { TitanState } from './model.ts'
 import { activityPath, readActivity, restoreTurns } from './activity-log.ts'
+import { indexTaskFolders, indexedTasksOf } from '#store/task-index.ts'
 
 function directories({ path }: { path: string }): string[] {
   if (!existsSync(path)) {
@@ -45,6 +46,7 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
   state: TitanState
 } {
   const home = othrysHome()
+  indexTaskFolders({ home })
   const dir = titanFiles({
     home,
     titan: titanId,
@@ -57,11 +59,9 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
         'titan.log',
       ),
     },
-    ...directories({
-      path: join(
-        dir,
-        'tasks',
-      ),
+    ...indexedTasksOf({
+      home,
+      titan: titanId,
     }).sort()
       .map(task => ({
         id: task,

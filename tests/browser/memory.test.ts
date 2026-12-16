@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { memoryDir } from '#memory/files.ts'
+import { memoryFilePath } from '../setup/memory-path.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
@@ -19,16 +19,9 @@ beforeAll(async () => {
 test(
   'on a phone the Memory view opens a file from the nav sheet, follows edits on disk until the owner types, keeps the owner\'s text and saves it',
   async () => {
-    const path = join(
-      memoryDir(),
-      'projects',
-      'phone.md',
-    )
+    const path = memoryFilePath({ file: 'projects/phone.md' })
     mkdirSync(
-      join(
-        memoryDir(),
-        'projects',
-      ),
+      dirname(path),
       { recursive: true },
     )
     writeFileSync(

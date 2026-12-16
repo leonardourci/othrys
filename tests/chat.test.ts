@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#core/store.ts'
@@ -611,7 +612,7 @@ test(
       ),
       join(
         root,
-        'tasks',
+        'ideas',
         task.id,
         'task.log',
       ),
@@ -1120,19 +1121,19 @@ test(
         ),
         join(
           root,
-          'tasks',
+          'ideas',
           availableTask.id,
           'state.md',
         ),
         join(
           root,
-          'tasks',
+          'ideas',
           availableTask.id,
           'task.log',
         ),
         join(
           root,
-          'tasks',
+          'ideas',
           availableTask.id,
           'worker.log',
         ),
@@ -1586,11 +1587,7 @@ test(
     expect(second?.lines.some(line => line.includes('blocked: Invoice totals need the tax table'))).toBe(true)
     expect(second?.lines.some(line => line.includes('Invoice export ready'))).toBe(false)
     const stateFile = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      id,
+      taskFolder({ task: id }),
       'state.md',
     )
     const latestReport = '- latest: Invoice totals need the tax table'

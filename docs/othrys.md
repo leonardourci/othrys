@@ -48,7 +48,7 @@ Stop the previous foreground server with Ctrl+C. If you installed its login serv
 
 ## Read records and report through files
 
-The default home is `~/.othrys`. Set `OTHRYS_HOME` to select another home. Each Titan has `titans/<titan>/titan.log`, an optional `snapshot.json`, and a `tasks/<task>/` folder containing `task.log`, `worker.log` and the derived `state.md`, the task's current state. Read these files directly with your harness's file tools: `state.md` first, then the logs for history. Logs are authoritative; the snapshot is a cached view and may be older or absent. Each native log numbers its own lines, so keep record IDs with their file scope rather than treating a line number as a global cursor. Follow recorded transcript paths for complete agent replies.
+The default home is `~/.othrys`. Set `OTHRYS_HOME` to select another home. Each Titan has `titans/<titan>/titan.log` and an optional `snapshot.json`. Each task has a folder, `projects/<project>/tasks/<task>/` or, with no project, `titans/<titan>/ideas/<task>/`, containing `task.log`, `worker.log` and the derived `state.md`, the task's current state; the task's brief names the exact paths. Read these files directly with your harness's file tools: `state.md` first, then the logs for history. Logs are authoritative; the snapshot is a cached view and may be older or absent. Each native log numbers its own lines, so keep record IDs with their file scope rather than treating a line number as a global cursor. Follow recorded transcript paths for complete agent replies.
 
 Use the UI or `settings.json` for configuration, and the UI for general task edits. Reconcile saved instructions and delivery receipts before retrying a send. Acknowledge instructions with `othrys task ack`.
 

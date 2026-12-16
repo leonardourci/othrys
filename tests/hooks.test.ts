@@ -973,19 +973,22 @@ test(
       })).status).toBe(0)
     }
 
-    mkdirSync(join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      'default',
-      'tasks',
-      '.pending-task-XXXXXX',
-    ))
     mkdirSync(
       join(
         process.env.OTHRYS_HOME!,
         'titans',
         'default',
-        'tasks',
+        'ideas',
+        '.pending-task-XXXXXX',
+      ),
+      { recursive: true },
+    )
+    mkdirSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'titans',
+        'default',
+        'ideas',
         'unpublished-task',
         'task.log',
       ),

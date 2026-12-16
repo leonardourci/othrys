@@ -17,7 +17,7 @@ Edit settings with your file tools in `"${OTHRYS_HOME:-$HOME/.othrys}/settings.j
 
 ## Columns
 
-A column is `projects.<name>`, the same name as its memory file `memory/projects/<name>.md`.
+The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 
 - Attach a column by adding the Titan ID to the column's `titans` list. Detach it by removing that ID. An unattached column keeps its settings.
 - Use `repo` for the local repository folder and `github` for the `owner/repo` entries that route pull requests. A repository claimed by multiple columns cannot route pull requests automatically.

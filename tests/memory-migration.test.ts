@@ -1,3 +1,4 @@
+import { memoryFilePath } from './setup/memory-path.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -428,14 +429,15 @@ test(
     )
 
     const output = migrate({ home })
+
     const memory = ({ file }: { file: string }) => readFileSync(
-      join(
+      memoryFilePath({
         home,
-        'memory',
         file,
-      ),
+      }),
       'utf8',
     )
+
     const expected = {
       'owner.md': [
         '# Owner',

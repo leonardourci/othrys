@@ -1,3 +1,4 @@
+import { taskFolder } from './task-folder.ts'
 import filesystem from 'node:fs'
 import { join } from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
@@ -5,7 +6,6 @@ import { git } from './upgrade.ts'
 
 export function afterHandoffSync({
   home,
-  titan,
   source,
   target,
   cwd,
@@ -26,11 +26,10 @@ export function afterHandoffSync({
     source,
     target,
   ].map(task => join(
-    home,
-    'titans',
-    titan,
-    'tasks',
-    task,
+    taskFolder({
+      home,
+      task,
+    }),
     'task.log',
   ))
   const inodes = logs.map(path => filesystem.statSync(path).ino)
