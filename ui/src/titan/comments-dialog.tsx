@@ -85,10 +85,10 @@ export const CommentsDialog = memo(function CommentsDialog({
   }
 
   return (
-    <Dialog title={`Comments · ${listed.length}`} className="comments-dialog [&_.comment-card]:my-1 [&_.comment-card]:mx-0" close={finish}>
-      <div className="dialog-body flex flex-col gap-1 min-h-0 overflow-auto px-4 pt-2 pb-3.5">
+    <Dialog title={`Comments · ${listed.length}`} className="comments-dialog [&_.comment-card]:mx-0 [&_.comment-card]:my-1" close={finish}>
+      <div className="dialog-body flex min-h-0 flex-col gap-1 overflow-auto px-4 pt-2 pb-3.5">
         {[...replies.values()].map(items => (
-          <section key={items[0]!.id} className="comment-group flex flex-col mt-2">
+          <section key={items[0]!.id} className="comment-group mt-2 flex flex-col">
             <span className="eyebrow">{replyLabel(items[0]!)}</span>
             {items.map(comment => (
               <MessageComment
@@ -110,7 +110,7 @@ export const CommentsDialog = memo(function CommentsDialog({
           </section>
         ))}
       </div>
-      <footer className="dialog-foot flex items-center justify-between gap-1.5 px-4 py-2.5 border-t border-line">
+      <footer className="dialog-foot flex items-center justify-between gap-1.5 border-t border-line px-4 py-2.5">
         <span className="small muted">Numbered in reading order through the replies.</span>
         <Button variant="primary" onClick={finish}>Done</Button>
       </footer>

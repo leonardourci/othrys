@@ -24,13 +24,13 @@ const shownKey = ({ value }: { value: Shown }) => {
 const ShownLabel = ({ value }: { value: Shown }) => (
   <>
     {value.icon && <Icon name={value.icon} size={ICON_SIZE.inline} />}
-    <span className="action-text flex items-center gap-1 min-w-0 overflow-hidden">
+    <span className="action-text flex min-w-0 items-center gap-1 overflow-hidden">
       {value.sentence.map((
         part,
         index,
       ) => {
-        const className = typeof part === 'string' ? 'action-words flex-[0_1_auto] min-w-0 truncate'
-          : 'action-reference flex-[1_1_38%] max-phone:basis-0 max-phone:max-w-none min-w-action-reference max-w-[55%] [&_.button.task-reference]:inline-flex [&_.button.task-reference]:items-center [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.chip-icon]:shrink-0 [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
+        const className = typeof part === 'string' ? 'action-words min-w-0 flex-initial truncate'
+          : 'action-reference max-w-11/20 min-w-action-reference flex-reference max-phone:max-w-none max-phone:basis-0 [&_.button.task-reference]:inline-flex [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.button.task-reference]:items-center [&_.chip-icon]:shrink-0 [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
 
         return <span key={index} className={className}><SentencePart part={part} /></span>
       })}
@@ -105,7 +105,7 @@ export function ActionBubble({
   return (
     <span
       className={look === 'inline' ? 'action-label inline-flex min-w-0'
-        : 'action-bubble inline-flex items-center flex-[0_1_auto] w-max min-w-0 max-w-action h-5.5 py-0 px-2 border border-line rounded-full bg-background text-ink font-medium empty:hidden [&_svg]:text-muted [&_img]:text-muted'}
+        : 'action-bubble inline-flex h-5.5 w-max max-w-action min-w-0 flex-initial items-center rounded-full border border-line bg-background px-2 py-0 font-medium text-ink empty:hidden [&_img]:text-muted [&_svg]:text-muted'}
     >
       <LiveLabel<Shown>
         value={value}

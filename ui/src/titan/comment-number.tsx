@@ -7,7 +7,7 @@ export function CommentNumber({ number }: { number: number }) {
       style={{
         minWidth: COMMENT_BADGE_SIZE,
         height: COMMENT_BADGE_SIZE,
-      }}
+      })}
       aria-hidden="true"
     >
       {number}

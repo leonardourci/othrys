@@ -41,7 +41,7 @@ function CommentPile({
 
   return (
     <div
-      className="comment-pile absolute z-2 pointer-events-auto data-spread:z-4"
+      className="comment-pile pointer-events-auto absolute z-2 data-spread:z-4"
       data-spread={spread || undefined}
       aria-label={`${pile.badges.length} comment markers`}
       style={{
@@ -62,7 +62,7 @@ function CommentPile({
         if (!event.currentTarget.contains(document.activeElement)) {
           setSpread(false)
         }
-      }}
+      })}
       onFocus={() => setSpread(true)}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -76,7 +76,7 @@ function CommentPile({
       ) => (
         <Button
           key={badge.key}
-          className="comment-marker absolute top-0 block p-0 border-0 rounded-full bg-transparent transition-[left] duration-base ease-ui [&_.comment-number]:transition-transform [&_.comment-number]:duration-base [&_.comment-number]:ease-ui [&:is(:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:focus-visible,[data-active])_.comment-number]:shadow-comment-marker hover:[&_.comment-number]:-translate-y-0.5 hover:[&_.comment-number]:border-ink hover:[&_.comment-number]:shadow-comment-marker motion-reduce:transition-none motion-reduce:[&_.comment-number]:transition-none"
+          className="comment-marker absolute top-0 block rounded-full border-0 bg-transparent p-0 transition-left duration-base ease-ui motion-reduce:transition-none [&_.comment-number]:transition-transform [&_.comment-number]:duration-base [&_.comment-number]:ease-ui hover:[&_.comment-number]:-translate-y-0.5 hover:[&_.comment-number]:border-ink hover:[&_.comment-number]:shadow-comment-marker motion-reduce:[&_.comment-number]:transition-none [&:is(:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:focus-visible,[data-active])_.comment-number]:shadow-comment-marker"
           data-comment-marker={badge.key}
           data-active={active === badge.key || undefined}
           aria-label={`Go to comment ${badge.number}`}
@@ -85,7 +85,7 @@ function CommentPile({
             width: COMMENT_BADGE_SIZE,
             minHeight: COMMENT_BADGE_SIZE,
             height: COMMENT_BADGE_SIZE,
-          }}
+          })}
           // eslint-disable-next-line no-restricted-syntax -- Highlights the hovered badge; focus does the same.
           onPointerEnter={() => hover({ id: badge.key })}
           onPointerLeave={() => hover({ id: null })}
@@ -406,7 +406,7 @@ export function CommentAnnotations({
   )
 
   return (
-    <div className="comment-annotations absolute inset-0 pointer-events-none select-none" ref={layer}>
+    <div className="comment-annotations pointer-events-none absolute inset-0 select-none" ref={layer}>
       {jump && layout.rects.map((
         rect,
         index,
@@ -417,7 +417,7 @@ export function CommentAnnotations({
           style={{
             ...rect,
             animationDuration: `${motionDuration({ speed: 'ambient' })}ms`,
-          }}
+          })}
           aria-hidden="true"
         />
       ))}

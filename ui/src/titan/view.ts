@@ -1,6 +1,7 @@
 import { CHIP_CHARACTER } from '#titan/mentions.ts'
 
 const COMMAND = new RegExp(
+  // eslint-disable-next-line better-tailwindcss/no-restricted-classes -- A regular expression, not a class list.
   `(?:^|[\\s${CHIP_CHARACTER}])(?=(\\/[^@\\r\\n${CHIP_CHARACTER}]*$))`,
   'gu',
 )

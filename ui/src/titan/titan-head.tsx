@@ -52,7 +52,7 @@ export function TitanHead({
 
   return (
     <header
-      className="titan-head max-phone:hidden max-phone:has-[.titan-status]:flex font-brand font-bold flex items-center justify-start gap-2 py-2.5 px-3.5 border-b border-line shrink-0 text-pane [&_strong]:min-w-0 [&_strong]:truncate [&_strong]:[font-weight:inherit] [&_.titan-name-editor]:flex-1 [&_.titan-name-editor]:max-w-90 [&_.titan-name-field_.input]:text-ui"
+      className="titan-head flex shrink-0 items-center justify-start gap-2 border-b border-line px-3.5 py-2.5 font-brand text-pane font-bold max-phone:hidden max-phone:has-[.titan-status]:flex [&_.titan-name-editor]:max-w-90 [&_.titan-name-editor]:flex-1 [&_.titan-name-field_.input]:text-ui [&_strong]:min-w-0 [&_strong]:truncate [&_strong]:font-weight-inherit"
       onContextMenu={event => canEdit && openMenu({ event })}
       onKeyDown={event => canEdit && opensMenu({ event }) && openMenu({
         event: {
@@ -95,7 +95,7 @@ export function TitanHead({
             />
           ) : <Icon name={icon} size={ICON_SIZE.brand} />}
           <Button
-            className="titan-title min-w-0 min-h-0 py-0.5 px-1.5 -ml-1.5 justify-start text-[length:inherit]"
+            className="titan-title -ml-1.5 min-h-0 min-w-0 justify-start px-1.5 py-0.5 text-size-inherit"
             disabled={!canEdit}
             title="Click to edit"
             aria-label={`Edit ${titanTitle({ name })}`}

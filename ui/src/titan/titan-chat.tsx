@@ -584,12 +584,12 @@ export const TitanChat = memo(function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative min-h-0 flex flex-col border border-line rounded-xl bg-surface overflow-visible max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      className={`titan-chat relative flex min-h-0 flex-col overflow-visible rounded-xl border border-line bg-surface max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={{
         width: width ?? view.titanWidth,
         flexBasis: width ?? view.titanWidth,
-      }}
+      })}
     >
       <TitanHead
         name={identity?.name ?? config.name}
@@ -598,7 +598,7 @@ export const TitanChat = memo(function TitanChat({
         editTitan={editTitan}
         connected={connected}
       >
-        {down && <span className="titan-status ml-auto shrink-0 text-red font-normal text-meta font-sans leading-[normal] not-italic tracking-normal" role="status">{down}</span>}
+        {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-normal font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
       </TitanHead>
       <TraceTexts.Provider value={readTraces}>
         <Chat
@@ -642,7 +642,7 @@ export const TitanChat = memo(function TitanChat({
             notify={notify}
           />
           {!entries.length && (
-            <p className="titan-empty mt-3 text-muted text-ui">
+            <p className="titan-empty mt-3 text-ui text-muted">
               What are we working on?
             </p>
           )}

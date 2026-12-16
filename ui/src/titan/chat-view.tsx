@@ -5,7 +5,7 @@ import type { ChatScroll } from './chat-scroll.ts'
 
 const SCREEN_AND_A_HALF_ABOVE = '150% 0px 0px 0px'
 
-export const CHAT_FRAME = 'chat-frame [--chat-max:var(--spacing-chat-max)] [--chat-pad:var(--spacing-chat-pad)] max-phone:[--chat-pad:var(--spacing-chat-pad-phone)] [--chat-gap:var(--spacing-chat-gap)] [--chat-inset:max(calc(var(--chat-pad)_+_var(--chat-scrollbar,0px)),calc((100%_-_var(--chat-max))/2))] [&>:is(.composer,.compaction-queue)]:mx-(--chat-inset) [&>.composer]:mb-3 [&_.composer-bar]:h-auto'
+export const CHAT_FRAME = 'chat-frame [&>:is(.composer,.compaction-queue)]:mx-(--chat-inset) [&>.composer]:mb-3 [&_.composer-bar]:h-auto'
 
 export interface OlderRows {
   cursor?: string
@@ -102,12 +102,12 @@ function OlderSentinel({
       {failedHere && (
         <p className="chat-older-failed flex h-full flex-wrap items-center justify-center gap-x-2 text-meta text-muted" role="alert">
           Earlier messages did not load: {failure.text}
-          <InlineButton className="text-gold cursor-pointer" onClick={() => setFailure(undefined)}>Retry</InlineButton>
+          <InlineButton className="cursor-pointer text-gold" onClick={() => setFailure(undefined)}>Retry</InlineButton>
         </p>
       )}
       {(loading || loadingEarlier) && (
-        <div className="chat-loading h-full flex items-center justify-center pointer-events-none" role="status" aria-label="Loading earlier messages">
-          <span className="chat-spinner size-4 border-2 border-line border-t-muted rounded-full animate-titan-spin motion-reduce:animate-titan-spin-reduced" aria-hidden="true" />
+        <div className="chat-loading pointer-events-none flex h-full items-center justify-center" role="status" aria-label="Loading earlier messages">
+          <span className="chat-spinner size-4 animate-titan-spin rounded-full border-2 border-line border-t-muted motion-reduce:animate-titan-spin-reduced" aria-hidden="true" />
         </div>
       )}
     </div>
@@ -116,7 +116,7 @@ function OlderSentinel({
 
 function ChatError({ text }: { text?: string }) {
   return (
-    <p className="chat-error flex items-start gap-2 border border-red/35 rounded-card bg-red/8 text-red text-ui wrap-anywhere max-w-full mt-4.5 py-2.5 px-3 [&>svg]:mt-0.5" role="alert">
+    <p className="chat-error mt-4.5 flex max-w-full items-start gap-2 rounded-card border border-red/35 bg-red/8 px-3 py-2.5 text-ui wrap-anywhere text-red [&>svg]:mt-0.5" role="alert">
       <Icon name="error" size={ICON_SIZE.control} />
       {text}
     </p>
@@ -126,9 +126,9 @@ function ChatError({ text }: { text?: string }) {
 function JumpToLatest({ scroll }: { scroll: ChatScroll }) {
   return (
     <>
-      <div className="chat-fade absolute inset-x-0 bottom-0 z-2 h-(--chat-end) pointer-events-none bg-linear-to-b/srgb from-transparent to-surface animate-chat-fade motion-reduce:animate-none" aria-hidden="true" />
+      <div className="chat-fade pointer-events-none absolute inset-x-0 bottom-0 z-2 h-(--chat-end) animate-chat-fade bg-linear-to-b/srgb from-transparent to-surface motion-reduce:animate-none" aria-hidden="true" />
       <Button
-        className="jump absolute bottom-2.5 left-[calc(50%-var(--spacing-jump)/2)] z-3 size-jump p-0 justify-center border border-line rounded-full bg-surface text-ink shadow-jump animate-chat-fade enabled:hover:bg-raised motion-reduce:animate-none"
+        className="jump absolute bottom-2.5 left-jump-center z-3 size-jump animate-chat-fade justify-center rounded-full border border-line bg-surface p-0 text-ink shadow-jump enabled:hover:bg-raised motion-reduce:animate-none"
         aria-label="Jump to latest"
         title="Jump to latest"
         onClick={scroll.toEnd}
@@ -157,10 +157,10 @@ export function Chat({
   children: ReactNode
 }) {
   return (
-    <div className="chat-body relative flex-1 min-h-0 flex flex-col">
+    <div className="chat-body relative flex min-h-0 flex-1 flex-col">
       <div className="chat-viewport relative flex min-h-0 flex-1 flex-col">
         <div
-          className="chat-messages thread flex-1 min-w-0 min-h-0 overflow-auto pt-2.5 px-(--chat-pad) pb-(--chat-end) block [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:-outline-offset-3"
+          className="chat-messages thread block min-h-0 min-w-0 flex-1 scrollbar-gutter-both overflow-auto px-(--chat-pad) pt-2.5 pb-(--chat-end) overflow-anchor-none focus-visible:-outline-offset-3"
           ref={scroll.scroller}
           role="region"
           aria-label={`${title} conversation`}
@@ -168,7 +168,7 @@ export function Chat({
           tabIndex={0}
           {...scroll.handlers}
         >
-          <div className="chat-stream max-w-(--chat-max) mx-auto" ref={scroll.content}>
+          <div className="chat-stream mx-auto max-w-(--chat-max)" ref={scroll.content}>
             <OlderSentinel
               scroll={scroll}
               older={older}

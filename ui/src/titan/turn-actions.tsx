@@ -69,7 +69,7 @@ export function TurnActionsFold({
   }
 
   return (
-    <div className="turn-actions mt-0.5 mx-0 mb-3 text-muted text-meta [&>.disclosure>summary]:text-inherit-size [&>.disclosure>summary]:justify-start [&>.disclosure>summary]:gap-1.25 [&>.disclosure>summary]:p-0 [&>.disclosure>summary>.disclosure-chevron]:ml-0 [@media(hover:hover)]:[&>.disclosure>summary>.disclosure-chevron]:opacity-0 [&>.disclosure>summary>.disclosure-chevron]:transition-opacity [&>.disclosure>summary>.disclosure-chevron]:duration-base [&>.disclosure>summary>.disclosure-chevron]:ease-ui [&>.disclosure[open]>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure:hover>summary>.disclosure-chevron]:opacity-100 [&>.disclosure:focus-within>summary>.disclosure-chevron]:opacity-100 [&>.disclosure>.disclosure-body]:pt-2.5 [&>.disclosure>.disclosure-body]:px-0 [&>.disclosure>.disclosure-body]:pb-0">
+    <div className="turn-actions mx-0 mt-0.5 mb-3 text-meta text-muted [&>.disclosure:focus-within>summary>.disclosure-chevron]:opacity-100 [&>.disclosure>.disclosure-body]:px-0 [&>.disclosure>.disclosure-body]:pt-2.5 [&>.disclosure>.disclosure-body]:pb-0 [&>.disclosure>summary]:justify-start [&>.disclosure>summary]:gap-1.25 [&>.disclosure>summary]:p-0 [&>.disclosure>summary]:text-inherit-size [&>.disclosure>summary>.disclosure-chevron]:ml-0 [&>.disclosure>summary>.disclosure-chevron]:transition-opacity [&>.disclosure>summary>.disclosure-chevron]:duration-base [&>.disclosure>summary>.disclosure-chevron]:ease-ui [&>.disclosure[open]>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure:hover>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure>summary>.disclosure-chevron]:opacity-0">
       <Disclosure
         title={label}
         open={opened !== undefined && OPENED_PROGRESS.has(opened)}
@@ -97,9 +97,9 @@ export function TurnActionsFold({
           </section>
         )}
         {fold.tasks.map(task => (
-          <section key={task.task} className="turn-task [&+.turn-task]:border-t [&+.turn-task]:border-line [&+.turn-task]:mt-3 [&+.turn-task]:pt-3">
+          <section key={task.task} className="turn-task [&+.turn-task]:mt-3 [&+.turn-task]:border-t [&+.turn-task]:border-line [&+.turn-task]:pt-3">
             <TaskReference id={task.task} />
-            <div className="turn-task-updates mt-2 [&_.update-title]:font-normal [&_.update-main]:text-ink">
+            <div className="turn-task-updates mt-2 [&_.update-main]:text-ink [&_.update-title]:font-normal">
               {task.updates.map(update => <UpdateEntry key={update.id} update={update} />)}
             </div>
           </section>
