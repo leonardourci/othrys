@@ -7,7 +7,7 @@ import { realpathSync } from 'node:fs'
 import { BROWSER_TOOL, toolNames, writeTools } from './tools.ts'
 import { requireCopyAvailable } from '#projects/copy-lease.ts'
 import { transcriptPath } from './claude.ts'
-import { accountEnvironment } from './dispatch.ts'
+import { accountEnvironment, dispatchRecord } from './dispatch.ts'
 import { isFolder } from './folders.ts'
 import { WORKER_COMMANDS } from './host.ts'
 import { reportReminder } from './final-report.ts'
@@ -553,6 +553,7 @@ export function createWorkerStarts({
                   folder: cwd,
                   harness: dispatch.provider,
                   dispatch: dispatch.reason,
+                  record: dispatchRecord({ choice: dispatch }),
                   ...(dispatch.override ? { override: dispatch.override } : {}),
                 },
               },

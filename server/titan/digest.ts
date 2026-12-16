@@ -127,6 +127,21 @@ export function taskStateLines({
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
   ]
 
+  const record = card.launch?.record
+
+  if (record) {
+    const level = record.level ? `, level ${record.level}` : ''
+    lines.push(`agent: ${record.model ?? 'harness default model'}, effort ${record.effort ?? 'harness default'}, account ${record.account}${level}`)
+
+    if (record.skipped.length) {
+      lines.push(`skipped: ${record.skipped.map(item => `${item.who} (${item.reason})`).join('; ')}`)
+    }
+
+    if (record.lastGood.length) {
+      lines.push(`quota unreadable, last good reading used: ${record.lastGood.map(item => `${item.account} read ${item.readAt}`).join('; ')}`)
+    }
+  }
+
   if (ownerMessage?.text) {
     lines.push(`owner: ${clip({ text: ownerMessage.text })}`)
   }
