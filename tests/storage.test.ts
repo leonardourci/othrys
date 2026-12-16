@@ -854,7 +854,10 @@ test(
     mkdirSync(spool)
     const now = Date.parse(AT)
     const minute = 60_000
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const clock = vi.spyOn(
+      Date,
+      'now',
+    ).mockReturnValue(now)
     onTestFinished(() => {
       clock.mockRestore()
     })
@@ -868,7 +871,10 @@ test(
       '.tmp-new': 0,
     }
 
-    for (const [name, age] of Object.entries(ages)) {
+    for (const [
+      name,
+      age,
+    ] of Object.entries(ages)) {
       const file = join(
         spool,
         name,
