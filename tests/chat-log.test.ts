@@ -3437,20 +3437,17 @@ test(
     const opens = vi.spyOn(
       fs,
       'openSync',
-    ).mockImplementation((
-      file,
-      flags,
-      mode,
-    ) => {
+    ).mockImplementation((...args) => {
+      const [
+        file,
+        flags,
+      ] = args
+
       if (file === path && flags === 'r' && answer < lastAnswer) {
         appendAnswer()
       }
 
-      return open(
-        file,
-        flags,
-        mode,
-      )
+      return open(...args)
     })
     syncBuiltinESMExports()
 
