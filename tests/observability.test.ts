@@ -960,7 +960,10 @@ test(
           'private follow-up words',
         ],
       })
-      const { followUp, events } = await until({
+      const {
+        followUp,
+        events,
+      } = await until({
         what: 'Titan to take the follow-up during the held turn',
         check: async () => {
           await flushLogs()
