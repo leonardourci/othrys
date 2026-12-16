@@ -359,6 +359,11 @@ export function claudeProvider({
               const { text } = item
               const compact = compactCommand({ text })
               manualCompact ||= compact
+
+              if (!sentUuids) {
+                sentUuids = await recordedUuids({ path })
+              }
+
               const generation = inputGeneration
               const rendered = main?.answers({ kind: 'context' }) && !compact ? await main.ask({ kind: 'context' }) : undefined
               const prefix = [
@@ -384,10 +389,6 @@ export function claudeProvider({
               }
 
               unsentContext = undefined
-
-              if (!sentUuids) {
-                sentUuids = await recordedUuids({ path })
-              }
 
               const uuid = unsentUuid({
                 owner: compact ? undefined : item.ownerMessageId,
