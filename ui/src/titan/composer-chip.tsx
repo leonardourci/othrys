@@ -12,7 +12,7 @@ import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 function UploadBar({ fraction }: { fraction: number }) {
   return (
     <span className="upload-bar absolute inset-x-0 bottom-0 h-0.5 bg-line">
-      <span className="upload-bar-done block h-full bg-blue transition-width duration-base" style={runtimeStyle({ width: `${fraction * 100}%` })} />
+      <span className="upload-bar-done block h-full bg-blue transition-width duration-base ease-ui" style={runtimeStyle({ width: `${fraction * 100}%` })} />
     </span>
   )
 }

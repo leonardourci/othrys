@@ -465,16 +465,6 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...IMPORT_RESTRICTIONS,
-        ...STYLE_RESTRICTIONS,
-      ],
-    },
-  },
-  {
-    files: STYLED_WEB,
     ignores: [RUNTIME_STYLE],
     rules: {
       'no-restricted-syntax': [
