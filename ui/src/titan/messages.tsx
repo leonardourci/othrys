@@ -217,6 +217,7 @@ const MessageRow = memo(function MessageRow({
 }) {
   const retryMessage = canRetry && entry.unsent !== undefined
   const sentAt = entry.sent ?? entry.at
+  const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
 
   if (toolRow && toolRow.kind !== 'message') {
@@ -386,8 +387,8 @@ const MessageRow = memo(function MessageRow({
           lookup={lookup}
         />
       ) : null}
-      {timing !== undefined && (
-        <TurnFooter turn={timing} taskTitle={timingTitle} />
+      {replyMessage && (
+        <TurnFooter entry={entry} turn={timing} taskTitle={timingTitle ?? leadingTitle} />
       )}
     </>
   )
