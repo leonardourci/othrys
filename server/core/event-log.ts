@@ -3,12 +3,13 @@ import { join } from 'node:path'
 import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
 import { EventIndex, matches, selectSortedEvents, type EventSelection, type IndexedEvent } from './event-index.ts'
-import { nativeHome } from './native-home.ts'
+import { nativeHome, openedNativeHome } from './native-home.ts'
+import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
 import { nativeEvent, nativeId, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
 import type { TitanEvent } from './model.ts'
 import { heldTitan } from './store.ts'
-import { readLog, type LogEntry, type LogPosition } from '#store/log.ts'
+import { readLogSteps, type LogEntry, type LogPosition } from '#store/log.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 
 interface CachedLog {
@@ -29,6 +30,8 @@ interface EventLogScope {
   entries: LogEntry[]
 }
 
+const INDEX_ROWS_PER_STEP = 128
+
 const PRECEDENCE = {
   titan: 0,
   task: 1,
@@ -38,7 +41,7 @@ const PRECEDENCE = {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, IndexedHome>()
 
-function cachedLogEntries({
+function* cachedLogEntries({
   logs,
   path,
   through,
@@ -46,7 +49,7 @@ function cachedLogEntries({
   logs: Map<string, CachedLog>
   path: string
   through: LogPosition
-}): LogEntry[] {
+}): Generator<void, LogEntry[]> {
   let cached = logs.get(path)
 
   if (!cached || cached.position.bytes > through.bytes) {
@@ -64,8 +67,9 @@ function cachedLogEntries({
   }
 
   if (cached.position.bytes < through.bytes) {
+    const start = cached.entries.length
     const appended: LogEntry[] = []
-    cached.position = readLog({
+    const position = yield* readLogSteps({
       path,
       after: cached.position,
       through,
@@ -73,15 +77,21 @@ function cachedLogEntries({
       accept: ({ entry }) => appended.push(entry),
     })
 
-    for (const entry of appended) {
-      cached.entries.push(entry)
+    if (position.bytes > cached.position.bytes) {
+      const alreadyCached = cached.entries.length - start
+
+      for (const entry of appended.slice(alreadyCached)) {
+        cached.entries.push(entry)
+      }
+
+      cached.position = position
     }
   }
 
   return cached.entries
 }
 
-function titanEventLogs({
+function* titanEventLogs({
   home,
   logs,
   titanId,
@@ -91,7 +101,7 @@ function titanEventLogs({
   logs: Map<string, CachedLog>
   titanId: string
   cardId?: string
-}): EventLogScope[] {
+}): Generator<void, EventLogScope[]> {
   const view = home.files.segments({ titan: titanId })
 
   if (!view) {
@@ -125,7 +135,7 @@ function titanEventLogs({
           precedence: PRECEDENCE.movedAway,
           scope: task,
           path,
-          entries: cachedLogEntries({
+          entries: yield* cachedLogEntries({
             logs,
             path,
             through: segment.position,
@@ -154,7 +164,7 @@ function titanEventLogs({
     precedence: PRECEDENCE.titan,
     scope: titanId,
     path: titanLog,
-    entries: cachedLogEntries({
+    entries: yield* cachedLogEntries({
       logs,
       path: titanLog,
       through: view.position,
@@ -186,7 +196,7 @@ function titanEventLogs({
       precedence: PRECEDENCE.task,
       scope: task,
       path,
-      entries: cachedLogEntries({
+      entries: yield* cachedLogEntries({
         logs,
         path,
         through: segment.position,
@@ -264,13 +274,13 @@ function indexedEvent({
   }
 }
 
-function refreshEventIndex({
+function* refreshEventIndexSteps({
   titanId,
   cardId,
 }: {
   titanId: string
   cardId?: string
-}): EventIndex {
+}): Generator<void, EventIndex> {
   const finished = startupPhase({
     name: 'events.index',
     titanId,
@@ -284,7 +294,7 @@ function refreshEventIndex({
     home,
     cache,
   )
-  const scopes = titanEventLogs({
+  const scopes = yield* titanEventLogs({
     home,
     logs: cache.logs,
     titanId,
@@ -292,6 +302,7 @@ function refreshEventIndex({
   })
   const { eventIds } = home.read({ titan: titanId }).state
   const references = home.references({ titan: titanId })
+  const revision = references.revision
   const lengths = new Map(scopes.map(log => [
     log.path,
     log.entries.length,
@@ -306,7 +317,7 @@ function refreshEventIndex({
     count,
   ]) => (lengths.get(path) ?? -1) < count)
 
-  if (!index || renumbered || shrunk || index.revision !== references.revision) {
+  if (!index || renumbered || shrunk || index.revision !== revision) {
     index = new EventIndex()
     cache.indexes.set(
       titanId,
@@ -322,6 +333,20 @@ function refreshEventIndex({
 
   for (const log of scopes) {
     for (let at = index.indexedEntryCounts.get(log.path) ?? 0; at < log.entries.length; at += 1) {
+      if (at % INDEX_ROWS_PER_STEP === 0) {
+        index.indexedEntryCounts.set(
+          log.path,
+          at,
+        )
+        yield
+
+        at = index.indexedEntryCounts.get(log.path) ?? at
+
+        if (at >= log.entries.length) {
+          break
+        }
+      }
+
       const entry = log.entries[at]!
       const alreadyNumbered = Object.hasOwn(
         eventIds,
@@ -353,11 +378,25 @@ function refreshEventIndex({
     )
   }
 
-  index.revision = references.revision
+  index.revision = revision
 
   finished()
 
   return index
+}
+
+function refreshEventIndex({ ...selection }: EventSelection): EventIndex {
+  return finishLoading({ steps: refreshEventIndexSteps(selection) })
+}
+
+export async function prepareEvents({ titanId }: { titanId: string }): Promise<void> {
+  if (!openedNativeHome()) {
+    return
+  }
+
+  await finishLoadingAsync({
+    steps: refreshEventIndexSteps({ titanId }),
+  })
 }
 
 const savedEventsWithNativeReferences = ({

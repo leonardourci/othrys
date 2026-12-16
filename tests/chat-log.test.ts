@@ -282,11 +282,7 @@ test.each([
   'a restart recovers an unseen reply once after its owner and a later page were logged (prior recovery: $priorRecovery)',
   async ({ priorRecovery }) => {
     const titan = await othrys.titan()
-    const page = await titan.page()
-    await page.send({
-      name: 'thread',
-      args: ['$titan'],
-    })
+    const migration = await prepareChatMigration({ titanId: titan.id })
     const liveSession = await converse({
       titan,
       turns: [
@@ -296,15 +292,19 @@ test.each([
         },
       ],
     })
-    await until({
-      what: 'the live entries to reach the chat log',
-      check: async () => ((await chat({ titan })).lines ?? []).length === 2,
+    await captureCurrentChat({
+      titanId: titan.id,
+      state: () => loadTitan({ titanId: titan.id }).state,
     })
+    expect(readChat({ titanId: titan.id }).lines).toHaveLength(2)
     const saved = readFileSync(chatLogPath({ titanId: titan.id }))
-    page.close()
 
     if (priorRecovery) {
       await othrys.restart({ restored: titan })
+      await until({
+        what: 'the prior chat recovery to finish',
+        check: migration.recoveryReady,
+      })
     }
 
     const unseen = 'while nobody looked'
@@ -647,16 +647,64 @@ test(
       moved,
       `${session.id}.jsonl`,
     )
-    await othrys.restart({
-      restored: titan,
-      whileStopped: () => {
-        renameSync(
-          original,
-          relocated,
-        )
-        migration.resetBackfill()
-      },
+    const discovering = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const originalReaddir = fs.promises.readdir
+    let paused = false
+    const readdir = vi.spyOn(
+      fs.promises,
+      'readdir',
+    // eslint-disable-next-line othrys/object-params -- readdir owns this callback signature.
+    ).mockImplementation(async (...args) => {
+      if (args[0] === join(
+        folder,
+        'projects',
+      ) && !paused) {
+        paused = true
+        discovering.resolve()
+        await resume.promise
+
+        return []
+      }
+
+      return Reflect.apply(
+        originalReaddir,
+        fs.promises,
+        args,
+      )
     })
+    syncBuiltinESMExports()
+
+    try {
+      await othrys.restart({
+        restored: titan,
+        whileStopped: () => {
+          renameSync(
+            original,
+            relocated,
+          )
+          migration.resetBackfill()
+        },
+      })
+      await discovering.promise
+      expect(readdir).toHaveBeenCalledWith(join(
+        folder,
+        'projects',
+      ))
+      await othrys.restart({ restored: titan })
+      const resuming = backfillChat({
+        titanId: titan.id,
+        state: () => loadTitan({ titanId: titan.id }).state,
+      })
+      resume.resolve()
+      await resuming
+      expect(chatRowsReady({ titanId: titan.id })).toBe(true)
+    } finally {
+      resume.resolve()
+      readdir.mockRestore()
+      syncBuiltinESMExports()
+    }
+
     await until({
       what: 'the backfill to find the moved transcript',
       check: async () => migration.recoveryReady()
@@ -822,6 +870,60 @@ test(
       n: 1,
     })
     expect(words({ output: log })[1]).toBe(long)
+  },
+)
+
+test(
+  'history import lets queued owner work run before it finishes merging the saved rows',
+  async () => {
+    const titan = await othrys.titan()
+    const file = join(
+      chatDir({ titanId: titan.id }),
+      'yielding-history.jsonl',
+    )
+    const entries: ChatInput[] = Array.from(
+      { length: 1000 },
+      (
+        _,
+        index,
+      ) => ({
+        id: `yielding-${index}`,
+        at: '2026-03-01T00:00:00.000Z',
+        kind: 'agent',
+        text: `Saved reply ${index} ${'x'.repeat(1024)}`,
+      }),
+    )
+    await stageChat({
+      titanId: titan.id,
+      file,
+      entries,
+    })
+    let ownerWorkRan = false
+    let merged = 0
+    let rowsWhenOwnerRan = 0
+    const result = await commitHistory({
+      titanId: titan.id,
+      staged: [file],
+      restoreLine: ({ line }) => {
+        merged++
+
+        if (merged === 1) {
+          setImmediate(() => {
+            ownerWorkRan = true
+            rowsWhenOwnerRan = merged
+          })
+        }
+
+        return line
+      },
+    })
+    expect(ownerWorkRan).toBe(true)
+    expect(rowsWhenOwnerRan).toBeLessThan(entries.length)
+    expect(result).toEqual({
+      expected: 1000,
+      written: 1000,
+    })
+    expect(readChat({ titanId: titan.id }).lines.at(-1)?.text).toBe(entries[999].text)
   },
 )
 

@@ -1,8 +1,8 @@
 import { setImmediate as immediate } from 'node:timers/promises'
-import { replaceFile, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
-import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { removeAbandonedSpoolFiles, replaceFile, spoolDir, spoolFiles, spoolNames, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
+import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
 import { readSnapshot, writeSnapshot } from '#store/snapshot.ts'
@@ -836,5 +836,102 @@ test.each([
         },
       )
     }
+  },
+)
+
+test(
+  'the spool lists its events oldest first, ignores hidden files, clears abandoned temporary files and reads as empty when missing',
+  ({ onTestFinished }) => {
+    const dir = folder()
+    onTestFinished(() => rmSync(
+      dir,
+      { recursive: true },
+    ))
+    expect(spoolFiles({ dir })).toEqual([])
+    expect(removeAbandonedSpoolFiles({ dir })).toBe(0)
+
+    const spool = spoolDir({ dir })
+    mkdirSync(spool)
+    const now = Date.parse(AT)
+    const minute = 60_000
+    const clock = vi.spyOn(
+      Date,
+      'now',
+    ).mockReturnValue(now)
+    onTestFinished(() => {
+      clock.mockRestore()
+    })
+
+    const ages = {
+      'b.json': 2000,
+      'a.json': 1000,
+      '.hidden.json': 0,
+      'invalid.json.rejected': minute + 1000,
+      '.tmp-old': minute + 1000,
+      '.tmp-cutoff': minute,
+      '.tmp-new': 0,
+    }
+
+    for (const [
+      name,
+      age,
+    ] of Object.entries(ages)) {
+      const file = join(
+        spool,
+        name,
+      )
+      const at = new Date(now - age)
+      writeFileSync(
+        file,
+        '{}',
+      )
+      utimesSync(
+        file,
+        at,
+        at,
+      )
+    }
+
+    const names = spoolNames({ dir })
+
+    expect(removeAbandonedSpoolFiles({
+      dir,
+      names,
+    })).toBe(1)
+    expect(existsSync(join(
+      spool,
+      '.tmp-old',
+    ))).toBe(false)
+    expect(existsSync(join(
+      spool,
+      '.tmp-new',
+    ))).toBe(true)
+    expect(existsSync(join(
+      spool,
+      'invalid.json.rejected',
+    ))).toBe(true)
+    expect(spoolFiles({
+      dir,
+      names,
+    }).map(file => basename(file))).toEqual([
+      'b.json',
+      'a.json',
+    ])
+  },
+)
+
+test(
+  'a file in place of the spool directory surfaces a listing error',
+  ({ onTestFinished }) => {
+    const dir = folder()
+    onTestFinished(() => rmSync(
+      dir,
+      { recursive: true },
+    ))
+    writeFileSync(
+      spoolDir({ dir }),
+      '',
+    )
+    expect(() => spoolFiles({ dir })).toThrow()
   },
 )
