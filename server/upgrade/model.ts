@@ -13,10 +13,22 @@ export const RESTART_SUGGESTION: Suggestion = {
 
 export const restartCommand = ({ text }: { text: string }) => text.trim() === RESTART_COMMAND
 
+export const CHANGELOG_COMMAND = '/changelog'
+
+export const CHANGELOG_SUGGESTION: Suggestion = {
+  command: CHANGELOG_COMMAND,
+  description: 'Show the latest Othrys release notes in the chat.',
+  source: 'Built-in',
+  kind: 'command',
+}
+
+export const changelogCommand = ({ text }: { text: string }) => text.trim() === CHANGELOG_COMMAND
+
 export const isServerCommand = ({ item }: { item?: Suggestion }): boolean =>
   item?.kind === 'command' && [
     UPGRADE_COMMAND,
     RESTART_COMMAND,
+    CHANGELOG_COMMAND,
   ].includes(item.command)
 
 export const UPGRADE_SUGGESTION: Suggestion = {

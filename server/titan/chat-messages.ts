@@ -5,7 +5,7 @@ import type { TitanMessage } from './model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 import { withoutInjected } from '#oracle/text.ts'
 import { TITAN_CARD } from './identity.ts'
-import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
+import { changelogCommand, restartCommand, upgradeCommand } from '#upgrade/model.ts'
 
 // One of the owner's messages shown in the thread.
 interface Owned {
@@ -462,9 +462,9 @@ export function messageReceipts({
     entry,
   } of owned.toReversed()) {
     entry.sent = message.at
-    // Othrys runs /restart and /upgrade itself, so they never reach the harness.
+    // Othrys runs /restart, /upgrade and /changelog itself, so they never reach the harness.
     const othrysCommand = restartCommand({ text: message.text })
-      || upgradeCommand({ text: message.text })
+      || upgradeCommand({ text: message.text }) || changelogCommand({ text: message.text })
 
     if (othrysCommand) {
       continue

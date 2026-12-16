@@ -5,6 +5,7 @@ import { createDigestContext } from './digest-context.ts'
 import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
+import { changelogText, releasesSince } from '#upgrade/release-notes.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
@@ -43,7 +44,7 @@ import { startupGrowthCheck } from '#memory/growth.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
-import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
+import { changelogCommand, restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
 import { accountFor, harnessAccount } from '#workers/account-choice.ts'
 import { moveNativeSession } from '#workers/session-move.ts'
@@ -410,6 +411,28 @@ export function createTitanTurns({
     }
   }
 
+  // The latest release notes as a chat message; its id also marks the owner's /changelog message as taken.
+  const postChangelog = async ({ id }: { id: string }) => {
+    let notes: string
+
+    try {
+      notes = changelogText({
+        releases: await releasesSince({ since: undefined }),
+        agents: false,
+      }) || 'There are no release notes yet.'
+    } catch (error) {
+      notes = `Could not read the release notes: ${(error as Error).message}`
+    }
+
+    await titanNotice({
+      titanId,
+      id: `${id}:hosted`,
+      at: at(),
+      text: notes,
+      plain: true,
+    })
+  }
+
   const titan: Host['titan'] = async ({
     text,
     original,
@@ -428,6 +451,12 @@ export function createTitanTurns({
     if (ownerActor({ actor }) && restartCommand({ text })) {
       await upgrades.restart({ id })
       queued()
+
+      return { state: 'queued' }
+    }
+
+    if (ownerActor({ actor }) && changelogCommand({ text })) {
+      await postChangelog({ id })
 
       return { state: 'queued' }
     }

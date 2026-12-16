@@ -3,7 +3,7 @@ import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#titan/chat-queue.ts'
 import { compactCommand } from '#workers/compact-command.ts'
-import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
+import { changelogCommand, restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { nativeIdle } from '#workers/native-session.ts'
 import { toolInstructions, toolEnvironment } from '#workers/tools.ts'
@@ -109,7 +109,7 @@ const workersWithBackground = () => Object.fromEntries([...backgroundChecks].map
   ]) => tasks.length))
 
 const othrysCommand = ({ text }: { text: string }) => compactCommand({ text })
-  || restartCommand({ text }) || upgradeCommand({ text })
+  || restartCommand({ text }) || upgradeCommand({ text }) || changelogCommand({ text })
 
 export function createHost({
   titanId,
