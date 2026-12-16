@@ -96,7 +96,7 @@ export const TASK_OPTIONS: Options = {
   check: { type: 'boolean' },
   via: { type: 'string' },
   command: { type: 'string' },
-  rule: { type: 'string' },
+  level: { type: 'string' },
   model: { type: 'string' },
   effort: { type: 'string' },
   fast: { type: 'string' },

@@ -37,7 +37,11 @@ function chooseWait({ values }: { values: Values }): Wait | undefined {
   }
 
   const wait = given[0]
-  const startFlag = START_FLAGS.find(name => values[name] !== undefined)
+  const startFlag = START_FLAGS.find(name => {
+    const queueFallbackLevel = wait === 'queue' && name === 'level'
+
+    return values[name] !== undefined && !queueFallbackLevel
+  })
 
   if (wait && startFlag) {
     throw new TitanError({

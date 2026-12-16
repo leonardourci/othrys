@@ -214,7 +214,7 @@ async function hostedOffers({
 
 const START_FLAG_NAMES = {
   via: '--via',
-  rule: '--rule',
+  level: '--level',
   harness: '--harness',
   override: '--account, --model, --effort or --fast',
   tools: '--tool',
@@ -411,7 +411,7 @@ export async function startTask({
   titanId,
   task,
   via,
-  rule,
+  level,
   harness,
   override,
   tools,
@@ -429,7 +429,7 @@ export async function startTask({
   inputId?: string
   commandName?: string
   via?: string
-  rule?: string
+  level?: string
   harness?: string
   override?: Override
   tools?: string[]
@@ -492,7 +492,7 @@ export async function startTask({
       unapplied: unappliedFlags({
         given: {
           via,
-          rule,
+          level,
           harness,
           override,
           tools,
@@ -558,7 +558,7 @@ export async function startTask({
       const { dispatch: effective } = effectiveDispatch()
       const list = harness ? startCandidates({
         dispatch: effective,
-        rule,
+        level,
         harness,
         override,
       }) ?? []
@@ -571,7 +571,7 @@ export async function startTask({
         }))
           : ruleCandidates({
             dispatch: effective,
-            rule,
+            level,
           }) ?? []
 
       const named = list.filter(c => (!harness || c.harness === harness)
@@ -586,7 +586,8 @@ export async function startTask({
           state: loadTitan({ titanId }).state,
           name: card.project,
         }),
-        rule,
+        level,
+        titanId,
         harness,
         override,
         offers,
@@ -662,7 +663,7 @@ export async function startTask({
     return await guided({
       started: {
         ...started,
-        rule: dispatch?.rule,
+        level: dispatch?.level,
       },
       unqueued,
     })

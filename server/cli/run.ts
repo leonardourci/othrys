@@ -25,7 +25,8 @@ import { agentNotices } from '#titan/titan-session.ts'
 
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
-othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--no-start]
+othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--level <level>] [--behind <task>] [--no-start]
+othrys task start <task> --level <level>
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
@@ -61,10 +62,10 @@ othrys changelog [--since <version>] [--agents]
   Prints the latest release notes, or with --since every release after that version;
   --agents prints only their For agents sections.
 
-Task creation starts its worker. Use --harness, --account, --model, --effort,
---fast or --rule to choose its settings. With neither --project nor
---folder, the worker starts in scratch. Attach a repository or plain folder later
-with task project <task> --project <name|path>.
+To start a worker, pass --level simple, medium, hard or premium, or choose
+--harness, --account or --model. Adjust the choice with --effort or --fast.
+With neither --project nor --folder, the worker starts in scratch. Attach a
+repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
 message that needs the owner's reply. --file <path|-> reads message text.
 Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
@@ -96,7 +97,8 @@ const CREATE_OPTIONS: Options = {
   model: { type: 'string' },
   effort: { type: 'string' },
   fast: { type: 'string' },
-  rule: { type: 'string' },
+  level: { type: 'string' },
+  behind: { type: 'string' },
   folder: { type: 'string' },
   'in-place': { type: 'boolean' },
   'no-start': { type: 'boolean' },
@@ -109,6 +111,7 @@ const ROUTES: Record<string, {
   task: {
     run: taskCommand,
     actions: [
+      'start',
       'hide',
       'unhide',
       'merge',
@@ -207,6 +210,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
       worker: output.worker,
       code: output.code,
       blocker: output.blocker,
+      help: output.help,
       notices: output.notices,
     }
   }
@@ -482,7 +486,9 @@ export async function runCli({
       })
       : await withCommandNotices({ run: () => execute({ argv: args }) })
 
-    if (output && typeof output === 'object' && !Array.isArray(output)) {
+    const blockedCreate = requestInvocation().name === 'task create' && output && typeof output === 'object' && 'blocker' in output && output.blocker
+
+    if (!blockedCreate && output && typeof output === 'object' && !Array.isArray(output)) {
       output = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'help'))
     }
 
@@ -502,9 +508,12 @@ export async function runCli({
     const message = error instanceof Error ? error.message : String(error)
     const exitCode = code === 'VALIDATION_ERROR' ? 2 : 1
     recordExitCode({ code: exitCode })
+    const help = error instanceof TitanError && requestInvocation().name === 'task start' ? error.help : []
+    const guidance = help.length ? `\n${help.join('\n')}` : ''
     stderr.write(json ? `${JSON.stringify({
       error: message,
       code,
-    })}\n` : `${code}: ${message}\n`)
+      help: help.length ? help : undefined,
+    })}\n` : `${code}: ${message}${guidance}\n`)
   }
 }
