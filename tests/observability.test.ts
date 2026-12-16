@@ -1136,5 +1136,16 @@ test(
     })
     expect(built.count).toBeGreaterThanOrEqual(0)
     expect(built.ms).toBeGreaterThanOrEqual(0)
+
+    readEvents({ titanId: other.id })
+    const requestId = randomUUID()
+    await withLogRequest({
+      requestId,
+      run: async () => {
+        readEvents({ titanId: other.id })
+        await flushLogs()
+      },
+    })
+    expect(lines().filter(line => line.requestId === requestId && line.operation === 'events.index')).toEqual([])
   },
 )
