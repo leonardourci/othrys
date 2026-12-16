@@ -769,7 +769,11 @@ test(
       { name: 'Automatic Mac app updates' },
     )
     await updates.waitFor({ state: 'visible' })
-    await updates.click()
+
+    if (await updates.getAttribute('aria-checked') !== 'true') {
+      await updates.click()
+    }
+
     await until({
       what: 'Mac updates to save as on',
       check: () => othrys.home().settings.settings.desktopUpdates,
