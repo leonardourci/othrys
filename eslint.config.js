@@ -54,6 +54,7 @@ const CHANGED_UI_FILES = changedFiles()
 const isChanged = CHANGED_UI_FILES.has.bind(CHANGED_UI_FILES)
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
+const PALETTE_COLOR = `(?:(?:${PALETTE})-\\d+|white|black)`
 const COLOR_UTILITIES = 'bg|text|border|border-[xytblrse]|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|divide|accent|caret|decoration|shadow|inset-shadow|drop-shadow|text-shadow|placeholder'
 
 const FIXED_STYLE_VALUE = ':matches([value.type="Literal"], [value.type="UnaryExpression"][value.argument.type="Literal"], [value.type="TemplateLiteral"][value.expressions.length=0])'
@@ -106,7 +107,7 @@ const STANDARD_CLASSES = [
     message: 'Use a size from the type scale: text-meta, text-ui, text-code, text-chat, text-pane or text-workspace.',
   },
   {
-    pattern: `(?:^|:)!?(?:${COLOR_UTILITIES})-(?:(?:${PALETTE})-\\d+|white|black)(?:/.+)?!?$`,
+    pattern: `(?:^|:)!?(?:${COLOR_UTILITIES})-(?:${PALETTE_COLOR}|\\((?:color:)?--color-${PALETTE_COLOR}\\))(?:/.+)?!?$`,
     message: 'Use a color token from the theme, not a Tailwind palette color.',
   },
   {

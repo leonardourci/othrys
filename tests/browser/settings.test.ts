@@ -770,6 +770,10 @@ test(
     )
     await updates.waitFor({ state: 'visible' })
     await updates.click()
+    await until({
+      what: 'Mac updates to save as on',
+      check: () => othrys.home().settings.settings.desktopUpdates,
+    })
     await page.getByRole(
       'button',
       { name: /^Reset all/ },
@@ -806,14 +810,28 @@ test(
       })
       await until({
         what: `the ${theme} theme`,
-        check: () => page.locator('html').getAttribute('data-theme')
-          .then(value => value === theme),
+        check: async () => await page.locator('html').getAttribute('data-theme') === theme,
       })
       await page.mouse.move(
         1,
         1,
       )
       const resting = await colors()
+      const primary = await page.evaluate(() => {
+        const sample = document.createElement('span')
+        sample.style.backgroundColor = 'var(--color-gold-fill)'
+        sample.style.color = 'var(--color-gold-ink)'
+        document.body.append(sample)
+        const style = getComputedStyle(sample)
+        const expected = {
+          fill: style.backgroundColor,
+          label: style.color,
+        }
+        sample.remove()
+
+        return expected
+      })
+      expect(resting).toEqual(primary)
       await confirm.hover()
       expect(await confirm.evaluate(element => element.matches(':hover'))).toBe(true)
       expect(await colors()).toEqual(resting)

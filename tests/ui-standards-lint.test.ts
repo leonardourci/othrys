@@ -117,6 +117,17 @@ test(
 )
 
 test(
+  'palette colors cannot bypass the theme through Tailwind CSS variable shorthand',
+  async () => {
+    const messages = await messagesFor({
+      source: 'export const Probe = () => <div className="hover:bg-(--color-red-500)/50" />',
+    })
+
+    expect(messages).toMatch(/color token/)
+  },
+)
+
+test(
   'changed UI files reject pointer hover handlers in JSX spreads, custom weights and custom easing',
   async () => {
     const messages = await messagesFor({
