@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -1714,6 +1714,21 @@ test.each([
     const reply = `${paragraph}\n\n\`\`\`text\nEND_NATIVE_REPLY\n\`\`\``
     const identities: string[] = []
 
+    const replyMetadata = async ({ bubble }: { bubble: Locator }) => {
+      const row = bubble.locator('..')
+      expect(await row.locator('time').count()).toBe(1)
+      const at = await row.locator('time').getAttribute('datetime')
+      expect.assert(at)
+      expect(Number.isNaN(Date.parse(at))).toBe(false)
+      expect(await row.getByRole(
+        'button',
+        {
+          name: 'Copy reply',
+          exact: true,
+        },
+      ).isVisible()).toBe(true)
+    }
+
     for (const scope of [
       'Titan conversation',
       'Task native-replies conversation',
@@ -1760,6 +1775,7 @@ test.each([
         await send({ text })
         const partial = conversation.locator('[data-entry-id][data-streaming]').filter({ hasText: 'Native reply' })
         await partial.waitFor()
+        await replyMetadata({ bubble: partial })
         const id = await partial.getAttribute('data-entry-id')
         expect(id).toBeTruthy()
         expect(identities).not.toContain(id)
@@ -1777,6 +1793,7 @@ test.each([
           check: async () => await saved.getAttribute('data-streaming') === null,
         })
         expect(await mounted.evaluate(({ isConnected }) => isConnected)).toBe(true)
+        await replyMetadata({ bubble: saved })
         const copies = conversation.locator('[data-entry-id]').filter({ hasText: paragraph })
         const perTurn = harness === 'claude' ? 2 : 1
         expect(await copies.count()).toBe((text === 'First native request' ? 1 : 2) * perTurn)
@@ -1808,6 +1825,9 @@ test.each([
           { exact: true },
         )
         .waitFor()
+      await replyMetadata({
+        bubble: page.locator(`[data-titan-workspace][data-active=true] [data-entry-id="${id}"]`),
+      })
       expect((await page.locator(`[data-titan-workspace][data-active=true] [data-entry-id="${id}"] pre code`)
         .textContent())?.trim()).toBe('END_NATIVE_REPLY')
     }
