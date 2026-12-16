@@ -95,7 +95,7 @@ export function TitanHead({
             />
           ) : <Icon name={icon} size={ICON_SIZE.brand} />}
           <Button
-            className="titan-title -ml-1.5 min-h-0 min-w-0 justify-start px-1.5 py-0.5 text-size-inherit"
+            className="titan-title -ml-1.5 min-h-0 min-w-0 justify-start px-1.5 py-0.5 text-inherit-size"
             disabled={!canEdit}
             title="Click to edit"
             aria-label={`Edit ${titanTitle({ name })}`}

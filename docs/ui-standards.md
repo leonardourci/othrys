@@ -2,7 +2,7 @@
 
 Reuse tokens from `@theme` in `ui/src/index.css` and controls from `ui/src/shared/ui/` across the browser, Mac app and Android shell.
 
-ESLint checks type sizes, weights, colors, transition timing, hover handlers and icon imports in every `.ts` and `.tsx` file under `ui/`. It applies to the chat folder (`ui/src/titan/`) like the rest, with no exemption.
+ESLint checks class order, arbitrary values, inline styles, DOM style access, type sizes, weights, colors, transition timing, hover handlers and icon imports throughout `ui/`, including chat.
 
 | Standard | Rule | Enforced by |
 | --- | --- | --- |

@@ -9,8 +9,7 @@ import { COMMENT_FOCUS, COMMENT_REVEAL } from './comment-motion.ts'
 import { revealComment } from './comment-reveal.ts'
 import { runtimeStyle, applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
-// An empty value removes the property.
-const CLEARED = ''
+const REMOVE_PROPERTY = ''
 
 type Rect = {
   top: number
@@ -220,7 +219,7 @@ export function CommentAnnotations({
         delete card.dataset.jump
         applyRuntimeStyle({
           element: card,
-          values: { commentJumpDuration: CLEARED },
+          values: { commentJumpDuration: REMOVE_PROPERTY },
         })
       }
     },
@@ -420,10 +419,10 @@ export function CommentAnnotations({
       ) => (
         <span
           key={`${jump.key}-${index}`}
-          className="comment-jump absolute z-1 rounded-preview bg-(--comment-jump-highlight) animation-comment-jump motion-reduce:animate-none motion-reduce:opacity-50"
+          className="comment-jump absolute z-1 animate-comment-jump rounded-preview bg-(--comment-jump-highlight) motion-reduce:animate-none motion-reduce:opacity-50"
           style={runtimeStyle({
             ...rect,
-            animationDuration: `${motionDuration({ speed: 'ambient' })}ms`,
+            commentJumpDuration: `${motionDuration({ speed: 'ambient' })}ms`,
           })}
           aria-hidden="true"
         />

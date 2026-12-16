@@ -599,7 +599,7 @@ export const TitanChat = memo(function TitanChat({
         editTitan={editTitan}
         connected={connected}
       >
-        {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-normal font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
+        {down && <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>}
       </TitanHead>
       <TraceTexts.Provider value={readTraces}>
         <Chat

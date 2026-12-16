@@ -228,8 +228,8 @@ function Code({
 
   return (
     <div className="code-block mx-0 my-(--block-gap) min-w-0 rounded-md border border-line bg-background [.card_&]:my-1">
-      {lang && <span className="code-language block px-2.5 pt-1.5 pb-0 font-mono text-meta leading-normal font-normal text-muted not-italic">{lang}</span>}
-      <pre className="m-0 max-w-full overflow-auto p-2.5 font-mono text-code leading-(--chat-line) font-normal whitespace-pre not-italic [.card_&]:p-1.5 [.card_&]:text-size-inherit [.card_&]:leading-compact">
+      {lang && <span className="code-language block px-2.5 pt-1.5 pb-0 font-mono text-meta leading-browser font-normal text-muted not-italic">{lang}</span>}
+      <pre className="m-0 max-w-full overflow-auto p-2.5 font-mono text-code leading-(--chat-line) font-normal whitespace-pre not-italic [.card_&]:p-1.5 [.card_&]:text-inherit-size [.card_&]:leading-compact">
         <ProseCode block><ChatTokenText text={text} code /></ProseCode>
       </pre>
     </div>

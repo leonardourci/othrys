@@ -10,5 +10,5 @@ export function ProseCode({
 }: ComponentProps<'code'> & { block?: boolean }) {
   const appearance = block ? 'bg-transparent p-0' : 'rounded-preview bg-raised px-1 py-px'
 
-  return <code {...props} className={`font-mono text-code leading-normal font-normal not-italic [.card_&]:text-prose-card-code ${appearance}`} />
+  return <code {...props} className={`font-mono text-code leading-browser font-normal not-italic [.card_&]:text-prose-card-code ${appearance}`} />
 }
