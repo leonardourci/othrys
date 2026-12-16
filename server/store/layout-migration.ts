@@ -617,9 +617,10 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   })
 
   for (const item of manifest.items) {
-    const task = loaded.get(item.titan)?.tasks[item.task]
+    const titan = loaded.get(item.titan)
+    const task = titan?.tasks[item.task]
 
-    if (!task || task.issue) {
+    if (titan?.titan.issue || !task || task.issue) {
       problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
     } else if (!sameLog({
       home,

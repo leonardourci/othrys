@@ -456,6 +456,30 @@ test(
 )
 
 test(
+  'a corrupt Titan log blocks the switch even when its task logs load',
+  () => {
+    const home = oldHome()
+    const log = join(
+      home,
+      'titans/a/titan.log',
+    )
+    writeFileSync(
+      log,
+      `broken\n${readFileSync(
+        log,
+        'utf8',
+      )}`,
+    )
+
+    expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
+  },
+)
+
+test(
   'a task copied without a matching Titan log cannot switch the home',
   () => {
     const home = oldHome()

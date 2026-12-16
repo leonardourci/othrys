@@ -14,7 +14,8 @@ interface Placed {
   titan: string
 }
 
-const indexes = new Map<string, Map<string, Placed>>()
+type TaskIndex = Map<string, Placed | undefined>
+const indexes = new Map<string, TaskIndex>()
 
 export const projectFolderName = ({ name }: { name: string }) => name.toLowerCase().replace(
   /[^a-z0-9]+/g,
@@ -107,14 +108,20 @@ function firstLine({ path }: { path: string }): string {
 }
 
 function ownerOf({ dir }: { dir: string }): string | undefined {
-  try {
-    const saved = readFileSync(
-      join(
-        dir,
-        OWNER_FILE,
-      ),
+  const owner = join(
+    dir,
+    OWNER_FILE,
+  )
+  const entry = lstatSync(
+    owner,
+    { throwIfNoEntry: false },
+  )
+
+  if (entry) {
+    const saved = entry.isFile() ? readFileSync(
+      owner,
       'utf8',
-    ).trim()
+    ).trim() : ''
 
     if (TITAN_ID.test(saved)) {
       return saved
@@ -124,10 +131,6 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
       code: 'LOG_CORRUPT',
       message: `Invalid task owner in ${dir}`,
     })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error
-    }
   }
 
   const path = join(
@@ -136,6 +139,13 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
   )
 
   try {
+    if (!lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )?.isFile()) {
+      return undefined
+    }
+
     const titan = JSON.parse(firstLine({ path }))?.event?.titanId
 
     if (typeof titan === 'string' && TITAN_ID.test(titan)) {
@@ -180,8 +190,7 @@ export function indexTaskFolders({
   sync?: boolean
 }): void {
   const root = resolve(home)
-  const found = new Map<string, Placed>()
-  const seen = new Set<string>()
+  const found: TaskIndex = new Map()
   const projects = join(
     root,
     'projects',
@@ -226,25 +235,22 @@ export function indexTaskFolders({
         continue
       }
 
-      if (seen.has(task)) {
+      if (found.has(task)) {
         throw new TitanError({
           message: `task id in two folders: ${task}`,
           code: 'CONFLICT',
         })
       }
 
-      seen.add(task)
       const titan = ownerOf({ dir }) ?? ideasOwner({ parent })
 
-      if (titan) {
-        found.set(
-          task,
-          {
-            dir,
-            titan,
-          },
-        )
-      }
+      found.set(
+        task,
+        titan ? {
+          dir,
+          titan,
+        } : undefined,
+      )
     }
   }
 
@@ -254,7 +260,7 @@ export function indexTaskFolders({
   )
 }
 
-function indexOf({ home }: { home: string }): Map<string, Placed> {
+function indexOf({ home }: { home: string }): TaskIndex {
   const root = resolve(home)
   const existing = indexes.get(root)
 
@@ -262,7 +268,7 @@ function indexOf({ home }: { home: string }): Map<string, Placed> {
     return existing
   }
 
-  const created = new Map<string, Placed>()
+  const created: TaskIndex = new Map()
   indexes.set(
     root,
     created,
@@ -298,6 +304,14 @@ export function placeTask({
   )
 }
 
+export const hasTaskFolder = ({
+  home,
+  task,
+}: {
+  home: string
+  task: string
+}): boolean => indexes.get(resolve(home))?.has(task) ?? false
+
 export const indexedTaskFolder = ({
   home,
   task,
@@ -323,7 +337,7 @@ export const indexedTasksOf = ({
 }): string[] => [...indexes.get(resolve(home)) ?? []]
   .filter(([
     , placed,
-  ]) => placed.titan === titan)
+  ]) => placed?.titan === titan)
   .map(([task]) => task)
 
 export const taskFolderIn = ({

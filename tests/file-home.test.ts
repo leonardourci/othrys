@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -680,6 +680,45 @@ test(
 )
 
 test(
+  'a link to another task cannot supply the owner file',
+  () => {
+    const home = twoTitans()
+    const parent = join(
+      home,
+      'projects/project/tasks',
+    )
+
+    for (const task of [
+      'first',
+      'second',
+    ]) {
+      seed({
+        home,
+        dir: ['projects/project/tasks'],
+        id: task,
+        titan: 'a',
+      })
+    }
+
+    writeFileSync(
+      join(
+        parent,
+        'first/owner',
+      ),
+      'b\n',
+    )
+    symlinkSync(
+      '../first/owner',
+      join(
+        parent,
+        'second/owner',
+      ),
+    )
+    expect(() => readHomeFiles({ home })).toThrow(/Invalid task owner/)
+  },
+)
+
+test(
   'tasks under a project belong to the Titan their owner file or created fact names',
   () => {
     const home = twoTitans()
@@ -758,6 +797,13 @@ test(
     expect(Object.keys(titans.get('b')?.tasks ?? {})).toEqual([])
     expect(Object.keys(titans.get('a')?.tasks ?? {})).toEqual(['unreadable'])
     expect(titans.get('a')?.tasks.unreadable?.issue).toBeDefined()
+    expect(() => createTaskFiles({
+      home,
+      titan: 'b',
+      task: 'nobody',
+      entries: [created({ id: 'nobody' })],
+    })).toThrow(/already exists/)
+    expect(readHomeFiles({ home }).get('b')?.tasks.nobody).toBeUndefined()
   },
 )
 

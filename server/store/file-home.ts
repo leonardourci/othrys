@@ -6,7 +6,7 @@ import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition 
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
-import { COMPONENT, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, placeTask, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
+import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, placeTask, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
 
 export { COMPONENT }
 const EMPTY: LogPosition = {
@@ -307,7 +307,7 @@ export function createTaskFiles({
     }),
   })
 
-  if (indexedTaskFolder({
+  if (hasTaskFolder({
     home,
     task,
   })) {
