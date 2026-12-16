@@ -1,4 +1,6 @@
-import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createStore, useStore, type StoreApi } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { ReferenceBadge } from '#web-titan/reference-badge.tsx'
 import { CHIP_SPACE } from '#web-titan/draft.ts'
@@ -24,11 +26,13 @@ export interface TaskReferenceData {
 
 type OpenTask = ({ id }: { id: string }) => void
 
-// Changes only with the ids and titles, so a status flip redraws its chips and not every message's text.
+interface TaskReferenceState {
+  references?: Record<string, TaskReferenceData>
+}
+
+const emptyReferences = createStore<TaskReferenceState>(() => ({}))
 const TaskReferences = createContext<{
-  read({ id }: { id: string }): TaskReferenceData | undefined
-  // eslint-disable-next-line othrys/object-params -- useSyncExternalStore owns the subscribe signature.
-  subscribe(listener: () => void): () => void
+  store: StoreApi<TaskReferenceState>
   openTask?: OpenTask
   names: Map<string, string>
   pattern?: RegExp
@@ -41,28 +45,26 @@ function nameIndex({ titles }: { titles: string }) {
     id,
     id,
   ]))
-  const byTitle = new Map<string, string[]>()
+  const uniqueTitleIds = new Map<string, string | undefined>()
 
   for (const [
     id,
     title,
   ] of entries) {
-    const matches = byTitle.get(title) ?? []
-    matches.push(id)
-    byTitle.set(
+    uniqueTitleIds.set(
       title,
-      matches,
+      uniqueTitleIds.has(title) ? undefined : id,
     )
   }
 
   for (const [
     title,
-    ids,
-  ] of byTitle) {
-    if (title && ids.length === 1 && !names.has(title)) {
+    id,
+  ] of uniqueTitleIds) {
+    if (title && id !== undefined && !names.has(title)) {
       names.set(
         title,
-        ids[0]!,
+        id,
       )
     }
   }
@@ -97,10 +99,7 @@ export function TaskReferencesProvider({
 }) {
   const parent = useContext(TaskReferences)
   const current = useRef(openTask)
-  const store = useRef({
-    references,
-    listeners: new Set<() => void>(),
-  }).current
+  const [store] = useState(() => createStore<TaskReferenceState>(() => ({ references })))
   useLayoutEffect(
     () => {
       current.current = openTask
@@ -109,11 +108,7 @@ export function TaskReferencesProvider({
   )
   useLayoutEffect(
     () => {
-      store.references = references
-
-      for (const listener of store.listeners) {
-        listener()
-      }
+      store.setState({ references })
     },
     [
       store,
@@ -136,18 +131,7 @@ export function TaskReferencesProvider({
 
       return {
         ...nameIndex({ titles }),
-        read: ({ id }: { id: string }) => store.references && Object.hasOwn(
-          store.references,
-          id,
-        ) ? store.references[id] : undefined,
-        // eslint-disable-next-line othrys/object-params -- useSyncExternalStore owns the subscribe signature.
-        subscribe: (listener: () => void) => {
-          store.listeners.add(listener)
-
-          return () => {
-            store.listeners.delete(listener)
-          }
-        },
+        store,
         openTask: canOpen ? ({ id }: { id: string }) => current.current?.({ id }) : undefined,
       }
     },
@@ -180,8 +164,6 @@ export function TaskReferenceText({ text }: { text: string }) {
   })
 }
 
-const ignoreSubscription = () => () => {}
-
 export function TaskReference({
   id,
   children,
@@ -197,9 +179,12 @@ export function TaskReference({
 }) {
   const context = useContext(TaskReferences)
   const savedLabels = useContext(SavedTaskLabels)
-  const reference = useSyncExternalStore(
-    context?.subscribe ?? ignoreSubscription,
-    () => context?.read({ id }),
+  const reference = useStore(
+    context?.store ?? emptyReferences,
+    useShallow(({ references }: TaskReferenceState) => references && Object.hasOwn(
+      references,
+      id,
+    ) ? references[id] : undefined),
   )
   const open = context ? context.openTask : openTask
   const savedTitle = savedLabels ? savedLabel : undefined
