@@ -21,11 +21,13 @@ export function agentActivity({
   cards,
   sessions,
   sessionsWithWorkingChild,
+  ownSessionOnly = false,
 }: {
   card: Card
   cards?: Record<string, Card>
   sessions?: Record<string, AgentSession>
   sessionsWithWorkingChild?: ReadonlySet<string>
+  ownSessionOnly?: boolean
 }): 'working' | 'finished' | 'stopped' | undefined {
   const agent = card.agent
 
@@ -46,7 +48,7 @@ export function agentActivity({
   const observedChildWorking = sessions
     ? (sessionsWithWorkingChild ?? findSessionsWithWorkingChild({ sessions })).has(parent)
     : card.facts?.childWorking ?? childSeen()
-  const childWorking = !agent.agentId && observedChildWorking
+  const childWorking = !agent.agentId && !ownSessionOnly && observedChildWorking
 
   if (activity === 'working' || childWorking) {
     return 'working'

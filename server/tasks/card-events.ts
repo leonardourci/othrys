@@ -1,4 +1,4 @@
-import { applySessionFacts, isSessionSource } from '#workers/session-facts.ts'
+import { applySessionFacts, endChildSessions, isSessionSource } from '#workers/session-facts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { observeSession, sessionByRef, sessionId } from '#workers/session-attachments.ts'
@@ -9,6 +9,7 @@ import { SESSION_TITLE } from './model.ts'
 import { isStaleSource, sameSource, offerTitle, wouldCycle } from './events.ts'
 import { isStaleLink } from '#tasks/delivery/events.ts'
 import { applyOutcome } from '#tasks/delivery/outcome-reducer.ts'
+import { completedOutcome } from '#tasks/delivery/model.ts'
 
 export function applyCardEvent({
   state,
@@ -315,6 +316,17 @@ export function applyCardEvent({
         card,
         event,
       })
+
+      if (completedOutcome({ outcome: card.outcome })) {
+        for (const id of card.sessionIds ?? []) {
+          endChildSessions({
+            state,
+            root: id,
+            at: event.at,
+            seq: event.seq,
+          })
+        }
+      }
     }
   }
 
