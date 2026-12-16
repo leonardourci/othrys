@@ -275,6 +275,7 @@ function refreshEventIndex({
     name: 'events.index',
     titanId,
   })
+  const indexStarted = performance.now()
   const home = nativeHome()
   const cache = homes.get(home) ?? {
     logs: new Map<string, CachedLog>(),
@@ -306,7 +307,10 @@ function refreshEventIndex({
     count,
   ]) => (lengths.get(path) ?? -1) < count)
 
-  if (!index || renumbered || shrunk || index.revision !== references.revision) {
+  const rebuild = !index ? 'first' : renumbered ? 'renumbered' : shrunk ? 'shrunk'
+    : index.revision !== references.revision ? 'references' : undefined
+
+  if (!index || rebuild) {
     index = new EventIndex()
     cache.indexes.set(
       titanId,
@@ -356,6 +360,22 @@ function refreshEventIndex({
   index.revision = references.revision
 
   finished()
+
+  if (rebuild) {
+    log({
+      operation: 'events.index',
+      name: rebuild,
+      titanId,
+      count: [...index.indexedEntryCounts.values()].reduce(
+        (
+          sum,
+          entries,
+        ) => sum + entries,
+        0,
+      ),
+      ms: performance.now() - indexStarted,
+    })
+  }
 
   return index
 }
