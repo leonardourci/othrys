@@ -864,7 +864,10 @@ export function checkDispatch({
     value: fields.levels,
     catalog,
     accounts,
-    error: ({ segments, problem }) => error({
+    error: ({
+      segments,
+      problem,
+    }) => error({
       segments,
       problem,
     }),

@@ -405,10 +405,12 @@ test(
           hard: {
             ...LEVEL,
             effort: 'turbo',
-            models: [{
-              harness: 'claude',
-              effort: 'high',
-            }],
+            models: [
+              {
+                harness: 'claude',
+                effort: 'high',
+              },
+            ],
           },
         },
         reason: 'needs a default effort',
@@ -447,26 +449,32 @@ test(
 
     expect(savedSettings().dispatch.levels).toEqual(expected)
 
-    for (const { models, effort, reason } of [
-      {
-        models: [],
-        effort: 'high',
-        reason: 'needs at least one model',
-      },
-      {
-        models: LEVEL.models,
-        effort: 'turbo',
-        reason: 'claude takes effort',
-      },
-      {
-        models: [{
-          harness: 'claude' as const,
+    for (const {
+      models,
+      effort,
+      reason,
+    } of [
+        {
+          models: [],
+          effort: 'high',
+          reason: 'needs at least one model',
+        },
+        {
+          models: LEVEL.models,
           effort: 'turbo',
-        }],
-        effort: 'high',
-        reason: 'claude takes effort',
-      },
-    ]) {
+          reason: 'claude takes effort',
+        },
+        {
+          models: [
+            {
+              harness: 'claude' as const,
+              effort: 'turbo',
+            },
+          ],
+          effort: 'high',
+          reason: 'claude takes effort',
+        },
+      ]) {
       editSettings({
         change: ({ document }) => {
           document.dispatch.levels = {
