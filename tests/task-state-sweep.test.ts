@@ -38,7 +38,7 @@ beforeAll(async () => {
 })
 
 test(
-  'a pass that changes no card makes no file calls, a changed card costs its own, and the next sweep puts back a deleted file',
+  'a pass that changes no card makes no file calls, a changed card costs its own, and the next sweep puts back a deleted file in each Titan',
   async () => {
     vi.useFakeTimers({
       toFake: ['Date'],
@@ -48,6 +48,7 @@ test(
       vi.useRealTimers()
     })
     const titan = await app.titan()
+    const tasks: string[] = []
     const paths: string[] = []
 
     for (const title of [
@@ -64,8 +65,10 @@ test(
           title,
         ],
       })
+      const task = created.card.id as string
+      tasks.push(task)
       paths.push(join(
-        taskFolder({ task: created.card.id as string }),
+        taskFolder({ task }),
         'state.md',
       ))
     }
@@ -80,25 +83,46 @@ test(
       args: [
         'task',
         'rename',
-        paths[0]!.split('/').at(-2)!,
+        tasks[0],
         '--title',
         'First renamed',
       ],
     })
     expect(readFileSync(
-      paths[0]!,
+      paths[0],
       'utf8',
     )).toContain('First renamed')
     expect(stats.states).toBeLessThan(paths.length)
 
-    rmSync(paths[1]!)
+    const other = await app.titan()
+    const otherCreated = await other.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Other Titan task',
+      ],
+    })
+    const otherPath = join(
+      taskFolder({ task: otherCreated.card.id as string }),
+      'state.md',
+    )
+
+    rmSync(paths[1])
+    rmSync(otherPath)
     home.writeTaskStatesNow({ titan: titan.id })
-    expect(() => readFileSync(paths[1]!)).toThrow()
+    expect(() => readFileSync(paths[1])).toThrow()
     vi.setSystemTime(Date.now() + 61_000)
     home.writeTaskStatesNow({ titan: titan.id })
+    home.writeTaskStatesNow({ titan: other.id })
     expect(readFileSync(
-      paths[1]!,
+      paths[1],
       'utf8',
     )).toContain('Second')
+    expect(readFileSync(
+      otherPath,
+      'utf8',
+    )).toContain('Other Titan task')
   },
 )
