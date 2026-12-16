@@ -145,5 +145,9 @@ test(
     })
     expect(context).toContain(taskLog)
     expect(context).toContain(workerLog)
+
+    const generic = recordContext({ titanId: 'file-reads' })
+    expect(generic).toContain('projects/<project>/tasks/<task>/state.md')
+    expect(generic).toContain('ideas/<task>')
   },
 )

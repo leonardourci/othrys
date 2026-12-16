@@ -26,8 +26,10 @@ export function recordFiles({
     titan: titanId,
     task,
   }) : join(
-    dir,
-    'ideas',
+    home,
+    'projects',
+    '<project>',
+    'tasks',
     '<task>',
   )
 
@@ -64,5 +66,12 @@ export function recordContext({
     task,
   })
 
-  return `A task's current state is in ${JSON.stringify(files.state)}; read it first. ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. ${JSON.stringify(files.snapshot)} is an optional cached view; logs are authoritative and may be newer. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
+  const noProject = task ? '' : ` A task with no project lives under ${JSON.stringify(join(
+    files.titan,
+    '..',
+    'ideas',
+    '<task>',
+  ))} instead.`
+
+  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${noProject} ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. ${JSON.stringify(files.snapshot)} is an optional cached view; logs are authoritative and may be newer. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
 }
