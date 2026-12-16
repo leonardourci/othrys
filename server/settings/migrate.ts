@@ -636,7 +636,6 @@ const RULE_LEVELS: Record<string, LevelName> = {
   investigate: 'hard',
 }
 
-// A rule whose first candidate names no effort takes the shipped level's effort.
 function levelFromRule({
   rule,
   level,
