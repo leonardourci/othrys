@@ -14,6 +14,7 @@ import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
+import { declaredWaitDeadline } from '#tasks/worker-wait.ts'
 import { cardStatus, currentState } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
@@ -68,30 +69,54 @@ export const clip = ({
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
 
+function overdue({
+  card,
+  working,
+  now,
+}: {
+  card: Card
+  working: boolean
+  now: number
+}): string {
+  const line = card.workerLog?.latest
+
+  if (line?.code !== 'waiting' || working || card.needsYou || taskDone({ card })) {
+    return ''
+  }
+
+  const deadline = declaredWaitDeadline({ line })
+
+  return now >= deadline ? ` (overdue since ${new Date(deadline).toISOString()})` : ''
+}
+
 export function taskStateLines({
   state,
   card,
   queued = state,
   sessionsWithWorkingChild,
+  now = Date.now(),
 }: {
   state: TitanState
   card: Card
   queued?: TitanState
   sessionsWithWorkingChild?: ReadonlySet<string>
+  now?: number
 }): string[] {
   const status = cardStatus({
     card,
     cards: state.cards,
     sessions: state.sessions,
     sessionsWithWorkingChild,
-  }).text
+  })
   const latest = currentState({
     card,
     workerOnly: true,
   })
   const ownerMessage = latestOwnerMessage({ card })
   const activity = card.sessionActivity ?? card.activity
-  const worker = card.agent ? `${card.agent.provider} ${activity ?? 'idle'}` : 'no worker'
+  // The worker word follows the card's status, so a card never reads running with an idle worker or done with a working one.
+  const workerWord = status.kind === 'working' ? 'working' : activity === 'working' ? 'idle' : activity ?? 'idle'
+  const worker = card.agent ? `${card.agent.provider} ${workerWord}` : 'no worker'
   const unwatched = unwatchedPullRequests({ card })
   const waiting = [
     ...taskReadiness({
@@ -108,7 +133,7 @@ export function taskStateLines({
     })} · ${taskColumn({
       state,
       card,
-    })} · ${status} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
+    })} · ${status.text} · ${worker}${card.parentId ? ` · under ${card.parentId}` : ''}`,
     ...(card.queue ? [
       `queue: next for ${card.queue.session}, position ${queuePosition({
         state: queued,
@@ -135,6 +160,10 @@ export function taskStateLines({
     lines.push(`latest: ${clip({
       text: latest.text,
       size: 160,
+    })}${overdue({
+      card,
+      working: status.kind === 'working',
+      now,
     })}`)
   }
 
