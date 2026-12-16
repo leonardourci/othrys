@@ -613,7 +613,7 @@ test(
     const titan = await app.titan()
     await titan.startTask({ key: 'withdrawn' })
     const task = await titan.task({ key: 'withdrawn' })
-    const sent = await titan.owner({
+    const send = ({ text }: { text: string }) => titan.owner({
       args: [
         'send',
         '--task',
@@ -622,18 +622,24 @@ test(
         '--actor',
         'titan',
         '--text',
-        'Approve this result',
+        text,
       ],
     })
-    const needsYou = () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou
-    expect(needsYou()?.text).toBe('Approve this result')
-    expect(await titan.owner({
+    const cancel = ({ message }: { message: string }) => titan.owner({
       args: [
         'titan',
         'cancel',
-        sent.message,
+        message,
+        '--actor',
+        'titan',
       ],
-    })).toMatchObject({ cancelled: sent.message })
+    })
+    const needsYou = () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou
+    const earlier = await send({ text: 'Which input should I use?' })
+    const sent = await send({ text: 'Approve this result' })
+    expect(await cancel({ message: earlier.message })).toMatchObject({ cancelled: earlier.message })
+    expect(needsYou()?.text).toBe('Approve this result')
+    expect(await cancel({ message: sent.message })).toMatchObject({ cancelled: sent.message })
     expect(needsYou()).toBeFalsy()
     const message = loadTitan({ titanId: titan.id }).state.titanMessages
       ?.find(item => item.id === sent.message)

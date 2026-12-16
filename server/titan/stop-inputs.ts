@@ -41,7 +41,6 @@ export function stopTitanInputs({
   })
 }
 
-// Withdraws a message to the owner: it leaves the owner's waiting list and the chat.
 export function withdrawOwnerMessage({
   writer,
   id,

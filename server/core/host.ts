@@ -1435,10 +1435,10 @@ export function createHost({
       cancel,
     } = {}) => {
       if (cancel) {
-        const toOwner = loadTitan({ titanId }).state.titanMessages
+        const ownerMessage = loadTitan({ titanId }).state.titanMessages
           ?.find(message => message.id === cancel && message.toOwner && !message.stopped)
 
-        if (toOwner) {
+        if (ownerMessage) {
           await write({
             fn: ({ writer }) => withdrawOwnerMessage({
               writer,
