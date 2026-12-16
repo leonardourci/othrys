@@ -117,12 +117,13 @@ test(
 )
 
 test(
-  'changed UI files reject pointer hover handlers in JSX spreads and custom easing',
+  'changed UI files reject pointer hover handlers in JSX spreads, custom weights and custom easing',
   async () => {
     const messages = await messagesFor({
-      source: 'export const Probe = () => <div className="ease-out" {...{ onPointerOver: () => null }} />',
+      source: 'export const Probe = () => <div className="font-(number:--custom-weight) ease-out" {...{ onPointerOver: () => null }} />',
     })
 
+    expect(messages).toMatch(/three weights/)
     expect(messages).toMatch(/hover styles/)
     expect(messages).toMatch(/duration-base/)
   },
@@ -156,7 +157,8 @@ test.each([
 )
 
 test.each([
-  { source: "import { IconBook } from '@primer/octicons-react'" },
+  { source: "import { IconBook as Camera } from '@primer/octicons-react'" },
+  { source: "import { Camera } from 'iconsax-react'" },
   { source: "import { Camera } from '@some-scope/pretty-icons'" },
   { source: "import { Camera } from '@my-icons/core'" },
   { source: "import { Camera } from 'acme-icon-set/camera'" },

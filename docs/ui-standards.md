@@ -11,7 +11,7 @@ ESLint checks type sizes, weights, colors, transition timing and mouse handlers 
 | Weights | Three: `font-normal` (400), `font-medium` (500), `font-bold` (700). | Lint rejects the other weights and `font-label` |
 | Colors | Theme tokens only (`bg-raised`, `text-muted`, `border-line`). Light and dark come from the tokens. | Lint rejects palette colors such as `bg-red-500`, `white` and `black`, and arbitrary values |
 | Spacing, radii, borders, shadows | Tailwind's spacing steps from `--spacing`, `rounded-*` from the theme radii, `shadow-*` from the theme shadows. | Lint rejects arbitrary values |
-| Icons | Use Tabler and the identity icons through `#web-shared/icons.tsx`. | Lint rejects known alternatives. Review new dependencies for other icon libraries. |
+| Icons | Use Tabler and the identity icons through `#web-shared/icons.tsx`. | Lint rejects other packages with `icon` in the name or scope and known alternatives such as Lucide. Review new dependencies for other icon libraries. |
 | Motion | One duration and one easing: the theme defaults (`duration-base`, `ease-ui`). A utility never picks another. | Lint rejects every other `duration-*`, `delay-*` and `ease-*` |
 | Hover | Use `hover:` or `enabled:hover:` when the primary input can hover. Wrap raw `:hover` in `@media (hover: hover)`. Keep every action reachable by tap and labels readable in both themes. Primary buttons keep their gold fill and brighten on hover. | Lint rejects `onMouse*`, `onPointerEnter` and `onPointerOver` JSX handlers. Review CSS and contrast. |
 | Components | Build from `ui/src/shared/ui/`; never native selects, pickers, dialogs, alerts or `title` tooltips. | `othrys/native-ui`, `no-alert` |

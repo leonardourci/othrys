@@ -762,6 +762,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
     const updates = page.getByRole(
       'switch',
@@ -781,6 +782,7 @@ test(
       { name: 'Reset all' },
     )
     await confirm.waitFor({ state: 'visible' })
+    expect(await confirm.isEnabled()).toBe(true)
     const colors = () => confirm.evaluate(element => {
       const style = getComputedStyle(element)
 
@@ -811,11 +813,9 @@ test(
         1,
         1,
       )
-      await page.waitForTimeout(400)
       const resting = await colors()
       await confirm.hover()
-      await page.waitForTimeout(400)
-
+      expect(await confirm.evaluate(element => element.matches(':hover'))).toBe(true)
       expect(await colors()).toEqual(resting)
     }
 
