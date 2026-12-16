@@ -1,6 +1,6 @@
 import { setImmediate as immediate } from 'node:timers/promises'
-import { replaceFile, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
-import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { removeAbandonedSpoolFiles, replaceFile, spoolDir, spoolFiles, spoolNames, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
+import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
@@ -836,5 +836,88 @@ test.each([
         },
       )
     }
+  },
+)
+
+test(
+  'the spool lists its events oldest first, ignores hidden files, clears abandoned temporary files and reads as empty when missing',
+  () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'spool-',
+    ))
+    expect(spoolFiles({ dir })).toEqual([])
+    expect(removeAbandonedSpoolFiles({ dir })).toBe(0)
+
+    const spool = spoolDir({ dir })
+    mkdirSync(
+      spool,
+      { recursive: true },
+    )
+    const longAgo = new Date(Date.now() - 600_000)
+
+    for (const [
+      name,
+      at,
+    ] of [
+        [
+          'b.json',
+          new Date(Date.now() - 2000),
+        ],
+        [
+          'a.json',
+          new Date(Date.now() - 1000),
+        ],
+        [
+          '.hidden.json',
+          new Date(),
+        ],
+        [
+          '.tmp-old',
+          longAgo,
+        ],
+        [
+          '.tmp-new',
+          new Date(),
+        ],
+      ] as const) {
+      writeFileSync(
+        join(
+          spool,
+          name,
+        ),
+        '{}',
+      )
+      utimesSync(
+        join(
+          spool,
+          name,
+        ),
+        at,
+        at,
+      )
+    }
+
+    const names = spoolNames({ dir })
+
+    expect(removeAbandonedSpoolFiles({
+      dir,
+      names,
+    })).toBe(1)
+    expect(existsSync(join(
+      spool,
+      '.tmp-old',
+    ))).toBe(false)
+    expect(existsSync(join(
+      spool,
+      '.tmp-new',
+    ))).toBe(true)
+    expect(spoolFiles({
+      dir,
+      names,
+    }).map(file => file.split('/').pop())).toEqual([
+      'b.json',
+      'a.json',
+    ])
   },
 )
