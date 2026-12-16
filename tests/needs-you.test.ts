@@ -606,3 +606,39 @@ test(
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
   },
 )
+
+test(
+  'Titan withdraws its own message to the owner, which clears the card and stays withdrawn across restart',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'withdrawn' })
+    const task = await titan.task({ key: 'withdrawn' })
+    const sent = await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Approve this result',
+      ],
+    })
+    const needsYou = () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou
+    expect(needsYou()?.text).toBe('Approve this result')
+    expect(await titan.owner({
+      args: [
+        'titan',
+        'cancel',
+        sent.message,
+      ],
+    })).toMatchObject({ cancelled: sent.message })
+    expect(needsYou()).toBeFalsy()
+    const message = loadTitan({ titanId: titan.id }).state.titanMessages
+      ?.find(item => item.id === sent.message)
+    expect(message).toMatchObject({ stopped: true })
+    await app.restart({})
+    expect(needsYou()).toBeFalsy()
+  },
+)
