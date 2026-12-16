@@ -172,7 +172,6 @@ export function createHostRecovery({
     }
   }
 
-  // The release's For agents notes, as a chat message the Titan's next turn reads.
   const postUpgradeNotes = async ({
     id,
     version,
@@ -182,18 +181,20 @@ export function createHostRecovery({
   }) => {
     const notes = await agentNotesOf({ version })
 
-    if (notes) {
-      await titanNotice({
-        titanId,
-        id: `upgrade-notes:${id}`,
-        at: at(),
-        text: upgradedText({
-          version,
-          notes,
-        }),
-        plain: true,
-      })
+    if (!notes) {
+      return
     }
+
+    await titanNotice({
+      titanId,
+      id: `upgrade-notes:${id}`,
+      at: at(),
+      text: upgradedText({
+        version,
+        notes,
+      }),
+      multiline: true,
+    })
   }
 
   const recover: Host['recover'] = async () => {

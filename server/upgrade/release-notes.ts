@@ -1,15 +1,21 @@
-import { githubApi } from '#integrations/github/pull-request.ts'
+import { githubApi, githubApiPages } from '#integrations/github/pull-request.ts'
 import { RELEASE_TAG } from '#cli/version.ts'
+import { TitanError } from '#store/errors.ts'
 
 const RELEASES = '/repos/leonardourci/othrys/releases'
-const LISTED = 30
 const HEADING = /^(#{1,6})\s+(.*?)\s*$/
-const DOWNLOADS = 'Downloads'
-const FOR_AGENTS = 'For agents'
+const DOWNLOADS = 'downloads'
+const FOR_AGENTS = 'for agents'
 
 export interface Release {
   tag: string
   body: string
+}
+
+interface Heading {
+  line: number
+  level: number
+  title: string
 }
 
 const asRelease = ({ value }: { value: unknown }): Release => {
@@ -52,78 +58,119 @@ const newer = ({
     index,
   ) => part !== b[index])
 
-  return at !== -1 && a[at]! > (b[at] ?? 0)
+  return at !== -1 && a[at] > b[at]
 }
 
-// The lines of the section a heading opens, up to the next heading of the same or a higher level.
-function section({
-  body,
+const headings = ({ lines }: { lines: string[] }): Heading[] => lines.flatMap((
+  text,
+  line,
+) => {
+  const match = HEADING.exec(text)
+
+  return match ? [
+    {
+      line,
+      level: match[1].length,
+      title: match[2].toLowerCase(),
+    },
+  ] : []
+})
+
+function findSection({
+  lines,
   title,
 }: {
-  body: string
+  lines: string[]
   title: string
-}): string | undefined {
-  const lines = body.split('\n')
-  const wanted = title.toLowerCase()
-  const start = lines.findIndex(line => HEADING.exec(line)?.[2]?.toLowerCase() === wanted)
+}) {
+  const all = headings({ lines })
+  const opening = all.find(heading => heading.title === title)
 
-  if (start === -1) {
+  if (!opening) {
     return undefined
   }
 
-  const level = HEADING.exec(lines[start]!)![1]!.length
-  const rest = lines.slice(start + 1)
-  const end = rest.findIndex(line => (HEADING.exec(line)?.[1]?.length ?? 7) <= level)
-  const text = (end === -1 ? rest : rest.slice(
-    0,
-    end,
-  )).join('\n').trim()
+  const closing = all.find(heading => heading.line > opening.line
+    && heading.level <= opening.level)
 
-  return text || undefined
+  return {
+    start: opening.line,
+    end: closing?.line ?? lines.length,
+  }
 }
 
-export const agentNotes = ({ body }: { body: string }) => section({
-  body,
-  title: FOR_AGENTS,
-})
+export const agentNotes = ({ body }: { body: string }) => {
+  const lines = body.split('\n')
+  const section = findSection({
+    lines,
+    title: FOR_AGENTS,
+  })
 
-// What the owner reads: the notes without the download links.
-const readable = ({ body }: { body: string }) => {
-  const at = body.search(new RegExp(
-    `^#{1,6}\\s+${DOWNLOADS}\\s*$`,
-    'm',
-  ))
-
-  return (at === -1 ? body : body.slice(
-    0,
-    at,
-  )).trim()
-}
-
-// The latest release, or every release newer than `since`, newest first.
-export async function releasesSince({ since }: { since?: string }): Promise<Release[]> {
-  if (since === undefined) {
-    return [asRelease({ value: await githubApi({ args: [`${RELEASES}/latest`] }) })]
+  if (!section) {
+    return undefined
   }
 
-  const listed = await githubApi({ args: [`${RELEASES}?per_page=${LISTED}`] }) as unknown[]
+  const notes = lines.slice(
+    section.start + 1,
+    section.end,
+  ).join('\n')
+    .trim()
+
+  return notes || undefined
+}
+
+const withoutDownloads = ({ body }: { body: string }) => {
+  const lines = body.split('\n')
+  const downloads = findSection({
+    lines,
+    title: DOWNLOADS,
+  })
+
+  if (!downloads) {
+    return body.trim()
+  }
+
+  return lines.toSpliced(
+    downloads.start,
+    downloads.end - downloads.start,
+  ).join('\n')
+    .trim()
+}
+
+export async function latestRelease(): Promise<Release> {
+  return asRelease({ value: await githubApi({ args: [`${RELEASES}/latest`] }) })
+}
+
+export async function releasesSince({ since }: { since: string }): Promise<Release[]> {
+  const than = since.startsWith('v') ? since : `v${since}`
+
+  if (!RELEASE_TAG.test(than)) {
+    throw new TitanError({
+      message: `not a release version: ${since}`,
+      code: 'VALIDATION_ERROR',
+      help: ['Give a release version such as 0.4.0'],
+    })
+  }
+
+  const listed = await githubApiPages({ path: RELEASES })
 
   return listed.map(value => asRelease({ value })).filter(release => RELEASE_TAG.test(release.tag)
     && newer({
       tag: release.tag,
-      than: since.startsWith('v') ? since : `v${since}`,
+      than,
     }))
 }
 
-// A canary has no release, so it has no notes.
 export async function agentNotesOf({ version }: { version: string }): Promise<string | undefined> {
-  if (!RELEASE_TAG.test(version)) {
+  const hasRelease = RELEASE_TAG.test(version)
+
+  if (!hasRelease) {
     return undefined
   }
 
-  return agentNotes({
-    body: asRelease({ value: await githubApi({ args: [`${RELEASES}/tags/${version}`] }) }).body,
-  })
+  const release = asRelease({ value: await githubApi({ args: [`${RELEASES}/tags/${version}`] }) })
+
+  return agentNotes({ body: release.body })
 }
 
 export const upgradedText = ({
@@ -140,9 +187,12 @@ export const changelogText = ({
 }: {
   releases: Release[]
   agents: boolean
-}) => releases.map(release => {
-  const text = agents ? agentNotes({ body: release.body }) : readable({ body: release.body })
+}) => releases.map(({
+  tag,
+  body,
+}) => {
+  const text = agents ? agentNotes({ body }) : withoutDownloads({ body })
 
-  return text ? `${release.tag}\n${text}` : undefined
+  return text ? `${tag}\n${text}` : undefined
 }).filter(Boolean)
   .join('\n\n')

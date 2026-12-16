@@ -24,12 +24,17 @@ export const CHANGELOG_SUGGESTION: Suggestion = {
 
 export const changelogCommand = ({ text }: { text: string }) => text.trim() === CHANGELOG_COMMAND
 
+const SERVER_COMMANDS: string[] = [
+  UPGRADE_COMMAND,
+  RESTART_COMMAND,
+  CHANGELOG_COMMAND,
+]
+
 export const isServerCommand = ({ item }: { item?: Suggestion }): boolean =>
-  item?.kind === 'command' && [
-    UPGRADE_COMMAND,
-    RESTART_COMMAND,
-    CHANGELOG_COMMAND,
-  ].includes(item.command)
+  item?.kind === 'command' && SERVER_COMMANDS.includes(item.command)
+
+export const serverCommandText = ({ text }: { text: string }) =>
+  SERVER_COMMANDS.includes(text.trim())
 
 export const UPGRADE_SUGGESTION: Suggestion = {
   command: UPGRADE_COMMAND,

@@ -52,6 +52,21 @@ const apiPage = ({
   )
 }
 
+const releaseRead = ({
+  all,
+  which,
+}) => {
+  if (which === 'latest') {
+    return all[0]
+  }
+
+  if (which?.startsWith('tags/')) {
+    return all.find(release => `tags/${release.tag_name}` === which)
+  }
+
+  return all
+}
+
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const READ_GATE_BOUND_MS = 20_000
@@ -115,11 +130,12 @@ if (args[0] === 'api') {
         'releases.json',
       ),
     })
-    const tag = releases[2]?.replace(
-      'tags/',
-      '',
-    )
-    payload({ value: releases[2] === 'latest' ? all[0] : tag ? all.find(release => release.tag_name === tag) : all })
+    payload({
+      value: releaseRead({
+        all,
+        which: releases[2],
+      }),
+    })
     process.exit(0)
   }
 

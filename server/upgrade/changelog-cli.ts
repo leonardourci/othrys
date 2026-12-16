@@ -1,5 +1,5 @@
 import { COMMON, guard, parse } from '#core/cli-support.ts'
-import { changelogText, releasesSince } from './release-notes.ts'
+import { changelogText, latestRelease, releasesSince } from './release-notes.ts'
 
 export const changelog = guard({
   handler: async ({ args }) => {
@@ -13,7 +13,8 @@ export const changelog = guard({
       positionals: 0,
     })
     const agents = values.agents === true
-    const releases = await releasesSince({ since: values.since as string | undefined })
+    const since = values.since as string | undefined
+    const releases = since === undefined ? [await latestRelease()] : await releasesSince({ since })
     const notes = changelogText({
       releases,
       agents,

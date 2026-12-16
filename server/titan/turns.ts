@@ -5,7 +5,7 @@ import { createDigestContext } from './digest-context.ts'
 import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
-import { changelogText, releasesSince } from '#upgrade/release-notes.ts'
+import { changelogText, latestRelease } from '#upgrade/release-notes.ts'
 import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
@@ -411,13 +411,12 @@ export function createTitanTurns({
     }
   }
 
-  // The latest release notes as a chat message; its id also marks the owner's /changelog message as taken.
   const postChangelog = async ({ id }: { id: string }) => {
     let notes: string
 
     try {
       notes = changelogText({
-        releases: await releasesSince({ since: undefined }),
+        releases: [await latestRelease()],
         agents: false,
       }) || 'There are no release notes yet.'
     } catch (error) {
@@ -426,10 +425,10 @@ export function createTitanTurns({
 
     await titanNotice({
       titanId,
-      id: `${id}:hosted`,
+      id: titanDeliveryId({ message: { id } }),
       at: at(),
       text: notes,
-      plain: true,
+      multiline: true,
     })
   }
 

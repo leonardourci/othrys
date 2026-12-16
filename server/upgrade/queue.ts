@@ -435,8 +435,8 @@ export function upgradeQueue({
     },
 
     // After a restart: the upgrade that restarted this server is done, a queued one queues again,
-    // and one a stop cut mid-run failed and may have left the folder partly upgraded. Answers the ones it finished.
-    async recover() {
+    // and one a stop cut mid-run failed and may have left the folder partly upgraded.
+    async recover(): Promise<UpgradeOperation[]> {
       const finished: UpgradeOperation[] = []
 
       for (const operation of state().upgrades ?? []) {

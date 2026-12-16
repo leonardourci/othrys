@@ -6,21 +6,20 @@ import { TITAN_CARD } from './identity.ts'
 import { titanConfig } from './config.ts'
 
 const NOTICE_LENGTH = 180
-const PLAIN_LENGTH = 6000
+const MULTILINE_LENGTH = 6000
 
 export async function titanNotice({
   titanId,
   id,
   at,
   text,
-  plain = false,
+  multiline = false,
 }: {
   titanId: string
   id: string
   at: string
   text: string
-  // Keeps the text's lines, for a message that lists things.
-  plain?: boolean
+  multiline?: boolean
 }): Promise<void> {
   await withWriter({
     titanId,
@@ -41,9 +40,9 @@ export async function titanNotice({
               state: writer.state,
               id: titanId,
             }).titan.id,
-            text: plain ? text.slice(
+            text: multiline ? text.slice(
               0,
-              PLAIN_LENGTH,
+              MULTILINE_LENGTH,
             ) : text.replaceAll(
               /\s+/g,
               ' ',

@@ -27,6 +27,10 @@ ${agents}
 ### Downloads
 
 - [Mac DMG](https://example.test/dmg)
+
+### Upgrade notes
+
+Stop the server before upgrading.
 `
 
 const releases = [
@@ -90,17 +94,31 @@ test(
     expect(String(latest.notes)).toContain('v0.4.0')
     expect(String(latest.notes)).toContain('Faster boards')
     expect(String(latest.notes)).not.toContain('Downloads')
+    expect(String(latest.notes)).toContain('Stop the server before upgrading.')
 
     const agents = await run({
       args: [
         '--since',
-        '0.3.0',
+        '0.2.0',
         '--agents',
       ],
     })
+    expect(agents.releases).toEqual([
+      'v0.4.0',
+      'v0.3.0',
+    ])
     expect(String(agents.notes)).toContain('Update or restart running workers')
     expect(String(agents.notes)).not.toContain('Faster boards.')
-    expect(String(agents.notes)).not.toContain('v0.3.0\n')
+    expect(String(agents.notes)).not.toContain('v0.3.0')
+
+    const unknown = await titan.ownerRefused({
+      args: [
+        'changelog',
+        '--since',
+        'soon',
+      ],
+    })
+    expect(unknown.code).toBe('VALIDATION_ERROR')
 
     const none = await run({
       args: [
