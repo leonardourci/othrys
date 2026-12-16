@@ -678,7 +678,10 @@ export function* readHomeFilesSteps({
     syncDirectory({ dir: resolve(home) })
   }
 
-  indexTaskFolders({ home })
+  indexTaskFolders({
+    home,
+    sync: true,
+  })
 
   const parent = join(
     resolve(home),

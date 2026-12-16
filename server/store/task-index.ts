@@ -172,7 +172,13 @@ function isMovedStub({ dir }: { dir: string }): boolean {
   return readdirSync(dir).every(name => name === MOVED_MARKER || name === 'worker.log')
 }
 
-export function indexTaskFolders({ home }: { home: string }): void {
+export function indexTaskFolders({
+  home,
+  sync = false,
+}: {
+  home: string
+  sync?: boolean
+}): void {
   const root = resolve(home)
   const found = new Map<string, Placed>()
   const seen = new Set<string>()
@@ -203,10 +209,10 @@ export function indexTaskFolders({ home }: { home: string }): void {
   for (const parent of roots) {
     const names = folders({ dir: parent })
 
-    if (names.length || lstatSync(
+    if (sync && (names.length || lstatSync(
       parent,
       { throwIfNoEntry: false },
-    )) {
+    ))) {
       syncDirectory({ dir: parent })
     }
 
