@@ -435,22 +435,24 @@ export function upgradeQueue({
     },
 
     // After a restart: the upgrade that restarted this server is done, a queued one queues again,
-    // and one a stop cut mid-run failed and may have left the folder partly upgraded.
+    // and one a stop cut mid-run failed and may have left the folder partly upgraded. Answers the ones it finished.
     async recover() {
+      const finished: UpgradeOperation[] = []
+
       for (const operation of state().upgrades ?? []) {
         // A built upgrade that waited to restart runs its new code now, whatever restarted this server.
         if (operation.state === 'restarting' || operation.state === 'waiting') {
-          await record({
-            operation: {
-              ...operation,
+          const done: UpgradeOperation = {
+            ...operation,
+            state: 'done',
+            endedAt: at(),
+            steps: operation.steps.map(step => step.step === 'restart' ? {
+              ...step,
               state: 'done',
-              endedAt: at(),
-              steps: operation.steps.map(step => step.step === 'restart' ? {
-                ...step,
-                state: 'done',
-              } : step),
-            },
-          })
+            } : step),
+          }
+          await record({ operation: done })
+          finished.push(done)
         } else if (operation.state === 'queued') {
           enqueue({ queued: operation })
         } else if (operation.state === 'running') {
@@ -466,6 +468,8 @@ export function upgradeQueue({
           })
         }
       }
+
+      return finished
     },
   }
 }

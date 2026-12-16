@@ -21,6 +21,8 @@ import { WAKE_TURN } from '#titan/wake-ids.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
+import { agentNotesOf, upgradedText } from '#upgrade/release-notes.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
 import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } from '#upgrade/restart-notice.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { waitingCardInput } from '#workers/card-input.ts'
@@ -170,6 +172,30 @@ export function createHostRecovery({
     }
   }
 
+  // The release's For agents notes, as a chat message the Titan's next turn reads.
+  const postUpgradeNotes = async ({
+    id,
+    version,
+  }: {
+    id: string
+    version: string
+  }) => {
+    const notes = await agentNotesOf({ version })
+
+    if (notes) {
+      await titanNotice({
+        titanId,
+        id: `upgrade-notes:${id}`,
+        at: at(),
+        text: upgradedText({
+          version,
+          notes,
+        }),
+        plain: true,
+      })
+    }
+  }
+
   const recover: Host['recover'] = async () => {
     await restoreSessionActivity({ titanId })
     // A session whose earlier processes could not be stopped is left interrupted rather than run twice.
@@ -179,7 +205,22 @@ export function createHostRecovery({
       titanId,
       state: loadTitan({ titanId }).state,
     }) && fenced
-    await upgrades.recover()
+    const upgraded = await upgrades.recover()
+
+    for (const {
+      id,
+      version,
+    } of upgraded) {
+      if (version) {
+        background({
+          name: 'upgrade notes',
+          run: () => postUpgradeNotes({
+            id,
+            version,
+          }),
+        })
+      }
+    }
 
     if (fenced) {
       await recoverHandoffs({ titanId })
