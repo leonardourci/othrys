@@ -1390,6 +1390,8 @@ test.each([
       'claude-code:middle',
     ]
     const rowsPerSession = 8
+    const maximumPages = 50
+    const oldestOffsets: number[] = []
     mkdirSync(
       chatDir({ titanId }),
       { recursive: true },
@@ -1409,6 +1411,10 @@ test.each([
       const entries: ChatInput[] = []
 
       for (let row = 0; row < rowsPerSession; row++) {
+        if (label === 'older') {
+          oldestOffsets.push(offset)
+        }
+
         const text = `${label} ${row} ${'detail '.repeat(4000)}`
         const record = JSON.stringify({
           type: 'assistant',
@@ -1513,7 +1519,6 @@ test.each([
     let before: string | undefined
     let pages = 0
 
-    // The first page comes from the transcripts, as a client holding a transcript cursor would see it.
     do {
       const page = readThread({
         titanId,
@@ -1532,10 +1537,38 @@ test.each([
           `${files[1]}.deleted`,
         )
       }
-    } while (before && pages < 50)
+    } while (before && pages < maximumPages)
 
+    expect(before).toBeUndefined()
     expect(rows.flatMap(text => /^(older|middle) \d+/.exec(text)?.[0] ?? [])).toEqual(expected)
+    expect(rows.filter(text => text.trim() === 'current answer')).toHaveLength(1)
     expect(rows.at(-1)?.trim()).toBe('current answer')
+
+    if (deleteAfterFirstPage) {
+      renameSync(
+        files[0]!,
+        `${files[0]}.deleted`,
+      )
+
+      for (const row of [
+        0,
+        1,
+      ]) {
+        const resumed = readThread({
+          titanId,
+          state,
+          card,
+          before: `n0.${oldestOffsets[row]}:0;r`,
+        })
+        expect(resumed.entries.flatMap(entry => /^(older|middle) \d+/.exec(entry.text)?.[0] ?? [])).toEqual(
+          expected.slice(
+            0,
+            row,
+          ),
+        )
+        expect(resumed.older).toBeUndefined()
+      }
+    }
   },
 )
 

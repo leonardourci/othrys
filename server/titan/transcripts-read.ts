@@ -1318,32 +1318,31 @@ function readThreadPage(
   }
 
   const logReady = canReadLog && chatRowsReady({ titanId })
-  const cursorAt = /^(\d+):(\d+)$/.exec(nativeCursor ?? '')
+  const [
+    cursorOffset,
+    cursorItem,
+  ] = nativeCursor?.split(':').map(Number) ?? []
   let logBoundary: number | undefined
 
-  // A session whose transcript cannot be read hands the rest of the history to the log, at the
-  // line where that session's rows stop being the ones already shown.
-  const handToLog = ({
+  const findLogBoundary = ({
     source,
     position,
   }: {
     source: ThreadSource
     position: number
-  }): boolean => {
-    const resumed = position === first && cursorAt !== null
+  }): number | undefined => {
+    const resumed = position === first && cursorOffset !== undefined
 
     if (!logReady || !source.session || (position === 0 && !resumed)) {
-      return false
+      return undefined
     }
 
-    logBoundary = lineBeforeSource({
+    return lineBeforeSource({
       titanId,
       session: source.session,
-      offset: resumed ? Number(cursorAt[1]) : Infinity,
-      block: resumed ? Number(cursorAt[2]) : undefined,
+      offset: resumed ? cursorOffset : Infinity,
+      block: resumed ? cursorItem : undefined,
     })
-
-    return logBoundary !== undefined
   }
 
   for (let position = first; !loggedRows && position < sources.length; position++) {
@@ -1358,10 +1357,12 @@ function readThreadPage(
         result.unavailable = 'No supported transcript is recorded for this session.'
       }
 
-      if (handToLog({
+      logBoundary = findLogBoundary({
         source,
         position,
-      })) {
+      })
+
+      if (logBoundary !== undefined) {
         break
       }
 
@@ -1393,10 +1394,12 @@ function readThreadPage(
         result.unavailable = 'The recorded transcript is unavailable.'
       }
 
-      if (handToLog({
+      logBoundary = findLogBoundary({
         source,
         position,
-      })) {
+      })
+
+      if (logBoundary !== undefined) {
         break
       }
 
@@ -1439,7 +1442,7 @@ function readThreadPage(
     }
   }
 
-  if (!loggedRows && missingHistory && !earlierNative && canReadLog && chatRowsReady({ titanId })) {
+  if (!loggedRows && missingHistory && !earlierNative && logReady) {
     const enough = ({ found }: { found: ThreadEntry[] }) => nativePageReady({
       items: [
         ...found,
