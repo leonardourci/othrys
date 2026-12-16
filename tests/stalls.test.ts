@@ -725,9 +725,9 @@ test.each([
   },
 )
 
-test.each([{ activity: 'unknown' }])(
-  'a working child explains a $activity parent, but idle observations alone do not',
-  async ({ activity }) => {
+test(
+  'a working child explains an unknown parent, but idle observations alone do not',
+  async () => {
     const {
       titan,
       main,
@@ -776,7 +776,7 @@ test.each([{ activity: 'unknown' }])(
       ],
       input: JSON.stringify({
         agent,
-        activity,
+        activity: 'unknown',
       }),
     })
     const before = main.received.length
@@ -836,23 +836,21 @@ const childActivity = ({
 }) => Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
   .find(session => session.agent.agentId === agentId)?.sessionActivity
 
-const stateLine = ({ task }: { task: string }) => readFileSync(
+const stateText = ({ task }: { task: string }) => readFileSync(
   join(
     taskFolder({ task }),
     'state.md',
   ),
   'utf8',
-).split('\n')
+)
+
+const stateLine = ({ task }: { task: string }) => stateText({ task }).split('\n')
   .find(line => line.startsWith(`- ${task}`))
 
 const staleChildTask = async ({ key }: { key: string }) => {
   const titan = await othrys.titan()
-  const { worker } = await titan.startTask({ key })
+  await titan.startTask({ key })
   const task = await titan.task({ key })
-  await until({
-    what: 'the parent turn to finish',
-    check: () => worker.answered === 1,
-  })
   const agent = (await titan.owner({
     args: [
       'task',
@@ -876,17 +874,47 @@ const staleChildTask = async ({ key }: { key: string }) => {
 }
 
 test(
-  'a sub-agent still working when its root turn ends is ended with it',
+  'a needs-you card keeps the word of its working session',
   async () => {
     const {
       titan,
       task,
       agent,
-      child,
-    } = await staleChildTask({ key: 'root-ends' })
+    } = await staleChildTask({ key: 'needs-you-working' })
     await pushActivity({
       titan,
-      key: 'root-ends-child',
+      key: task.id,
+      agent,
+      activity: 'working',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'needs-you: Which result do you prefer?',
+    })
+    await until({
+      what: 'state.md to show the needs-you card with its working session',
+      check: () => stateLine({ task: task.id })?.includes('· needs you · claude-code working'),
+    })
+  },
+)
+
+test.each([
+  { activity: 'finished' },
+  { activity: 'interrupted' },
+])(
+  'a sub-agent still working is ended when its root turn is $activity',
+  async ({ activity }) => {
+    const key = `root-${activity}`
+    const {
+      titan,
+      task,
+      agent,
+      child,
+    } = await staleChildTask({ key })
+    await pushActivity({
+      titan,
+      key: `${key}-child`,
       agent: child,
       activity: 'working',
     })
@@ -898,7 +926,7 @@ test(
       titan,
       key: task.id,
       agent,
-      activity: 'finished',
+      activity,
     })
     expect(childActivity({
       titan,
@@ -991,21 +1019,9 @@ test.each([
     })
     await until({
       what: 'state.md to show the waiting line',
-      check: () => stateLine({ task: task.id }) !== undefined && readFileSync(
-        join(
-          taskFolder({ task: task.id }),
-          'state.md',
-        ),
-        'utf8',
-      ).includes('latest: CI is running'),
+      check: () => stateText({ task: task.id }).includes('latest: CI is running'),
     })
-    const text = readFileSync(
-      join(
-        taskFolder({ task: task.id }),
-        'state.md',
-      ),
-      'utf8',
-    )
+    const text = stateText({ task: task.id })
 
     if (overdue) {
       expect(text).toContain(`(overdue since ${waitUntil})`)
