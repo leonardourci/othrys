@@ -46,19 +46,14 @@ const newer = ({
   tag: string
   than: string
 }) => {
-  const [
-    a,
-    b,
-  ] = [
-    numbers({ tag }),
-    numbers({ tag: than }),
-  ]
-  const at = a.findIndex((
+  const version = numbers({ tag })
+  const baseline = numbers({ tag: than })
+  const differing = version.findIndex((
     part,
     index,
-  ) => part !== b[index])
+  ) => part !== baseline[index])
 
-  return at !== -1 && a[at] > b[at]
+  return differing !== -1 && version[differing] > baseline[differing]
 }
 
 const headings = ({ lines }: { lines: string[] }): Heading[] => lines.flatMap((
@@ -162,9 +157,9 @@ export async function releasesSince({ since }: { since: string }): Promise<Relea
 }
 
 export async function agentNotesOf({ version }: { version: string }): Promise<string | undefined> {
-  const hasRelease = RELEASE_TAG.test(version)
+  const releaseVersion = RELEASE_TAG.test(version)
 
-  if (!hasRelease) {
+  if (!releaseVersion) {
     return undefined
   }
 

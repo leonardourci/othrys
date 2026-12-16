@@ -55,6 +55,7 @@ const apiPage = ({
 const releaseRead = ({
   all,
   which,
+  route,
 }) => {
   if (which === 'latest') {
     return all[0]
@@ -64,7 +65,10 @@ const releaseRead = ({
     return all.find(release => `tags/${release.tag_name}` === which)
   }
 
-  return all
+  return apiPage({
+    items: all,
+    route,
+  })
 }
 
 const HEAD = 'a'.repeat(40)
@@ -134,6 +138,7 @@ if (args[0] === 'api') {
       value: releaseRead({
         all,
         which: releases[2],
+        route,
       }),
     })
     process.exit(0)

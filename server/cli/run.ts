@@ -58,7 +58,7 @@ othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
 othrys changelog [--since <version>] [--agents]
-  Prints the latest release notes; --since adds every release after that version and
+  Prints the latest release notes, or with --since every release after that version;
   --agents prints only their For agents sections.
 
 Task creation starts its worker. Use --harness, --account, --model, --effort,
