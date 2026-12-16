@@ -21,7 +21,7 @@ export function Button({
     'menu-choice': 'min-h-9 min-w-0 flex-1 justify-start gap-2 border-transparent bg-transparent p-1.75 text-left text-ui [&>span]:min-w-0 [&>span]:flex-1 [&>span]:wrap-anywhere [&>svg]:shrink-0',
     quiet: 'enabled:hover:bg-hover [:where(&)]:border-transparent [:where(&)]:bg-transparent',
     surface: 'border-control bg-raised enabled:hover:bg-hover',
-    primary: 'border-gold-fill bg-gold-fill text-gold-ink enabled:hover:bg-hover enabled:hover:brightness-108',
+    primary: 'border-gold-fill bg-gold-fill text-gold-ink enabled:hover:brightness-108',
   }[variant]
 
   const button = (
@@ -335,7 +335,7 @@ export function Switch({
       onClick={() => run({ save: () => onChange({ value: !checked }) })}
     >
       <span className="switch-track h-4 w-7 shrink-0 rounded-card border border-control bg-hover p-0.5 group-aria-checked/switch:border-gold-line group-aria-checked/switch:bg-gold-fill in-[.settings-page]:bg-raised">
-        <span className="block size-2.5 rounded-full bg-muted transition-transform duration-fast ease-ui group-aria-checked/switch:translate-x-2.75 group-aria-checked/switch:bg-gold-ink in-[.settings-page]:bg-control in-[.settings-page]:duration-base in-[.settings-page]:group-aria-checked/switch:translate-x-3" />
+        <span className="block size-2.5 rounded-full bg-muted transition-transform duration-base ease-ui group-aria-checked/switch:translate-x-2.75 group-aria-checked/switch:bg-gold-ink in-[.settings-page]:bg-control in-[.settings-page]:group-aria-checked/switch:translate-x-3" />
       </span>
       {caption ?? (!quiet && label)}
     </Button>
@@ -510,7 +510,7 @@ export function Select({
             n,
           ) => (
             <Fragment key={o.value}>
-              {o.group && o.group !== options[n - 1]?.group && <div className="select-group px-2.5 pt-2 pb-0.5 text-meta font-semibold text-muted first:pt-0.5" role="presentation">{o.group}</div>}
+              {o.group && o.group !== options[n - 1]?.group && <div className="select-group px-2.5 pt-2 pb-0.5 text-meta font-bold text-muted first:pt-0.5" role="presentation">{o.group}</div>}
               <MenuOption
                 id={`${id}-${n}`}
                 aria-label={o.label}
