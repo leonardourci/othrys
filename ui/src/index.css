@@ -119,7 +119,6 @@
   --text-count: 11px;
   --spacing-usage-content: calc(100vw - 50px);
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
-  --font-weight-label: 650;
   --spacing-column: 100cqh;
   --spacing-card-details: 220px;
   --spacing-card-chat: var(--spacing-card-min);
@@ -164,7 +163,6 @@
   --spacing-jump: 34px;
   --spacing-action-reference: min(4.5em, 100%);
   --spacing-action: min(28ch, 100%);
-  --ease-live-label: var(--ease-ui);
   --animate-live-label: live-label-in var(--transition-duration-base) var(--ease-ui) var(--transition-duration-fast) backwards;
   --animate-live-label-out: live-label-out var(--transition-duration-base) var(--ease-ui) forwards;
   --animate-live-label-fade-out: live-label-fade-out var(--transition-duration-base) var(--ease-ui) forwards;
@@ -224,7 +222,6 @@
   --radius-panel: var(--radius-control);
   --spacing-composer-max: 480px;
   --spacing-composer-tall: 60dvh;
-  --transition-duration-composer: var(--transition-duration-fast);
   --spacing-attachment-gap: .375em;
   --spacing-attachment-inset: .1875em;
   --spacing-attachment-end: .4375em;
@@ -284,7 +281,6 @@
   --comment-highlight-strength: 24%;
   --comment-emphasis-strength: 45%;
   --comment-fade-duration: var(--transition-duration-base);
-  --comment-marker-duration: var(--transition-duration-fast);
   --comment-highlight: color-mix(in srgb, var(--color-gold) var(--comment-highlight-strength), transparent);
   --comment-emphasis: color-mix(in srgb, var(--color-gold) var(--comment-emphasis-strength), transparent);
   --comment-jump-highlight: color-mix(in srgb, var(--color-gold) 48%, transparent);
@@ -341,9 +337,9 @@ code, pre {
 h1, h2, h3, p {
   @apply m-0 wrap-anywhere; }
 h1, h2 {
-  @apply text-pane font-bold; }
-h3 {
-  @apply font-semibold; }
+  @apply text-pane; }
+h1, h2, h3 {
+  @apply font-bold; }
 :focus-visible {
   @apply outline-2 outline-gold outline-offset-3; }
 kbd {
@@ -509,6 +505,7 @@ kbd {
 @utility usage-critical { --usage-tone: var(--color-red); }
 @utility transition-dispatch-closed { transition: var(--transition-dispatch-closed); }
 @utility transition-dispatch-open { transition: var(--transition-dispatch-open); }
+@utility transition-dispatch-trigger { transition: opacity var(--transition-duration-instant) var(--ease-ui) var(--duration-dispatch); }
 @utility clip-dispatch-closed { clip-path: inset(calc(-1 * var(--spacing)) 0 calc(-1 * var(--spacing)) calc(100% - var(--agent-control-h))); }
 @utility clip-dispatch-open { clip-path: inset(calc(-1 * var(--spacing)) 0 calc(-1 * var(--spacing)) calc(-6 * var(--spacing))); }
 @utility bg-slider-fill { background: var(--background-image-slider-fill) 0 / var(--fill, 50%) 100% no-repeat, var(--color-line); }

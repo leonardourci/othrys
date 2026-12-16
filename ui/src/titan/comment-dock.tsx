@@ -22,7 +22,7 @@ export function CommentDock({
 
   return createPortal(
     <div
-      className="comment-dock absolute inset-x-(--chat-inset) bottom-2 z-4 flex items-center gap-1.5 p-1.5 border border-gold-line rounded-xl bg-gold-wash [&>.button]:min-h-9 [&>.button]:shrink-0 [&>.button]:border-gold-line [&>.button]:bg-surface [&>.button]:px-3 [&>.button]:font-semibold [&>.button]:text-gold"
+      className="comment-dock absolute inset-x-(--chat-inset) bottom-2 z-4 flex items-center gap-1.5 p-1.5 border border-gold-line rounded-xl bg-gold-wash [&>.button]:min-h-9 [&>.button]:shrink-0 [&>.button]:border-gold-line [&>.button]:bg-surface [&>.button]:px-3 [&>.button]:font-bold [&>.button]:text-gold"
       role="group"
       aria-label="Selected text"
     >

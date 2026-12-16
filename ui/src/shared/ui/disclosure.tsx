@@ -74,7 +74,7 @@ export function CollapsibleText({
       <div id={id} ref={preview} className={expanded ? undefined : 'text-preview line-clamp-3 max-h-disclosure text-chat leading-(--chat-line)'}><RichText text={shown} /></div>
       {(long || expanded) && (
         <Button
-          className="show-more min-h-0 justify-self-start p-0 text-meta font-semibold text-gold"
+          className="show-more min-h-0 justify-self-start p-0 text-meta font-bold text-gold"
           aria-expanded={expanded}
           aria-controls={id}
           onClick={flip}

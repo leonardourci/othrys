@@ -1,5 +1,4 @@
 import js from '@eslint/js'
-import changedFiles from './eslint/changed-files.js'
 import itemNewline from './eslint/item-newline.js'
 import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
@@ -49,9 +48,6 @@ const STYLED_WEB = ['ui/**/*.{ts,tsx}']
 
 // Chat rebuild removes this temporary styling exception and its scoped file list.
 const CHAT_STYLES = ['ui/src/titan/**/*.{ts,tsx}']
-
-const CHANGED_UI_FILES = changedFiles()
-const isChanged = CHANGED_UI_FILES.has.bind(CHANGED_UI_FILES)
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
 const PALETTE_COLOR = `(?:(?:${PALETTE})-\\d+|white|black)`
@@ -116,7 +112,7 @@ const STANDARD_CLASSES = [
   },
 ]
 
-const HOVER_HANDLER = /^on(?:Mouse.*|Pointer(?:Enter|Over)(?:Capture)?)$/
+const HOVER_HANDLER = /^on(?:Mouse(?:Enter|Leave|Over|Out|Move)|Pointer(?:Enter|Over))(?:Capture)?$/
 const HOVER_RESTRICTION = {
   selector: [
     `JSXAttribute[name.name=${HOVER_HANDLER}]`,
@@ -165,7 +161,6 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
-    ignores: CHAT_STYLES,
     plugins: { 'better-tailwindcss': tailwind },
     settings: {
       'better-tailwindcss': {
@@ -193,13 +188,32 @@ export default tseslint.config(
         },
       },
     },
+  },
+  {
+    files: STYLED_WEB,
+    ignores: CHAT_STYLES,
     rules: {
       'better-tailwindcss/enforce-consistent-class-order': 'error',
       'better-tailwindcss/no-restricted-classes': [
         'error',
         {
           selectors: CLASS_SELECTORS,
-          restrict: ARBITRARY_CLASSES,
+          restrict: [
+            ...ARBITRARY_CLASSES,
+            ...STANDARD_CLASSES,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: CHAT_STYLES,
+    rules: {
+      'better-tailwindcss/no-restricted-classes': [
+        'error',
+        {
+          selectors: CLASS_SELECTORS,
+          restrict: STANDARD_CLASSES,
         },
       ],
     },
@@ -488,6 +502,28 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
         DOM_STYLE_RESTRICTION,
+        HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [RUNTIME_STYLE],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...STYLE_RESTRICTIONS,
+        HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: CHAT_STYLES,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        HOVER_RESTRICTION,
       ],
     },
   },
@@ -496,50 +532,6 @@ export default tseslint.config(
     rules: {
       'no-alert': 'error',
       'othrys/native-ui': 'error',
-    },
-  },
-  {
-    files: [
-      [
-        ...STYLED_WEB,
-        isChanged,
-      ],
-    ],
-    ignores: CHAT_STYLES,
-    rules: {
-      'better-tailwindcss/no-restricted-classes': [
-        'error',
-        {
-          selectors: CLASS_SELECTORS,
-          restrict: [
-            ...ARBITRARY_CLASSES,
-            ...STANDARD_CLASSES,
-          ],
-        },
-      ],
-      'no-restricted-syntax': [
-        'error',
-        ...IMPORT_RESTRICTIONS,
-        ...STYLE_RESTRICTIONS,
-        DOM_STYLE_RESTRICTION,
-        HOVER_RESTRICTION,
-      ],
-    },
-  },
-  {
-    files: [
-      [
-        RUNTIME_STYLE,
-        isChanged,
-      ],
-    ],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...IMPORT_RESTRICTIONS,
-        ...STYLE_RESTRICTIONS,
-        HOVER_RESTRICTION,
-      ],
     },
   },
 )

@@ -138,7 +138,7 @@ function UpdateLine({
       <UpdateIcon kind={kind} icon={icon} label={label} />
       <div className="update-main grid min-w-0 grid-cols-content-action items-baseline gap-x-2.5 gap-y-0.75 [&_time]:text-meta [&_time]:leading-5.5 [&_time]:whitespace-nowrap [&_time]:text-muted [&>.update-title]:col-start-1 [&>.update-title]:col-end-auto [&>.update-title]:row-start-1 [&>:is(time,.tooltip-anchor)]:col-start-2 [&>:is(time,.tooltip-anchor)]:row-start-1 [&>:not(time,.tooltip-anchor)]:col-span-full">
         {at && <UpdateTime at={at} plain={plain} />}
-        {title && <div className="update-title leading-5.5 font-semibold wrap-anywhere [&_.card-link]:py-0 [&_.card-link]:align-update-icon [&_.card-link]:leading-4.5">{title}</div>}
+        {title && <div className="update-title leading-5.5 font-bold wrap-anywhere [&_.card-link]:py-0 [&_.card-link]:align-update-icon [&_.card-link]:leading-4.5">{title}</div>}
         {children}
       </div>
     </div>
@@ -285,7 +285,7 @@ export function UpdateRow({
 
   return (
     <li
-      className={`update-row border-b border-subtle px-1 py-2 transition-colors duration-fast ease-ui skip-offscreen-row first:pt-1.5 last:border-b-0 motion-reduce:transition-none hover:[&_.update-fold-chevron]:text-ink [&.update-group-continuation]:pt-0 [&.update-group-moment.update-group-continuation_.update-icon]:hidden [&.update-group-moment.update-group-continuation_.update-main]:col-start-2 [&.update-group-moment.update-group-continuation_.update-main>.tooltip-anchor:has(time)]:hidden [&:has(.update-fold,.update-group-toggle,.show-more):hover]:rounded-md [&:has(.update-fold,.update-group-toggle,.show-more):hover]:bg-hover/55 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pt-1.5 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pl-7.5 [&:not([data-update-group-end]):not(:has(.update-group-toggle[aria-expanded=false]))]:border-b-0 [.card_.task-updates_&]:py-1.25 update-group-${group.type}${index ? ' update-group-continuation' : ''}`}
+      className={`update-row border-b border-subtle px-1 py-2 transition-colors duration-base ease-ui skip-offscreen-row first:pt-1.5 last:border-b-0 motion-reduce:transition-none hover:[&_.update-fold-chevron]:text-ink [&.update-group-continuation]:pt-0 [&.update-group-moment.update-group-continuation_.update-icon]:hidden [&.update-group-moment.update-group-continuation_.update-main]:col-start-2 [&.update-group-moment.update-group-continuation_.update-main>.tooltip-anchor:has(time)]:hidden hover:[&:has(.update-fold,.update-group-toggle,.show-more)]:rounded-md hover:[&:has(.update-fold,.update-group-toggle,.show-more)]:bg-hover/55 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pt-1.5 [&:is(.update-group-workers,.update-group-changes)>.update-entry]:pl-7.5 [&:not([data-update-group-end]):not(:has(.update-group-toggle[aria-expanded=false]))]:border-b-0 [.card_.task-updates_&]:py-1.25 update-group-${group.type}${index ? ' update-group-continuation' : ''}`}
       data-update={update.id}
       data-update-group={groupId}
       data-update-group-end={index === group.updates.length - 1 || undefined}

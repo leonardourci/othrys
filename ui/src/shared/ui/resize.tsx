@@ -94,7 +94,7 @@ export function Resize({
       aria-valuetext={max === undefined ? `${preview ?? value} pixels` : undefined}
       aria-valuenow={preview ?? value}
       data-resizing={preview !== null}
-      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:transition-colors after:duration-fast hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${shape} ${grip} ${keyboardFocus} ${className}`}
+      className={`resize resize-${axis} absolute z-6 touch-none outline-none after:absolute after:block after:rounded-sm after:transition-colors after:duration-base hover:after:bg-gold hover:after:opacity-100 data-[resizing=true]:after:bg-gold data-[resizing=true]:after:opacity-100 ${shape} ${grip} ${keyboardFocus} ${className}`}
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) {
           return
