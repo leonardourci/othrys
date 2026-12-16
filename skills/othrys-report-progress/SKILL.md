@@ -12,6 +12,6 @@ Before ending a turn, make its latest line `done`, `needs-you`, `blocked` or `wa
 
 Use `waiting:` when your turn ends on something outside your control, such as CI or a review. While you are idle, Othrys rechecks the wait after four hours or at an earlier `until`, then every four hours until you write another line. A running turn postpones the recheck without resetting its deadline. A `done` report remains subject to the task's landing and pull request checks; only Titan and the owner mark a task done or cancelled. Follow the task header for scope, inbox messages and landing. See [Worker reporting](../../docs/othrys.md#read-records-and-report-through-files) for review and check reminders.
 
-A document you write (research, design, guide, notes) goes in `$OTHRYS_HOME/documents/` and starts with the header from `documents/TEMPLATE.md` (title, kind, titan, task, optional project, date); the rest is free. Report its path with `link: <path> <label>` so the task's card links to it.
+Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Append `link: <path> <label>` to your `worker.log` so the task's card links to the document.
 
 Background jobs must report completion with `othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "<command, exit code and log path>"` (or the runner's existing notification) and must never write `worker.log`.

@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { expect, test } from 'vitest'
+import { parse } from 'yaml'
 import { startOthrys } from './setup/othrys.ts'
 
 const SCRIPT = join(
@@ -82,7 +84,7 @@ test(
   'the research move plans first, then moves each file under a header from the task that mentions it and leaves a symlink',
   () => {
     const home = mkdtempSync(join(
-      process.env.TMPDIR!,
+      tmpdir(),
       'documents-migration-',
     ))
     const task = 'task-aaaa'
@@ -143,10 +145,55 @@ test(
       text: '{}',
     })
 
+    const research = join(home, 'research')
+    const documents = join(home, 'documents')
+    const idea = join(home, 'titans', 'atlas', 'ideas', 'task-bbbb')
+    write({
+      path: join(idea, 'task.log'),
+      text: JSON.stringify({
+        at: '2026-11-01T00:00:00.000Z',
+        event: {
+          titanId: 'atlas',
+          taskId: 'task-bbbb',
+          data: { title: 'Review research/prices-2026-12-02.md and research/notes.md' },
+        },
+      }),
+    })
+    write({
+      path: join(idea, 'worker.log'),
+      text: 'done: research/prices-2026-12-02.md.bak and research/other.md.bak\n',
+    })
+    write({
+      path: join(research, 'notes.md'),
+      text: '---\nA horizontal rule starts this note.\n',
+    })
+    write({
+      path: join(research, 'other.md'),
+      text: 'No author\n',
+    })
+    const windowsHeader = '---\r\ntitle: kept\r\n---\r\nBody\r\n'
+    write({
+      path: join(research, 'windows.md'),
+      text: windowsHeader,
+    })
+    write({
+      path: join(research, 'folder.md', 'file'),
+      text: 'nested',
+    })
+    write({
+      path: join(research, 'TEMPLATE.md'),
+      text: 'old template',
+    })
+    write({
+      path: join(research, 'raw.txt'),
+      text: 'unchanged',
+    })
     const plan = migrate({ home })
 
     expect(plan).toContain(`prices-2026-12-02.md -> documents/prices-2026-12-02.md  task=${task}`)
     expect(plan).toContain('dry run')
+    expect(plan).toContain('skip  TEMPLATE.md')
+    expect(readFileSync(join(research, 'prices-2026-12-02.md'), 'utf8')).toBe('# Prices\nbody\n')
     expect(existsSync(join(
       home,
       'documents',
@@ -162,21 +209,17 @@ test(
       'documents',
       'prices-2026-12-02.md',
     )
-    expect(readFileSync(
-      moved,
-      'utf8',
-    )).toBe(`---
-title: Shop: study prices
-kind: research
-titan: default
-task: ${task}
-project: Shop
-date: 2026-12-02
----
-
-# Prices
-body
-`)
+    const [opening, header, body] = readFileSync(moved, 'utf8').split('---\n')
+    expect(opening).toBe('')
+    expect(parse(header)).toEqual({
+      title: 'Shop: study prices',
+      kind: 'research',
+      titan: 'default',
+      task,
+      project: 'Shop',
+      date: '2026-12-02',
+    })
+    expect(body).toBe('\n# Prices\nbody\n')
     expect(readFileSync(
       join(
         home,
@@ -192,6 +235,30 @@ body
       'data.json',
     ))).toBe(true)
 
+    expect(readFileSync(join(documents, 'windows.md'), 'utf8')).toBe(windowsHeader)
+    expect(readFileSync(join(documents, 'folder.md', 'file'), 'utf8')).toBe('nested')
+    expect(readFileSync(join(documents, 'notes.md'), 'utf8')).toContain('titan: atlas\ntask: task-bbbb\n')
+    const orphan = readFileSync(join(documents, 'other.md'), 'utf8')
+    expect(parse(orphan.split('---\n')[1])).toMatchObject({
+      titan: '',
+      task: '',
+    })
+    expect(readFileSync(join(research, 'TEMPLATE.md'), 'utf8')).toBe('old template')
+    const template = join(documents, 'TEMPLATE.md')
+    expect(readFileSync(template, 'utf8')).toContain('titan:')
+    write({
+      path: template,
+      text: 'custom template',
+    })
+    expect(readFileSync(join(documents, 'raw.txt'), 'utf8')).toBe('unchanged')
+    write({
+      path: join(research, 'collision.md'),
+      text: 'original',
+    })
+    write({
+      path: join(documents, 'collision.md'),
+      text: 'destination',
+    })
     const old = join(
       home,
       'research',
@@ -209,5 +276,8 @@ body
       home,
       args: ['--apply'],
     })).toContain('already a symlink')
+    expect(readFileSync(template, 'utf8')).toBe('custom template')
+    expect(readFileSync(join(research, 'collision.md'), 'utf8')).toBe('original')
+    expect(readFileSync(join(documents, 'collision.md'), 'utf8')).toBe('destination')
   },
 )

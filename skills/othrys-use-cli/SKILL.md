@@ -26,4 +26,4 @@ Read a task's `state.md` for its current state (its folder is `$OTHRYS_HOME/proj
 
 Workers report through their assigned `worker.log` using `othrys-report-progress`; `reply: <plain text>` wakes Titan and does not count as a final status. A queued receipt is not proof of delivery. Reconcile the saved record before repeating a side effect.
 
-Documents agents write live in `$OTHRYS_HOME/documents/` (default `~/.othrys/documents/`), one folder for the whole home. Copy the header from `documents/TEMPLATE.md`; its `titan` and `task` fields say which agent wrote it, and the task's card links to it.
+Save documents in `$OTHRYS_HOME/documents/` (default `~/.othrys/documents/`). Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Have the assigned worker append `link: <path> <label>` to its `worker.log` so the task's card links to the document.

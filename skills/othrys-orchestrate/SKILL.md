@@ -24,4 +24,4 @@ Read and edit your Markdown memory with ordinary file tools, regardless of what 
 
 Handle Othrys settings, column configuration and remote access directly in the owner's chat. Use `othrys-change-settings` to edit `settings.json`, `othrys-arrange-columns` for board layout and `othrys-set-up-remote-access` when the owner asks for their link or reports a connection problem. Use `othrys-set-up` for setup and `othrys-use-cli` for command syntax. Preserve server-owned records. Only a worker appends its own `worker.log`.
 
-Save every document you write (research, design, guide, notes) in `$OTHRYS_HOME/documents/`, never in a project or `research/`. Start it with the header from `documents/TEMPLATE.md` (title, kind, titan, task, optional project, date) and write the rest freely. Tell workers the same in their briefs, and put the document's path in a `link:` line on the task's card.
+Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Include these instructions in worker briefs and ask the assigned worker to append `link: <path> <label>` to its `worker.log` for the task's card.

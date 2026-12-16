@@ -1,6 +1,8 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { DOCUMENT_KINDS, documentsDir, ensureDocumentsFolder } from './folder.ts'
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { join, resolve } from 'node:path'
+import { stringify } from 'yaml'
+import { DOCUMENT_KINDS, documentsDir, ensureDocumentsFolder, TEMPLATE_NAME } from './folder.ts'
 
 interface Owner {
   titan: string
@@ -16,33 +18,28 @@ export interface Move {
   skip?: string
 }
 
-const taskFolders = ({ home }: { home: string }) => {
-  const parents = [
-    ...[
-      'projects',
-      'titans',
-    ].flatMap(top => existsSync(join(
-      home,
-      top,
-    )) ? readdirSync(
-        join(
-          home,
-          top,
-        ),
-        { withFileTypes: true },
-      ).filter(entry => entry.isDirectory())
-        .map(entry => join(
-          home,
-          top,
-          entry.name,
-          top === 'projects' ? 'tasks' : 'ideas',
-        )) : []),
-  ]
+function directories({ path }: { path: string }) {
+  if (!existsSync(path)) {
+    return []
+  }
 
-  return parents.filter(existsSync).flatMap(parent => readdirSync(parent).map(task => join(
-    parent,
-    task,
-  )))
+  return readdirSync(
+    path,
+    { withFileTypes: true },
+  ).filter(entry => entry.isDirectory()).map(entry => join(
+    path,
+    entry.name,
+  ))
+}
+
+function taskFolders({ home }: { home: string }) {
+  const projects = directories({ path: join(home, 'projects') })
+  const titans = directories({ path: join(home, 'titans') })
+
+  return [
+    ...projects.flatMap(project => directories({ path: join(project, 'tasks') })),
+    ...titans.flatMap(titan => directories({ path: join(titan, 'ideas') })),
+  ]
 }
 
 const read = ({ path }: { path: string }) => existsSync(path) ? readFileSync(
@@ -50,37 +47,90 @@ const read = ({ path }: { path: string }) => existsSync(path) ? readFileSync(
   'utf8',
 ) : ''
 
-function created({ folder }: { folder: string }) {
-  const first = read({
-    path: join(
-      folder,
-      'task.log',
-    ),
-  }).split(
-    '\n',
-    1,
-  )[0]
+interface Claim {
+  owner: Owner
+  createdAt: string
+  reportedByWorker: boolean
+}
 
-  try {
-    const line = JSON.parse(first)
+function documentOwners({
+  home,
+  names,
+}: {
+  home: string
+  names: string[]
+}) {
+  const claims = new Map<string, Claim>()
+  const paths = names.map(name => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const path = new RegExp(String.raw`(?:^|[/\s"'(\x60])research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nr])`)
 
-    return {
-      at: line.at as string,
-      event: line.event as {
-        titanId?: string
-        taskId?: string
-        data?: {
-          title?: string
-          project?: string
-        }
-      },
+    return { name, path }
+  })
+
+  for (const folder of taskFolders({ home })) {
+    const taskLog = read({ path: join(folder, 'task.log') })
+    const workerLog = read({ path: join(folder, 'worker.log') })
+
+    if (!taskLog || !(workerLog.includes('research/') || taskLog.includes('research/'))) {
+      continue
     }
-  } catch {
-    return {
-      at: '',
-      event: {},
+
+    const mentions = paths.filter(({ path }) => path.test(workerLog) || path.test(taskLog))
+
+    if (!mentions.length) {
+      continue
+    }
+
+    const first = taskLog.split('\n', 1)[0]
+    let creation
+
+    try {
+      creation = JSON.parse(first)
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error
+      }
+
+      console.warn(`Cannot read task creation in ${folder}/task.log: ${error.message}`)
+      continue
+    }
+
+    const { at, event } = creation ?? {}
+
+    if (!event?.taskId || !event.titanId || typeof at !== 'string') {
+      continue
+    }
+
+    const owner = {
+      titan: event.titanId,
+      task: event.taskId,
+      project: event.data?.project ?? '',
+      title: event.data?.title ?? '',
+    }
+
+    for (const { name, path } of mentions) {
+      const reportedByWorker = path.test(workerLog)
+
+      const previous = claims.get(name)
+
+      if (previous?.reportedByWorker && !reportedByWorker) {
+        continue
+      }
+
+      if (previous?.reportedByWorker === reportedByWorker && previous.createdAt <= at) {
+        continue
+      }
+
+      claims.set(name, {
+        owner,
+        createdAt: at,
+        reportedByWorker,
+      })
     }
   }
+
+  return claims
 }
 
 const dateOf = ({
@@ -96,48 +146,7 @@ const dateOf = ({
 
 const kindOf = ({ name }: { name: string }) => DOCUMENT_KINDS.find(kind => name.includes(kind)) ?? 'research'
 
-function ownerOf({
-  home,
-  name,
-}: {
-  home: string
-  name: string
-}): Owner | undefined {
-  const needle = `research/${name}`
-  const mentions = taskFolders({ home }).map(folder => ({
-    folder,
-    worker: read({
-      path: join(
-        folder,
-        'worker.log',
-      ),
-    }).includes(needle),
-    task: read({
-      path: join(
-        folder,
-        'task.log',
-      ),
-    }).includes(needle),
-  }))
-    .filter(entry => entry.worker || entry.task)
-  // ponytail: the writer reports the path in worker.log; a task.log-only mention is a fallback; ties go to the earliest-created task
-  const [best] = mentions.map(entry => ({
-    ...entry,
-    ...created({ folder: entry.folder }),
-  })).sort((
-    a,
-    b,
-  ) => Number(b.worker) - Number(a.worker) || a.at.localeCompare(b.at))
-
-  return best && {
-    titan: best.event.titanId ?? '',
-    task: best.event.taskId ?? '',
-    project: best.event.data?.project ?? '',
-    title: best.event.data?.title ?? '',
-  }
-}
-
-const headerFor = ({
+function headerFor({
   name,
   path,
   owner,
@@ -145,21 +154,18 @@ const headerFor = ({
   name: string
   path: string
   owner?: Owner
-}) => `---
-title: ${owner?.title || name.replace(
-  /\.md$/,
-  '',
-)}
-kind: ${kindOf({ name })}
-titan: ${owner?.titan ?? ''}
-task: ${owner?.task ?? ''}${owner?.project ? `\nproject: ${owner.project}` : ''}
-date: ${dateOf({
-  name,
-  path,
-})}
----
+}) {
+  const fields = {
+    title: owner?.title || name.replace(/\.md$/i, ''),
+    kind: kindOf({ name }),
+    titan: owner?.titan ?? '',
+    task: owner?.task ?? '',
+    project: owner?.project || undefined,
+    date: dateOf({ name, path }),
+  }
 
-`
+  return `---\n${stringify(fields)}---\n\n`
+}
 
 export function planResearchMove({ home }: { home: string }): Move[] {
   const research = join(
@@ -171,50 +177,56 @@ export function planResearchMove({ home }: { home: string }): Move[] {
     return []
   }
 
-  return readdirSync(research).sort()
-    .map((name): Move => {
-      const path = join(
-        research,
-        name,
-      )
+  const destination = documentsDir({ home })
+  const moves: Move[] = []
+  const pending: Move[] = []
 
-      if (lstatSync(path).isSymbolicLink()) {
-        return {
-          name,
-          skip: 'already a symlink',
-        }
-      }
+  for (const name of readdirSync(research).sort()) {
+    const source = join(research, name)
+    const target = join(destination, name)
+    const move: Move = { name }
+    moves.push(move)
 
-      if (existsSync(join(
-        home,
-        'documents',
-        name,
-      ))) {
-        return {
-          name,
-          skip: 'documents/ already has this name',
-        }
-      }
+    if (lstatSync(source).isSymbolicLink()) {
+      move.skip = 'already a symlink'
+    } else if (name === TEMPLATE_NAME || lstatSync(target, { throwIfNoEntry: false })) {
+      move.skip = 'documents/ already has this name'
+    } else {
+      pending.push(move)
+    }
+  }
 
-      const owner = ownerOf({
-        home,
+  if (!pending.length) {
+    return moves
+  }
+
+  const claims = documentOwners({
+    home,
+    names: pending.map(move => move.name),
+  })
+
+  for (const move of pending) {
+    const { name } = move
+    move.owner = claims.get(name)?.owner
+    const path = join(research, name)
+
+    if (!/\.md$/i.test(name) || !lstatSync(path).isFile()) {
+      continue
+    }
+
+    const text = readFileSync(path, 'utf8')
+    const hasHeader = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/.test(text)
+
+    if (!hasHeader) {
+      move.header = headerFor({
         name,
-      })
-      const text = name.endsWith('.md') ? readFileSync(
         path,
-        'utf8',
-      ) : undefined
+        owner: move.owner,
+      })
+    }
+  }
 
-      return {
-        name,
-        owner,
-        header: text !== undefined && !text.startsWith('---\n') ? headerFor({
-          name,
-          path,
-          owner,
-        }) : undefined,
-      }
-    })
+  return moves
 }
 
 export function applyResearchMove({
@@ -224,7 +236,7 @@ export function applyResearchMove({
   home: string
   moves: Move[]
 }) {
-  ensureDocumentsFolder()
+  ensureDocumentsFolder({ home })
 
   for (const move of moves.filter(m => !m.skip)) {
     const from = join(
@@ -233,27 +245,49 @@ export function applyResearchMove({
       move.name,
     )
     const to = join(
-      documentsDir(),
+      documentsDir({ home }),
       move.name,
     )
-    renameSync(
-      from,
-      to,
-    )
-
-    if (move.header) {
-      writeFileSync(
-        to,
-        move.header + readFileSync(
-          to,
-          'utf8',
-        ),
-      )
+    if (lstatSync(to, { throwIfNoEntry: false })) {
+      throw new Error(`Destination already exists: ${to}`)
     }
 
-    symlinkSync(
-      to,
-      from,
-    )
+    if (move.header) {
+      const link = join(home, 'research', randomUUID())
+      const body = readFileSync(from)
+      const destination = openSync(to, 'wx', statSync(from).mode)
+
+      try {
+        try {
+          writeFileSync(destination, move.header)
+          writeFileSync(destination, body)
+        } finally {
+          closeSync(destination)
+        }
+
+        symlinkSync(resolve(to), link)
+
+        try {
+          renameSync(link, from)
+        } catch (error) {
+          unlinkSync(link)
+          throw error
+        }
+      } catch (error) {
+        unlinkSync(to)
+        throw error
+      }
+
+      continue
+    }
+
+    renameSync(from, to)
+
+    try {
+      symlinkSync(resolve(to), from)
+    } catch (error) {
+      renameSync(to, from)
+      throw error
+    }
   }
 }
