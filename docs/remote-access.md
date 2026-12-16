@@ -6,6 +6,8 @@ Anyone who can reach that name gets in without a password: the page carries the 
 
 Ask any Titan to run `/othrys-set-up-remote-access` to check this computer and return its verified link. Titan handles the local setup and asks you for any sign-in or admin-console step it cannot do.
 
+`othrys setup remote` reports the MagicDNS name, the route on port 443, Funnel exposure and whether Othrys allows the name. It changes no settings. It prints a link only when Funnel is off, the HTTPS root proxies to this Othrys port and the name is in `allowedHosts`. With Othrys running, `othrys setup check` reports a `remote-access` issue if setup needs attention. It skips this check when Tailscale is absent.
+
 ## Set it up
 
 1. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on MagicDNS and HTTPS Certificates. Tailscale's certificate puts your computer's name, `<computer>.<tailnet>.ts.net`, in the public Certificate Transparency logs, so give the computer a name you are happy to publish before you turn this on.

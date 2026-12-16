@@ -16,6 +16,8 @@ import { loadTitan } from '#core/store.ts'
 import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings/file.ts'
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#core/request-context.ts'
+import { readHomeServer } from '#core/server-state.ts'
+import { remoteAccess, remoteIssues } from './tailscale.ts'
 
 export interface SetupItem {
   name: string
@@ -477,6 +479,13 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
       by: 'owner',
       fix: 'install Claude Code or Codex, then sign in with `claude` or `codex login`',
     })
+  }
+
+  const server = await readHomeServer()
+
+  if (server) {
+    const remote = await remoteAccess({ port: server.port })
+    items.push(...remoteIssues({ remote }))
   }
 
   if (!items.length) {
