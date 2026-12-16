@@ -480,6 +480,13 @@ test(
     await resetTheme.hover()
     expect(await resetTheme.evaluate(element => element.matches(':hover'))).toBe(true)
     await expect.poll(fill).not.toBe(resting)
+    await page.getByRole(
+      'tooltip',
+      {
+        name: 'Reset to default (system)',
+        exact: true,
+      },
+    ).waitFor({ state: 'visible' })
     await resetTheme.click()
     await page.getByText('It goes back to its default: system.').waitFor({ state: 'visible' })
     await page.getByRole(
