@@ -112,7 +112,13 @@ export function joinLatest({
 
   const native = held.filter(entry => entry.offset !== undefined)
   const newestHasNative = latest.entries.some(entry => entry.offset !== undefined)
-  const overlap = native.length || newestHasNative ? native : held
+  const logBacked = history.logged && latest.logged
+  let overlap = held
+
+  if (!logBacked && (native.length || newestHasNative)) {
+    overlap = native
+  }
+
   const known = new Set(overlap.map(entry => entry.id))
   const seen = new Set<string>()
   let joined = latest

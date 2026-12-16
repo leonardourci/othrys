@@ -4,7 +4,7 @@ import type { ThreadPage } from './transcripts-read.ts'
 import { TITAN_CARD } from './identity.ts'
 import { joinMessageParts } from './history.ts'
 import { titanConversation } from './conversation.ts'
-import { injectedInstructions, quietReply } from './chat-messages.ts'
+import { injectedInstructions, messageReceipts, ownMessage, quietReply } from './chat-messages.ts'
 import { titanChatQueue } from './chat-queue.ts'
 import { othrysRunsTitan } from './titan.ts'
 
@@ -38,9 +38,34 @@ export function titanThreadView({
     working,
     held,
   } = titanChatQueue({ state })
+
+  const receipts = othrysRunsTitan({ state })
+
+  if (page.logged && receipts) {
+    const byId = new Map(messages.map(message => [
+      message.id,
+      message,
+    ]))
+    const owned = transcript.flatMap(entry => {
+      const message = byId.get(entry.reference ?? entry.id)
+
+      return message && ownMessage({ entry }) ? [
+        {
+          message,
+          entry,
+        },
+      ] : []
+    })
+    messageReceipts({
+      owned,
+      waiting: working ? 'Titan is in the middle of a step' : undefined,
+    })
+  }
+
   const conversation = titanConversation({
     messages,
     transcript,
+    reconciled: page.logged,
     provider: card?.agent?.provider,
     actions: page.actions ?? [],
     working,
@@ -52,7 +77,7 @@ export function titanThreadView({
       card.title,
     ])),
     currentTurn: page.currentTurn,
-    receipts: othrysRunsTitan({ state }),
+    receipts,
   })
 
   return {
@@ -150,16 +175,6 @@ export function createTitanThreadView({
         ]) => [
           id,
           entries.map(entry => replace({ entry })),
-        ])),
-        timings: Object.fromEntries(Object.entries(conversation.timings).map(([
-          id,
-          timing,
-        ]) => [
-          id,
-          {
-            ...timing,
-            reply: texts.get(id) ?? timing.reply,
-          },
         ])),
       },
     }

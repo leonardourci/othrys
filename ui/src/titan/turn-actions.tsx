@@ -3,7 +3,8 @@ import { MessageFooter } from './message-surface.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { clock,copiedText,duration } from './chat.ts'
-import type { TurnTiming } from '#titan/chat-messages.ts'
+import { leadingTask, type TurnTiming } from '#titan/chat-messages.ts'
+import type { ThreadEntry } from '#titan/transcripts-read.ts'
 import type { TurnActions } from '#titan/conversation.ts'
 
 import { CollapsibleText,Disclosure } from '#web-shared/ui/disclosure.tsx'
@@ -110,45 +111,50 @@ export function TurnActionsFold({
 }
 
 export function TurnFooter({
+  entry,
   turn,
   taskTitle,
 }: {
-  turn: TurnTiming
+  entry: ThreadEntry
+  turn?: TurnTiming
   taskTitle?: string
 }) {
-  const took = duration({ ms: Date.parse(turn.end) - Date.parse(turn.start) })
-  const started = clock({
-    at: turn.start,
-    seconds: true,
-  })
-  const stopped = clock({
-    at: turn.end,
-    seconds: true,
-  })
+  const at = entry.at ?? turn?.end
+  let description: string | undefined
+
+  if (turn) {
+    const took = duration({ ms: Date.parse(turn.end) - Date.parse(turn.start) })
+    const started = clock({
+      at: turn.start,
+      seconds: true,
+    })
+    const stopped = clock({
+      at: turn.end,
+      seconds: true,
+    })
+    description = `Worked for ${took} · started ${started} · stopped ${stopped}`
+  } else if (at) {
+    description = `Sent ${new Date(at).toLocaleDateString()}, ${clock({
+      at,
+      seconds: true,
+    })}`
+  }
 
   return (
     <MessageFooter variant="agent">
-      {turn.reply && (
-        <CopyButton
-          label="Copy reply"
-          text={() => copiedText({
-            text: turn.reply,
-            task: turn.task,
-            title: taskTitle,
-          })}
-        />
+      <CopyButton
+        label="Copy reply"
+        text={() => copiedText({
+          text: entry.text,
+          task: leadingTask({ entry }) ?? turn?.task,
+          title: taskTitle,
+        })}
+      />
+      {at && (
+        <Tooltip asChild content={description}>
+          <time dateTime={at}>{clock({ at })}</time>
+        </Tooltip>
       )}
-      {turn.latest
-        ? (
-          <Tooltip asChild content={`Worked for ${took} · started ${started}`}>
-            <time dateTime={turn.end}>{clock({ at: turn.end })}</time>
-          </Tooltip>
-        )
-        : (
-          <Tooltip asChild content={`Started ${started} · stopped ${stopped}`}>
-            <span>Worked for {took}</span>
-          </Tooltip>
-        )}
     </MessageFooter>
   )
 }

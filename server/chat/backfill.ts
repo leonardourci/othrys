@@ -9,6 +9,7 @@ import { scanEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { unavailableTranscript } from '#titan/native-window.ts'
 import { recordEntries, threadSources } from '#titan/transcripts-read.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
@@ -27,7 +28,7 @@ interface SourceState {
   unavailable?: string
 }
 
-const BACKFILL_VERSION = 4
+const BACKFILL_VERSION = 5
 
 interface BackfillState {
   version: number
@@ -251,8 +252,10 @@ async function stageTranscript({
   titanId,
   source,
   file,
+  state,
 }: {
   titanId: string
+  state(): TitanState
   source: Required<Pick<SourceState, 'session' | 'path'>>
   file: string
 }): Promise<number | undefined> {
@@ -276,12 +279,7 @@ async function stageTranscript({
         maxBytes: READ_BYTES,
       })
     } catch (error) {
-      if (error instanceof Error && 'code' in error && [
-        'EACCES',
-        'EPERM',
-        'EISDIR',
-        'EIO',
-      ].includes(String(error.code))) {
+      if (unavailableTranscript({ error })) {
         return undefined
       }
 
@@ -303,6 +301,7 @@ async function stageTranscript({
     }
 
     const entries = transcriptChat({
+      state: state(),
       entries: read.lines.flatMap(line => recordEntries({
         record: line.record,
         offset: line.pos,
@@ -423,12 +422,12 @@ function restoreLine({
   return inline
 }
 
-export async function backfillChat({
+async function importChatHistory({
   titanId,
   state,
 }: {
   titanId: string
-  state: TitanState
+  state(): TitanState
 }): Promise<void> {
   const progress = readBackfillState({ titanId })
 
@@ -442,7 +441,7 @@ export async function backfillChat({
   const staged: string[] = []
   const sources = historySources({
     titanId,
-    state,
+    state: state(),
   })
 
   for (const source of sources) {
@@ -476,6 +475,7 @@ export async function backfillChat({
     )
     const entries = await stageTranscript({
       titanId,
+      state,
       source: {
         session: source.session,
         path,
@@ -552,4 +552,36 @@ export async function backfillChat({
     titanId,
     state: progress,
   })
+}
+
+const pendingImports = new Map<string, Promise<void>>()
+
+export async function backfillChat({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state(): TitanState
+}): Promise<void> {
+  const key = chatDir({ titanId })
+  const pending = pendingImports.get(key)
+
+  if (pending) {
+    return pending
+  }
+
+  const importing = importChatHistory({
+    titanId,
+    state,
+  })
+  pendingImports.set(
+    key,
+    importing,
+  )
+
+  try {
+    await importing
+  } finally {
+    pendingImports.delete(key)
+  }
 }

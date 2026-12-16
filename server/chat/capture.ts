@@ -1,19 +1,25 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { ownerActor, reportActor } from '#core/actors.ts'
+import { TitanError } from '#store/errors.ts'
+import { TITAN_ACTOR, ownerActor, reportActor } from '#core/actors.ts'
 import { scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
-import { nativeSources, nativeWindow } from '#titan/native-window.ts'
-import { ownMessage } from '#titan/chat-messages.ts'
+import { availableChatRows, nativeSources, nativeWindow, unavailableTranscript, type NativeSource } from '#titan/native-window.ts'
+import { injectedInstructions, messageCopies, messageText, ownMessage } from '#titan/chat-messages.ts'
+import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from '#titan/message-reference.ts'
-import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import { transcriptRowsFrom, type ThreadEntry } from '#titan/transcripts-read.ts'
+import { MESSAGE_WINDOW, messageIndex, windowMessages } from '#titan/message-index.ts'
+import { newestChatLine, newestLogSource } from './rows.ts'
+import { backfillChat } from './backfill.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { appendChat, chatDir, type ChatInput } from './log.ts'
 import { readChat } from './read.ts'
 
 const CATCH_UP_OVERLAP_MS = 60_000
+const CAPTURE_ATTEMPTS = 3
 
 const checkpointPath = ({ titanId }: { titanId: string }) => join(
   chatDir({ titanId }),
@@ -51,47 +57,71 @@ function inConversationOrder({ entries }: { entries: ChatInput[] }) {
   ) => first.at.localeCompare(second.at))
 }
 
-export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
-  return events.flatMap((event): ChatInput[] => {
-    if (event.type !== 'titan.message') {
-      return []
-    }
-
-    const { data } = event
-    const text = [
-      data.enteredText ?? data.text,
-      data.details,
-    ].filter(Boolean).join('\n\n')
-
-    if (data.kind === 'divider' || data.kind === 'routine') {
-      return [
-        {
-          id: event.id,
-          at: event.at,
-          kind: 'milestone',
-          text: data.text,
-        },
-      ]
-    }
-
-    return ownerActor({ actor: event.actor }) && !reportActor({ actor: event.actor }) && text ? [
+function messageChat({ message }: { message: TitanMessage }): ChatInput[] {
+  if (message.kind === 'divider' || message.kind === 'routine' || message.actor === 'othrys') {
+    return [
       {
-        id: event.id,
-        at: event.at,
-        kind: 'owner',
-        text,
+        id: message.id,
+        at: message.at,
+        kind: 'milestone',
+        text: message.text,
       },
-    ] : []
-  })
+    ]
+  }
+
+  const text = messageText({ message })
+  const titan = message.actor === TITAN_ACTOR
+
+  const owner = ownerActor({ actor: message.actor }) && !reportActor({ actor: message.actor })
+
+  if (!titan && (!owner || !text)) {
+    return []
+  }
+
+  return [
+    {
+      id: message.id,
+      at: message.at,
+      kind: titan ? 'agent' : 'owner',
+      text,
+    },
+  ]
 }
 
-export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInput[] {
-  const shown = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
-  const visible = shown.filter(entry => entry.kind === 'tool'
-    || (entry.kind === 'message' && entry.role.startsWith('assistant')))
+function messagesSince({
+  state,
+  from,
+}: {
+  state: TitanState
+  from?: string
+}): ChatInput[] {
+  return messageIndex({ state }).oldestFirst
+    .filter(message => from === undefined || message.at >= from)
+    .flatMap(message => messageChat({ message }))
+}
+
+export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
+  return events.flatMap(event => event.type === 'titan.message' ? messageChat({
+    message: {
+      ...event.data,
+      id: event.id,
+      at: event.at,
+      actor: event.actor,
+    },
+  }) : [])
+}
+
+export function transcriptChat({
+  entries,
+  state,
+}: {
+  entries: ThreadEntry[]
+  state: TitanState
+}): ChatInput[] {
+  const parts = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
   const toolIds = new Map<string, string>()
 
-  for (const entry of visible) {
+  for (const entry of parts) {
     if (entry.kind === 'tool' && entry.messageId && entry.part === 0) {
       toolIds.set(
         entry.messageId,
@@ -100,9 +130,37 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
     }
   }
 
-  const joined = joinMessageParts({ entries: visible })
+  const joined = joinMessageParts({ entries: parts })
+  const index = messageIndex({ state })
+  const messages = windowMessages({
+    index,
+    start: Math.max(
+      0,
+      index.oldestFirst.length - MESSAGE_WINDOW,
+    ),
+    end: index.oldestFirst.length,
+    transcript: joined,
+  })
+  const { claimed: copied } = messageCopies({
+    messages,
+    transcript: joined,
+  })
+  const visible = joined.filter(entry => {
+    if (entry.kind === 'tool' || entry.kind === 'message' && entry.role.startsWith('assistant')) {
+      return true
+    }
 
-  return joined.flatMap((entry): ChatInput[] => {
+    const provider = state.sessions?.[entry.session ?? '']?.agent.provider
+      ?? state.cards[TITAN_CARD]?.agent?.provider
+
+    return ownMessage({ entry }) && !entry.othrys && !copied.has(entry)
+      && !injectedInstructions({
+        entry,
+        provider,
+      })
+  })
+
+  return visible.flatMap((entry): ChatInput[] => {
     if (!entry.at || entry.continued) {
       return []
     }
@@ -110,10 +168,18 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
     const tool = entry.kind === 'tool'
     const id = tool ? toolIds.get(entry.id) ?? entry.id : entry.id
 
+    let kind: ChatInput['kind'] = 'agent'
+
+    if (tool) {
+      kind = 'tool'
+    } else if (ownMessage({ entry })) {
+      kind = 'owner'
+    }
+
     const input: ChatInput = {
       id,
       at: entry.at,
-      kind: tool ? 'tool' : 'agent',
+      kind,
       summary: entry.summary,
       text: tool ? `${entry.role}: ${entry.text}` : entry.text,
     }
@@ -141,7 +207,9 @@ export function transcriptChat({ entries }: { entries: ThreadEntry[] }): ChatInp
 export function shownChat({
   conversation,
   transcript,
+  state,
 }: {
+  state: TitanState
   conversation: ThreadEntry[]
   transcript: ThreadEntry[]
 }): ChatInput[] {
@@ -172,7 +240,10 @@ export function shownChat({
   return inConversationOrder({
     entries: [
       ...entries,
-      ...transcriptChat({ entries: transcript }),
+      ...transcriptChat({
+        entries: transcript,
+        state,
+      }),
     ],
   })
 }
@@ -216,6 +287,7 @@ export async function catchUpChat({
       card: TITAN_CARD,
     }),
     from: from.getTime(),
+    tools: true,
   }).entries
 
   await appendChat({
@@ -223,7 +295,10 @@ export async function catchUpChat({
     entries: inConversationOrder({
       entries: [
         ...eventEntries({ events }),
-        ...transcriptChat({ entries: transcript }),
+        ...transcriptChat({
+          entries: transcript,
+          state: state(),
+        }),
       ],
     }),
   })
@@ -231,5 +306,128 @@ export async function catchUpChat({
   replaceFile({
     path: checkpointPath({ titanId }),
     text: JSON.stringify({ at: new Date(startedAt).toISOString() }),
+  })
+}
+
+function sourceVersion({ sources }: { sources: NativeSource[] }): string {
+  return JSON.stringify(sources.map(source => {
+    try {
+      const stat = statSync(
+        source.path,
+        { throwIfNoEntry: false },
+      )
+
+      return [
+        source.session,
+        source.path,
+        stat?.ino,
+        stat?.size,
+        stat?.mtimeMs,
+        stat?.ctimeMs,
+      ]
+    } catch (error) {
+      if (!unavailableTranscript({ error })) {
+        throw error
+      }
+
+      return [
+        source.session,
+        source.path,
+        'unavailable',
+      ]
+    }
+  }))
+}
+
+export async function captureCurrentChat({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state(): TitanState
+}): Promise<void> {
+  const card = state().cards[TITAN_CARD]
+
+  if (!card) {
+    return
+  }
+
+  await backfillChat({
+    titanId,
+    state,
+  })
+
+  let observed: string | undefined
+
+  for (let attempt = 0; attempt < CAPTURE_ATTEMPTS; attempt++) {
+    const current = state()
+    const latest = newestLogSource({ titanId })
+    const sources = nativeSources({
+      titanId,
+      state: current,
+      card: TITAN_CARD,
+    })
+    const version = sourceVersion({ sources })
+    const sourceIndex = latest === undefined ? 0
+      : sources.findIndex(source => source.session === latest.session)
+    const transcript = availableChatRows({
+      titanId,
+      sources: sources.slice(Math.max(
+        0,
+        sourceIndex,
+      )),
+      read: ({ source }) => transcriptRowsFrom({
+        path: source.path,
+        session: source.session,
+        from: source.session === latest?.session ? latest : undefined,
+      }).map(candidate => candidate.item),
+    })
+    const { positions } = messageIndex({ state: current })
+    const from = positions.size ? newestChatLine({
+      titanId,
+      matches: ({ line }) => !line.src && positions.has(line.id),
+    })?.at : undefined
+    const messages = messagesSince({
+      state: current,
+      from,
+    })
+
+    await appendChat({
+      titanId,
+      entries: inConversationOrder({
+        entries: [
+          ...messages,
+          ...transcriptChat({
+            entries: transcript,
+            state: current,
+          }),
+        ],
+      }),
+    })
+
+    const afterAppend = state()
+    observed = sourceVersion({
+      sources: nativeSources({
+        titanId,
+        state: afterAppend,
+        card: TITAN_CARD,
+      }),
+    })
+
+    const sameMessages = current.titanMessages === afterAppend.titanMessages
+      || JSON.stringify(messages) === JSON.stringify(messagesSince({
+        state: afterAppend,
+        from,
+      }))
+
+    if (version === observed && sameMessages) {
+      return
+    }
+  }
+
+  throw new TitanError({
+    code: 'THREAD_SUPERSEDED',
+    message: 'The transcript changed during conversation capture',
+    cause: observed,
   })
 }

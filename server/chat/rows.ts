@@ -62,24 +62,32 @@ export function chatRow({
   const source = line.src
 
   if (!source) {
+    if (!tool) {
+      const milestone = line.kind === 'milestone'
+      const speaker = line.kind === 'owner' ? 'user' : 'assistant'
+
+      return {
+        id: line.id,
+        reference: line.id,
+        kind: milestone ? 'divider' : 'message',
+        role: milestone ? 'Othrys' : speaker,
+        text,
+        at: line.at,
+      }
+    }
+
     const [
       , role = 'tool',
       detail = text,
     ] = /^([^:\s]+):(?: |$)([\s\S]*)$/.exec(text) ?? []
 
-    return tool ? {
+    return {
       id: line.id,
       kind: 'tool',
       output: line.full,
       summary: line.summary,
       role,
       text: detail,
-      at: line.at,
-    } : {
-      id: line.id,
-      kind: 'message',
-      role: 'assistant',
-      text,
       at: line.at,
     }
   }
@@ -146,14 +154,35 @@ export function readLogRows({
   }
 }
 
-export function newestLogSource({ titanId }: { titanId: string }) {
-  const line = readChat({
-    titanId,
-    limit: 1,
-    kinds: TRANSCRIPT_KINDS,
-  }).lines.at(-1)
+export function newestChatLine({
+  titanId,
+  matches,
+}: {
+  titanId: string
+  matches({ line }: { line: ChatLine }): boolean
+}) {
+  let before: number | undefined
 
-  return line?.src
+  for (;;) {
+    const page = readChat({
+      titanId,
+      before,
+    })
+    const line = page.lines.findLast(line => matches({ line }))
+
+    if (line || page.older === undefined) {
+      return line
+    }
+
+    before = page.older
+  }
+}
+
+export function newestLogSource({ titanId }: { titanId: string }) {
+  return newestChatLine({
+    titanId,
+    matches: ({ line }) => line.src !== undefined,
+  })?.src
 }
 
 export function readLogRowsBefore({

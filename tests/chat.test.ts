@@ -453,6 +453,10 @@ test(
     ])).toEqual([
       [
         'user',
+        'Older chat text that stays on disk.',
+      ],
+      [
+        'user',
         'remember the codename',
       ],
       [

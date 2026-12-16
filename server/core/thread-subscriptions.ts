@@ -10,8 +10,9 @@ import { effectiveView } from '#settings/store.ts'
 import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { appendChat } from '#chat/log.ts'
-import { shownChat } from '#chat/capture.ts'
+import { cardSessionId } from '#workers/session-attachments.ts'
+import { appendChat, chatLogPath } from '#chat/log.ts'
+import { captureCurrentChat, shownChat } from '#chat/capture.ts'
 import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
 import type { Card } from '#tasks/model.ts'
@@ -35,6 +36,7 @@ interface PreparedThread {
 export type Subscription = {
   card: string
   history?: ThreadPage
+  thinking?: boolean
   base?: {
     signature: string
     page: ThreadPage
@@ -209,6 +211,53 @@ export function createThreadSubscriptions({
     }
   }
 
+  const liveThread = ({
+    sub,
+    card,
+    page,
+  }: {
+    sub: Subscription
+    card: Card
+    page: ThreadPage
+  }): ThreadPage => {
+    const live = agents().thread({
+      card,
+      page,
+    })
+
+    if (card.id !== TITAN_CARD || !page.logged
+      || !live.entries.some(entry => entry.streaming === false)) {
+      return live
+    }
+
+    let oldest: string | undefined
+
+    for (const entry of page.entries) {
+      if (entry.kind === 'message' && entry.streaming === undefined && entry.at
+        && (oldest === undefined || entry.at < oldest)) {
+        oldest = entry.at
+      }
+    }
+
+    if (oldest === undefined) {
+      return live
+    }
+
+    const beginning = oldest
+    const shown = new Set((sub.versioned?.entries ?? [])
+      .filter(entry => entry.streaming !== undefined)
+      .map(entry => entry.messageId ?? entry.id))
+
+    return {
+      ...live,
+      entries: live.entries.filter(entry => {
+        const outside = entry.streaming === false && entry.at !== undefined && entry.at < beginning
+
+        return !outside || shown.has(entry.messageId ?? entry.id)
+      }),
+    }
+  }
+
   const prepareThread = ({
     sub,
     page,
@@ -231,7 +280,8 @@ export function createThreadSubscriptions({
     let visible = sub.history
 
     if (older) {
-      visible = agents().thread({
+      visible = liveThread({
+        sub,
         card,
         page: {
           ...sub.history,
@@ -264,6 +314,7 @@ export function createThreadSubscriptions({
       tools,
       thinking,
     })
+    sub.thinking = thinking
 
     return versionThread({
       sub,
@@ -284,10 +335,12 @@ export function createThreadSubscriptions({
   }) => {
     const logged = sub.loggedChatIds ?? new Set<string>()
     sub.loggedChatIds = logged
-    const entries = shownChat({
+    const chatCapture = {
       conversation,
       transcript,
-    }).filter(entry => !logged.has(entry.id))
+      state: state(),
+    }
+    const entries = shownChat(chatCapture).filter(entry => !logged.has(entry.id))
 
     if (!entries.length) {
       return
@@ -325,7 +378,7 @@ export function createThreadSubscriptions({
       }),
     })
 
-    if (prepared.card === TITAN_CARD) {
+    if (prepared.card === TITAN_CARD && !prepared.logged) {
       const conversation = prepared.conversation?.entries ?? []
       setImmediate(() => background({
         name: 'chat log',
@@ -391,13 +444,35 @@ export function createThreadSubscriptions({
     }
   }
 
-  const currentThread = ({
+  const captureThread = async ({ sub }: { sub: Subscription }) => {
+    try {
+      await captureCurrentChat({
+        titanId,
+        state,
+      })
+    } catch (error) {
+      if (error instanceof TitanError && error.code === 'THREAD_SUPERSEDED' && sub.client) {
+        refreshThread({
+          ws: sub.client,
+          invalidate: false,
+        })
+      }
+
+      throw error
+    }
+  }
+
+  const currentThread = async ({
     sub,
     card,
   }: {
     sub: Subscription
     card: Card
   }) => {
+    if (card.id === TITAN_CARD) {
+      await captureThread({ sub })
+    }
+
     const path = threadPath({ card })
     let native = 'unavailable'
 
@@ -408,16 +483,37 @@ export function createThreadSubscriptions({
       } catch { /* The missing transcript uses the saved event history. */ }
     }
 
+    const chatStat = card.id === TITAN_CARD ? statSync(
+      chatLogPath({ titanId }),
+      { throwIfNoEntry: false },
+    ) : undefined
     const signature = JSON.stringify({
+      chat: chatStat && `${chatStat.ino}:${chatStat.size}:${chatStat.mtimeMs}:${chatStat.ctimeMs}`,
       native,
       path,
       agent: card.agent,
     })
 
     if (!sub.base || sub.base.signature !== signature) {
+      const selected = traces({
+        view: effectiveView({ state: state() }),
+        card: card.id,
+      })
+      let thinkingFrom: string | null | undefined
+
+      if (selected.thinking && !sub.thinking && sub.history
+        && sub.history.session === cardSessionId({ card })) {
+        if (sub.history.older === undefined) {
+          thinkingFrom = null
+        } else {
+          thinkingFrom = sub.history.entries[0]?.at
+        }
+      }
+
       const page = readThread({
         titanId,
-        allTraces: true,
+        allTraces: card.id !== TITAN_CARD,
+        thinkingFrom,
         state: state(),
         card,
       })
@@ -427,7 +523,7 @@ export function createThreadSubscriptions({
         latest: page,
         read: ({ before }) => readThread({
           titanId,
-          allTraces: true,
+          allTraces: card.id !== TITAN_CARD,
           state: state(),
           card,
           before,
@@ -435,10 +531,6 @@ export function createThreadSubscriptions({
       })
 
       if (card.id === TITAN_CARD) {
-        const selected = traces({
-          view: effectiveView({ state: state() }),
-          card: TITAN_CARD,
-        })
         sub.base = {
           signature,
           page,
@@ -448,6 +540,7 @@ export function createThreadSubscriptions({
             ...selected,
           }),
         }
+        sub.thinking = selected.thinking
       } else {
         sub.base = {
           signature,
@@ -456,7 +549,8 @@ export function createThreadSubscriptions({
       }
     }
 
-    const page = agents().thread({
+    const page = liveThread({
+      sub,
       card,
       page: sub.base.page,
     })
@@ -499,7 +593,8 @@ export function createThreadSubscriptions({
           name: 'conversation refresh',
           run: () => {
             threadTimers.delete(ws)
-            refreshThreadNow({ ws })
+
+            return refreshThreadNow({ ws })
           },
         }),
         LATEST_DELAY_MS,
@@ -507,7 +602,7 @@ export function createThreadSubscriptions({
     )
   }
 
-  const refreshThreadNow = ({
+  const refreshThreadNow = async ({
     ws,
     only,
   }: {
@@ -543,7 +638,7 @@ export function createThreadSubscriptions({
       try {
         const building = performance.now()
         const base = sub.base
-        const page = currentThread({
+        const page = await currentThread({
           sub,
           card,
         })
@@ -581,8 +676,10 @@ export function createThreadSubscriptions({
             ms,
           })
         }
-      } catch {
-        unavailable()
+      } catch (error) {
+        if (!(error instanceof TitanError && error.code === 'THREAD_SUPERSEDED')) {
+          unavailable()
+        }
       }
     }
   }
@@ -676,7 +773,7 @@ export function createThreadSubscriptions({
     const version = sub.readVersion
 
     if (before) {
-      currentThread({
+      await currentThread({
         sub,
         card,
       })
@@ -685,7 +782,7 @@ export function createThreadSubscriptions({
     if (before === undefined && !retain) {
       const prepared = versionThread({
         sub,
-        prepared: currentThread({
+        prepared: await currentThread({
           sub,
           card,
         }),
@@ -701,13 +798,14 @@ export function createThreadSubscriptions({
     const readPage = async ({ before }: { before?: string }): Promise<ThreadPage> => {
       const page = readThread({
         titanId,
-        allTraces: true,
+        allTraces: card.id !== TITAN_CARD,
         state: state(),
         card,
         before,
       })
 
-      return before ? page : agents().thread({
+      return before ? page : liveThread({
+        sub,
         card,
         page,
       })
@@ -718,6 +816,10 @@ export function createThreadSubscriptions({
     }
 
     try {
+      if (retain && card.id === TITAN_CARD) {
+        await captureThread({ sub })
+      }
+
       let page = await readPage({ before })
 
       if (retain && !before) {
@@ -763,7 +865,7 @@ export function createThreadSubscriptions({
     }
   }
 
-  const threadEntries = ({
+  const threadEntries = async ({
     sub,
     card,
     ids,
@@ -771,8 +873,8 @@ export function createThreadSubscriptions({
     sub: Subscription
     card: Card
     ids: string[]
-  }): Record<string, string> => {
-    const current = currentThread({
+  }): Promise<Record<string, string>> => {
+    const current = await currentThread({
       sub,
       card,
     })

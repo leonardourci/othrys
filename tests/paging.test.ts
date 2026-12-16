@@ -1,5 +1,5 @@
 import { beforeAll, expect, test, vi } from 'vitest'
-import fs, { appendFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { loadTitan } from '#core/store.ts'
@@ -102,7 +102,7 @@ test(
 )
 
 test(
-  'chat opens on its newest turns within its byte budget, each page starting at a question, reading older pages reaches every message once, in order, with a long reply whole, and revealing an older message reads back only until it',
+  'chat opens on its newest 50 messages, reads every older message once in order with long replies whole, and restores an older message',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -130,7 +130,7 @@ test(
     expect(firstTexts[0]).toMatch(/^question \d+$/)
     expect(firstTexts).not.toContain('question 1')
     expect(firstTexts.at(-1)).toBe(LONG_REPLY)
-    expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
+    expect(first.thread.conversation.entries).toHaveLength(50)
     expect(first.thread.older).toBeTruthy()
     expect(first.thread.entries.every(entry => entry.text === '')).toBe(true)
 
@@ -355,7 +355,7 @@ function fileReads<Result>({
 }
 
 test(
-  'Titan chat reuses transcript reads, scopes task actions to Titan, and numbers blocks across transcript appends and replacement',
+  'Titan chat reads saved rows without reopening its transcript, scopes task actions to Titan, and numbers task blocks across appends and replacement',
   async () => {
     const titan = await othrys.titan()
     let session
@@ -398,6 +398,12 @@ test(
         'by-owner',
       ],
     })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    socket.close()
     const state = loadTitan({ titanId: titan.id }).state
     const card = state.cards[TITAN_CARD]
     const path = card && threadPath({ card })
@@ -419,8 +425,8 @@ test(
       read,
     })
     expect(again.result).toEqual(first)
-    expect(again.opens).toBe(1)
-    expect(again.bytes).toBe(statSync(path).size)
+    expect(again.opens).toBe(0)
+    expect(again.bytes).toBe(0)
 
     const task = Object.values(state.cards).find(candidate => candidate.title === 'Filed by Titan')
 
@@ -923,7 +929,7 @@ test(
     await compact()
     await compact()
 
-    for (let count = 0; count < 12; count++) {
+    for (let count = 0; count < 30; count++) {
       await exchange()
     }
 

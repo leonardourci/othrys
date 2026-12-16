@@ -42,10 +42,8 @@ export const ownMessage = ({ entry }: { entry: ThreadEntry }) =>
 export interface TurnTiming {
   start: string
   end: string
-  reply: string
   // The task the reply opens with when its words don't mention it.
   task?: string
-  latest: boolean
 }
 
 // Quiet reply prefixes hide only while text is streaming.
@@ -100,44 +98,117 @@ export const deliveredWords = ({ message }: { message: TitanMessage }) => {
   return words
 }
 
-export function titanMessages({
-  messages,
-  transcript,
-  provider,
+function messageRole({
+  message,
+  titanRole,
+}: {
+  message: TitanMessage
+  titanRole: string
+}) {
+  if (message.actor === TITAN_ACTOR) {
+    return titanRole
+  }
+
+  if (message.toOwner) {
+    return message.actor
+  }
+
+  return message.actor === 'othrys' ? 'Othrys' : 'user'
+}
+
+export function messageText({ message }: { message: TitanMessage }) {
+  const entered = message.enteredText ?? message.text
+
+  return message.details ? `${entered}\n\n${message.details}` : entered
+}
+
+export function messageEntry({
+  message,
   boundaries = false,
   titanRole = 'assistant',
-  waiting,
-  receipts = true,
+}: {
+  message: TitanMessage
+  boundaries?: boolean
+  titanRole?: string
+}): ThreadEntry {
+  return {
+    id: message.id,
+    reference: message.id,
+    sender: localAgentName({ actor: message.actor }),
+    kind: message.kind === 'divider' ? 'divider' : 'message',
+    role: messageRole({
+      message,
+      titanRole,
+    }),
+    final: message.actor === TITAN_ACTOR ? true : undefined,
+    text: messageText({ message }),
+    at: message.at,
+    hidden: boundaries && message.kind !== 'divider'
+      && (message.actor === 'othrys' || message.id.endsWith(':line')),
+    task: message.task || undefined,
+    commit: message.commit,
+  }
+}
+
+export function messageCopies({
+  messages,
+  transcript,
 }: {
   messages: TitanMessage[]
   transcript: ThreadEntry[]
-  provider?: string
-  boundaries?: boolean
-  titanRole?: string
-  // Why the owner's queued messages wait, when Othrys knows.
-  waiting?: string
-  // Only a Titan Othrys runs reports when it took a message.
-  receipts?: boolean
-}): ThreadEntry[] {
-  transcript = transcript.filter(entry => {
-    const visible = boundaries || !quietReply({ entry })
-
-    return visible && !injectedInstructions({
-      entry,
-      provider,
-    })
-  })
-  const recorded: ThreadEntry[] = [], replaced = new Set<ThreadEntry>()
-  const owned: Owned[] = []
-  const rewritten = new Map<ThreadEntry, ThreadEntry>()
+}) {
+  const replaced = new Set<ThreadEntry>()
   const ownCopies = new Map(transcript.filter(entry => ownMessage({ entry })).map(entry => [
     entry,
     normalizedMessageText(entry),
   ]))
 
   const claims = new Map<TitanMessage, ThreadEntry>(), claimed = new Set<ThreadEntry>()
+
+  if (!ownCopies.size) {
+    return {
+      ownCopies,
+      claims,
+      replaced,
+      claimed,
+    }
+  }
+
   const pairable = messages.filter(message => message.actor !== TITAN_ACTOR && message.actor !== 'othrys' && !message.stopped)
   const messageIds = new Set(messages.map(message => message.id))
+  const byInput = new Map<string, ThreadEntry[]>()
+  const byWords = new Map<string, ThreadEntry[]>()
+  const positions = new Map<ThreadEntry, number>()
+
+  for (const [
+    entry,
+    words,
+  ] of ownCopies) {
+    positions.set(
+      entry,
+      positions.size,
+    )
+
+    if (entry.inputUuid !== undefined) {
+      const parts = byInput.get(entry.inputUuid) ?? []
+      parts.push(entry)
+      byInput.set(
+        entry.inputUuid,
+        parts,
+      )
+    }
+
+    const recordedInput = entry.inputUuid !== undefined && messageIds.has(entry.inputUuid)
+
+    if (!recordedInput) {
+      const copies = byWords.get(words) ?? []
+      copies.push(entry)
+      byWords.set(
+        words,
+        copies,
+      )
+    }
+  }
 
   const claim = ({
     message,
@@ -156,8 +227,7 @@ export function titanMessages({
   }
 
   for (const message of pairable) {
-    const recordedLines = transcript.filter(entry => entry.inputUuid === message.id
-      && ownCopies.has(entry))
+    const recordedLines = byInput.get(message.id) ?? []
     const [
       copy,
       ...otherParts
@@ -180,25 +250,87 @@ export function titanMessages({
       continue
     }
 
-    const copies = deliveredWords({ message })
+    let copy: ThreadEntry | undefined
+    let lastPosition = -1
+
+    for (const words of deliveredWords({ message })) {
+      const candidates = byWords.get(words)
+
+      if (!candidates) {
+        continue
+      }
+
+      let last = candidates.at(-1)
+
+      while (last && claimed.has(last)) {
+        candidates.pop()
+        last = candidates.at(-1)
+      }
+
+      const candidate = candidates.findLast(entry => !claimed.has(entry)
+        && (entry.at === undefined || entry.at >= message.at))
+      const position = candidate === undefined ? -1 : positions.get(candidate) ?? -1
+
+      if (position > lastPosition) {
+        copy = candidate
+        lastPosition = position
+      }
+    }
+
     claim({
       message,
-      copy: transcript.findLast(entry => {
-        const words = ownCopies.get(entry)
-        const othersCopy = entry.inputUuid !== undefined && messageIds.has(entry.inputUuid)
-
-        return !claimed.has(entry) && !othersCopy && words !== undefined && copies.has(words)
-          && (entry.at === undefined || entry.at >= message.at)
-      }),
+      copy,
     })
   }
 
+  return {
+    ownCopies,
+    claims,
+    replaced,
+    claimed,
+  }
+}
+
+export function titanMessages({
+  messages,
+  transcript,
+  provider,
+  boundaries = false,
+  titanRole = 'assistant',
+  waiting,
+  receipts = true,
+}: {
+  messages: TitanMessage[]
+  transcript: ThreadEntry[]
+  provider?: string
+  boundaries?: boolean
+  titanRole?: string
+  waiting?: string
+  receipts?: boolean
+}): ThreadEntry[] {
+  transcript = transcript.filter(entry => {
+    const visible = boundaries || !quietReply({ entry })
+
+    return visible && !injectedInstructions({
+      entry,
+      provider,
+    })
+  })
+  const recorded: ThreadEntry[] = []
+  const owned: Owned[] = []
+  const rewritten = new Map<ThreadEntry, ThreadEntry>()
+  const {
+    ownCopies,
+    claims,
+    replaced,
+  } = messageCopies({
+    messages,
+    transcript,
+  })
+
   for (const message of messages) {
     const report = !message.toOwner && reportActor({ actor: message.actor })
-    const role = message.actor === TITAN_ACTOR ? titanRole : message.toOwner ? message.actor : message.actor === 'othrys' ? 'Othrys' : 'user'
     const copies = deliveredWords({ message })
-    const entered = message.enteredText ?? message.text
-    const shown = message.details ? `${entered}\n\n${message.details}` : entered
     const entry = claims.get(message)
 
     if (entry) {
@@ -217,7 +349,7 @@ export function titanMessages({
           ...entry,
           reference: message.id,
           sender: localAgentName({ actor: message.actor }),
-          text: shown,
+          text: messageText({ message }),
         }
 
         if (message.task) {
@@ -239,22 +371,14 @@ export function titanMessages({
         )
       }
     } else if (!report) {
-      const entry: ThreadEntry = {
-        id: message.id,
-        reference: message.id,
-        sender: localAgentName({ actor: message.actor }),
-        kind: message.kind === 'divider' ? 'divider' : 'message',
-        role,
-        final: message.actor === TITAN_ACTOR ? true : undefined,
-        text: shown,
-        at: message.at,
-        hidden: boundaries && message.kind !== 'divider' && (message.actor === 'othrys' || message.id.endsWith(':line')),
-        ...(message.task ? { task: message.task } : {}),
-        commit: message.commit,
-      }
+      const entry = messageEntry({
+        message,
+        boundaries,
+        titanRole,
+      })
       recorded.push(entry)
 
-      if (role === 'user' && ownerActor({ actor: message.actor }) && !entry.hidden) {
+      if (entry.role === 'user' && ownerActor({ actor: message.actor }) && !entry.hidden) {
         owned.push({
           message,
           entry,
@@ -303,6 +427,32 @@ export function titanMessages({
     }
   }
 
+  if (receipts) {
+    messageReceipts({
+      owned,
+      copyTimes,
+      waiting,
+    })
+  }
+
+  return [
+    ...recorded,
+    ...transcript.filter(entry => !replaced.has(entry)).map(entry => rewritten.get(entry) ?? entry),
+  ]
+}
+
+export function messageReceipts({
+  owned,
+  copyTimes = new Map<TitanMessage, string>(),
+  waiting,
+}: {
+  owned: {
+    message: TitanMessage
+    entry: ThreadEntry
+  }[]
+  copyTimes?: Map<TitanMessage, string>
+  waiting?: string
+}) {
   // Titan takes the owner's messages in order, so one sent before a received message no longer waits; with no
   // recorded time, it shows no receipt.
   let laterReceived = false
@@ -310,7 +460,7 @@ export function titanMessages({
   for (const {
     message,
     entry,
-  } of receipts ? owned.toReversed() : []) {
+  } of owned.toReversed()) {
     entry.sent = message.at
     // Othrys runs /restart and /upgrade itself, so they never reach the harness.
     const othrysCommand = restartCommand({ text: message.text })
@@ -349,9 +499,4 @@ export function titanMessages({
       }
     }
   }
-
-  return [
-    ...recorded,
-    ...transcript.filter(entry => !replaced.has(entry)).map(entry => rewritten.get(entry) ?? entry),
-  ]
 }

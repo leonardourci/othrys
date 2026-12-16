@@ -1041,3 +1041,56 @@ test.each([
     expect(remaining).toBeLessThanOrEqual(END_TOLERANCE_PX)
   },
 )
+
+test.each([
+  DESKTOP,
+  SAFARI_WIDTH,
+])(
+  'on $device, a taller viewport near the end keeps reading mode until Jump to latest',
+  async ({ ...device }) => {
+    const {
+      page,
+      session,
+    } = await openWorkday({
+      turns: LIVE_CHAT_HISTORY_TURNS,
+      device,
+    })
+    const chat = conversation({ page })
+    await chat.hover()
+    await page.mouse.wheel(
+      0,
+      -FIRST_WHEEL_STEP_PX,
+    )
+    await jumpButton({ page }).waitFor()
+    const readingTop = await chat.evaluate(element => element.scrollTop)
+    const viewport = page.viewportSize()
+    expect.assert(viewport)
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height + 64,
+    })
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const clampedTop = await chat.evaluate(element => element.scrollTop)
+    expect(clampedTop).toBeLessThan(readingTop)
+    const fromBottom = await chat.evaluate(element =>
+      element.scrollHeight - element.clientHeight - element.scrollTop)
+    expect(fromBottom).toBeLessThanOrEqual(END_TOLERANCE_PX)
+    expect(await jumpButton({ page }).count()).toBe(1)
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: 'A reply after the viewport grew.',
+        },
+      ],
+    })
+    await chat.getByText('A reply after the viewport grew.').waitFor({ state: 'attached' })
+    expect(await chat.evaluate(element => element.scrollTop)).toBe(clampedTop)
+    await jumpButton({ page }).click()
+    await jumpButton({ page }).waitFor({ state: 'detached' })
+  },
+)
