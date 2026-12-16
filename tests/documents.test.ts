@@ -58,6 +58,7 @@ test(
   async () => {
     await startOthrys()
     const home = process.env.OTHRYS_HOME
+
     if (!home) {
       throw new Error('Expected a scratch OTHRYS_HOME')
     }
