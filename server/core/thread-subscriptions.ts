@@ -210,6 +210,53 @@ export function createThreadSubscriptions({
     }
   }
 
+  const liveThread = ({
+    sub,
+    card,
+    page,
+  }: {
+    sub: Subscription
+    card: Card
+    page: ThreadPage
+  }): ThreadPage => {
+    const live = agents().thread({
+      card,
+      page,
+    })
+
+    if (card.id !== TITAN_CARD || !page.logged
+      || !live.entries.some(entry => entry.streaming === false)) {
+      return live
+    }
+
+    let oldest: string | undefined
+
+    for (const entry of page.entries) {
+      if (entry.kind === 'message' && entry.streaming === undefined && entry.at
+        && (oldest === undefined || entry.at < oldest)) {
+        oldest = entry.at
+      }
+    }
+
+    if (oldest === undefined) {
+      return live
+    }
+
+    const beginning = oldest
+    const shown = new Set((sub.versioned?.entries ?? [])
+      .filter(entry => entry.streaming !== undefined)
+      .map(entry => entry.messageId ?? entry.id))
+
+    return {
+      ...live,
+      entries: live.entries.filter(entry => {
+        const outside = entry.streaming === false && entry.at !== undefined && entry.at < beginning
+
+        return !outside || shown.has(entry.messageId ?? entry.id)
+      }),
+    }
+  }
+
   const prepareThread = ({
     sub,
     page,
@@ -232,7 +279,8 @@ export function createThreadSubscriptions({
     let visible = sub.history
 
     if (older) {
-      visible = agents().thread({
+      visible = liveThread({
+        sub,
         card,
         page: {
           ...sub.history,
@@ -500,7 +548,8 @@ export function createThreadSubscriptions({
       }
     }
 
-    const page = agents().thread({
+    const page = liveThread({
+      sub,
       card,
       page: sub.base.page,
     })
@@ -748,7 +797,8 @@ export function createThreadSubscriptions({
         before,
       })
 
-      return before ? page : agents().thread({
+      return before ? page : liveThread({
+        sub,
         card,
         page,
       })
