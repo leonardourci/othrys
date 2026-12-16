@@ -1371,6 +1371,190 @@ test(
   },
 )
 
+test(
+  'paging back across a transcript that vanishes between two page requests still shows every session in order',
+  async () => {
+    const titan = await othrys.titan()
+    const titanId = titan.id
+    await prepareChatMigration({ titanId })
+    const sessions = [
+      'claude-code:older',
+      'claude-code:middle',
+    ]
+    const rowsPerSession = 8
+    const maximumPages = 50
+    const oldestOffsets: number[] = []
+    mkdirSync(
+      chatDir({ titanId }),
+      { recursive: true },
+    )
+    const files = sessions.map(session => join(
+      chatDir({ titanId }),
+      `${session.split(':')[1]}.jsonl`,
+    ))
+
+    for (const [
+      index,
+      session,
+    ] of sessions.entries()) {
+      const label = session.split(':')[1]
+      let offset = 0
+      const records: string[] = []
+      const entries: ChatInput[] = []
+
+      for (let row = 0; row < rowsPerSession; row++) {
+        if (label === 'older') {
+          oldestOffsets.push(offset)
+        }
+
+        const text = `${label} ${row} ${'detail '.repeat(4000)}`
+        const record = JSON.stringify({
+          type: 'assistant',
+          uuid: `${label}-${row}`,
+          timestamp: `2020-01-0${index + 1}T00:00:0${row}.000Z`,
+          message: {
+            id: `msg_${label}_${row}`,
+            role: 'assistant',
+            content: [
+              {
+                type: 'text',
+                text,
+              },
+            ],
+          },
+        })
+        entries.push({
+          id: `${label}-${row}`,
+          kind: 'agent',
+          at: `2020-01-0${index + 1}T00:00:0${row}.000Z`,
+          text,
+          src: {
+            session,
+            offset,
+            role: 'assistant',
+            reference: `${label}-${row}`,
+          },
+        })
+        records.push(record)
+        offset += Buffer.byteLength(record) + 1
+      }
+
+      writeFileSync(
+        files[index]!,
+        `${records.join('\n')}\n`,
+      )
+      await appendChat({
+        titanId,
+        entries,
+      })
+    }
+
+    await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'current question',
+          reply: 'current answer',
+        },
+      ],
+    })
+
+    const prepare = ({ state }: { state: ReturnType<typeof loadTitan>['state'] }) => {
+      state.titanSessions = [
+        ...sessions,
+        ...state.titanSessions ?? [],
+      ]
+      state.sessions = {
+        ...state.sessions,
+        ...Object.fromEntries(sessions.map((
+          session,
+          index,
+        ) => [
+          session,
+          {
+            id: session,
+            agent: {
+              provider: 'claude-code' as const,
+              sessionId: session.split(':')[1]!,
+              transcriptPath: files[index]!,
+            },
+            originCardId: TITAN_CARD,
+            taskId: null,
+            attention: [],
+            sourceRefs: [],
+          },
+        ])),
+      }
+    }
+
+    const expected = sessions.flatMap(session => Array.from(
+      { length: rowsPerSession },
+      (
+        _,
+        row,
+      ) => `${session.split(':')[1]} ${row}`,
+    ))
+
+    const { state } = loadTitan({ titanId })
+    prepare({ state })
+    const card = state.cards[TITAN_CARD]
+    expect.assert(card)
+    const rows: string[] = []
+    let before: string | undefined
+    let pages = 0
+
+    do {
+      const page = readThread({
+        titanId,
+        state,
+        card,
+        before,
+        fromTranscript: pages === 0,
+      })
+      rows.unshift(...page.entries.map(entry => entry.text))
+      before = page.older
+      pages++
+
+      if (pages === 1) {
+        renameSync(
+          files[1]!,
+          `${files[1]}.deleted`,
+        )
+      }
+    } while (before && pages < maximumPages)
+
+    expect(before).toBeUndefined()
+    expect(rows.flatMap(text => /^(older|middle) \d+/.exec(text)?.[0] ?? [])).toEqual(expected)
+    expect(rows.filter(text => text.trim() === 'current answer')).toHaveLength(1)
+    expect(rows.at(-1)?.trim()).toBe('current answer')
+
+    renameSync(
+      files[0]!,
+      `${files[0]}.deleted`,
+    )
+
+    for (const row of [
+      0,
+      1,
+    ]) {
+      const resumed = readThread({
+        titanId,
+        state,
+        card,
+        before: `n0.${oldestOffsets[row]}:0;r`,
+      })
+      expect(resumed.entries.flatMap(entry => /^(older|middle) \d+/.exec(entry.text)?.[0] ?? [])).toEqual(
+        expected.slice(
+          0,
+          row,
+        ),
+      )
+      expect(resumed.older).toBeUndefined()
+    }
+  },
+)
+
 test.each([
   {
     oversized: false,
