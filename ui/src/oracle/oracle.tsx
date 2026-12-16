@@ -838,7 +838,7 @@ export function Oracle({
           <div
             ref={list}
             id={listId}
-            className="oracle-list overflow-auto border-r border-subtle px-1.5 pt-1 pb-2 transition-opacity duration-fast ease-ui data-pending:opacity-55 max-phone:border-r-0 max-phone:border-b"
+            className="oracle-list overflow-auto border-r border-subtle px-1.5 pt-1 pb-2 transition-opacity duration-base ease-ui data-pending:opacity-55 max-phone:border-r-0 max-phone:border-b"
             role="listbox"
             aria-label={ask ? 'Ask' : listLabel}
             data-pending={dimmed || undefined}

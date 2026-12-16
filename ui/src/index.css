@@ -163,7 +163,6 @@
   --spacing-jump: 34px;
   --spacing-action-reference: min(4.5em, 100%);
   --spacing-action: min(28ch, 100%);
-  --ease-live-label: var(--ease-ui);
   --animate-live-label: live-label-in var(--transition-duration-base) var(--ease-ui) var(--transition-duration-fast) backwards;
   --animate-live-label-out: live-label-out var(--transition-duration-base) var(--ease-ui) forwards;
   --animate-live-label-fade-out: live-label-fade-out var(--transition-duration-base) var(--ease-ui) forwards;
@@ -223,7 +222,6 @@
   --radius-panel: var(--radius-control);
   --spacing-composer-max: 480px;
   --spacing-composer-tall: 60dvh;
-  --transition-duration-composer: var(--transition-duration-fast);
   --spacing-attachment-gap: .375em;
   --spacing-attachment-inset: .1875em;
   --spacing-attachment-end: .4375em;
@@ -283,7 +281,6 @@
   --comment-highlight-strength: 24%;
   --comment-emphasis-strength: 45%;
   --comment-fade-duration: var(--transition-duration-base);
-  --comment-marker-duration: var(--transition-duration-fast);
   --comment-highlight: color-mix(in srgb, var(--color-gold) var(--comment-highlight-strength), transparent);
   --comment-emphasis: color-mix(in srgb, var(--color-gold) var(--comment-emphasis-strength), transparent);
   --comment-jump-highlight: color-mix(in srgb, var(--color-gold) 48%, transparent);

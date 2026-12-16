@@ -434,6 +434,7 @@ function ConfirmRemove({
       <Button
         ref={trigger}
         className="dispatch-remove min-h-6 gap-1 text-meta text-muted transition-opacity delay-(--duration-dispatch) duration-instant motion-reduce:transition-none"
+        // eslint-disable-next-line better-tailwindcss/no-restricted-classes -- fades the trigger only after the confirm clip has finished
         aria-label={label}
         title={label}
         aria-expanded={open}

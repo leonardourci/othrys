@@ -75,7 +75,7 @@ function CommentPile({
       ) => (
         <Button
           key={badge.key}
-          className="comment-marker absolute top-0 block p-0 border-0 rounded-full bg-transparent transition-[left] duration-(--comment-marker-duration) ease-ui [&_.comment-number]:transition-transform [&_.comment-number]:duration-(--comment-marker-duration) [&_.comment-number]:ease-ui [&:is(:hover,:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:hover,:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:hover,:focus-visible,[data-active])_.comment-number]:shadow-comment-marker motion-reduce:transition-none motion-reduce:[&_.comment-number]:transition-none"
+          className="comment-marker absolute top-0 block p-0 border-0 rounded-full bg-transparent transition-[left] duration-base ease-ui [&_.comment-number]:transition-transform [&_.comment-number]:duration-base [&_.comment-number]:ease-ui [&:is(:hover,:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:hover,:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:hover,:focus-visible,[data-active])_.comment-number]:shadow-comment-marker motion-reduce:transition-none motion-reduce:[&_.comment-number]:transition-none"
           data-comment-marker={badge.key}
           data-active={active === badge.key || undefined}
           aria-label={`Go to comment ${badge.number}`}
