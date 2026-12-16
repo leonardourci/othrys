@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,11 +143,10 @@ test(
     const home = store({ home: path })
     await create({ home })
     const logPath = join(
-      path,
-      'titans',
-      'a',
-      'tasks',
-      'task',
+      taskFolder({
+        home: path,
+        task: 'task',
+      }),
       'task.log',
     )
     const before = readFileSync(
@@ -275,7 +275,7 @@ test(
           const lines = readFileSync(
             join(
               path,
-              'titans/a/tasks/task/task.log',
+              'titans/a/ideas/task/task.log',
             ),
             'utf8',
           ).trim()
@@ -453,7 +453,7 @@ test(
     await home.close()
     const log = join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )
     const cache = join(
       dir,
@@ -654,7 +654,7 @@ test(
     const saved = readFileSync(
       join(
         dir,
-        'titans/a/tasks/task/task.log',
+        'titans/a/ideas/task/task.log',
       ),
       'utf8',
     )
@@ -746,7 +746,7 @@ test(
     ])
     const taskLog = join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )
     appendFileSync(
       taskLog,
@@ -903,7 +903,7 @@ test(
       titan: 'b',
       dir: join(
         realpathSync(dir),
-        'titans/b/tasks/task',
+        'titans/a/ideas/task',
       ),
     })
     expect(home.read({ titan: 'a' })?.tasks.has('task')).toBe(false)
@@ -988,7 +988,7 @@ test(
     const filesystem = await vi.importActual<typeof import('node:fs')>('node:fs')
     const inode = filesystem.statSync(join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )).ino
     let recovered = false
     vi.mocked(fdatasyncSync).mockImplementationOnce(() => {
@@ -1112,7 +1112,7 @@ test(
     await home.close()
     const path = join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )
     const prefix = readFileSync(
       path,
@@ -1244,7 +1244,7 @@ test(
     await create({ home })
     const path = join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )
     const through = home.read({ titan: 'a' })!.tasks.get('task')!.position
     await home.close()
@@ -1315,7 +1315,7 @@ test(
     appendFileSync(
       join(
         dir,
-        'titans/a/tasks/task/task.log',
+        'titans/a/ideas/task/task.log',
       ),
       `${JSON.stringify({
         n: 3,
@@ -1358,7 +1358,7 @@ test(
     const through = home.read({ titan: 'a' })!.tasks.get('task')!.position
     const path = join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )
     await home.close()
     appendFileSync(
@@ -1729,7 +1729,7 @@ test(
     appendFileSync(
       join(
         dir,
-        'titans/a/tasks/task/task.log',
+        'titans/a/ideas/task/task.log',
       ),
       `${JSON.stringify({
         n: 2,
@@ -1802,7 +1802,7 @@ test(
     await home.close()
     const path = join(
       dir,
-      'titans/a/tasks/task/task.log',
+      'titans/a/ideas/task/task.log',
     )
     rmSync(path)
     mkdirSync(path)
@@ -1848,7 +1848,7 @@ test(
     appendFileSync(
       join(
         dir,
-        'titans/a/tasks/second/task.log',
+        'titans/a/ideas/second/task.log',
       ),
       '{unacknowledged-tail}\n',
     )
@@ -1972,8 +1972,8 @@ test.each([
   },
   {
     operation: 'task',
-    target: 'titans/a/tasks/new',
-    parents: ['titans/a/tasks'],
+    target: 'titans/a/ideas/new',
+    parents: ['titans/a/ideas'],
     request: ({ home }: { home: ReturnType<typeof store> }) => home.createTask({
       titan: 'a',
       task: 'new',
@@ -1986,26 +1986,9 @@ test.each([
       ],
     }),
   },
-  {
-    operation: 'move',
-    target: 'titans/b/tasks/task',
-    parents: [
-      'titans/a/tasks',
-      'titans/b/tasks',
-    ],
-    request: ({ home }: { home: ReturnType<typeof store> }) => home.moveTask({
-      from: 'a',
-      to: 'b',
-      task: 'task',
-      id: 'published-move',
-      at: AT,
-      by: 'owner',
-    }),
-  },
 ])(
   'a $operation publication stays unacknowledged while its directory sync fails',
   async ({
-    operation,
     target: relativeTarget,
     parents: relativeParents,
     request: submit,
@@ -2013,19 +1996,6 @@ test.each([
     const dir = homeFolder()
     let home = store({ home: dir })
     await create({ home })
-
-    if (operation === 'move') {
-      await home.createTitan({
-        titan: 'b',
-        facts: [
-          fact({
-            id: 'b-config',
-            t: 'config',
-            name: 'B',
-          }),
-        ],
-      })
-    }
 
     const target = join(
       dir,

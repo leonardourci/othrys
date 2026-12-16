@@ -7,6 +7,7 @@ import { TitanError } from './errors.ts'
 import { readHomeFilesSteps, type FileLog, type TitanFiles } from './file-home.ts'
 import { plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import type { FileSnapshot } from './snapshot.ts'
+import { taskFolderIn } from './task-index.ts'
 
 export const STATE_CACHE_VERSION = 2
 
@@ -411,9 +412,10 @@ function* loadTitanMemorySteps<Titan, Task>({
         reduce: reducers.reduceTask,
         id,
         path: join(
-          files.dir,
-          'tasks',
-          id,
+          taskFolderIn({
+            titanDir: files.dir,
+            task: id,
+          }),
           'task.log',
         ),
       }),

@@ -1,12 +1,12 @@
 import { finishLoading } from './loading.ts'
-import { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, type Dirent } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
 import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
-import { COMPONENT, indexTaskFolders, indexedTaskFolder } from './task-index.ts'
+import { COMPONENT, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTasksOf, placeTask, projectTasksDir } from './task-index.ts'
 
 export { COMPONENT }
 const EMPTY: LogPosition = {
@@ -105,7 +105,7 @@ export const taskFiles = ({
     task: taskId,
   }) ?? join(
     titanDir,
-    'tasks',
+    'ideas',
     taskId,
   )
 }
@@ -221,15 +221,44 @@ export function createTitanFiles({
     })
   }
 
-  return publishFolder({
-    parent: dirname(titanFiles({
-      home,
-      titan,
-    })),
+  const dir = titanFiles({
+    home,
+    titan,
+  })
+  const memory = join(
+    dir,
+    'memory.md',
+  )
+  const kept = join(
+    dir,
+    '..',
+    `.${titan}-memory.md`,
+  )
+  const memoryOnly = existsSync(memory) && readdirSync(dir).length === 1
+
+  if (memoryOnly) {
+    renameSync(
+      memory,
+      kept,
+    )
+    rmdirSync(dir)
+  }
+
+  const position = publishFolder({
+    parent: dirname(dir),
     id: titan,
     log: 'titan.log',
     entries,
   })
+
+  if (memoryOnly) {
+    renameSync(
+      kept,
+      memory,
+    )
+  }
+
+  return position
 }
 
 export function createTaskFiles({
@@ -254,16 +283,38 @@ export function createTaskFiles({
     }),
   })
 
-  return publishFolder({
-    parent: dirname(taskFiles({
-      home,
-      titan,
-      task,
-    })),
-    id: task,
+  const project = createdProject({ fact: entries[0] })
+  const parent = project ? projectTasksDir({
+    home,
+    project,
+  }) : ideasDir({
+    home,
+    titan,
+  })
+  const position = publishFolder({
+    parent,
+    id: component({ id: task }),
     log: 'task.log',
     entries,
   })
+  placeTask({
+    home,
+    task,
+    dir: join(
+      parent,
+      task,
+    ),
+    titan,
+  })
+
+  return position
+}
+
+function createdProject({ fact }: { fact: LogFact }): string | undefined {
+  const event = fact.event as { data?: { project?: unknown } } | undefined
+  const project = event?.data?.project ?? fact.project
+
+  return typeof project === 'string' && project ? project : undefined
 }
 
 function failedLog({ issue }: { issue: TitanError }): FileLog {
@@ -329,31 +380,13 @@ function* readFileLogSteps({
   }
 }
 
-function prepareMove({
+function requireDestination({
   home,
-  from,
   to,
-  task,
 }: {
   home: string
-  from: string
   to: string
-  task: string
-}): {
-  source: string
-  destination: string
-} {
-  const source = taskFiles({
-    home,
-    titan: from,
-    task,
-  })
-  const destination = taskFiles({
-    home,
-    titan: to,
-    task,
-  })
-  requireDirectory({ dir: source })
+}): void {
   const targetTitan = titanFiles({
     home,
     titan: to,
@@ -373,52 +406,6 @@ function prepareMove({
       code: 'INVALID_MOVE',
     })
   }
-
-  if (source === destination) {
-    return {
-      source,
-      destination,
-    }
-  }
-
-  if (lstatSync(
-    destination,
-    { throwIfNoEntry: false },
-  )) {
-    throw new TitanError({
-      message: `task folder already exists: ${destination}`,
-      code: 'CONFLICT',
-    })
-  }
-
-  privateNativeDirectory({ dir: dirname(destination) })
-
-  if (statSync(source).dev !== statSync(dirname(destination)).dev) {
-    throw new TitanError({
-      message: 'task folders must share one filesystem',
-      code: 'INVALID_MOVE',
-    })
-  }
-
-  return {
-    source,
-    destination,
-  }
-}
-
-function moveFolder({
-  source,
-  destination,
-}: {
-  source: string
-  destination: string
-}): void {
-  renameSync(
-    source,
-    destination,
-  )
-  syncDirectory({ dir: dirname(destination) })
-  syncDirectory({ dir: dirname(source) })
 }
 
 export function moveTaskFiles({
@@ -436,26 +423,35 @@ export function moveTaskFiles({
   after: LogPosition
   fact: LogFact
 }): LogPosition {
-  const placement = prepareMove({
+  const dir = taskFiles({
     home,
-    from,
-    to,
+    titan: from,
     task,
   })
+  requireDirectory({ dir })
+  requireDestination({
+    home,
+    to,
+  })
 
-  if (placement.source === placement.destination) {
+  if (from === to) {
     return after
   }
 
   const position = appendLog({
     path: join(
-      placement.source,
+      dir,
       'task.log',
     ),
     after,
     entries: [fact],
   })
-  moveFolder(placement)
+  placeTask({
+    home,
+    task,
+    dir,
+    titan: to,
+  })
 
   return position
 }
@@ -480,24 +476,10 @@ function* readTitanFilesSteps({
     snapshot = undefined
   }
 
-  const tasksDir = join(
-    dir,
-    'tasks',
-  )
-
-  let directories: Dirent[] = []
-
-  if (lstatSync(
-    tasksDir,
-    { throwIfNoEntry: false },
-  )) {
-    requireDirectory({ dir: tasksDir })
-    syncDirectory({ dir: tasksDir })
-    directories = readdirSync(
-      tasksDir,
-      { withFileTypes: true },
-    )
-  }
+  const directories = indexedTasksOf({
+    home,
+    titan,
+  }).sort()
 
   const tasks: [string, FileLog][] = []
   const relocated: string[] = []
@@ -511,46 +493,22 @@ function* readTitanFilesSteps({
     }
   }
 
-  for (const entry of directories) {
+  for (const name of directories) {
     yield
-
-    if (entry.name.startsWith('.')) {
-      continue
-    }
-
-    if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-      continue
-    }
-
-    if (entry.isSymbolicLink() || !COMPONENT.test(entry.name)) {
-      tasks.push([
-        entry.name,
-        failedLog({
-          issue: new TitanError({
-            message: `invalid task folder: ${join(
-              tasksDir,
-              entry.name,
-            )}`,
-            code: 'LOG_CORRUPT',
-          }),
-        }),
-      ])
-      continue
-    }
 
     const path = join(
       taskFiles({
         home,
         titan,
-        task: entry.name,
+        task: name,
       }),
       'task.log',
     )
     const previous = snapshot && Object.hasOwn(
       snapshot.tasks,
-      entry.name,
+      name,
     )
-      ? snapshot.tasks[entry.name]?.task : undefined
+      ? snapshot.tasks[name]?.task : undefined
     let task = yield* readFileLogSteps({
       path,
       after: previous,
@@ -570,7 +528,7 @@ function* readTitanFilesSteps({
     if (last?.t === 'moved' && last.from === titan && typeof last.to === 'string' && last.to !== titan) {
       try {
         const issue = checkMove && (yield* checkMove({
-          task: entry.name,
+          task: name,
           log: task,
           path,
           snapshot,
@@ -580,19 +538,27 @@ function* readTitanFilesSteps({
           throw issue
         }
 
-        moveFolder(prepareMove({
+        requireDestination({
           home,
-          from: titan,
           to: last.to,
-          task: entry.name,
-        }))
+        })
+        placeTask({
+          home,
+          task: name,
+          dir: taskFiles({
+            home,
+            titan,
+            task: name,
+          }),
+          titan: last.to,
+        })
       } catch (error) {
         if (!(error instanceof TitanError)) {
           throw error
         }
 
         tasks.push([
-          entry.name,
+          name,
           {
             ...task,
             entries: [],
@@ -610,7 +576,7 @@ function* readTitanFilesSteps({
     }
 
     tasks.push([
-      entry.name,
+      name,
       task,
     ])
   }

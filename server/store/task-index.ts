@@ -1,10 +1,54 @@
-import { lstatSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
+import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 
 export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
-const indexes = new Map<string, Map<string, string>>()
+const OWNER_FILE = 'owner'
+const MOVED_MARKER = 'moved'
+
+interface Placed {
+  dir: string
+  titan: string
+}
+
+const indexes = new Map<string, Map<string, Placed>>()
+
+export const projectFolderName = ({ name }: { name: string }) => name.toLowerCase().replace(
+  /[^a-z0-9]+/g,
+  '-',
+)
+  .replace(
+    /^-+|-+$/g,
+    '',
+  ) || 'project'
+
+export const projectTasksDir = ({
+  home,
+  project,
+}: {
+  home: string
+  project: string
+}) => join(
+  resolve(home),
+  'projects',
+  projectFolderName({ name: project }),
+  'tasks',
+)
+
+export const ideasDir = ({
+  home,
+  titan,
+}: {
+  home: string
+  titan: string
+}) => join(
+  resolve(home),
+  'titans',
+  titan,
+  'ideas',
+)
 
 function folders({
   dir,
@@ -29,19 +73,79 @@ function folders({
     .map(entry => entry.name)
 }
 
-export function indexTaskFolders({ home }: { home: string }): void {
-  const root = resolve(home)
-  const found = new Map<string, string>()
+function firstLine({ path }: { path: string }): string {
+  const fd = openSync(
+    path,
+    'r',
+  )
+  const chunk = Buffer.alloc(16384)
+  let text = ''
 
-  function rejectDuplicate({ task }: { task: string }): void {
-    if (found.has(task)) {
-      throw new TitanError({
-        message: `task id in two folders: ${task}`,
-        code: 'CONFLICT',
-      })
+  try {
+    for (let at = 0; ; at += chunk.length) {
+      const read = readSync(
+        fd,
+        chunk,
+        0,
+        chunk.length,
+        at,
+      )
+      text += chunk.toString(
+        'utf8',
+        0,
+        read,
+      )
+
+      if (read === 0 || text.includes('\n')) {
+        return text.split('\n')[0] ?? ''
+      }
     }
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function ownerOf({ dir }: { dir: string }): string | undefined {
+  try {
+    const saved = readFileSync(
+      join(
+        dir,
+        OWNER_FILE,
+      ),
+      'utf8',
+    ).trim()
+
+    if (TITAN_ID.test(saved)) {
+      return saved
+    }
+  } catch {
+    // a task made before its owner file was written names its Titan in the created fact
   }
 
+  const path = join(
+    dir,
+    'task.log',
+  )
+
+  try {
+    const titan = JSON.parse(firstLine({ path })).event?.titanId
+
+    if (typeof titan === 'string' && TITAN_ID.test(titan)) {
+      return titan
+    }
+  } catch {
+    // reported below
+  }
+
+  return undefined
+}
+
+// A folder under ideas/ belongs to its Titan even when its log is unreadable, so the log reader can report it.
+const ideasOwner = ({ parent }: { parent: string }) => basename(parent) === 'ideas' ? basename(dirname(parent)) : undefined
+
+export function indexTaskFolders({ home }: { home: string }): void {
+  const root = resolve(home)
+  const found = new Map<string, Placed>()
   const projects = join(
     root,
     'projects',
@@ -50,51 +154,63 @@ export function indexTaskFolders({ home }: { home: string }): void {
     root,
     'titans',
   )
-  const titanIds = folders({
-    dir: titans,
-    rule: TITAN_ID,
-  })
   const roots = [
     ...folders({ dir: projects }).map(project => join(
       projects,
       project,
       'tasks',
     )),
-    ...titanIds.map(titan => join(
+    ...folders({
+      dir: titans,
+      rule: TITAN_ID,
+    }).map(titan => join(
       titans,
       titan,
       'ideas',
     )),
   ]
 
-  for (const dir of roots) {
-    for (const task of folders({ dir })) {
-      rejectDuplicate({ task })
-      found.set(
-        task,
-        join(
-          dir,
-          task,
-        ),
-      )
+  for (const parent of roots) {
+    const names = folders({ dir: parent })
+
+    if (names.length || lstatSync(
+      parent,
+      { throwIfNoEntry: false },
+    )) {
+      syncDirectory({ dir: parent })
     }
-  }
 
-  if (found.size === 0) {
-    indexes.delete(root)
+    for (const task of names) {
+      const dir = join(
+        parent,
+        task,
+      )
 
-    return
-  }
+      if (existsSync(join(
+        dir,
+        MOVED_MARKER,
+      ))) {
+        continue
+      }
 
-  for (const titan of titanIds) {
-    const dir = join(
-      titans,
-      titan,
-      'tasks',
-    )
+      if (found.has(task)) {
+        throw new TitanError({
+          message: `task id in two folders: ${task}`,
+          code: 'CONFLICT',
+        })
+      }
 
-    for (const task of folders({ dir })) {
-      rejectDuplicate({ task })
+      const titan = ownerOf({ dir }) ?? ideasOwner({ parent })
+
+      if (titan) {
+        found.set(
+          task,
+          {
+            dir,
+            titan,
+          },
+        )
+      }
     }
   }
 
@@ -104,10 +220,192 @@ export function indexTaskFolders({ home }: { home: string }): void {
   )
 }
 
+function indexOf({ home }: { home: string }): Map<string, Placed> {
+  const root = resolve(home)
+  const existing = indexes.get(root)
+
+  if (existing) {
+    return existing
+  }
+
+  const created = new Map<string, Placed>()
+  indexes.set(
+    root,
+    created,
+  )
+
+  return created
+}
+
+export function placeTask({
+  home,
+  task,
+  dir,
+  titan,
+}: {
+  home: string
+  task: string
+  dir: string
+  titan: string
+}): void {
+  replaceFile({
+    path: join(
+      dir,
+      OWNER_FILE,
+    ),
+    text: `${titan}\n`,
+  })
+  indexOf({ home }).set(
+    task,
+    {
+      dir,
+      titan,
+    },
+  )
+}
+
 export const indexedTaskFolder = ({
   home,
   task,
 }: {
   home: string
   task: string
-}): string | undefined => indexes.get(resolve(home))?.get(task)
+}): string | undefined => indexes.get(resolve(home))?.get(task)?.dir
+
+export const indexedTasksOf = ({
+  home,
+  titan,
+}: {
+  home: string
+  titan: string
+}): string[] => [...indexes.get(resolve(home)) ?? []]
+  .filter(([
+    , placed,
+  ]) => placed.titan === titan)
+  .map(([task]) => task)
+
+export const taskFolderIn = ({
+  titanDir,
+  task,
+}: {
+  titanDir: string
+  task: string
+}): string => indexedTaskFolder({
+  home: join(
+    titanDir,
+    '..',
+    '..',
+  ),
+  task,
+}) ?? join(
+  titanDir,
+  'ideas',
+  task,
+)
+
+/**
+ * Moves a task's folder to its project's tasks folder, or to its Titan's ideas when the project is cleared.
+ * The old path keeps a stub whose worker.log is the same file, so a line a worker still writes there is not lost.
+ */
+export function relocateTaskFolder({
+  home,
+  task,
+  project,
+}: {
+  home: string
+  task: string
+  project?: string
+}): {
+  from: string
+  to: string
+} | undefined {
+  const placed = indexes.get(resolve(home))?.get(task)
+
+  if (!placed) {
+    return undefined
+  }
+
+  const parent = project ? projectTasksDir({
+    home,
+    project,
+  }) : ideasDir({
+    home,
+    titan: placed.titan,
+  })
+  const to = join(
+    parent,
+    task,
+  )
+
+  if (to === placed.dir) {
+    return undefined
+  }
+
+  privateDir({ dir: parent })
+
+  if (existsSync(join(
+    to,
+    MOVED_MARKER,
+  ))) {
+    rmSync(
+      to,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  }
+
+  if (existsSync(to)) {
+    throw new TitanError({
+      message: `task folder already exists: ${to}`,
+      code: 'CONFLICT',
+    })
+  }
+
+  renameSync(
+    placed.dir,
+    to,
+  )
+  syncDirectory({ dir: parent })
+  syncDirectory({ dir: dirname(placed.dir) })
+  mkdirSync(
+    placed.dir,
+    { mode: 0o700 },
+  )
+  writeFileSync(
+    join(
+      placed.dir,
+      MOVED_MARKER,
+    ),
+    `${to}\n`,
+  )
+
+  try {
+    linkSync(
+      join(
+        to,
+        'worker.log',
+      ),
+      join(
+        placed.dir,
+        'worker.log',
+      ),
+    )
+  } catch {
+    // a task that never had a worker.log has nothing to keep
+  }
+
+  indexOf({ home }).set(
+    task,
+    {
+      dir: to,
+      titan: placed.titan,
+    },
+  )
+
+  return {
+    from: placed.dir,
+    to,
+  }
+}

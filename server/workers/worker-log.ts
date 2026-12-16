@@ -18,6 +18,7 @@ import { fileIdentity } from '#store/file-identity.ts'
 import { checkDone, hasActiveCopy } from '#tasks/delivery/done-check.ts'
 import { agentActivity, findSessionsWithWorkingChild } from './activity.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
+import { taskFolderIn } from '#store/task-index.ts'
 
 const BATCH_BYTES = 64 * 1024
 const LINE_BYTES = 16 * 1024
@@ -143,11 +144,10 @@ function reportDirectory({
     return resolve(recorded)
   }
 
-  const legacy = resolve(
-    titanFolder,
-    'tasks',
+  const legacy = resolve(taskFolderIn({
+    titanDir: titanFolder,
     task,
-  )
+  }))
 
   if (existsSync(legacy)) {
     return legacy

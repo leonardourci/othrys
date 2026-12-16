@@ -206,7 +206,7 @@ test(
       process.env.OTHRYS_HOME!,
       'titans',
       titan.id,
-      'tasks',
+      'ideas',
       'legacy-decisions',
       'task.log',
     )
@@ -214,7 +214,7 @@ test(
       process.env.OTHRYS_HOME!,
       'titans',
       titan.id,
-      'tasks',
+      'ideas',
       'legacy-pending',
       'task.log',
     )
@@ -222,7 +222,7 @@ test(
       process.env.OTHRYS_HOME!,
       'titans',
       titan.id,
-      'tasks',
+      'ideas',
       'legacy-activity',
       'activity.log',
     )
@@ -289,7 +289,7 @@ test(
             process.env.OTHRYS_HOME!,
             'titans',
             titan.id,
-            'tasks',
+            'ideas',
             'legacy-activity-resolved',
             'activity.log',
           ),

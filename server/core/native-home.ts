@@ -2,10 +2,11 @@ import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from './command-meta.ts'
-import { existsSync, linkSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
+import { relocateTaskFolder } from '#store/task-index.ts'
 import { canonical, othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { privateDir, writeDurably } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
@@ -667,6 +668,29 @@ export class NativeHome {
     return this.activity.get(activityPath({ dir })) ?? this.activityLog({ dir })
   }
 
+  relocateTask({
+    task,
+    project,
+  }: {
+    task: string
+    project?: string
+  }): {
+    from: string
+    to: string
+  } | undefined {
+    const moved = relocateTaskFolder({
+      home: this.path,
+      task,
+      project,
+    })
+
+    if (moved) {
+      this.activity.delete(activityPath({ dir: moved.from }))
+    }
+
+    return moved
+  }
+
   forgetMovedTaskTurnLogs({
     from,
     to,
@@ -839,10 +863,13 @@ export class NativeHome {
       return
     }
 
-    if (existsSync(titanFiles({
+    const folder = titanFiles({
       home: this.path,
       titan,
-    }))) {
+    })
+
+    // A Titan's memory file may be written before the Titan exists.
+    if (existsSync(folder) && readdirSync(folder).some(name => name !== 'memory.md')) {
       throw new TitanError({
         code: 'FRESH_HOME_REQUIRED',
         message: 'this release needs an empty OTHRYS_HOME; existing Titan data is left untouched',

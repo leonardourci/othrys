@@ -312,7 +312,7 @@ test(
     )
     const brokenDir = join(
       home,
-      'tasks',
+      'ideas',
       broken,
     )
     const brokenState = join(
@@ -323,7 +323,7 @@ test(
     rmSync(brokenState)
     const trustedLog = join(
       home,
-      'tasks',
+      'ideas',
       trusted,
       'task.log',
     )
@@ -454,7 +454,7 @@ test(
     )
     const runtimePath = join(
       home,
-      'tasks',
+      'ideas',
       task,
       'runtime.json',
     )
@@ -464,7 +464,7 @@ test(
     ))
     const taskLog = join(
       home,
-      'tasks',
+      'ideas',
       task,
       'task.log',
     )
@@ -543,7 +543,7 @@ test.each([
     )
     const taskDir = join(
       dir,
-      'tasks',
+      'ideas',
       task,
     )
     const before = read({

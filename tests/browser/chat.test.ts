@@ -112,7 +112,7 @@ test(
     expect(readFileSync(
       join(
         titanFolder,
-        'tasks',
+        'ideas',
         card.id,
         'task.log',
       ),

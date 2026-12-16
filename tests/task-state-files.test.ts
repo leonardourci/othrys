@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { chmodSync, readFileSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -26,11 +27,10 @@ test(
         ],
       })
       paths.push(join(
-        process.env.OTHRYS_HOME!,
-        'titans',
-        titan.id,
-        'tasks',
-        created.card.id as string,
+        taskFolder({
+          home: process.env.OTHRYS_HOME!,
+          task: created.card.id as string,
+        }),
         'state.md',
       ))
     }

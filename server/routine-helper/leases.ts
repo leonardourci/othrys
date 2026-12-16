@@ -7,6 +7,7 @@ import { TitanError } from '#store/errors.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { canonical } from '#store/paths.ts'
+import { taskFolderIn } from '#store/task-index.ts'
 
 export const COPY_LEASE_PREFIX = 'copy-settlement:'
 
@@ -127,9 +128,10 @@ export function guardTaskLease({
       task,
       reason: `Task is leased to ${lease?.actor ?? 'another Titan session'}`,
       clear: `Read ${JSON.stringify(join(
-        dir,
-        'tasks',
-        task,
+        taskFolderIn({
+          titanDir: dir,
+          task,
+        }),
         'task.log',
       ))} to inspect overlapping work`,
     })
@@ -178,9 +180,10 @@ export function taskLease({
       task,
       reason: `Task is also being handled by ${lease.actor}`,
       clear: `Read ${JSON.stringify(join(
-        dir,
-        'tasks',
-        task,
+        taskFolderIn({
+          titanDir: dir,
+          task,
+        }),
         'task.log',
       ))} to inspect overlapping work`,
     })

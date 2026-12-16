@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -134,9 +135,10 @@ test(
     expect(created.task).toMatch(/^task-/)
     expect(readFileSync(
       join(
-        process.env.OTHRYS_HOME!,
-        'titans/default/tasks',
-        created.task,
+        taskFolder({
+          home: process.env.OTHRYS_HOME!,
+          task: created.task,
+        }),
         'task.log',
       ),
       'utf8',

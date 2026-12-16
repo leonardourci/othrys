@@ -27,7 +27,7 @@ export function recordFiles({
     task,
   }) : join(
     dir,
-    'tasks',
+    'ideas',
     '<task>',
   )
 

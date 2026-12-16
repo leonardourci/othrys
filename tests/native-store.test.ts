@@ -1,5 +1,6 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
@@ -792,11 +793,10 @@ test.each([
     const created = await titan.owner({ args })
     const task = created.card.id as string
     const folder = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      task,
+      taskFolder({
+        home: process.env.OTHRYS_HOME!,
+        task: task,
+      }),
     )
     const log = readFileSync(
       join(
@@ -849,7 +849,7 @@ test.each([
 )
 
 test(
-  'moving a task renames its folder while its captured report path keeps the same file',
+  'moving a task keeps its folder and its captured report path on the same file',
   async () => {
     const source = await othrys.titan()
     const destination = await othrys.titan()
@@ -866,11 +866,10 @@ test(
     })
     const task = created.card.id as string
     const sourceFolder = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      source.id,
-      'tasks',
-      task,
+      taskFolder({
+        home: process.env.OTHRYS_HOME!,
+        task: task,
+      }),
     )
     const before = statSync(sourceFolder)
     const card = loadTitan({ titanId: source.id }).state.cards[task]!
@@ -889,13 +888,12 @@ test(
       ],
     })
     const destinationFolder = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      destination.id,
-      'tasks',
-      task,
+      taskFolder({
+        home: process.env.OTHRYS_HOME!,
+        task: task,
+      }),
     )
-    expect(existsSync(sourceFolder)).toBe(false)
+    expect(existsSync(sourceFolder)).toBe(true)
     expect(statSync(destinationFolder).ino).toBe(before.ino)
     expect(statSync(join(
       destinationFolder,
@@ -1007,7 +1005,7 @@ test(
         )
         const path = join(
           folder,
-          'tasks',
+          'ideas',
           bad.card.id as string,
           'task.log',
         )
@@ -1103,7 +1101,7 @@ test(
       ),
       join(
         folder,
-        'tasks',
+        'ideas',
         (await task()).id,
         'task.log',
       ),
@@ -1332,11 +1330,10 @@ test(
       decide: () => [fact],
     })
     const path = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      task,
+      taskFolder({
+        home: process.env.OTHRYS_HOME!,
+        task: task,
+      }),
       'task.log',
     )
     const accepted = readFileSync(
@@ -1389,18 +1386,14 @@ test(
     })
     const task = created.card.id as string
     const folder = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      source.id,
-      'tasks',
-      task,
+      taskFolder({
+        home: process.env.OTHRYS_HOME!,
+        task: task,
+      }),
     )
-    const destination = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      target.id,
-      'tasks',
-      task,
+    const owner = join(
+      folder,
+      'owner',
     )
     const path = join(
       folder,
@@ -1429,13 +1422,6 @@ test(
     )
 
     const restore = () => {
-      if (existsSync(destination)) {
-        renameSync(
-          destination,
-          folder,
-        )
-      }
-
       writeFileSync(
         path,
         original,
@@ -1454,7 +1440,10 @@ test(
       env: process.env,
     })
     expect(existsSync(folder)).toBe(true)
-    expect(existsSync(destination)).toBe(false)
+    expect(readFileSync(
+      owner,
+      'utf8',
+    )).toBe(`${source.id}\n`)
     expect(readFileSync(
       path,
       'utf8',

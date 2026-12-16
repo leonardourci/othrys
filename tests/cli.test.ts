@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { spawn } from 'node:child_process'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -617,11 +618,10 @@ describe(
             attempts: [expect.objectContaining({ result: 'unknown' })],
           }))
         const log = join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          scope.id,
-          'tasks',
-          id,
+          taskFolder({
+            home: process.env.OTHRYS_HOME!,
+            task: id,
+          }),
           'task.log',
         )
         const records = () => readFileSync(

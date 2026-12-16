@@ -6,14 +6,19 @@ The daemon keeps canonical state in memory and appends native facts to one Titan
 
 ```text
 $OTHRYS_HOME/
+├── projects/<project>/
+│   ├── memory.md
+│   └── tasks/<task>/
+│       ├── task.log
+│       ├── activity.log
+│       ├── owner          the Titan that handles the task
+│       └── state.md
 └── titans/<titan>/
     ├── titan.log
     ├── activity.log
     ├── snapshot.json
-    └── tasks/<task>/
-        ├── task.log
-        ├── activity.log
-        └── state.md
+    ├── memory.md
+    └── ideas/<task>/      tasks with no project, same files
 ```
 
 `activity.log` uses the same line format as the other logs and holds the scope's turn records. The store does not fold it: the daemon reads it at open to place its records in the event sequence and to set each session's turn fields, and appends to it after the commit's decisions. A torn final line is truncated like any log tail; a file that cannot be read is reported and left alone, and Othrys stops appending to it.
@@ -22,7 +27,7 @@ Each log line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `i
 
 Reference conversion applies to application sequence fields and history boundaries. Opaque tool inputs retain literal fields named `native` or `seq`. Compaction and current inscribe cutoffs use their durable decisions as anchors when the preceding live observation has no log entry.
 
-The first Titan fact is `config`; the first task fact is `created`. Task membership comes from the task folders, including when a snapshot lists a task that has since moved or omits a new task. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
+The first Titan fact is `config`; the first task fact is `created`. Task membership comes from the task folders and their `owner` files (the created fact's `titanId` when `owner` is missing), including when a snapshot lists a task that has since moved or omits a new task. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
 
 Only the daemon opens the store for writing or recovery. Workers read files and append to their own `worker.log`; they must not use the daemon's log repair functions. The host owns the single daemon instance. The store does not acquire filesystem or database locks.
 

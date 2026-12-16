@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -113,7 +113,7 @@ test(
 )
 
 test(
-  'a task move renames its folder, keeps its copy reference, and resumes a crash before rename once',
+  'a task move hands the task to another Titan without moving its folder, keeps its copy reference, and resumes a crash before the hand-over once',
   () => {
     for (const interrupted of [
       false,
@@ -208,12 +208,13 @@ test(
             to: 'b',
           },
         })
-        expect(existsSync(source)).toBe(false)
-        expect(existsSync(taskFiles({
-          home,
-          titan: 'b',
-          task: 'moving',
-        }))).toBe(true)
+        expect(readFileSync(
+          join(
+            source,
+            'owner',
+          ),
+          'utf8',
+        )).toBe('b\n')
       }
 
       expect(readTitanFiles({
@@ -248,7 +249,7 @@ test(
         ),
         'utf8',
       )).toBe('note: still working\n')
-      expect(existsSync(source)).toBe(false)
+      expect(existsSync(source)).toBe(true)
       expect(readTitanFiles({
         home,
         titan: 'b',
@@ -360,7 +361,7 @@ test(
 )
 
 test(
-  'a conflicting task folder refuses a move before changing either log',
+  'a move to a Titan without a native log is refused before the task log changes',
   () => {
     const home = homeFolder()
     createTitanFiles({
@@ -368,24 +369,21 @@ test(
       titan: 'a',
       entries: [configured()],
     })
-    createTitanFiles({
-      home,
-      titan: 'b',
-      entries: [configured()],
-    })
+    mkdirSync(
+      join(
+        home,
+        'titans',
+        'b',
+      ),
+      { recursive: true },
+    )
     const after = createTaskFiles({
       home,
       titan: 'a',
       task: 'same',
       entries: [created({ id: 'source-created' })],
     })
-    createTaskFiles({
-      home,
-      titan: 'b',
-      task: 'same',
-      entries: [created({ id: 'destination-created' })],
-    })
-    const source = join(
+    const log = join(
       taskFiles({
         home,
         titan: 'a',
@@ -393,18 +391,7 @@ test(
       }),
       'task.log',
     )
-    const destination = join(
-      taskFiles({
-        home,
-        titan: 'b',
-        task: 'same',
-      }),
-      'task.log',
-    )
-    const original = {
-      source: readFileSync(source),
-      destination: readFileSync(destination),
-    }
+    const original = readFileSync(log)
     expect(() => moveTaskFiles({
       home,
       from: 'a',
@@ -419,9 +406,8 @@ test(
         from: 'a',
         to: 'b',
       },
-    })).toThrow(/already exists/)
-    expect(readFileSync(source)).toEqual(original.source)
-    expect(readFileSync(destination)).toEqual(original.destination)
+    })).toThrow(/no regular native log/)
+    expect(readFileSync(log)).toEqual(original)
   },
 )
 
@@ -474,13 +460,16 @@ test(
     })).toThrow(/no regular native log/)
     expect(existsSync(join(
       legacy,
-      'tasks',
+      'ideas',
     ))).toBe(false)
-    mkdirSync(taskFiles({
-      home,
-      titan: 'a',
-      task: 'empty',
-    }))
+    mkdirSync(
+      taskFiles({
+        home,
+        titan: 'a',
+        task: 'empty',
+      }),
+      { recursive: true },
+    )
     const loaded = readHomeFiles({ home })
     expect([...loaded.keys()]).toEqual(['a'])
     expect(loaded.get('a')?.tasks.empty?.issue?.code).toBe('LOG_CORRUPT')
@@ -490,77 +479,218 @@ test(
       'utf8',
     )).toBe('Old data is not imported or rewritten\n')
 
-    const unexpected = homeFolder()
-    createTitanFiles({
-      home,
-      titan: 'b',
-      entries: [configured()],
-    })
-    symlinkSync(
-      unexpected,
-      join(
-        home,
-        'titans/b/tasks',
-      ),
-    )
-    expect(() => moveTaskFiles({
-      home,
-      from: 'a',
-      to: 'b',
-      task: 'healthy',
-      after,
-      fact: {
-        at: AT,
-        by: 'owner',
-        t: 'moved',
-        id: 'move-through-alias',
-        from: 'a',
-        to: 'b',
-      },
-    })).toThrow(/not a file-store directory/)
-    expect(existsSync(join(
-      unexpected,
-      'healthy',
-    ))).toBe(false)
     expect(readHomeFiles({ home }).get('a')?.tasks.healthy?.position).toEqual(after)
   },
 )
 
-test(
-  'a task folder is found wherever it lives and every other task keeps its flat folder',
-  () => {
-    const home = homeFolder()
+const seed = ({
+  home,
+  dir,
+  id,
+  titan,
+}: {
+  home: string
+  dir: string[]
+  id: string
+  titan?: string
+}) => {
+  const folder = join(
+    home,
+    ...dir,
+    id,
+  )
+  mkdirSync(
+    folder,
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      folder,
+      'task.log',
+    ),
+    `${JSON.stringify({
+      n: 1,
+      ...created({ id }),
+      ...titan ? { event: { titanId: titan } } : {},
+    })}\n`,
+  )
+}
+
+const twoTitans = () => {
+  const home = homeFolder()
+
+  for (const titan of [
+    'a',
+    'b',
+  ]) {
     createTitanFiles({
       home,
-      titan: 'a',
+      titan,
       entries: [configured()],
     })
+  }
+
+  return home
+}
+
+test(
+  'a new task lands under its project or under its Titan ideas, and is found by id from either',
+  () => {
+    const home = twoTitans()
     createTaskFiles({
       home,
       titan: 'a',
-      task: 'flat',
-      entries: [created({ id: 'flat' })],
+      task: 'in-project',
+      entries: [created({ id: 'in-project' })],
     })
-    const projectTask = join(
+    const noProject: LogFact = created({ id: 'an-idea' })
+    delete noProject.project
+    createTaskFiles({
+      home,
+      titan: 'a',
+      task: 'an-idea',
+      entries: [noProject],
+    })
+    const where = ({ task }: { task: string }) => taskFiles({
+      home,
+      titan: 'a',
+      task,
+    })
+
+    expect(where({ task: 'in-project' })).toBe(join(
       home,
       'projects',
-      'off-finance',
+      'project',
       'tasks',
       'in-project',
-    )
-    const idea = join(
+    ))
+    expect(where({ task: 'an-idea' })).toBe(join(
       home,
       'titans',
       'a',
       'ideas',
       'an-idea',
+    ))
+    expect(Object.keys(readHomeFiles({ home }).get('a')?.tasks ?? {}).sort()).toEqual([
+      'an-idea',
+      'in-project',
+    ])
+  },
+)
+
+test(
+  'tasks under a project belong to the Titan their owner file or created fact names',
+  () => {
+    const home = twoTitans()
+    seed({
+      home,
+      dir: [
+        'projects',
+        'off-finance',
+        'tasks',
+      ],
+      id: 'p-for-b',
+      titan: 'b',
+    })
+    seed({
+      home,
+      dir: [
+        'projects',
+        'off-finance',
+        'tasks',
+      ],
+      id: 'p-handed-to-a',
+      titan: 'b',
+    })
+    writeFileSync(
+      join(
+        home,
+        'projects',
+        'off-finance',
+        'tasks',
+        'p-handed-to-a',
+        'owner',
+      ),
+      'a\n',
     )
+    const titans = readHomeFiles({ home })
+
+    expect(Object.keys(titans.get('b')?.tasks ?? {})).toEqual(['p-for-b'])
+    expect(Object.keys(titans.get('a')?.tasks ?? {})).toEqual(['p-handed-to-a'])
+  },
+)
+
+test(
+  'a project task that names no Titan is left out, and an ideas folder with an unreadable log is reported on its Titan',
+  () => {
+    const home = twoTitans()
+    seed({
+      home,
+      dir: [
+        'projects',
+        'off-finance',
+        'tasks',
+      ],
+      id: 'nobody',
+    })
     mkdirSync(
-      projectTask,
+      join(
+        home,
+        'titans',
+        'a',
+        'ideas',
+        'unreadable',
+        'task.log',
+      ),
       { recursive: true },
     )
+    const titans = readHomeFiles({ home })
+
+    expect(Object.keys(titans.get('b')?.tasks ?? {})).toEqual([])
+    expect(Object.keys(titans.get('a')?.tasks ?? {})).toEqual(['unreadable'])
+    expect(titans.get('a')?.tasks.unreadable?.issue).toBeDefined()
+  },
+)
+
+test(
+  'the same task id in two folders stops the read instead of picking one',
+  () => {
+    const home = twoTitans()
+    seed({
+      home,
+      dir: [
+        'projects',
+        'off-finance',
+        'tasks',
+      ],
+      id: 'twice',
+      titan: 'a',
+    })
+    seed({
+      home,
+      dir: [
+        'titans',
+        'a',
+        'ideas',
+      ],
+      id: 'twice',
+      titan: 'a',
+    })
+
+    expect(() => readHomeFiles({ home })).toThrow('task id in two folders: twice')
+  },
+)
+
+test(
+  'a Titan can be created over a folder that holds only its memory file, and keeps that file',
+  () => {
+    const home = homeFolder()
     mkdirSync(
-      idea,
+      join(
+        home,
+        'titans',
+        'a',
+      ),
       { recursive: true },
     )
     writeFileSync(
@@ -568,27 +698,30 @@ test(
         home,
         'titans',
         'a',
-        'tasks',
-        'in-project',
+        'memory.md',
       ),
-      'unrelated file',
+      'notes\n',
     )
-    const loaded = readHomeFiles({ home })
-    expect(Object.keys(loaded.get('a')?.tasks ?? {})).toEqual(['flat'])
-    const where = ({ task }: { task: string }) => taskFiles({
+    createTitanFiles({
       home,
       titan: 'a',
-      task,
+      entries: [configured()],
     })
 
-    expect(where({ task: 'flat' })).toBe(join(
+    expect(readFileSync(
+      join(
+        home,
+        'titans',
+        'a',
+        'memory.md',
+      ),
+      'utf8',
+    )).toBe('notes\n')
+    expect(existsSync(join(
       home,
       'titans',
       'a',
-      'tasks',
-      'flat',
-    ))
-    expect(where({ task: 'in-project' })).toBe(projectTask)
-    expect(where({ task: 'an-idea' })).toBe(idea)
+      'titan.log',
+    ))).toBe(true)
   },
 )

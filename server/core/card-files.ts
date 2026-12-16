@@ -1,8 +1,9 @@
 import { finishLoading } from '#store/loading.ts'
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { COMPONENT, titanFiles } from '#store/file-home.ts'
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { indexedTasksOf, taskFolderIn } from '#store/task-index.ts'
+import { titanFiles } from '#store/file-home.ts'
 import { fileMemorySnapshot, STATE_CACHE_VERSION, type AcceptedFact, type FileSegment } from '#store/file-memory.ts'
 import type { FileSnapshot } from '#store/snapshot.ts'
 import type { LogPosition } from '#store/log.ts'
@@ -904,35 +905,31 @@ export function* snapshotFromStateFilesSteps({
     return undefined
   }
 
-  const tasksDir = join(
-    dir,
-    'tasks',
-  )
   const tasks = new Map<string, FileSegment<NativeState>>()
 
-  const directories = existsSync(tasksDir) ? readdirSync(
-    tasksDir,
-    { withFileTypes: true },
-  ) : []
-
-  for (const entry of directories) {
+  for (const task of [
+    ...indexedTasksOf({
+      home: join(
+        dir,
+        '..',
+        '..',
+      ),
+      titan: basename(dir),
+    }),
+  ]) {
     yield
 
-    if (!entry.isDirectory() || !COMPONENT.test(entry.name)) {
-      continue
-    }
-
     const segment = segmentFromStateFiles({
-      dir: join(
-        tasksDir,
-        entry.name,
-      ),
+      dir: taskFolderIn({
+        titanDir: dir,
+        task,
+      }),
       log: 'task',
     })
 
     if (segment) {
       tasks.set(
-        entry.name,
+        task,
         segment,
       )
     }

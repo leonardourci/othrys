@@ -1,3 +1,4 @@
+import { taskFolder } from './setup/task-folder.ts'
 import { readEvents } from '#core/event-log.ts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -420,11 +421,10 @@ test(
       ],
     })
     const taskLog = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'tasks',
-      sourceTask.id,
+      taskFolder({
+        home: process.env.OTHRYS_HOME!,
+        task: sourceTask.id,
+      }),
       'task.log',
     )
     const records = () => readFileSync(
