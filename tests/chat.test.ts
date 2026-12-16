@@ -821,8 +821,10 @@ test(
 )
 
 test(
-  '300 queued worker reports stay bounded, preserve owner messages and remain readable in files after interruption',
+  'a burst of queued worker reports stays bounded, preserves owner messages and remains readable in files after interruption',
   async () => {
+    // A wake lists reports up to UPDATES_TURN_CHARS (3000), about 80 of these, so 100 reports need a second pass.
+    const REPORTS = 100
     const titan = await othrys.titan()
     const reportIds = ({ text }: { text: string }) => [...text.matchAll(/^- record ("[^"\n]+").*\[unhandled\]/gm)]
       .map(match => JSON.parse(match[1]!))
@@ -850,7 +852,7 @@ test(
     })
 
     try {
-      for (let index = 0; index < 300; index++) {
+      for (let index = 0; index < REPORTS; index++) {
         const body = index === 0 ? '<'.repeat(500) : 'Long report body '.repeat(100)
 
         await page.send({
@@ -902,7 +904,7 @@ test(
       expect(session.received.some(text => text.endsWith('Keep the owner message intact under the report cap'))).toBe(true)
       const wake = session.received.find(text => text.includes('Why you are woken') && text.includes('more worker reports'))!
       expect(wake).toContain('- report: from worker:burst-0,')
-      expect(wake).not.toContain('- report: from worker:burst-299,')
+      expect(wake).not.toContain(`- report: from worker:burst-${REPORTS - 1},`)
       const updates = wake.replace(
         /<othrys-digest[\s\S]*?<\/othrys-digest>\s*/,
         '',
@@ -936,7 +938,7 @@ test(
       expect(advertised.length).toBeGreaterThan(0)
       expect(advertised.every(report => report.file === 'titan.log' && report.status === 'unhandled')).toBe(true)
       expect(reports.map(fact => fact.event.data.text)).toEqual(Array.from(
-        { length: 300 },
+        { length: REPORTS },
         (
           _,
           index,
@@ -982,7 +984,7 @@ test(
       let remaining = submitted.filter(id => !delivered.includes(id))
       expect(remaining.length).toBeGreaterThan(0)
 
-      for (let pass = 0; pass < 300 && remaining.length; pass++) {
+      for (let pass = 0; pass < REPORTS && remaining.length; pass++) {
         const text = pass === 0 ? 'Read the remaining reports' : `Continue reading remaining reports ${pass}`
         await titan.chat({ text })
         const next = session.received.find(message => message.endsWith(text))!
@@ -1003,7 +1005,7 @@ test(
       expect(readFileSync(
         path,
         'utf8',
-      )).toContain('Report 299:')
+      )).toContain(`Report ${REPORTS - 1}:`)
     } finally {
       turn.release()
       page.close()
