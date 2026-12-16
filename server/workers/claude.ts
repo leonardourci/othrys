@@ -17,7 +17,7 @@ import { nativeSession, type NativeSession } from './native-session.ts'
 import { imageBytes, ownerInputUuid } from './input.ts'
 import { compactCommand } from './compact-command.ts'
 import { watchIntake } from './claude-intake.ts'
-import { readTranscript } from './transcript-read.ts'
+import { readTranscript, recordedUuids } from './transcript-read.ts'
 
 export type QueryFn = typeof query
 export type ReadSettings = ({ cwd }: { cwd: string }) => Promise<Settings>
@@ -386,7 +386,7 @@ export function claudeProvider({
               unsentContext = undefined
 
               if (!sentUuids) {
-                sentUuids = recordedUuids({ path })
+                sentUuids = await recordedUuids({ path })
               }
 
               const uuid = unsentUuid({
@@ -1239,23 +1239,6 @@ function claudeTranscriptNotes({ record }: { record: unknown }): SourceNote[] {
     default:
       return []
   }
-}
-
-function recordedUuids({ path }: { path: string }): Set<string> {
-  const read = readTranscript({
-    cursor: {
-      source: path,
-      identity: '',
-      pos: 0,
-    },
-  })
-  const uuids = (read?.lines ?? []).flatMap(({ record }) => {
-    const { uuid } = object({ value: record })
-
-    return typeof uuid === 'string' ? [uuid] : []
-  })
-
-  return new Set(uuids)
 }
 
 function unsentUuid({
