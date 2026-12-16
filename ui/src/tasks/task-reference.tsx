@@ -24,8 +24,7 @@ export interface TaskReferenceData {
 
 type OpenTask = ({ id }: { id: string }) => void
 
-// The value changes only when the ids and titles do. A status flip redraws the chips that show it, not every
-// message that holds text: chips read their own data through read and subscribe.
+// Changes only with the ids and titles, so a status flip redraws its chips and not every message's text.
 const TaskReferences = createContext<{
   read({ id }: { id: string }): TaskReferenceData | undefined
   // eslint-disable-next-line othrys/object-params -- useSyncExternalStore owns the subscribe signature.
