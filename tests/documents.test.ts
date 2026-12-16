@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, test } from 'vitest'
@@ -82,10 +82,17 @@ test(
 
 test(
   'the research move plans first, then moves each file under a header from the task that mentions it and leaves a symlink',
-  () => {
+  ({ onTestFinished }) => {
     const home = mkdtempSync(join(
       tmpdir(),
       'documents-migration-',
+    ))
+    onTestFinished(() => rmSync(
+      home,
+      {
+        recursive: true,
+        force: true,
+      },
     ))
     const task = 'task-aaaa'
     const tasks = join(
@@ -170,7 +177,7 @@ test(
         event: {
           titanId: 'atlas',
           taskId: 'task-bbbb',
-          data: { title: 'Review research/prices-2026-12-02.md and research/notes.md' },
+          data: { title: 'Review research/prices-2026-12-02.md and "research/notes.md"' },
         },
       }),
     })
@@ -196,6 +203,14 @@ test(
       text: 'No author\n',
     })
     const windowsHeader = '---\r\ntitle: kept\r\n---\r\nBody\r\n'
+    const emptyHeader = '---\n---\nBody\n'
+    write({
+      path: join(
+        research,
+        'empty.md',
+      ),
+      text: emptyHeader,
+    })
     write({
       path: join(
         research,
@@ -295,18 +310,32 @@ test(
     expect(readFileSync(
       join(
         documents,
+        'empty.md',
+      ),
+      'utf8',
+    )).toBe(emptyHeader)
+    expect(readFileSync(
+      join(
+        documents,
         'folder.md',
         'file',
       ),
       'utf8',
     )).toBe('nested')
-    expect(readFileSync(
+    const notes = readFileSync(
       join(
         documents,
         'notes.md',
       ),
       'utf8',
-    )).toContain('titan: atlas\ntask: task-bbbb\n')
+    )
+    const notesHeader = parse(notes.split('---\n')[1])
+    expect(notesHeader).toMatchObject({
+      titan: 'atlas',
+      task: 'task-bbbb',
+      kind: 'notes',
+    })
+    expect(notesHeader).not.toHaveProperty('project')
     const orphan = readFileSync(
       join(
         documents,

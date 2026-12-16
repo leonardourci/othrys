@@ -3,6 +3,7 @@ import { applyResearchMove, planResearchMove } from '#documents/research-move.ts
 
 const home = othrysHome()
 const moves = planResearchMove({ home })
+const moveCount = moves.filter(move => !move.skip).length
 
 for (const move of moves) {
   console.log(move.skip
@@ -15,7 +16,7 @@ if (process.argv[2] === '--apply') {
     home,
     moves,
   })
-  console.log(`moved ${moves.filter(m => !m.skip).length} items; symlinks left in research/`)
+  console.log(`moved ${moveCount} items; symlinks left in research/`)
 } else {
-  console.log(`dry run: ${moves.filter(m => !m.skip).length} to move, nothing changed. Pass --apply to move them.`)
+  console.log(`dry run: ${moveCount} to move, nothing changed. Pass --apply to move them.`)
 }

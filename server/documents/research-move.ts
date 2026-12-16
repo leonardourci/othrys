@@ -11,7 +11,7 @@ interface Owner {
   title: string
 }
 
-export interface Move {
+interface Move {
   name: string
   header?: string
   owner?: Owner
@@ -87,7 +87,7 @@ function documentOwners({
       /[.*+?^${}()|[\]\\]/g,
       '\\$&',
     )
-    const path = new RegExp(String.raw`(?:^|[/\s"'(\x60])research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nr])`)
+    const path = new RegExp(String.raw`(?:^|[/\s"'(\x60]|\\[nrt])research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
 
     return {
       name,
@@ -113,9 +113,23 @@ function documentOwners({
       continue
     }
 
-    const mentions = paths.filter(({ path }) => path.test(workerLog) || path.test(taskLog))
+    const mentions = new Map<string, boolean>()
 
-    if (!mentions.length) {
+    for (const {
+      name,
+      path,
+    } of paths) {
+      const reportedByWorker = path.test(workerLog)
+
+      if (reportedByWorker || path.test(taskLog)) {
+        mentions.set(
+          name,
+          reportedByWorker,
+        )
+      }
+    }
+
+    if (!mentions.size) {
       continue
     }
 
@@ -152,12 +166,10 @@ function documentOwners({
       title: event.data?.title ?? '',
     }
 
-    for (const {
+    for (const [
       name,
-      path,
-    } of mentions) {
-      const reportedByWorker = path.test(workerLog)
-
+      reportedByWorker,
+    ] of mentions) {
       const previous = claims.get(name)
 
       if (previous?.reportedByWorker && !reportedByWorker) {
@@ -285,7 +297,7 @@ export function planResearchMove({ home }: { home: string }): Move[] {
       path,
       'utf8',
     )
-    const hasHeader = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/.test(text)
+    const hasHeader = /^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\n)?---[ \t]*(?:\r?\n|$)/.test(text)
 
     if (!hasHeader) {
       move.header = headerFor({
