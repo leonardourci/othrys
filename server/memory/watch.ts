@@ -107,6 +107,7 @@ export function watchMemory({ interval }: { interval: number }) {
     kind,
   ))
   const folders = new Map<string, ReturnType<typeof watchPath>>()
+
   const watchFolders = () => {
     const paths = new Set(roots.flatMap(root => memoryFolders({ root })))
 
@@ -139,6 +140,7 @@ export function watchMemory({ interval }: { interval: number }) {
 
     settle()
   }
+
   const watchers = [
     watchPath({
       path: memoryDir(),

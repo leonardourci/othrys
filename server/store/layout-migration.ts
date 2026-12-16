@@ -127,6 +127,7 @@ function plan({ home }: { home: string }): Manifest {
     home,
     dir: titans,
   })
+
   for (const titan of directories({ dir: titans }).filter(id => TITAN_ID.test(id))
     .sort()) {
     const tasks = join(
@@ -139,6 +140,7 @@ function plan({ home }: { home: string }): Manifest {
       home,
       dir: tasks,
     })
+
     for (const task of directories({ dir: tasks }).filter(id => COMPONENT.test(id))
       .sort()) {
       if (seen.has(task)) {
@@ -322,6 +324,7 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
       home,
       dir: item.to,
     })
+
     if (!existsSync(item.to)) {
       const staged = `${item.to}.migrating`
       privateDir({
@@ -382,6 +385,7 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
       home,
       dir: dirname(to),
     })
+
     if (existsSync(to)) {
       if (sha({ path: to }) !== expected) {
         throw new TitanError({
