@@ -1186,24 +1186,6 @@ function readThreadPage(
   })
   const tools = allTraces || card.id === TITAN_CARD || selected.tools
   const thinking = allTraces || selected.thinking
-  const sources = threadSources({
-    titanId,
-    state,
-    card,
-    selectedSession: saved || selectedSession,
-  })
-  const logged = saved ? [] : threadEvents({
-    titanId,
-    card,
-  })
-  const echoes = replyEchoes({
-    card: card.id,
-    events: logged,
-  })
-  const named = sources.findIndex(source => source.index === sourceCursor)
-  // A cursor naming a session this thread no longer pages reads no transcript.
-  const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
-
   const logReadable = card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
 
@@ -1290,6 +1272,24 @@ function readThreadPage(
 
     return result
   }
+
+  const sources = threadSources({
+    titanId,
+    state,
+    card,
+    selectedSession: saved || selectedSession,
+  })
+  const logged = saved ? [] : threadEvents({
+    titanId,
+    card,
+  })
+  const echoes = replyEchoes({
+    card: card.id,
+    events: logged,
+  })
+  const named = sources.findIndex(source => source.index === sourceCursor)
+  // A cursor naming a session this thread no longer pages reads no transcript.
+  const first = sourceCursor === undefined ? 0 : named < 0 ? sources.length : named
 
   const canReadLog = logReadable && !thinking
   let loggedRows: ReturnType<typeof logPage> | undefined

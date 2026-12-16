@@ -2427,6 +2427,51 @@ test(
 )
 
 test(
+  'restart recovers tool calls and results before the reply that advances the saved position',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const session = await converse({
+      titan,
+      turns: [
+        {
+          text: 'Start the conversation.',
+          reply: 'Ready.',
+        },
+      ],
+    })
+    const { state } = loadTitan({ titanId: titan.id })
+    await captureCurrentChat({
+      titanId: titan.id,
+      state: () => state,
+    })
+    await appendToolCalls({
+      session,
+      tools: 1,
+    })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: 'Finished after the tool ran.',
+        },
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the reply after the tool to reach the log',
+      check: () => readChat({ titanId: titan.id }).lines.some(line => line.text === 'Finished after the tool ran.'),
+    })
+    const tools = readChat({ titanId: titan.id }).lines.filter(line => line.kind === 'tool')
+    expect(tools.map(line => line.src?.role)).toEqual([
+      'Bash',
+      'tool',
+    ])
+  },
+)
+
+test(
   'an open and live refresh use the saved full-text rows while the native transcript is still present',
   async () => {
     const titan = await othrys.titan()
@@ -2843,6 +2888,8 @@ test(
       const ids = retained.entries.map(entry => entry.id)
       const first = retained.entries[0]?.id
       expect(retained.entries.some(entry => entry.kind === 'thinking')).toBe(false)
+      expect(Object.values(retained.conversation?.folds ?? {})
+        .some(fold => fold.notes.some(entry => entry.text === thought))).toBe(false)
       expect(retained.conversation?.entries.some(entry => entry.text === 'Retained message 0')).toBe(false)
       await live.owner({
         args: [
