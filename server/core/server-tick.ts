@@ -1,3 +1,5 @@
+import { nextRepoRefresh, REPO_STATE_POLL_MS } from '#integrations/github/repo-state-refresh.ts'
+import { refreshRepoState } from '#integrations/github/repo-state.ts'
 import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
 import { startupGrowthCheck } from '#memory/growth.ts'
@@ -101,6 +103,12 @@ export function createServerTick({
   let queueCheckedAt = 0
   let queueNeedsRetry = false
   let discoveryRun: Promise<void> | undefined
+  let repoStateRun: Promise<void> | undefined
+  const repoDueAt = new Map<string, number>()
+  const pendingRepo = () => repoStateRun ? undefined : nextRepoRefresh({
+    state: state(),
+    dueAt: repoDueAt,
+  })
   let discoveryCheckedAt = 0
   let followRun: Promise<void> | undefined
   let settling: Promise<void> | undefined
@@ -210,6 +218,23 @@ export function createServerTick({
               kick()
             }
           })()
+        }
+
+        const refresh = pendingRepo()
+
+        if (refresh && refresh.at <= Date.now() && !closed()) {
+          repoDueAt.set(
+            refresh.repository,
+            Date.now() + REPO_STATE_POLL_MS,
+          )
+          repoStateRun = refreshRepoState({
+            titanId,
+            repository: refresh.repository,
+            closed,
+          }).finally(() => {
+            repoStateRun = undefined
+            kick()
+          })
         }
 
         followChecks.prune({ links: followedLinks({ state: state() }) })
@@ -416,6 +441,12 @@ export function createServerTick({
 
         if (!discoveryRun && discoveringTasks()) {
           deadlines.push(discoveryCheckedAt + DISCOVERY_POLL_MS)
+        }
+
+        const refresh = pendingRepo()
+
+        if (refresh) {
+          deadlines.push(refresh.at)
         }
 
         if (!followRun && followingTasks()) {
