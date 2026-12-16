@@ -491,10 +491,12 @@ export default tseslint.config(
     },
   },
   {
-    files: [[
-      ...STYLED_WEB,
-      isChanged,
-    ]],
+    files: [
+      [
+        ...STYLED_WEB,
+        isChanged,
+      ],
+    ],
     ignores: CHAT_STYLES,
     rules: {
       'better-tailwindcss/no-restricted-classes': [
@@ -517,10 +519,12 @@ export default tseslint.config(
     },
   },
   {
-    files: [[
-      RUNTIME_STYLE,
-      isChanged,
-    ]],
+    files: [
+      [
+        RUNTIME_STYLE,
+        isChanged,
+      ],
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',
