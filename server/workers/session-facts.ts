@@ -118,7 +118,6 @@ function sessionActivity({
 const sessionWorking = ({ session }: { session: AgentSession }) =>
   (session.sessionActivity ?? session.activity) === 'working'
 
-// A sub-agent has no turn of its own: it stops with its root's turn or when its card closes.
 export function endChildSessions({
   state,
   root,
@@ -144,7 +143,6 @@ export function endChildSessions({
   }
 }
 
-// Children left working by a root that is not working or a card that closed, as a restart finds them.
 export function staleChildSessions({ state }: { state: TitanState }): AgentSession[] {
   const sessions = state.sessions ?? {}
 
@@ -154,10 +152,11 @@ export function staleChildSessions({ state }: { state: TitanState }): AgentSessi
     }
 
     const root = sessions[rootSessionId({ agent: child.agent })]
+    const rootWorking = root !== undefined && sessionWorking({ session: root })
     const card = root?.taskId ? state.cards[root.taskId] : undefined
+    const cardClosed = completedOutcome({ outcome: card?.outcome })
 
-    return !root || !sessionWorking({ session: root })
-      || completedOutcome({ outcome: card?.outcome })
+    return !rootWorking || cardClosed
   })
 }
 

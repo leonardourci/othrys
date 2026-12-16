@@ -31,7 +31,6 @@ export function cardStatus({
 
   const outcome = card.outcome
 
-  // A closed card is done whatever a stale sub-agent session says; its own session working again reopens it.
   if (outcome && completedOutcome({ outcome }) && agentActivity({
     card,
     cards,

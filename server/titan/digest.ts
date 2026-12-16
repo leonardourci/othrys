@@ -15,7 +15,7 @@ import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { declaredWaitDeadline } from '#tasks/worker-wait.ts'
-import { cardStatus, currentState } from '#tasks/card-status.ts'
+import { cardStatus, currentState, type CardStatus } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
@@ -69,14 +69,12 @@ export const clip = ({
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
 
-function overdue({
+function overdueSuffix({
   card,
   working,
-  now,
 }: {
   card: Card
   working: boolean
-  now: number
 }): string {
   const line = card.workerLog?.latest
 
@@ -86,7 +84,25 @@ function overdue({
 
   const deadline = declaredWaitDeadline({ line })
 
-  return now >= deadline ? ` (overdue since ${new Date(deadline).toISOString()})` : ''
+  return Date.now() >= deadline ? ` (overdue since ${new Date(deadline).toISOString()})` : ''
+}
+
+function workerWord({
+  status,
+  activity,
+}: {
+  status: CardStatus
+  activity?: string
+}): string {
+  if (status.kind === 'working') {
+    return 'working'
+  }
+
+  if (activity === 'working') {
+    return 'idle'
+  }
+
+  return activity ?? 'idle'
 }
 
 export function taskStateLines({
@@ -94,13 +110,11 @@ export function taskStateLines({
   card,
   queued = state,
   sessionsWithWorkingChild,
-  now = Date.now(),
 }: {
   state: TitanState
   card: Card
   queued?: TitanState
   sessionsWithWorkingChild?: ReadonlySet<string>
-  now?: number
 }): string[] {
   const status = cardStatus({
     card,
@@ -114,9 +128,10 @@ export function taskStateLines({
   })
   const ownerMessage = latestOwnerMessage({ card })
   const activity = card.sessionActivity ?? card.activity
-  // The worker word follows the card's status, so a card never reads running with an idle worker or done with a working one.
-  const workerWord = status.kind === 'working' ? 'working' : activity === 'working' ? 'idle' : activity ?? 'idle'
-  const worker = card.agent ? `${card.agent.provider} ${workerWord}` : 'no worker'
+  const worker = card.agent ? `${card.agent.provider} ${workerWord({
+    status,
+    activity,
+  })}` : 'no worker'
   const unwatched = unwatchedPullRequests({ card })
   const waiting = [
     ...taskReadiness({
@@ -160,10 +175,9 @@ export function taskStateLines({
     lines.push(`latest: ${clip({
       text: latest.text,
       size: 160,
-    })}${overdue({
+    })}${overdueSuffix({
       card,
       working: status.kind === 'working',
-      now,
     })}`)
   }
 

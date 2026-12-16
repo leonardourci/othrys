@@ -12,7 +12,6 @@ export function waitingUntil({ line }: { line: WorkerLine }): number | undefined
   return Number.isFinite(requested) ? requested : undefined
 }
 
-// The time a waiting line lapses: its until time, or the four-hour recheck when that comes first.
 export function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
   return Math.min(
     waitingUntil({ line }) ?? Number.POSITIVE_INFINITY,
