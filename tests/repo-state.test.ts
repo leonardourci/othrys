@@ -211,7 +211,10 @@ test(
         'github',
         'o__shop.json',
       ),
-      content: JSON.stringify({ issues: [null], pullRequests: [] }),
+      content: JSON.stringify({
+        issues: [null],
+        pullRequests: [],
+      }),
     })
     const tasksOnly = summary()
     expect(tasksOnly).toContain('Fix the cart')
