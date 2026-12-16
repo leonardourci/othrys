@@ -654,9 +654,8 @@ test(
     const readdir = vi.spyOn(
       fs.promises,
       'readdir',
-    // eslint-disable-next-line othrys/object-params -- readdir owns this callback signature.
-    ).mockImplementation(async (...args) => {
-      if (args[0] === join(
+    ).mockImplementation(async function () {
+      if (arguments[0] === join(
         folder,
         'projects',
       ) && !paused) {
@@ -670,7 +669,7 @@ test(
       return Reflect.apply(
         originalReaddir,
         fs.promises,
-        args,
+        arguments,
       )
     })
     syncBuiltinESMExports()
