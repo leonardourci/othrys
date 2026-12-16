@@ -327,8 +327,10 @@ button:disabled {
   @apply opacity-45 cursor-default; }
 a {
   @apply text-inherit no-underline; }
-a:hover {
-  @apply underline; }
+@media (hover: hover) {
+  a:hover {
+    @apply underline; }
+}
 svg {
   @apply shrink-0; }
 code, pre {
@@ -412,7 +414,8 @@ kbd {
 
 @supports not selector(::-webkit-scrollbar) {
   .thread { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .thread:is(:hover, .scrolling) { scrollbar-color: var(--color-control) transparent; }
+  .thread.scrolling { scrollbar-color: var(--color-control) transparent; }
+  @media (hover: hover) { .thread:hover { scrollbar-color: var(--color-control) transparent; } }
 }
 
 .thread::-webkit-scrollbar { width: var(--spacing); height: var(--spacing); }
@@ -421,7 +424,8 @@ kbd {
 
 .thread::-webkit-scrollbar-thumb { background: transparent; border-radius: var(--radius-sm); }
 
-.thread:is(:hover, .scrolling)::-webkit-scrollbar-thumb { background: var(--color-control); }
+.thread.scrolling::-webkit-scrollbar-thumb { background: var(--color-control); }
+@media (hover: hover) { .thread:hover::-webkit-scrollbar-thumb { background: var(--color-control); } }
 [data-label-color="slate"] { --label-color: var(--color-slate); }
 [data-label-color="blue"] { --label-color: var(--color-blue); }
 [data-label-color="gold"] { --label-color: var(--color-gold); }
