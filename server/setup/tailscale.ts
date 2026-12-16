@@ -30,7 +30,10 @@ async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve
 
     return JSON.parse(stdout) as T
   } catch (error) {
-    const { code, killed } = error as {
+    const {
+      code,
+      killed,
+    } = error as {
       code?: string | number
       killed?: boolean
     }
@@ -134,10 +137,12 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
 }
 
 export function remoteIssues({ remote }: { remote: RemoteAccess }) {
-  const row = (issue: Omit<SetupItem, 'name'>): SetupItem[] => [{
-    name: 'remote-access',
-    ...issue,
-  }]
+  const row = (issue: Omit<SetupItem, 'name'>): SetupItem[] => [
+    {
+      name: 'remote-access',
+      ...issue,
+    },
+  ]
 
   if (remote.tailscale === 'missing') {
     return []
