@@ -824,6 +824,31 @@
               "command"
             ]
           },
+          "dispatch": {
+            "type": "object",
+            "description": "Account preferences for this Titan’s workers.",
+            "additionalProperties": false,
+            "properties": {
+              "use": {
+                "type": "array",
+                "description": "List one or more registered accounts or providers (claude, codex) once each. Omit the list for no limit. Othrys validates the list but does not enforce it when starting workers.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "description": "An account name or a provider",
+                  "minLength": 1,
+                  "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+                },
+                "uniqueItems": true
+              }
+            },
+            "affects": [
+              "validation of this Titan’s account and provider list"
+            ],
+            "requires": [
+              "accounts.<account> registered, for an entry that names an account"
+            ]
+          },
           "helper": {
             "description": "A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness, off sends every wake to Titan.",
             "default": "auto",
@@ -936,7 +961,60 @@
     },
     "dispatch": {
       "type": "object",
-      "description": "Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.",
+      "description": "Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. Worker starts still use rules and ignore levels.",
+      "properties": {
+        "levels": {
+          "type": "object",
+          "description": "Optional dispatch levels. There is no default level.",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "simple",
+              "medium",
+              "hard",
+              "premium"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "when",
+              "effort",
+              "models"
+            ],
+            "properties": {
+              "when": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "effort": {
+                "type": "string",
+                "minLength": 1
+              },
+              "models": {
+                "type": "array",
+                "minItems": 1,
+                "description": "Models in order. Each inherits the level effort unless it sets its own.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "harness"
+                  ],
+                  "properties": {
+                    "harness": {
+                      "type": "string",
+                      "enum": [
+                        "claude",
+                        "codex"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "affects": [
         "which harness, model and account new workers start on, and which harness and account new Titans start on"
       ],

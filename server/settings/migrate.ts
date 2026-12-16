@@ -16,7 +16,8 @@ import { withWriter } from '#core/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { decideView } from '#preferences/decisions.ts'
 import { viewFor } from '#preferences/view.ts'
-import { templateDocument } from '#workers/dispatch-config.ts'
+import { templateDocument, type Candidate, type Level, type LevelName, type Rule } from '#workers/dispatch-config.ts'
+import { checkLevels } from '#workers/dispatch-check.ts'
 
 type Fields = Record<string, unknown>
 
@@ -151,6 +152,7 @@ function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dis
     accounts: defaults,
     ...rules
   } = templateDocument()
+  delete rules.levels
   const overrides = Object.entries(dispatch ?? {}).filter(([
     , value,
   ]) => {
@@ -626,4 +628,139 @@ export function migrateFocusModeDefault(): string | undefined {
   })
 
   return needsReset ? 'Enabled Focus mode for existing settings' : undefined
+}
+
+const RULE_LEVELS: Record<string, LevelName> = {
+  mechanical: 'simple',
+  build: 'medium',
+  investigate: 'hard',
+}
+
+function levelFromRule({
+  rule,
+  level,
+}: {
+  rule: Rule
+  level: LevelName
+}): Level | undefined {
+  const effort = rule.candidates[0]?.effort ?? templateDocument().levels?.[level]?.effort
+
+  if (!effort) {
+    return undefined
+  }
+
+  const models = rule.candidates.map((candidate): Candidate => {
+    const model = { ...candidate }
+
+    if (model.effort === effort) {
+      delete model.effort
+    }
+
+    return model
+  })
+
+  return {
+    when: rule.when,
+    effort,
+    models,
+  }
+}
+
+export function migrateDispatchLevels(): string | undefined {
+  const marker = join(
+    othrysHome(),
+    'dispatch-levels-v1',
+  )
+
+  if (existsSync(marker)) {
+    return undefined
+  }
+
+  const read = readSettingsFile()
+
+  if (read.issue) {
+    return undefined
+  }
+
+  const added: LevelName[] = []
+  const skipped: string[] = []
+
+  if (read.document.dispatch) {
+    updateSettingsFile({
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      update: ({ document }) => {
+        const { dispatch } = document
+
+        if (!dispatch) {
+          return document
+        }
+
+        const levels = dispatch.levels ?? {}
+
+        for (const [
+          name,
+          level,
+        ] of Object.entries(RULE_LEVELS)) {
+          const rule = dispatch.rules[name]
+
+          if (!rule || levels[level]) {
+            continue
+          }
+
+          const migrated = levelFromRule({
+            rule,
+            level,
+          })
+
+          if (!migrated) {
+            skipped.push(`${name} has no effort and the shipped ${level} level has none`)
+            continue
+          }
+
+          const problems: string[] = []
+          checkLevels({
+            value: { [level]: migrated },
+            accounts: document.accounts ?? {},
+            error: ({ problem }) => {
+              problems.push(problem)
+            },
+          })
+
+          if (problems.length) {
+            skipped.push(`${name}: ${problems.join(', ')}`)
+            continue
+          }
+
+          levels[level] = migrated
+          added.push(level)
+        }
+
+        if (added.length) {
+          dispatch.levels = levels
+        }
+
+        return document
+      },
+    })
+  }
+
+  replaceFile({
+    path: marker,
+    text: '1\n',
+  })
+
+  const messages: string[] = []
+
+  if (added.length) {
+    messages.push(`Added dispatch levels ${added.join(', ')} from existing rules`)
+  }
+
+  if (skipped.length) {
+    messages.push(`Skipped dispatch rules: ${skipped.join('; ')}`)
+  }
+
+  return messages.join('. ') || undefined
 }

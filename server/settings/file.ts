@@ -11,7 +11,7 @@ import { othrysHome } from '#store/paths.ts'
 import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
-import { checkDispatch } from '#workers/dispatch-check.ts'
+import { checkDispatch, titanUseIssue } from '#workers/dispatch-check.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
@@ -27,6 +27,7 @@ export interface TitanSettings {
   polis?: string
   command?: string
   commandOwnsFolder?: boolean
+  dispatch?: { use?: string[] }
   helper: HelperSetting
   helperTurnMinutes: number
   reviewMinutes: number
@@ -140,6 +141,27 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
       }
 
       linked.add(key)
+    }
+  }
+
+  for (const [
+    id,
+    titan,
+  ] of Object.entries(document.titans)) {
+    const use = titan.dispatch?.use
+
+    if (use === undefined) {
+      continue
+    }
+
+    const issue = titanUseIssue({
+      id,
+      use,
+      accounts: document.accounts,
+    })
+
+    if (issue) {
+      invalid({ issue: `${issue.path} ${issue.problem}` })
     }
   }
 
