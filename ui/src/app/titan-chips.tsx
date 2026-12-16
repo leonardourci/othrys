@@ -308,7 +308,7 @@ function TitanDropdown({
     <span
       ref={anchor}
       className="titan-hover contents"
-      // eslint-disable-next-line no-restricted-syntax -- Mouse-only hover card; tap and focus open it too.
+      // eslint-disable-next-line no-restricted-syntax -- Mouse-only hover card; ArrowDown opens the menu from the keyboard, focus alone does not, and a tap navigates.
       onPointerEnter={event => {
         if (event.pointerType === 'mouse') {
           openOnPointerEnter()
