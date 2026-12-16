@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { assert, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { setImmediate } from 'node:timers/promises'
 import { prepareEvents, readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
@@ -687,18 +687,28 @@ test(
     })()
     await setImmediate()
     expect(prepared).toBe(false)
-    const during = readEvents({ titanId: titan.id }).find(event => event.id === 'before-preparing')!
+    const during = readEvents({ titanId: titan.id }).find(event => event.id === 'before-preparing')
+    expect(during).toBeDefined()
     await configure({ id: 'while-preparing' })
     await preparing
-    const events = readEvents({ titanId: titan.id })
-    expect(events.filter(event => event.id === 'before-preparing')).toEqual([during])
-    expect(events.filter(event => event.id === 'while-preparing')).toHaveLength(1)
-    expect(events.find(event => event.id === 'while-preparing')!.seq).toBeGreaterThan(during.seq)
-    await othrys.restart()
-    expect(readEvents({ titanId: titan.id }).find(event => event.id === 'while-preparing')).toMatchObject({
+    const configurations = () => readEvents({ titanId: titan.id })
+      .filter(event => event.id === 'before-preparing' || event.id === 'while-preparing')
+    const events = configurations()
+    expect(events).toHaveLength(2)
+    const [
+      before,
+      after,
+    ] = events
+    assert(before && after)
+    expect(before).toEqual(during)
+    expect(after).toMatchObject({
+      id: 'while-preparing',
       type: 'titan.configured',
       data: { name: 'while-preparing' },
     })
+    expect(after.seq).toBeGreaterThan(before.seq)
+    await othrys.restart()
+    expect(configurations()).toEqual(events)
   },
 )
 

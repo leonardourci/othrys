@@ -8,6 +8,9 @@ import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
 import { firstLine, type ToolCall } from '#titan/calls.ts'
 
+const HISTORY_YIELD_MS = 8
+const HISTORY_WRITE_ROWS = 128
+
 export const CHAT_KINDS = [
   'owner',
   'agent',
@@ -613,9 +616,6 @@ export async function countChatLines({ path }: { path: string }): Promise<number
   return count
 }
 
-const HISTORY_YIELD_MS = 8
-const HISTORY_WRITE_ROWS = 128
-
 export function commitHistory({
   titanId,
   staged,
@@ -703,14 +703,10 @@ export function commitHistory({
           n: index + 1,
         })}\n`)
 
-        if (batch.length === HISTORY_WRITE_ROWS) {
+        if (batch.length === HISTORY_WRITE_ROWS || index + 1 === ordered.length) {
           await replacement.writeFile(batch.join(''))
           batch = []
         }
-      }
-
-      if (batch.length) {
-        await replacement.writeFile(batch.join(''))
       }
 
       await replacement.sync()

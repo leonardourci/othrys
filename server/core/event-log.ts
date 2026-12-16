@@ -67,6 +67,7 @@ function* cachedLogEntries({
   }
 
   if (cached.position.bytes < through.bytes) {
+    const start = cached.entries.length
     const appended: LogEntry[] = []
     const position = yield* readLogSteps({
       path,
@@ -77,9 +78,9 @@ function* cachedLogEntries({
     })
 
     if (position.bytes > cached.position.bytes) {
-      const unread = position.n - cached.position.n
+      const alreadyCached = cached.entries.length - start
 
-      for (const entry of appended.slice(appended.length - unread)) {
+      for (const entry of appended.slice(alreadyCached)) {
         cached.entries.push(entry)
       }
 
@@ -333,11 +334,17 @@ function* refreshEventIndexSteps({
   for (const log of scopes) {
     for (let at = index.indexedEntryCounts.get(log.path) ?? 0; at < log.entries.length; at += 1) {
       if (at % INDEX_ROWS_PER_STEP === 0) {
+        index.indexedEntryCounts.set(
+          log.path,
+          at,
+        )
         yield
-      }
 
-      if (at < (index.indexedEntryCounts.get(log.path) ?? 0)) {
-        continue
+        at = index.indexedEntryCounts.get(log.path) ?? at
+
+        if (at >= log.entries.length) {
+          break
+        }
       }
 
       const entry = log.entries[at]!
