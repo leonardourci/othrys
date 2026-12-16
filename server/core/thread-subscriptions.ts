@@ -10,6 +10,7 @@ import { effectiveView } from '#settings/store.ts'
 import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { cardSessionId } from '#workers/session-attachments.ts'
 import { appendChat, chatLogPath } from '#chat/log.ts'
 import { captureCurrentChat, shownChat } from '#chat/capture.ts'
 import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
@@ -34,6 +35,7 @@ interface PreparedThread {
 export type Subscription = {
   card: string
   history?: ThreadPage
+  thinking?: boolean
   base?: {
     signature: string
     page: ThreadPage
@@ -263,6 +265,7 @@ export function createThreadSubscriptions({
       tools,
       thinking,
     })
+    sub.thinking = thinking
 
     return versionThread({
       sub,
@@ -443,9 +446,25 @@ export function createThreadSubscriptions({
     })
 
     if (!sub.base || sub.base.signature !== signature) {
+      const selected = traces({
+        view: effectiveView({ state: state() }),
+        card: card.id,
+      })
+      let thinkingFrom: string | null | undefined
+
+      if (selected.thinking && !sub.thinking && sub.history
+        && sub.history.session === cardSessionId({ card })) {
+        if (sub.history.older === undefined) {
+          thinkingFrom = null
+        } else {
+          thinkingFrom = sub.history.entries[0]?.at
+        }
+      }
+
       const page = readThread({
         titanId,
         allTraces: card.id !== TITAN_CARD,
+        thinkingFrom,
         state: state(),
         card,
       })
@@ -463,10 +482,6 @@ export function createThreadSubscriptions({
       })
 
       if (card.id === TITAN_CARD) {
-        const selected = traces({
-          view: effectiveView({ state: state() }),
-          card: TITAN_CARD,
-        })
         sub.base = {
           signature,
           page,
@@ -476,6 +491,7 @@ export function createThreadSubscriptions({
             ...selected,
           }),
         }
+        sub.thinking = selected.thinking
       } else {
         sub.base = {
           signature,
