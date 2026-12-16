@@ -419,6 +419,24 @@ const RAW_TITAN_SCHEMA = {
     }),
     requires: ['command'],
   },
+  dispatch: {
+    type: 'object',
+    description: 'Which logins this Titan’s workers may use.',
+    additionalProperties: false,
+    properties: {
+      use: {
+        type: 'array',
+        description: 'The accounts, by name, and providers (claude, codex) this Titan’s workers may start on. Anything outside the list is blocked for them. Leave it out for no limit. Models come from dispatch.levels.',
+        items: text({
+          description: 'An account name or a provider',
+          pattern: NAME,
+        }),
+        uniqueItems: true,
+      },
+    },
+    affects: ['which accounts and providers this Titan’s new workers can start on'],
+    requires: ['accounts.<account> registered, for an entry that names an account'],
+  },
   helper: {
     description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness, off sends every wake to Titan.',
     default: DEFAULT_SETTINGS.helper,
@@ -450,7 +468,11 @@ const RAW_TITAN_SCHEMA = {
   },
 } satisfies Record<string, DescribedSetting>
 
-export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
+// The Titan's dispatch is a nested list, not the Titan dispatch page entry the same key names at the root.
+export const TITAN_SCHEMA = {
+  ...noted({ schema: RAW_TITAN_SCHEMA }),
+  dispatch: RAW_TITAN_SCHEMA.dispatch,
+}
 
 const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   repo: {
@@ -572,7 +594,7 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
       schema: {
         dispatch: {
           type: 'object',
-          description: 'Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates.',
+          description: 'Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. `levels` (simple, medium, hard, premium) each hold a when line, a default effort and an ordered list of agents.',
           affects: ['which harness, model and account new workers start on, and which harness and account new Titans start on'],
         },
         accounts: {

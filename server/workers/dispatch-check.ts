@@ -40,6 +40,7 @@ export const NAME = /^[a-z][a-z0-9:._-]{0,79}$/
 export const NAME_RULE = 'names use lowercase letters, digits, colon, dot, underscore and dash'
 const DOCUMENT_FIELDS = [
   'rules',
+  'levels',
   'default',
   'main',
   'workers',
@@ -57,6 +58,17 @@ const CANDIDATE_FIELDS = [
   'effort',
   'mode',
   'fast',
+]
+export const LEVELS = [
+  'simple',
+  'medium',
+  'hard',
+  'premium',
+] as const
+const LEVEL_FIELDS = [
+  'when',
+  'effort',
+  'models',
 ]
 const ACCOUNT_FIELDS = [
   'provider',
@@ -158,6 +170,7 @@ function checkCandidates({
   catalog,
   accounts,
   values = true,
+  noun = 'candidate',
   error,
   warn,
 }: {
@@ -166,13 +179,14 @@ function checkCandidates({
   catalog?: Partial<Record<Harness, string[]>>
   accounts?: Fields
   values?: boolean
+  noun?: 'candidate' | 'model'
   error: Report
   warn: Report
 }): void {
   if (!Array.isArray(value)) {
     error({
       segments,
-      problem: 'candidates must be a list',
+      problem: `${noun}s must be a list`,
     })
 
     return
@@ -181,7 +195,7 @@ function checkCandidates({
   if (!value.length) {
     error({
       segments,
-      problem: 'needs at least one candidate',
+      problem: `needs at least one ${noun}`,
       readable: true,
     })
   }
@@ -200,7 +214,7 @@ function checkCandidates({
       value: raw,
       allowed: CANDIDATE_FIELDS,
       segments: at,
-      what: 'a candidate',
+      what: `a ${noun}`,
       error,
     })
 
@@ -233,7 +247,7 @@ function checkCandidates({
           ...at,
           'account',
         ],
-        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this rule; choose another account or remove this candidate`,
+        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this list; choose another account or remove this ${noun}`,
         readable: true,
       })
     }
@@ -510,6 +524,183 @@ function checkAccounts({
   return accounts
 }
 
+function checkLevels({
+  value,
+  catalog,
+  accounts,
+  error,
+  warn,
+}: {
+  value: unknown
+  catalog?: Partial<Record<Harness, string[]>>
+  accounts?: Fields
+  error: Report
+  warn: Report
+}): void {
+  if (value === undefined) {
+    return
+  }
+
+  const levels = fieldsOf({
+    value,
+    allowed: Object.keys(asRecord({ value }) ?? {}),
+    segments: ['levels'],
+    what: 'levels',
+    error,
+  }) ?? {}
+
+  for (const [
+    name,
+    raw,
+  ] of Object.entries(levels)) {
+    const at = [
+      'levels',
+      name,
+    ]
+    const level = fieldsOf({
+      value: raw,
+      allowed: LEVEL_FIELDS,
+      segments: at,
+      what: 'a level',
+      error,
+    })
+
+    if (!(LEVELS as readonly string[]).includes(name)) {
+      error({
+        segments: at,
+        problem: `levels are ${LEVELS.join(', ')}`,
+      })
+    }
+
+    if (!level) {
+      continue
+    }
+
+    if (typeof level.when !== 'string' || !level.when.trim()) {
+      error({
+        segments: [
+          ...at,
+          'when',
+        ],
+        problem: 'needs a plain-language when',
+      })
+    }
+
+    const effortAt = [
+      ...at,
+      'effort',
+    ]
+    const effort = level.effort
+
+    if (typeof effort !== 'string' || !AGENT_FLAG.test(effort)) {
+      error({
+        segments: effortAt,
+        problem: 'needs a default effort',
+      })
+    }
+
+    checkCandidates({
+      value: level.models,
+      segments: [
+        ...at,
+        'models',
+      ],
+      catalog,
+      accounts,
+      noun: 'model',
+      error,
+      warn,
+    })
+    const models = Array.isArray(level.models) ? level.models as unknown[] : []
+
+    // A model without its own effort runs at the level's, which its harness must take.
+    for (const raw of models) {
+      const model = asRecord({ value: raw })
+      const harness = model?.harness as Harness
+
+      if (typeof effort !== 'string' || !model || model.effort !== undefined || !HARNESSES.includes(harness)) {
+        continue
+      }
+
+      const allowed = harnessValues({
+        harness,
+        setting: 'effort',
+      })
+
+      if (allowed.length && !allowed.includes(effort)) {
+        error({
+          segments: effortAt,
+          problem: `${harness} takes effort ${allowed.join(', ')}; give its model an effort of its own`,
+          readable: true,
+        })
+      }
+    }
+  }
+}
+
+// A Titan's use list names registered accounts or whole providers.
+export function useIssues({
+  value,
+  segments,
+  accounts,
+}: {
+  value: unknown
+  segments: string[]
+  accounts?: Fields
+}): DispatchIssue[] {
+  const issues: DispatchIssue[] = []
+  const error = ({
+    at,
+    problem,
+  }: {
+    at: string[]
+    problem: string
+  }) => issues.push({
+    path: pointer({ segments: at }),
+    level: 'error',
+    problem,
+  })
+
+  if (!Array.isArray(value)) {
+    error({
+      at: segments,
+      problem: 'use is a list of account names or providers',
+    })
+
+    return issues
+  }
+
+  if (!value.length) {
+    error({
+      at: segments,
+      problem: 'needs at least one account or provider; leave use out for no limit',
+    })
+  }
+
+  value.forEach((
+    entry,
+    index,
+  ) => {
+    const at = [
+      ...segments,
+      String(index),
+    ]
+    const problem = HARNESSES.includes(entry as Harness) ? undefined : accountProblem({
+      name: entry,
+      accounts,
+    })
+
+    if (problem) {
+      error({
+        at,
+        problem: problem === NAME_RULE ? `${String(entry)} is not an account name or a provider (${HARNESSES.join(', ')})` : problem,
+      })
+    }
+  })
+
+  return issues
+}
+
 // Shape and characters only, for a start override whose harness is not chosen yet.
 export function candidateIssues({ value }: { value: unknown }): DispatchIssue[] {
   const issues: DispatchIssue[] = []
@@ -685,6 +876,14 @@ export function checkDispatch({
       })
     }
   }
+
+  checkLevels({
+    value: fields.levels,
+    catalog,
+    accounts,
+    error,
+    warn,
+  })
 
   if (fields.default === undefined) {
     error({

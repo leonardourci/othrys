@@ -6,7 +6,7 @@ import type { AgentConfig } from './model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
-import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
+import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument, type LEVELS } from './dispatch-check.ts'
 
 export type Harness = AgentConfig['harness']
 export type Candidate = Omit<AgentConfig, 'quota'>
@@ -14,9 +14,17 @@ export interface Rule {
   when: string
   candidates: Candidate[]
 }
+export type LevelName = (typeof LEVELS)[number]
+// A level lists models in order; each takes the level's effort unless it names its own.
+export interface Level {
+  when: string
+  effort: string
+  models: Candidate[]
+}
 export type AccountOrder = Partial<Record<Harness, string[]>>
 export interface TitanDispatch {
   rules: Record<string, Rule>
+  levels?: Partial<Record<LevelName, Level>>
   default: Candidate[]
   main?: string
   workers: AccountOrder
@@ -60,11 +68,12 @@ function readTemplate({ accounts = false }: { accounts?: boolean } = {}): Fields
   )) as Fields
 }
 
-function templateRules(): Pick<TitanDispatch, 'rules' | 'default'> {
+function templateRules(): Pick<TitanDispatch, 'rules' | 'levels' | 'default'> {
   const template = readTemplate() as Partial<TitanDispatch>
 
   return {
     rules: template.rules ?? {},
+    levels: template.levels ?? {},
     default: template.default ?? [],
   }
 }
