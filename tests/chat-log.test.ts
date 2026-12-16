@@ -3395,6 +3395,7 @@ test(
     }
 
     let answer = 0
+
     const appendAnswer = () => {
       answer++
       appendFileSync(
