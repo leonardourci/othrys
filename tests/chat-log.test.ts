@@ -2673,6 +2673,19 @@ test(
       path,
       JSON.stringify({
         type: 'assistant',
+        uuid: 'initial-thought',
+        timestamp: new Date(at - 4000).toISOString(),
+        message: {
+          id: 'initial-thought',
+          content: [
+            {
+              type: 'thinking',
+              thinking: 'Thinking before the first saved message.',
+            },
+          ],
+        },
+      }) + '\n' + JSON.stringify({
+        type: 'assistant',
         uuid: 'boundary-thought',
         timestamp: new Date(at - 1000).toISOString(),
         message: {
@@ -2729,9 +2742,137 @@ test(
         'Boundary message 0',
         'Boundary message 1',
       ])
-    expect(older.entries.filter(entry => entry.kind === 'thinking').map(entry => entry.text))
-      .toEqual(['Thinking between the owner and answer.'])
+    expect.soft(older.entries.filter(entry => entry.kind === 'thinking').map(entry => entry.text))
+      .toEqual([
+        'Thinking before the first saved message.',
+        'Thinking between the owner and answer.',
+      ])
     expect(new Set(older.actions?.map(event => state.cards[event.cardId]?.title))).toEqual(new Set(['Between pages']))
+
+    const empty = await othrys.titan()
+    await prepareChatMigration({ titanId: empty.id })
+    const emptyState = loadTitan({ titanId: empty.id }).state
+    const emptyCard = emptyState.cards[TITAN_CARD]
+    expect.assert(emptyCard)
+    emptyCard.agent = card.agent
+    const thinkingOnly = readThread({
+      titanId: empty.id,
+      state: emptyState,
+      card: emptyCard,
+      allTraces: true,
+    })
+    expect.soft(thinkingOnly.entries.filter(entry => entry.kind === 'thinking').map(entry => entry.text))
+      .toEqual([
+        'Thinking before the first saved message.',
+        'Thinking between the owner and answer.',
+      ])
+    expect(thinkingOnly.entries.filter(entry => entry.kind === 'message')).toEqual([])
+
+    const live = await othrys.titan()
+    await prepareChatMigration({ titanId: live.id })
+    const session = await converse({
+      titan: live,
+      turns: [
+        {
+          text: 'Start retained history',
+          reply: 'Ready for retained history.',
+        },
+      ],
+    })
+    const thought = 'Thinking in the retained older page.'
+    const records: {
+      type: 'assistant' | 'user'
+      content: unknown
+    }[] = []
+
+    for (let index = 0; index < 130; index++) {
+      if (index === 40) {
+        records.push({
+          type: 'assistant',
+          content: [
+            {
+              type: 'thinking',
+              thinking: thought,
+            },
+          ],
+        })
+      }
+
+      records.push({
+        type: index % 2 === 0 ? 'assistant' : 'user',
+        content: `Retained message ${index}`,
+      })
+    }
+
+    await appendRecords({
+      session,
+      records,
+    })
+    await live.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        '{"focusMode":true}',
+      ],
+    })
+    const receiver = createThreadReceiver()
+    const socket = await openPage({
+      port: othrys.port(),
+      titanId: live.id,
+      receive: ({ message }) => receiver.receive({ message }),
+    })
+
+    try {
+      const opened = await socket.send({
+        name: 'thread',
+        args: [TITAN_CARD],
+      }) as unknown as { thread: ThreadPage }
+      expect.assert(opened.thread.older)
+      expect(opened.thread.entries.filter(entry => entry.kind === 'message')).toHaveLength(50)
+      await socket.send({
+        name: 'thread',
+        args: [
+          TITAN_CARD,
+          opened.thread.older,
+        ],
+      })
+      const retained = receiver.read({ card: TITAN_CARD })
+      expect.assert(retained)
+      const ids = retained.entries.map(entry => entry.id)
+      const first = retained.entries[0]?.id
+      expect(retained.entries.some(entry => entry.kind === 'thinking')).toBe(false)
+      expect(retained.conversation?.entries.some(entry => entry.text === 'Retained message 0')).toBe(false)
+      await live.owner({
+        args: [
+          'view',
+          'set',
+          '--json',
+          '{"focusMode":false}',
+        ],
+      })
+      await until({
+        what: 'thinking from the retained older page after leaving Focus mode',
+        check: () => Object.values(receiver.read({ card: TITAN_CARD })?.conversation?.folds ?? {})
+          .some(fold => fold.notes.some(entry => entry.text === thought)),
+      })
+      const revealed = receiver.read({ card: TITAN_CARD })
+      expect(revealed?.entries[0]?.id).toBe(first)
+      expect(revealed?.older).toBe(retained.older)
+      expect(revealed?.entries.filter(entry => ids.includes(entry.id)).map(entry => entry.id))
+        .toEqual(ids)
+      expect(revealed?.conversation?.entries.some(entry => entry.text === 'Retained message 0')).toBe(false)
+    } finally {
+      socket.close()
+      await live.owner({
+        args: [
+          'view',
+          'set',
+          '--json',
+          '{"focusMode":true}',
+        ],
+      })
+    }
   },
 )
 
