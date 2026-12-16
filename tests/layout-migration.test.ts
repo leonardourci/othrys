@@ -319,6 +319,23 @@ test(
 )
 
 test(
+  'a copied task needs its owner file even when the created event names the same Titan',
+  () => {
+    const home = oldHome()
+    copyIntoNewLayout({ home })
+    rmSync(join(
+      home,
+      'projects/off-finance/tasks/in-project/owner',
+    ))
+    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
+  },
+)
+
+test(
   'nothing is switched while a task differs from its original',
   () => {
     const home = oldHome()
@@ -439,6 +456,22 @@ test(
 )
 
 test(
+  'a task copied without a matching Titan log cannot switch the home',
+  () => {
+    const home = oldHome()
+    rmSync(join(
+      home,
+      'titans/a/titan.log',
+    ))
+    expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
+  },
+)
+
+test(
   'an edited original blocks a switch based on a stale manifest',
   () => {
     const home = oldHome()
@@ -517,6 +550,35 @@ test.each([
 )
 
 test(
+  'a linked legacy task cannot disappear from the migration inventory',
+  () => {
+    const home = oldHome()
+    const source = join(
+      home,
+      'titans/a/tasks/in-project',
+    )
+    const saved = join(
+      home,
+      'saved-task',
+    )
+    renameSync(
+      source,
+      saved,
+    )
+    symlinkSync(
+      saved,
+      source,
+      'dir',
+    )
+    expect(() => migrateOldLayout({ home })).toThrow(/not a file-store directory/)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
+  },
+)
+
+test(
   'migration refuses a linked project folder before writing through it',
   () => {
     const home = oldHome()
@@ -538,6 +600,35 @@ test(
     )
     expect(() => migrateOldLayout({ home })).toThrow(/not a file-store directory/)
     expect(readdirSync(outside)).toEqual([])
+  },
+)
+
+test(
+  'migration refuses a linked memory source instead of importing unrelated text',
+  () => {
+    const home = oldHome()
+    const memory = join(
+      home,
+      'memory/projects/off-finance.md',
+    )
+    const unrelated = join(
+      home,
+      'unrelated.md',
+    )
+    renameSync(
+      memory,
+      unrelated,
+    )
+    symlinkSync(
+      unrelated,
+      memory,
+    )
+
+    expect(() => migrateOldLayout({ home })).toThrow(/regular file/)
+    expect(existsSync(join(
+      home,
+      'projects/off-finance/memory.md',
+    ))).toBe(false)
   },
 )
 
@@ -638,6 +729,54 @@ test(
       saved,
       'in-project/task.log',
     ))).toBe(true)
+  },
+)
+
+test(
+  'cleanup keeps the original memory when the destination is a link back to it',
+  () => {
+    const home = oldHome()
+    migrateOldLayout({ home })
+    const original = join(
+      home,
+      'memory/projects/off-finance.md',
+    )
+    const copy = join(
+      home,
+      'projects/off-finance/memory.md',
+    )
+    rmSync(copy)
+    symlinkSync(
+      original,
+      copy,
+    )
+
+    expect(() => removeOldLayout({ home })).toThrow(/not verified/)
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('finance notes\n')
+  },
+)
+
+test(
+  'a preexisting activity log with no original blocks the switch',
+  () => {
+    const home = oldHome()
+    copyIntoNewLayout({ home })
+    writeFileSync(
+      join(
+        home,
+        'projects/off-finance/tasks/in-project/activity.log',
+      ),
+      'unrelated history\n',
+    )
+
+    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
   },
 )
 

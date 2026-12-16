@@ -306,6 +306,14 @@ export const indexedTaskFolder = ({
   task: string
 }): string | undefined => indexes.get(resolve(home))?.get(task)?.dir
 
+export const indexedTaskOwner = ({
+  home,
+  task,
+}: {
+  home: string
+  task: string
+}): string | undefined => indexes.get(resolve(home))?.get(task)?.titan
+
 export const indexedTasksOf = ({
   home,
   titan,

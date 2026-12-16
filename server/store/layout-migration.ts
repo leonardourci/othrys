@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
@@ -65,13 +65,38 @@ const manifestPath = ({ home }: { home: string }) => join(
   'manifest.json',
 )
 
-const directories = ({ dir }: { dir: string }) => existsSync(dir)
-  ? readdirSync(
+function directories({ dir }: { dir: string }): string[] {
+  if (!existsSync(dir)) {
+    return []
+  }
+
+  const names: string[] = []
+
+  for (const entry of readdirSync(
     dir,
     { withFileTypes: true },
-  ).filter(entry => entry.isDirectory())
-    .map(entry => entry.name)
-  : []
+  )) {
+    if (entry.name.startsWith('.')) {
+      continue
+    }
+
+    if (entry.isSymbolicLink()) {
+      throw new TitanError({
+        code: 'LOG_CORRUPT',
+        message: `not a file-store directory: ${join(
+          dir,
+          entry.name,
+        )}`,
+      })
+    }
+
+    if (entry.isDirectory()) {
+      names.push(entry.name)
+    }
+  }
+
+  return names
+}
 
 export function hasOldTaskFolders({ home }: { home: string }): boolean {
   const titans = join(
@@ -88,7 +113,17 @@ export function hasOldTaskFolders({ home }: { home: string }): boolean {
   }).length > 0)
 }
 
+function requireRegularFile({ path }: { path: string }): void {
+  if (!lstatSync(path).isFile()) {
+    throw new TitanError({
+      code: 'LOG_CORRUPT',
+      message: `Expected a regular file at ${path}`,
+    })
+  }
+}
+
 function finalProject({ log }: { log: string }): string | undefined {
+  requireRegularFile({ path: log })
   const lines = readFileSync(
     log,
     'utf8',
@@ -141,8 +176,14 @@ function plan({ home }: { home: string }): Manifest {
       dir: tasks,
     })
 
-    for (const task of directories({ dir: tasks }).filter(id => COMPONENT.test(id))
-      .sort()) {
+    for (const task of directories({ dir: tasks }).sort()) {
+      if (!COMPONENT.test(task)) {
+        throw new TitanError({
+          code: 'LOG_CORRUPT',
+          message: `Invalid task folder in ${tasks}: ${task}`,
+        })
+      }
+
       if (seen.has(task)) {
         throw new TitanError({
           message: `task id in two Titan folders: ${task}`,
@@ -221,6 +262,7 @@ function plan({ home }: { home: string }): Manifest {
         dir,
         name,
       )
+      requireRegularFile({ path: from })
       memory.push({
         from,
         to: join(
@@ -248,12 +290,14 @@ const save = ({
   home: string
   manifest: Manifest
 }) => {
+  const dir = dirname(manifestPath({ home }))
+  requireLayoutDirectories({
+    home,
+    dir,
+  })
   privateDir({
-    dir: join(
-      resolve(home),
-      'migrations',
-      'projects-as-folders',
-    ),
+    dir,
+    durable: true,
   })
   replaceFile({
     path: manifestPath({ home }),
@@ -261,18 +305,42 @@ const save = ({
   })
 }
 
+function matchesCopy({
+  home,
+  path,
+  expected,
+}: {
+  home: string
+  path: string
+  expected: string
+}): boolean {
+  requireLayoutDirectories({
+    home,
+    dir: dirname(path),
+  })
+
+  return lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )?.isFile() === true && sha({ path }) === expected
+}
+
 const sameLog = ({
+  home,
   item,
   dir,
 }: {
+  home: string
   item: Item
   dir: string
-}) => sha({
+}) => matchesCopy({
+  home,
   path: join(
     dir,
     'task.log',
   ),
-}) === item.sha
+  expected: item.sha,
+})
 
 export function readManifest({ home }: { home: string }): Manifest | undefined {
   return existsSync(manifestPath({ home }))
@@ -355,6 +423,7 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
         item.to,
       )
     } else if (!sameLog({
+      home,
       item,
       dir: item.to,
     })) {
@@ -386,8 +455,15 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
       dir: dirname(to),
     })
 
-    if (existsSync(to)) {
-      if (sha({ path: to }) !== expected) {
+    if (lstatSync(
+      to,
+      { throwIfNoEntry: false },
+    )) {
+      if (!matchesCopy({
+        home,
+        path: to,
+        expected,
+      })) {
         throw new TitanError({
           code: 'CONFLICT',
           message: `${to} exists and differs from ${from}`,
@@ -428,11 +504,31 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   const problems: string[] = []
 
   for (const item of manifest.items) {
-    if (!item.copied || !existsSync(item.to) || !sameLog({
+    if (!item.copied || !sameLog({
+      home,
       item,
       dir: item.to,
     })) {
       problems.push(`${item.task}: task log is not an exact copy`)
+    }
+
+    const owner = join(
+      item.to,
+      'owner',
+    )
+
+    if (!lstatSync(
+      owner,
+      { throwIfNoEntry: false },
+    )?.isFile() || readFileSync(
+      owner,
+      'utf8',
+    ).trim() !== item.titan) {
+      problems.push(`${item.task}: expected owner ${item.titan}`)
+    }
+
+    if (!existsSync(item.from)) {
+      continue
     }
 
     for (const name of [
@@ -448,9 +544,20 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
         name,
       )
 
-      const same = () => existsSync(copy) && sha({ path: original }) === sha({ path: copy })
+      const source = lstatSync(
+        original,
+        { throwIfNoEntry: false },
+      )
+      const same = source ? source.isFile() && matchesCopy({
+        home,
+        path: copy,
+        expected: sha({ path: original }),
+      }) : !lstatSync(
+        copy,
+        { throwIfNoEntry: false },
+      )
 
-      if (existsSync(original) && !same()) {
+      if (!same) {
         problems.push(`${item.task}: ${name} is not an exact copy`)
       }
     }
@@ -460,7 +567,11 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     to,
     sha: expected,
   } of manifest.memory) {
-    if (!existsSync(to) || sha({ path: to }) !== expected) {
+    if (!matchesCopy({
+      home,
+      path: to,
+      expected,
+    })) {
       problems.push(`${to}: memory file differs`)
     }
   }
@@ -480,6 +591,7 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     if (!task || task.issue) {
       problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
     } else if (!sameLog({
+      home,
       item,
       dir: item.to,
     })) {

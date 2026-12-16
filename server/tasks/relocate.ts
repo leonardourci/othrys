@@ -35,7 +35,7 @@ export async function followProjectChange({
       request: {
         card: task,
         expectedSession: session,
-        text: `The task's project is now ${project ?? 'none'}, so its folder moved to ${JSON.stringify(moved.to)}. Read state.md, task.log and brief.md there from now on. Your worker.log path is unchanged, and a line you write to ${JSON.stringify(moved.from)}/worker.log is kept.`,
+        text: `The task's project is now ${project ?? 'none'}. Read state.md, task.log and brief.md in ${JSON.stringify(moved.to)}. Keep reporting through your existing worker.log path.`,
         actor: 'othrys',
         id: `${eventId}:folder`,
       },

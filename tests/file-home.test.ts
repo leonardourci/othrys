@@ -586,6 +586,54 @@ test(
 )
 
 test(
+  'a move from the wrong Titan leaves the actual owner and task log intact',
+  () => {
+    const home = twoTitans()
+    const task = 'owned-by-a'
+    const after = createTaskFiles({
+      home,
+      titan: 'a',
+      task,
+      entries: [created({ id: task })],
+    })
+    const dir = taskFiles({
+      home,
+      titan: 'a',
+      task,
+    })
+    const log = join(
+      dir,
+      'task.log',
+    )
+    const before = readFileSync(log)
+
+    expect(() => moveTaskFiles({
+      home,
+      from: 'b',
+      to: 'a',
+      task,
+      after,
+      fact: {
+        at: AT,
+        by: 'owner',
+        t: 'moved',
+        id: 'wrong-source',
+        from: 'b',
+        to: 'a',
+      },
+    })).toThrow(/does not own/)
+    expect(readFileSync(log)).toEqual(before)
+    expect(readFileSync(
+      join(
+        dir,
+        'owner',
+      ),
+      'utf8',
+    )).toBe('a\n')
+  },
+)
+
+test(
   'the first worker report written through an old path survives a return to the original project',
   () => {
     const home = twoTitans()

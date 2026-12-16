@@ -22,6 +22,22 @@ interface Lease {
 
 export const isHelper = ({ actor }: { actor: string }) => actor.startsWith('helper:')
 
+function taskLogPath({
+  dir,
+  task,
+}: {
+  dir: string
+  task: string
+}): string {
+  return JSON.stringify(join(
+    taskFolderIn({
+      titanDir: dir,
+      task,
+    }),
+    'task.log',
+  ))
+}
+
 export function copySettlingRefusal({
   titanId,
   task,
@@ -34,7 +50,10 @@ export function copySettlingRefusal({
   return new TitanError({
     message: `Task ${task} is settling its copy; try again when cleanup finishes`,
     code,
-    help: [`Read tasks/${task}/task.log in Titan ${titanId} for the copy's state`],
+    help: [`Read ${taskLogPath({
+      dir: titanDir({ titanId }),
+      task,
+    })} for the copy's state`],
   })
 }
 
@@ -127,13 +146,10 @@ export function guardTaskLease({
     inform({
       task,
       reason: `Task is leased to ${lease?.actor ?? 'another Titan session'}`,
-      clear: `Read ${JSON.stringify(join(
-        taskFolderIn({
-          titanDir: dir,
-          task,
-        }),
-        'task.log',
-      ))} to inspect overlapping work`,
+      clear: `Read ${taskLogPath({
+        dir,
+        task,
+      })} to inspect overlapping work`,
     })
   }
 }
@@ -179,13 +195,10 @@ export function taskLease({
     inform({
       task,
       reason: `Task is also being handled by ${lease.actor}`,
-      clear: `Read ${JSON.stringify(join(
-        taskFolderIn({
-          titanDir: dir,
-          task,
-        }),
-        'task.log',
-      ))} to inspect overlapping work`,
+      clear: `Read ${taskLogPath({
+        dir,
+        task,
+      })} to inspect overlapping work`,
     })
 
     owner = lease.actor
@@ -199,7 +212,10 @@ export function taskLease({
     inform({
       task,
       reason: 'Helper has no current task grant',
-      clear: `Read tasks/${task}/task.log in Titan ${titanId} to inspect the change`,
+      clear: `Read ${taskLogPath({
+        dir,
+        task,
+      })} to inspect the change`,
     })
   }
 
