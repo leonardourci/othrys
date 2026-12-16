@@ -159,7 +159,7 @@ export function newestChatLine({
   matches,
 }: {
   titanId: string
-  matches(line: ChatLine): boolean
+  matches({ line }: { line: ChatLine }): boolean
 }) {
   let before: number | undefined
 
@@ -168,7 +168,7 @@ export function newestChatLine({
       titanId,
       before,
     })
-    const line = page.lines.findLast(matches)
+    const line = page.lines.findLast(line => matches({ line }))
 
     if (line || page.older === undefined) {
       return line
@@ -181,7 +181,7 @@ export function newestChatLine({
 export function newestLogSource({ titanId }: { titanId: string }) {
   return newestChatLine({
     titanId,
-    matches: line => line.src !== undefined,
+    matches: ({ line }) => line.src !== undefined,
   })?.src
 }
 

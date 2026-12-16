@@ -386,7 +386,7 @@ export async function captureCurrentChat({
     const { positions } = messageIndex({ state: current })
     const from = positions.size ? newestChatLine({
       titanId,
-      matches: line => !line.src && positions.has(line.id),
+      matches: ({ line }) => !line.src && positions.has(line.id),
     })?.at : undefined
     const messages = messagesSince({
       state: current,
