@@ -647,16 +647,64 @@ test(
       moved,
       `${session.id}.jsonl`,
     )
-    await othrys.restart({
-      restored: titan,
-      whileStopped: () => {
-        renameSync(
-          original,
-          relocated,
-        )
-        migration.resetBackfill()
-      },
+    const discovering = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const originalReaddir = fs.promises.readdir
+    let paused = false
+    const readdir = vi.spyOn(
+      fs.promises,
+      'readdir',
+    // eslint-disable-next-line othrys/object-params -- readdir owns this callback signature.
+    ).mockImplementation(async (...args) => {
+      if (args[0] === join(
+        folder,
+        'projects',
+      ) && !paused) {
+        paused = true
+        discovering.resolve()
+        await resume.promise
+
+        return []
+      }
+
+      return Reflect.apply(
+        originalReaddir,
+        fs.promises,
+        args,
+      )
     })
+    syncBuiltinESMExports()
+
+    try {
+      await othrys.restart({
+        restored: titan,
+        whileStopped: () => {
+          renameSync(
+            original,
+            relocated,
+          )
+          migration.resetBackfill()
+        },
+      })
+      await discovering.promise
+      expect(readdir).toHaveBeenCalledWith(join(
+        folder,
+        'projects',
+      ))
+      await othrys.restart({ restored: titan })
+      const resuming = backfillChat({
+        titanId: titan.id,
+        state: () => loadTitan({ titanId: titan.id }).state,
+      })
+      resume.resolve()
+      await resuming
+      expect(chatRowsReady({ titanId: titan.id })).toBe(true)
+    } finally {
+      resume.resolve()
+      readdir.mockRestore()
+      syncBuiltinESMExports()
+    }
+
     await until({
       what: 'the backfill to find the moved transcript',
       check: async () => migration.recoveryReady()

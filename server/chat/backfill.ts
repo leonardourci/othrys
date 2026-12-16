@@ -613,11 +613,21 @@ export async function backfillChat({
   titanId: string
   state(): TitanState
 }): Promise<void> {
+  const home = openedNativeHome()
   const key = chatDir({ titanId })
   const pending = pendingImports.get(key)
 
   if (pending) {
-    return pending
+    await pending
+
+    if (home && openedNativeHome() === home && !readBackfillState({ titanId }).committed) {
+      await backfillChat({
+        titanId,
+        state,
+      })
+    }
+
+    return
   }
 
   const importing = importChatHistory({
