@@ -1,26 +1,25 @@
+import type { SetupItem } from './check.ts'
 import { runFile } from '#core/run-process.ts'
 import { readSettings } from '#settings/store.ts'
 
 export type RemoteAccess = {
   tailscale: 'missing' | 'not-running' | 'no-name' | 'ready'
   name?: string
-  // How port 443 of the name reaches Othrys; funnel means it is public.
-  route?: 'othrys' | 'free' | 'elsewhere' | 'funnel'
+  route?: 'othrys' | 'free' | 'elsewhere' | 'funnel' | 'unknown'
   allowed?: boolean
-  // The address to open from the owner's other devices, set only once every part works.
   link?: string
 }
 
 type Handler = { Proxy?: string }
 type ServeStatus = {
+  TCP?: Record<string, { HTTPS?: boolean }>
   Web?: Record<string, { Handlers?: Record<string, Handler> }>
   AllowFunnel?: Record<string, boolean>
 }
 
 const TAILSCALE_TIMEOUT_MS = 5000
 
-// Read-only: only `status` and `serve status` run; Othrys never changes Tailscale.
-async function tailscaleJson<T>({ args }: { args: string[] }): Promise<T | null> {
+async function tailscaleJson<T>({ args }: { args: ['status', '--json'] | ['serve', 'status', '--json'] }): Promise<T | null> {
   try {
     const { stdout } = await runFile({
       command: 'tailscale',
@@ -31,10 +30,12 @@ async function tailscaleJson<T>({ args }: { args: string[] }): Promise<T | null>
 
     return JSON.parse(stdout) as T
   } catch (error) {
-    const code = (error as { code?: string | number }).code
+    const { code, killed } = error as {
+      code?: string | number
+      killed?: boolean
+    }
 
-    // A missing binary, a failing command (daemon down) and unreadable output all mean "no Tailscale answer".
-    if (code === 'ENOENT' || typeof code === 'number' || error instanceof SyntaxError || (error as { killed?: boolean }).killed) {
+    if (code === 'ENOENT' || typeof code === 'number' || error instanceof SyntaxError || killed) {
       return null
     }
 
@@ -42,19 +43,29 @@ async function tailscaleJson<T>({ args }: { args: string[] }): Promise<T | null>
   }
 }
 
-export function routeFor({
+function routeFor({
   serve,
   name,
   port,
 }: {
-  serve: ServeStatus
+  serve: ServeStatus | null
   name: string
   port: number
 }): NonNullable<RemoteAccess['route']> {
+  if (!serve) {
+    return 'unknown'
+  }
+
   const host = `${name}:443`
 
   if (serve.AllowFunnel?.[host]) {
     return 'funnel'
+  }
+
+  const listener = serve.TCP?.['443']
+
+  if (listener && !listener.HTTPS) {
+    return 'elsewhere'
   }
 
   const root = serve.Web?.[host]?.Handlers?.['/']
@@ -102,40 +113,32 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
     ],
   })
   const route = routeFor({
-    serve: serve ?? {},
+    serve,
     name,
     port,
   })
   const allowed = readSettings().settings.allowedHosts.includes(name)
 
-  return {
+  const remote: RemoteAccess = {
     tailscale: 'ready',
     name,
     route,
     allowed,
-    ...route === 'othrys' && allowed ? { link: `https://${name}/` } : {},
   }
+
+  if (route === 'othrys' && allowed) {
+    remote.link = `https://${name}/`
+  }
+
+  return remote
 }
 
 export function remoteIssues({ remote }: { remote: RemoteAccess }) {
-  const row = ({
-    missing,
-    by,
-    fix,
-  }: {
-    missing: string
-    by: 'titan' | 'owner'
-    fix: string
-  }) => [
-    {
-      name: 'remote-access',
-      missing,
-      by,
-      fix,
-    },
-  ]
+  const row = (issue: Omit<SetupItem, 'name'>): SetupItem[] => [{
+    name: 'remote-access',
+    ...issue,
+  }]
 
-  // Tailscale is optional: a computer without it has no remote access to report.
   if (remote.tailscale === 'missing') {
     return []
   }
@@ -153,6 +156,14 @@ export function remoteIssues({ remote }: { remote: RemoteAccess }) {
       missing: 'Tailscale has no MagicDNS name for this computer',
       by: 'owner',
       fix: 'turn on MagicDNS and HTTPS Certificates in the Tailscale admin console (https://login.tailscale.com/admin/dns)',
+    })
+  }
+
+  if (remote.route === 'unknown') {
+    return row({
+      missing: 'Othrys could not read Tailscale Serve status',
+      by: 'owner',
+      fix: 'check `tailscale serve status --json` before changing any routes',
     })
   }
 

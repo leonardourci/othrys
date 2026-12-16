@@ -30,16 +30,6 @@ export const setup = guard({
       positionals: 1,
     })
 
-    if (browserCommand.getStore() && ![
-      'check',
-      'remote',
-    ].includes(positionals[0] ?? '')) {
-      throw new TitanError({
-        code: 'VALIDATION_ERROR',
-        message: 'The page can only check setup. Run setup changes from a terminal.',
-      })
-    }
-
     if (positionals[0] === 'remote') {
       const server = await readHomeServer()
 
@@ -55,6 +45,13 @@ export const setup = guard({
 
     if (positionals[0] === 'check') {
       return setupCheckOutput({ titanId })
+    }
+
+    if (browserCommand.getStore()) {
+      throw new TitanError({
+        code: 'VALIDATION_ERROR',
+        message: 'The page can only check setup. Run setup changes from a terminal.',
+      })
     }
 
     if (positionals[0] === undefined || [

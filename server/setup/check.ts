@@ -484,7 +484,8 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const server = await readHomeServer()
 
   if (server) {
-    items.push(...remoteIssues({ remote: await remoteAccess({ port: server.port }) }))
+    const remote = await remoteAccess({ port: server.port })
+    items.push(...remoteIssues({ remote }))
   }
 
   if (!items.length) {

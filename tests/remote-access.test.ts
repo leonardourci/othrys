@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -14,7 +14,6 @@ beforeAll(async () => {
 
 const NAME = 'studio.tail1234.ts.net'
 
-// A `tailscale` that only answers the two read-only commands from files; any other call fails the test.
 function fakeTailscale({
   status,
   serve,
@@ -38,7 +37,7 @@ function fakeTailscale({
       folder,
       'serve.json',
     ),
-    JSON.stringify(serve),
+    serve === undefined ? '' : JSON.stringify(serve),
   )
   const script = join(
     folder,
@@ -46,7 +45,13 @@ function fakeTailscale({
   )
   writeFileSync(
     script,
-    `#!/bin/sh\ncase "$*" in\n"status --json") cat "${folder}/status.json";;\n"serve status --json") cat "${folder}/serve.json";;\n*) echo "unexpected: $*" >&2; exit 78;;\nesac\n`,
+    `#!/bin/sh
+case "$*" in
+"status --json") cat "${folder}/status.json";;
+"serve status --json") cat "${folder}/serve.json";;
+*) echo "$*" >> "${folder}/unexpected"; exit 78;;
+esac
+`,
   )
   chmodSync(
     script,
@@ -56,6 +61,10 @@ function fakeTailscale({
   process.env.PATH = `${folder}:${path}`
   onTestFinished(() => {
     process.env.PATH = path
+    expect(existsSync(join(
+      folder,
+      'unexpected',
+    ))).toBe(false)
   })
 }
 
@@ -137,7 +146,11 @@ test(
         document.global.allowedHosts = [NAME]
       },
     })
-    expect(await remote({ titanId: titan.id })).toMatchObject({ link: `https://${NAME}/` })
+    expect(await remote({ titanId: titan.id })).toMatchObject({
+      route: 'othrys',
+      allowed: true,
+      link: `https://${NAME}/`,
+    })
     expect(await check({ titanId: titan.id })).toEqual([])
 
     fakeTailscale({
@@ -154,7 +167,30 @@ test(
       status: running,
       serve: serving({ port: port + 1 }),
     })
+    expect(await remote({ titanId: titan.id })).not.toHaveProperty('link')
     expect((await check({ titanId: titan.id }))[0].missing).toContain('something other than Othrys')
+
+    fakeTailscale({
+      status: running,
+      serve: { TCP: { 443: { TCPForward: '127.0.0.1:8080' } } },
+    })
+    expect(await remote({ titanId: titan.id })).toMatchObject({ route: 'elsewhere' })
+
+    fakeTailscale({
+      status: running,
+      serve: undefined,
+    })
+    const unreadable = await remote({ titanId: titan.id })
+    expect(unreadable.route).toBe('unknown')
+    expect(unreadable).not.toHaveProperty('link')
+    expect((await check({ titanId: titan.id }))[0].missing).toContain('Serve status')
+
+    fakeTailscale({
+      status: { BackendState: 'Running' },
+      serve: {},
+    })
+    expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'no-name' })
+    expect((await check({ titanId: titan.id }))[0].missing).toContain('MagicDNS')
 
     fakeTailscale({
       status: { BackendState: 'NeedsLogin' },

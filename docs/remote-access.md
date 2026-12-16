@@ -6,7 +6,7 @@ Anyone who can reach that name gets in without a password: the page carries the 
 
 Ask any Titan to run `/othrys-set-up-remote-access` to check this computer and return its verified link. Titan handles the local setup and asks you for any sign-in or admin-console step it cannot do.
 
-`othrys setup remote` reads Tailscale (never changes it) and prints the name, how port 443 reaches Othrys, whether Funnel is on and, when everything holds, the one link to open from your other devices. `othrys setup check` lists whatever is wrong as a `remote-access` row, and stays silent on a computer without Tailscale.
+`othrys setup remote` reports the MagicDNS name, the route on port 443, Funnel exposure and whether Othrys allows the name. It changes no settings. It prints a link only when Funnel is off, the HTTPS root proxies to this Othrys port and the name is in `allowedHosts`. With Othrys running, `othrys setup check` reports a `remote-access` issue if setup needs attention. It skips this check when Tailscale is absent.
 
 ## Set it up
 
