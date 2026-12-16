@@ -337,8 +337,8 @@ code, pre {
 h1, h2, h3, p {
   @apply m-0 wrap-anywhere; }
 h1, h2 {
-  @apply text-pane font-bold; }
-h3 {
+  @apply text-pane; }
+h1, h2, h3 {
   @apply font-bold; }
 :focus-visible {
   @apply outline-2 outline-gold outline-offset-3; }
@@ -505,6 +505,7 @@ kbd {
 @utility usage-critical { --usage-tone: var(--color-red); }
 @utility transition-dispatch-closed { transition: var(--transition-dispatch-closed); }
 @utility transition-dispatch-open { transition: var(--transition-dispatch-open); }
+@utility transition-dispatch-trigger { transition: opacity var(--transition-duration-instant) var(--ease-ui) var(--duration-dispatch); }
 @utility clip-dispatch-closed { clip-path: inset(calc(-1 * var(--spacing)) 0 calc(-1 * var(--spacing)) calc(100% - var(--agent-control-h))); }
 @utility clip-dispatch-open { clip-path: inset(calc(-1 * var(--spacing)) 0 calc(-1 * var(--spacing)) calc(-6 * var(--spacing))); }
 @utility bg-slider-fill { background: var(--background-image-slider-fill) 0 / var(--fill, 50%) 100% no-repeat, var(--color-line); }

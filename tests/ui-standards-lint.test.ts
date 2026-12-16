@@ -123,7 +123,7 @@ test(
       source: 'export const Probe = () => <div onMouseDown={() => null} />',
     })
 
-    expect(messages).not.toMatch(/hover styles/)
+    expect(messages).toBe('')
   },
 )
 
