@@ -928,10 +928,7 @@ test(
       ms: expect.any(Number),
       loopPeakMs: expect.any(Number),
     })
-    expect(hops.ms).toBeCloseTo(
-      hops.sentToTakenMs + hops.takenToStartMs,
-      0,
-    )
+    expect(hops.ms).toBe(hops.sentToTakenMs + hops.takenToStartMs)
     expect(JSON.stringify(hops)).not.toContain('private hop probe words')
   },
 )
@@ -963,24 +960,30 @@ test(
           'private follow-up words',
         ],
       })
-      const events = await until({
+      const { followUp, events } = await until({
         what: 'Titan to take the follow-up during the held turn',
         check: async () => {
           await flushLogs()
           const session = lines().filter(line => line.titanId === titan.id
             && line.sessionId === start.sessionId)
-
           const receipts = session.filter(line => line.operation === 'message.taken')
 
-          return receipts.length >= 2 ? session : undefined
+          if (receipts.length < 2) {
+            return undefined
+          }
+
+          return {
+            followUp: receipts.at(-1),
+            events: session,
+          }
         },
       })
-      const followUp = events.filter(line => line.operation === 'message.taken').at(-1)
       const messages = events.filter(line => line.operation === 'message.hops'
         && line.correlationId === followUp.correlationId)
       expect(messages).toHaveLength(1)
       const [hops] = messages
       expect(hops.sentToTakenMs).toEqual(expect.any(Number))
+      expect(hops.loopPeakMs).toEqual(expect.any(Number))
       expect(hops.ms).toBe(hops.sentToTakenMs)
       expect(hops).not.toHaveProperty('takenToStartMs')
       expect(JSON.stringify(hops)).not.toContain('private follow-up words')

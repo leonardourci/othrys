@@ -66,6 +66,8 @@ test(
       expect(peak).toBeGreaterThanOrEqual(200)
       vi.advanceTimersByTime(1000)
       expect(loopPeakSince({ at })).toBe(peak)
+      const afterFirstTick = Date.now() + 1
+      expect(loopPeakSince({ at: afterFirstTick })).toBe(0)
       vi.advanceTimersByTime(119_000)
       expect(loopPeakSince({ at })).toBe(peak)
       vi.advanceTimersByTime(1000)
