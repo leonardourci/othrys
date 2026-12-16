@@ -1058,7 +1058,7 @@ export function validateChoice({
   value: unknown
   config: EffectiveDispatch
   project?: string
-  titanId?: string
+  titanId: string
 }): DispatchChoice {
   const sent = value as DispatchChoice | null
   const logins = sent?.ownerOverride === true && sent.candidate?.harness

@@ -192,10 +192,11 @@ describe(
             '--json',
           ],
         })
-        expect(unnamed.status).not.toBe(0)
+        expect(unnamed.status).toBe(2)
         expect(JSON.parse(unnamed.stderr)).toMatchObject({
           code: 'VALIDATION_ERROR',
           error: 'missing level for dispatch',
+          help: expect.arrayContaining([expect.stringContaining('--level simple, medium, hard, premium')]),
         })
 
         const started = await run({
