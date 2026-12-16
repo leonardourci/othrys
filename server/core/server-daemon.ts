@@ -42,7 +42,7 @@ import { watchPath } from './watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { finishSettingsMove, migrateDevelopmentUpgradeChannel, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, migrateDevelopmentUpgradeChannel, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
@@ -108,6 +108,7 @@ export async function startServer({
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
     const moved = await moveSettingsFile()
+    const focusMigration = migrateFocusModeDefault()
     const { settings } = readSettings()
     settingsLoaded()
     logs = startServerLogs({
@@ -140,6 +141,7 @@ export async function startServer({
     for (const name of [
       renamed,
       moved,
+      focusMigration,
       finished,
     ]) {
       if (name) {

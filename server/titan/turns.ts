@@ -2,7 +2,10 @@ import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { createDigestContext } from './digest-context.ts'
+import { mainAnswers, sessionCommand } from '#workers/session-seam.ts'
 import { refreshLine } from './refresh-line.ts'
+import { titanNotice } from './settings-notice.ts'
+import { carryConversation } from '#workers/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import { titanDeliveryId } from './received.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
@@ -275,7 +278,13 @@ export function createTitanTurns({
   }
 
   // Titan runs Othrys's own CLI without asking; every other prompt waits in Titan's chat.
-  const titanSession = ({ agent }: { agent?: AgentRef }) => {
+  const titanSession = ({
+    agent,
+    switched = false,
+  }: {
+    agent?: AgentRef
+    switched?: boolean
+  }) => {
     const opensNewSession = agent === undefined
     let contextSent = false
 
@@ -283,39 +292,41 @@ export function createTitanTurns({
       instructions: titanInstructions(),
       allow: TITAN_COMMANDS,
       toolScope: 'titan' as const,
-      context: createDigestContext({
-        agent,
-        render: async ({
-          previousDigest,
-          compacted,
-        }) => {
-          const state = loadTitan({ titanId }).state
-          const startsSession = opensNewSession && !contextSent
-          const conversation = startsSession ? conversationContext({
-            titanId,
-            state,
-          }) : ''
-          contextSent = true
-
-          const memory = await digest({
+      main: mainAnswers({
+        context: createDigestContext({
+          agent,
+          render: async ({
             previousDigest,
-            checkpointed: true,
-          })
+            compacted,
+          }) => {
+            const state = loadTitan({ titanId }).state
+            const startsSession = (opensNewSession || switched) && !contextSent
+            const conversation = opensNewSession && startsSession ? conversationContext({
+              titanId,
+              state,
+            }) : ''
+            contextSent = true
 
-          if (!compacted && !startsSession) {
-            return memory
-          }
+            const memory = await digest({
+              previousDigest,
+              checkpointed: true,
+            })
 
-          const refresh = refreshLine({ titanId })
-          const context = conversation
-            ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
-            : refresh
+            if (!compacted && !startsSession) {
+              return memory
+            }
 
-          return memory.replace(
-            /<\/othrys-digest>$/,
-            closingTag => `\n${context}\n${closingTag}`,
-          )
-        },
+            const refresh = refreshLine({ titanId })
+            const context = conversation
+              ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
+              : refresh
+
+            return memory.replace(
+              /<\/othrys-digest>$/,
+              closingTag => `\n${context}\n${closingTag}`,
+            )
+          },
+        }),
       }),
     }
   }
@@ -734,6 +745,29 @@ export function createTitanTurns({
           }) : undefined
         }
 
+        const switchFrom = card?.agent
+        const switched = switchFrom && dispatch && switchFrom.provider !== provider
+          && !startsFromSummary({ state })
+          ? carryConversation({
+            agent: switchFrom,
+            cwd,
+            folder: dispatch.folder,
+            to: candidate.harness,
+          }) : undefined
+
+        if (switched?.carried && dispatch) {
+          agent = {
+            provider,
+            sessionId: switched.session,
+            cwd,
+            transcriptPath: switched.path,
+            host: 'othrys',
+            resume: true,
+            account: dispatch.account,
+            loginFolder: dispatch.folder,
+          }
+        }
+
         const changedSettings = !sameChosenSettings({
           current: card?.settings,
           chosen: settings,
@@ -762,7 +796,10 @@ export function createTitanTurns({
             cwd,
             agent,
             settings,
-            ...titanSession({ agent }),
+            ...titanSession({
+              agent,
+              switched: switched?.carried,
+            }),
             env: agent?.loginFolder ? accountEnvironment({
               account: {
                 provider: candidate.harness,
@@ -808,7 +845,7 @@ export function createTitanTurns({
               actor,
             }
 
-            if (previousAgent && !agent) {
+            if (previousAgent && (!agent || switched?.carried)) {
               harvestTranscripts({
                 writer,
                 cardIds: [TITAN_CARD],
@@ -903,6 +940,18 @@ export function createTitanTurns({
           session: prepared,
         })
         prepared = undefined
+
+        if (switched) {
+          const exceptions = switched.carried && switched.skipped.length ? `, except ${switched.skipped.join(', ')}` : ''
+          await titanNotice({
+            titanId,
+            id: `switch:${id}`,
+            at: at(),
+            text: switched.carried ? `Carried the previous agent's conversation into the new session${exceptions}.`
+              : `Could not carry the previous agent's conversation: ${switched.reason}. Starting fresh with available context.`,
+          })
+        }
+
         const down = loadTitan({ titanId }).state.titanStatus
 
         if (down?.state === 'down') {
@@ -1024,16 +1073,22 @@ export function createTitanTurns({
           })
         }
 
-        entry.input.push({
-          text: compacting ? text : [
-            context,
-            replyRules,
-            inputText + helperText,
-          ].filter(Boolean).join('\n'),
-          original: original ?? text,
-          id,
-          agent: requestedAgent,
-          carried: recap?.carried ?? carried,
+        sessionCommand({
+          entry,
+          command: {
+            kind: 'send',
+            input: {
+              text: compacting ? text : [
+                context,
+                replyRules,
+                inputText + helperText,
+              ].filter(Boolean).join('\n'),
+              original: original ?? text,
+              id,
+              agent: requestedAgent,
+              carried: recap?.carried ?? carried,
+            },
+          },
         })
         readWake({ id })
 

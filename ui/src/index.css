@@ -20,6 +20,7 @@
   --spacing-resize-handle: calc(50% - --spacing(8));
   --spacing-resize-grip: calc(50% - --spacing(5.5));
   --spacing-settings: max(--spacing(5), calc((100% - var(--spacing-settings-content)) / 2));
+  --spacing-settings-wide: max(--spacing(5), calc((100% - 1040px) / 2));
   --background-image-preview-image: linear-gradient(135deg, var(--color-gold-wash), var(--color-blue));
   --background-image-preview-theme: linear-gradient(135deg, var(--color-tile-light) 50%, var(--color-tile-dark) 50%);
   --background-image-settings-fade: linear-gradient(var(--color-background) 82%, transparent);
@@ -37,7 +38,7 @@
   --spacing-workspace-frame: calc(100vw - --spacing(6));
   --spacing-workspace-axis-top: calc(var(--spacing-topbar-height) + --spacing(2.5));
   --spacing-oracle-excerpt: 9em;
-  --spacing-search-basis: 140px;
+  --spacing-search-basis: 100px;
   --color-background: #ffffff;
   --color-surface: #ffffff;
   --color-raised: #f5f5f5;

@@ -13,6 +13,7 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { readSavedCommands,saveCommands } from '#web-titan/outbox.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
+import { SETTINGS_PATH, sectionOf } from '#web-settings/section-route.ts'
 import { CommandFailure,createPendingResource } from '#web-shared/pending-intents.ts'
 import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { createPendingTurns, pendingTurns } from '#web-workers/pending-turns.ts'
@@ -49,7 +50,7 @@ const routePage = () => {
     return 'memory'
   }
 
-  return location.pathname.endsWith('/settings/') || new URLSearchParams(location.search).has('settings') ? 'settings' : 'titan'
+  return SETTINGS_PATH.test(location.pathname) || new URLSearchParams(location.search).has('settings') ? 'settings' : 'titan'
 }
 
 const emptyQueue = (): TitanQueue => ({
@@ -459,6 +460,7 @@ export function createTitanConnection() {
       navigation: {
         titanId: scope.id,
         page: scope.id === selected ? routePage() : 'titan',
+        section: scope.id === selected ? sectionOf({ pathname: location.pathname }) : '',
         titans: titans.snapshot().view.map(titan => {
           const preview = scopes.get(titan.id)?.resource.snapshot().view.config
 
@@ -1414,7 +1416,9 @@ export function createTitanConnection() {
       location.href,
     )
 
-    if (next.origin !== origin || !/^\/titan\/[a-z0-9._-]+\/(?:settings\/|memory\/)?$/.test(next.pathname)) {
+    const validPage = SETTINGS_PATH.test(next.pathname) || /^\/titan\/[a-z0-9._-]+\/(?:memory\/)?$/.test(next.pathname)
+
+    if (next.origin !== origin || !validPage) {
       throw new CommandFailure({
         message: 'Invalid Titan URL',
         code: 'VALIDATION_ERROR',

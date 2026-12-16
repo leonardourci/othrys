@@ -29,6 +29,7 @@ import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
 import { SettingsPage } from '#web-settings/settings-page.tsx'
+import { sectionUrl } from '#web-settings/section-route.ts'
 import { MemoryPage } from '#web-memory/memory-page.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -1516,10 +1517,24 @@ export function TitanView({
                 <SettingsPage
                   titans={navigation.titans}
                   commandFor={titan.commandFor}
-                  key={settingsQuery}
+                  key={`${navigation.section}:${settingsQuery}`}
                   initialQuery={settingsQuery}
                   accountSetup={accountSetup}
                   hidden={page !== 'settings'}
+                  section={navigation.section}
+                  openSection={async ({ id }) => {
+                    try {
+                      await navigatePage({
+                        url: sectionUrl({
+                          titanId: navigation.titanId,
+                          section: id,
+                        }),
+                      })
+                      setSettingsQuery('')
+                    } catch (error) {
+                      notify({ text: error instanceof Error ? error.message : String(error) })
+                    }
+                  }}
                   state={state}
                   connected={connected}
                   view={view}

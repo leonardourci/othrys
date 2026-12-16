@@ -6,6 +6,12 @@
   "additionalProperties": true,
   "x-sections": [
     {
+      "id": "titans",
+      "label": "Titans",
+      "icon": "titan",
+      "note": "Which Titans show, what a new Titan starts with and which agent and login each worker gets. Titan can update the dispatch rules and records each change in chat."
+    },
+    {
       "id": "voice",
       "label": "Voice",
       "icon": "mic",
@@ -28,11 +34,6 @@
       "icon": "cards"
     },
     {
-      "id": "titan",
-      "label": "Titan",
-      "icon": "titan"
-    },
-    {
       "id": "accounts",
       "label": "Accounts",
       "icon": "you",
@@ -44,27 +45,9 @@
       "icon": "helper"
     },
     {
-      "id": "reviews",
+      "id": "rechecks",
       "label": "Rechecks",
       "icon": "reminder"
-    },
-    {
-      "id": "agent",
-      "label": "Titan defaults",
-      "icon": "model",
-      "note": "What a new Titan starts with. Existing Titans and worker dispatch keep their choices."
-    },
-    {
-      "id": "dispatch",
-      "label": "Titan dispatch",
-      "icon": "dispatch",
-      "note": "Which agent and which login each worker gets. Titan can update these settings and records each change in chat."
-    },
-    {
-      "id": "logs",
-      "label": "Logs",
-      "icon": "logs",
-      "note": "Timestamped lines on this machine for debugging Othrys: what each action did, how long it took and how much memory the server used. Read them from the home’s logs folder."
     },
     {
       "id": "access",
@@ -73,19 +56,47 @@
       "note": "Othrys listens only on this computer. A name listed here, such as the one tailscale serve answers on, opens it from your other devices without a password."
     },
     {
+      "id": "debugging",
+      "label": "Debugging Othrys",
+      "icon": "logs",
+      "note": "Timestamped lines on this machine for debugging Othrys: what each action did, how long it took and how much memory the server used. Read them from the home’s logs folder."
+    },
+    {
       "id": "about",
       "label": "About",
       "icon": "about"
     }
   ],
   "x-widgets": {
+    "titanList": {
+      "type": "object",
+      "description": "Hide, show and remove the Titans on this install, and see which repositories more than one Titan claims.",
+      "title": "Titans",
+      "x-page": {
+        "section": "titans",
+        "order": 0,
+        "icon": "titan",
+        "widget": "titan-list",
+        "keywords": [
+          "hide",
+          "show",
+          "remove",
+          "delete",
+          "repository",
+          "repositories",
+          "ownership",
+          "list",
+          "switcher"
+        ]
+      }
+    },
     "resetWidths": {
       "type": "object",
       "description": "Restore saved widths in every Titan.",
       "title": "Reset widths",
       "x-page": {
         "section": "layout",
-        "order": 6,
+        "order": 7,
         "icon": "reset",
         "widget": "reset-widths",
         "keywords": [
@@ -100,8 +111,8 @@
       "description": "The provider and named account a new Titan starts on.",
       "title": "Starting account",
       "x-page": {
-        "section": "agent",
-        "order": 14,
+        "section": "titans",
+        "order": 15,
         "icon": "agent",
         "widget": "starting-account",
         "keywords": [
@@ -123,7 +134,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 22,
+        "order": 23,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -195,7 +206,7 @@
           "title": "Voice input",
           "x-page": {
             "section": "voice",
-            "order": 0,
+            "order": 1,
             "icon": "mic",
             "widget": "voice",
             "keywords": [
@@ -221,7 +232,7 @@
           "title": "Theme",
           "x-page": {
             "section": "appearance",
-            "order": 1,
+            "order": 2,
             "icon": "theme",
             "widget": "theme",
             "keywords": [
@@ -241,7 +252,7 @@
           "title": "Interface text size",
           "x-page": {
             "section": "appearance",
-            "order": 2,
+            "order": 3,
             "icon": "text-size",
             "widget": "text-size",
             "keywords": [
@@ -263,7 +274,7 @@
           "title": "Chat text size",
           "x-page": {
             "section": "appearance",
-            "order": 3,
+            "order": 4,
             "icon": "comment",
             "widget": "chat-text-size",
             "keywords": [
@@ -285,7 +296,7 @@
           "title": "Code text size",
           "x-page": {
             "section": "appearance",
-            "order": 4,
+            "order": 5,
             "icon": "tool",
             "widget": "code-text-size",
             "keywords": [
@@ -310,7 +321,7 @@
           "title": "Focus mode",
           "x-page": {
             "section": "cards",
-            "order": 8,
+            "order": 9,
             "icon": "focus",
             "widget": "focus-mode",
             "keywords": [
@@ -327,7 +338,7 @@
           "title": "Agent updates on cards",
           "x-page": {
             "section": "cards",
-            "order": 7,
+            "order": 8,
             "icon": "cards",
             "widget": "card-updates",
             "keywords": [
@@ -347,7 +358,7 @@
           "title": "Tool call details",
           "x-page": {
             "section": "cards",
-            "order": 9,
+            "order": 10,
             "icon": "tool",
             "widget": "tool-details",
             "keywords": [
@@ -367,7 +378,7 @@
           "title": "Thinking details",
           "x-page": {
             "section": "cards",
-            "order": 10,
+            "order": 11,
             "icon": "thinking",
             "widget": "thinking-details",
             "keywords": [
@@ -384,7 +395,7 @@
           "title": "Titan chat width",
           "x-page": {
             "section": "layout",
-            "order": 5,
+            "order": 6,
             "icon": "chat-width",
             "widget": "titan-width",
             "keywords": [
@@ -474,8 +485,8 @@
           ],
           "title": "Model and effort",
           "x-page": {
-            "section": "agent",
-            "order": 15,
+            "section": "titans",
+            "order": 16,
             "icon": "model",
             "widget": "titan-defaults",
             "keywords": [
@@ -509,8 +520,8 @@
             "Off"
           ],
           "x-page": {
-            "section": "titan",
-            "order": 11,
+            "section": "titans",
+            "order": 12,
             "icon": "done",
             "widget": "done-cards",
             "keywords": [
@@ -562,8 +573,8 @@
           "default": "on",
           "title": "Logging",
           "x-page": {
-            "section": "logs",
-            "order": 18,
+            "section": "debugging",
+            "order": 19,
             "icon": "logs",
             "widget": "log-level",
             "keywords": [
@@ -585,8 +596,8 @@
           "default": 7,
           "title": "Keep logs for",
           "x-page": {
-            "section": "logs",
-            "order": 19,
+            "section": "debugging",
+            "order": 20,
             "icon": "log-days",
             "widget": "log-days",
             "keywords": [
@@ -606,8 +617,8 @@
           "default": 500,
           "title": "Log size limit",
           "x-page": {
-            "section": "logs",
-            "order": 20,
+            "section": "debugging",
+            "order": 21,
             "icon": "log-size",
             "widget": "log-size",
             "keywords": [
@@ -633,7 +644,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 21,
+            "order": 22,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -659,7 +670,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 23,
+            "order": 24,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -675,7 +686,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 24,
+            "order": 25,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -695,7 +706,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 26,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -711,7 +722,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 26,
+            "order": 27,
             "icon": "about",
             "keywords": [
               "mac",
@@ -732,7 +743,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 27,
+            "order": 28,
             "icon": "upgrade",
             "keywords": [
               "update"
@@ -877,7 +888,7 @@
             ],
             "x-page": {
               "section": "routine",
-              "order": 13,
+              "order": 14,
               "icon": "helper",
               "widget": "helper",
               "keywords": [
@@ -907,8 +918,8 @@
             ],
             "title": "Recheck interval",
             "x-page": {
-              "section": "reviews",
-              "order": 12,
+              "section": "rechecks",
+              "order": 13,
               "icon": "reminder",
               "widget": "review-minutes",
               "keywords": [
@@ -931,8 +942,8 @@
       ],
       "title": "Titan dispatch",
       "x-page": {
-        "section": "dispatch",
-        "order": 17,
+        "section": "titans",
+        "order": 18,
         "icon": "dispatch",
         "widget": "dispatch",
         "keywords": [
@@ -991,7 +1002,7 @@
       "title": "Accounts",
       "x-page": {
         "section": "accounts",
-        "order": 16,
+        "order": 17,
         "icon": "you",
         "widget": "accounts",
         "keywords": [

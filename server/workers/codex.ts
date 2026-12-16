@@ -930,8 +930,7 @@ export function codexProvider({
       instructions,
       outputSchema,
       toolScope,
-      context,
-      turnEnd,
+      main,
       spawned,
     }) {
       let deferredInterrupt: {
@@ -1135,9 +1134,10 @@ export function codexProvider({
                 },
               })
               const manualCompact = compactCommand({ text: said })
+              const contextSource = main?.answers({ kind: 'context' }) && !manualCompact ? main : undefined
               let compacted = false
 
-              if (context && !manualCompact) {
+              if (contextSource) {
                 compacted = rpc.compacted()
               }
 
@@ -1145,8 +1145,11 @@ export function codexProvider({
               carriedContext.delete(message.id)
               let currentContext: string | undefined
 
-              if (context && !manualCompact) {
-                currentContext = await context({ compacted })
+              if (contextSource) {
+                currentContext = await contextSource.ask({
+                  kind: 'context',
+                  compacted,
+                })
               }
 
               const text = [
@@ -1362,7 +1365,7 @@ export function codexProvider({
                     continue
                   }
 
-                  const rendered = context ? await context({}) : undefined
+                  const rendered = main?.answers({ kind: 'context' }) ? await main.ask({ kind: 'context' }) : undefined
                   const text = rendered ? `${rendered}\n\n${message.text}` : message.text
 
                   try {
@@ -1487,14 +1490,14 @@ export function codexProvider({
               turnId = undefined
               interrupted = false
 
-              if (canRequestReport && turnEnd && !continuation && !carried.length) {
+              if (canRequestReport && main?.answers({ kind: 'turnEnd' }) && !continuation && !carried.length) {
                 const followUp: HostedInput = {
                   id: randomUUID(),
                   text: '',
                   images: [],
                 }
                 continuation = followUp
-                const text = await turnEnd()
+                const text = await main.ask({ kind: 'turnEnd' })
 
                 if (continuation === followUp && text) {
                   reportFollowUp = {

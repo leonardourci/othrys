@@ -6,6 +6,10 @@ import { chatLogPath, outputsPath, outputPointer, parseChatLine, readAt, type Ch
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
 const CHAT_PAGE_MAX = 500
+const MESSAGE_KINDS: ChatKind[] = [
+  'owner',
+  'agent',
+]
 
 export interface ChatQuery {
   titanId: string
@@ -183,6 +187,7 @@ export function readChat({
     CHAT_PAGE_MAX,
   )
   const accept = ({ line }: { line: ChatLine }) => (!kinds || kinds.includes(line.kind))
+  const countMessages = kinds === undefined || kinds.some(kind => MESSAGE_KINDS.includes(kind))
   let fd: number
 
   try {
@@ -201,6 +206,21 @@ export function readChat({
   try {
     const size = fstatSync(fd).size
     const lines: ChatLine[] = []
+    let count = 0
+
+    function addToPage({ line }: { line: ChatLine }): boolean {
+      if (!countMessages || MESSAGE_KINDS.includes(line.kind)) {
+        if (count === wanted) {
+          return false
+        }
+
+        count += 1
+      }
+
+      lines.push(line)
+
+      return true
+    }
 
     if (after !== undefined) {
       const start = after === 0 ? 0 : offsetOf({
@@ -219,12 +239,10 @@ export function readChat({
           continue
         }
 
-        if (lines.length === wanted) {
+        if (!addToPage({ line })) {
           newer = lines.at(-1)?.n
           break
         }
-
-        lines.push(line)
       }
 
       return {
@@ -240,8 +258,9 @@ export function readChat({
       reached: ({ line }) => line.n >= before,
     })
     let carry = Buffer.alloc(0)
+    let older: number | undefined
 
-    while (end > 0 && lines.length < wanted) {
+    while (end > 0 && older === undefined) {
       const start = Math.max(
         0,
         end - CHUNK,
@@ -271,21 +290,22 @@ export function readChat({
       for (const part of body.split('\n').reverse()) {
         const line = parseChatLine({ text: part })
 
-        if (line && (before === undefined || line.n < before) && accept({ line })) {
-          lines.unshift(line)
+        if (!line || (before !== undefined && line.n >= before) || !accept({ line })) {
+          continue
         }
 
-        if (lines.length === wanted) {
+        if (!addToPage({ line })) {
+          older = lines.at(-1)?.n
           break
         }
       }
     }
 
-    const first = lines[0]
+    lines.reverse()
 
     return {
       lines,
-      older: first && lines.length === wanted && first.n > 1 ? first.n : undefined,
+      older,
       newer: lines.at(-1)?.n,
     }
   } finally {

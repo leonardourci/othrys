@@ -3,6 +3,7 @@ import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
 import { recordContext, recordFiles } from '#titan/file-context.ts'
 import { READ_FORMS, readCommand } from './read-grant.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
+import { mainAnswers } from '#workers/session-seam.ts'
 import { clip } from '#titan/digest.ts'
 import { scanEvents } from '#core/event-log.ts'
 import { summarize } from '#core/cli-support.ts'
@@ -664,11 +665,13 @@ export function createRoutineHelper({
           instructions: 'You are the Othrys routine helper. Follow AGENTS.md in this folder and work only on the granted tasks.',
           toolScope: 'routine',
           outputSchema: outcomeSchema({ tasks: batch.tasks }),
-          context: createDigestContext({
-            agent,
-            render: ({ previousDigest }) => context({
-              tasks: batch.tasks,
-              previousDigest,
+          main: mainAnswers({
+            context: createDigestContext({
+              agent,
+              render: ({ previousDigest }) => context({
+                tasks: batch.tasks,
+                previousDigest,
+              }),
             }),
           }),
           allow: TITAN_COMMANDS,

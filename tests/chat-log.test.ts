@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
 import { chatRowsReady, readLogRows } from '#chat/rows.ts'
 import { expandChat } from '#chat/read.ts'
-import { appendChat, chatDir, chatLogPath, commitHistory, stageChat } from '#chat/log.ts'
+import { appendChat, chatDir, chatLogPath, commitHistory, stageChat, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -1219,20 +1219,35 @@ test.each([
   {
     oversized: false,
     interrupted: false,
+    numbers: [
+      '16000',
+      '16001',
+    ],
   },
   {
     oversized: true,
     interrupted: false,
+    numbers: [
+      '15999',
+      '16000',
+      '16001',
+    ],
   },
   {
     oversized: true,
     interrupted: true,
+    numbers: [
+      '15999',
+      '16000',
+      '16001',
+    ],
   },
 ])(
   'appending to a long log keeps numbering and skips a recent repeat (oversized last line: $oversized, interrupted append: $interrupted)',
   async ({
     oversized,
     interrupted,
+    numbers,
   }) => {
     const titan = await othrys.titan()
     const directory = join(
@@ -1299,11 +1314,8 @@ test.each([
         '2',
       ],
     })
-    expect(page.lines.map((line: string) => line.split(' ')[0])).toEqual([
-      '16000',
-      '16001',
-    ])
-    expect(words({ output: page })[1]).toBe('a new entry')
+    expect(page.lines.map((line: string) => line.split(' ')[0])).toEqual(numbers)
+    expect(words({ output: page }).at(-1)).toBe('a new entry')
   },
 )
 
@@ -2063,5 +2075,272 @@ test.each([
       titanId,
       pointer: newLine.full,
     })).toBe(newText)
+  },
+)
+
+test(
+  'chat log pages count 50 messages while tools and markers ride along in both directions',
+  async () => {
+    const titan = await othrys.titan()
+    await prepareChatMigration({ titanId: titan.id })
+    const entries: ChatInput[] = Array.from(
+      { length: 115 },
+      (
+        _,
+        index,
+      ): ChatInput => ({
+        id: `paged-message-${index}`,
+        at: '2020-03-01T00:00:00.000Z',
+        kind: index % 2 === 0 ? 'owner' : 'agent',
+        text: `${index % 2 === 0 ? 'owner' : 'agent'} message ${index}`,
+      }),
+    )
+    entries.splice(
+      60,
+      0,
+      ...Array.from(
+        { length: 600 },
+        (
+          _,
+          index,
+        ): ChatInput => ({
+          id: `paged-tool-${index}`,
+          at: '2020-03-01T00:00:00.000Z',
+          kind: 'tool',
+          text: `Bash: step ${index}`,
+        }),
+      ),
+      {
+        id: 'paged-marker',
+        at: '2020-03-01T00:00:00.000Z',
+        kind: 'milestone',
+        text: 'Compacted within the task',
+      },
+    )
+    entries.unshift({
+      id: 'paged-head-marker',
+      at: '2020-03-01T00:00:00.000Z',
+      kind: 'milestone',
+      text: 'Session started',
+    })
+    entries.push({
+      id: 'paged-tail-marker',
+      at: '2020-03-01T00:00:00.000Z',
+      kind: 'milestone',
+      text: 'Saved memory after the last reply',
+    })
+    await appendChat({
+      titanId: titan.id,
+      entries,
+    })
+    const messages = ({ lines = [] }: { lines?: string[] }) => words({
+      output: {
+        lines: lines.filter(line => /^\d+ \S+ (owner|agent) /.test(line)),
+      },
+    })
+    const newest = await chat({ titan })
+    expect(messages(newest)).toHaveLength(50)
+    expect(messages(newest)[0]).toBe('agent message 65')
+    expect(messages(newest).at(-1)).toBe('owner message 114')
+    expect(words({ output: newest }).at(-1)).toBe('Saved memory after the last reply')
+    const middle = await chat({
+      titan,
+      args: [
+        '--before',
+        String(newest.older),
+      ],
+    })
+    expect(messages(middle)).toHaveLength(50)
+    expect(messages(middle)[0]).toBe('agent message 15')
+    expect(messages(middle).at(-1)).toBe('owner message 64')
+    expect(middle.lines.filter((line: string) => line.includes(' tool '))).toHaveLength(600)
+    expect(words({ output: middle })).toContain('Compacted within the task')
+    const oldest = await chat({
+      titan,
+      args: [
+        '--before',
+        String(middle.older),
+      ],
+    })
+    expect(messages(oldest)).toHaveLength(15)
+    expect(messages(oldest)[0]).toBe('owner message 0')
+    expect(messages(oldest).at(-1)).toBe('owner message 14')
+    expect(oldest.older).toBeUndefined()
+    const reverse = [
+      ...oldest.lines,
+      ...middle.lines,
+      ...newest.lines,
+    ]
+    expect(reverse).toHaveLength(718)
+    expect(new Set(reverse).size).toBe(718)
+    const first = await chat({
+      titan,
+      args: [
+        '--after',
+        '0',
+      ],
+    })
+    const second = await chat({
+      titan,
+      args: [
+        '--after',
+        String(first.newer),
+      ],
+    })
+    const last = await chat({
+      titan,
+      args: [
+        '--after',
+        String(second.newer),
+      ],
+    })
+    expect(messages(first)).toHaveLength(50)
+    expect(messages(second)).toHaveLength(50)
+    expect(messages(last)).toHaveLength(15)
+    expect(last.newer).toBeUndefined()
+    expect([
+      ...first.lines,
+      ...second.lines,
+      ...last.lines,
+    ]).toEqual(reverse)
+    const whole = await chat({
+      titan,
+      args: [
+        '--limit',
+        '115',
+      ],
+    })
+    expect(messages(whole)).toHaveLength(115)
+    expect(whole.older).toBeUndefined()
+    expect(whole.lines).toEqual(reverse)
+    const wholeForward = await chat({
+      titan,
+      args: [
+        '--after',
+        '0',
+        '--limit',
+        '115',
+      ],
+    })
+    expect(wholeForward.newer).toBeUndefined()
+    expect(wholeForward.lines).toEqual(reverse)
+
+    const throughTools = await chat({
+      titan,
+      args: [
+        '--after',
+        '0',
+        '--limit',
+        '60',
+      ],
+    })
+    expect(String(throughTools.newer)).toBe('662')
+    expect(words({ output: throughTools }).at(-1)).toBe('Compacted within the task')
+    const backThroughTools = await chat({
+      titan,
+      args: [
+        '--limit',
+        '55',
+      ],
+    })
+    expect(String(backThroughTools.older)).toBe('62')
+    expect(backThroughTools.lines[0]).toMatch(/^62 \S+ tool /)
+
+    for (const {
+      kind,
+      firstNumber,
+      secondNumber,
+      penultimateNumber,
+      lastNumber,
+    } of [
+        {
+          kind: 'tool',
+          firstNumber: '62',
+          secondNumber: '63',
+          penultimateNumber: '660',
+          lastNumber: '661',
+        },
+        {
+          kind: 'milestone',
+          firstNumber: '1',
+          secondNumber: '662',
+          penultimateNumber: '662',
+          lastNumber: '718',
+        },
+      ]) {
+      const back = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+        ],
+      })
+      expect(back.lines).toHaveLength(1)
+      expect(back.older).toBeDefined()
+      const backAgain = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+          '--before',
+          String(back.older),
+        ],
+      })
+      expect(backAgain.lines).toHaveLength(1)
+      expect(backAgain.lines[0]).not.toBe(back.lines[0])
+      const forward = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+          '--after',
+          '0',
+        ],
+      })
+      expect(forward.lines).toHaveLength(1)
+      expect(forward.newer).toBeDefined()
+      const forwardAgain = await chat({
+        titan,
+        args: [
+          '--limit',
+          '1',
+          '--kinds',
+          kind,
+          '--after',
+          String(forward.newer),
+        ],
+      })
+      expect(forwardAgain.lines).toHaveLength(1)
+      expect(forwardAgain.lines[0]).not.toBe(forward.lines[0])
+      expect(back.lines[0].split(' ')[0]).toBe(lastNumber)
+      expect(backAgain.lines[0].split(' ')[0]).toBe(penultimateNumber)
+      expect(forward.lines[0].split(' ')[0]).toBe(firstNumber)
+      expect(forwardAgain.lines[0].split(' ')[0]).toBe(secondNumber)
+    }
+
+    const beforeTools = reverse.find(line => line.endsWith('owner message 58'))?.split(' ')[0]
+    expect.assert(beforeTools)
+    const mixed = await chat({
+      titan,
+      args: [
+        '--limit',
+        '2',
+        '--kinds',
+        'owner,tool',
+        '--after',
+        beforeTools,
+      ],
+    })
+    expect(messages(mixed)).toEqual([
+      'owner message 60',
+      'owner message 62',
+    ])
+    expect(mixed.lines.filter((line: string) => line.includes(' tool '))).toHaveLength(600)
   },
 )

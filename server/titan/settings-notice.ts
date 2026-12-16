@@ -7,21 +7,17 @@ import { titanConfig } from './config.ts'
 
 const NOTICE_LENGTH = 180
 
-export async function settingsNotice({
+export async function titanNotice({
   titanId,
-  meta,
-  changeId,
+  id,
+  at,
   text,
 }: {
   titanId: string
-  meta: Meta
-  changeId: string
+  id: string
+  at: string
   text: string
 }): Promise<void> {
-  if (!titanActor({ actor: meta.actor })) {
-    return
-  }
-
   await withWriter({
     titanId,
     fn: ({ writer }) => {
@@ -29,8 +25,8 @@ export async function settingsNotice({
         state: writer.state,
         cardId: TITAN_CARD,
         meta: {
-          id: `settings:${changeId}`,
-          at: meta.at,
+          id,
+          at,
           actor: 'othrys',
         },
         change: {
@@ -56,5 +52,28 @@ export async function settingsNotice({
         writer.append({ event: decision.event })
       }
     },
+  })
+}
+
+export async function settingsNotice({
+  titanId,
+  meta,
+  changeId,
+  text,
+}: {
+  titanId: string
+  meta: Meta
+  changeId: string
+  text: string
+}): Promise<void> {
+  if (!titanActor({ actor: meta.actor })) {
+    return
+  }
+
+  await titanNotice({
+    titanId,
+    id: `settings:${changeId}`,
+    at: meta.at,
+    text,
   })
 }

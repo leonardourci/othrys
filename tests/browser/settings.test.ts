@@ -9,14 +9,14 @@ beforeAll(async () => {
 })
 
 test(
-  'changing the upgrade channel saves the selection and includes it under Changed',
+  'changing the upgrade channel saves the selection',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
     const channel = page.getByRole(
       'radiogroup',
       { name: 'Upgrade channel' },
@@ -52,15 +52,6 @@ test(
       check: () => othrys.home().settings.settings.upgradeChannel === 'canary',
     })
     await search.clear()
-    const changed = page.getByRole(
-      'navigation',
-      { name: 'Settings sections' },
-    )
-      .getByRole(
-        'button',
-        { name: /^Changed/ },
-      )
-    await changed.click()
     await channel.getByRole(
       'radio',
       { name: 'Stable' },
@@ -69,7 +60,6 @@ test(
       what: 'upgrade channel to save as stable',
       check: () => othrys.home().settings.settings.upgradeChannel === 'stable',
     })
-    await channel.waitFor({ state: 'hidden' })
   },
 )
 
@@ -311,6 +301,454 @@ test(
           await field.press('Tab')
           await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
         }
+      }
+    }
+  },
+)
+
+test(
+  'Settings shows one section at a time with its own link, reopens on the last one, and lists sections first on a phone',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const base = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/`
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    const focus = page.getByRole(
+      'switch',
+      { name: 'Focus mode' },
+    )
+
+    await page.goto(base)
+    await page.getByRole(
+      'region',
+      {
+        name: 'Titans',
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      { name: /^Remove / },
+    )
+      .first()
+      .waitFor({ state: 'visible' })
+
+    await page.goto(`${base}appearance/`)
+    await theme.waitFor({ state: 'visible' })
+    expect(await focus.count()).toBe(0)
+
+    await page.goto(base)
+    await theme.waitFor({ state: 'visible' })
+
+    const otherTab = await page.context().newPage()
+    await otherTab.goto(`${base}cards/`)
+    await otherTab.getByRole(
+      'switch',
+      { name: 'Focus mode' },
+    ).waitFor({ state: 'visible' })
+    await otherTab.close()
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('focus mode')
+    await focus.waitFor({ state: 'visible' })
+    await search.clear()
+    await theme.waitFor({ state: 'visible' })
+
+    await sections.getByRole(
+      'button',
+      { name: 'Appearance' },
+    ).click()
+    await page.waitForURL(`${base}appearance/`)
+    await sections.getByRole(
+      'button',
+      { name: 'Cards and chat' },
+    ).click()
+    await focus.waitFor({ state: 'visible' })
+    await theme.waitFor({ state: 'hidden' })
+    expect(page.url()).toBe(`${base}cards/`)
+
+    await page.reload()
+    await focus.waitFor({ state: 'visible' })
+
+    await search.fill('focus mode')
+    await theme.waitFor({ state: 'hidden' })
+    await page.goBack()
+    await theme.waitFor({ state: 'visible' })
+    expect(await search.inputValue()).toBe('')
+    await page.goForward()
+    await focus.waitFor({ state: 'visible' })
+
+    await page.goto(base)
+    await focus.waitFor({ state: 'visible' })
+
+    await page.setViewportSize({
+      width: 390,
+      height: 800,
+    })
+    await page.goto(base)
+    const appearance = sections.getByRole(
+      'button',
+      {
+        name: 'Appearance',
+        exact: true,
+      },
+    )
+    await appearance.waitFor({ state: 'visible' })
+    await focus.waitFor({ state: 'hidden' })
+
+    await appearance.click()
+    await theme.waitFor({ state: 'visible' })
+    await sections.waitFor({ state: 'hidden' })
+    await page.getByRole(
+      'button',
+      { name: 'Back to Settings' },
+    ).click()
+    await sections.waitFor({ state: 'visible' })
+    await theme.waitFor({ state: 'hidden' })
+
+    await search.pressSequentially('focus mode')
+    expect(await search.inputValue()).toBe('focus mode')
+    await focus.waitFor({ state: 'visible' })
+    await page.getByRole(
+      'button',
+      { name: 'Back to Settings' },
+    ).click()
+    await appearance.waitFor({ state: 'visible' })
+    expect(await search.inputValue()).toBe('')
+    await focus.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'resets ask before going back to the default, and Reset all leaves once nothing differs',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const resetAll = page.getByRole(
+      'button',
+      { name: /^Reset all/ },
+    )
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    await theme.waitFor({ state: 'visible' })
+
+    await theme.getByRole(
+      'radio',
+      { name: 'Dark' },
+    ).click()
+    await resetAll.waitFor({ state: 'visible' })
+
+    const resetTheme = page.getByRole(
+      'button',
+      {
+        name: 'Reset to default (system)',
+        exact: true,
+      },
+    )
+    await resetTheme.click()
+    await page.getByText('It goes back to its default: system.').waitFor({ state: 'visible' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Keep',
+        exact: true,
+      },
+    ).click()
+    await theme.getByRole(
+      'radio',
+      {
+        name: 'Dark',
+        checked: true,
+      },
+    ).waitFor({ state: 'visible' })
+
+    const system = theme.getByRole(
+      'radio',
+      {
+        name: 'System',
+        checked: true,
+      },
+    )
+    await resetTheme.click()
+    await page.getByRole('dialog').getByRole(
+      'button',
+      {
+        name: 'Reset',
+        exact: true,
+      },
+    )
+      .click()
+    await system.waitFor({ state: 'visible' })
+
+    await theme.getByRole(
+      'radio',
+      { name: 'Dark' },
+    ).click()
+    await resetAll.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    await resetTheme.waitFor({ state: 'visible' })
+    await resetAll.click()
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Reset all',
+        exact: true,
+      },
+    ).click()
+    await system.waitFor({ state: 'visible' })
+    await resetAll.waitFor({ state: 'hidden' })
+
+    const layout = () => titan.owner({
+      args: [
+        'layout',
+        'show',
+      ],
+    })
+    const defaultWidth = (await layout()).defaults.titan
+    const savedWidth = defaultWidth + 40
+    await titan.owner({
+      args: [
+        'titan',
+        'resize',
+        '--width',
+        String(savedWidth),
+      ],
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Layout',
+        exact: true,
+      },
+    ).click()
+    const resetWidths = page.getByRole(
+      'button',
+      { name: 'Reset widths in every Titan' },
+    )
+    await resetWidths.click()
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    expect((await layout()).widths.titan).toBe(savedWidth)
+    await resetWidths.click()
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Reset',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(async () => (await layout()).widths.titan).toBe(defaultWidth)
+  },
+)
+
+test(
+  'changing only a Mac app setting shows Reset all, and resetting restores it',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/about/`)
+    const updates = page.getByRole(
+      'switch',
+      { name: 'Automatic Mac app updates' },
+    )
+    await updates.waitFor({ state: 'visible' })
+
+    const resetAll = page.getByRole(
+      'button',
+      { name: /^Reset all/ },
+    )
+
+    if (await resetAll.isVisible()) {
+      await resetAll.click()
+      await page.getByRole('dialog').getByRole(
+        'button',
+        {
+          name: 'Reset all',
+          exact: true,
+        },
+      )
+        .click()
+      await resetAll.waitFor({ state: 'hidden' })
+    }
+
+    await updates.click()
+    await until({
+      what: 'Mac updates to save as on',
+      check: () => othrys.home().settings.settings.desktopUpdates,
+    })
+    await resetAll.waitFor({ state: 'visible' })
+    await page.locator(
+      '.setting-row',
+      { has: updates },
+    )
+      .getByRole(
+        'button',
+        { name: /^Reset to default/ },
+      )
+      .click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Reset',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'Mac updates to reset to off',
+      check: () => !othrys.home().settings.settings.desktopUpdates,
+    })
+    await resetAll.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'search groups section and description matches, and clearing returns to the previous section',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const theme = page.getByRole(
+      'radiogroup',
+      { name: 'Theme' },
+    )
+    await theme.waitFor({ state: 'visible' })
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.fill('access')
+    await page.getByRole(
+      'region',
+      {
+        name: 'Access',
+        exact: true,
+      },
+    ).getByText(
+      'Allowed host names',
+      { exact: true },
+    )
+      .waitFor({ state: 'visible' })
+    await page.getByRole(
+      'region',
+      {
+        name: 'Titans',
+        exact: true,
+      },
+    ).getByText(
+      'Model and effort',
+      { exact: true },
+    )
+      .waitFor({ state: 'visible' })
+
+    await search.fill('Debugging')
+    const debugging = page.getByRole(
+      'region',
+      { name: 'Debugging Othrys' },
+    )
+
+    for (const label of [
+      'Logging',
+      'Keep logs for',
+      'Log size limit',
+    ]) {
+      await debugging.getByText(
+        label,
+        { exact: true },
+      ).waitFor({ state: 'visible' })
+    }
+
+    await theme.waitFor({ state: 'hidden' })
+
+    await search.clear()
+    await theme.waitFor({ state: 'visible' })
+    await page.getByText(
+      'Log size limit',
+      { exact: true },
+    ).waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'the search count stays on the input’s line for one match, many matches and none, and highlights only the matched word',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/settings/appearance/`)
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    await search.waitFor({ state: 'visible' })
+    const searchBar = page.getByRole(
+      'search',
+      { name: 'Search settings' },
+    )
+
+    for (const [
+      query,
+      text,
+    ] of [
+        [
+          'dark',
+          /^1 match$/,
+        ],
+        [
+          'd',
+          /^\d\d matches$/,
+        ],
+        [
+          'zzzz',
+          /^0 matches$/,
+        ],
+      ] as const) {
+      await search.fill(query)
+      const count = searchBar.getByText(text)
+      await count.waitFor({ state: 'visible' })
+      const field = await search.boundingBox()
+      const status = await count.boundingBox()
+
+      if (!field || !status) {
+        throw new Error(`Missing search input or count for "${query}"`)
+      }
+
+      expect(status.y).toBeGreaterThanOrEqual(field.y - 2)
+      expect(status.y + status.height).toBeLessThanOrEqual(field.y + field.height + 2)
+      expect(status.x).toBeGreaterThanOrEqual(field.x + field.width)
+
+      if (query === 'dark') {
+        expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
       }
     }
   },
