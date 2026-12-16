@@ -105,6 +105,23 @@ if (args[0] === 'api') {
   ) : undefined
   const evidence = evidenceFile && existsSync(evidenceFile) ? read({ file: evidenceFile }) : {}
   const queued = /pullRequest\(number:(\d+)\)/.exec(query)
+  const releases = /^\/repos\/([^/]+\/[^/]+)\/releases(?:\/(latest|tags\/[^/?]+))?(?:\?.*)?$/.exec(route ?? '')
+
+  if (releases) {
+    const all = read({
+      file: join(
+        root,
+        releases[1],
+        'releases.json',
+      ),
+    })
+    const tag = releases[2]?.replace(
+      'tags/',
+      '',
+    )
+    payload({ value: releases[2] === 'latest' ? all[0] : tag ? all.find(release => release.tag_name === tag) : all })
+    process.exit(0)
+  }
 
   if (pulls) {
     const file = join(
