@@ -454,11 +454,11 @@ test(
 )
 
 test.each([
-  false,
-  true,
+  { withSnapshot: false },
+  { withSnapshot: true },
 ])(
-  'a byte-identical task with a corrupt interior record blocks the switch (snapshot present: %s)',
-  withSnapshot => {
+  'a byte-identical task with a corrupt interior record blocks the switch (snapshot present: $withSnapshot)',
+  ({ withSnapshot }) => {
     const home = oldHome()
     const log = join(
       home,
@@ -574,11 +574,11 @@ test(
 )
 
 test.each([
-  'worker.log',
-  'activity.log',
+  { name: 'worker.log' },
+  { name: 'activity.log' },
 ])(
-  'migration and cleanup preserve the original when the copied %s is missing',
-  name => {
+  'migration and cleanup preserve the original when the copied $name is missing',
+  ({ name }) => {
     const home = oldHome()
     const original = join(
       home,

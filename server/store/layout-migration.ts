@@ -448,7 +448,9 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
         name,
       )
 
-      if (existsSync(original) && (!existsSync(copy) || sha({ path: original }) !== sha({ path: copy }))) {
+      const copied = existsSync(copy) && sha({ path: original }) === sha({ path: copy })
+
+      if (existsSync(original) && !copied) {
         problems.push(`${item.task}: ${name} is not an exact copy`)
       }
     }
