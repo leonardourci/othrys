@@ -11,6 +11,11 @@ import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
+// A file already written with the same text is checked on disk again only this often, so a pass that changes nothing
+// makes no file calls; a deleted or edited file is put back by the next sweep or by the next change to its card.
+const VERIFY_EVERY_MS = 60_000
+const verifiedAt = new WeakMap<Map<string, string>, number>()
+
 function taskStateText({
   card,
   ...context
@@ -72,23 +77,22 @@ export function* writeTaskStateSteps({
   }
   const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
 
+  const now = Date.now()
+  const sweep = now - (verifiedAt.get(written) ?? 0) >= VERIFY_EVERY_MS
+
+  if (sweep) {
+    verifiedAt.set(
+      written,
+      now,
+    )
+  }
+
   for (const card of cards) {
     yield
 
     if (card.id === TITAN_CARD) {
       continue
     }
-
-    const folder = taskFiles({
-      home,
-      titan,
-      task: card.id,
-    })
-
-    const path = join(
-      folder,
-      STATE_FILE,
-    )
 
     try {
       const text = taskStateText({
@@ -97,13 +101,24 @@ export function* writeTaskStateSteps({
         queued,
         sessionsWithWorkingChild,
       })
+      const previous = written.get(card.id)
 
+      if (!sweep && previous === text) {
+        continue
+      }
+
+      const path = join(
+        taskFiles({
+          home,
+          titan,
+          task: card.id,
+        }),
+        STATE_FILE,
+      )
       const current = lstatSync(
         path,
         { throwIfNoEntry: false },
       )
-
-      const previous = written.get(card.id)
       const unchanged = current?.isFile()
         && (previous === undefined ? matchesTaskState({
           path,
