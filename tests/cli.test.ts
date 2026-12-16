@@ -111,9 +111,15 @@ describe(
           'public-unstarted-1',
           '--title',
           'Public unstarted',
+          '--json',
         ]
-        expect((await run({ args })).status).toBe(0)
-        expect((await run({ args })).status).toBe(0)
+        const first = await run({ args })
+        expect(first.status).toBe(0)
+        const receipt = parsed(first)
+        expect(receipt.task).toEqual(expect.any(String))
+        const replay = await run({ args })
+        expect(replay.status).toBe(0)
+        expect(parsed(replay).task).toBe(receipt.task)
         expect((await titan.task({ key: 'public-unstarted' })).status).toBe('not started, no reason given')
       },
     )
