@@ -3,6 +3,8 @@
 /* Bundled fonts use the SIL Open Font License (see each folder's OFL.txt). */
 @font-face { font-family: "GFS Neohellenic"; src: url("/fonts/gfs-neohellenic/GFSNeohellenic.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "GFS Neohellenic"; src: url("/fonts/gfs-neohellenic/GFSNeohellenicBold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Italic-Variable.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono/JetBrainsMono-Variable.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
 @theme {
   --spacing: .25rem;
@@ -67,7 +69,7 @@
   --color-column-needs-you: #72500e;
   --color-card-label-base: #ffffff;
   --card-surface-opacity: 100%;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-sans: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-brand: "GFS Neohellenic", sans-serif;
   --font-chat: var(--font-sans);
@@ -328,8 +330,10 @@ button:disabled {
   @apply opacity-45 cursor-default; }
 a {
   @apply text-inherit no-underline; }
-a:hover {
-  @apply underline; }
+@media (hover: hover) {
+  a:hover {
+    @apply underline; }
+}
 svg {
   @apply shrink-0; }
 code, pre {
@@ -413,7 +417,8 @@ kbd {
 
 @supports not selector(::-webkit-scrollbar) {
   .thread { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .thread:is(:hover, .scrolling) { scrollbar-color: var(--color-control) transparent; }
+  .thread.scrolling { scrollbar-color: var(--color-control) transparent; }
+  @media (hover: hover) { .thread:hover { scrollbar-color: var(--color-control) transparent; } }
 }
 
 .thread::-webkit-scrollbar { width: var(--spacing); height: var(--spacing); }
@@ -422,7 +427,8 @@ kbd {
 
 .thread::-webkit-scrollbar-thumb { background: transparent; border-radius: var(--radius-sm); }
 
-.thread:is(:hover, .scrolling)::-webkit-scrollbar-thumb { background: var(--color-control); }
+.thread.scrolling::-webkit-scrollbar-thumb { background: var(--color-control); }
+@media (hover: hover) { .thread:hover::-webkit-scrollbar-thumb { background: var(--color-control); } }
 [data-label-color="slate"] { --label-color: var(--color-slate); }
 [data-label-color="blue"] { --label-color: var(--color-blue); }
 [data-label-color="gold"] { --label-color: var(--color-gold); }

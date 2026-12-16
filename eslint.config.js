@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import changedFiles from './eslint/changed-files.js'
 import itemNewline from './eslint/item-newline.js'
 import nativeUi from './eslint/native-ui.js'
 import objectParams from './eslint/object-params.js'
@@ -11,7 +12,29 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
 const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for ui/src/.'
 
+const ICON_PACKAGES = /^(?!@tabler\u002ficons-react(?:\u002f|$))(?:lucide(?:-react)?|phosphor-react|react-feather|@fortawesome|(?![.#])[^\u002f]*icon[^\u002f]*|@[^\u002f]+\u002f[^\u002f]*icon[^\u002f]*)/
+const ICON_LIBRARIES = new RegExp(`${ICON_PACKAGES.source}(?:\\u002f|$)`)
+const ICON_SUBPATH = new RegExp(`${ICON_PACKAGES.source}\\u002f`)
+const ICON_MESSAGE = 'Use Tabler and identity icons from #web-shared/icons.tsx instead of another icon library.'
+const ICON_IMPORT = {
+  regex: ICON_LIBRARIES.source,
+  message: ICON_MESSAGE,
+}
+const ICON_TEMPLATE = `:matches([expressions.length=0][quasis.0.value.cooked=${ICON_LIBRARIES}], [quasis.0.value.cooked=${ICON_SUBPATH}])`
+const LAZY_ICON_IMPORT = {
+  selector: [
+    `ImportExpression[source.value=${ICON_LIBRARIES}]`,
+    `ImportExpression > TemplateLiteral.source${ICON_TEMPLATE}`,
+    `CallExpression[callee.name="require"][arguments.0.value=${ICON_LIBRARIES}]`,
+    `CallExpression[callee.name="require"] > TemplateLiteral.arguments:first-child${ICON_TEMPLATE}`,
+    `TSImportType[argument.literal.value=${ICON_LIBRARIES}]`,
+    `TSExternalModuleReference[expression.value=${ICON_LIBRARIES}]`,
+  ].join(', '),
+  message: ICON_MESSAGE,
+}
+
 const IMPORT_RESTRICTIONS = [
+  LAZY_ICON_IMPORT,
   {
     selector: `ImportExpression[source.value=${OTHER_FOLDER}]`,
     message: USE_ALIASES,
@@ -27,6 +50,13 @@ const STYLED_WEB = ['ui/**/*.{ts,tsx}']
 // Chat rebuild removes this temporary styling exception and its scoped file list.
 const CHAT_STYLES = ['ui/src/titan/**/*.{ts,tsx}']
 
+const CHANGED_UI_FILES = changedFiles()
+const isChanged = CHANGED_UI_FILES.has.bind(CHANGED_UI_FILES)
+
+const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'
+const PALETTE_COLOR = `(?:(?:${PALETTE})-\\d+|white|black)`
+const COLOR_UTILITIES = 'bg|text|border|border-[xytblrse]|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|divide|accent|caret|decoration|shadow|inset-shadow|drop-shadow|text-shadow|placeholder'
+
 const FIXED_STYLE_VALUE = ':matches([value.type="Literal"], [value.type="UnaryExpression"][value.argument.type="Literal"], [value.type="TemplateLiteral"][value.expressions.length=0])'
 const STYLE_RESTRICTIONS = [
   {
@@ -38,6 +68,69 @@ const STYLE_RESTRICTIONS = [
     message: 'Fixed values belong in the theme or a shared component; runtimeStyle accepts computed values only.',
   },
 ]
+
+const CLASS_SELECTORS = {
+  extends: [
+    {
+      kind: 'variable',
+      name: '.*',
+      match: [
+        { type: 'strings' },
+        { type: 'objectValues' },
+      ],
+    },
+  ],
+}
+
+const ARBITRARY_CLASSES = [
+  {
+    pattern: '(?:^|:)!?(?:[a-zA-Z0-9-]+-\\[.*\\]|\\[[a-zA-Z0-9_-]+:.+\\])(?:/[^:]+)?!?$',
+    message: 'Use a theme token or a shared utility instead of an arbitrary value.',
+  },
+  {
+    pattern: '/\\[(?:.*\\]!?|[^\\[\\]]*)$',
+    message: 'Use a theme token or a shared utility instead of an arbitrary value.',
+  },
+  {
+    pattern: '(?:^|:)!?(?:[a-zA-Z0-9-]+-\\[[^\\[\\]]*|\\[[a-zA-Z0-9_-]+:[^\\[\\]]*)$',
+    message: 'Keep class names complete; computed values belong in runtimeStyle.',
+  },
+]
+
+const STANDARD_CLASSES = [
+  {
+    pattern: '(?:^|:)!?font-(?:thin|extralight|light|semibold|extrabold|black|label|\\((?:number|weight):[^)]+\\))!?$',
+    message: 'Use one of the three weights: font-normal, font-medium or font-bold.',
+  },
+  {
+    pattern: '(?:^|:)!?text-(?:xs|sm|base|lg|xl|[2-9]xl|\\(length:[^)]+\\))(?:/.+)?!?$',
+    message: 'Use a size from the type scale: text-meta, text-ui, text-code, text-chat, text-pane or text-workspace.',
+  },
+  {
+    pattern: `(?:^|:)!?(?:${COLOR_UTILITIES})-(?:${PALETTE_COLOR}|\\((?:color:)?--color-${PALETTE_COLOR}\\))(?:/.+)?!?$`,
+    message: 'Use a color token from the theme, not a Tailwind palette color.',
+  },
+  {
+    pattern: '(?:^|:)!?(?:duration-(?!base!?$)|delay-|ease-(?!ui!?$)).+$',
+    message: 'Every transition uses the theme duration and easing: duration-base and ease-ui, or the defaults.',
+  },
+]
+
+const HOVER_HANDLER = /^on(?:Mouse.*|Pointer(?:Enter|Over)(?:Capture)?)$/
+const HOVER_RESTRICTION = {
+  selector: [
+    `JSXAttribute[name.name=${HOVER_HANDLER}]`,
+    `JSXSpreadAttribute > ObjectExpression > Property:matches([computed=false][key.name=${HOVER_HANDLER}], [key.value=${HOVER_HANDLER}])`,
+  ].join(', '),
+  message: 'Use hover: for hover styles and keep every action reachable by tap.',
+}
+
+const DOM_STYLE_RESTRICTION = {
+  selector: 'MemberExpression:matches([property.name="style"], [computed=true][property.value="style"])',
+  message: 'Use classes for fixed values and applyRuntimeStyle for computed DOM geometry.',
+}
+
+const RUNTIME_STYLE = 'ui/src/shared/ui/runtime-style.ts'
 
 export default tseslint.config(
   {
@@ -105,32 +198,8 @@ export default tseslint.config(
       'better-tailwindcss/no-restricted-classes': [
         'error',
         {
-          selectors: {
-            extends: [
-              {
-                kind: 'variable',
-                name: '.*',
-                match: [
-                  { type: 'strings' },
-                  { type: 'objectValues' },
-                ],
-              },
-            ],
-          },
-          restrict: [
-            {
-              pattern: '(?:^|:)!?(?:[a-zA-Z0-9-]+-\\[.*\\]|\\[[a-zA-Z0-9_-]+:.+\\])(?:/[^:]+)?!?$',
-              message: 'Use a theme token or a shared utility instead of an arbitrary value.',
-            },
-            {
-              pattern: '/\\[(?:.*\\]!?|[^\\[\\]]*)$',
-              message: 'Use a theme token or a shared utility instead of an arbitrary value.',
-            },
-            {
-              pattern: '(?:^|:)!?(?:[a-zA-Z0-9-]+-\\[[^\\[\\]]*|\\[[a-zA-Z0-9_-]+:[^\\[\\]]*)$',
-              message: 'Keep class names complete; computed values belong in runtimeStyle.',
-            },
-          ],
+          selectors: CLASS_SELECTORS,
+          restrict: ARBITRARY_CLASSES,
         },
       ],
     },
@@ -148,6 +217,14 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
+      'no-restricted-syntax': [
+        'error',
+        LAZY_ICON_IMPORT,
+      ],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [ICON_IMPORT] },
+      ],
       'othrys/object-params': 'error',
       'curly': [
         'error',
@@ -378,6 +455,7 @@ export default tseslint.config(
               regex: OTHER_FOLDER.source,
               message: USE_ALIASES,
             },
+            ICON_IMPORT,
           ],
         },
       ],
@@ -402,17 +480,14 @@ export default tseslint.config(
     files: STYLED_WEB,
     ignores: [
       ...CHAT_STYLES,
-      'ui/src/shared/ui/runtime-style.ts',
+      RUNTIME_STYLE,
     ],
     rules: {
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
-        {
-          selector: 'MemberExpression:matches([property.name="style"], [computed=true][property.value="style"])',
-          message: 'Use classes for fixed values and applyRuntimeStyle for computed DOM geometry.',
-        },
+        DOM_STYLE_RESTRICTION,
       ],
     },
   },
@@ -421,6 +496,50 @@ export default tseslint.config(
     rules: {
       'no-alert': 'error',
       'othrys/native-ui': 'error',
+    },
+  },
+  {
+    files: [
+      [
+        ...STYLED_WEB,
+        isChanged,
+      ],
+    ],
+    ignores: CHAT_STYLES,
+    rules: {
+      'better-tailwindcss/no-restricted-classes': [
+        'error',
+        {
+          selectors: CLASS_SELECTORS,
+          restrict: [
+            ...ARBITRARY_CLASSES,
+            ...STANDARD_CLASSES,
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...STYLE_RESTRICTIONS,
+        DOM_STYLE_RESTRICTION,
+        HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [
+      [
+        RUNTIME_STYLE,
+        isChanged,
+      ],
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...STYLE_RESTRICTIONS,
+        HOVER_RESTRICTION,
+      ],
     },
   },
 )
