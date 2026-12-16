@@ -101,26 +101,51 @@ describe(
     it(
       'saves a task without a worker through the public create command and replays it without a second card',
       async () => {
+        const folder = titan.folder({ name: 'deferred-project' })
+        await titan.owner({
+          args: [
+            'project',
+            'add',
+            folder,
+          ],
+        })
         const args = [
           'task',
           'create',
           '--no-start',
-          '--key',
-          'public-unstarted',
           '--event-id',
           'public-unstarted-1',
           '--title',
           'Public unstarted',
+          '--brief',
+          'Review the export settings',
+          '--project',
+          folder,
           '--json',
         ]
         const first = await run({ args })
         expect(first.status).toBe(0)
         const receipt = parsed(first)
-        expect(receipt.task).toEqual(expect.any(String))
+        expect(receipt).toMatchObject({
+          task: expect.any(String),
+          launch: 'not started',
+        })
         const replay = await run({ args })
         expect(replay.status).toBe(0)
         expect(parsed(replay).task).toBe(receipt.task)
-        expect((await titan.task({ key: 'public-unstarted' })).status).toBe('not started, no reason given')
+        expect(await titan.task({ key: receipt.task })).toMatchObject({
+          title: 'Public unstarted',
+          project: 'deferred-project',
+          status: 'not started, no reason given',
+        })
+        const brief = join(
+          taskFolder({ task: receipt.task }),
+          'brief.md',
+        )
+        expect(readFileSync(
+          brief,
+          'utf8',
+        )).toContain('Review the export settings')
       },
     )
 
