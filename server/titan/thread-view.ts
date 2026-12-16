@@ -174,16 +174,6 @@ export function createTitanThreadView({
           id,
           entries.map(entry => replace({ entry })),
         ])),
-        timings: Object.fromEntries(Object.entries(conversation.timings).map(([
-          id,
-          timing,
-        ]) => [
-          id,
-          {
-            ...timing,
-            reply: texts.get(id) ?? timing.reply,
-          },
-        ])),
       },
     }
 

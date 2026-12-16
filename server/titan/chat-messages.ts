@@ -42,10 +42,8 @@ export const ownMessage = ({ entry }: { entry: ThreadEntry }) =>
 export interface TurnTiming {
   start: string
   end: string
-  reply: string
   // The task the reply opens with when its words don't mention it.
   task?: string
-  latest: boolean
 }
 
 // Quiet reply prefixes hide only while text is streaming.

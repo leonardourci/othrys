@@ -346,9 +346,7 @@ export function titanConversation({
         {
           start,
           end: last.at,
-          reply: last.text,
           task: leadingTask({ entry: last }),
-          latest: false,
         },
       )
     }
@@ -427,12 +425,6 @@ export function titanConversation({
     first,
     second,
   }))
-
-  const latest = [...timings.values()].at(-1)
-
-  if (latest) {
-    latest.latest = true
-  }
 
   return {
     entries,
