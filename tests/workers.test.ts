@@ -1,5 +1,5 @@
 import { taskFolder } from './setup/task-folder.ts'
-import { editSettings } from './setup/settings-file.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { othrysHome } from '#store/paths.ts'
 import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
@@ -5615,6 +5615,134 @@ test(
     await until({
       what: 'the card to show the dispatch',
       check: () => taskStateText({ task }).includes('agent: harness default model, effort medium, account claude:test, level hard'),
+    })
+  },
+)
+
+test(
+  'a level runs its first usable model even when a later one ranks higher, and moves to the next model when the first has no quota',
+  async () => {
+    const titan = await othrys.titan()
+    const levels = savedSettings().dispatch.levels
+    const root = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+    )
+    const claude = join(
+      root,
+      'claude-login',
+    )
+    const codex = join(
+      root,
+      'codex-login',
+    )
+    const mark = ({
+      login,
+      name,
+      text,
+    }: {
+      login: string
+      name: string
+      text: string
+    }) => writeFileSync(
+      join(
+        login,
+        name,
+      ),
+      text,
+    )
+    onTestFinished(() => {
+      for (const login of [
+        claude,
+        codex,
+      ]) {
+        for (const name of [
+          'percent',
+          'priority',
+        ]) {
+          rmSync(
+            join(
+              login,
+              name,
+            ),
+            { force: true },
+          )
+        }
+      }
+
+      rmSync(
+        join(
+          othrysHome(),
+          'runtime',
+          'quota',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      editSettings({
+        change: ({ document }) => {
+          document.dispatch.levels = levels
+        },
+      })
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          ...levels,
+          hard: {
+            when: 'hard work',
+            effort: 'medium',
+            models: [
+              { harness: 'claude' },
+              { harness: 'codex' },
+            ],
+          },
+        }
+      },
+    })
+    mark({
+      login: codex,
+      name: 'percent',
+      text: '90',
+    })
+    mark({
+      login: codex,
+      name: 'priority',
+      text: '9',
+    })
+    const levelStart = async ({ key }: { key: string }) => {
+      const made = await createdTask({
+        titan,
+        key,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+          '--level',
+          'hard',
+        ],
+      })
+
+      return made
+    }
+
+    const first = await levelStart({ key: 'first-model' })
+    expect((await titan.agent({ cwd: first.folder })).provider).toBe('claude')
+
+    mark({
+      login: claude,
+      name: 'percent',
+      text: '0',
+    })
+    const next = await levelStart({ key: 'next-model' })
+    expect((await titan.agent({ cwd: next.folder })).provider).toBe('codex')
+    await until({
+      what: 'the card to name the account that had no quota',
+      check: () => taskStateText({ task: next.task }).includes('skipped: claude:test (quota exhausted)'),
     })
   },
 )

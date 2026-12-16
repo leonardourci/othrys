@@ -171,6 +171,27 @@ describe(
         expect(parsed(created)).toMatchObject({ launch: 'started' })
         await titan.agent({ cwd: titan.folder({ name: 'public-level' }) })
 
+        const unleveled = await run({
+          args: [
+            'task',
+            'create',
+            '--key',
+            'public-unleveled',
+            '--title',
+            'Public unleveled',
+            '--folder',
+            titan.folder({ name: 'public-unleveled' }),
+            '--json',
+          ],
+        })
+        expect(unleveled.status).toBe(0)
+        expect(parsed(unleveled)).toMatchObject({
+          launch: 'not started',
+          code: 'VALIDATION_ERROR',
+          blocker: 'missing level for dispatch',
+          help: expect.arrayContaining([expect.stringContaining('--level simple, medium, hard, premium')]),
+        })
+
         await titan.owner({
           args: [
             'task',

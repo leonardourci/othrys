@@ -350,8 +350,10 @@ export function startCandidates({
     rule,
     level,
   })
+  const unknownLevel = level !== undefined && !list
+  const listDecides = !harness && !override?.model
 
-  if ((level !== undefined && !list) || (!harness && !override?.model)) {
+  if (unknownLevel || listDecides) {
     return list
   }
 
@@ -603,6 +605,7 @@ async function chooseCandidate({
 
   harness = harness ?? requested?.provider
   const label = level ?? rule ?? 'default'
+  const takesFirstUsable = level !== undefined && !ownerOverride
   const use = titanUse({ titanId })
 
   if (override?.account && requested && !allowed({
@@ -626,15 +629,19 @@ async function chooseCandidate({
     offers,
   })
 
-  if (!candidates) {
-    throw new TitanError(level === undefined ? {
-      message: `no heads dispatch rule ${label}`,
-      code: 'NOT_FOUND',
-      help: ['Run `othrys rule list`; Titan must choose a rule for the task'],
-    } : {
+  if (!candidates && level !== undefined) {
+    throw new TitanError({
       message: `no dispatch level ${level}`,
       code: 'NOT_FOUND',
       help: [`Configured levels: ${Object.keys(dispatch.levels ?? {}).join(', ') || 'none'}; add one to dispatch.levels in settings.json`],
+    })
+  }
+
+  if (!candidates) {
+    throw new TitanError({
+      message: `no heads dispatch rule ${label}`,
+      code: 'NOT_FOUND',
+      help: ['Run `othrys rule list`; Titan must choose a rule for the task'],
     })
   }
 
@@ -836,7 +843,7 @@ async function chooseCandidate({
       break
     }
 
-    if (level !== undefined && !ownerOverride && choices.length) {
+    if (takesFirstUsable && choices.length) {
       break
     }
   }
@@ -864,7 +871,7 @@ async function chooseCandidate({
   }
 
   const chosen = (best ?? tied[0]!).choice
-  const how = level !== undefined && !ownerOverride ? 'first usable model' : howChosen({
+  const how = takesFirstUsable ? 'first usable model' : howChosen({
     ownerOverride,
     tied: tied.length,
     best: best?.priority,
