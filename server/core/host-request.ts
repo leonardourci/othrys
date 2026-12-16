@@ -161,6 +161,7 @@ async function hostRequestUnlocked({
         value: body.dispatch,
         config: effectiveDispatch(),
         project,
+        titanId: host.titanId,
       })
 
       if (dispatch.ownerOverride || dispatch.candidate.account) {

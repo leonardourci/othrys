@@ -150,6 +150,70 @@ describe(
     )
 
     it(
+      'starts a worker on a level through the public create and start commands and names the missing level',
+      async () => {
+        const created = await run({
+          args: [
+            'task',
+            'create',
+            '--level',
+            'hard',
+            '--key',
+            'public-level',
+            '--title',
+            'Public level',
+            '--folder',
+            titan.folder({ name: 'public-level' }),
+            '--json',
+          ],
+        })
+        expect(created.status).toBe(0)
+        expect(parsed(created)).toMatchObject({ launch: 'started' })
+        await titan.agent({ cwd: titan.folder({ name: 'public-level' }) })
+
+        await titan.owner({
+          args: [
+            'task',
+            'create',
+            '--no-start',
+            '--key',
+            'public-start',
+            '--title',
+            'Public start',
+            '--folder',
+            titan.folder({ name: 'public-start' }),
+          ],
+        })
+        const unnamed = await run({
+          args: [
+            'task',
+            'start',
+            'public-start',
+            '--json',
+          ],
+        })
+        expect(unnamed.status).not.toBe(0)
+        expect(JSON.parse(unnamed.stderr)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          error: 'missing level for dispatch',
+        })
+
+        const started = await run({
+          args: [
+            'task',
+            'start',
+            'public-start',
+            '--level',
+            'hard',
+            '--json',
+          ],
+        })
+        expect(started.status).toBe(0)
+        await titan.agent({ cwd: titan.folder({ name: 'public-start' }) })
+      },
+    )
+
+    it(
       'runs the task and diagnostic actions the docs name',
       async () => {
         await titan.owner({

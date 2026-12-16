@@ -1,5 +1,7 @@
 import { taskFolder } from './setup/task-folder.ts'
 import { editSettings } from './setup/settings-file.ts'
+import { dispatchTask, validateChoice } from '#workers/dispatch.ts'
+import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { othrysHome } from '#store/paths.ts'
 import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
@@ -5884,5 +5886,34 @@ test(
     expect(refused.code).toBe('DISPATCH_EXHAUSTED')
     expect(refused.error).toMatch(/last good reading (?:\d+h )?\d+m old/)
     expect(othrys.claude.sessions.some(session => session.cwd === stillSpent.folder)).toBe(false)
+  },
+)
+
+test(
+  'a start whose account the Titan stopped allowing while it was pending is refused at launch',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.titans[titan.id].dispatch
+      },
+    }))
+    const choice = await dispatchTask({
+      level: 'medium',
+      titanId: titan.id,
+    })
+    const validate = () => validateChoice({
+      value: choice,
+      config: effectiveDispatch(),
+      titanId: titan.id,
+    })
+    expect(validate().account).toBe('claude:test')
+
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].dispatch = { use: ['codex'] }
+      },
+    })
+    expect(validate).toThrow(expect.objectContaining({ code: 'ACCOUNT_NOT_ALLOWED' }))
   },
 )

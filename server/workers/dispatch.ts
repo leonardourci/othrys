@@ -1053,10 +1053,12 @@ export function validateChoice({
   value,
   config,
   project,
+  titanId,
 }: {
   value: unknown
   config: EffectiveDispatch
   project?: string
+  titanId?: string
 }): DispatchChoice {
   const sent = value as DispatchChoice | null
   const logins = sent?.ownerOverride === true && sent.candidate?.harness
@@ -1097,6 +1099,18 @@ export function validateChoice({
     throw new TitanError({
       message: 'heads dispatch changed or the choice is invalid; retry task start',
       code: 'VALIDATION_ERROR',
+    })
+  }
+
+  if (!allowed({
+    use: titanUse({ titanId }),
+    name: choice.account,
+    provider: choice.provider,
+  })) {
+    throw new TitanError({
+      code: 'ACCOUNT_NOT_ALLOWED',
+      message: `account ${choice.account} is not in titans.${titanId}.dispatch.use`,
+      help: ['The Titan’s use list changed while the start was pending; retry task start'],
     })
   }
 
