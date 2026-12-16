@@ -78,10 +78,13 @@ test(
       task,
     )
     await until({
-      what: 'the folder under the new project',
+      what: 'the new task folder and the report link at the old path',
       check: () => existsSync(join(
         beta,
         'task.log',
+      )) && existsSync(report) && existsSync(join(
+        alpha,
+        'moved',
       )),
     })
     expect(existsSync(join(

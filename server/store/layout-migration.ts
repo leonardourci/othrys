@@ -163,8 +163,7 @@ function plan({ home }: { home: string }): Manifest {
     dir: titans,
   })
 
-  for (const titan of directories({ dir: titans }).filter(id => TITAN_ID.test(id))
-    .sort()) {
+  for (const titan of directories({ dir: titans }).sort()) {
     const tasks = join(
       titans,
       titan,
@@ -177,6 +176,13 @@ function plan({ home }: { home: string }): Manifest {
     })
 
     for (const task of directories({ dir: tasks }).sort()) {
+      if (!TITAN_ID.test(titan)) {
+        throw new TitanError({
+          code: 'LOG_CORRUPT',
+          message: `Invalid Titan folder for task ${task}: ${titan}`,
+        })
+      }
+
       if (!COMPONENT.test(task)) {
         throw new TitanError({
           code: 'LOG_CORRUPT',
@@ -658,17 +664,26 @@ export function removeOldLayout({ home }: { home: string }): number {
     ...manifest.memory,
   ].map(item => [
     item.from,
-    item.sha,
+    item,
   ] as const))
 
   for (const item of [
     ...remaining.items,
     ...remaining.memory,
   ]) {
-    if (originals.get(item.from) !== item.sha) {
+    const original = originals.get(item.from)
+
+    if (original?.sha !== item.sha) {
       throw new TitanError({
         code: 'VALIDATION_ERROR',
         message: `Cleanup refused because the originals changed: ${item.from}`,
+      })
+    }
+
+    if (original.to !== item.to) {
+      throw new TitanError({
+        code: 'VALIDATION_ERROR',
+        message: `Cleanup refused because the manifest names the wrong destination for ${item.from}`,
       })
     }
   }

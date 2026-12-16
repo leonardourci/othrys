@@ -574,6 +574,23 @@ test.each([
 )
 
 test(
+  'an invalid Titan folder cannot hide a legacy task from the upgrade',
+  () => {
+    const home = oldHome()
+    oldTask({
+      home,
+      titan: 'invalid owner!',
+      task: 'unaccounted',
+    })
+    expect(() => migrateOldLayout({ home })).toThrow(/Invalid Titan folder/)
+    expect(existsSync(join(
+      home,
+      'home-format.json',
+    ))).toBe(false)
+  },
+)
+
+test(
   'a linked legacy task cannot disappear from the migration inventory',
   () => {
     const home = oldHome()
@@ -801,6 +818,38 @@ test(
       home,
       'home-format.json',
     ))).toBe(false)
+  },
+)
+
+test(
+  'cleanup checks the actual memory destination even if the manifest points back to the original',
+  () => {
+    const home = oldHome()
+    migrateOldLayout({ home })
+    const manifest = readManifest({ home })
+    const memory = manifest?.memory.find(item => item.from.endsWith('off-finance.md'))
+
+    if (!manifest || !memory) {
+      throw new Error('Expected the migrated project memory')
+    }
+
+    rmSync(memory.to)
+    memory.to = memory.from
+    writeFileSync(
+      join(
+        home,
+        'migrations/projects-as-folders/manifest.json',
+      ),
+      JSON.stringify(manifest),
+    )
+    expect(() => removeOldLayout({ home })).toThrow(/wrong destination/)
+    expect(readFileSync(
+      join(
+        home,
+        'memory/projects/off-finance.md',
+      ),
+      'utf8',
+    )).toBe('finance notes\n')
   },
 )
 
