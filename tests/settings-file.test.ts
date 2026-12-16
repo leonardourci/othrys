@@ -626,8 +626,9 @@ test(
               investigate: {
                 when: 'Trace an unknown failure',
                 candidates: [
+                  { harness: 'codex' },
                   {
-                    harness: 'codex',
+                    harness: 'claude',
                     effort: 'high',
                   },
                 ],
@@ -667,8 +668,14 @@ test(
       medium: claudeLevel,
       hard: {
         when: 'Trace an unknown failure',
-        effort: 'high',
-        models: [{ harness: 'codex' }],
+        effort: 'xhigh',
+        models: [
+          { harness: 'codex' },
+          {
+            harness: 'claude',
+            effort: 'high',
+          },
+        ],
       },
     })
     expect(Object.keys(dispatch.rules)).toEqual([

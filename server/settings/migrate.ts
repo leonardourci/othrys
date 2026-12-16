@@ -636,8 +636,15 @@ const RULE_LEVELS: Record<string, LevelName> = {
   investigate: 'hard',
 }
 
-function levelFromRule({ rule }: { rule: Rule }): Level | undefined {
-  const effort = rule.candidates[0]?.effort
+// A rule whose first candidate names no effort takes the shipped level's effort.
+function levelFromRule({
+  rule,
+  level,
+}: {
+  rule: Rule
+  level: LevelName
+}): Level | undefined {
+  const effort = rule.candidates[0]?.effort ?? templateDocument().levels?.[level]?.effort
 
   if (!effort) {
     return undefined
@@ -704,10 +711,13 @@ export function migrateDispatchLevels(): string | undefined {
             continue
           }
 
-          const migrated = levelFromRule({ rule })
+          const migrated = levelFromRule({
+            rule,
+            level,
+          })
 
           if (!migrated) {
-            skipped.push(`${name} has no first candidate effort`)
+            skipped.push(`${name} has no effort and the shipped ${level} level has none`)
             continue
           }
 
