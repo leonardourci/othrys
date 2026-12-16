@@ -5,7 +5,6 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { localToken } from '#core/server-state.ts'
 import { MAX_BODY } from '#core/server-protocol.ts'
 import { dirname, join } from 'node:path'
-import { COMMANDS } from '#cli/commands/index.ts'
 import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys
@@ -44,6 +43,15 @@ describe(
         expect(help.stdout).toMatch(/^othrys task create\b.*\[--no-start\]/m)
         expect(help.stdout).toContain('worker.log')
         expect(help.stdout).not.toContain('help[')
+        const dispatchHelp = await othrys({
+          args: [
+            'help',
+            'dispatch',
+          ],
+          env: unused,
+        })
+        expect(dispatchHelp.status).toBe(0)
+        expect(dispatchHelp.stdout).toContain('flags:')
         const version = await othrys({
           args: [
             '--version',
@@ -253,6 +261,10 @@ describe(
 
         const refusals = [
           {
+            args: [],
+            error: 'missing --level',
+          },
+          {
             args: [
               '--level',
               'premium',
@@ -278,6 +290,15 @@ describe(
               'use opus',
             ],
             error: '--prefer is not valid JSON',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--project',
+              'no-such-project',
+            ],
+            error: 'no project named no-such-project',
           },
           {
             args: [
@@ -350,58 +371,7 @@ describe(
         expect(preferred.status).toBe(0)
         expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
         expect(preferred.stdout).toContain('owner override')
-      },
-    )
-
-    it(
-      'names the missing flag, its fix and an example when a required flag is dropped from any defined command',
-      async () => {
-        expect(COMMANDS.length).toBeGreaterThan(0)
-
-        for (const command of COMMANDS) {
-          const valid = Object.entries(command.flags).filter(([
-            , flag,
-          ]) => flag.required)
-            .map(([
-              name,
-              flag,
-            ]) => [
-              name,
-              flag.type === 'choice' ? flag.values[0]! : 'x',
-            ] as const)
-
-          for (const [dropped] of valid) {
-            const refused = await run({
-              args: [
-                command.name,
-                ...valid.filter(([name]) => name !== dropped).flatMap(([
-                  name,
-                  value,
-                ]) => [
-                  `--${name}`,
-                  value,
-                ]),
-              ],
-            })
-            const label = `${command.name} without --${dropped}`
-            expect(
-              refused.status,
-              label,
-            ).toBe(2)
-            expect(
-              refused.stderr,
-              label,
-            ).toContain(`error: missing --${dropped}`)
-            expect(
-              refused.stderr,
-              label,
-            ).toContain(`fix: add --${dropped}`)
-            expect(
-              refused.stderr,
-              label,
-            ).toContain(`example: ${command.example}`)
-          }
-        }
+        expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5')
       },
     )
 

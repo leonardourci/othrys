@@ -127,7 +127,7 @@ async function launch() {
     const { installedVersion } = await import('./version.ts')
     const version = installedVersion()
     process.stdout.write(argumentsToRun.json ? `${JSON.stringify({ version })}\n` : `${version}\n`)
-  } else if (!command || argumentsToRun.help || command === 'serve' || command === 'setup') {
+  } else if (!command || argumentsToRun.help || command === 'help' || command === 'serve' || command === 'setup') {
     await import('./main.ts')
   } else {
     const { forward } = await import('./client.ts')

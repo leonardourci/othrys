@@ -27,7 +27,7 @@ import { UsageError } from '#cli/define-command.ts'
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
 othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--level <level>] [--behind <task>] [--no-start]
-othrys task start <task> --level <level>
+othrys task start <task> --level <level> [--ask <owner words>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
@@ -62,8 +62,8 @@ othrys logs [clean]
 ${COMMANDS.map(command => command.usage).join('\n')}
 othrys help [command]
 
-To start a worker, pass --level simple, medium, hard or premium, or choose
---harness, --account or --model. Adjust the choice with --effort or --fast.
+To start a worker, pass --level simple, medium, hard or premium (premium needs
+--ask with the owner's words), or choose --harness, --account or --model. Adjust the choice with --effort or --fast.
 With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
@@ -404,7 +404,7 @@ function helpText({ name }: { name?: string }): string {
     })
   }
 
-  return defined?.help ?? `${COMMANDS.map(item => `${item.usage}\n  ${item.summary}`).join('\n')}\n`
+  return defined?.help ?? HELP
 }
 
 function plain({

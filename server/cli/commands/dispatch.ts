@@ -1,5 +1,6 @@
 import { loadTitan } from '#core/store.ts'
 import { projectRepo } from '#projects/read.ts'
+import { readSettingsFile } from '#settings/file.ts'
 import { LEVELS } from '#workers/dispatch-check.ts'
 import { dispatchRecord, dispatchTask, overrideOf, type Override } from '#workers/dispatch.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
@@ -95,6 +96,15 @@ export const dispatchCommand = defineCommand({
     titanId,
   }) => {
     const prefer = preferOf({ prefer: input.prefer })
+    const columns = Object.keys(readSettingsFile().document.projects)
+
+    if (input.project !== undefined && !columns.includes(input.project)) {
+      throw new UsageError({
+        message: `no project named ${input.project}`,
+        fix: `use --project with ${columns.join(', ') || 'a project name once one exists'}, or leave it out for the global account order`,
+      })
+    }
+
     const choice = await dispatchTask({
       level: input.level,
       ask: input.ask,
@@ -117,9 +127,17 @@ export const dispatchCommand = defineCommand({
   },
   hints: ({ input }) => {
     const ownerWords = input.level === 'premium' ? ' --ask "<the owner\'s exact words>"' : ''
+    const prefer = preferOf({ prefer: input.prefer })
+    const chosen = prefer.harness === undefined ? `--level ${input.level}${ownerWords}` : [
+      `--harness ${prefer.harness}`,
+      ...Object.entries(prefer.override ?? {}).map(([
+        name,
+        value,
+      ]) => `--${name} ${String(value)}`),
+    ].join(' ')
 
     return [
-      `Run \`othrys task create --title <title> --brief <instructions> --level ${input.level}${ownerWords}\` to start on this pick`,
+      `Run \`othrys task create --title <title> --brief <instructions> ${chosen}\` to start on this pick`,
       `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}\` to compare another level`,
     ]
   },
