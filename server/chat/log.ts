@@ -565,7 +565,7 @@ export function stageChat({
   })
 }
 
-export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
+function chatLinesInFile({ path }: { path: string }): ChatLine[] {
   return existsSync(path) ? readFileSync(
     path,
     'utf8',
