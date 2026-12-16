@@ -318,7 +318,7 @@ export function Composer({
   return (
     <ComposerFrame
       ref={form}
-      className={`data-tall:max-h-none! data-tall:[&_.composer-text]:min-h-composer-tall data-tall:[&_.composer-text]:max-h-composer-tall! ${touchPadding}`}
+      className={`data-tall:max-h-none! data-tall:[&_.composer-text]:max-h-composer-tall! data-tall:[&_.composer-text]:min-h-composer-tall ${touchPadding}`}
       data-limit-height={limitHeight || undefined}
       data-tall={expanded || undefined}
       aria-busy={sending}

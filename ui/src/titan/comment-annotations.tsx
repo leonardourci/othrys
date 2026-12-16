@@ -7,6 +7,9 @@ import { CommentNumber } from './comment-number.tsx'
 import { COMMENT_BADGE_SIZE, commentPileLayout, commentPiles } from './comment-piles.ts'
 import { COMMENT_FOCUS, COMMENT_REVEAL } from './comment-motion.ts'
 import { revealComment } from './comment-reveal.ts'
+import { runtimeStyle, applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
+
+const REMOVE_PROPERTY = ''
 
 type Rect = {
   top: number
@@ -41,10 +44,10 @@ function CommentPile({
 
   return (
     <div
-      className="comment-pile absolute z-2 pointer-events-auto data-spread:z-4"
+      className="comment-pile pointer-events-auto absolute z-2 data-spread:z-4"
       data-spread={spread || undefined}
       aria-label={`${pile.badges.length} comment markers`}
-      style={{
+      style={runtimeStyle({
         top: pile.top,
         left: Math.max(
           0,
@@ -55,7 +58,7 @@ function CommentPile({
         ),
         width: layout.width,
         height: COMMENT_BADGE_SIZE,
-      }}
+      })}
       // eslint-disable-next-line no-restricted-syntax -- Spreads the badges under the pointer; focus does the same.
       onPointerEnter={() => setSpread(true)}
       onPointerLeave={event => {
@@ -76,16 +79,16 @@ function CommentPile({
       ) => (
         <Button
           key={badge.key}
-          className="comment-marker absolute top-0 block p-0 border-0 rounded-full bg-transparent transition-[left] duration-base ease-ui [&_.comment-number]:transition-transform [&_.comment-number]:duration-base [&_.comment-number]:ease-ui [&:is(:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:focus-visible,[data-active])_.comment-number]:shadow-comment-marker hover:[&_.comment-number]:-translate-y-0.5 hover:[&_.comment-number]:border-ink hover:[&_.comment-number]:shadow-comment-marker motion-reduce:transition-none motion-reduce:[&_.comment-number]:transition-none"
+          className="comment-marker absolute top-0 block rounded-full border-0 bg-transparent p-0 transition-left duration-base ease-ui motion-reduce:transition-none [&_.comment-number]:transition-transform [&_.comment-number]:duration-base [&_.comment-number]:ease-ui hover:[&_.comment-number]:-translate-y-0.5 hover:[&_.comment-number]:border-ink hover:[&_.comment-number]:shadow-comment-marker motion-reduce:[&_.comment-number]:transition-none [&:is(:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:focus-visible,[data-active])_.comment-number]:shadow-comment-marker"
           data-comment-marker={badge.key}
           data-active={active === badge.key || undefined}
           aria-label={`Go to comment ${badge.number}`}
-          style={{
+          style={runtimeStyle({
             ...layout.positions[index],
             width: COMMENT_BADGE_SIZE,
             minHeight: COMMENT_BADGE_SIZE,
             height: COMMENT_BADGE_SIZE,
-          }}
+          })}
           // eslint-disable-next-line no-restricted-syntax -- Highlights the hovered badge; focus does the same.
           onPointerEnter={() => hover({ id: badge.key })}
           onPointerLeave={() => hover({ id: null })}
@@ -206,15 +209,18 @@ export function CommentAnnotations({
 
       // Flush the cleared state so a second jump restarts the single pulse.
       void card.offsetWidth
-      card.style.setProperty(
-        '--comment-jump-duration',
-        `${motionDuration({ speed: 'ambient' })}ms`,
-      )
+      applyRuntimeStyle({
+        element: card,
+        values: { commentJumpDuration: `${motionDuration({ speed: 'ambient' })}ms` },
+      })
       card.dataset.jump = ''
 
       return () => {
         delete card.dataset.jump
-        card.style.removeProperty('--comment-jump-duration')
+        applyRuntimeStyle({
+          element: card,
+          values: { commentJumpDuration: REMOVE_PROPERTY },
+        })
       }
     },
     [
@@ -406,18 +412,18 @@ export function CommentAnnotations({
   )
 
   return (
-    <div className="comment-annotations absolute inset-0 pointer-events-none select-none" ref={layer}>
+    <div className="comment-annotations pointer-events-none absolute inset-0 select-none" ref={layer}>
       {jump && layout.rects.map((
         rect,
         index,
       ) => (
         <span
           key={`${jump.key}-${index}`}
-          className="comment-jump absolute z-1 rounded-preview bg-(--comment-jump-highlight) [animation-name:comment-jump] [animation-timing-function:var(--ease-ui)] [animation-fill-mode:both] motion-reduce:animate-none motion-reduce:opacity-50"
-          style={{
+          className="comment-jump absolute z-1 animate-comment-jump rounded-preview bg-(--comment-jump-highlight) motion-reduce:animate-none motion-reduce:opacity-50"
+          style={runtimeStyle({
             ...rect,
-            animationDuration: `${motionDuration({ speed: 'ambient' })}ms`,
-          }}
+            commentJumpDuration: `${motionDuration({ speed: 'ambient' })}ms`,
+          })}
           aria-hidden="true"
         />
       ))}

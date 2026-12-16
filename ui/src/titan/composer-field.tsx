@@ -1175,7 +1175,7 @@ export function ComposerField({
         }
       }}
     >
-      <div className="composer-input group/composer-input group-data-[standalone=true]/composer-field:relative flex min-h-(--spacing-composer-line) flex-[0_1_auto] flex-col overflow-hidden group-data-[standalone=true]/composer-field:min-h-0">
+      <div className="composer-input group/composer-input flex min-h-(--spacing-composer-line) flex-initial flex-col overflow-hidden group-data-[standalone=true]/composer-field:relative group-data-[standalone=true]/composer-field:min-h-0">
         {mention && (
           <MentionPicker
             anchor={input}
@@ -1223,7 +1223,7 @@ export function ComposerField({
         )}
         {corner}
         <div
-          className="composer-text relative min-h-composer-line w-full cursor-text group-[.comment-note]/composer-field:select-text bg-transparent outline-none data-[limit-height=true]:max-h-[min(50vh,var(--spacing-composer-max))] data-[limit-height=true]:overflow-y-auto"
+          className="composer-text relative min-h-composer-line w-full cursor-text bg-transparent outline-none group-[.comment-note]/composer-field:select-text data-[limit-height=true]:max-h-composer-viewport data-[limit-height=true]:overflow-y-auto"
           data-limit-height={limitHeight || undefined}
           ref={input}
           id={id}

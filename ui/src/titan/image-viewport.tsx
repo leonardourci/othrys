@@ -381,7 +381,7 @@ export function ImageViewport({
       </div>
       <div
         ref={viewport}
-        className="image-viewport relative min-h-0 flex-1 touch-none overflow-hidden select-none cursor-zoom-in data-[zoomed=true]:cursor-grab"
+        className="image-viewport relative min-h-0 flex-1 cursor-zoom-in touch-none overflow-hidden select-none data-[zoomed=true]:cursor-grab"
         role="group"
         aria-label="Image zoom and pan"
       >

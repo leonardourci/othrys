@@ -175,7 +175,7 @@ const inline = ({
         if (pointer) {
           return (
             <Sourced key={i} markdown={token.raw}>
-              <span className="chip reference-chip inline-flex py-px px-1.5 border border-gold-line rounded-md text-gold">{children}</span>
+              <span className="chip reference-chip inline-flex rounded-md border border-gold-line px-1.5 py-px text-gold">{children}</span>
             </Sourced>
           )
         }
@@ -227,9 +227,9 @@ function Code({
   const lang = language?.split(/\s/)[0]?.toLowerCase() ?? ''
 
   return (
-    <div className="code-block bg-background border border-line rounded-md my-(--block-gap) mx-0 min-w-0 [.card_&]:my-1">
-      {lang && <span className="code-language block pt-1.5 px-2.5 pb-0 text-meta leading-[normal] font-mono font-normal not-italic text-muted">{lang}</span>}
-      <pre className="m-0 overflow-auto max-w-full p-2.5 text-code leading-(--chat-line) font-mono font-normal not-italic whitespace-pre [.card_&]:p-1.5 [.card_&]:text-[length:inherit] [.card_&]:leading-compact">
+    <div className="code-block mx-0 my-(--block-gap) min-w-0 rounded-md border border-line bg-background [.card_&]:my-1">
+      {lang && <span className="code-language block px-2.5 pt-1.5 pb-0 font-mono text-meta leading-browser font-normal text-muted not-italic">{lang}</span>}
+      <pre className="m-0 max-w-full overflow-auto p-2.5 font-mono text-code leading-(--chat-line) font-normal whitespace-pre not-italic [.card_&]:p-1.5 [.card_&]:text-inherit-size [.card_&]:leading-compact">
         <ProseCode block><ChatTokenText text={text} code /></ProseCode>
       </pre>
     </div>
@@ -242,7 +242,6 @@ function Table({
   columnLook,
   images,
 }: { token: Tokens.Table } & TaskLink) {
-  const align = token.align.map(a => ({ textAlign: a ?? undefined }))
   const cells = ({
     row,
     Cell,
@@ -253,7 +252,7 @@ function Table({
     cell,
     n,
   ) => (
-    <Cell key={n} style={align[n]} className="border border-line py-1.25 px-2.25 max-w-90 text-left [&:is(th)]:bg-raised [&:is(th)]:font-bold [.card_&]:py-0.75 [.card_&]:px-1.25">{inline({
+    <Cell key={n} data-align={token.align[n] ?? undefined} className="max-w-90 border border-line px-2.25 py-1.25 text-left data-[align=center]:text-center data-[align=right]:text-right [&:is(th)]:bg-raised [&:is(th)]:font-bold [.card_&]:px-1.25 [.card_&]:py-0.75">{inline({
       tokens: cell.tokens,
       openTask,
       columnLook,
@@ -263,8 +262,8 @@ function Table({
   ))
 
   return (
-    <div className="markdown-table overflow-auto max-w-full my-(--block-gap) mx-0 [.card_&]:my-1">
-      <table className="border-collapse w-max min-w-full">
+    <div className="markdown-table mx-0 my-(--block-gap) max-w-full overflow-auto [.card_&]:my-1">
+      <table className="w-max min-w-full border-collapse">
         <thead>
           <tr>
             {cells({

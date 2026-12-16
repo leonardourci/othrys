@@ -43,6 +43,7 @@ import { MessageText } from './streaming.tsx'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
+import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const SELECTION_ACTIONS_SELECTOR = '.comment-pill, .comment-dock'
 let highlights = 0
@@ -93,7 +94,7 @@ function MessageTask({ entry }: { entry: ChatEntry }) {
   const task = leadingTask({ entry })
 
   return task ? (
-    <span className="message-lead relative z-1 float-left max-w-full mr-message-reference text-chat leading-(--chat-line) font-chat [&_.task-reference-space]:hidden [&_.draft-chip]:m-0 [&:is(:has(+.markdown>:first-child:not(.message-block)),:has(+.markdown>.message-block:first-child>:first-child:not(p)))]:float-none [&:is(:has(+.markdown>:first-child:not(.message-block)),:has(+.markdown>.message-block:first-child>:first-child:not(p)))]:block [&:is(:has(+.markdown>:first-child:not(.message-block)),:has(+.markdown>.message-block:first-child>:first-child:not(p)))]:mb-(--block-gap)">
+    <span className="message-lead relative z-1 float-left mr-message-reference max-w-full font-chat text-chat leading-(--chat-line) [&_.draft-chip]:m-0 [&_.task-reference-space]:hidden [&:is(:has(+.markdown>:first-child:not(.message-block)),:has(+.markdown>.message-block:first-child>:first-child:not(p)))]:float-none [&:is(:has(+.markdown>:first-child:not(.message-block)),:has(+.markdown>.message-block:first-child>:first-child:not(p)))]:mb-(--block-gap) [&:is(:has(+.markdown>:first-child:not(.message-block)),:has(+.markdown>.message-block:first-child>:first-child:not(p)))]:block">
       <TaskReference id={task} />
     </span>
   ) : null
@@ -237,7 +238,7 @@ const MessageRow = memo(function MessageRow({
 
   return entry.kind === 'divider' ? (
     <div
-      className="chat-divider flex items-center gap-2.5 my-2.5 mx-0 text-muted text-meta before:content-[''] before:flex-1 before:border-t before:border-line after:content-[''] after:flex-1 after:border-t after:border-line"
+      className="chat-divider mx-0 my-2.5 flex items-center gap-2.5 text-meta text-muted before:flex-1 before:border-t before:border-line before:content-empty after:flex-1 after:border-t after:border-line after:content-empty"
       role="separator"
       aria-label={entry.text}
     >
@@ -798,14 +799,20 @@ export function Messages({
         const range = selected.getRangeAt(0).getBoundingClientRect()
         const box = host.getBoundingClientRect(), half = element.offsetWidth / 2
         const center = range.left + range.width / 2 - box.left
-        element.style.top = `${range.bottom - box.top}px`
-        element.style.left = `${Math.max(
+        const pillCenter = Math.max(
           half,
           Math.min(
             center,
             box.width - half,
           ),
-        ) - half}px`
+        )
+        applyRuntimeStyle({
+          element,
+          values: {
+            top: range.bottom - box.top,
+            left: pillCenter - half,
+          },
+        })
       }
 
       placePillBesideLiveSelection()
@@ -891,7 +898,7 @@ export function Messages({
   return (
     <TaskReferencesProvider references={taskReferences} openTask={openTask}>
       <div
-        className="messages [&_:is(a,img):not(.composer-field_*)]:[-webkit-user-drag:none] relative flex flex-col gap-message-gap pt-2 in-[.chat-frame]:gap-(--chat-gap) outline-none [--message-gap:var(--chat-gap,var(--spacing-message-gap))]"
+        className="messages relative flex flex-col gap-message-gap pt-2 outline-none in-[.chat-frame]:gap-(--chat-gap) [&_:is(a,img):not(.composer-field_*)]:user-drag-none"
         data-highlight={highlight}
         ref={root}
         role="document"

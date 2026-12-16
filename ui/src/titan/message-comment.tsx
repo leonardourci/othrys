@@ -37,7 +37,7 @@ function CommentQuote({ comment }: { comment: ChatComment }) {
 
   return (
     <InlineButton
-      className="comment-quote block cursor-pointer overflow-hidden text-muted text-meta leading-detail text-ellipsis whitespace-nowrap aria-expanded:whitespace-normal aria-expanded:wrap-anywhere [&_mark]:py-0 [&_mark]:px-px [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:text-ink"
+      className="comment-quote block cursor-pointer overflow-hidden text-meta leading-detail text-ellipsis whitespace-nowrap text-muted aria-expanded:wrap-anywhere aria-expanded:whitespace-normal [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-ink"
       aria-expanded={open}
       onClick={() => setOpen(expanded => !expanded)}
     >
@@ -94,7 +94,7 @@ export function MessageComment({
   return (
     <div
       ref={card}
-      className="comment-card [transition:var(--transition-comment-card)] relative flex flex-col gap-0.75 mt-1.5 mx-0 mb-2.5 py-1.5 pr-1.5 pl-2.5 border border-line border-l-2 border-l-gold rounded-lg bg-raised text-ui select-none data-emphasis:bg-comment-card-emphasis data-emphasis:border-gold data-emphasis:shadow-comment-emphasis focus-within:border-gold-line focus-within:border-l-gold data-jump:after:content-[''] data-jump:after:absolute data-jump:after:inset-0 data-jump:after:rounded-[inherit] data-jump:after:pointer-events-none data-jump:after:bg-(--comment-jump-highlight) data-jump:after:shadow-comment-jump data-jump:after:animate-comment-jump motion-reduce:data-jump:after:animate-none motion-reduce:data-jump:after:opacity-50 motion-reduce:transition-none in-[.comments-dialog]:my-1"
+      className="comment-card relative mx-0 mt-1.5 mb-2.5 flex flex-col gap-0.75 rounded-lg border border-l-2 border-line border-l-gold bg-raised py-1.5 pr-1.5 pl-2.5 text-ui select-none transition-comment-card focus-within:border-gold-line focus-within:border-l-gold in-[.comments-dialog]:my-1 data-emphasis:border-gold data-emphasis:bg-comment-card-emphasis data-emphasis:shadow-comment-emphasis data-jump:after:pointer-events-none data-jump:after:absolute data-jump:after:inset-0 data-jump:after:animate-comment-jump data-jump:after:rounded-inherit data-jump:after:bg-(--comment-jump-highlight) data-jump:after:shadow-comment-jump data-jump:after:content-empty motion-reduce:transition-none motion-reduce:data-jump:after:animate-none motion-reduce:data-jump:after:opacity-50"
       data-comment-id={inline ? comment.id : undefined}
       data-comment-number={number}
       data-comment-ref={comment.id}
@@ -123,7 +123,7 @@ export function MessageComment({
       role="group"
       aria-label={`Comment ${number}`}
     >
-      <div className="comment-heading flex items-start gap-1.5 min-w-0 [&_.comment-quote]:flex-1 [&_.comment-quote]:min-w-0">
+      <div className="comment-heading flex min-w-0 items-start gap-1.5 [&_.comment-quote]:min-w-0 [&_.comment-quote]:flex-1">
         <CommentNumber number={number} />
         <CommentQuote comment={comment} />
         <VoiceControl

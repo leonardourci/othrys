@@ -28,7 +28,7 @@ export function TitanLabel({
   return (
     <>
       <Icon name={icon ?? TITAN_MARK} size={size} />
-      <span className={`titan-label min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold ${name ? '' : 'text-muted'}`}>{titanTitle({ name })}</span>
+      <span className={`titan-label min-w-0 overflow-hidden font-bold text-ellipsis whitespace-nowrap ${name ? '' : 'text-muted'}`}>{titanTitle({ name })}</span>
     </>
   )
 }
@@ -118,7 +118,7 @@ export function TitanNameEditor({
   return (
     <form
       noValidate
-      className="titan-name-editor flex items-start gap-1.5 min-w-0"
+      className="titan-name-editor flex min-w-0 items-start gap-1.5"
       onSubmit={e => {
         e.preventDefault(); commit({ blocking: true })
       }}
@@ -137,7 +137,7 @@ export function TitanNameEditor({
           setIcon(icon); input.current?.focus()
         }}
       />
-      <span className="titan-name-field flex flex-1 flex-col gap-0.75 min-w-0 [&_.input]:w-full [&_.input]:py-1 [&_.input]:px-2 [&_.input]:font-bold">
+      <span className="titan-name-field flex min-w-0 flex-1 flex-col gap-0.75 [&_.input]:w-full [&_.input]:px-2 [&_.input]:py-1 [&_.input]:font-bold">
         <Input
           ref={input}
           aria-label="Titan name"

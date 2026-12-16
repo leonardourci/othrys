@@ -7,6 +7,9 @@ const DIMENSIONS = [
   'top',
   'fontSize',
   'maxHeight',
+  'minHeight',
+  'minWidth',
+  'flexBasis',
 ] as const
 const TRANSFORMS = [
   'translate',
@@ -19,6 +22,8 @@ const VARIABLES = {
   codeFont: '--text-code',
   sliderFill: '--fill',
   settingsSearchHeight: '--settings-search-height',
+  commentJumpDuration: '--comment-jump-duration',
+  chatScrollbar: '--chat-scrollbar',
 } as const
 
 type Dimension = typeof DIMENSIONS[number]
@@ -27,9 +32,14 @@ type Variable = keyof typeof VARIABLES
 
 export type RuntimeStyle = Partial<Record<Dimension, number | string>>
   & Partial<Record<Transform | Variable, string>>
+  & { zIndex?: number }
 
 export function runtimeStyle({ ...values }: RuntimeStyle): CSSProperties {
   const style: Record<string, number | string> = {}
+
+  if (values.zIndex !== undefined) {
+    style.zIndex = values.zIndex
+  }
 
   for (const property of [
     ...DIMENSIONS,
@@ -68,7 +78,7 @@ export function applyRuntimeStyle({
       /[A-Z]/g,
       letter => `-${letter.toLowerCase()}`,
     )
-    const setting = typeof value === 'number' ? `${value}px` : String(value)
+    const setting = typeof value === 'number' && property !== 'zIndex' ? `${value}px` : String(value)
     element.style.setProperty(
       name,
       setting,

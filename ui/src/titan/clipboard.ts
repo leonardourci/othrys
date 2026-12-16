@@ -20,7 +20,7 @@ function selectedText({
   chip({ element }: { element: Element }): string
 }) {
   const host = document.createElement('div')
-  host.style.cssText = 'position: fixed; left: -10000px; top: 0; white-space: pre-wrap'
+  host.className = 'copy-host'
   host.append(range.cloneContents())
   // What a native copy leaves out, being unselectable, goes from this one too.
   host.querySelectorAll(MESSAGE_CONTROLS).forEach(element => element.remove())

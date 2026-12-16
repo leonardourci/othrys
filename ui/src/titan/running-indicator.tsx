@@ -73,10 +73,10 @@ export function Running({
       })}` : undefined}
     >
       <div
-        className="chat-running absolute left-4 bottom-1.5 z-3 flex flex-wrap items-center gap-y-1 gap-x-2 py-0.5 pr-2 pl-0 rounded-card bg-surface text-muted text-meta tabular-nums max-w-[calc(100%-_--spacing(8))] [&_.working-dots_i]:size-1.25 in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-[calc(100%-2*var(--chat-inset))] in-[.chat-frame]:py-1 in-[.chat-frame]:px-0 in-[.chat-frame]:flex-none"
+        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running flex-wrap items-center gap-x-2 gap-y-1 rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
       >
         <span
-          className="chat-running-status inline-flex items-center gap-2 min-w-0 max-w-full [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
+          className="chat-running-status inline-flex max-w-full min-w-0 items-center gap-2 [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
         >
           {running && <WorkingDots />}
           {running && since && (

@@ -161,7 +161,7 @@ export function ImageViewer({
       presentation="popover"
       opener={opener}
       title={label}
-      className="image-viewer h-image-viewer-height max-h-none! w-image-viewer! max-w-none! overflow-hidden [&>.dialog-head]:shrink-0 [&_.dialog-head>h2]:min-w-0 [&_.dialog-head>h2]:truncate"
+      className="image-viewer h-image-viewer-height max-h-none! w-image-viewer! max-w-none! overflow-hidden [&_.dialog-head>h2]:min-w-0 [&_.dialog-head>h2]:truncate [&>.dialog-head]:shrink-0"
       actions={src && <CopyButton label="Copy image" write={() => copyImage({ src })} />}
       close={closeViewer}
     >

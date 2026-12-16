@@ -15,7 +15,7 @@ export const roleLabel = ({
 }) => role === 'assistant' ? assistantLabel : role === 'user' ? 'You' : role
 
 function TraceText({ ...props }: ComponentProps<'pre'>) {
-  return <pre {...props} className="trace-text m-0 overflow-auto max-w-full p-2.5 font-mono text-code font-normal not-italic leading-(--chat-line) whitespace-pre-wrap wrap-anywhere mt-1.5 max-h-100 border border-line rounded-lg bg-raised" />
+  return <pre {...props} className="trace-text m-0 mt-1.5 max-h-100 max-w-full overflow-auto rounded-lg border border-line bg-raised p-2.5 font-mono text-code leading-(--chat-line) font-normal wrap-anywhere whitespace-pre-wrap not-italic" />
 }
 
 const TraceBlock = ({
@@ -25,7 +25,7 @@ const TraceBlock = ({
   label: string
   text: string
 }) => (
-  <div className="trace-block grid gap-1 mt-2 [&_.trace-text]:mt-0" role="group" aria-label={label}>
+  <div className="trace-block mt-2 grid gap-1 [&_.trace-text]:mt-0" role="group" aria-label={label}>
     <span className="eyebrow">{label}</span>
     <TraceText>{text}</TraceText>
   </div>
@@ -104,13 +104,13 @@ export function ProgressTrace({
 
   return (
     <details
-      className="trace text-muted text-ui"
+      className="trace text-ui text-muted"
       data-expandable="true"
       data-progress-kind={row.kind}
       open={open}
       onToggle={event => setOpened(event.currentTarget.open)}
     >
-      <summary className="[&:hover_.trace-copy]:opacity-100 [&:focus-within_.trace-copy]:opacity-100 flex items-center gap-2 min-w-0 py-1 px-0 cursor-pointer list-none [&::-webkit-details-marker]:hidden [&_strong]:shrink-0 [&_strong]:font-medium [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&>svg]:bg-raised [&>svg]:rounded-full [&>svg]:size-5 [&>svg]:p-0.75">
+      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-0 py-1 [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&_strong]:shrink-0 [&_strong]:font-medium [&::-webkit-details-marker]:hidden [&:focus-within_.trace-copy]:opacity-100 [&:hover_.trace-copy]:opacity-100 [&>svg]:size-5 [&>svg]:rounded-full [&>svg]:bg-raised [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />
         <span className="trace-label">{words}</span>
         <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" {...copyContent} />
