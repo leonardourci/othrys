@@ -178,6 +178,34 @@ export function newestChatLine({
   }
 }
 
+export function lineBeforeSource({
+  titanId,
+  session,
+  offset,
+  block = 0,
+}: {
+  titanId: string
+  session: string
+  offset: number
+  block?: number
+}): number | undefined {
+  const line = newestChatLine({
+    titanId,
+    matches: ({ line }) => line.src?.session === session && (
+      line.src.offset < offset
+      || (line.src.offset === offset && (line.src.block ?? 0) <= block)
+    ),
+  })
+
+  if (!line) {
+    return undefined
+  }
+
+  const atCursor = line.src?.offset === offset && (line.src.block ?? 0) === block
+
+  return atCursor ? line.n : line.n + 1
+}
+
 export function newestLogSource({ titanId }: { titanId: string }) {
   return newestChatLine({
     titanId,

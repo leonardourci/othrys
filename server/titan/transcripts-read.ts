@@ -14,7 +14,7 @@ import { readTranscriptRecord } from '#workers/transcripts.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { availableChatRows, nativeSources, nativeWindow } from './native-window.ts'
 import { readChat } from '#chat/read.ts'
-import { chatRow, chatRowsReady, newestLogSource, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
+import { chatRow, chatRowsReady, lineBeforeSource, newestLogSource, readLogRows, readLogRowsBefore } from '#chat/rows.ts'
 import type { TranscriptRecord } from '#workers/provider.ts'
 import { HOST_LABEL, replyRoute, type ReplyRoute } from '#workers/reply-route.ts'
 import { traces } from '#preferences/view.ts'
@@ -1317,6 +1317,34 @@ function readThreadPage(
     earlierNative = loggedRows.older !== undefined
   }
 
+  const logReady = canReadLog && chatRowsReady({ titanId })
+  const [
+    cursorOffset,
+    cursorItem,
+  ] = nativeCursor?.split(':').map(Number) ?? []
+  let logBoundary: number | undefined
+
+  const findLogBoundary = ({
+    source,
+    position,
+  }: {
+    source: ThreadSource
+    position: number
+  }): number | undefined => {
+    const resumed = position === first && cursorOffset !== undefined
+
+    if (!logReady || !source.session || (position === 0 && !resumed)) {
+      return undefined
+    }
+
+    return lineBeforeSource({
+      titanId,
+      session: source.session,
+      offset: resumed ? cursorOffset : Infinity,
+      block: resumed ? cursorItem : undefined,
+    })
+  }
+
   for (let position = first; !loggedRows && position < sources.length; position++) {
     const source = sources[position]!
     const current = position === 0
@@ -1327,6 +1355,15 @@ function readThreadPage(
 
       if (current) {
         result.unavailable = 'No supported transcript is recorded for this session.'
+      }
+
+      logBoundary = findLogBoundary({
+        source,
+        position,
+      })
+
+      if (logBoundary !== undefined) {
+        break
       }
 
       continue
@@ -1355,6 +1392,15 @@ function readThreadPage(
 
       if (current) {
         result.unavailable = 'The recorded transcript is unavailable.'
+      }
+
+      logBoundary = findLogBoundary({
+        source,
+        position,
+      })
+
+      if (logBoundary !== undefined) {
+        break
       }
 
       continue
@@ -1396,16 +1442,21 @@ function readThreadPage(
     }
   }
 
-  if (!loggedRows && missingHistory && !earlierNative && canReadLog && chatRowsReady({ titanId })) {
-    const fallback = readLogRowsBefore({
+  if (!loggedRows && missingHistory && !earlierNative && logReady) {
+    const enough = ({ found }: { found: ThreadEntry[] }) => nativePageReady({
+      items: [
+        ...found,
+        ...candidates.map(candidate => candidate.item),
+      ],
+    })
+    const fallback = logBoundary === undefined ? readLogRowsBefore({
       titanId,
       at: candidates.find(candidate => candidate.native)?.item.at,
-      enough: ({ found }) => nativePageReady({
-        items: [
-          ...found,
-          ...candidates.map(candidate => candidate.item),
-        ],
-      }),
+      enough,
+    }) : readLogRows({
+      titanId,
+      before: logBoundary,
+      enough,
     })
 
     if (fallback.found.length) {
