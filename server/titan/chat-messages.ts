@@ -462,6 +462,7 @@ export function messageReceipts({
     entry,
   } of owned.toReversed()) {
     entry.sent = message.at
+
     if (serverCommandText({ text: message.text })) {
       continue
     }
