@@ -1220,7 +1220,7 @@ test(
     })).task.id}" titan="${titan.id}">`)
     expect(worker.received[0]).toContain('Brief for export')
     expect(worker.received[0]).toContain('waiting: <what> [until <ISO time or minutes>]')
-    expect(worker.received[0]).toContain('Write waiting: when your turn ends on something outside your control')
+    expect(worker.received[0]).toContain('wait for CI in the foreground')
 
     const sent = await titan.owner({
       args: [

@@ -5,6 +5,7 @@ import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
+import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { othrysHome } from '#store/paths.ts'
 import { migrateOldLayout } from '#store/layout-migration.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
@@ -97,6 +98,7 @@ export async function startServer({
   try {
     migrateOldLayout({ home: othrysHome() })
     ensureHomeFormat({ initialize: true })
+    ensureDocumentsFolder()
 
     try {
       refreshRenamedSkills()
