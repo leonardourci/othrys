@@ -2,8 +2,7 @@ import { getPriority, setPriority } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
 import { log } from '#core/diagnostics.ts'
 
-// Children inherit their parent's priority, so every build and test an agent runs yields to the server.
-const AGENT_NICE = 10
+const MINIMUM_AGENT_NICE = 10
 
 export function lowerAgentPriority({ child }: { child: ChildProcess }) {
   if (child.pid === undefined) {
@@ -11,12 +10,13 @@ export function lowerAgentPriority({ child }: { child: ChildProcess }) {
   }
 
   try {
+    const agentNice = Math.max(
+      MINIMUM_AGENT_NICE,
+      getPriority(),
+    )
     setPriority(
       child.pid,
-      Math.max(
-        AGENT_NICE,
-        getPriority(),
-      ),
+      agentNice,
     )
   } catch (error) {
     log({

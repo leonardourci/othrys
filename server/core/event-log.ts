@@ -307,10 +307,19 @@ function refreshEventIndex({
     count,
   ]) => (lengths.get(path) ?? -1) < count)
 
-  const rebuild = !index ? 'first' : renumbered ? 'renumbered' : shrunk ? 'shrunk'
-    : index.revision !== references.revision ? 'references' : undefined
+  let rebuildReason: string | undefined
 
-  if (!index || rebuild) {
+  if (!index) {
+    rebuildReason = 'first'
+  } else if (renumbered) {
+    rebuildReason = 'renumbered'
+  } else if (shrunk) {
+    rebuildReason = 'shrunk'
+  } else if (index.revision !== references.revision) {
+    rebuildReason = 'references'
+  }
+
+  if (!index || rebuildReason) {
     index = new EventIndex()
     cache.indexes.set(
       titanId,
@@ -361,19 +370,20 @@ function refreshEventIndex({
 
   finished()
 
-  if (rebuild) {
+  if (rebuildReason) {
+    const ms = performance.now() - indexStarted
+    let count = 0
+
+    for (const entries of index.indexedEntryCounts.values()) {
+      count += entries
+    }
+
     log({
       operation: 'events.index',
-      name: rebuild,
+      name: rebuildReason,
       titanId,
-      count: [...index.indexedEntryCounts.values()].reduce(
-        (
-          sum,
-          entries,
-        ) => sum + entries,
-        0,
-      ),
-      ms: performance.now() - indexStarted,
+      count,
+      ms,
     })
   }
 

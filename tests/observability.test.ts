@@ -1130,9 +1130,11 @@ test(
     })
 
     expect(built).toMatchObject({
-      name: expect.stringMatching(/^(first|renumbered|shrunk|references)$/u),
+      name: 'first',
       count: expect.any(Number),
       ms: expect.any(Number),
     })
+    expect(built.count).toBeGreaterThanOrEqual(0)
+    expect(built.ms).toBeGreaterThanOrEqual(0)
   },
 )
