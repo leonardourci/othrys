@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, fchmodSync, fdatasyncSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, fchmodSync, fdatasyncSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { othrysHome } from './paths.ts'
 
@@ -242,15 +242,28 @@ export const withRegistryLock = <T>({ fn }: {
 
 const ABANDONED_SPOOL_FILE_AGE_MS = 60_000
 
-export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
-  const spool = spoolDir({ dir })
+export function spoolNames({ dir }: { dir: string }): string[] {
+  try {
+    return readdirSync(spoolDir({ dir }))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return []
+    }
 
-  if (!existsSync(spool)) {
-    return 0
+    throw error
   }
+}
 
+export function removeAbandonedSpoolFiles({
+  dir,
+  names = spoolNames({ dir }),
+}: {
+  dir: string
+  names?: string[]
+}): number {
+  const spool = spoolDir({ dir })
   const cutoff = Date.now() - ABANDONED_SPOOL_FILE_AGE_MS
-  const abandoned = readdirSync(spool)
+  const abandoned = names
     .filter(name => name.startsWith('.tmp-'))
     .map(name => join(
       spool,
@@ -275,14 +288,16 @@ export function removeAbandonedSpoolFiles({ dir }: { dir: string }): number {
   return abandoned.length
 }
 
-export function spoolFiles({ dir }: { dir: string }): string[] {
+export function spoolFiles({
+  dir,
+  names = spoolNames({ dir }),
+}: {
+  dir: string
+  names?: string[]
+}): string[] {
   const spool = spoolDir({ dir })
 
-  if (!existsSync(spool)) {
-    return []
-  }
-
-  return readdirSync(spool)
+  return names
     .filter(f => f.endsWith('.json') && !f.startsWith('.'))
     .flatMap(name => {
       const file = join(
