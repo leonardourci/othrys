@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
 import { EventIndex, matches, selectSortedEvents, type EventSelection, type IndexedEvent } from './event-index.ts'
-import { nativeHome, openNativeHome } from './native-home.ts'
+import { nativeHome, openedNativeHome } from './native-home.ts'
 import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
 import { nativeEvent, nativeId, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
@@ -390,7 +390,10 @@ function refreshEventIndex({ ...selection }: EventSelection): EventIndex {
 }
 
 export async function prepareEvents({ titanId }: { titanId: string }): Promise<void> {
-  await openNativeHome()
+  if (!openedNativeHome()) {
+    return
+  }
+
   await finishLoadingAsync({
     steps: refreshEventIndexSteps({ titanId }),
   })

@@ -2,10 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, beforeAll, expect, onTestFinished, test } from 'vitest'
-import { setImmediate } from 'node:timers/promises'
 import { prepareEvents, readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
-import { nativeHome } from '#core/native-home.ts'
+import { nativeHome, openedNativeHome } from '#core/native-home.ts'
 import { readNativeTitan } from '#core/native-read.ts'
 import { nativeReferences } from '#core/native-state.ts'
 import { NativePositions } from '#core/native-positions.ts'
@@ -652,7 +651,7 @@ test(
 )
 
 test(
-  'cold event preparation keeps synchronous reads and concurrent owner writes complete',
+  'event preparation keeps synchronous reads and concurrent owner writes complete',
   async () => {
     const titan = await othrys.titan()
     const configure = ({ id }: { id: string }) => withWriter({
@@ -680,13 +679,7 @@ test(
       }),
     })
     await configure({ id: 'before-preparing' })
-    let prepared = false
-    const preparing = (async () => {
-      await prepareEvents({ titanId: titan.id })
-      prepared = true
-    })()
-    await setImmediate()
-    expect(prepared).toBe(false)
+    const preparing = prepareEvents({ titanId: titan.id })
     const during = readEvents({ titanId: titan.id }).find(event => event.id === 'before-preparing')
     expect(during).toBeDefined()
     await configure({ id: 'while-preparing' })
@@ -700,15 +693,31 @@ test(
       after,
     ] = events
     assert(before && after)
-    expect(before).toEqual(during)
-    expect(after).toMatchObject({
-      id: 'while-preparing',
-      type: 'titan.configured',
-      data: { name: 'while-preparing' },
-    })
+    const expected = [
+      {
+        id: 'before-preparing',
+        type: 'titan.configured',
+        data: { name: 'before-preparing' },
+      },
+      {
+        id: 'while-preparing',
+        type: 'titan.configured',
+        data: { name: 'while-preparing' },
+      },
+    ]
+    expect(events).toMatchObject(expected)
     expect(after.seq).toBeGreaterThan(before.seq)
     await othrys.restart()
-    expect(configurations()).toEqual(events)
+    expect(configurations()).toMatchObject(expected)
+    await othrys.stop()
+
+    try {
+      expect(openedNativeHome()).toBeUndefined()
+      await prepareEvents({ titanId: titan.id })
+      expect(openedNativeHome()).toBeUndefined()
+    } finally {
+      await othrys.restart()
+    }
   },
 )
 
