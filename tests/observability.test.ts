@@ -967,13 +967,17 @@ test(
         what: 'Titan to take the follow-up during the held turn',
         check: async () => {
           await flushLogs()
-          const session = lines().filter(line => line.titanId === titan.id && line.sessionId === start.sessionId)
+          const session = lines().filter(line => line.titanId === titan.id
+            && line.sessionId === start.sessionId)
 
-          return session.filter(line => line.operation === 'message.taken').length >= 2 ? session : undefined
+          const receipts = session.filter(line => line.operation === 'message.taken')
+
+          return receipts.length >= 2 ? session : undefined
         },
       })
       const followUp = events.filter(line => line.operation === 'message.taken').at(-1)
-      const messages = events.filter(line => line.operation === 'message.hops' && line.correlationId === followUp.correlationId)
+      const messages = events.filter(line => line.operation === 'message.hops'
+        && line.correlationId === followUp.correlationId)
       expect(messages).toHaveLength(1)
       const [hops] = messages
       expect(hops.sentToTakenMs).toEqual(expect.any(Number))
