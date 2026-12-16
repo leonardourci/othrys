@@ -1,3 +1,4 @@
+import { log } from '#core/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
 import { githubApi } from './pull-request.ts'
@@ -40,7 +41,7 @@ function nodes({
   return list as Node[]
 }
 
-export async function fetchRepoState({ repository }: { repository: string }): Promise<RepoState> {
+async function fetchRepoState({ repository }: { repository: string }): Promise<RepoState> {
   const [
     owner,
     repo,
@@ -63,7 +64,7 @@ export async function fetchRepoState({ repository }: { repository: string }): Pr
     throw new Error(`GitHub returned no repository ${repository}`)
   }
 
-  const mine = ({
+  const issueFields = ({
     number,
     title,
     author,
@@ -78,12 +79,12 @@ export async function fetchRepoState({ repository }: { repository: string }): Pr
     issues: nodes({
       repository: found,
       key: 'issues',
-    }).map(mine),
+    }).map(issueFields),
     pullRequests: nodes({
       repository: found,
       key: 'pullRequests',
     }).map(node => ({
-      ...mine(node),
+      ...issueFields(node),
       review: node.isDraft ? 'draft' : REVIEWS[node.reviewDecision ?? ''] ?? 'no review yet',
     })),
   }
@@ -92,19 +93,35 @@ export async function fetchRepoState({ repository }: { repository: string }): Pr
 export async function refreshRepoState({
   titanId,
   repository,
+  closed,
 }: {
   titanId: string
   repository: string
+  closed(): boolean
 }): Promise<void> {
-  const state = await fetchRepoState({ repository })
-  const path = repoStatePath({
-    titanId,
-    repository,
-  })
+  try {
+    const state = await fetchRepoState({ repository })
 
-  privateDir({ dir: dirname(path) })
-  replaceFile({
-    path,
-    text: JSON.stringify(state),
-  })
+    if (closed()) {
+      return
+    }
+
+    const path = repoStatePath({
+      titanId,
+      repository,
+    })
+
+    privateDir({ dir: dirname(path) })
+    replaceFile({
+      path,
+      text: JSON.stringify(state),
+    })
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'github.repo-state',
+      titanId,
+      error,
+    })
+  }
 }

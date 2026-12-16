@@ -1,4 +1,5 @@
-import { refreshRepoStates, repositoriesInUse, REPO_STATE_POLL_MS } from '#integrations/github/repo-state-refresh.ts'
+import { nextRepoRefresh, REPO_STATE_POLL_MS } from '#integrations/github/repo-state-refresh.ts'
+import { refreshRepoState } from '#integrations/github/repo-state.ts'
 import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
 import { startupGrowthCheck } from '#memory/growth.ts'
@@ -103,8 +104,11 @@ export function createServerTick({
   let queueNeedsRetry = false
   let discoveryRun: Promise<void> | undefined
   let repoStateRun: Promise<void> | undefined
-  let repoStateCheckedAt = 0
-  const repoStateAt = new Map<string, number>()
+  const repoDueAt = new Map<string, number>()
+  const pendingRepo = () => repoStateRun ? undefined : nextRepoRefresh({
+    state: state(),
+    dueAt: repoDueAt,
+  })
   let discoveryCheckedAt = 0
   let followRun: Promise<void> | undefined
   let settling: Promise<void> | undefined
@@ -216,14 +220,17 @@ export function createServerTick({
           })()
         }
 
-        const repoStateDue = Date.now() - repoStateCheckedAt >= REPO_STATE_POLL_MS
+        const refresh = pendingRepo()
 
-        if (!repoStateRun && repoStateDue && repositoriesInUse({ titanId }).length > 0) {
-          repoStateCheckedAt = Date.now()
-          repoStateRun = refreshRepoStates({
+        if (refresh && refresh.at <= Date.now() && !closed()) {
+          repoDueAt.set(
+            refresh.repository,
+            Date.now() + REPO_STATE_POLL_MS,
+          )
+          repoStateRun = refreshRepoState({
             titanId,
-            checked: repoStateAt,
-            active: () => !closed(),
+            repository: refresh.repository,
+            closed,
           }).finally(() => {
             repoStateRun = undefined
             kick()
@@ -436,8 +443,10 @@ export function createServerTick({
           deadlines.push(discoveryCheckedAt + DISCOVERY_POLL_MS)
         }
 
-        if (!repoStateRun && repositoriesInUse({ titanId }).length > 0) {
-          deadlines.push(repoStateCheckedAt + REPO_STATE_POLL_MS)
+        const refresh = pendingRepo()
+
+        if (refresh) {
+          deadlines.push(refresh.at)
         }
 
         if (!followRun && followingTasks()) {
