@@ -17,7 +17,7 @@ import { nativeSession, type NativeSession } from './native-session.ts'
 import { imageBytes, ownerInputUuid } from './input.ts'
 import { compactCommand } from './compact-command.ts'
 import { watchIntake } from './claude-intake.ts'
-import { readTranscript, recordedUuids } from './transcript-read.ts'
+import { recordedUuids } from './transcript-read.ts'
 
 export type QueryFn = typeof query
 export type ReadSettings = ({ cwd }: { cwd: string }) => Promise<Settings>
