@@ -291,7 +291,7 @@ function digestParts({
 
         return `- ${id} · ${name} · ${counts.needsYou} / ${counts.working} / ${counts.waiting} / ${counts.done}`
       }),
-      'Counts include sub-tasks. Read titan.log or use the UI for project grouping and task order.',
+      'Counts include sub-tasks. Read each task state.md (under projects/<project>/tasks/) for its project.',
     ].join('\n'),
   )
   const totals = new Map<string, number>()
