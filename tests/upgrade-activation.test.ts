@@ -483,7 +483,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       )
       writeFileSync(
         marker,
-        JSON.stringify({ version: 3 }),
+        JSON.stringify({ version: 4 }),
       )
 
       try {
@@ -778,7 +778,7 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
             newerHome,
             'home-format.json',
           ),
-          JSON.stringify({ version: 3 }),
+          JSON.stringify({ version: 4 }),
         )
         const refused = spawnSync(
           process.execPath,
@@ -1410,6 +1410,14 @@ test(
     })
     expect(await fetch(`http://127.0.0.1:${initial.port}/`).then(response => response.text())).toContain('Canary runtime')
     stage()
+    // The release being returned to declares format 1, so the home must still be at 1 for the return to be allowed.
+    writeFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'home-format.json',
+      ),
+      JSON.stringify({ version: 1 }),
+    )
 
     const result = await runUpgrade({
       root: checkout,

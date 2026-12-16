@@ -278,7 +278,7 @@ esac
   const first = publish({
     files: {
       '.gitignore': 'built.txt\ndist/\n',
-      'server/store/home-format.json': '{"version":1}',
+      'server/store/home-format.json': '{"version":2}',
       'build.sh': building({ version: 'one' }),
     },
     message: 'one',

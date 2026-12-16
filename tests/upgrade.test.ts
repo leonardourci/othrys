@@ -1892,7 +1892,7 @@ test(
     ))
     writeFileSync(
       homeFormat,
-      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: 3 }),
     )
     const refusedFormat = await runUpgrade({
       root: folder.install,
@@ -1958,7 +1958,7 @@ test.each([
     const canary = folder.publish({
       files: {
         'build.sh': building({ version: 'canary' }),
-        'server/store/home-format.json': '{"version":1}\n',
+        'server/store/home-format.json': '{"version":2}\n',
       },
       message: 'canary',
     })
@@ -2046,7 +2046,7 @@ test.each([
     ))
     writeFileSync(
       homeFormat,
-      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: 3 }),
     )
     const result = await runUpgrade({
       root: folder.install,

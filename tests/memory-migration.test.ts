@@ -428,14 +428,28 @@ test(
     )
 
     const output = migrate({ home })
-    const memory = ({ file }: { file: string }) => readFileSync(
-      join(
-        home,
-        'memory',
-        file,
-      ),
-      'utf8',
-    )
+
+    const memory = ({ file }: { file: string }) => {
+      const [
+        , kind,
+        id,
+      ] = /^(projects|titans)\/(.+)\.md$/.exec(file) ?? []
+
+      return readFileSync(
+        kind ? join(
+          home,
+          kind,
+          id!,
+          'memory.md',
+        ) : join(
+          home,
+          'memory',
+          file,
+        ),
+        'utf8',
+      )
+    }
+
     const expected = {
       'owner.md': [
         '# Owner',
