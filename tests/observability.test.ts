@@ -16,8 +16,14 @@ import { flushRepeatedLines } from '#diagnostics/repeated-lines.ts'
 import { logFailure } from '#diagnostics/log-failure.ts'
 import { runProcess } from '#core/run-process.ts'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { applyDecision } from '#core/decision.ts'
+import { operationEvent } from '#titan/operations.ts'
+import { titanSend } from '#titan/send-cli.ts'
+import { withWriter } from '#core/writer.ts'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
+import { recordPush, takePushTotals } from '#core/push-totals.ts'
 import { othrys as othrysCommand, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -141,6 +147,9 @@ test(
       child: cache,
       ids: { titanId: titan.id },
     })
+    takePushTotals()
+    recordPush({ ms: 4 })
+    recordPush({ ms: 7 })
     const sample = startProcessLines({ every: 20 })
 
     try {
@@ -198,6 +207,11 @@ test(
     })
     await flushLogs()
     const recorded = lines()
+    expect(takePushTotals()).toEqual({
+      pushes: 0,
+      pushMs: 0,
+      pushMaxMs: 0,
+    })
     expect(recorded).toContainEqual(expect.objectContaining({
       source: 'web',
       operation: 'page.slow-interaction',
@@ -239,6 +253,9 @@ test(
         reads: expect.any(Number),
         readMs: expect.any(Number),
         readCpuMs: expect.any(Number),
+        pushes: 2,
+        pushMs: 11,
+        pushMaxMs: 7,
       }),
       expect.objectContaining({
         operation: 'storage',
@@ -866,5 +883,207 @@ test(
         visibility: 'visible',
       }),
     ])
+  },
+)
+
+test(
+  'an owner message to Titan logs where its time went, without its words',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    await until({
+      what: 'the server applies On logging',
+      check: () => logMode() === 'on',
+    })
+    await titan.chat({ text: 'private hop probe words' })
+    const recorded = await until({
+      what: 'the owner message receipt and turn start',
+      check: async () => {
+        await flushLogs()
+
+        const events = lines().filter(line => line.titanId === titan.id)
+        const taken = events.find(line => line.operation === 'message.taken')
+
+        if (!taken || !events.some(line => line.operation === 'turn.start' && line.sessionId === taken.sessionId)) {
+          return undefined
+        }
+
+        return events
+      },
+    })
+    const messages = recorded.filter(line => line.operation === 'message.hops')
+    expect(messages).toHaveLength(1)
+    const [hops] = messages
+    expect(hops.correlationId).toEqual(expect.any(String))
+    expect(hops.messageId).toBe(hops.correlationId)
+    expect(recorded).toContainEqual(expect.objectContaining({
+      operation: 'message.taken',
+      correlationId: hops.correlationId,
+      sessionId: hops.sessionId,
+    }))
+    expect(hops).toMatchObject({
+      sentToTakenMs: expect.any(Number),
+      takenToStartMs: expect.any(Number),
+      ms: expect.any(Number),
+      loopPeakMs: expect.any(Number),
+    })
+    expect(hops.ms).toBe(hops.sentToTakenMs + hops.takenToStartMs)
+    expect(JSON.stringify(hops)).not.toContain('private hop probe words')
+  },
+)
+
+test(
+  'Titan logs a message taken during a running turn before that turn ends',
+  async () => {
+    const titan = await othrys.titan()
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+      partial: 'working',
+    })
+
+    try {
+      await titan.chat({ text: 'start a turn' })
+      const start = await until({
+        what: 'the held Titan turn to start',
+        check: async () => {
+          await flushLogs()
+
+          return lines().find(line => line.titanId === titan.id && line.operation === 'turn.start')
+        },
+      })
+      await titan.owner({
+        args: [
+          'send',
+          '--text',
+          'private follow-up words',
+        ],
+      })
+      const {
+        followUp,
+        events,
+      } = await until({
+        what: 'Titan to take the follow-up during the held turn',
+        check: async () => {
+          await flushLogs()
+          const session = lines().filter(line => line.titanId === titan.id
+            && line.sessionId === start.sessionId)
+          const receipts = session.filter(line => line.operation === 'message.taken')
+
+          if (receipts.length < 2) {
+            return undefined
+          }
+
+          return {
+            followUp: receipts.at(-1),
+            events: session,
+          }
+        },
+      })
+      const messages = events.filter(line => line.operation === 'message.hops'
+        && line.correlationId === followUp.correlationId)
+      expect(messages).toHaveLength(1)
+      const [hops] = messages
+      expect(hops.sentToTakenMs).toEqual(expect.any(Number))
+      expect(hops.loopPeakMs).toEqual(expect.any(Number))
+      expect(hops.ms).toBe(hops.sentToTakenMs)
+      expect(hops).not.toHaveProperty('takenToStartMs')
+      expect(JSON.stringify(hops)).not.toContain('private follow-up words')
+    } finally {
+      turn.release()
+    }
+  },
+)
+
+test(
+  'owner messages a recovery recap carries each log their own message.hops',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    const sent: string[] = []
+    await othrys.restart({
+      whileStopped: async () => {
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => applyDecision({
+            writer,
+            decision: operationEvent({
+              state: writer.state,
+              operation: {
+                id: randomUUID(),
+                kind: 'restart',
+                state: 'started',
+              },
+              meta: {
+                actor: 'othrys',
+                at: new Date().toISOString(),
+              },
+            }),
+          }),
+        })
+
+        for (const text of [
+          'first carried request',
+          'second carried request',
+        ]) {
+          const id = randomUUID()
+          sent.push(id)
+          await titanSend({
+            titanId: titan.id,
+            values: {
+              text,
+              'event-id': id,
+            },
+          })
+        }
+      },
+    })
+    const {
+      hops,
+      receipt,
+    } = await until({
+      what: 'the recovery recap receipt and a timing for each carried message',
+      check: async () => {
+        await flushLogs()
+
+        const logged = lines().filter(line => line.titanId === titan.id)
+        const hops = logged.filter(line => line.operation === 'message.hops')
+        const receipt = logged.find(line => line.operation === 'message.taken'
+          && line.correlationId === hops[0]?.correlationId)
+
+        if (!receipt || hops.length < sent.length) {
+          return undefined
+        }
+
+        return {
+          hops,
+          receipt,
+        }
+      },
+    })
+    expect(hops).toHaveLength(sent.length)
+    expect(receipt.correlationId).toEqual(expect.any(String))
+
+    for (const id of sent) {
+      expect(hops).toContainEqual(expect.objectContaining({
+        messageId: id,
+        correlationId: receipt.correlationId,
+        sessionId: receipt.sessionId,
+      }))
+    }
   },
 )

@@ -8,7 +8,7 @@ const WORKER = new URL(
   import.meta.url,
 )
 
-const HEARTBEAT_MS = 100
+const HEARTBEAT_MS = 50
 
 function logFreezeError({ error }: { error: unknown }) {
   log({

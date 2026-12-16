@@ -1,4 +1,6 @@
-import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createStore, useStore, type StoreApi } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { ReferenceBadge } from '#web-titan/reference-badge.tsx'
 import { CHIP_SPACE } from '#web-titan/draft.ts'
@@ -23,13 +25,68 @@ export interface TaskReferenceData {
 }
 
 type OpenTask = ({ id }: { id: string }) => void
+
+interface TaskReferenceState {
+  references?: Record<string, TaskReferenceData>
+}
+
+const emptyReferences = createStore<TaskReferenceState>(() => ({}))
 const TaskReferences = createContext<{
-  references: Record<string, TaskReferenceData>
+  store: StoreApi<TaskReferenceState>
   openTask?: OpenTask
   names: Map<string, string>
   pattern?: RegExp
 } | undefined>(undefined)
 export const SavedTaskLabels = createContext(false)
+
+function nameIndex({ titles }: { titles: string }) {
+  const entries = JSON.parse(titles) as [string, string][]
+  const names = new Map(entries.map(([id]) => [
+    id,
+    id,
+  ]))
+  const uniqueTitleIds = new Map<string, string | undefined>()
+
+  for (const [
+    id,
+    title,
+  ] of entries) {
+    uniqueTitleIds.set(
+      title,
+      uniqueTitleIds.has(title) ? undefined : id,
+    )
+  }
+
+  for (const [
+    title,
+    id,
+  ] of uniqueTitleIds) {
+    if (title && id !== undefined && !names.has(title)) {
+      names.set(
+        title,
+        id,
+      )
+    }
+  }
+
+  const literals = [...names.keys()].sort((
+    a,
+    b,
+  ) => b.length - a.length || a.localeCompare(b))
+    .map(name => name.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      '\\$&',
+    ))
+  const pattern = literals.length ? new RegExp(
+    `(?<![\\p{L}\\p{N}_-])(${literals.join('|')})(?![\\p{L}\\p{N}_-])`,
+    'gu',
+  ) : undefined
+
+  return {
+    names,
+    pattern,
+  }
+}
 
 export function TaskReferencesProvider({
   references,
@@ -42,73 +99,47 @@ export function TaskReferencesProvider({
 }) {
   const parent = useContext(TaskReferences)
   const current = useRef(openTask)
+  const [store] = useState(() => createStore<TaskReferenceState>(() => ({ references })))
   useLayoutEffect(
     () => {
       current.current = openTask
     },
     [openTask],
   )
+  useLayoutEffect(
+    () => {
+      store.setState({ references })
+    },
+    [
+      store,
+      references,
+    ],
+  )
   const canOpen = openTask !== undefined
+  const titles = references && JSON.stringify(Object.entries(references).map(([
+    id,
+    reference,
+  ]) => [
+    id,
+    reference.title,
+  ]))
   const value = useMemo(
     () => {
-      if (!references) {
+      if (titles === undefined) {
         return parent
       }
 
-      const names = new Map(Object.keys(references).map(id => [
-        id,
-        id,
-      ]))
-      const titles = new Map<string, string[]>()
-
-      for (const [
-        id,
-        reference,
-      ] of Object.entries(references)) {
-        const matches = titles.get(reference.title) ?? []
-        matches.push(id)
-        titles.set(
-          reference.title,
-          matches,
-        )
-      }
-
-      for (const [
-        title,
-        ids,
-      ] of titles) {
-        if (title && ids.length === 1 && !names.has(title)) {
-          names.set(
-            title,
-            ids[0]!,
-          )
-        }
-      }
-
-      const literals = [...names.keys()].sort((
-        a,
-        b,
-      ) => b.length - a.length || a.localeCompare(b))
-        .map(name => name.replace(
-          /[.*+?^${}()|[\]\\]/g,
-          '\\$&',
-        ))
-      const pattern = literals.length ? new RegExp(
-        `(?<![\\p{L}\\p{N}_-])(${literals.join('|')})(?![\\p{L}\\p{N}_-])`,
-        'gu',
-      ) : undefined
-
       return {
-        references,
-        names,
-        pattern,
+        ...nameIndex({ titles }),
+        store,
         openTask: canOpen ? ({ id }: { id: string }) => current.current?.({ id }) : undefined,
       }
     },
     [
-      references,
+      titles,
       canOpen,
       parent,
+      store,
     ],
   )
 
@@ -148,10 +179,13 @@ export function TaskReference({
 }) {
   const context = useContext(TaskReferences)
   const savedLabels = useContext(SavedTaskLabels)
-  const reference = context && Object.hasOwn(
-    context.references,
-    id,
-  ) ? context.references[id] : undefined
+  const reference = useStore(
+    context?.store ?? emptyReferences,
+    useShallow(({ references }: TaskReferenceState) => references && Object.hasOwn(
+      references,
+      id,
+    ) ? references[id] : undefined),
+  )
   const open = context ? context.openTask : openTask
   const savedTitle = savedLabels ? savedLabel : undefined
   const label = savedTitle ?? reference?.title ?? children ?? 'Unavailable task'

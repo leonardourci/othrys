@@ -23,6 +23,7 @@ import { LATEST_DELAY_MS } from './latest-feed.ts'
 import type { EventType, TitanEvent, TitanState } from './model.ts'
 import type { TitanClient, ServerMessage } from './server-transport.ts'
 import { watchPath, type PathWatch } from './watch.ts'
+import { recordPush } from './push-totals.ts'
 
 const LIVE_TEXT_DELAY_MS = 80
 
@@ -658,6 +659,12 @@ export function createThreadSubscriptions({
           // A rebuilt Titan page's size comes from its signature, the page apart from its version fields;
           // a live update's is on its detailed socket.send line, so it is not measured twice.
           const signature = live ? undefined : prepared.signature
+          const ms = performance.now() - building
+
+          if (live) {
+            recordPush({ ms })
+          }
+
           log({
             operation: live ? 'thread.live' : 'thread.page',
             detailed: live,
@@ -666,7 +673,7 @@ export function createThreadSubscriptions({
             count: prepared.thread.entries.length,
             bytes: signature === undefined ? undefined : Buffer.byteLength(signature),
             backlog: ws.bufferedAmount,
-            ms: performance.now() - building,
+            ms,
           })
         }
       } catch (error) {
