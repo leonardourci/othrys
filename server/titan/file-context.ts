@@ -1,6 +1,7 @@
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
+import { ideasDir } from '#store/task-index.ts'
 import { STATE_FILE } from '#tasks/state-file.ts'
 
 export function recordFiles({
@@ -25,7 +26,7 @@ export function recordFiles({
     home,
     titan: titanId,
     task,
-  }) : join(
+  }) : resolve(
     home,
     'projects',
     '<project>',
@@ -67,9 +68,10 @@ export function recordContext({
   })
 
   const noProject = task ? '' : ` A task with no project lives under ${JSON.stringify(join(
-    files.titan,
-    '..',
-    'ideas',
+    ideasDir({
+      home: othrysHome(),
+      titan: titanId,
+    }),
     '<task>',
   ))} instead.`
 
