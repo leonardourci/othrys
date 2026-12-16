@@ -57,6 +57,7 @@ export interface DispatchChoice {
   rule: string
   level?: string
   skipped?: Skipped[]
+  ownerQuote?: string
   lastGood?: DispatchRecord['lastGood']
   candidate: Candidate
   override?: Override
@@ -563,6 +564,7 @@ async function chooseCandidate({
   config,
   rule,
   level,
+  ask,
   titanId,
   project,
   harness,
@@ -573,6 +575,7 @@ async function chooseCandidate({
   config: EffectiveDispatch
   rule?: string
   level?: string
+  ask?: string
   titanId?: string
   project?: string
   harness?: string
@@ -600,6 +603,16 @@ async function chooseCandidate({
       message: 'missing level for dispatch',
       code: 'VALIDATION_ERROR',
       help: [`Add --level ${LEVELS.join(', ')}; premium needs the owner's request`],
+    })
+  }
+
+  const ownerQuote = ask?.trim()
+
+  if (level === 'premium' && !ownerQuote) {
+    throw new TitanError({
+      message: 'premium needs the owner\'s words',
+      code: 'VALIDATION_ERROR',
+      help: ['Add --ask "<exact owner words>" with the owner\'s request for the premium level'],
     })
   }
 
@@ -882,12 +895,14 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
+    ...(ownerQuote && (level === 'premium' || ownerOverride) ? { ownerQuote } : {}),
     reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
   }
 }
 
 export async function dispatchTask({
   level,
+  ask,
   titanId,
   project,
   harness,
@@ -895,6 +910,7 @@ export async function dispatchTask({
   offers,
 }: {
   level?: string
+  ask?: string
   titanId?: string
   project?: string
   harness?: string
@@ -904,6 +920,7 @@ export async function dispatchTask({
   return chooseCandidate({
     config: effectiveDispatch(),
     level,
+    ask,
     titanId,
     project,
     harness,
@@ -1147,6 +1164,7 @@ export function dispatchRecord({ choice }: { choice: DispatchChoice }): Dispatch
     ...(effort ? { effort } : {}),
     skipped: choice.skipped ?? [],
     lastGood: choice.lastGood ?? [],
+    ...(choice.ownerQuote ? { ownerQuote: choice.ownerQuote } : {}),
   }
 }
 

@@ -70,6 +70,7 @@ export function startFlags({ values }: { values: Record<string, unknown> }) {
   return {
     via: values.via as string | undefined,
     level: values.level as string | undefined,
+    ask: values.ask as string | undefined,
     harness: values.harness as string | undefined,
     override: startOverride({ values }),
     tools: values.tool as string[] | undefined,

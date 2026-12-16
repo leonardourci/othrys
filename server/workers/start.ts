@@ -412,6 +412,7 @@ export async function startTask({
   task,
   via,
   level,
+  ask,
   harness,
   override,
   tools,
@@ -430,6 +431,7 @@ export async function startTask({
   commandName?: string
   via?: string
   level?: string
+  ask?: string
   harness?: string
   override?: Override
   tools?: string[]
@@ -587,6 +589,7 @@ export async function startTask({
           name: card.project,
         }),
         level,
+        ask,
         titanId,
         harness,
         override,
