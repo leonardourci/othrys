@@ -21,7 +21,7 @@ import { WAKE_TURN } from '#titan/wake-ids.ts'
 import type { createRoutineHelper } from '#routine-helper/runner.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { agentNotesOf, upgradedText } from '#upgrade/release-notes.ts'
+import { agentNotesOf, UPGRADE_NOTES_PREFIX, upgradedText } from '#upgrade/release-notes.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { clearTitanRestartNotice, restartNoticeForTitan, restartNoticeText } from '#upgrade/restart-notice.ts'
 import type { trackChildren } from '#workers/children.ts'
@@ -187,7 +187,7 @@ export function createHostRecovery({
 
     await titanNotice({
       titanId,
-      id: `upgrade-notes:${id}`,
+      id: `${UPGRADE_NOTES_PREFIX}${id}`,
       at: at(),
       text: upgradedText({
         version,

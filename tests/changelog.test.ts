@@ -185,5 +185,7 @@ test(
       check: () => messages().find(message => message.id === 'upgrade-notes:upgrade-1')?.text,
     })
     expect(text).toBe('Othrys upgraded to v0.4.0. For agents:\n- Update or restart running workers: their instructions changed.\n- `task show` now prints the cost.')
+    const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
+    expect(notes.map(note => note.text)).toContain(text)
   },
 )

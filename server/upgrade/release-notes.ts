@@ -7,6 +7,9 @@ const HEADING = /^(#{1,6})\s+(.*?)\s*$/
 const DOWNLOADS = 'downloads'
 const FOR_AGENTS = 'for agents'
 
+// Ids of the chat messages that carry a release's For agents notes.
+export const UPGRADE_NOTES_PREFIX = 'upgrade-notes:'
+
 export interface Release {
   tag: string
   body: string

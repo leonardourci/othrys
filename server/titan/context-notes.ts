@@ -1,5 +1,6 @@
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { reportActor } from '#core/actors.ts'
+import { UPGRADE_NOTES_PREFIX } from '#upgrade/release-notes.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from './mentions.ts'
@@ -113,6 +114,7 @@ export function applyContextNotes({
     text,
     task = event.type === 'titan.message' ? event.data.task : event.cardId,
     report = false,
+    whole = false,
     helper = false,
     routine: routineWork = false,
     mainOnly = false,
@@ -122,6 +124,8 @@ export function applyContextNotes({
     text: string
     task?: string
     report?: boolean
+    // Keeps the text's lines and length.
+    whole?: boolean
     helper?: boolean
     routine?: boolean
     mainOnly?: boolean
@@ -139,7 +143,7 @@ export function applyContextNotes({
     const next: ContextNote = {
       id,
       seq,
-      text: helper ? text : line({ text }),
+      text: helper || whole ? text : line({ text }),
       task,
     }
 
@@ -171,11 +175,14 @@ export function applyContextNotes({
       || routine.includes(note))
   }
 
-  if (reportActor({ actor: event.actor })) {
+  const upgradeNotes = event.type === 'titan.message' && event.id.startsWith(UPGRADE_NOTES_PREFIX)
+
+  if (reportActor({ actor: event.actor }) || upgradeNotes) {
     if (event.type === 'titan.message') {
       add({
         text: event.data.text,
         report: true,
+        whole: upgradeNotes,
       })
     } else if (event.type === 'task.worker-line' && (
       event.data.code === 'needs-you' || event.data.code === 'blocked' || event.data.code === 'done'
