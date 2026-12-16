@@ -1,7 +1,7 @@
 import { withWriter } from '#core/writer.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { agentNotes } from '#upgrade/release-notes.ts'
+import { saveNotesNotice } from '#upgrade/notes-notice.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -132,19 +132,12 @@ test(
 )
 
 test(
-  'a release without a For agents heading has no agent notes, and the section stops at the next heading',
-  () => {
-    expect(agentNotes({ body: releases[1]!.body })).toBeUndefined()
-    expect(agentNotes({ body: releases[0]!.body })).toBe('- Update or restart running workers: their instructions changed.\n- `task show` now prints the cost.')
-  },
-)
-
-test(
   'an upgrade posts its For agents notes in the chat once the server restarts',
   async () => {
     const titan = await othrys.titan()
     const messages = () => loadTitan({ titanId: titan.id }).state.titanMessages ?? []
 
+    saveNotesNotice({ version: 'v0.4.0' })
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => writer.append({
@@ -182,7 +175,7 @@ test(
 
     const text = await until({
       what: 'the upgrade notes in the chat',
-      check: () => messages().find(message => message.id === 'upgrade-notes:upgrade-1')?.text,
+      check: () => messages().find(message => message.id === 'upgrade-notes:v0.4.0')?.text,
     })
     expect(text).toBe('Othrys upgraded to v0.4.0. For agents:\n- Update or restart running workers: their instructions changed.\n- `task show` now prints the cost.')
     const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []

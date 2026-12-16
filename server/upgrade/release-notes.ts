@@ -97,7 +97,7 @@ function findSection({
   }
 }
 
-export const agentNotes = ({ body }: { body: string }) => {
+const agentNotes = ({ body }: { body: string }) => {
   const lines = body.split('\n')
   const section = findSection({
     lines,

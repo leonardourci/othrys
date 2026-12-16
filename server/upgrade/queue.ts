@@ -7,6 +7,7 @@ import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { dropRestartNotice, saveRestartNotice } from './restart-notice.ts'
+import { dropNotesNotice, saveNotesNotice } from './notes-notice.ts'
 
 const WAIT_MS = 100
 // Bound how long messages remain held if the restart process does not complete.
@@ -90,6 +91,11 @@ export function upgradeQueue({
             tasksByTitan: workersWithBackground(),
           },
         })
+        const version = state().upgrades?.find(operation => operation.id === id)?.version
+
+        if (version) {
+          saveNotesNotice({ version })
+        }
       }
 
       const result = restart()
@@ -124,6 +130,7 @@ export function upgradeQueue({
       if (upgrade) {
         try {
           dropRestartNotice()
+          dropNotesNotice()
         } catch (error) {
           log({
             level: 'error',
@@ -436,23 +443,21 @@ export function upgradeQueue({
 
     // After a restart: the upgrade that restarted this server is done, a queued one queues again,
     // and one a stop cut mid-run failed and may have left the folder partly upgraded.
-    async recover(): Promise<UpgradeOperation[]> {
-      const finished: UpgradeOperation[] = []
-
+    async recover() {
       for (const operation of state().upgrades ?? []) {
         // A built upgrade that waited to restart runs its new code now, whatever restarted this server.
         if (operation.state === 'restarting' || operation.state === 'waiting') {
-          const done: UpgradeOperation = {
-            ...operation,
-            state: 'done',
-            endedAt: at(),
-            steps: operation.steps.map(step => step.step === 'restart' ? {
-              ...step,
+          await record({
+            operation: {
+              ...operation,
               state: 'done',
-            } : step),
-          }
-          await record({ operation: done })
-          finished.push(done)
+              endedAt: at(),
+              steps: operation.steps.map(step => step.step === 'restart' ? {
+                ...step,
+                state: 'done',
+              } : step),
+            },
+          })
         } else if (operation.state === 'queued') {
           enqueue({ queued: operation })
         } else if (operation.state === 'running') {
@@ -468,8 +473,6 @@ export function upgradeQueue({
           })
         }
       }
-
-      return finished
     },
   }
 }
