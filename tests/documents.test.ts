@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, test } from 'vitest'
@@ -422,5 +422,91 @@ test(
       ),
       'utf8',
     )).toBe('destination')
+  },
+)
+
+test(
+  'a path in another project does not credit its task, and a symlinked research/ folder is refused',
+  ({ onTestFinished }) => {
+    const home = mkdtempSync(join(
+      tmpdir(),
+      'documents-scope-',
+    ))
+    onTestFinished(() => rmSync(
+      home,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const tasks = join(
+      home,
+      'projects',
+      'shop',
+      'tasks',
+      'task-other',
+    )
+    write({
+      path: join(
+        tasks,
+        'task.log',
+      ),
+      text: `${JSON.stringify({
+        at: '2026-12-01T00:00:00.000Z',
+        event: {
+          titanId: 'default',
+          taskId: 'task-other',
+          data: { title: 'Other' },
+        },
+      })}\n`,
+    })
+    write({
+      path: join(
+        tasks,
+        'worker.log',
+      ),
+      text: 'note: read /elsewhere/repo/research/notes.md\n',
+    })
+    write({
+      path: join(
+        home,
+        'research',
+        'notes.md',
+      ),
+      text: 'body\n',
+    })
+
+    expect(migrate({ home })).toContain('task=none found')
+
+    const linked = join(
+      home,
+      'linked',
+    )
+    mkdirSync(linked)
+    renameSync(
+      join(
+        home,
+        'research',
+      ),
+      join(
+        linked,
+        'real',
+      ),
+    )
+    symlinkSync(
+      join(
+        linked,
+        'real',
+      ),
+      join(
+        home,
+        'research',
+      ),
+    )
+
+    expect(() => migrate({
+      home,
+      args: ['--apply'],
+    })).toThrow()
   },
 )

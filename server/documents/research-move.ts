@@ -82,12 +82,21 @@ function documentOwners({
   names: string[]
 }) {
   const claims = new Map<string, Claim>()
+  const homes = [
+    home,
+    '~/.othrys',
+    '$OTHRYS_HOME',
+    '${OTHRYS_HOME}',
+  ].map(spelling => spelling.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    '\\$&',
+  )).join('|')
   const paths = names.map(name => {
     const escaped = name.replace(
       /[.*+?^${}()|[\]\\]/g,
       '\\$&',
     )
-    const path = new RegExp(String.raw`(?:^|[/\s"'(\x60]|\\[nrt])research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
+    const path = new RegExp(String.raw`(?:^|[\s"'(\x60]|\\[nrt]|(?:${homes})/)research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
 
     return {
       name,
@@ -242,6 +251,10 @@ export function planResearchMove({ home }: { home: string }): Move[] {
 
   if (!existsSync(research)) {
     return []
+  }
+
+  if (lstatSync(research).isSymbolicLink()) {
+    throw new Error(`${research} is a symlink; point it at a real folder before moving`)
   }
 
   const destination = documentsDir({ home })
