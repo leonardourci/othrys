@@ -433,7 +433,7 @@ function ConfirmRemove({
     >
       <Button
         ref={trigger}
-        className="dispatch-remove min-h-6 gap-1 text-meta text-muted transition-dispatch-trigger motion-reduce:transition-none"
+        className="dispatch-remove transition-dispatch-trigger min-h-6 gap-1 text-meta text-muted motion-reduce:transition-none"
         aria-label={label}
         title={label}
         aria-expanded={open}
