@@ -1,4 +1,6 @@
 import { taskFolder } from './setup/task-folder.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { othrysHome } from '#store/paths.ts'
 import { runFile } from '#core/run-process.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskChildren } from '#core/task-runtime.ts'
@@ -5503,5 +5505,607 @@ test(
     expect(hidden()).toBe(false)
     await othrys.restart({ restored: titan })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toEqual([worker])
+  },
+)
+
+const taskStateText = ({ task }: { task: string }) => readFileSync(
+  join(
+    taskFolder({ task }),
+    'state.md',
+  ),
+  'utf8',
+)
+
+async function createdTask({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) {
+  const folder = titan.folder({ name: key })
+  const created = await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      key,
+      '--key',
+      key,
+      '--folder',
+      folder,
+    ],
+  })
+
+  return {
+    folder,
+    task: created.card.id as string,
+  }
+}
+
+test(
+  'a worker start needs a known level, runs at the level\'s effort and the card shows the pick',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      folder,
+      task,
+    } = await createdTask({
+      titan,
+      key: 'leveled',
+    })
+
+    const missing = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'leveled',
+        '--via',
+        'othrys',
+      ],
+    })
+    expect(missing.code).toBe('VALIDATION_ERROR')
+    expect(missing.error).toBe('missing level for dispatch')
+    expect(missing.help?.join(' ')).toContain('--level simple, medium, hard, premium')
+
+    const unknown = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'leveled',
+        '--level',
+        'extreme',
+      ],
+    })
+    expect(unknown.code).toBe('NOT_FOUND')
+
+    for (const level of [
+      'simple',
+      'medium',
+      'hard',
+    ]) {
+      expect(unknown.help?.join(' ')).toContain(level)
+    }
+
+    const unknownWithHarness = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'leveled',
+        '--level',
+        'extreme',
+        '--harness',
+        'claude',
+      ],
+    })
+    expect(unknownWithHarness.code).toBe('NOT_FOUND')
+    expect(othrys.claude.sessions.some(session => session.cwd === folder)).toBe(false)
+
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'leveled',
+        '--level',
+        'hard',
+      ],
+    })
+    await titan.agent({ cwd: folder })
+    await until({
+      what: 'the card to show the dispatch',
+      check: () => taskStateText({ task }).includes('agent: harness default model, effort medium, account claude:test, level hard'),
+    })
+  },
+)
+
+test(
+  'a level runs its first usable model even when a later one ranks higher, and moves to the next model when the first has no quota',
+  async () => {
+    const titan = await othrys.titan()
+    const levels = savedSettings().dispatch.levels
+    const root = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+    )
+    const claude = join(
+      root,
+      'claude-login',
+    )
+    const codex = join(
+      root,
+      'codex-login',
+    )
+    const mark = ({
+      login,
+      name,
+      text,
+    }: {
+      login: string
+      name: string
+      text: string
+    }) => writeFileSync(
+      join(
+        login,
+        name,
+      ),
+      text,
+    )
+    onTestFinished(() => {
+      for (const login of [
+        claude,
+        codex,
+      ]) {
+        for (const name of [
+          'percent',
+          'priority',
+        ]) {
+          rmSync(
+            join(
+              login,
+              name,
+            ),
+            { force: true },
+          )
+        }
+      }
+
+      rmSync(
+        join(
+          othrysHome(),
+          'runtime',
+          'quota',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      editSettings({
+        change: ({ document }) => {
+          document.dispatch.levels = levels
+        },
+      })
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          ...levels,
+          hard: {
+            when: 'hard work',
+            effort: 'medium',
+            models: [
+              { harness: 'claude' },
+              { harness: 'codex' },
+            ],
+          },
+        }
+      },
+    })
+    mark({
+      login: codex,
+      name: 'percent',
+      text: '90',
+    })
+    mark({
+      login: codex,
+      name: 'priority',
+      text: '9',
+    })
+
+    const levelStart = async ({ key }: { key: string }) => {
+      const made = await createdTask({
+        titan,
+        key,
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+          '--level',
+          'hard',
+        ],
+      })
+
+      return made
+    }
+
+    const first = await levelStart({ key: 'first-model' })
+    expect((await titan.agent({ cwd: first.folder })).provider).toBe('claude')
+
+    mark({
+      login: claude,
+      name: 'percent',
+      text: '0',
+    })
+    const next = await levelStart({ key: 'next-model' })
+    expect((await titan.agent({ cwd: next.folder })).provider).toBe('codex')
+    await until({
+      what: 'the card to name the account that had no quota',
+      check: () => taskStateText({ task: next.task }).includes('skipped: claude:test (quota exhausted)'),
+    })
+  },
+)
+
+test(
+  'a Titan use list blocks every account and provider outside it and the card says what was skipped',
+  async () => {
+    const titan = await othrys.titan()
+    const spent = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-other',
+    )
+    mkdirSync(spent)
+    const order = ({ accounts }: { accounts: string[] }) => titan.owner({
+      args: [
+        'rule',
+        'accounts',
+        '--provider',
+        'claude',
+        '--order',
+        accounts.join(),
+      ],
+    })
+    const limit = ({ use }: { use?: string[] }) => editSettings({
+      change: ({ document }) => {
+        if (use) {
+          document.titans[titan.id].dispatch = { use }
+        } else {
+          delete document.titans[titan.id].dispatch
+        }
+      },
+    })
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:other',
+        '--provider',
+        'claude',
+        '--folder',
+        spent,
+      ],
+    })
+
+    try {
+      await order({
+        accounts: [
+          'claude:other',
+          'claude:test',
+        ],
+      })
+      limit({ use: ['codex'] })
+      const blocked = await createdTask({
+        titan,
+        key: 'blocked',
+      })
+      const refused = await titan.ownerRefused({
+        args: [
+          'task',
+          'start',
+          'blocked',
+          '--level',
+          'medium',
+        ],
+      })
+      expect(refused.code).toBe('DISPATCH_EXHAUSTED')
+      expect(refused.error).toContain(`not in titans.${titan.id}.dispatch.use`)
+      expect(othrys.claude.sessions.some(session => session.cwd === blocked.folder)).toBe(false)
+
+      limit({ use: ['claude:test'] })
+      const allowed = await createdTask({
+        titan,
+        key: 'allowed',
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'start',
+          'allowed',
+          '--level',
+          'medium',
+        ],
+      })
+      expect((await titan.agent({ cwd: allowed.folder })).env.CLAUDE_CONFIG_DIR).toBe(join(
+        process.env.TMPDIR!,
+        'othrys-run',
+        'claude-login',
+      ))
+      await until({
+        what: 'the card to name the skipped account',
+        check: () => taskStateText({ task: allowed.task }).includes(`skipped: claude:other (not in titans.${titan.id}.dispatch.use)`),
+      })
+
+      const named = await createdTask({
+        titan,
+        key: 'named',
+      })
+      const outside = await titan.ownerRefused({
+        args: [
+          'task',
+          'start',
+          'named',
+          '--account',
+          'claude:other',
+        ],
+      })
+      expect(outside.code).toBe('ACCOUNT_NOT_ALLOWED')
+      expect(othrys.claude.sessions.some(session => session.cwd === named.folder)).toBe(false)
+
+      limit({ use: ['claude'] })
+      writeFileSync(
+        join(
+          spent,
+          'signed-out',
+        ),
+        '',
+      )
+      const levelStart = [
+        'task',
+        'start',
+        'named',
+        '--level',
+        'medium',
+      ]
+      const signedOut = await titan.ownerRefused({ args: levelStart })
+      expect(signedOut.code).toBe('ACCOUNT_SIGNED_OUT')
+      await titan.owner({
+        args: [
+          ...levelStart,
+          '--harness',
+          'claude',
+        ],
+      })
+      await until({
+        what: 'the next allowed login to start after a signed-out login',
+        check: () => taskStateText({ task: named.task }).includes('skipped: claude:other (signed out)'),
+      })
+    } finally {
+      limit({})
+      await order({ accounts: ['claude:test'] })
+      await titan.owner({
+        args: [
+          'account',
+          'remove',
+          'claude:other',
+        ],
+      })
+    }
+  },
+)
+
+test(
+  'an account quota-axi cannot read ranks on its last readable quota, and a kept exhausted reading still skips it',
+  async () => {
+    const titan = await othrys.titan()
+    const login = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-login',
+    )
+    const mark = ({
+      name,
+      text,
+    }: {
+      name: string
+      text?: string
+    }) => text === undefined
+      ? rmSync(
+        join(
+          login,
+          name,
+        ),
+        { force: true },
+      )
+      : writeFileSync(
+        join(
+          login,
+          name,
+        ),
+        text,
+      )
+    onTestFinished(() => {
+      for (const name of [
+        'percent',
+        'unreadable',
+        'unknown',
+      ]) {
+        mark({ name })
+      }
+
+      rmSync(
+        join(
+          othrysHome(),
+          'runtime',
+          'quota',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+
+    const start = async ({ key }: { key: string }) => {
+      const made = await createdTask({
+        titan,
+        key,
+      })
+
+      return {
+        ...made,
+        args: [
+          'task',
+          'start',
+          key,
+          '--level',
+          'medium',
+        ],
+      }
+    }
+
+    mark({
+      name: 'percent',
+      text: '60',
+    })
+    await titan.owner({ args: (await start({ key: 'readable' })).args })
+
+    mark({
+      name: 'percent',
+    })
+    mark({
+      name: 'unreadable',
+      text: '',
+    })
+    const kept = await start({ key: 'kept' })
+    await titan.owner({ args: kept.args })
+    await until({
+      what: 'the card to say the last good reading was used',
+      check: () => taskStateText({ task: kept.task }).includes('last good reading used: claude:test read '),
+    })
+
+    mark({
+      name: 'unreadable',
+    })
+    mark({
+      name: 'percent',
+      text: '0',
+    })
+    expect((await titan.ownerRefused({ args: (await start({ key: 'spent' })).args })).code).toBe('DISPATCH_EXHAUSTED')
+    mark({
+      name: 'percent',
+    })
+    mark({
+      name: 'unknown',
+      text: '',
+    })
+    const unknown = await start({ key: 'unknown-quota' })
+    expect((await titan.ownerRefused({ args: unknown.args })).code).toBe('DISPATCH_EXHAUSTED')
+    mark({ name: 'unknown' })
+    mark({
+      name: 'unreadable',
+      text: '',
+    })
+    const stillSpent = await start({ key: 'still-spent' })
+    const refused = await titan.ownerRefused({ args: stillSpent.args })
+    expect(refused.code).toBe('DISPATCH_EXHAUSTED')
+    expect(refused.error).toMatch(/last good reading (?:\d+h )?\d+m old/)
+    expect(othrys.claude.sessions.some(session => session.cwd === stillSpent.folder)).toBe(false)
+  },
+)
+
+test(
+  'a start whose account the Titan stopped allowing while its quota was being read is refused at launch',
+  async () => {
+    const titan = await othrys.titan()
+    const login = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'claude-login',
+    )
+    onTestFinished(() => {
+      for (const name of [
+        'hold',
+        'held',
+      ]) {
+        rmSync(
+          join(
+            login,
+            name,
+          ),
+          { force: true },
+        )
+      }
+
+      editSettings({
+        change: ({ document }) => {
+          delete document.titans[titan.id].dispatch
+        },
+      })
+    })
+    const pending = await createdTask({
+      titan,
+      key: 'pending-use',
+    })
+    writeFileSync(
+      join(
+        login,
+        'hold',
+      ),
+      '',
+    )
+    const started = titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'pending-use',
+        '--level',
+        'medium',
+      ],
+    })
+    await until({
+      what: 'the quota read to be held',
+      check: () => existsSync(join(
+        login,
+        'held',
+      )),
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].dispatch = { use: ['codex'] }
+      },
+    })
+    rmSync(join(
+      login,
+      'hold',
+    ))
+    expect((await started).code).toBe('ACCOUNT_NOT_ALLOWED')
+    expect(othrys.claude.sessions.some(session => session.cwd === pending.folder)).toBe(false)
+  },
+)
+
+test(
+  'the app\'s start shape, an explicit harness with no level, still starts a worker',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'app-shaped' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'App shaped',
+        '--key',
+        'app-shaped',
+        '--folder',
+        folder,
+        '--start',
+        '--harness',
+        'claude',
+      ],
+    })
+    await titan.agent({ cwd: folder })
   },
 )

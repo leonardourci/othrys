@@ -5,9 +5,11 @@ import { existsSync } from 'node:fs'
 import { harnessControls } from './controls.ts'
 import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
-import type { StartOverride } from './model.ts'
-import { offered, ONE_MILLION } from './dispatch-check.ts'
-import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import type { DispatchRecord, StartOverride } from './model.ts'
+import { LEVELS, offered, ONE_MILLION } from './dispatch-check.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { keepReading, keptReading } from './quota-store.ts'
+import { candidates as parseCandidates, defaultLogin, effectiveDispatch, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type LevelName, type TitanDispatch } from './dispatch-config.ts'
 
 interface EffectiveQuota {
   status?: string
@@ -40,6 +42,7 @@ export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
   models?: ModelQuota[]
   effective?: EffectiveQuota
+  lastGoodReadAt?: string
 }
 export type ReadQuota = ({ account }: { account: Account }) => QuotaReading | Promise<QuotaReading>
 export type Override = StartOverride
@@ -49,8 +52,12 @@ export const OVERRIDE_FIELDS: readonly (keyof Override)[] = [
   'effort',
   'fast',
 ]
+type Skipped = DispatchRecord['skipped'][number]
 export interface DispatchChoice {
   rule: string
+  level?: string
+  skipped?: Skipped[]
+  lastGood?: DispatchRecord['lastGood']
   candidate: Candidate
   override?: Override
   ownerOverride?: true
@@ -99,6 +106,8 @@ export function accountEnvironment({
   }
 }
 
+const MINUTE_MS = 60_000
+const MINUTES_PER_HOUR = 60
 const QUOTA_RUN = {
   timeout: 15000,
   maxBuffer: 4 * 1024 * 1024,
@@ -121,6 +130,8 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
         account.provider,
         ...(!command && profileOnly ? ['--profile-only'] : []),
         '--no-credential-refresh',
+        '--max-age',
+        '0',
         '--full',
         '--json',
       ],
@@ -269,28 +280,67 @@ async function usageReading({ account }: { account: Account }): Promise<PlanUsag
   }
 }
 
-export const ruleCandidates = ({
+function levelCandidates({
+  dispatch,
+  level,
+}: {
+  dispatch: TitanDispatch
+  level: string
+}): Candidate[] | undefined {
+  const { levels } = dispatch
+
+  if (!levels || !Object.hasOwn(
+    levels,
+    level,
+  )) {
+    return undefined
+  }
+
+  const found = levels[level as LevelName]
+
+  return found?.models.map(model => ({
+    ...model,
+    effort: model.effort ?? found.effort,
+  }))
+}
+
+export function ruleCandidates({
   dispatch,
   rule = 'default',
+  level,
 }: {
   dispatch: TitanDispatch
   rule?: string
-}) =>
-  rule === 'default' ? dispatch.default
-    : Object.hasOwn(
-      dispatch.rules,
-      rule,
-    ) ? dispatch.rules[rule]!.candidates : undefined
+  level?: string
+}): Candidate[] | undefined {
+  if (level !== undefined) {
+    return levelCandidates({
+      dispatch,
+      level,
+    })
+  }
+
+  if (rule === 'default') {
+    return dispatch.default
+  }
+
+  return Object.hasOwn(
+    dispatch.rules,
+    rule,
+  ) ? dispatch.rules[rule]?.candidates : undefined
+}
 
 export function startCandidates({
   dispatch,
   rule,
+  level,
   harness,
   override,
   offers,
 }: {
   dispatch: TitanDispatch
   rule?: string
+  level?: string
   harness?: string
   override?: Override
   offers?: Partial<Record<Harness, string[]>>
@@ -298,9 +348,12 @@ export function startCandidates({
   const list = ruleCandidates({
     dispatch,
     rule,
+    level,
   })
+  const unknownLevel = level !== undefined && !list
+  const listDecides = !harness && !override?.model
 
-  if (!harness && !override?.model) {
+  if (unknownLevel || listDecides) {
     return list
   }
 
@@ -436,10 +489,81 @@ function howChosen({
   return best === undefined ? 'only usable candidate; quota unknown' : 'selected by highest known spendPriority; unknown quota ranks below known'
 }
 
+function titanUse({ titanId }: { titanId?: string }): string[] | undefined {
+  return titanId ? readSettingsFile().document.titans[titanId]?.dispatch?.use : undefined
+}
+
+function allowed({
+  use,
+  name,
+  provider,
+}: {
+  use?: string[]
+  name: string
+  provider: string
+}): boolean {
+  return !use || use.includes(name) || use.includes(provider)
+}
+
+function ageText({ readAt }: { readAt: string }): string {
+  const minutes = Math.max(
+    0,
+    Math.round((Date.now() - Date.parse(readAt)) / MINUTE_MS),
+  )
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
+
+  return hours ? `${hours}h ${minutes % MINUTES_PER_HOUR}m` : `${minutes}m`
+}
+
+async function readQuotaWithFallback({
+  name,
+  account,
+  quota,
+}: {
+  name: string
+  account: Account
+  quota: ReadQuota
+}): Promise<QuotaReading> {
+  const live = await quota({ account })
+
+  if (live.auth === 'signed-out') {
+    return live
+  }
+
+  const login = {
+    account: name,
+    folder: loginFolder({ account }),
+    provider: account.provider,
+  }
+  const effective = live.effective
+  const readable = effective && (effective.status === 'known' || exhausted({ effective }) || known({ row: effective }) !== undefined)
+
+  if (readable) {
+    keepReading({
+      ...login,
+      reading: live,
+      at: new Date(),
+    })
+
+    return live
+  }
+
+  const kept = keptReading(login)
+
+  return kept ? {
+    ...live,
+    effective: kept.effective,
+    models: live.models?.length ? live.models : kept.models,
+    lastGoodReadAt: kept.readAt,
+  } : live
+}
+
 // Known spendPriority ranks first and unknown quota after it; list order breaks a tie.
 async function chooseCandidate({
   config,
-  rule = 'default',
+  rule,
+  level,
+  titanId,
   project,
   harness,
   override,
@@ -448,6 +572,8 @@ async function chooseCandidate({
 }: {
   config: EffectiveDispatch
   rule?: string
+  level?: string
+  titanId?: string
   project?: string
   harness?: string
   override?: Override
@@ -469,18 +595,51 @@ async function chooseCandidate({
     })
   }
 
+  if (!ownerOverride && level === undefined && rule === undefined) {
+    throw new TitanError({
+      message: 'missing level for dispatch',
+      code: 'VALIDATION_ERROR',
+      help: [`Add --level ${LEVELS.join(', ')}; premium needs the owner's request`],
+    })
+  }
+
   harness = harness ?? requested?.provider
+  const label = level ?? rule ?? 'default'
+  const takesFirstUsable = level !== undefined && !ownerOverride
+  const use = titanUse({ titanId })
+
+  if (override?.account && requested && !allowed({
+    use,
+    name: override.account,
+    provider: requested.provider,
+  })) {
+    throw new TitanError({
+      code: 'ACCOUNT_NOT_ALLOWED',
+      message: `account ${override.account} is not in titans.${titanId}.dispatch.use`,
+      help: ['Ask the owner to add it to this Titan’s use list in settings.json'],
+    })
+  }
+
   const candidates = startCandidates({
     dispatch,
     rule,
+    level,
     harness,
     override,
     offers,
   })
 
+  if (!candidates && level !== undefined) {
+    throw new TitanError({
+      message: `no dispatch level ${level}`,
+      code: 'NOT_FOUND',
+      help: [`Configured levels: ${Object.keys(dispatch.levels ?? {}).join(', ') || 'none'}; add one to dispatch.levels in settings.json`],
+    })
+  }
+
   if (!candidates) {
     throw new TitanError({
-      message: `no heads dispatch rule ${rule}`,
+      message: `no heads dispatch rule ${label}`,
       code: 'NOT_FOUND',
       help: ['Run `othrys rule list`; Titan must choose a rule for the task'],
     })
@@ -513,6 +672,20 @@ async function chooseCandidate({
 
   const readings = new Map<string, QuotaReading>()
   const evidence = new Set<string>()
+  const skipped: Skipped[] = []
+  const lastGood: DispatchRecord['lastGood'] = []
+
+  const skip = ({
+    who,
+    reason,
+  }: Skipped) => {
+    evidence.add(`${who}: ${reason}`)
+    skipped.push({
+      who,
+      reason,
+    })
+  }
+
   const choices: {
     choice: Omit<DispatchChoice, 'reason'>
     priority?: number
@@ -538,7 +711,10 @@ async function chooseCandidate({
       })
 
     if (available && (!available.length || !listed)) {
-      evidence.add(`${candidate.harness}/${model}: not offered`)
+      skip({
+        who: `${candidate.harness}/${model}`,
+        reason: 'not offered',
+      })
       continue
     }
 
@@ -553,7 +729,10 @@ async function chooseCandidate({
     const logins = explicit?.accounts ?? accounts
 
     if (!order.length) {
-      evidence.add(`${candidate.harness}: no worker accounts listed`)
+      skip({
+        who: candidate.harness,
+        reason: 'no worker accounts listed',
+      })
     }
 
     for (const key of order) {
@@ -569,14 +748,37 @@ async function chooseCandidate({
         })
       }
 
-      const reading = readings.get(key) ?? await quota({ account })
-      readings.set(
-        key,
-        reading,
-      )
+      if (!allowed({
+        use,
+        name: key,
+        provider: account.provider,
+      })) {
+        skip({
+          who: key,
+          reason: `not in titans.${titanId}.dispatch.use`,
+        })
+        continue
+      }
+
+      let reading = readings.get(key)
+
+      if (!reading) {
+        reading = rule === undefined ? await readQuotaWithFallback({
+          name: key,
+          account,
+          quota,
+        }) : await quota({ account })
+        readings.set(
+          key,
+          reading,
+        )
+      }
 
       if (reading.auth === 'signed-out' && ownerOverride) {
-        evidence.add(`${key}: signed out`)
+        skip({
+          who: key,
+          reason: 'signed out',
+        })
         continue
       }
 
@@ -605,14 +807,28 @@ async function chooseCandidate({
       const scores = rows.flatMap(scope => known({ row: scope }) ?? [])
       const priority = scores.length && scores.length === rows.length
         ? Math.min(...scores) : undefined
-      evidence.add(`${key}${model ? `/${model}` : ''}: ${percents.length ? `${Math.min(...percents)}%` : 'unknown'}${priority === undefined ? '' : `, spendPriority ${priority}`}`)
+      const measured = percents.length ? `${Math.min(...percents)}%` : 'quota unknown'
+      const aged = reading.lastGoodReadAt ? `, last good reading ${ageText({ readAt: reading.lastGoodReadAt })} old` : ''
+      evidence.add(`${key}${model ? `/${model}` : ''}: ${measured}${aged}${priority === undefined ? '' : `, spendPriority ${priority}`}`)
+
+      if (reading.lastGoodReadAt && !lastGood.some(kept => kept.account === key)) {
+        lastGood.push({
+          account: key,
+          readAt: reading.lastGoodReadAt,
+        })
+      }
 
       if (!ownerOverride && rows.some(scope => exhausted({ effective: scope }))) {
+        skip({
+          who: model ? `${key}/${model}` : key,
+          reason: 'quota exhausted',
+        })
         continue
       }
 
       const choice = {
-        rule,
+        rule: label,
+        ...(level === undefined ? {} : { level }),
         candidate,
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
         ...(override && Object.keys(override).length ? { override } : {}),
@@ -624,6 +840,10 @@ async function chooseCandidate({
         choice,
         priority: ownerOverride && candidates.length === 1 ? undefined : priority,
       })
+      break
+    }
+
+    if (takesFirstUsable && choices.length) {
       break
     }
   }
@@ -644,14 +864,14 @@ async function chooseCandidate({
 
   if (!choices.length) {
     throw new TitanError({
-      message: `no usable candidates for rule ${rule}; start stopped: ${[...evidence].join('; ')}`,
+      message: `no usable candidates for ${level === undefined ? 'rule' : 'level'} ${label}; start stopped: ${[...evidence].join('; ')}`,
       code: 'DISPATCH_EXHAUSTED',
       help: ['Tell the owner; Othrys never switches to a weaker rule or an unlisted account'],
     })
   }
 
   const chosen = (best ?? tied[0]!).choice
-  const how = howChosen({
+  const how = takesFirstUsable ? 'first usable model' : howChosen({
     ownerOverride,
     tied: tied.length,
     best: best?.priority,
@@ -660,18 +880,22 @@ async function chooseCandidate({
 
   return {
     ...chosen,
-    reason: `${rule}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
+    skipped,
+    lastGood,
+    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
   }
 }
 
 export async function dispatchTask({
-  rule,
+  level,
+  titanId,
   project,
   harness,
   override,
   offers,
 }: {
-  rule?: string
+  level?: string
+  titanId?: string
   project?: string
   harness?: string
   override?: Override
@@ -679,7 +903,8 @@ export async function dispatchTask({
 }): Promise<DispatchChoice> {
   return chooseCandidate({
     config: effectiveDispatch(),
-    rule,
+    level,
+    titanId,
     project,
     harness,
     override,
@@ -835,10 +1060,12 @@ export function validateChoice({
   value,
   config,
   project,
+  titanId,
 }: {
   value: unknown
   config: EffectiveDispatch
   project?: string
+  titanId: string
 }): DispatchChoice {
   const sent = value as DispatchChoice | null
   const logins = sent?.ownerOverride === true && sent.candidate?.harness
@@ -859,12 +1086,11 @@ export function validateChoice({
       ...sent,
       folder: loginFolder({ account }),
     } : sent
-  const rule = choice?.rule === 'default' ? config.dispatch.default
-    : choice && Object.hasOwn(
-      config.dispatch.rules,
-      choice.rule,
-    )
-      ? config.dispatch.rules[choice.rule]?.candidates : undefined
+  const rule = choice && ruleCandidates({
+    dispatch: config.dispatch,
+    level: choice.level,
+    rule: choice.rule,
+  })
   const projectOrder = project && config.dispatch.projects[project]?.[account?.provider ?? 'claude']
   const order = projectOrder?.length ? projectOrder : config.dispatch.workers[account?.provider ?? 'claude']
   const selectedAccount = choice?.override?.account ?? choice?.candidate?.account
@@ -883,6 +1109,18 @@ export function validateChoice({
     })
   }
 
+  if (!allowed({
+    use: titanUse({ titanId }),
+    name: choice.account,
+    provider: choice.provider,
+  })) {
+    throw new TitanError({
+      code: 'ACCOUNT_NOT_ALLOWED',
+      message: `account ${choice.account} is not in titans.${titanId}.dispatch.use`,
+      help: ['The Titan’s use list changed while the start was pending; retry task start'],
+    })
+  }
+
   parseCandidates({ value: [choice.candidate] })
   const override = overrideOf({ value: choice.override })
   hostedOverride({
@@ -896,7 +1134,22 @@ export function validateChoice({
   }
 }
 
-// The settings a started agent runs with: the candidate's, with any override on top.
+export function dispatchRecord({ choice }: { choice: DispatchChoice }): DispatchRecord {
+  const {
+    model,
+    effort,
+  } = chosenSettings({ choice })
+
+  return {
+    ...(choice.level === undefined ? {} : { level: choice.level }),
+    account: choice.account,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    skipped: choice.skipped ?? [],
+    lastGood: choice.lastGood ?? [],
+  }
+}
+
 export function chosenSettings({ choice }: { choice: DispatchChoice }): Record<string, string> {
   const {
     harness: _harness,

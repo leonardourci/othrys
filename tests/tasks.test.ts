@@ -422,7 +422,7 @@ test(
     const first = await titan.owner({ args: create })
     expect(first).toMatchObject({
       launch: 'started',
-      rule: 'default',
+      level: 'medium',
       agent: {
         harness: 'claude',
         host: 'othrys',

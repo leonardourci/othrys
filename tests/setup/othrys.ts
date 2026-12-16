@@ -85,6 +85,36 @@ export function othrys({
   })
 }
 
+const EXPLICIT_START_FLAGS = [
+  '--level',
+  '--harness',
+  '--account',
+  '--model',
+  '--via',
+  '--command',
+]
+
+function withTestLevel({ args }: { args: string[] }): string[] {
+  const [
+    command,
+    action,
+  ] = args
+  const waits = [
+    '--no-start',
+    '--hold',
+    '--on',
+  ].some(flag => args.includes(flag))
+  const starts = command === 'task' && (action === 'start' || (action === 'create' && !waits))
+
+  const explicit = EXPLICIT_START_FLAGS.some(flag => args.some(arg => arg === flag || arg.startsWith(`${flag}=`)))
+
+  return starts && !explicit ? [
+    ...args,
+    '--level',
+    'medium',
+  ] : args
+}
+
 export const operation = async ({
   args,
   env,
@@ -182,13 +212,34 @@ function fakeLogins({ root }: { root: string }) {
   writeFileSync(
     quota,
     `#!/usr/bin/env node
-const { existsSync } = require('node:fs')
+const { existsSync, readFileSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const provider = process.argv[process.argv.indexOf('--provider') + 1]
-// A login folder holding a file named \`exhausted\` has no quota left.
 const folder = process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? ''
+if (existsSync(join(folder, 'unreadable'))) process.exit(1)
+if (existsSync(join(folder, 'hold'))) {
+  writeFileSync(join(folder, 'held'), '')
+  const pause = new Int32Array(new SharedArrayBuffer(4))
+  const deadline = Date.now() + ${WAIT_MS}
+  while (existsSync(join(folder, 'hold'))) {
+    if (Date.now() > deadline) {
+      console.error('the held quota read was never released')
+      process.exit(1)
+    }
+    Atomics.wait(pause, 0, 0, 50)
+  }
+}
+if (existsSync(join(folder, 'signed-out'))) {
+  console.log(JSON.stringify({ providers: [{ provider, state: { authStatus: 'unusable' } }] }))
+  process.exit(0)
+}
 const spent = existsSync(join(folder, 'exhausted'))
-const effectiveAvailability = spent ? [{ scope: 'all_models', status: 'known', effectivePercentRemaining: 0 }] : []
+const percent = existsSync(join(folder, 'percent')) ? Number(readFileSync(join(folder, 'percent'), 'utf8')) : undefined
+const remaining = spent ? 0 : percent
+const reading = { scope: 'all_models', status: 'known', effectivePercentRemaining: remaining }
+if (existsSync(join(folder, 'priority'))) reading.selection = { status: 'known', spendPriority: Number(readFileSync(join(folder, 'priority'), 'utf8')) }
+const effectiveAvailability = remaining === undefined ? [] : [reading]
+if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
 if (process.argv.includes('models')) console.log('{}')
 else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fresh', authStatus: 'usable' }, quotaSemantics: { effectiveAvailability } }] }))
 `,
@@ -205,6 +256,18 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
     },
     document: {
       rules: {},
+      levels: Object.fromEntries([
+        'simple',
+        'medium',
+        'hard',
+      ].map(level => [
+        level,
+        {
+          when: `${level} work`,
+          effort: 'medium',
+          models: [{ harness: 'claude' }],
+        },
+      ])),
       main: 'claude:test',
       default: [{ harness: 'claude' }],
       workers: {
@@ -407,7 +470,7 @@ function titanClient({
     input?: string
   }) => operation({
     args: [
-      ...args,
+      ...withTestLevel({ args }),
       '--titan',
       titanId,
     ],
