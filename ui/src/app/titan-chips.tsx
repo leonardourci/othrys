@@ -308,6 +308,7 @@ function TitanDropdown({
     <span
       ref={anchor}
       className="titan-hover contents"
+      // eslint-disable-next-line no-restricted-syntax -- Mouse-only hover card; tap and focus open it too.
       onPointerEnter={event => {
         if (event.pointerType === 'mouse') {
           openOnPointerEnter()
@@ -348,6 +349,7 @@ function TitanDropdown({
           role="menu"
           aria-label={label}
           className="titan-menu menu-items z-80 flex max-h-menu-height w-65 max-w-menu-viewport flex-col rounded-lg p-1"
+          // eslint-disable-next-line no-restricted-syntax -- Keeps the mouse-opened menu from closing while the pointer is over it.
           onPointerEnter={() => clearTimeout(timer.current)}
           onKeyDown={({
             currentTarget,

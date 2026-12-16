@@ -56,6 +56,7 @@ function CommentPile({
         width: layout.width,
         height: COMMENT_BADGE_SIZE,
       }}
+      // eslint-disable-next-line no-restricted-syntax -- Spreads the badges under the pointer; focus does the same.
       onPointerEnter={() => setSpread(true)}
       onPointerLeave={event => {
         if (!event.currentTarget.contains(document.activeElement)) {
@@ -85,6 +86,7 @@ function CommentPile({
             minHeight: COMMENT_BADGE_SIZE,
             height: COMMENT_BADGE_SIZE,
           }}
+          // eslint-disable-next-line no-restricted-syntax -- Highlights the hovered badge; focus does the same.
           onPointerEnter={() => hover({ id: badge.key })}
           onPointerLeave={() => hover({ id: null })}
           onFocus={() => hover({ id: badge.key })}

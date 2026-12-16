@@ -10,7 +10,7 @@ const ROOT = join(
 const eslint = new ESLint({ cwd: ROOT })
 let probe: string
 let chatProbe: string
-let unchanged: string
+let plain: string
 
 beforeAll(() => {
   const directory = mkdtempSync(join(
@@ -21,9 +21,9 @@ beforeAll(() => {
     ROOT,
     'ui/src/titan/standards-',
   ))
-  unchanged = join(
+  plain = join(
     directory,
-    'unchanged.tsx',
+    'plain.tsx',
   )
   probe = join(
     directory,
@@ -70,7 +70,7 @@ async function messagesFor({
 }
 
 test(
-  'a changed UI file cannot use off-scale sizes, extra weights, palette colors, its own transitions, hover handlers or another icon library',
+  'a UI file cannot use off-scale sizes, extra weights, palette colors, its own transitions, hover handlers or another icon library',
   async () => {
     const messages = await messagesFor({
       source: `import { Camera } from 'lucide-react'
@@ -89,7 +89,7 @@ export const Probe = () => <div className="font-light text-sm bg-red-500 duratio
 )
 
 test(
-  'a changed UI file that follows the standards passes them',
+  'a UI file that follows the standards passes them',
   async () => {
     const messages = await messagesFor({
       source: `export const Probe = () => <div className="bg-raised text-ui font-medium text-muted duration-base ease-ui enabled:hover:bg-hover" />
@@ -104,7 +104,7 @@ test(
   'variants and modifiers cannot bypass the standards',
   async () => {
     const messages = await messagesFor({
-      source: `export const Probe = () => <div className="hover:text-sm/6 font-semibold! inset-ring-black/50! delay-150!" onMouseDown={() => null} />
+      source: `export const Probe = () => <div className="hover:text-sm/6 font-semibold! inset-ring-black/50! delay-150!" onMouseMove={() => null} />
 `,
     })
 
@@ -113,6 +113,17 @@ test(
     expect(messages).toMatch(/color token/)
     expect(messages).toMatch(/duration-base/)
     expect(messages).toMatch(/hover styles/)
+  },
+)
+
+test(
+  'press handlers such as onMouseDown are not hover handlers',
+  async () => {
+    const messages = await messagesFor({
+      source: 'export const Probe = () => <div onMouseDown={() => null} />',
+    })
+
+    expect(messages).not.toMatch(/hover styles/)
   },
 )
 
@@ -128,7 +139,7 @@ test(
 )
 
 test(
-  'changed UI files reject pointer hover handlers in JSX spreads, custom weights and custom easing',
+  'UI files reject pointer hover handlers in JSX spreads, custom weights and custom easing',
   async () => {
     const messages = await messagesFor({
       source: 'export const Probe = () => <div className="font-(number:--custom-weight) ease-out" {...{ onPointerOver: () => null }} />',
@@ -198,30 +209,32 @@ export const Probe = () => [IconRobot, Icon]
 )
 
 test(
-  'unchanged UI files keep the existing arbitrary value rule without the new size restriction',
+  'every UI file rejects arbitrary values and off-scale sizes',
   async () => {
     const messages = await messagesFor({
-      filePath: unchanged,
+      filePath: plain,
       source: 'export const Probe = () => <div className="p-[7px] text-sm" />',
     })
 
     expect(messages).toMatch(/arbitrary value/)
-    expect(messages).not.toMatch(/type scale/)
+    expect(messages).toMatch(/type scale/)
   },
 )
 
 test(
-  'changed chat files keep the styling exception but still reject other icon libraries',
+  'chat files keep the arbitrary value exception but follow the other standards',
   async () => {
     const messages = await messagesFor({
       filePath: chatProbe,
       source: `import { Camera } from 'lucide-react'
 
-export const Probe = () => <Camera className="text-sm" onPointerEnter={() => null} />
+export const Probe = () => <Camera className="p-[7px] text-sm" onPointerEnter={() => null} />
 `,
     })
 
     expect(messages).toMatch(/icon library/)
-    expect(messages).not.toMatch(/type scale|hover styles/)
+    expect(messages).toMatch(/type scale/)
+    expect(messages).toMatch(/hover styles/)
+    expect(messages).not.toMatch(/arbitrary value/)
   },
 )

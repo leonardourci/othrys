@@ -842,6 +842,7 @@ export function Oracle({
             role="listbox"
             aria-label={ask ? 'Ask' : listLabel}
             data-pending={dimmed || undefined}
+            // eslint-disable-next-line no-restricted-syntax -- Mouse movement selects the hovered option; tap, click and keys still choose.
             onMouseMove={event => hover({
               x: event.clientX,
               y: event.clientY,
