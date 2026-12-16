@@ -14,6 +14,7 @@ const GUARDED = [
   'firstmate',
   'herdr',
   'tmux',
+  'tailscale',
   'othrys',
   'quota-axi',
   'launchctl',

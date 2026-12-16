@@ -2,6 +2,8 @@ import { browserCommand } from '#core/server-browser.ts'
 import { TitanError } from '#store/errors.ts'
 import { guard, WRITE, parse, integer, type Options, type Output } from '#core/cli-support.ts'
 import { setupCheckOutput } from './check.ts'
+import { readHomeServer } from '#core/server-state.ts'
+import { remoteAccess } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
 import { setupService } from './service.ts'
@@ -28,11 +30,27 @@ export const setup = guard({
       positionals: 1,
     })
 
-    if (browserCommand.getStore() && positionals[0] !== 'check') {
+    if (browserCommand.getStore() && ![
+      'check',
+      'remote',
+    ].includes(positionals[0] ?? '')) {
       throw new TitanError({
         code: 'VALIDATION_ERROR',
         message: 'The page can only check setup. Run setup changes from a terminal.',
       })
+    }
+
+    if (positionals[0] === 'remote') {
+      const server = await readHomeServer()
+
+      if (!server) {
+        throw new TitanError({
+          code: 'NOT_FOUND',
+          message: 'Othrys is not running, so there is no remote address to check',
+        })
+      }
+
+      return { remote: await remoteAccess({ port: server.port }) }
     }
 
     if (positionals[0] === 'check') {
@@ -75,7 +93,7 @@ export const setup = guard({
       throw new TitanError({
         message: `unknown setup target: ${positionals[0] ?? '(none)'}`,
         code: 'VALIDATION_ERROR',
-        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup skills` or `othrys setup hooks`'],
+        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup remote`, `othrys setup skills` or `othrys setup hooks`'],
       })
     }
 
