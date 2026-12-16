@@ -99,7 +99,7 @@ function workerWord({
   }
 
   if (activity === 'working') {
-    return 'idle'
+    return status.kind === 'needs-you' ? 'working' : 'idle'
   }
 
   return activity ?? 'idle'
