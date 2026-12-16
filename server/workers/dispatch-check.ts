@@ -603,7 +603,11 @@ export function checkLevels({
 
     const validEffort = typeof effort === 'string' && AGENT_FLAG.test(effort)
 
-    const allOverride = Array.isArray(level.models) && level.models.every(model => asRecord({ value: model })?.effort !== undefined)
+    const allOverride = Array.isArray(level.models) && level.models.every(model => {
+      const fields = asRecord({ value: model })
+
+      return fields?.effort !== undefined
+    })
     const supported = !allOverride || HARNESSES.some(harness => harnessValues({
       harness,
       setting: 'effort',
