@@ -12,7 +12,7 @@ import tailwind from 'eslint-plugin-better-tailwindcss'
 const OTHER_FOLDER = /^(\.\.\/|\.\/.*\/)/
 const USE_ALIASES = 'Import a file in another folder through the package.json aliases: #<folder>/<file>.ts for server/, #web-<folder>/<file> for ui/src/.'
 
-const ICON_PACKAGES = /^(?:lucide(?:-react)?|react-icons|@heroicons|@phosphor-icons|phosphor-react|@radix-ui\u002freact-icons|@mui\u002ficons-material|feather-icons|react-feather|@fortawesome|bootstrap-icons|react-bootstrap-icons|remixicon|@remixicon|iconoir-react|@iconify)/
+const ICON_PACKAGES = /^(?!@tabler\u002ficons-react(?:\u002f|$))(?:lucide(?:-react)?|[^.#@\u002f][^\u002f]*icon[^\u002f]*|@[^\u002f]*icon[^\u002f]*\u002f[^\u002f]+|@[^\u002f]+\u002f[^\u002f]*icon[^\u002f]*|react-icons|@heroicons|@phosphor-icons|phosphor-react|@radix-ui\u002freact-icons|@mui\u002ficons-material|feather-icons|react-feather|@fortawesome|bootstrap-icons|react-bootstrap-icons|remixicon|@remixicon|iconoir-react|@iconify)/
 const ICON_LIBRARIES = new RegExp(`${ICON_PACKAGES.source}(?:\\u002f|$)`)
 const ICON_SUBPATH = new RegExp(`${ICON_PACKAGES.source}\\u002f`)
 const ICON_MESSAGE = 'Use Tabler and identity icons from #web-shared/icons.tsx instead of another icon library.'

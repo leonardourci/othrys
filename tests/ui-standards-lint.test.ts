@@ -155,6 +155,35 @@ test.each([
   },
 )
 
+test.each([
+  { source: "import { IconBook } from '@primer/octicons-react'" },
+  { source: "import { Camera } from '@some-scope/pretty-icons'" },
+  { source: "import { Camera } from '@my-icons/core'" },
+  { source: "import { Camera } from 'acme-icon-set/camera'" },
+])(
+  'rejects any package with icon in its name: $source',
+  async ({ source }) => {
+    const messages = await messagesFor({ source: `${source}\nexport const Probe = Camera` })
+
+    expect(messages).toMatch(/icon library/)
+  },
+)
+
+test(
+  'allows Tabler, the identity icons and local files named icons',
+  async () => {
+    const messages = await messagesFor({
+      source: `import { IconRobot } from '@tabler/icons-react'
+import { Icon } from '#web-shared/icons.tsx'
+
+export const Probe = () => [IconRobot, Icon]
+`,
+    })
+
+    expect(messages).not.toMatch(/icon library/)
+  },
+)
+
 test(
   'unchanged UI files keep the existing arbitrary value rule without the new size restriction',
   async () => {
