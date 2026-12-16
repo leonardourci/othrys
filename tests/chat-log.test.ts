@@ -3,12 +3,13 @@ import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { backfillChat } from '#chat/backfill.ts'
-import { captureCurrentChat } from '#chat/capture.ts'
+import { captureCurrentChat, eventEntries } from '#chat/capture.ts'
 import { chatRowsReady, readLogRows } from '#chat/rows.ts'
 import { expandChat, readChat } from '#chat/read.ts'
 import { appendChat, chatDir, chatLogPath, commitHistory, stageChat, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { loadTitan } from '#core/store.ts'
+import { scanEvents } from '#core/event-log.ts'
 import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanThreadView } from '#titan/thread-view.ts'
@@ -278,7 +279,7 @@ test.each([
   { priorRecovery: false },
   { priorRecovery: true },
 ])(
-  'a restart recovers an unseen turn once after a later page was logged (prior recovery: $priorRecovery)',
+  'a restart recovers an unseen reply once after its owner and a later page were logged (prior recovery: $priorRecovery)',
   async ({ priorRecovery }) => {
     const titan = await othrys.titan()
     const page = await titan.page()
@@ -299,6 +300,7 @@ test.each([
       what: 'the live entries to reach the chat log',
       check: async () => ((await chat({ titan })).lines ?? []).length === 2,
     })
+    const saved = readFileSync(chatLogPath({ titanId: titan.id }))
     page.close()
 
     if (priorRecovery) {
@@ -328,33 +330,61 @@ test.each([
       what: 'Titan to answer with no screen open',
       check: () => session.answered === (priorRecovery ? 1 : 2),
     })
-    const threeHoursLater = new Date(Date.now() + 3 * 3_600_000)
-    await appendChat({
-      titanId: titan.id,
-      entries: [
-        {
-          id: 'later-page',
-          at: threeHoursLater.toISOString(),
-          kind: 'milestone',
-          text: 'A later page',
-        },
+    const owner = eventEntries({
+      events: [
+        ...scanEvents({
+          titanId: titan.id,
+          types: ['titan.message'],
+        }),
       ],
-    })
-    expect(words({ output: await chat({ titan }) })).toHaveLength(3)
+    }).filter(entry => entry.kind === 'owner' && entry.text === unseen)
+    expect(owner).toHaveLength(1)
+    const threeHoursLater = new Date(Date.now() + 3 * 3_600_000)
+    let before: string[] = []
 
-    await othrys.restart({ restored: titan })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        writeFileSync(
+          chatLogPath({ titanId: titan.id }),
+          saved,
+        )
+        await appendChat({
+          titanId: titan.id,
+          entries: [
+            ...owner,
+            {
+              id: 'later-page',
+              at: threeHoursLater.toISOString(),
+              kind: 'milestone',
+              text: 'A later page',
+            },
+          ],
+        })
+        const lines = readChat({ titanId: titan.id }).lines
+        before = lines.map(line => line.id)
+        expect(before).toHaveLength(4)
+        expect(lines.some(line => line.text.includes('unseen reply'))).toBe(false)
+      },
+    })
     await until({
       what: 'the catch-up to add the unseen turn',
       check: async () => ((await chat({ titan })).lines ?? []).length >= 5,
     })
 
-    expect(words({ output: await chat({ titan }) })).toEqual([
+    const after = words({ output: await chat({ titan }) })
+    expect(readChat({ titanId: titan.id }).lines.map(line => line.id).slice(
+      0,
+      before.length,
+    )).toEqual(before)
+    expect(after).toHaveLength(5)
+    expect(after).toEqual(expect.arrayContaining([
       expect.stringContaining('while watching'),
       expect.stringContaining('seen live'),
       expect.stringContaining('A later page'),
       expect.stringContaining('while nobody looked'),
       expect.stringContaining('unseen reply'),
-    ])
+    ]))
   },
 )
 
