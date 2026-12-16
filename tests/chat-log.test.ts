@@ -3155,8 +3155,23 @@ test(
     }
     let current = initial
     let arriving = false
+    let reporting = true
 
     const state = () => {
+      if (reporting) {
+        current = {
+          ...current,
+          titanMessages: [
+            ...current.titanMessages ?? [],
+            {
+              ...message,
+              id: `report-${current.titanMessages?.length ?? 0}`,
+              actor: 'worker:reporter',
+            },
+          ],
+        }
+      }
+
       if (arriving) {
         arriving = false
         queueMicrotask(() => {
@@ -3173,6 +3188,12 @@ test(
       return current
     }
 
+    await captureCurrentChat({
+      titanId: titan.id,
+      state,
+    })
+    expect(readChat({ titanId: titan.id }).lines).toEqual([])
+    reporting = false
     const capturing = captureCurrentChat({
       titanId: titan.id,
       state,
