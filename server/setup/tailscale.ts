@@ -137,10 +137,16 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
 }
 
 export function remoteIssues({ remote }: { remote: RemoteAccess }) {
-  const row = (issue: Omit<SetupItem, 'name'>): SetupItem[] => [
+  const row = ({
+    missing,
+    by,
+    fix,
+  }: Omit<SetupItem, 'name'>): SetupItem[] => [
     {
       name: 'remote-access',
-      ...issue,
+      missing,
+      by,
+      fix,
     },
   ]
 
