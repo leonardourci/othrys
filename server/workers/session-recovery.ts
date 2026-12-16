@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { loadTitan } from '#core/store.ts'
 import { log } from '#core/diagnostics.ts'
@@ -16,7 +17,8 @@ import type { TranscriptRecord } from './provider.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { compactCommand } from './compact-command.ts'
 
-const ACTIVITY_READ_BYTES = 1024 * 1024
+// Each read is one writer transaction on the main thread, so a smaller read keeps the loop answering.
+const ACTIVITY_READ_BYTES = 128 * 1024
 
 export async function restoreSessionActivity({ titanId }: { titanId: string }): Promise<void> {
   const state = loadTitan({ titanId }).state
@@ -219,6 +221,7 @@ export async function restoreSessionActivity({ titanId }: { titanId: string }): 
           pos: tail.end,
         }
         pending = cursor.pos < through
+        await setImmediate()
       }
     } catch (error) {
       log({
