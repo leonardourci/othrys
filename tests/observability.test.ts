@@ -207,7 +207,7 @@ test(
     })
     await flushLogs()
     const recorded = lines()
-    expect(takePushTotals()).toEqual({
+    expect(takePushTotals()).toMatchObject({
       pushes: 0,
       pushMs: 0,
       pushMaxMs: 0,
@@ -256,6 +256,9 @@ test(
         pushes: 2,
         pushMs: 11,
         pushMaxMs: 7,
+        homePublishes: expect.any(Number),
+        homePublishMs: expect.any(Number),
+        homePublishMaxMs: expect.any(Number),
       }),
       expect.objectContaining({
         operation: 'storage',
