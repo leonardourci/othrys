@@ -51,7 +51,15 @@ test(
           element,
           words,
         ) => {
-          const node = [...element.childNodes].find(child => child.textContent?.includes(words))
+          const textNodes = document.createTreeWalker(
+            element,
+            NodeFilter.SHOW_TEXT,
+          )
+          let node = textNodes.nextNode()
+
+          while (node && !node.textContent?.includes(words)) {
+            node = textNodes.nextNode()
+          }
 
           if (!node?.textContent) {
             throw new Error(`Cannot select ${words}`)
@@ -71,19 +79,37 @@ test(
       await notes.nth(index).fill(`Review ${passage}`)
     }
 
-    await notes.first().focus()
-    const first = page.getByRole(
+    const markers = page.getByRole(
       'button',
-      { name: 'Go to comment 1' },
+      { name: /^Go to comment [12]$/ },
     )
-    await expect.poll(() => first.evaluate(marker => {
-      const box = marker.getBoundingClientRect()
-      const buttons = document.elementsFromPoint(
-        box.left + box.width / 2,
-        box.top + box.height / 2,
-      ).filter(element => element.matches('button'))
+    const topMarker = () => markers.evaluateAll(buttons => {
+      const [
+        first,
+        second,
+      ] = buttons
 
-      return buttons.length === 2 && buttons[0] === marker
-    })).toBe(true)
+      if (!first || !second) {
+        return null
+      }
+
+      const firstBox = first.getBoundingClientRect()
+      const secondBox = second.getBoundingClientRect()
+      const hits = document.elementsFromPoint(
+        (firstBox.left + firstBox.right + secondBox.left + secondBox.right) / 4,
+        firstBox.top + firstBox.height / 2,
+      )
+
+      if (!hits.includes(first) || !hits.includes(second)) {
+        return null
+      }
+
+      return hits[0]?.closest('button')?.getAttribute('aria-label')
+    })
+
+    await notes.first().focus()
+    await expect.poll(topMarker).toBe('Go to comment 1')
+    await notes.last().focus()
+    await expect.poll(topMarker).toBe('Go to comment 2')
   },
 )

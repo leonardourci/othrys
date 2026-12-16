@@ -799,17 +799,18 @@ export function Messages({
         const range = selected.getRangeAt(0).getBoundingClientRect()
         const box = host.getBoundingClientRect(), half = element.offsetWidth / 2
         const center = range.left + range.width / 2 - box.left
+        const pillCenter = Math.max(
+          half,
+          Math.min(
+            center,
+            box.width - half,
+          ),
+        )
         applyRuntimeStyle({
           element,
           values: {
-            top: `${range.bottom - box.top}px`,
-            left: `${Math.max(
-              half,
-              Math.min(
-                center,
-                box.width - half,
-              ),
-            ) - half}px`,
+            top: range.bottom - box.top,
+            left: pillCenter - half,
           },
         })
       }
