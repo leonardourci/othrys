@@ -192,9 +192,11 @@ test(
       })
       const malformed = await remote({ titanId: titan.id })
       expect(malformed.route).toBe('unknown')
+
       if (serve.AllowFunnel[`${NAME}:443`] === 0) {
         expect(malformed).not.toHaveProperty('funnel')
       }
+
       expect(malformed).not.toHaveProperty('link')
     }
 
