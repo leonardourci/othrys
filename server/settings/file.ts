@@ -11,7 +11,7 @@ import { othrysHome } from '#store/paths.ts'
 import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
-import { checkDispatch, useIssues } from '#workers/dispatch-check.ts'
+import { checkDispatch, titanUseIssue } from '#workers/dispatch-check.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
@@ -148,14 +148,15 @@ function checkProjectConflictsAndDispatch({ document }: { document: SettingsDocu
     id,
     titan,
   ] of Object.entries(document.titans)) {
-    const [issue] = titan.dispatch?.use === undefined ? [] : useIssues({
-      value: titan.dispatch.use,
-      segments: [
-        'titans',
-        id,
-        'dispatch',
-        'use',
-      ],
+    const use = titan.dispatch?.use
+
+    if (use === undefined) {
+      continue
+    }
+
+    const issue = titanUseIssue({
+      id,
+      use,
       accounts: document.accounts,
     })
 

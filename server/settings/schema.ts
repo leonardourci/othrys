@@ -8,7 +8,7 @@ import { TITAN_ID } from '#titan/identity.ts'
 import { TITAN_ICONS } from '#titan/titan-names.ts'
 import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
 import { ACCOUNT_LABEL_MAX } from '#workers/account-choice.ts'
-import { NAME } from '#workers/dispatch-check.ts'
+import { LEVELS, NAME } from '#workers/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { HARNESSES } from '#workers/providers.ts'
 import type { Settings } from './model.ts'
@@ -26,6 +26,7 @@ export interface SettingSchema {
   maxLength?: number
   pattern?: string
   items?: SettingSchema
+  minItems?: number
   uniqueItems?: boolean
   properties?: Record<string, SettingSchema>
   additionalProperties?: SettingSchema | boolean
@@ -421,12 +422,13 @@ const RAW_TITAN_SCHEMA = {
   },
   dispatch: {
     type: 'object',
-    description: 'Which logins this Titan’s workers may use.',
+    description: 'Account preferences for this Titan’s workers.',
     additionalProperties: false,
     properties: {
       use: {
         type: 'array',
-        description: 'The accounts, by name, and providers (claude, codex) this Titan’s workers may start on. Anything outside the list is blocked for them. Leave it out for no limit. Models come from dispatch.levels.',
+        description: 'List one or more registered accounts or providers (claude, codex) once each. Omit the list for no limit. Othrys validates the list but does not enforce it when starting workers.',
+        minItems: 1,
         items: text({
           description: 'An account name or a provider',
           pattern: NAME,
@@ -434,7 +436,7 @@ const RAW_TITAN_SCHEMA = {
         uniqueItems: true,
       },
     },
-    affects: ['which accounts and providers this Titan’s new workers can start on'],
+    affects: ['validation of this Titan’s account and provider list'],
     requires: ['accounts.<account> registered, for an entry that names an account'],
   },
   helper: {
@@ -468,7 +470,6 @@ const RAW_TITAN_SCHEMA = {
   },
 } satisfies Record<string, DescribedSetting>
 
-// The Titan's dispatch is a nested list, not the Titan dispatch page entry the same key names at the root.
 export const TITAN_SCHEMA = {
   ...noted({ schema: RAW_TITAN_SCHEMA }),
   dispatch: RAW_TITAN_SCHEMA.dispatch,
@@ -594,7 +595,50 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
       schema: {
         dispatch: {
           type: 'object',
-          description: 'Which agent and which login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. `levels` (simple, medium, hard, premium) each hold a when line, a default effort and an ordered list of agents.',
+          description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Run `othrys rule schema` for the fields. Omitted rules use the shipped templates. Worker starts still use rules and ignore levels.',
+          properties: {
+            levels: {
+              type: 'object',
+              description: 'Optional dispatch levels. There is no default level.',
+              propertyNames: {
+                type: 'string',
+                enum: LEVELS,
+              },
+              additionalProperties: {
+                type: 'object',
+                required: [
+                  'when',
+                  'effort',
+                  'models',
+                ],
+                properties: {
+                  when: {
+                    type: 'string',
+                    pattern: NON_BLANK.source,
+                  },
+                  effort: {
+                    type: 'string',
+                    minLength: 1,
+                  },
+                  models: {
+                    type: 'array',
+                    minItems: 1,
+                    description: 'Models in order. Each inherits the level effort unless it sets its own.',
+                    items: {
+                      type: 'object',
+                      required: ['harness'],
+                      properties: {
+                        harness: {
+                          type: 'string',
+                          enum: HARNESSES,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
           affects: ['which harness, model and account new workers start on, and which harness and account new Titans start on'],
         },
         accounts: {

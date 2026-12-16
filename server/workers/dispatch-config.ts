@@ -15,7 +15,6 @@ export interface Rule {
   candidates: Candidate[]
 }
 export type LevelName = (typeof LEVELS)[number]
-// A level lists models in order; each takes the level's effort unless it names its own.
 export interface Level {
   when: string
   effort: string

@@ -171,6 +171,7 @@ function checkCandidates({
   accounts,
   values = true,
   noun = 'candidate',
+  defaultEffort,
   error,
   warn,
 }: {
@@ -180,6 +181,10 @@ function checkCandidates({
   accounts?: Fields
   values?: boolean
   noun?: 'candidate' | 'model'
+  defaultEffort?: {
+    value: string
+    segments: string[]
+  }
   error: Report
   warn: Report
 }): void {
@@ -247,7 +252,7 @@ function checkCandidates({
           ...at,
           'account',
         ],
-        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this list; choose another account or remove this ${noun}`,
+        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this ${noun === 'model' ? 'level' : 'rule'}; choose another account or remove this ${noun}`,
         readable: true,
       })
     }
@@ -278,7 +283,8 @@ function checkCandidates({
       'model',
       'effort',
     ] as const) {
-      const field = candidate[key]
+      const inherited = key === 'effort' && candidate.effort === undefined ? defaultEffort : undefined
+      const field = inherited ? inherited.value : candidate[key]
 
       if (field === undefined) {
         continue
@@ -302,11 +308,11 @@ function checkCandidates({
 
       if (allowed.length && !allowed.includes(field)) {
         error({
-          segments: [
+          segments: inherited?.segments ?? [
             ...at,
             key,
           ],
-          problem: `${harness} takes ${key} ${allowed.join(', ')}`,
+          problem: `${harness} takes ${key} ${allowed.join(', ')}${inherited ? '; give its model an effort of its own' : ''}`,
           readable: true,
         })
       }
@@ -524,7 +530,7 @@ function checkAccounts({
   return accounts
 }
 
-function checkLevels({
+export function checkLevels({
   value,
   catalog,
   accounts,
@@ -535,19 +541,22 @@ function checkLevels({
   catalog?: Partial<Record<Harness, string[]>>
   accounts?: Fields
   error: Report
-  warn: Report
+  warn?: Report
 }): void {
   if (value === undefined) {
     return
   }
 
-  const levels = fieldsOf({
-    value,
-    allowed: Object.keys(asRecord({ value }) ?? {}),
-    segments: ['levels'],
-    what: 'levels',
-    error,
-  }) ?? {}
+  const levels = asRecord({ value })
+
+  if (!levels) {
+    error({
+      segments: ['levels'],
+      problem: 'levels must be an object',
+    })
+
+    return
+  }
 
   for (const [
     name,
@@ -565,7 +574,7 @@ function checkLevels({
       error,
     })
 
-    if (!(LEVELS as readonly string[]).includes(name)) {
+    if (!LEVELS.some(levelName => levelName === name)) {
       error({
         segments: at,
         problem: `levels are ${LEVELS.join(', ')}`,
@@ -592,7 +601,15 @@ function checkLevels({
     ]
     const effort = level.effort
 
-    if (typeof effort !== 'string' || !AGENT_FLAG.test(effort)) {
+    const validEffort = typeof effort === 'string' && AGENT_FLAG.test(effort)
+
+    const allOverride = Array.isArray(level.models) && level.models.every(model => asRecord({ value: model })?.effort !== undefined)
+    const supported = !allOverride || HARNESSES.some(harness => harnessValues({
+      harness,
+      setting: 'effort',
+    }).some(option => option === effort))
+
+    if (!validEffort || !supported) {
       error({
         segments: effortAt,
         problem: 'needs a default effort',
@@ -608,97 +625,63 @@ function checkLevels({
       catalog,
       accounts,
       noun: 'model',
+      defaultEffort: validEffort ? {
+        value: effort,
+        segments: effortAt,
+      } : undefined,
       error,
-      warn,
+      warn: warn ?? (() => {}),
     })
-    const models = Array.isArray(level.models) ? level.models as unknown[] : []
-
-    // A model without its own effort runs at the level's, which its harness must take.
-    for (const raw of models) {
-      const model = asRecord({ value: raw })
-      const harness = model?.harness as Harness
-
-      if (typeof effort !== 'string' || !model || model.effort !== undefined || !HARNESSES.includes(harness)) {
-        continue
-      }
-
-      const allowed = harnessValues({
-        harness,
-        setting: 'effort',
-      })
-
-      if (allowed.length && !allowed.includes(effort)) {
-        error({
-          segments: effortAt,
-          problem: `${harness} takes effort ${allowed.join(', ')}; give its model an effort of its own`,
-          readable: true,
-        })
-      }
-    }
   }
 }
 
-// A Titan's use list names registered accounts or whole providers.
-export function useIssues({
-  value,
-  segments,
+export function titanUseIssue({
+  id,
+  use,
   accounts,
 }: {
-  value: unknown
-  segments: string[]
+  id: string
+  use: string[]
   accounts?: Fields
-}): DispatchIssue[] {
-  const issues: DispatchIssue[] = []
-  const error = ({
-    at,
-    problem,
-  }: {
-    at: string[]
-    problem: string
-  }) => issues.push({
-    path: pointer({ segments: at }),
-    level: 'error',
-    problem,
+}): DispatchIssue | undefined {
+  const path = pointer({
+    segments: [
+      'titans',
+      id,
+      'dispatch',
+      'use',
+    ],
   })
 
-  if (!Array.isArray(value)) {
-    error({
-      at: segments,
-      problem: 'use is a list of account names or providers',
-    })
-
-    return issues
-  }
-
-  if (!value.length) {
-    error({
-      at: segments,
+  if (!use.length) {
+    return {
+      path,
+      level: 'error',
       problem: 'needs at least one account or provider; leave use out for no limit',
-    })
+    }
   }
 
-  value.forEach((
-    entry,
+  for (const [
     index,
-  ) => {
-    const at = [
-      ...segments,
-      String(index),
-    ]
-    const problem = HARNESSES.includes(entry as Harness) ? undefined : accountProblem({
-      name: entry,
-      accounts,
-    })
-
-    if (problem) {
-      error({
-        at,
-        problem: problem === NAME_RULE ? `${String(entry)} is not an account name or a provider (${HARNESSES.join(', ')})` : problem,
-      })
+    name,
+  ] of use.entries()) {
+    if (HARNESSES.some(provider => provider === name)) {
+      continue
     }
-  })
 
-  return issues
+    if (!accounts || !Object.hasOwn(
+      accounts,
+      name,
+    )) {
+      return {
+        path: `${path}/${index}`,
+        level: 'error',
+        problem: `${name} is not a registered account`,
+      }
+    }
+  }
+
+  return undefined
 }
 
 // Shape and characters only, for a start override whose harness is not chosen yet.
@@ -881,7 +864,10 @@ export function checkDispatch({
     value: fields.levels,
     catalog,
     accounts,
-    error,
+    error: ({ segments, problem }) => error({
+      segments,
+      problem,
+    }),
     warn,
   })
 

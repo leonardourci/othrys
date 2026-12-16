@@ -26,5 +26,7 @@ The column `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 
 ## Dispatch levels and a Titan's accounts
 
-- `dispatch.levels` holds up to four levels: `simple`, `medium`, `hard` and `premium`. Each has a `when` line, a default `effort` and an ordered `models` list; a model entry may set its own `effort`. A level may be left out.
-- `titans.<id>.dispatch.use` lists the account names and providers (`claude`, `codex`) that Titan's workers may use. Once a Titan has a list, everything outside it is blocked for its workers; with no list there is no limit. It holds accounts and providers only, never models: models come from the levels. Add an entry only when the owner asks for it.
+Othrys validates both settings. Worker starts still use the existing rules and do not enforce the account list.
+
+- `dispatch.levels` may contain `simple`, `medium`, `hard` and `premium`. There is no default level. Each level needs a `when` line, a default `effort` and at least one entry in `models`, in preference order. A model may override the level’s effort.
+- `titans.<id>.dispatch.use` lists registered account names or providers (`claude`, `codex`). List each entry once. Omit `use` for no limit. An empty list is invalid. Add an entry only when the owner asks for it.

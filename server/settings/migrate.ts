@@ -17,6 +17,7 @@ import { titanEvent } from '#titan/titan.ts'
 import { decideView } from '#preferences/decisions.ts'
 import { viewFor } from '#preferences/view.ts'
 import { templateDocument, type Candidate, type Level, type LevelName, type Rule } from '#workers/dispatch-config.ts'
+import { checkLevels } from '#workers/dispatch-check.ts'
 
 type Fields = Record<string, unknown>
 
@@ -151,6 +152,7 @@ function storedDispatch({ home }: { home: string }): Pick<SettingsDocument, 'dis
     accounts: defaults,
     ...rules
   } = templateDocument()
+  delete rules.levels
   const overrides = Object.entries(dispatch ?? {}).filter(([
     , value,
   ]) => {
@@ -628,7 +630,6 @@ export function migrateFocusModeDefault(): string | undefined {
   return needsReset ? 'Enabled Focus mode for existing settings' : undefined
 }
 
-// Each of today's work rules becomes the level that matches its job; the titan rule and default stay as they are.
 const RULE_LEVELS: Record<string, LevelName> = {
   mechanical: 'simple',
   build: 'medium',
@@ -642,12 +643,14 @@ function levelFromRule({ rule }: { rule: Rule }): Level | undefined {
     return undefined
   }
 
-  const models = rule.candidates.map(({
-    effort: own,
-    ...candidate
-  }: Candidate): Candidate => own === effort ? candidate : {
-    ...candidate,
-    effort: own,
+  const models = rule.candidates.map((candidate): Candidate => {
+    const model = { ...candidate }
+
+    if (model.effort === effort) {
+      delete model.effort
+    }
+
+    return model
   })
 
   return {
@@ -673,38 +676,65 @@ export function migrateDispatchLevels(): string | undefined {
     return undefined
   }
 
-  const { dispatch } = read.document
-  const added = Object.entries(RULE_LEVELS).flatMap(([
-    name,
-    level,
-  ]) => {
-    const rule = dispatch?.rules[name]
-    const made = rule && !dispatch.levels?.[level] ? levelFromRule({ rule }) : undefined
+  const added: LevelName[] = []
+  const skipped: string[] = []
 
-    return made ? [
-      [
-        level,
-        made,
-      ] as const,
-    ] : []
-  })
-
-  if (added.length) {
+  if (read.document.dispatch) {
     updateSettingsFile({
       meta: {
         actor: 'othrys',
         at: new Date().toISOString(),
       },
-      update: ({ document }) => ({
-        ...document,
-        dispatch: {
-          ...document.dispatch!,
-          levels: {
-            ...document.dispatch!.levels,
-            ...Object.fromEntries(added),
-          },
-        },
-      }),
+      update: ({ document }) => {
+        const { dispatch } = document
+
+        if (!dispatch) {
+          return document
+        }
+
+        const levels = dispatch.levels ?? {}
+
+        for (const [
+          name,
+          level,
+        ] of Object.entries(RULE_LEVELS)) {
+          const rule = dispatch.rules[name]
+
+          if (!rule || levels[level]) {
+            continue
+          }
+
+          const migrated = levelFromRule({ rule })
+
+          if (!migrated) {
+            skipped.push(`${name} has no first candidate effort`)
+            continue
+          }
+
+          const problems: string[] = []
+          checkLevels({
+            value: { [level]: migrated },
+            accounts: document.accounts ?? {},
+            error: ({ problem }) => {
+              problems.push(problem)
+            },
+          })
+
+          if (problems.length) {
+            skipped.push(`${name}: ${problems.join(', ')}`)
+            continue
+          }
+
+          levels[level] = migrated
+          added.push(level)
+        }
+
+        if (added.length) {
+          dispatch.levels = levels
+        }
+
+        return document
+      },
     })
   }
 
@@ -713,5 +743,15 @@ export function migrateDispatchLevels(): string | undefined {
     text: '1\n',
   })
 
-  return added.length ? `Added dispatch levels ${added.map(([level]) => level).join(', ')} from existing rules` : undefined
+  const messages: string[] = []
+
+  if (added.length) {
+    messages.push(`Added dispatch levels ${added.join(', ')} from existing rules`)
+  }
+
+  if (skipped.length) {
+    messages.push(`Skipped dispatch rules: ${skipped.join('; ')}`)
+  }
+
+  return messages.join('. ') || undefined
 }
