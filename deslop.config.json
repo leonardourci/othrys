@@ -172,5 +172,5 @@
     ]
   },
   "agentTimeoutMinutes": 45,
-  "tryBrowser": "exec \"$(pnpm --silent exec node -p 'require(\"playwright-core\").chromium.executablePath()')\" --headless=new --remote-debugging-port=$DESLOP_BROWSER_PORT --user-data-dir=\"$DESLOP_TRY_DIR/profile\""
+  "tryBrowser": "exec \"$(pnpm --silent exec node -p 'require(\"playwright-core\").chromium.executablePath()')\" --headless=new --remote-debugging-port=$DESLOP_BROWSER_PORT --user-data-dir=\"$DESLOP_TRY_DIR/profile\" --use-mock-keychain --password-store=basic"
 }
