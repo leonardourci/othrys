@@ -1,4 +1,4 @@
-import { setPriority } from 'node:os'
+import { getPriority, setPriority } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
 import { log } from '#core/diagnostics.ts'
 
@@ -13,7 +13,10 @@ export function lowerAgentPriority({ child }: { child: ChildProcess }) {
   try {
     setPriority(
       child.pid,
-      AGENT_NICE,
+      Math.max(
+        AGENT_NICE,
+        getPriority(),
+      ),
     )
   } catch (error) {
     log({

@@ -38,13 +38,17 @@ test(
       )
     })
 
+    // A server already running below the agent priority never makes its agents run above it.
+    const expected = Math.max(
+      NICE,
+      getPriority(),
+    )
     lowerAgentPriority({ child: agent })
     const tool = await toolPid
 
     try {
-      expect(getPriority()).toBeLessThan(NICE)
-      expect(getPriority(agent.pid!)).toBe(NICE)
-      expect(getPriority(tool)).toBe(NICE)
+      expect(getPriority(agent.pid!)).toBe(expected)
+      expect(getPriority(tool)).toBe(expected)
     } finally {
       agent.kill()
       process.kill(
