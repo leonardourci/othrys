@@ -219,8 +219,15 @@ const folder = process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? ''
 if (existsSync(join(folder, 'unreadable'))) process.exit(1)
 if (existsSync(join(folder, 'hold'))) {
   writeFileSync(join(folder, 'held'), '')
-  const deadline = Date.now() + 30000
-  while (existsSync(join(folder, 'hold')) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+  const pause = new Int32Array(new SharedArrayBuffer(4))
+  const deadline = Date.now() + ${WAIT_MS}
+  while (existsSync(join(folder, 'hold'))) {
+    if (Date.now() > deadline) {
+      console.error('the held quota read was never released')
+      process.exit(1)
+    }
+    Atomics.wait(pause, 0, 0, 50)
+  }
 }
 if (existsSync(join(folder, 'signed-out'))) {
   console.log(JSON.stringify({ providers: [{ provider, state: { authStatus: 'unusable' } }] }))
