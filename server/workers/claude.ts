@@ -17,7 +17,7 @@ import { nativeSession, type NativeSession } from './native-session.ts'
 import { imageBytes, ownerInputUuid } from './input.ts'
 import { compactCommand } from './compact-command.ts'
 import { watchIntake } from './claude-intake.ts'
-import { readTranscript } from './transcript-read.ts'
+import { recordedUuids } from './transcript-read.ts'
 
 export type QueryFn = typeof query
 export type ReadSettings = ({ cwd }: { cwd: string }) => Promise<Settings>
@@ -326,7 +326,8 @@ export function claudeProvider({
       let closed = false, interrupted = false, active = false
       let inputGeneration = 0
       const nativeInputs = new Map<string, string>()
-      let sentUuids: Set<string> | undefined
+      const sentUuids = new Set<string>()
+      let transcriptUuids: Set<string> | undefined
       let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
 
       const native: NativeSession = {
@@ -359,7 +360,14 @@ export function claudeProvider({
               const { text } = item
               const compact = compactCommand({ text })
               manualCompact ||= compact
+
               const generation = inputGeneration
+              const owner = compact ? undefined : item.ownerMessageId
+
+              if (owner !== undefined && !transcriptUuids) {
+                transcriptUuids = await recordedUuids({ path })
+              }
+
               const rendered = main?.answers({ kind: 'context' }) && !compact ? await main.ask({ kind: 'context' }) : undefined
               const prefix = [
                 unsentContext,
@@ -385,13 +393,10 @@ export function claudeProvider({
 
               unsentContext = undefined
 
-              if (!sentUuids) {
-                sentUuids = recordedUuids({ path })
-              }
-
               const uuid = unsentUuid({
-                owner: compact ? undefined : item.ownerMessageId,
+                owner,
                 sent: sentUuids,
+                recorded: transcriptUuids,
               })
               sentUuids.add(uuid)
               nativeInputs.set(
@@ -1241,33 +1246,22 @@ function claudeTranscriptNotes({ record }: { record: unknown }): SourceNote[] {
   }
 }
 
-function recordedUuids({ path }: { path: string }): Set<string> {
-  const read = readTranscript({
-    cursor: {
-      source: path,
-      identity: '',
-      pos: 0,
-    },
-  })
-  const uuids = (read?.lines ?? []).flatMap(({ record }) => {
-    const { uuid } = object({ value: record })
-
-    return typeof uuid === 'string' ? [uuid] : []
-  })
-
-  return new Set(uuids)
-}
-
 function unsentUuid({
   owner,
   sent,
+  recorded,
 }: {
   owner?: string
   sent: Set<string>
+  recorded?: Set<string>
 }): UUID {
-  const uuid = owner === undefined ? undefined : ownerInputUuid({ id: owner })
+  if (owner === undefined) {
+    return randomUUID()
+  }
 
-  return uuid !== undefined && !sent.has(uuid) ? uuid : randomUUID()
+  const uuid = ownerInputUuid({ id: owner })
+
+  return sent.has(uuid) || recorded?.has(uuid) ? randomUUID() : uuid
 }
 
 const PRIOR_BLOCK_COUNTS_CAP = 100_000

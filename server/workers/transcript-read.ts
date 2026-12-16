@@ -1,5 +1,8 @@
 import { openSync, fstatSync, readSync, closeSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { fileIdentity } from '#store/file-identity.ts'
+
+const UUID_CHUNK_BYTES = 1024 * 1024
 
 export interface TranscriptRead {
   size: number
@@ -117,5 +120,63 @@ export function readTranscript({
     }
   } finally {
     closeSync(fd)
+  }
+}
+
+export async function recordedUuids({ path }: { path: string }): Promise<Set<string>> {
+  const uuids = new Set<string>()
+  let file
+
+  try {
+    file = await open(
+      path,
+      'r',
+    )
+  } catch {
+    return uuids
+  }
+
+  try {
+    const { size } = await file.stat()
+
+    if (size === 0) {
+      return uuids
+    }
+
+    const stream = file.createReadStream({
+      autoClose: false,
+      encoding: 'utf8',
+      highWaterMark: UUID_CHUNK_BYTES,
+      end: size - 1,
+    })
+    let unfinished = ''
+
+    for await (const chunk of stream) {
+      const lines = String(chunk).split('\n')
+      lines[0] = unfinished + lines[0]
+      unfinished = lines.pop() ?? ''
+
+      for (const line of lines) {
+        let record: unknown
+
+        try {
+          record = JSON.parse(line)
+        } catch (error) {
+          if (error instanceof SyntaxError) {
+            continue
+          }
+
+          throw error
+        }
+
+        if (record && typeof record === 'object' && 'uuid' in record && typeof record.uuid === 'string') {
+          uuids.add(record.uuid)
+        }
+      }
+    }
+
+    return uuids
+  } finally {
+    await file.close()
   }
 }
