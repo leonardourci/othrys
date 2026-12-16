@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_ACTOR, ownerActor, reportActor } from '#core/actors.ts'
-import { scanEvents } from '#core/event-log.ts'
+import { prepareEvents, scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from '#titan/history.ts'
@@ -268,6 +268,7 @@ export async function catchUpChat({
   }
 
   await initialSpool
+  await prepareEvents({ titanId })
   const startedAt = Date.now()
   const checkpoint = lastRecoveryStartedAt({ titanId })
   const from = new Date(checkpoint === undefined
@@ -356,6 +357,8 @@ export async function captureCurrentChat({
     titanId,
     state,
   })
+
+  await prepareEvents({ titanId })
 
   let observed: string | undefined
 

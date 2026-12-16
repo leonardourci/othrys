@@ -2,10 +2,11 @@ import { TitanError } from '#store/errors.ts'
 import { log } from '#core/diagnostics.ts'
 import { toolSummary } from '#titan/thread-wire.ts'
 import { chatRow } from './rows.ts'
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { scanEvents } from '#core/event-log.ts'
+import { prepareEvents, scanEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -16,7 +17,7 @@ import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
 import { expandChat } from './read.ts'
-import { chatDir, chatLinesInFile, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
+import { chatDir, countChatLines, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -107,9 +108,9 @@ function loginFolders(): string[] {
   ]
 }
 
-function children({ path }: { path: string }): string[] {
+async function children({ path }: { path: string }): Promise<string[]> {
   try {
-    return readdirSync(path)
+    return await readdir(path)
   } catch (error) {
     if (error instanceof Error && 'code' in error && [
       'ENOENT',
@@ -124,7 +125,7 @@ function children({ path }: { path: string }): string[] {
   }
 }
 
-function locate({ session }: { session: string }): string | undefined {
+async function locate({ session }: { session: string }): Promise<string | undefined> {
   const [
     provider,
     id,
@@ -138,7 +139,7 @@ function locate({ session }: { session: string }): string | undefined {
 
   for (const folder of loginFolders()) {
     if (provider === 'claude-code' || provider === 'claude') {
-      for (const project of children({
+      for (const project of await children({
         path: join(
           folder,
           'projects',
@@ -161,14 +162,14 @@ function locate({ session }: { session: string }): string | undefined {
         'sessions',
       )
 
-      for (const year of children({ path: root })) {
-        for (const month of children({
+      for (const year of await children({ path: root })) {
+        for (const month of await children({
           path: join(
             root,
             year,
           ),
         })) {
-          for (const day of children({
+          for (const day of await children({
             path: join(
               root,
               year,
@@ -182,7 +183,7 @@ function locate({ session }: { session: string }): string | undefined {
               day,
             )
 
-            for (const name of children({ path: dir })) {
+            for (const name of await children({ path: dir })) {
               const plain = name.replace(
                 /\.zst$/,
                 '',
@@ -435,6 +436,8 @@ async function importChatHistory({
     return
   }
 
+  await prepareEvents({ titanId })
+
   const directory = backfillDir({ titanId })
   privateDir({ dir: directory })
 
@@ -451,14 +454,14 @@ async function importChatHistory({
     )
     const held = progress.sources[source.session]
 
-    if (held?.done && chatLinesInFile({ path: file }).length === held.entries) {
+    if (held?.done && await countChatLines({ path: file }) === held.entries) {
       staged.push(file)
       continue
     }
 
     const path = source.path && existsSync(source.path)
       ? source.path
-      : locate({ session: source.session })
+      : await locate({ session: source.session })
 
     if (!path || path.endsWith('.zst')) {
       progress.sources[source.session] = {
@@ -512,7 +515,7 @@ async function importChatHistory({
 
   const savedEvents = progress.events
 
-  if (!savedEvents || chatLinesInFile({ path: eventsFile }).length !== savedEvents.entries) {
+  if (!savedEvents || await countChatLines({ path: eventsFile }) !== savedEvents.entries) {
     rmSync(
       eventsFile,
       { force: true },

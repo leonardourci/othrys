@@ -826,6 +826,60 @@ test(
 )
 
 test(
+  'history import lets queued owner work run before it finishes merging the saved rows',
+  async () => {
+    const titan = await othrys.titan()
+    const file = join(
+      chatDir({ titanId: titan.id }),
+      'yielding-history.jsonl',
+    )
+    const entries: ChatInput[] = Array.from(
+      { length: 1000 },
+      (
+        _,
+        index,
+      ) => ({
+        id: `yielding-${index}`,
+        at: '2026-03-01T00:00:00.000Z',
+        kind: 'agent',
+        text: `Saved reply ${index} ${'x'.repeat(1024)}`,
+      }),
+    )
+    await stageChat({
+      titanId: titan.id,
+      file,
+      entries,
+    })
+    let ownerWorkRan = false
+    let merged = 0
+    let rowsWhenOwnerRan = 0
+    const result = await commitHistory({
+      titanId: titan.id,
+      staged: [file],
+      restoreLine: ({ line }) => {
+        merged++
+
+        if (merged === 1) {
+          setImmediate(() => {
+            ownerWorkRan = true
+            rowsWhenOwnerRan = merged
+          })
+        }
+
+        return line
+      },
+    })
+    expect(ownerWorkRan).toBe(true)
+    expect(rowsWhenOwnerRan).toBeLessThan(entries.length)
+    expect(result).toEqual({
+      expected: 1000,
+      written: 1000,
+    })
+    expect(readChat({ titanId: titan.id }).lines.at(-1)?.text).toBe(entries[999].text)
+  },
+)
+
+test(
   'a missing transcript is listed as unavailable and the owner message still imports',
   async () => {
     const titan = await othrys.titan()
