@@ -1373,6 +1373,174 @@ test(
 
 test.each([
   {
+    name: 'a middle session whose transcript is gone',
+    deleteAfterFirstPage: false,
+  },
+  {
+    name: 'a transcript that vanishes between two page requests',
+    deleteAfterFirstPage: true,
+  },
+])(
+  'paging back across $name still shows every session in order',
+  async ({ deleteAfterFirstPage }) => {
+    const titan = await othrys.titan()
+    const titanId = titan.id
+    const sessions = [
+      'claude-code:older',
+      'claude-code:middle',
+    ]
+    const rowsPerSession = 8
+    mkdirSync(
+      chatDir({ titanId }),
+      { recursive: true },
+    )
+    const files = sessions.map(session => join(
+      chatDir({ titanId }),
+      `${session.split(':')[1]}.jsonl`,
+    ))
+
+    for (const [
+      index,
+      session,
+    ] of sessions.entries()) {
+      const label = session.split(':')[1]
+      let offset = 0
+      const records: string[] = []
+      const entries: ChatInput[] = []
+
+      for (let row = 0; row < rowsPerSession; row++) {
+        const text = `${label} ${row} ${'detail '.repeat(4000)}`
+        const record = JSON.stringify({
+          type: 'assistant',
+          uuid: `${label}-${row}`,
+          timestamp: `2020-01-0${index + 1}T00:00:0${row}.000Z`,
+          message: {
+            id: `msg_${label}_${row}`,
+            role: 'assistant',
+            content: [
+              {
+                type: 'text',
+                text,
+              },
+            ],
+          },
+        })
+        entries.push({
+          id: `${label}-${row}`,
+          kind: 'agent',
+          at: `2020-01-0${index + 1}T00:00:0${row}.000Z`,
+          text,
+          src: {
+            session,
+            offset,
+            role: 'assistant',
+            reference: `${label}-${row}`,
+          },
+        })
+        records.push(record)
+        offset += Buffer.byteLength(record) + 1
+      }
+
+      writeFileSync(
+        files[index]!,
+        `${records.join('\n')}\n`,
+      )
+      await appendChat({
+        titanId,
+        entries,
+      })
+    }
+
+    await converse({
+      titan,
+      waitForLoggedTurn: true,
+      turns: [
+        {
+          text: 'current question',
+          reply: 'current answer',
+        },
+      ],
+    })
+
+    const prepare = ({ state }: { state: ReturnType<typeof loadTitan>['state'] }) => {
+      state.titanSessions = [
+        ...sessions,
+        ...state.titanSessions ?? [],
+      ]
+      state.sessions = {
+        ...state.sessions,
+        ...Object.fromEntries(sessions.map((
+          session,
+          index,
+        ) => [
+          session,
+          {
+            id: session,
+            agent: {
+              provider: 'claude-code' as const,
+              sessionId: session.split(':')[1]!,
+              transcriptPath: files[index]!,
+            },
+            originCardId: TITAN_CARD,
+            taskId: null,
+            attention: [],
+            sourceRefs: [],
+          },
+        ])),
+      }
+    }
+
+    const expected = sessions.flatMap(session => Array.from(
+      { length: rowsPerSession },
+      (
+        _,
+        row,
+      ) => `${session.split(':')[1]} ${row}`,
+    ))
+
+    if (!deleteAfterFirstPage) {
+      renameSync(
+        files[1]!,
+        `${files[1]}.deleted`,
+      )
+    }
+
+    const { state } = loadTitan({ titanId })
+    prepare({ state })
+    const card = state.cards[TITAN_CARD]
+    expect.assert(card)
+    const rows: string[] = []
+    let before: string | undefined
+    let pages = 0
+
+    // The first page comes from the transcripts, as a client holding a transcript cursor would see it.
+    do {
+      const page = readThread({
+        titanId,
+        state,
+        card,
+        before,
+        fromTranscript: pages === 0,
+      })
+      rows.unshift(...page.entries.map(entry => entry.text))
+      before = page.older
+      pages++
+
+      if (pages === 1 && deleteAfterFirstPage) {
+        renameSync(
+          files[1]!,
+          `${files[1]}.deleted`,
+        )
+      }
+    } while (before && pages < 50)
+
+    expect(rows.flatMap(text => /^(older|middle) \d+/.exec(text)?.[0] ?? [])).toEqual(expected)
+    expect(rows.at(-1)?.trim()).toBe('current answer')
+  },
+)
+
+test.each([
+  {
     oversized: false,
     interrupted: false,
     numbers: [
