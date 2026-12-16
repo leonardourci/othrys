@@ -3437,6 +3437,7 @@ test(
     const opens = vi.spyOn(
       fs,
       'openSync',
+    // eslint-disable-next-line othrys/object-params -- Node owns openSync's positional signature.
     ).mockImplementation((...args) => {
       const [
         file,
