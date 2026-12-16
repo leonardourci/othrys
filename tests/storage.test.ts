@@ -866,6 +866,7 @@ test(
       'b.json': 2000,
       'a.json': 1000,
       '.hidden.json': 0,
+      'invalid.json.rejected': minute + 1000,
       '.tmp-old': minute + 1000,
       '.tmp-cutoff': minute,
       '.tmp-new': 0,
@@ -904,6 +905,10 @@ test(
     expect(existsSync(join(
       spool,
       '.tmp-new',
+    ))).toBe(true)
+    expect(existsSync(join(
+      spool,
+      'invalid.json.rejected',
     ))).toBe(true)
     expect(spoolFiles({
       dir,
