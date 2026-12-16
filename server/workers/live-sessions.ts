@@ -746,22 +746,30 @@ export function createLiveSessions({
 
         if (receipt?.phase === 'taken') {
           const takenAt = Date.now()
-          const sentAt = ownerSentAt({
-            titanId: currentOwner().titanId,
-            card: card.id,
-            inputId: receipt.inputId,
-          })
 
-          if (sentAt !== undefined) {
+          for (const id of [
+            receipt.inputId,
+            ...(entry.carried.get(receipt.inputId) ?? []),
+          ]) {
+            const sentAt = ownerSentAt({
+              titanId: currentOwner().titanId,
+              card: card.id,
+              inputId: id,
+            })
+
+            if (sentAt === undefined) {
+              continue
+            }
+
             const taken = {
               sentAt,
               takenAt,
-              inputId: receipt.inputId,
+              inputId: id,
             }
 
             if (turnStarted === undefined) {
               pendingHops.set(
-                receipt.inputId,
+                id,
                 taken,
               )
             } else {
@@ -820,8 +828,14 @@ export function createLiveSessions({
 
         // A refused input is never confirmed, so nothing will take the owner's messages it carried.
         if (refused) {
-          pendingHops.delete(receipt.inputId)
           const carried = entry.carried.get(receipt.inputId) ?? []
+
+          for (const id of [
+            receipt.inputId,
+            ...carried,
+          ]) {
+            pendingHops.delete(id)
+          }
 
           if (card.id === TITAN_CARD && !receipt.stopped) {
             note({

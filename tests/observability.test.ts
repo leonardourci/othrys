@@ -16,6 +16,11 @@ import { flushRepeatedLines } from '#diagnostics/repeated-lines.ts'
 import { logFailure } from '#diagnostics/log-failure.ts'
 import { runProcess } from '#core/run-process.ts'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { applyDecision } from '#core/decision.ts'
+import { operationEvent } from '#titan/operations.ts'
+import { titanSend } from '#titan/send-cli.ts'
+import { withWriter } from '#core/writer.ts'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
 import { recordPush, takePushTotals } from '#core/push-totals.ts'
@@ -992,6 +997,73 @@ test(
       expect(JSON.stringify(hops)).not.toContain('private follow-up words')
     } finally {
       turn.release()
+    }
+  },
+)
+
+test(
+  'owner messages a recovery recap carries each log their own message.hops',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    const sent: string[] = []
+    await othrys.restart({
+      whileStopped: async () => {
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => applyDecision({
+            writer,
+            decision: operationEvent({
+              state: writer.state,
+              operation: {
+                id: randomUUID(),
+                kind: 'restart',
+                state: 'started',
+              },
+              meta: {
+                actor: 'othrys',
+                at: new Date().toISOString(),
+              },
+            }),
+          }),
+        })
+
+        for (const text of [
+          'first carried request',
+          'second carried request',
+        ]) {
+          const id = randomUUID()
+          sent.push(id)
+          await titanSend({
+            titanId: titan.id,
+            values: {
+              text,
+              'event-id': id,
+            },
+          })
+        }
+      },
+    })
+    const hops = await until({
+      what: 'a message.hops line for each carried owner message',
+      check: async () => {
+        await flushLogs()
+
+        const logged = lines().filter(line => line.operation === 'message.hops' && line.titanId === titan.id)
+
+        return sent.every(id => logged.some(line => line.correlationId === id)) ? logged : undefined
+      },
+    })
+
+    for (const id of sent) {
+      expect(hops.filter(line => line.correlationId === id)).toHaveLength(1)
     }
   },
 )
