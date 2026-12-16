@@ -221,13 +221,23 @@ test(
     const fetchedAt = '2026-12-16T12:00:00.000Z'
 
     for (const damaged of [
-      { issues: [null], pullRequests: [] },
-      { fetchedAt, issues: [null], pullRequests: [] },
+      {
+        issues: [null],
+        pullRequests: [],
+      },
+      {
+        fetchedAt,
+        issues: [null],
+        pullRequests: [],
+      },
       {
         fetchedAt,
         issues: Array.from(
           { length: 51 },
-          (_, index) => ({
+          (
+            _,
+            index,
+          ) => ({
             number: index + 1,
             title: 'Extra issue',
             author: 'ana',
@@ -238,7 +248,13 @@ test(
       {
         fetchedAt,
         issues: [],
-        pullRequests: [{ number: 9, title: 'Fix the cart', author: 'bo' }],
+        pullRequests: [
+          {
+            number: 9,
+            title: 'Fix the cart',
+            author: 'bo',
+          },
+        ],
       },
     ]) {
       writeRecord({
