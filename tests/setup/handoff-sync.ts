@@ -27,8 +27,8 @@ export function afterHandoffSync({
     target,
   ].map(task => join(
     taskFolder({
-      home: home,
-      task: task,
+      home,
+      task,
     }),
     'task.log',
   ))

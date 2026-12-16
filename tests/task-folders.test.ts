@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join, basename } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { taskFolder } from './setup/task-folder.ts'
 
@@ -52,6 +53,8 @@ test(
       alpha,
       'task.log',
     ))).toBe(true)
+    const report = join(alpha, 'worker.log')
+    appendFileSync(report, 'note: before move\n')
     await titan.owner({
       args: [
         'task',
@@ -90,12 +93,58 @@ test(
       home,
       task,
     })).toBe(beta)
+    appendFileSync(report, 'note: after move\n')
+    expect(readFileSync(join(beta, 'worker.log'), 'utf8')).toContain('note: after move\n')
     await othrys.restart()
-    expect(basename(taskFolder({
+    expect(taskFolder({
       home,
       task,
-    }))).toBe(task)
+    })).toBe(beta)
     expect((await titan.task({ key: task })).title).toBe('Follows its project')
+  },
+)
+
+test(
+  'a worker receives the new task folder in a message when the project changes',
+  async () => {
+    const titan = await othrys.titan()
+    const project = 'worker-destination'
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        titan.folder({ name: project }),
+      ],
+    })
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Follow the new project folder',
+        '--brief',
+        'Read the task record.',
+      ],
+    })
+    const task = created.card.id as string
+    await titan.owner({
+      args: [
+        'task',
+        'project',
+        task,
+        '--project',
+        project,
+      ],
+    })
+    const destination = join(process.env.OTHRYS_HOME!, 'projects', project, 'tasks', task)
+    await until({
+      what: 'a recorded worker message naming the new folder',
+      check: () => {
+        const card = loadTitan({ titanId: titan.id }).state.cards[task]
+
+        return JSON.stringify([card?.replies, card?.steering]).includes(destination)
+      },
+    })
   },
 )
 

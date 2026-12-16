@@ -1,5 +1,5 @@
 import { finishLoading } from './loading.ts'
-import { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
 import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition } from './log.ts'
@@ -229,36 +229,38 @@ export function createTitanFiles({
     dir,
     'memory.md',
   )
-  const kept = join(
-    dir,
-    '..',
-    `.${titan}-memory.md`,
-  )
-  const memoryOnly = existsSync(memory) && readdirSync(dir).length === 1
+  const memoryOnly = lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()
+    && lstatSync(memory, { throwIfNoEntry: false })?.isFile()
+    && readdirSync(dir).length === 1
 
   if (memoryOnly) {
-    renameSync(
-      memory,
-      kept,
-    )
-    rmdirSync(dir)
+    const stage = mkdtempSync(join(dirname(dir), '.pending-titan-'))
+
+    try {
+      const position = publishFolder({
+        parent: stage,
+        id: titan,
+        log: 'titan.log',
+        entries,
+      })
+      linkSync(
+        join(stage, titan, 'titan.log'),
+        join(dir, 'titan.log'),
+      )
+      syncDirectory({ dir })
+
+      return position
+    } finally {
+      rmSync(stage, { recursive: true, force: true })
+    }
   }
 
-  const position = publishFolder({
+  return publishFolder({
     parent: dirname(dir),
     id: titan,
     log: 'titan.log',
     entries,
   })
-
-  if (memoryOnly) {
-    renameSync(
-      kept,
-      memory,
-    )
-  }
-
-  return position
 }
 
 export function createTaskFiles({

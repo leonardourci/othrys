@@ -1410,13 +1410,13 @@ test(
     })
     expect(await fetch(`http://127.0.0.1:${initial.port}/`).then(response => response.text())).toContain('Canary runtime')
     stage()
-    // The release being returned to declares format 1, so the home must still be at 1 for the return to be allowed.
+    const returningReleaseFormat = 1
     writeFileSync(
       join(
         process.env.OTHRYS_HOME!,
         'home-format.json',
       ),
-      JSON.stringify({ version: 1 }),
+      JSON.stringify({ version: returningReleaseFormat }),
     )
 
     const result = await runUpgrade({

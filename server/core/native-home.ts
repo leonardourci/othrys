@@ -868,7 +868,6 @@ export class NativeHome {
       titan,
     })
 
-    // A Titan's memory file may be written before the Titan exists.
     if (existsSync(folder) && readdirSync(folder).some(name => name !== 'memory.md')) {
       throw new TitanError({
         code: 'FRESH_HOME_REQUIRED',

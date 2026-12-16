@@ -7,6 +7,7 @@ import { TITAN_ID } from '#titan/identity.ts'
 export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const OWNER_FILE = 'owner'
 const MOVED_MARKER = 'moved'
+const FIRST_LINE_CHUNK_BYTES = 16 * 1024
 
 interface Placed {
   dir: string
@@ -78,28 +79,28 @@ function firstLine({ path }: { path: string }): string {
     path,
     'r',
   )
-  const chunk = Buffer.alloc(16384)
+  const chunk = Buffer.alloc(FIRST_LINE_CHUNK_BYTES)
   let text = ''
 
   try {
-    for (let at = 0; ; at += chunk.length) {
-      const read = readSync(
+    let read: number
+
+    do {
+      read = readSync(
         fd,
         chunk,
         0,
         chunk.length,
-        at,
+        null,
       )
       text += chunk.toString(
         'utf8',
         0,
         read,
       )
+    } while (read > 0 && !text.includes('\n'))
 
-      if (read === 0 || text.includes('\n')) {
-        return text.split('\n')[0] ?? ''
-      }
-    }
+    return text.split('\n')[0] ?? ''
   } finally {
     closeSync(fd)
   }
@@ -118,8 +119,14 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
     if (TITAN_ID.test(saved)) {
       return saved
     }
-  } catch {
-    // a task made before its owner file was written names its Titan in the created fact
+    throw new TitanError({
+      code: 'LOG_CORRUPT',
+      message: `Invalid task owner in ${dir}`,
+    })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
   }
 
   const path = join(
@@ -128,24 +135,40 @@ function ownerOf({ dir }: { dir: string }): string | undefined {
   )
 
   try {
-    const titan = JSON.parse(firstLine({ path })).event?.titanId
+    const titan = JSON.parse(firstLine({ path }))?.event?.titanId
 
     if (typeof titan === 'string' && TITAN_ID.test(titan)) {
       return titan
     }
-  } catch {
-    // an unreadable first line leaves the owner unknown
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+
+    if (!(error instanceof SyntaxError) && code !== 'ENOENT' && code !== 'EISDIR' && code !== 'EACCES') {
+      throw error
+    }
+
+    return undefined
   }
 
   return undefined
 }
 
-// A folder under ideas/ belongs to its Titan even when its log is unreadable, so the log reader can report it.
 const ideasOwner = ({ parent }: { parent: string }) => basename(parent) === 'ideas' ? basename(dirname(parent)) : undefined
+
+function isMovedStub({ dir }: { dir: string }): boolean {
+  const marker = lstatSync(join(dir, MOVED_MARKER), { throwIfNoEntry: false })
+
+  if (!marker?.isFile()) {
+    return false
+  }
+
+  return readdirSync(dir).every(name => name === MOVED_MARKER || name === 'worker.log')
+}
 
 export function indexTaskFolders({ home }: { home: string }): void {
   const root = resolve(home)
   const found = new Map<string, Placed>()
+  const seen = new Set<string>()
   const projects = join(
     root,
     'projects',
@@ -186,20 +209,18 @@ export function indexTaskFolders({ home }: { home: string }): void {
         task,
       )
 
-      if (existsSync(join(
-        dir,
-        MOVED_MARKER,
-      ))) {
+      if (isMovedStub({ dir })) {
         continue
       }
 
-      if (found.has(task)) {
+      if (seen.has(task)) {
         throw new TitanError({
           message: `task id in two folders: ${task}`,
           code: 'CONFLICT',
         })
       }
 
+      seen.add(task)
       const titan = ownerOf({ dir }) ?? ideasOwner({ parent })
 
       if (titan) {
@@ -303,10 +324,6 @@ export const taskFolderIn = ({
   task,
 )
 
-/**
- * Moves a task's folder to its project's tasks folder, or to its Titan's ideas when the project is cleared.
- * The old path keeps a stub whose worker.log is the same file, so a line a worker still writes there is not lost.
- */
 export function relocateTaskFolder({
   home,
   task,
@@ -343,10 +360,7 @@ export function relocateTaskFolder({
 
   privateDir({ dir: parent })
 
-  if (existsSync(join(
-    to,
-    MOVED_MARKER,
-  ))) {
+  if (isMovedStub({ dir: to })) {
     rmSync(
       to,
       {
@@ -367,6 +381,13 @@ export function relocateTaskFolder({
     placed.dir,
     to,
   )
+  indexOf({ home }).set(
+    task,
+    {
+      dir: to,
+      titan: placed.titan,
+    },
+  )
   syncDirectory({ dir: parent })
   syncDirectory({ dir: dirname(placed.dir) })
   mkdirSync(
@@ -381,28 +402,17 @@ export function relocateTaskFolder({
     `${to}\n`,
   )
 
-  try {
+  const report = join(to, 'worker.log')
+
+  if (lstatSync(report, { throwIfNoEntry: false })) {
     linkSync(
-      join(
-        to,
-        'worker.log',
-      ),
+      report,
       join(
         placed.dir,
         'worker.log',
       ),
     )
-  } catch {
-    // a task that never had a worker.log has nothing to keep
   }
-
-  indexOf({ home }).set(
-    task,
-    {
-      dir: to,
-      titan: placed.titan,
-    },
-  )
 
   return {
     from: placed.dir,

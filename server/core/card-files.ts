@@ -907,16 +907,14 @@ export function* snapshotFromStateFilesSteps({
 
   const tasks = new Map<string, FileSegment<NativeState>>()
 
-  for (const task of [
-    ...indexedTasksOf({
-      home: join(
-        dir,
-        '..',
-        '..',
-      ),
-      titan: basename(dir),
-    }),
-  ]) {
+  for (const task of indexedTasksOf({
+    home: join(
+      dir,
+      '..',
+      '..',
+    ),
+    titan: basename(dir),
+  })) {
     yield
 
     const segment = segmentFromStateFiles({

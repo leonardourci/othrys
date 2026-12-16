@@ -484,9 +484,8 @@ export async function finishSettingsMove({
   ))
 
   if (memoryMoved && existsSync(oldMemory)) {
-    // A project folder with tasks or memory.md is the current layout; only the old hashed memory logs go.
     for (const entry of readdirSync(oldMemory)) {
-      const current = [
+      const hasProjectFiles = [
         'tasks',
         'memory.md',
       ].some(name => existsSync(join(
@@ -495,7 +494,7 @@ export async function finishSettingsMove({
         name,
       )))
 
-      if (!current) {
+      if (!hasProjectFiles) {
         rmSync(
           join(
             oldMemory,

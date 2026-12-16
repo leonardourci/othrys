@@ -3,7 +3,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_ID } from '#titan/identity.ts'
-import { COMPONENT } from '#store/task-index.ts'
+import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { ownerPolis } from './owner-polis.ts'
 import { OWNER_FILE } from './names.ts'
@@ -13,17 +13,8 @@ export const memoryDir = () => join(
   'memory',
 )
 
-const slug = ({ name }: { name: string }) => name.toLowerCase().replace(
-  /[^a-z0-9]+/g,
-  '-',
-)
-  .replace(
-    /^-+|-+$/g,
-    '',
-  ) || 'project'
-
 export const polisFile = ({ polis }: { polis: string }) => `poleis/${polis}.md`
-export const projectFile = ({ project }: { project: Pick<TitanProject, 'name'> }) => `projects/${slug({ name: project.name })}.md`
+export const projectFile = ({ project }: { project: Pick<TitanProject, 'name'> }) => `projects/${projectFolderName({ name: project.name })}.md`
 export const titanFile = ({ titanId }: { titanId: string }) => `titans/${titanId}.md`
 
 function invalidMemoryFile({ file }: { file: string }): never {
@@ -37,7 +28,6 @@ function invalidMemoryFile({ file }: { file: string }): never {
 const validMemoryName = ({ file }: { file: string }) => file.endsWith('.md') && !/[\\\0]/.test(file)
   && file.split('/').every(part => part && !part.startsWith('.'))
 
-// Project and Titan memory sit with their folders; every other file keeps its place under memory/.
 function folderMemory({ file }: { file: string }): {
   root: string
   parts: string[]
@@ -190,14 +180,21 @@ function folderFiles({ kind }: { kind: 'projects' | 'titans' }): MemoryFile[] {
     return []
   }
 
-  return readdirSync(parent).flatMap(id => describe({
-    file: `${kind}/${id}.md`,
-    path: join(
-      parent,
-      id,
-      'memory.md',
-    ),
-  }))
+  return readdirSync(
+    parent,
+    { withFileTypes: true },
+  ).flatMap(entry => {
+    const file = `${kind}/${entry.name}.md`
+
+    if (!entry.isDirectory() || !folderMemory({ file })) {
+      return []
+    }
+
+    return describe({
+      file,
+      path: join(parent, entry.name, 'memory.md'),
+    })
+  })
 }
 
 export function memoryFiles(): MemoryFile[] {
@@ -223,7 +220,7 @@ export function memoryFiles(): MemoryFile[] {
         ).split(sep)
           .join('/')
 
-        return file.startsWith('projects/') || file.startsWith('titans/') ? [] : describe({
+        return folderMemory({ file }) ? [] : describe({
           file,
           path,
         })

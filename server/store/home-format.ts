@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { TitanError } from './errors.ts'
 import { othrysHome } from './paths.ts'
 import { privateDir, replaceFile } from './storage.ts'
-import { NEW_LAYOUT_FORMAT } from './layout-migration.ts'
 
 const HOME_FORMAT_VERSION = readFormatVersion({
   text: readFileSync(
@@ -43,7 +42,7 @@ export function ensureHomeFormat({
       privateDir({ dir: othrysHome() })
       replaceFile({
         path,
-        text: `${JSON.stringify({ version: NEW_LAYOUT_FORMAT })}\n`,
+        text: `${JSON.stringify({ version: HOME_FORMAT_VERSION })}\n`,
       })
     }
 

@@ -1,14 +1,33 @@
 import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { readFormatVersion } from './home-format.ts'
 import { join, resolve } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
-import { COMPONENT, ideasDir, projectFolderName, projectTasksDir } from './task-index.ts'
+import { COMPONENT, ideasDir, projectTasksDir } from './task-index.ts'
 import { privateDir, replaceFile } from './storage.ts'
 
-export const NEW_LAYOUT_FORMAT = 2
+const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
+
+function homeVersion({ home }: { home: string }): number | undefined {
+  const marker = join(home, 'home-format.json')
+
+  return existsSync(marker) ? readFormatVersion({ text: readFileSync(marker, 'utf8') }) : undefined
+}
+
+function requireOldLayout({ home }: { home: string }): void {
+  const version = homeVersion({ home })
+
+  if (version !== undefined && version >= NEW_LAYOUT_FORMAT) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: `Cannot migrate a home already at format ${version}`,
+    })
+  }
+}
 
 interface Item {
   task: string
@@ -149,66 +168,36 @@ function plan({ home }: { home: string }): Manifest {
     }
   }
 
-  const files = ({ dir }: { dir: string }) => existsSync(dir)
-    ? readdirSync(dir).filter(name => name.endsWith('.md'))
-    : []
-  const memoryItems: Omit<MemoryItem, 'sha'>[] = [
-    ...files({
-      dir: join(
-        root,
-        'memory',
-        'projects',
-      ),
-    }).map(name => ({
-      from: join(
-        root,
-        'memory',
-        'projects',
-        name,
-      ),
-      to: join(
-        root,
-        'projects',
-        projectFolderName({
-          name: name.slice(
-            0,
-            -3,
-          ),
-        }),
-        'memory.md',
-      ),
-    })),
-    ...files({
-      dir: join(
-        root,
-        'memory',
-        'titans',
-      ),
-    }).map(name => ({
-      from: join(
-        root,
-        'memory',
-        'titans',
-        name,
-      ),
-      to: join(
-        titans,
-        name.slice(
-          0,
-          -3,
-        ),
-        'memory.md',
-      ),
-    })),
-  ]
+  const memory: MemoryItem[] = []
+
+  for (const kind of ['projects', 'titans']) {
+    const dir = join(root, 'memory', kind)
+    const validId = kind === 'projects' ? COMPONENT : TITAN_ID
+
+    if (!existsSync(dir)) {
+      continue
+    }
+
+    for (const name of readdirSync(dir).sort()) {
+      const id = name.slice(0, -3)
+
+      if (!name.endsWith('.md') || !validId.test(id)) {
+        continue
+      }
+
+      const from = join(dir, name)
+      memory.push({
+        from,
+        to: join(root, kind, id, 'memory.md'),
+        sha: sha({ path: from }),
+      })
+    }
+  }
 
   return {
     version: 1,
     items,
-    memory: memoryItems.map(item => ({
-      ...item,
-      sha: sha({ path: item.from }),
-    })),
+    memory,
   }
 }
 
@@ -254,8 +243,30 @@ export function readManifest({ home }: { home: string }): Manifest | undefined {
     : undefined
 }
 
+function checkedManifest({ home }: { home: string }): Manifest {
+  const current = plan({ home })
+  const manifest = readManifest({ home })
+
+  if (!manifest) {
+    return current
+  }
+
+  if (!isDeepStrictEqual(current, {
+    ...manifest,
+    items: manifest.items.map(item => ({ ...item, copied: false })),
+  })) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'The new layout is not verified: the originals changed during migration',
+    })
+  }
+
+  return manifest
+}
+
 export function copyIntoNewLayout({ home }: { home: string }): Manifest {
-  const manifest = readManifest({ home }) ?? plan({ home })
+  requireOldLayout({ home })
+  const manifest = checkedManifest({ home })
   save({
     home,
     manifest,
@@ -319,17 +330,29 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
   for (const {
     from,
     to,
+    sha: expected,
   } of manifest.memory) {
+    if (existsSync(to)) {
+      if (sha({ path: to }) !== expected) {
+        throw new TitanError({
+          code: 'CONFLICT',
+          message: `${to} exists and differs from ${from}`,
+        })
+      }
+
+      continue
+    }
+
     privateDir({
       dir: join(
         to,
         '..',
       ),
     })
-    cpSync(
-      from,
-      to,
-    )
+    replaceFile({
+      path: to,
+      text: readFileSync(from, 'utf8'),
+    })
   }
 
   save({
@@ -348,16 +371,12 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
   }
 
   const problems: string[] = []
-  const loaded = readHomeFiles({ home })
-
   for (const item of manifest.items) {
     if (!item.copied || !existsSync(item.to) || !sameLog({
       item,
       dir: item.to,
     })) {
       problems.push(`${item.task}: task log is not an exact copy`)
-    } else if (!loaded.get(item.titan)?.tasks[item.task]) {
-      problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
     }
   }
 
@@ -370,10 +389,33 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     }
   }
 
+  if (problems.length) {
+    return problems
+  }
+
+  const loaded = readHomeFiles({ home })
+
+  for (const item of manifest.items) {
+    const task = loaded.get(item.titan)?.tasks[item.task]
+
+    if (!task || task.issue) {
+      problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
+    } else if (!sameLog({ item, dir: item.to })) {
+      problems.push(`${item.task}: the log changed during recovery`)
+    }
+  }
+
   return problems
 }
 
 export function removeOldLayout({ home }: { home: string }): number {
+  if (homeVersion({ home }) !== NEW_LAYOUT_FORMAT) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'Cleanup requires a home switched to format 2',
+    })
+  }
+
   const manifest = readManifest({ home })
   const problems = verifyNewLayout({ home })
 
@@ -384,7 +426,19 @@ export function removeOldLayout({ home }: { home: string }): number {
     })
   }
 
-  for (const { from } of manifest.items) {
+  const remaining = plan({ home })
+  const originals = new Map([...manifest.items, ...manifest.memory].map(item => [item.from, item.sha] as const))
+
+  for (const item of [...remaining.items, ...remaining.memory]) {
+    if (originals.get(item.from) !== item.sha) {
+      throw new TitanError({
+        code: 'VALIDATION_ERROR',
+        message: `Cleanup refused because the originals changed: ${item.from}`,
+      })
+    }
+  }
+
+  for (const { from } of remaining.items) {
     rmSync(
       from,
       {
@@ -394,17 +448,19 @@ export function removeOldLayout({ home }: { home: string }): number {
     )
   }
 
-  for (const { from } of manifest.memory) {
+  for (const { from } of remaining.memory) {
     rmSync(
       from,
       { force: true },
     )
   }
 
-  return manifest.items.length
+  return remaining.items.length
 }
 
 export function switchHomeFormat({ home }: { home: string }): void {
+  requireOldLayout({ home })
+  checkedManifest({ home })
   const problems = verifyNewLayout({ home })
 
   if (problems.length) {
@@ -437,9 +493,16 @@ export function switchHomeFormat({ home }: { home: string }): void {
   })
 }
 
-/** Runs at server start, under the server lock, so no other process is using the home. */
 export function migrateOldLayout({ home }: { home: string }): boolean {
-  if (!hasOldTaskFolders({ home })) {
+  const version = homeVersion({ home })
+
+  if (version !== undefined && version >= NEW_LAYOUT_FORMAT) {
+    return false
+  }
+
+  const hasOldMemory = ['projects', 'titans'].some(kind => existsSync(join(home, 'memory', kind)))
+
+  if (version === undefined && !hasOldMemory && !hasOldTaskFolders({ home })) {
     return false
   }
 

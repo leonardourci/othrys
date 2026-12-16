@@ -27,7 +27,9 @@ Each log line is newline-terminated JSON. Its header is `n`, `at`, `by`, `t`, `i
 
 Reference conversion applies to application sequence fields and history boundaries. Opaque tool inputs retain literal fields named `native` or `seq`. Compaction and current inscribe cutoffs use their durable decisions as anchors when the preceding live observation has no log entry.
 
-The first Titan fact is `config`; the first task fact is `created`. Task membership comes from the task folders and their `owner` files (the created fact's `titanId` when `owner` is missing), including when a snapshot lists a task that has since moved or omits a new task. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
+The first Titan fact is `config` and the first task fact is `created`. The task's `owner` file identifies its Titan even if a snapshot lists a previous owner. If the file is missing, Othrys reads `titanId` from the created event. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
+
+At startup, Othrys copies format 1 tasks and memory to the folders above. It checks the copied logs and their Titan assignments before writing format 2 to `home-format.json`. To run the migration manually, stop the server and run `pnpm migrate-projects-as-folders` with the intended `OTHRYS_HOME`. The originals remain until you run `pnpm migrate-projects-as-folders cleanup`. Cleanup checks the copies against the migration manifest and refuses if their contents or locations have changed.
 
 Only the daemon opens the store for writing or recovery. Workers read files and append to their own `worker.log`; they must not use the daemon's log repair functions. The host owns the single daemon instance. The store does not acquire filesystem or database locks.
 

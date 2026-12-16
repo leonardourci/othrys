@@ -63,7 +63,8 @@ Task creation starts its worker. Use --harness, --account, --model, --effort,
 with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
 message that needs the owner's reply. --file <path|-> reads message text.
-Read titan.log, the task's task.log, worker.log and snapshot.json directly.
+Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
+under projects/<project>/tasks/<task>/ or titans/<titan>/ideas/<task>/.
 Add --json when a script reads an action receipt or the Titan.
 Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
 Only Titan and the owner set a task's outcome.

@@ -43,7 +43,7 @@ const changedFiles = ({
   return [...names].filter(file => previous.get(file) !== current.get(file)).sort()
 }
 
-// Titan memory sits in each Titan's folder; a recursive watch would follow every task and transcript.
+// KEEP: Recursive Titan watches would also follow every task and transcript.
 function titanFolders(): string[] {
   const titans = join(
     othrysHome(),
@@ -59,7 +59,11 @@ function titanFolders(): string[] {
         titans,
         entry.name,
       ))
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
     return []
   }
 }

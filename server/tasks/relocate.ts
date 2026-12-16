@@ -19,9 +19,13 @@ export async function followProjectChange({
       task,
       project,
     })
+    if (!moved) {
+      return
+    }
+
     const session = loadTitan({ titanId }).state.cards[task]?.sessionIds?.[0]
 
-    if (!moved || !session) {
+    if (!session) {
       return
     }
 

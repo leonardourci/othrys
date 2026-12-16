@@ -130,7 +130,7 @@ function pageOutput({
     unavailable: unavailable.length ? unavailable : 'none: every card found',
     help: [
       `Use the UI to inspect the full Titan ${titanId}`,
-      `Read titan.log and the task's task.log in Titan ${titanId}`,
+      `Read titans/${titanId}/titan.log and task.log in the task's folder`,
     ],
   }
 }
