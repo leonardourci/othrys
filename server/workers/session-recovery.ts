@@ -17,7 +17,6 @@ import type { TranscriptRecord } from './provider.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { compactCommand } from './compact-command.ts'
 
-// Each read is one writer transaction on the main thread, so a smaller read keeps the loop answering.
 const ACTIVITY_READ_BYTES = 128 * 1024
 
 export async function restoreSessionActivity({ titanId }: { titanId: string }): Promise<void> {
