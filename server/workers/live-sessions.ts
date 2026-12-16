@@ -33,7 +33,7 @@ import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from './native-session.ts'
 import type { HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { mainAnswers, sessionCommand, withCursors } from './session-seam.ts'
-import { logMessageHops, ownerSentAt, type MessageHop } from './message-hops.ts'
+import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -682,7 +682,6 @@ export function createLiveSessions({
               hop,
               titanId: currentOwner().titanId,
               key,
-              card: card.id,
               turnStartedAt,
             })
           }
@@ -744,40 +743,25 @@ export function createLiveSessions({
         const refused = receipt?.phase === 'refused'
         const confirmed = receipt?.phase === 'confirmed' ? receipt : undefined
 
-        if (receipt?.phase === 'taken') {
-          const takenAt = Date.now()
+        if (card.id === TITAN_CARD && receipt?.phase === 'taken') {
+          const { titanId } = currentOwner()
+          const hops = ownerMessageHops({
+            titanId,
+            inputId: receipt.inputId,
+            carried: entry.carried.get(receipt.inputId) ?? [],
+          })
 
-          for (const id of [
-            receipt.inputId,
-            ...(entry.carried.get(receipt.inputId) ?? []),
-          ]) {
-            const sentAt = ownerSentAt({
-              titanId: currentOwner().titanId,
-              card: card.id,
-              inputId: id,
-            })
-
-            if (sentAt === undefined) {
-              continue
-            }
-
-            const taken = {
-              sentAt,
-              takenAt,
-              inputId: id,
-            }
-
+          for (const hop of hops) {
             if (turnStarted === undefined) {
               pendingHops.set(
-                id,
-                taken,
+                hop.messageId,
+                hop,
               )
             } else {
               logMessageHops({
-                hop: taken,
-                titanId: currentOwner().titanId,
+                hop,
+                titanId,
                 key,
-                card: card.id,
               })
             }
           }

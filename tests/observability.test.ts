@@ -922,6 +922,7 @@ test(
     expect(messages).toHaveLength(1)
     const [hops] = messages
     expect(hops.correlationId).toEqual(expect.any(String))
+    expect(hops.messageId).toBe(hops.correlationId)
     expect(recorded).toContainEqual(expect.objectContaining({
       operation: 'message.taken',
       correlationId: hops.correlationId,
@@ -1051,19 +1052,38 @@ test(
         }
       },
     })
-    const hops = await until({
-      what: 'a message.hops line for each carried owner message',
+    const {
+      hops,
+      receipt,
+    } = await until({
+      what: 'the recovery recap receipt and a timing for each carried message',
       check: async () => {
         await flushLogs()
 
-        const logged = lines().filter(line => line.operation === 'message.hops' && line.titanId === titan.id)
+        const logged = lines().filter(line => line.titanId === titan.id)
+        const hops = logged.filter(line => line.operation === 'message.hops')
+        const receipt = logged.find(line => line.operation === 'message.taken'
+          && line.correlationId === hops[0]?.correlationId)
 
-        return sent.every(id => logged.some(line => line.correlationId === id)) ? logged : undefined
+        if (!receipt || hops.length < sent.length) {
+          return undefined
+        }
+
+        return {
+          hops,
+          receipt,
+        }
       },
     })
+    expect(hops).toHaveLength(sent.length)
+    expect(receipt.correlationId).toEqual(expect.any(String))
 
     for (const id of sent) {
-      expect(hops.filter(line => line.correlationId === id)).toHaveLength(1)
+      expect(hops).toContainEqual(expect.objectContaining({
+        messageId: id,
+        correlationId: receipt.correlationId,
+        sessionId: receipt.sessionId,
+      }))
     }
   },
 )

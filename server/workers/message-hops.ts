@@ -1,4 +1,4 @@
-import { ownerActor } from '#core/actors.ts'
+import { receivedWith } from '#titan/received.ts'
 import { loadTitan } from '#core/store.ts'
 import { log } from '#core/diagnostics.ts'
 import { loopPeakSince } from '#diagnostics/loop-delay.ts'
@@ -8,43 +8,56 @@ export interface MessageHop {
   sentAt: number
   takenAt: number
   inputId: string
+  messageId: string
 }
 
-export function ownerSentAt({
+export function ownerMessageHops({
   titanId,
-  card,
   inputId,
+  carried,
 }: {
   titanId: string
-  card: string
   inputId: string
-}) {
-  if (card !== TITAN_CARD) {
-    return undefined
+  carried: readonly string[]
+}): MessageHop[] {
+  const takenAt = Date.now()
+  const { state } = loadTitan({ titanId })
+  const ids = new Set(receivedWith({
+    state,
+    input: inputId,
+    carried,
+  }))
+  const hops: MessageHop[] = []
+
+  for (const message of state.titanMessages ?? []) {
+    if (!ids.has(message.id)) {
+      continue
+    }
+
+    const sentAt = Date.parse(message.at)
+
+    if (Number.isFinite(sentAt)) {
+      hops.push({
+        sentAt,
+        takenAt,
+        inputId,
+        messageId: message.id,
+      })
+    }
   }
 
-  const message = loadTitan({ titanId }).state.titanMessages?.find(item => item.id === inputId)
-
-  if (!message || message.toOwner || !ownerActor({ actor: message.actor })) {
-    return undefined
-  }
-
-  const sentAt = Date.parse(message.at)
-
-  return Number.isNaN(sentAt) ? undefined : sentAt
+  return hops
 }
 
 export function logMessageHops({
   hop,
   titanId,
   key,
-  card,
   turnStartedAt,
 }: {
   hop: MessageHop
   titanId: string
   key: string
-  card: string
   turnStartedAt?: number
 }) {
   const end = turnStartedAt ?? hop.takenAt
@@ -52,9 +65,10 @@ export function logMessageHops({
   log({
     operation: 'message.hops',
     titanId,
-    taskId: card,
+    taskId: TITAN_CARD,
     sessionId: key,
     correlationId: hop.inputId,
+    messageId: hop.messageId,
     sentToTakenMs: hop.takenAt - hop.sentAt,
     takenToStartMs: turnStartedAt === undefined ? undefined : turnStartedAt - hop.takenAt,
     ms: end - hop.sentAt,
