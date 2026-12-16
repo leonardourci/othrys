@@ -9,6 +9,7 @@ othrys setup check
 othrys export --out othrys-export.json
 othrys restore othrys-export.json
 othrys debug health --titan work --json
+othrys changelog --since v0.3.0 --agents
 othrys titan --titan work
 othrys task ack <task> <instruction-id> --session <session> --generation '<native-reference>' --titan work
 othrys task create --title "Fix the empty state" --brief "Implement and check the empty state" --project app --titan work
@@ -23,6 +24,8 @@ othrys task merge <task> --url <pull-request> --titan work
 othrys task hide <task> --reason "Dropped for now" --titan work
 othrys task unhide <task> --titan work
 ```
+
+`changelog` prints the latest release notes from GitHub. `--since <version>` prints every release after that version instead, and `--agents` keeps only each release's `For agents` section.
 
 `task create` saves the task and starts its worker. Pass an explicit `--harness`, `--account`, `--model`, `--effort`, `--fast` or `--rule` when required. The receipt includes the task ID and whether its worker started. A failed start keeps the task and names the blocker. Configure Titans, columns, dispatch and view settings in the UI or by editing `settings.json` in the home; Titan edits it with the `othrys-change-settings` skill. See [Data](data.md#where-data-lives). Stop a foreground server with Ctrl+C. Use `/upgrade` in Titan's chat, or `othrys titan upgrade`, to upgrade.
 
