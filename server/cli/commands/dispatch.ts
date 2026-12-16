@@ -1,0 +1,120 @@
+import { loadTitan } from '#core/store.ts'
+import { projectRepo } from '#projects/read.ts'
+import { LEVELS } from '#workers/dispatch-check.ts'
+import { dispatchRecord, dispatchTask, overrideOf, type Override } from '#workers/dispatch.ts'
+import { defineCommand, UsageError } from '#cli/define-command.ts'
+
+const EXAMPLE = 'othrys dispatch --level medium'
+const PREFER_EXAMPLE = '{"harness":"codex","model":"gpt-6.1-sol","effort":"high"}'
+
+function preferOf({ prefer }: { prefer?: string }): {
+  harness?: string
+  override?: Override
+} {
+  if (prefer === undefined) {
+    return {}
+  }
+
+  let parsed: unknown
+
+  try {
+    parsed = JSON.parse(prefer)
+  } catch {
+    throw new UsageError({
+      message: '--prefer is not valid JSON',
+      fix: `give an object such as ${PREFER_EXAMPLE}`,
+    })
+  }
+
+  const {
+    harness,
+    ...rest
+  } = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {} as Record<string, unknown>
+
+  if (typeof harness !== 'string') {
+    throw new UsageError({
+      message: '--prefer needs a harness',
+      fix: `give an object with harness and optionally account, model, effort and fast, such as ${PREFER_EXAMPLE}`,
+    })
+  }
+
+  return {
+    harness,
+    override: overrideOf({ value: rest }),
+  }
+}
+
+export const dispatchCommand = defineCommand({
+  name: 'dispatch',
+  summary: 'Shows which agent a task would start on at a level, without starting anything.',
+  example: EXAMPLE,
+  flags: {
+    level: {
+      type: 'choice',
+      values: LEVELS,
+      required: true,
+      description: 'The dispatch level. Othrys takes the first usable model of the level for this Titan.',
+    },
+    ask: {
+      type: 'string',
+      value: '<owner words>',
+      description: 'The owner\'s exact words. Premium and --prefer need them.',
+    },
+    prefer: {
+      type: 'string',
+      value: '<json>',
+      description: `Use this agent instead of the level's pick, for example ${PREFER_EXAMPLE}. It skips the quota check and needs --ask.`,
+    },
+    project: {
+      type: 'string',
+      value: '<name>',
+      description: 'The project whose account order applies.',
+    },
+  },
+  check: ({ input }) => {
+    preferOf({ prefer: input.prefer })
+
+    if (input.prefer !== undefined && !input.ask?.trim()) {
+      throw new UsageError({
+        message: '--prefer needs --ask',
+        fix: 'add --ask "<the owner\'s exact words>"; the quote confirms the owner asked for this agent',
+      })
+    }
+
+    if (input.level === 'premium' && !input.ask?.trim()) {
+      throw new UsageError({
+        message: 'premium needs --ask',
+        fix: 'add --ask "<the owner\'s exact words>"; premium is only for what the owner asked for',
+      })
+    }
+  },
+  run: async ({
+    input,
+    titanId,
+  }) => {
+    const prefer = preferOf({ prefer: input.prefer })
+    const choice = await dispatchTask({
+      level: input.level,
+      ask: input.ask,
+      titanId,
+      project: input.project === undefined ? undefined : projectRepo({
+        state: loadTitan({ titanId }).state,
+        name: input.project,
+      }),
+      harness: prefer.harness,
+      override: prefer.override,
+    })
+    const record = dispatchRecord({ choice })
+
+    return {
+      dispatch: `${input.level} for Titan ${titanId}`,
+      pick: `${record.account} ${record.model ?? 'harness default model'} effort ${record.effort ?? 'harness default'}`,
+      why: choice.reason,
+      skipped: record.skipped.map(item => `${item.who}: ${item.reason}`),
+    }
+  },
+  hints: ({ input }) => [
+    `Run \`othrys task create --title <title> --brief <instructions> --level ${input.level}\` to start on this pick`,
+    `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}\` to compare another level`,
+  ],
+})

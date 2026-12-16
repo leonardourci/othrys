@@ -21,6 +21,8 @@ import { withCommandNotices } from '#core/command-notices.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { agentNotices } from '#titan/titan-session.ts'
+import { COMMANDS } from '#cli/commands/index.ts'
+import { UsageError } from '#cli/define-command.ts'
 
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
@@ -57,6 +59,8 @@ othrys setup [check|remote|hooks|skills] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
+${COMMANDS.map(command => command.usage).join('\n')}
+othrys help [command]
 
 To start a worker, pass --level simple, medium, hard or premium, or choose
 --harness, --account or --model. Adjust the choice with --effort or --fast.
@@ -345,6 +349,16 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     return home({ titanId })
   }
 
+  const defined = COMMANDS.find(item => item.name === command)
+
+  if (defined) {
+    return runAction({
+      name: command!,
+      args,
+      run: () => defined.execute({ args }),
+    })
+  }
+
   const action = subcommand?.kind === 'positional' ? subcommand : undefined
   const route = command && Object.hasOwn(
     ROUTES,
@@ -377,6 +391,21 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     args: handlerArgs,
     run: () => route.run({ args: handlerArgs }),
   })
+}
+
+// Help for one command from its definition, or the list of commands that have one.
+function helpText({ name }: { name?: string }): string {
+  const defined = COMMANDS.find(item => item.name === name)
+
+  if (name && !defined) {
+    throw new UsageError({
+      message: `no command named ${name}`,
+      fix: `choose one of ${COMMANDS.map(item => item.name).join(', ')}, or run othrys --help for every command`,
+      example: 'othrys help dispatch',
+    })
+  }
+
+  return defined?.help ?? `${COMMANDS.map(item => `${item.usage}\n  ${item.summary}`).join('\n')}\n`
 }
 
 function plain({
@@ -450,12 +479,20 @@ export async function runCli({
     }
 
     if (!args.length || parsed.help) {
-      stdout.write(json ? `${JSON.stringify({ help: HELP })}\n` : HELP)
+      const text = COMMANDS.find(item => item.name === args[0])?.help ?? HELP
+      stdout.write(json ? `${JSON.stringify({ help: text })}\n` : text)
 
       return
     }
 
     const command = args[0]
+
+    if (command === 'help') {
+      const text = helpText({ name: args[1] })
+      stdout.write(json ? `${JSON.stringify({ help: text })}\n` : text)
+
+      return
+    }
 
     if (remote && (command === 'serve' || command === 'setup')) {
       throw new TitanError({
@@ -483,7 +520,9 @@ export async function runCli({
 
     const blockedCreate = requestInvocation().name === 'task create' && output && typeof output === 'object' && 'blocker' in output && output.blocker
 
-    if (!blockedCreate && output && typeof output === 'object' && !Array.isArray(output)) {
+    const defined = COMMANDS.some(item => item.name === command)
+
+    if (!blockedCreate && !defined && output && typeof output === 'object' && !Array.isArray(output)) {
       output = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'help'))
     }
 
@@ -503,6 +542,18 @@ export async function runCli({
     const message = error instanceof Error ? error.message : String(error)
     const exitCode = code === 'VALIDATION_ERROR' ? 2 : 1
     recordExitCode({ code: exitCode })
+
+    if (error instanceof UsageError) {
+      stderr.write(json ? `${JSON.stringify({
+        error: message,
+        code,
+        fix: error.fix,
+        example: error.example,
+      })}\n` : `error: ${message}\nfix: ${error.fix}${error.example ? `\nexample: ${error.example}` : ''}\n`)
+
+      return
+    }
+
     const help = error instanceof TitanError && requestInvocation().name === 'task start' ? error.help : []
     const guidance = help.length ? `\n${help.join('\n')}` : ''
     stderr.write(json ? `${JSON.stringify({
