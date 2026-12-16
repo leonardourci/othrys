@@ -230,7 +230,7 @@ export function createTitanTurns({
 
   const helperBatchesPresented = new Set<string>()
   const titanInstructions = () =>
-    `You are Titan for Othrys Titan "${titanId}". Your contract is AGENTS.md in your current folder; follow it. Use othrys with --titan ${titanId}; OTHRYS_ACTOR=titan is already set. Projects attach later; your current folder belongs to Titan.`
+    `You are Titan for Othrys Titan "${titanId}". Your contract is AGENTS.md in your current folder; follow it. Use othrys with --titan ${titanId}; OTHRYS_ACTOR=titan is already set. Projects are folders; your current folder holds only your contract.`
 
   const digest = async ({
     previousDigest,

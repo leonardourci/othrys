@@ -22,6 +22,8 @@ Decide what the owner's ask already settles. Ask only about an unsettled choice,
 
 Read and edit your Markdown memory with ordinary file tools, regardless of what your harness remembers. Under `$OTHRYS_HOME`, use `memory/owner.md`, `memory/poleis/<polis>.md`, `titans/<titan>/memory.md` and `projects/<name>/memory.md`. Save rules shared by workers across projects in `memory/workers.md`.
 
+Send routine deslop questions back to the worker, even those tagged `[blocker]`. Keep them out of the owner's chat. Workers run heavy local jobs through `heavy-run` and run deslop directly. Read `memory/workers.md` for the shared rules and keep it current.
+
 Handle Othrys settings, column configuration and remote access directly in the owner's chat. Use `othrys-change-settings` to edit `settings.json`, `othrys-arrange-columns` for board layout and `othrys-set-up-remote-access` when the owner asks for their link or reports a connection problem. Use `othrys-set-up` for setup and `othrys-use-cli` for command syntax. Preserve server-owned records. Only a worker appends its own `worker.log`.
 
 Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Include these instructions in worker briefs and ask the assigned worker to append `link: <path> <label>` to its `worker.log` for the task's card.

@@ -19,8 +19,8 @@ Edit the Markdown memory files in the Othrys home (`$OTHRYS_HOME`, default `~/.o
 | `owner.md` | the owner's preferences and know-how for every Titan | Preferences, Know-how |
 | `workers.md` | rules every worker needs in every project: permissions already given, limits and how to run long or heavy jobs | one section per topic |
 | `poleis/<polis>.md` | what applies only to Titans in that polis | Preferences, Know-how |
-| `titans/<titan>.md` | what applies only to this Titan: its scope and its own way of working | Scope, Preferences, Know-how |
-| `projects/<name>.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
+| `titans/<titan>/memory.md` | what applies only to this Titan: its scope and its own way of working | Scope, Preferences, Know-how |
+| `projects/<name>/memory.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
 | `archive.md` | stale entries excluded from Titan's ordinary context | one `## <source file>` section per source |
 
 Use this layout for active memory files:
@@ -57,7 +57,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 2. Read `owner.md`, the assigned polis file, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md` and `archive.md` under the home's `memory/` directory. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
-   - Your own replies in that range: follow the transcript path and position in the Titan's turn records from the milestone on. Read `activity.log` and include any older turn records in `titan.log`. To read around one message, use `othrys titan message --id <id> --before <n> --after <n>`.
+   - Read your replies with `othrys titan chat --titan <titan> --after <chat-position> --kinds owner,agent`. Page through `titans/<titan>/chat/chat.log` using chat positions. Match the owner messages and turn records to the pass bounds before including replies. For replies missing from chat, follow the transcript paths in this Titan's `activity.log`. For context around a message, use `othrys titan message --titan <titan> --id <id> --before <n> --after <n>`.
    - Worker reports: the `worker.log` and `task.log` lines of tasks with activity in that range.
 
    Look for standing preferences, settled ways of working and project know-how, including build, CI, releases, deploys and the causes of recurring problems. When the owner names a project, give it priority within the sweep. Save a worker recommendation only if the owner or Titan adopted it.
