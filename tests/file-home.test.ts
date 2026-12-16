@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { appendLog, type LogFact } from '#store/log.ts'
 import { createTitanFiles, createTaskFiles, moveTaskFiles, readHomeFiles, readTitanFiles, taskFiles } from '#store/file-home.ts'
+import { relocateTaskFolder } from '#store/task-index.ts'
 import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
@@ -545,6 +546,12 @@ test(
     })
     const noProject: LogFact = created({ id: 'an-idea' })
     delete noProject.project
+    expect(() => createTaskFiles({
+      home,
+      titan: 'b',
+      task: 'in-project',
+      entries: [noProject],
+    })).toThrow(/already exists/)
     createTaskFiles({
       home,
       titan: 'a',
@@ -575,6 +582,52 @@ test(
       'an-idea',
       'in-project',
     ])
+  },
+)
+
+test(
+  'the first worker report written through an old path survives a return to the original project',
+  () => {
+    const home = twoTitans()
+    const task = 'first-report'
+    createTaskFiles({
+      home,
+      titan: 'a',
+      task,
+      entries: [created({ id: task })],
+    })
+    const report = join(
+      home,
+      'projects/project/tasks',
+      task,
+      'worker.log',
+    )
+    relocateTaskFolder({
+      home,
+      task,
+    })
+    appendFileSync(
+      report,
+      'note: first report\n',
+    )
+    expect(readFileSync(
+      join(
+        home,
+        'titans/a/ideas',
+        task,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe('note: first report\n')
+    relocateTaskFolder({
+      home,
+      task,
+      project: 'project',
+    })
+    expect(readFileSync(
+      report,
+      'utf8',
+    )).toBe('note: first report\n')
   },
 )
 

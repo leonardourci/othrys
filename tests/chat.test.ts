@@ -1581,10 +1581,7 @@ test(
     expect(second?.lines.some(line => line.includes('blocked: Invoice totals need the tax table'))).toBe(true)
     expect(second?.lines.some(line => line.includes('Invoice export ready'))).toBe(false)
     const stateFile = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: id,
-      }),
+      taskFolder({ task: id }),
       'state.md',
     )
     const latestReport = '- latest: Invoice totals need the tax table'

@@ -43,20 +43,14 @@ const changedFiles = ({
   return [...names].filter(file => previous.get(file) !== current.get(file)).sort()
 }
 
-// KEEP: Recursive Titan watches would also follow every task and transcript.
-function titanFolders(): string[] {
-  const titans = join(
-    othrysHome(),
-    'titans',
-  )
-
+function memoryFolders({ root }: { root: string }): string[] {
   try {
     return readdirSync(
-      titans,
+      root,
       { withFileTypes: true },
     ).filter(entry => entry.isDirectory())
       .map(entry => join(
-        titans,
+        root,
         entry.name,
       ))
   } catch (error) {
@@ -105,6 +99,46 @@ export function watchMemory({ interval }: { interval: number }) {
     settling.unref()
   }
 
+  const roots = [
+    'projects',
+    'titans',
+  ].map(kind => join(
+    othrysHome(),
+    kind,
+  ))
+  const folders = new Map<string, ReturnType<typeof watchPath>>()
+  const watchFolders = () => {
+    const paths = new Set(roots.flatMap(root => memoryFolders({ root })))
+
+    for (const [
+      path,
+      watcher,
+    ] of folders) {
+      if (!paths.has(path)) {
+        watcher.close()
+        folders.delete(path)
+      }
+    }
+
+    for (const path of paths) {
+      if (!folders.has(path)) {
+        folders.set(
+          path,
+          watchPath({
+            path,
+            interval,
+            changed: ({ filename }) => {
+              if (!filename || filename === 'memory.md') {
+                settle()
+              }
+            },
+          }),
+        )
+      }
+    }
+
+    settle()
+  }
   const watchers = [
     watchPath({
       path: memoryDir(),
@@ -112,29 +146,13 @@ export function watchMemory({ interval }: { interval: number }) {
       interval,
       recursive: true,
     }),
-    watchPath({
-      path: join(
-        othrysHome(),
-        'projects',
-      ),
-      changed: settle,
-      interval,
-      recursive: true,
-    }),
-    watchPath({
-      path: join(
-        othrysHome(),
-        'titans',
-      ),
-      changed: settle,
-      interval,
-    }),
-    ...titanFolders().map(path => watchPath({
+    ...roots.map(path => watchPath({
       path,
-      changed: settle,
+      changed: watchFolders,
       interval,
     })),
   ]
+  watchFolders()
 
   return {
     files: () => files,
@@ -143,6 +161,10 @@ export function watchMemory({ interval }: { interval: number }) {
       clearTimeout(settling)
 
       for (const watcher of watchers) {
+        watcher.close()
+      }
+
+      for (const watcher of folders.values()) {
         watcher.close()
       }
     },

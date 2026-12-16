@@ -2,11 +2,11 @@ import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } fro
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
-import { COMPONENT, ideasDir, projectTasksDir } from './task-index.ts'
+import { COMPONENT, ideasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
 import { privateDir, replaceFile } from './storage.ts'
 
 const NEW_LAYOUT_FORMAT = 2
@@ -123,6 +123,10 @@ function plan({ home }: { home: string }): Manifest {
   const items: Item[] = []
   const seen = new Set<string>()
 
+  requireLayoutDirectories({
+    home,
+    dir: titans,
+  })
   for (const titan of directories({ dir: titans }).filter(id => TITAN_ID.test(id))
     .sort()) {
     const tasks = join(
@@ -131,6 +135,10 @@ function plan({ home }: { home: string }): Manifest {
       'tasks',
     )
 
+    requireLayoutDirectories({
+      home,
+      dir: tasks,
+    })
     for (const task of directories({ dir: tasks }).filter(id => COMPONENT.test(id))
       .sort()) {
       if (seen.has(task)) {
@@ -188,6 +196,10 @@ function plan({ home }: { home: string }): Manifest {
       kind,
     )
     const validId = kind === 'projects' ? COMPONENT : TITAN_ID
+    requireLayoutDirectories({
+      home,
+      dir,
+    })
 
     if (!existsSync(dir)) {
       continue
@@ -306,13 +318,15 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
   let sinceSave = 0
 
   for (const item of manifest.items.filter(candidate => !candidate.copied)) {
+    requireLayoutDirectories({
+      home,
+      dir: item.to,
+    })
     if (!existsSync(item.to)) {
       const staged = `${item.to}.migrating`
       privateDir({
-        dir: join(
-          item.to,
-          '..',
-        ),
+        dir: dirname(item.to),
+        durable: true,
       })
       rmSync(
         staged,
@@ -364,6 +378,10 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
     to,
     sha: expected,
   } of manifest.memory) {
+    requireLayoutDirectories({
+      home,
+      dir: dirname(to),
+    })
     if (existsSync(to)) {
       if (sha({ path: to }) !== expected) {
         throw new TitanError({
@@ -376,10 +394,8 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
     }
 
     privateDir({
-      dir: join(
-        to,
-        '..',
-      ),
+      dir: dirname(to),
+      durable: true,
     })
     replaceFile({
       path: to,
@@ -414,6 +430,24 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     })) {
       problems.push(`${item.task}: task log is not an exact copy`)
     }
+
+    for (const name of [
+      'activity.log',
+      'worker.log',
+    ]) {
+      const original = join(
+        item.from,
+        name,
+      )
+      const copy = join(
+        item.to,
+        name,
+      )
+
+      if (existsSync(original) && (!existsSync(copy) || sha({ path: original }) !== sha({ path: copy }))) {
+        problems.push(`${item.task}: ${name} is not an exact copy`)
+      }
+    }
   }
 
   for (const {
@@ -429,7 +463,10 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     return problems
   }
 
-  const loaded = readHomeFiles({ home })
+  const loaded = readHomeFiles({
+    home,
+    checkSnapshot: () => false,
+  })
 
   for (const item of manifest.items) {
     const task = loaded.get(item.titan)?.tasks[item.task]

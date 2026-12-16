@@ -792,12 +792,7 @@ test.each([
     ]
     const created = await titan.owner({ args })
     const task = created.card.id as string
-    const folder = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task,
-      }),
-    )
+    const folder = taskFolder({ task })
     const log = readFileSync(
       join(
         folder,
@@ -865,12 +860,7 @@ test(
       ],
     })
     const task = created.card.id as string
-    const sourceFolder = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task,
-      }),
-    )
+    const sourceFolder = taskFolder({ task })
     const before = statSync(sourceFolder)
     const card = loadTitan({ titanId: source.id }).state.cards[task]!
     const report = join(
@@ -887,12 +877,7 @@ test(
         destination.id,
       ],
     })
-    const destinationFolder = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task,
-      }),
-    )
+    const destinationFolder = taskFolder({ task })
     expect(existsSync(sourceFolder)).toBe(true)
     expect(statSync(destinationFolder).ino).toBe(before.ino)
     expect(statSync(join(
@@ -1330,10 +1315,7 @@ test(
       decide: () => [fact],
     })
     const path = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task,
-      }),
+      taskFolder({ task }),
       'task.log',
     )
     const accepted = readFileSync(
@@ -1385,12 +1367,7 @@ test(
       ],
     })
     const task = created.card.id as string
-    const folder = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task,
-      }),
-    )
+    const folder = taskFolder({ task })
     const owner = join(
       folder,
       'owner',

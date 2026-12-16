@@ -93,6 +93,14 @@ test(
       what: 'the saved file in the list',
       check: () => listed({ file: 'titans/saved.md' }),
     })
+    write({
+      file: 'titans/saved.md',
+      text: 'edited on disk',
+    })
+    await until({
+      what: 'an in-place edit in a Titan folder created after startup',
+      check: () => listed({ file: 'titans/saved.md' })?.bytes === Buffer.byteLength('edited on disk'),
+    })
 
     for (const file of [
       '../settings.md',

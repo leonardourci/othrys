@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { copyIntoNewLayout, hasOldTaskFolders, migrateOldLayout, readManifest, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 import { createTitanFiles } from '#store/file-home.ts'
+import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
 const line = ({
@@ -452,9 +453,12 @@ test(
   },
 )
 
-test(
-  'a byte-identical task with a corrupt interior record blocks the switch',
-  () => {
+test.each([
+  false,
+  true,
+])(
+  'a byte-identical task with a corrupt interior record blocks the switch (snapshot present: %s)',
+  withSnapshot => {
     const home = oldHome()
     const log = join(
       home,
@@ -472,11 +476,68 @@ test(
         event: {},
       }),
     )
+
+    if (withSnapshot) {
+      const dir = join(
+        home,
+        'titans/a',
+      )
+      writeSnapshot({
+        dir,
+        snapshot: {
+          v: 1,
+          at: AT,
+          titan: {
+            n: 1,
+            bytes: readFileSync(join(
+              dir,
+              'titan.log',
+            )).length,
+          },
+          tasks: {
+            'in-project': {
+              task: {
+                n: 3,
+                bytes: readFileSync(log).length,
+              },
+              worker: 0,
+            },
+          },
+          state: { tasks: ['in-project'] },
+        },
+      })
+    }
+
     expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
     expect(existsSync(join(
       home,
       'home-format.json',
     ))).toBe(false)
+  },
+)
+
+test(
+  'migration refuses a linked project folder before writing through it',
+  () => {
+    const home = oldHome()
+    const outside = mkdtempSync(join(
+      tmpdir(),
+      'othrys-unrelated-',
+    ))
+    mkdirSync(join(
+      home,
+      'projects',
+    ))
+    symlinkSync(
+      outside,
+      join(
+        home,
+        'projects/off-finance',
+      ),
+      'dir',
+    )
+    expect(() => migrateOldLayout({ home })).toThrow(/not a file-store directory/)
+    expect(readdirSync(outside)).toEqual([])
   },
 )
 
@@ -509,6 +570,74 @@ test(
       home,
       'home-format.json',
     ))).toBe(false)
+  },
+)
+
+test.each([
+  'worker.log',
+  'activity.log',
+])(
+  'migration and cleanup preserve the original when the copied %s is missing',
+  name => {
+    const home = oldHome()
+    const original = join(
+      home,
+      'titans/a/tasks/in-project',
+      name,
+    )
+    const copy = join(
+      home,
+      'projects/off-finance/tasks/in-project',
+      name,
+    )
+    writeFileSync(
+      original,
+      'saved history\n',
+    )
+    copyIntoNewLayout({ home })
+    rmSync(copy)
+    expect(() => switchHomeFormat({ home })).toThrow(/not verified/)
+    writeFileSync(
+      copy,
+      readFileSync(original),
+    )
+    switchHomeFormat({ home })
+    rmSync(copy)
+    expect(() => removeOldLayout({ home })).toThrow(/not verified/)
+    expect(readFileSync(
+      original,
+      'utf8',
+    )).toBe('saved history\n')
+  },
+)
+
+test(
+  'cleanup refuses to delete originals through a redirected tasks folder',
+  () => {
+    const home = oldHome()
+    migrateOldLayout({ home })
+    const tasks = join(
+      home,
+      'titans/a/tasks',
+    )
+    const saved = join(
+      home,
+      'saved-tasks',
+    )
+    renameSync(
+      tasks,
+      saved,
+    )
+    symlinkSync(
+      saved,
+      tasks,
+      'dir',
+    )
+    expect(() => removeOldLayout({ home })).toThrow(/not a file-store directory/)
+    expect(existsSync(join(
+      saved,
+      'in-project/task.log',
+    ))).toBe(true)
   },
 )
 

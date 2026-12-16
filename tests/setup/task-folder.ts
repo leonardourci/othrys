@@ -3,11 +3,21 @@ import { join } from 'node:path'
 
 const names = ({ dir }: { dir: string }) => existsSync(dir) ? readdirSync(dir) : []
 
+export function scratchHome(): string {
+  const home = process.env.OTHRYS_HOME
+
+  if (!home) {
+    throw new Error('A scratch OTHRYS_HOME is required')
+  }
+
+  return home
+}
+
 export function taskFolder({
-  home,
+  home = scratchHome(),
   task,
 }: {
-  home: string
+  home?: string
   task: string
 }): string {
   const candidates = [

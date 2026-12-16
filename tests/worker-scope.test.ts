@@ -421,10 +421,7 @@ test(
       ],
     })
     const taskLog = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: sourceTask.id,
-      }),
+      taskFolder({ task: sourceTask.id }),
       'task.log',
     )
     const records = () => readFileSync(

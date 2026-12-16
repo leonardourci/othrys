@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
-import { taskFolder } from './setup/task-folder.ts'
+import { scratchHome, taskFolder } from './setup/task-folder.ts'
 
 let othrys: Othrys
 
@@ -41,7 +41,7 @@ test(
       ],
     })
     const task = created.card.id as string
-    const home = process.env.OTHRYS_HOME!
+    const home = scratchHome()
     const alpha = join(
       home,
       'projects',
@@ -152,7 +152,7 @@ test(
       ],
     })
     const destination = join(
-      process.env.OTHRYS_HOME!,
+      scratchHome(),
       'projects',
       project,
       'tasks',
@@ -186,7 +186,7 @@ test(
       ],
     })
     const task = created.card.id as string
-    const home = process.env.OTHRYS_HOME!
+    const home = scratchHome()
     const old = join(
       home,
       'titans',

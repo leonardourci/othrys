@@ -1,3 +1,4 @@
+import { memoryFilePath } from './setup/memory-path.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -591,4 +592,3 @@ test(
     expect(memory({ file: 'owner.md' })).toBe('# Owner\n\n## Preferences\n- Edited by hand\n')
   },
 )
-import { memoryFilePath } from './setup/memory-path.ts'

@@ -30,7 +30,7 @@ export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, s
   const parts = new Map([
     [
       'memory',
-      `Read and edit the Markdown files below with ordinary file tools, regardless of what your harness remembers. The owner, polis, worker and archive files are under ${memoryDir()}. Each project and Titan keeps memory.md in its own folder.`,
+      `Read and edit the Markdown files below with ordinary file tools, whatever memory your harness keeps. The owner, polis, worker and archive files are under ${memoryDir()}. Each project and Titan keeps memory.md in its own folder.`,
     ],
   ])
 

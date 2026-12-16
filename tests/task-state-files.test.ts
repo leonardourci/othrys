@@ -27,10 +27,7 @@ test(
         ],
       })
       paths.push(join(
-        taskFolder({
-          home: process.env.OTHRYS_HOME!,
-          task: created.card.id as string,
-        }),
+        taskFolder({ task: created.card.id as string }),
         'state.md',
       ))
     }

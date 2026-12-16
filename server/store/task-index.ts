@@ -337,6 +337,37 @@ export const taskFolderIn = ({
   task,
 )
 
+export function requireLayoutDirectories({
+  home,
+  dir,
+}: {
+  home: string
+  dir: string
+}): void {
+  const root = resolve(home)
+
+  for (let path = resolve(dir); path !== root; path = dirname(path)) {
+    const entry = lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )
+
+    if (entry && !entry.isDirectory()) {
+      throw new TitanError({
+        code: 'LOG_CORRUPT',
+        message: `not a file-store directory: ${path}`,
+      })
+    }
+
+    if (dirname(path) === path) {
+      throw new TitanError({
+        code: 'INVALID_ID',
+        message: `directory outside the home: ${dir}`,
+      })
+    }
+  }
+}
+
 export function relocateTaskFolder({
   home,
   task,
@@ -371,7 +402,14 @@ export function relocateTaskFolder({
     return undefined
   }
 
-  privateDir({ dir: parent })
+  requireLayoutDirectories({
+    home,
+    dir: to,
+  })
+  privateDir({
+    dir: parent,
+    durable: true,
+  })
 
   if (isMovedStub({ dir: to })) {
     rmSync(
@@ -401,8 +439,6 @@ export function relocateTaskFolder({
       titan: placed.titan,
     },
   )
-  syncDirectory({ dir: parent })
-  syncDirectory({ dir: dirname(placed.dir) })
   mkdirSync(
     placed.dir,
     { mode: 0o700 },
@@ -420,18 +456,31 @@ export function relocateTaskFolder({
     'worker.log',
   )
 
-  if (lstatSync(
+  if (!lstatSync(
     report,
     { throwIfNoEntry: false },
   )) {
-    linkSync(
+    writeFileSync(
       report,
-      join(
-        placed.dir,
-        'worker.log',
-      ),
+      '',
+      {
+        flag: 'wx',
+        mode: 0o600,
+      },
     )
   }
+
+  linkSync(
+    report,
+    join(
+      placed.dir,
+      'worker.log',
+    ),
+  )
+  syncDirectory({ dir: to })
+  syncDirectory({ dir: placed.dir })
+  syncDirectory({ dir: parent })
+  syncDirectory({ dir: dirname(placed.dir) })
 
   return {
     from: placed.dir,

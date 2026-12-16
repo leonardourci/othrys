@@ -1861,10 +1861,7 @@ test(
       },
     })
     const log = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task.id,
-      }),
+      taskFolder({ task: task.id }),
       'task.log',
     )
     const records = () => readFileSync(
@@ -2090,10 +2087,7 @@ test(
     })
     const task = await titan.task({ key: 'folded-read' })
     const log = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task.id,
-      }),
+      taskFolder({ task: task.id }),
       'task.log',
     )
 
@@ -2128,10 +2122,7 @@ test(
     const transcript = card().agent!.transcriptPath!
     const records = ({ file }: { file: string }) => readFileSync(
       join(
-        taskFolder({
-          home: process.env.OTHRYS_HOME!,
-          task: task.id,
-        }),
+        taskFolder({ task: task.id }),
         file,
       ),
       'utf8',
@@ -2266,10 +2257,7 @@ test(
       'worker.log',
     )
     const taskLog = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task.id,
-      }),
+      taskFolder({ task: task.id }),
       'task.log',
     )
     const lineRecords = () => readFileSync(
@@ -2379,10 +2367,7 @@ test(
           message.text === 'Read this through the native harness' && message.ack?.outcome === 'read'),
     })
     const path = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task.id,
-      }),
+      taskFolder({ task: task.id }),
       'task.log',
     )
     const records = () => readFileSync(
@@ -2523,10 +2508,7 @@ test(
       check: read,
     })
     const log = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task.id,
-      }),
+      taskFolder({ task: task.id }),
       'task.log',
     )
 
@@ -3019,10 +3001,7 @@ test(
     })
     const taskId = stopped.stopped as string
     const taskLog = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: taskId,
-      }),
+      taskFolder({ task: taskId }),
       'task.log',
     )
     const records = () => readFileSync(
@@ -4011,12 +3990,7 @@ test(
       ],
     })
     const task = created.card.id as string
-    const directory = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: task,
-      }),
-    )
+    const directory = taskFolder({ task })
     const report = join(
       directory,
       'worker.log',
@@ -4040,10 +4014,7 @@ test(
     })
     appendFileSync(
       join(
-        taskFolder({
-          home: process.env.OTHRYS_HOME!,
-          task: task,
-        }),
+        taskFolder({ task }),
         'worker.log',
       ),
       'note: report written after moving\n',
@@ -4216,10 +4187,7 @@ test(
     )
     const filesystem = await vi.importActual<typeof import('node:fs')>('node:fs')
     const taskLog = join(
-      taskFolder({
-        home: process.env.OTHRYS_HOME!,
-        task: done.task.id,
-      }),
+      taskFolder({ task: done.task.id }),
       'task.log',
     )
     let attempts = 0

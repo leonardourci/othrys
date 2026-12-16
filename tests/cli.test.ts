@@ -618,10 +618,7 @@ describe(
             attempts: [expect.objectContaining({ result: 'unknown' })],
           }))
         const log = join(
-          taskFolder({
-            home: process.env.OTHRYS_HOME!,
-            task: id,
-          }),
+          taskFolder({ task: id }),
           'task.log',
         )
         const records = () => readFileSync(

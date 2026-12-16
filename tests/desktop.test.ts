@@ -135,10 +135,7 @@ test(
     expect(created.task).toMatch(/^task-/)
     expect(readFileSync(
       join(
-        taskFolder({
-          home: process.env.OTHRYS_HOME!,
-          task: created.task,
-        }),
+        taskFolder({ task: created.task }),
         'task.log',
       ),
       'utf8',
