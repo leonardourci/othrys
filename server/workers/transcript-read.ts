@@ -2,6 +2,10 @@ import { openSync, fstatSync, readSync, closeSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { fileIdentity } from '#store/file-identity.ts'
 
+const UUID_FIELD = /"uuid":"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gu
+const UUID_CHUNK_BYTES = 1024 * 1024
+const UUID_OVERLAP_BYTES = 48
+
 export interface TranscriptRead {
   size: number
   identity: string
@@ -121,13 +125,6 @@ export function readTranscript({
   }
 }
 
-const UUID_FIELD = /"uuid":"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gu
-const UUID_CHUNK_BYTES = 1024 * 1024
-// Longest match, so a field cut by a chunk edge is seen whole in the next chunk.
-const UUID_FIELD_BYTES = 48
-
-// The message uuids a transcript records, read in chunks that yield to the event loop between reads: a Titan's
-// transcript passes 100 MB, and parsing it whole stopped every owner send behind it.
 export async function recordedUuids({ path }: { path: string }): Promise<Set<string>> {
   const uuids = new Set<string>()
   let file
@@ -142,15 +139,22 @@ export async function recordedUuids({ path }: { path: string }): Promise<Set<str
   }
 
   try {
-    const chunk = Buffer.alloc(UUID_CHUNK_BYTES)
+    const { size } = await file.stat()
+    const chunk = Buffer.alloc(Math.min(
+      size,
+      UUID_CHUNK_BYTES,
+    ))
     let carried = ''
     let position = 0
 
-    for (;;) {
+    while (position < size) {
       const { bytesRead } = await file.read(
         chunk,
         0,
-        UUID_CHUNK_BYTES,
+        Math.min(
+          chunk.length,
+          size - position,
+        ),
         position,
       )
 
@@ -169,11 +173,14 @@ export async function recordedUuids({ path }: { path: string }): Promise<Set<str
         ,
         uuid,
       ] of text.matchAll(UUID_FIELD)) {
-        uuids.add(uuid)
+        const standaloneUuid = Buffer.from(uuid).toString()
+        uuids.add(standaloneUuid)
       }
 
-      carried = text.slice(-UUID_FIELD_BYTES)
+      carried = text.slice(-UUID_OVERLAP_BYTES)
     }
+
+    return uuids
   } finally {
     await file.close()
   }
