@@ -16,7 +16,7 @@ import { withWriter } from '#core/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { decideView } from '#preferences/decisions.ts'
 import { viewFor } from '#preferences/view.ts'
-import { templateDocument } from '#workers/dispatch-config.ts'
+import { templateDocument, type Candidate, type Level, type LevelName, type Rule } from '#workers/dispatch-config.ts'
 
 type Fields = Record<string, unknown>
 
@@ -626,4 +626,92 @@ export function migrateFocusModeDefault(): string | undefined {
   })
 
   return needsReset ? 'Enabled Focus mode for existing settings' : undefined
+}
+
+// Each of today's work rules becomes the level that matches its job; the titan rule and default stay as they are.
+const RULE_LEVELS: Record<string, LevelName> = {
+  mechanical: 'simple',
+  build: 'medium',
+  investigate: 'hard',
+}
+
+function levelFromRule({ rule }: { rule: Rule }): Level | undefined {
+  const effort = rule.candidates[0]?.effort
+
+  if (!effort) {
+    return undefined
+  }
+
+  const models = rule.candidates.map(({
+    effort: own,
+    ...candidate
+  }: Candidate): Candidate => own === effort ? candidate : {
+    ...candidate,
+    effort: own,
+  })
+
+  return {
+    when: rule.when,
+    effort,
+    models,
+  }
+}
+
+export function migrateDispatchLevels(): string | undefined {
+  const marker = join(
+    othrysHome(),
+    'dispatch-levels-v1',
+  )
+
+  if (existsSync(marker)) {
+    return undefined
+  }
+
+  const read = readSettingsFile()
+
+  if (read.issue) {
+    return undefined
+  }
+
+  const { dispatch } = read.document
+  const added = Object.entries(RULE_LEVELS).flatMap(([
+    name,
+    level,
+  ]) => {
+    const rule = dispatch?.rules[name]
+    const made = rule && !dispatch.levels?.[level] ? levelFromRule({ rule }) : undefined
+
+    return made ? [
+      [
+        level,
+        made,
+      ] as const,
+    ] : []
+  })
+
+  if (added.length) {
+    updateSettingsFile({
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      update: ({ document }) => ({
+        ...document,
+        dispatch: {
+          ...document.dispatch!,
+          levels: {
+            ...document.dispatch!.levels,
+            ...Object.fromEntries(added),
+          },
+        },
+      }),
+    })
+  }
+
+  replaceFile({
+    path: marker,
+    text: '1\n',
+  })
+
+  return added.length ? `Added dispatch levels ${added.map(([level]) => level).join(', ')} from existing rules` : undefined
 }
