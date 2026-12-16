@@ -436,3 +436,15 @@ export function switchHomeFormat({ home }: { home: string }): void {
     text: `${JSON.stringify({ version: NEW_LAYOUT_FORMAT })}\n`,
   })
 }
+
+/** Runs at server start, under the server lock, so no other process is using the home. */
+export function migrateOldLayout({ home }: { home: string }): boolean {
+  if (!hasOldTaskFolders({ home })) {
+    return false
+  }
+
+  copyIntoNewLayout({ home })
+  switchHomeFormat({ home })
+
+  return true
+}

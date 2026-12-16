@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -96,5 +96,79 @@ test(
       task,
     }))).toBe(task)
     expect((await titan.task({ key: task })).title).toBe('Follows its project')
+  },
+)
+
+test(
+  'a server started on a home with the old task folders moves them into the new layout and keeps the originals',
+  async () => {
+    const titan = await othrys.titan()
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Written in the old layout',
+      ],
+    })
+    const task = created.card.id as string
+    const home = process.env.OTHRYS_HOME!
+    const old = join(
+      home,
+      'titans',
+      titan.id,
+      'tasks',
+      task,
+    )
+    await othrys.restart({
+      whileStopped: () => {
+        mkdirSync(
+          join(
+            old,
+            '..',
+          ),
+          { recursive: true },
+        )
+        renameSync(
+          taskFolder({
+            home,
+            task,
+          }),
+          old,
+        )
+        rmSync(
+          join(
+            old,
+            'owner',
+          ),
+          { force: true },
+        )
+        writeFileSync(
+          join(
+            home,
+            'home-format.json',
+          ),
+          JSON.stringify({ version: 1 }),
+        )
+      },
+    })
+
+    expect((await titan.task({ key: task })).title).toBe('Written in the old layout')
+    expect(existsSync(join(
+      old,
+      'task.log',
+    ))).toBe(true)
+    expect(taskFolder({
+      home,
+      task,
+    })).not.toBe(old)
+    expect(JSON.parse(readFileSync(
+      join(
+        home,
+        'home-format.json',
+      ),
+      'utf8',
+    ))).toEqual({ version: 2 })
   },
 )

@@ -3,7 +3,7 @@ import { othrysHome } from '#store/paths.ts'
 import { copyIntoNewLayout, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 
 const home = othrysHome()
-const release = await claimServer({ allowOldLayout: true })
+const release = await claimServer()
 
 try {
   if (process.argv[2] === 'cleanup') {

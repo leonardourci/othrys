@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { TitanError } from './errors.ts'
 import { othrysHome } from './paths.ts'
 import { privateDir, replaceFile } from './storage.ts'
-import { hasOldTaskFolders, NEW_LAYOUT_FORMAT } from './layout-migration.ts'
+import { NEW_LAYOUT_FORMAT } from './layout-migration.ts'
 
 const HOME_FORMAT_VERSION = readFormatVersion({
   text: readFileSync(
@@ -15,16 +15,13 @@ const HOME_FORMAT_VERSION = readFormatVersion({
   ),
 })
 const NEWER_FORMAT = 'This home was upgraded by a newer canary. Wait for the next stable, or ask your Titan to restore the backup taken before the upgrade.'
-const OLD_LAYOUT = 'This home still keeps tasks in the old Titan folders. Stop the server and run `pnpm migrate-projects-as-folders`, then start it again.'
 
 export function ensureHomeFormat({
   initialize = false,
   supportedVersion = HOME_FORMAT_VERSION,
-  allowOldLayout = false,
 }: {
   initialize?: boolean
   supportedVersion?: number
-  allowOldLayout?: boolean
 } = {}): void {
   const path = join(
     othrysHome(),
@@ -42,13 +39,6 @@ export function ensureHomeFormat({
       throw error
     }
 
-    if (!allowOldLayout && hasOldTaskFolders({ home: othrysHome() })) {
-      throw new TitanError({
-        code: 'HOME_FORMAT_OLD',
-        message: OLD_LAYOUT,
-      })
-    }
-
     if (initialize) {
       privateDir({ dir: othrysHome() })
       replaceFile({
@@ -61,13 +51,6 @@ export function ensureHomeFormat({
   }
 
   const version = readFormatVersion({ text })
-
-  if (!allowOldLayout && version < NEW_LAYOUT_FORMAT && hasOldTaskFolders({ home: othrysHome() })) {
-    throw new TitanError({
-      code: 'HOME_FORMAT_OLD',
-      message: OLD_LAYOUT,
-    })
-  }
 
   if (version > supportedVersion) {
     throw new TitanError({

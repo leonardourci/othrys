@@ -2,9 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { copyIntoNewLayout, hasOldTaskFolders, readManifest, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
+import { copyIntoNewLayout, hasOldTaskFolders, migrateOldLayout, readManifest, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 import { createTitanFiles } from '#store/file-home.ts'
-import { ensureHomeFormat } from '#store/home-format.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
 const line = ({
@@ -342,17 +341,25 @@ function rmSyncFolder({ path }: { path: string }) {
 }
 
 test(
-  'a home with old task folders is refused unless the migration asks for it',
+  'starting on a home with old task folders migrates it once and leaves the originals',
   () => {
     const home = oldHome()
-    const before = process.env.OTHRYS_HOME
-    process.env.OTHRYS_HOME = home
 
-    try {
-      expect(() => ensureHomeFormat()).toThrow(/old Titan folders/)
-      expect(() => ensureHomeFormat({ allowOldLayout: true })).not.toThrow()
-    } finally {
-      process.env.OTHRYS_HOME = before
-    }
+    expect(migrateOldLayout({ home })).toBe(true)
+    expect(verifyNewLayout({ home })).toEqual([])
+    expect(JSON.parse(readFileSync(
+      join(
+        home,
+        'home-format.json',
+      ),
+      'utf8',
+    ))).toEqual({ version: 2 })
+    expect(existsSync(join(
+      home,
+      'titans',
+      'a',
+      'tasks',
+      'in-project',
+    ))).toBe(true)
   },
 )
