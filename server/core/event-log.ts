@@ -285,6 +285,7 @@ function* refreshEventIndexSteps({
     name: 'events.index',
     titanId,
   })
+  const indexStarted = performance.now()
   const home = nativeHome()
   const cache = homes.get(home) ?? {
     logs: new Map<string, CachedLog>(),
@@ -317,7 +318,19 @@ function* refreshEventIndexSteps({
     count,
   ]) => (lengths.get(path) ?? -1) < count)
 
-  if (!index || renumbered || shrunk || index.revision !== revision) {
+  let rebuildReason: string | undefined
+
+  if (!index) {
+    rebuildReason = 'first'
+  } else if (renumbered) {
+    rebuildReason = 'renumbered'
+  } else if (shrunk) {
+    rebuildReason = 'shrunk'
+  } else if (index.revision !== revision) {
+    rebuildReason = 'references'
+  }
+
+  if (!index || rebuildReason) {
     index = new EventIndex()
     cache.indexes.set(
       titanId,
@@ -381,6 +394,23 @@ function* refreshEventIndexSteps({
   index.revision = revision
 
   finished()
+
+  if (rebuildReason) {
+    const ms = performance.now() - indexStarted
+    let count = 0
+
+    for (const entries of index.indexedEntryCounts.values()) {
+      count += entries
+    }
+
+    log({
+      operation: 'events.index',
+      name: rebuildReason,
+      titanId,
+      count,
+      ms,
+    })
+  }
 
   return index
 }

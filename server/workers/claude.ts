@@ -17,6 +17,7 @@ import { nativeSession, type NativeSession } from './native-session.ts'
 import { imageBytes, ownerInputUuid } from './input.ts'
 import { compactCommand } from './compact-command.ts'
 import { watchIntake } from './claude-intake.ts'
+import { lowerAgentPriority } from './agent-priority.ts'
 import { recordedUuids } from './transcript-read.ts'
 
 export type QueryFn = typeof query
@@ -316,6 +317,7 @@ export function claudeProvider({
 
           // The SDK's custom process contract leaves stderr consumption to the caller.
           child.stderr.resume()
+          lowerAgentPriority({ child })
           spawned({ child })
 
           return child

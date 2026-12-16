@@ -1087,3 +1087,65 @@ test(
     }
   },
 )
+
+test(
+  'the event index logs why it was built, with its size and time',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"logs":"on"}',
+      ],
+    })
+    await until({
+      what: 'the server applies On logging',
+      check: () => logMode() === 'on',
+    })
+    const other = await othrys.titan()
+    await other.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'index probe',
+      ],
+    })
+    await other.owner({
+      args: [
+        'task',
+        'list',
+      ],
+    })
+    const built = await until({
+      what: 'an events.index line',
+      check: async () => {
+        await flushLogs()
+
+        return lines().find(line => line.operation === 'events.index' && line.titanId === other.id)
+      },
+    })
+
+    expect(built).toMatchObject({
+      name: 'first',
+      count: expect.any(Number),
+      ms: expect.any(Number),
+    })
+    expect(built.count).toBeGreaterThanOrEqual(0)
+    expect(built.ms).toBeGreaterThanOrEqual(0)
+
+    readEvents({ titanId: other.id })
+    const requestId = randomUUID()
+    await withLogRequest({
+      requestId,
+      run: async () => {
+        readEvents({ titanId: other.id })
+        await flushLogs()
+      },
+    })
+    expect(lines().filter(line => line.requestId === requestId && line.operation === 'events.index')).toEqual([])
+  },
+)
