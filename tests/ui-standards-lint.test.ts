@@ -218,6 +218,14 @@ test(
 
     expect(messages).toMatch(/arbitrary value/)
     expect(messages).toMatch(/type scale/)
+
+    const sharedClasses = await messagesFor({
+      filePath: 'ui/src/standards.ts',
+      source: "export const classes = 'p-[7px] text-sm'",
+    })
+
+    expect(sharedClasses).toMatch(/arbitrary value/)
+    expect(sharedClasses).toMatch(/type scale/)
   },
 )
 
