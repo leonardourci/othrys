@@ -53,7 +53,7 @@ export const OVERRIDE_FIELDS: readonly (keyof Override)[] = [
   'effort',
   'fast',
 ]
-export interface Skipped {
+interface Skipped {
   who: string
   reason: string
 }
@@ -286,7 +286,7 @@ async function usageReading({ account }: { account: Account }): Promise<PlanUsag
 }
 
 // A level's models run at the level's effort unless a model names its own.
-export function levelCandidates({
+function levelCandidates({
   dispatch,
   level,
 }: {
