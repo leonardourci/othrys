@@ -823,7 +823,7 @@ test(
 test(
   'a burst of queued worker reports stays bounded, preserves owner messages and remains readable in files after interruption',
   async () => {
-    // A wake lists reports up to UPDATES_TURN_CHARS (3000), about 80 of these, so 100 reports need a second pass.
+    // Queue enough reports to leave some for the next wake.
     const REPORTS = 100
     const titan = await othrys.titan()
     const reportIds = ({ text }: { text: string }) => [...text.matchAll(/^- record ("[^"\n]+").*\[unhandled\]/gm)]
