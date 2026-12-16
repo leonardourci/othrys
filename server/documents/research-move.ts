@@ -1,6 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { stringify } from 'yaml'
 import { DOCUMENT_KINDS, documentsDir, ensureDocumentsFolder, TEMPLATE_NAME } from './folder.ts'
 
@@ -96,7 +97,13 @@ function documentOwners({
   ].map(value => escapePattern({ value })).join('|')
   const paths = names.map(name => {
     const escaped = escapePattern({ value: name })
-    const path = new RegExp(String.raw`(?:^|[\s"'(\x60=:]|\\[nrt])(?:(?:${homes})/)?research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
+    const fileUrl = pathToFileURL(join(
+      home,
+      'research',
+      name,
+    )).href
+    const reference = `(?:(?:${homes})/)?research/${escaped}|${escapePattern({ value: fileUrl })}`
+    const path = new RegExp(String.raw`(?:^|[\s"'(\x60=:]|\\[nrt])(?:${reference})(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
 
     return {
       name,
@@ -249,6 +256,15 @@ export function planResearchMove({ home }: { home: string }): Move[] {
     'research',
   )
 
+  const destination = documentsDir({ home })
+
+  if (lstatSync(
+    destination,
+    { throwIfNoEntry: false },
+  )?.isSymbolicLink()) {
+    throw new Error(`${destination} is a symlink. Replace it with a real folder before moving.`)
+  }
+
   const sourceFolder = lstatSync(
     research,
     { throwIfNoEntry: false },
@@ -258,18 +274,10 @@ export function planResearchMove({ home }: { home: string }): Move[] {
     return []
   }
 
-  if (lstatSync(
-    documentsDir({ home }),
-    { throwIfNoEntry: false },
-  )?.isSymbolicLink()) {
-    throw new Error(`${documentsDir({ home })} is a symlink. Replace it with a real folder before moving.`)
-  }
-
   if (sourceFolder.isSymbolicLink()) {
     throw new Error(`${research} is a symlink. Replace it with a real folder before moving.`)
   }
 
-  const destination = documentsDir({ home })
   const moves: Move[] = []
   const pending: Move[] = []
 
@@ -424,7 +432,7 @@ export function applyResearchMove({
       )
     } catch (error) {
       throw new Error(
-        `${from} was recreated during the move; the moved file is at ${to}`,
+        `Could not create the symlink at ${from}. The moved entry is at ${to}.`,
         { cause: error },
       )
     }

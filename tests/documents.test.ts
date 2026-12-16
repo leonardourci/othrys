@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { startOthrys } from './setup/othrys.ts'
@@ -130,7 +131,15 @@ test(
         tasks,
         'worker.log',
       ),
-      text: 'done: wrote ~/.othrys/research/prices-2026-12-02.md\n',
+      text: `link: ${pathToFileURL(home).href}/research/shop%20guide.md Shop guide\ndone: wrote ~/.othrys/research/prices-2026-12-02.md\n`,
+    })
+    write({
+      path: join(
+        home,
+        'research',
+        'shop guide.md',
+      ),
+      text: '# Shop guide\n',
     })
     write({
       path: join(
@@ -291,6 +300,17 @@ test(
       date: '2026-12-02',
     })
     expect(body).toBe('\n# Prices\nbody\n')
+    const guide = readFileSync(
+      join(
+        documents,
+        'shop guide.md',
+      ),
+      'utf8',
+    )
+    expect(parse(guide.split('---\n')[1])).toMatchObject({
+      task,
+      titan: 'default',
+    })
     expect(readFileSync(
       join(
         home,
@@ -589,5 +609,25 @@ test(
       'research',
       'a.md',
     ))).toBe(true)
+
+    renameSync(
+      join(
+        home,
+        'research',
+      ),
+      join(
+        home,
+        'archived',
+      ),
+    )
+    expect(() => migrate({
+      home,
+      args: ['--apply'],
+    })).toThrow('documents is a symlink')
+    expect(existsSync(join(
+      home,
+      'elsewhere',
+      'TEMPLATE.md',
+    ))).toBe(false)
   },
 )
