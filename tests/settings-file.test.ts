@@ -318,6 +318,294 @@ test(
   },
 )
 
+const LEVEL = {
+  when: 'Use only when the owner asks for the best model',
+  effort: 'high',
+  models: [
+    {
+      harness: 'claude',
+      model: 'claude-opus-5-5',
+    },
+  ],
+}
+
+async function applyLevels({
+  titan,
+  levels,
+}: {
+  titan: Titan
+  levels: Record<string, unknown>
+}) {
+  const { revision } = await titan.owner({
+    args: [
+      'rule',
+      'show',
+    ],
+  })
+
+  return [
+    'rule',
+    'apply',
+    '--json',
+    JSON.stringify({
+      version: 1,
+      expected: { revision },
+      patch: { levels },
+    }),
+  ]
+}
+
+test(
+  'dispatch levels are saved when valid and refused with the reason when not',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.levels
+      },
+    }))
+    await titan.owner({
+      args: await applyLevels({
+        titan,
+        levels: { premium: LEVEL },
+      }),
+    })
+    expect(savedSettings().dispatch.levels).toEqual({ premium: LEVEL })
+
+    const refusals = [
+      {
+        levels: { extreme: LEVEL },
+        reason: 'levels are simple, medium, hard, premium',
+      },
+      {
+        levels: {
+          hard: {
+            ...LEVEL,
+            models: [],
+          },
+        },
+        reason: 'needs at least one model',
+      },
+      {
+        levels: {
+          hard: {
+            ...LEVEL,
+            effort: 'turbo',
+          },
+        },
+        reason: 'claude takes effort',
+      },
+      {
+        levels: {
+          hard: {
+            ...LEVEL,
+            when: '',
+          },
+        },
+        reason: 'needs a plain-language when',
+      },
+    ]
+
+    for (const {
+      levels,
+      reason,
+    } of refusals) {
+      const run = await operation({
+        env: process.env,
+        args: [
+          ...await applyLevels({
+            titan,
+            levels,
+          }),
+          '--titan',
+          titan.id,
+        ],
+      })
+      const output = parsed(run)
+      expect(run.status).not.toBe(0)
+      expect(output.code).toBe('VALIDATION_ERROR')
+      expect(JSON.stringify(output.errors)).toContain(reason)
+    }
+
+    expect(savedSettings().dispatch.levels).toEqual({ premium: LEVEL })
+  },
+)
+
+test(
+  'a Titan use list takes registered accounts and providers, and an unknown account is refused',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.titans[titan.id].dispatch
+      },
+    }))
+    const showIssue = async () => (await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue as string | undefined
+
+    for (const use of [
+      ['claude:test'],
+      ['codex'],
+      [
+        'claude:test',
+        'codex',
+      ],
+    ]) {
+      editSettings({
+        change: ({ document }) => {
+          document.titans[titan.id].dispatch = { use }
+        },
+      })
+      expect(await showIssue()).toBeUndefined()
+    }
+
+    for (const [
+      use,
+      reason,
+    ] of [
+        [
+          ['claude:gone'],
+          'is not a registered account',
+        ],
+        [
+          ['codex:test'],
+          undefined,
+        ],
+        [
+          [],
+          'leave use out for no limit',
+        ],
+        [
+          [
+            'codex',
+            'codex',
+          ],
+          'takes each item once',
+        ],
+      ] as const) {
+      editSettings({
+        change: ({ document }) => {
+          document.titans[titan.id].dispatch = { use: [...use] }
+        },
+      })
+
+      if (reason) {
+        expect(await showIssue()).toContain(reason)
+      } else {
+        expect(await showIssue()).toBeUndefined()
+      }
+    }
+  },
+)
+
+const levelsMarker = () => join(
+  othrysHome(),
+  'dispatch-levels-v1',
+)
+
+test(
+  'existing work rules become levels once, keeping the rules and any level already set',
+  async () => {
+    const original = savedSettings().dispatch
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = original
+      },
+    }))
+    const claudeLevel = {
+      when: 'Set by hand',
+      effort: 'low',
+      models: [{ harness: 'claude' as const }],
+    }
+    await othrys.restart({
+      whileStopped: () => {
+        rmSync(
+          levelsMarker(),
+          { force: true },
+        )
+        editSettings({
+          change: ({ document }) => {
+            document.dispatch.rules = {
+              mechanical: {
+                when: 'Trivial edits',
+                candidates: [
+                  {
+                    harness: 'codex',
+                    model: 'gpt-6-luna',
+                    effort: 'low',
+                  },
+                  {
+                    harness: 'claude',
+                    model: 'claude-haiku-5-5',
+                    effort: 'medium',
+                  },
+                ],
+              },
+              build: {
+                when: 'Defined builds',
+                candidates: [
+                  {
+                    harness: 'claude',
+                    effort: 'high',
+                  },
+                ],
+              },
+              titan: {
+                when: 'Titan work',
+                candidates: [
+                  {
+                    harness: 'claude',
+                    effort: 'medium',
+                  },
+                ],
+              },
+            }
+            document.dispatch.levels = { medium: claudeLevel }
+          },
+        })
+      },
+    })
+    const { dispatch } = savedSettings()
+    expect(dispatch.levels).toEqual({
+      simple: {
+        when: 'Trivial edits',
+        effort: 'low',
+        models: [
+          {
+            harness: 'codex',
+            model: 'gpt-6-luna',
+          },
+          {
+            harness: 'claude',
+            model: 'claude-haiku-5-5',
+            effort: 'medium',
+          },
+        ],
+      },
+      medium: claudeLevel,
+    })
+    expect(Object.keys(dispatch.rules)).toEqual([
+      'mechanical',
+      'build',
+      'titan',
+    ])
+    expect(existsSync(levelsMarker())).toBe(true)
+
+    await othrys.restart({
+      whileStopped: () => editSettings({
+        change: ({ document }) => {
+          delete document.dispatch.levels!.simple
+        },
+      }),
+    })
+    expect(savedSettings().dispatch.levels).toEqual({ medium: claudeLevel })
+  },
+)
+
 function focusModeMarker() {
   return join(
     othrysHome(),
