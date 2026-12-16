@@ -52,7 +52,7 @@ othrys titan upgrade --event-id <upgrade id> --now
 othrys serve [--port <n>]
 othrys export --out <file>
 othrys restore <file> [--apply]
-othrys setup [check|hooks|skills] [--preview]
+othrys setup [check|remote|hooks|skills] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]

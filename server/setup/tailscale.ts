@@ -5,7 +5,8 @@ import { readSettings } from '#settings/store.ts'
 export type RemoteAccess = {
   tailscale: 'missing' | 'unknown' | 'not-running' | 'no-name' | 'ready'
   name?: string
-  route?: 'othrys' | 'free' | 'elsewhere' | 'funnel' | 'unknown'
+  route?: 'othrys' | 'free' | 'elsewhere' | 'unknown'
+  funnel?: boolean
   allowed?: boolean
   link?: string
 }
@@ -76,10 +77,6 @@ function routeFor({
   const host = `${name}:443`
 
   const funnel = serve.AllowFunnel?.[host]
-
-  if (funnel === true) {
-    return 'funnel'
-  }
 
   if (funnel !== undefined && typeof funnel !== 'boolean') {
     return 'unknown'
@@ -173,10 +170,11 @@ export async function remoteAccess({ port }: { port: number }): Promise<RemoteAc
     tailscale: 'ready',
     name,
     route,
+    funnel: serve?.AllowFunnel?.[`${name}:443`] === true,
     allowed,
   }
 
-  if (route === 'othrys' && allowed) {
+  if (route === 'othrys' && allowed && !remote.funnel) {
     remote.link = `https://${name}/`
   }
 
@@ -233,7 +231,7 @@ export function remoteIssues({ remote }: { remote: RemoteAccess }) {
     })
   }
 
-  if (remote.route === 'funnel') {
+  if (remote.funnel) {
     return row({
       missing: `Tailscale Funnel publishes ${remote.name} to the internet`,
       by: 'owner',

@@ -209,7 +209,12 @@ test(
         funnel: true,
       }),
     })
-    expect(await remote({ titanId: titan.id })).not.toHaveProperty('link')
+    const published = await remote({ titanId: titan.id })
+    expect(published).not.toHaveProperty('link')
+    expect(published).toMatchObject({
+      funnel: true,
+      route: 'othrys',
+    })
     expect((await check({ titanId: titan.id }))[0].missing).toContain('Funnel')
 
     fakeTailscale({
