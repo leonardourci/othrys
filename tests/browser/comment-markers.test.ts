@@ -83,12 +83,10 @@ test(
       'button',
       { name: /^Go to comment [12]$/ },
     )
-    const topMarker = () => markers.evaluateAll(buttons => {
-      const [
-        first,
-        second,
-      ] = buttons
-
+    const topMarker = () => markers.evaluateAll(({
+      0: first,
+      1: second,
+    }) => {
       if (!first || !second) {
         return null
       }
