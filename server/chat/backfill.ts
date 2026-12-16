@@ -2,10 +2,12 @@ import { TitanError } from '#store/errors.ts'
 import { log } from '#core/diagnostics.ts'
 import { toolSummary } from '#titan/thread-wire.ts'
 import { chatRow } from './rows.ts'
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { scanEvents } from '#core/event-log.ts'
+import { openedNativeHome } from '#core/native-home.ts'
+import { prepareEvents, scanEvents } from '#core/event-log.ts'
 import type { TitanState } from '#core/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -16,7 +18,7 @@ import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
 import { expandChat } from './read.ts'
-import { chatDir, chatLinesInFile, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
+import { chatDir, countChatLines, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -107,9 +109,9 @@ function loginFolders(): string[] {
   ]
 }
 
-function children({ path }: { path: string }): string[] {
+async function children({ path }: { path: string }): Promise<string[]> {
   try {
-    return readdirSync(path)
+    return await readdir(path)
   } catch (error) {
     if (error instanceof Error && 'code' in error && [
       'ENOENT',
@@ -124,7 +126,7 @@ function children({ path }: { path: string }): string[] {
   }
 }
 
-function locate({ session }: { session: string }): string | undefined {
+async function locate({ session }: { session: string }): Promise<string | undefined> {
   const [
     provider,
     id,
@@ -138,7 +140,7 @@ function locate({ session }: { session: string }): string | undefined {
 
   for (const folder of loginFolders()) {
     if (provider === 'claude-code' || provider === 'claude') {
-      for (const project of children({
+      for (const project of await children({
         path: join(
           folder,
           'projects',
@@ -161,14 +163,14 @@ function locate({ session }: { session: string }): string | undefined {
         'sessions',
       )
 
-      for (const year of children({ path: root })) {
-        for (const month of children({
+      for (const year of await children({ path: root })) {
+        for (const month of await children({
           path: join(
             root,
             year,
           ),
         })) {
-          for (const day of children({
+          for (const day of await children({
             path: join(
               root,
               year,
@@ -182,7 +184,7 @@ function locate({ session }: { session: string }): string | undefined {
               day,
             )
 
-            for (const name of children({ path: dir })) {
+            for (const name of await children({ path: dir })) {
               const plain = name.replace(
                 /\.zst$/,
                 '',
@@ -250,6 +252,7 @@ function historySources({
 
 async function stageTranscript({
   titanId,
+  active,
   source,
   file,
   state,
@@ -258,6 +261,7 @@ async function stageTranscript({
   state(): TitanState
   source: Required<Pick<SourceState, 'session' | 'path'>>
   file: string
+  active(): boolean
 }): Promise<number | undefined> {
   let position = 0
   let count = 0
@@ -266,6 +270,10 @@ async function stageTranscript({
   let through: number | undefined
 
   do {
+    if (!active()) {
+      return undefined
+    }
+
     let read
 
     try {
@@ -435,6 +443,19 @@ async function importChatHistory({
     return
   }
 
+  const home = openedNativeHome()
+
+  if (!home) {
+    return
+  }
+
+  const active = () => openedNativeHome() === home
+  await prepareEvents({ titanId })
+
+  if (!active()) {
+    return
+  }
+
   const directory = backfillDir({ titanId })
   privateDir({ dir: directory })
 
@@ -445,20 +466,28 @@ async function importChatHistory({
   })
 
   for (const source of sources) {
+    if (!active()) {
+      return
+    }
+
     const file = join(
       directory,
       `source-${encodeURIComponent(source.session)}.jsonl`,
     )
     const held = progress.sources[source.session]
 
-    if (held?.done && chatLinesInFile({ path: file }).length === held.entries) {
+    if (held?.done && await countChatLines({ path: file }) === held.entries) {
       staged.push(file)
       continue
     }
 
     const path = source.path && existsSync(source.path)
       ? source.path
-      : locate({ session: source.session })
+      : await locate({ session: source.session })
+
+    if (!active()) {
+      return
+    }
 
     if (!path || path.endsWith('.zst')) {
       progress.sources[source.session] = {
@@ -475,6 +504,7 @@ async function importChatHistory({
     )
     const entries = await stageTranscript({
       titanId,
+      active,
       state,
       source: {
         session: source.session,
@@ -482,6 +512,10 @@ async function importChatHistory({
       },
       file,
     })
+
+    if (!active()) {
+      return
+    }
 
     if (entries === undefined) {
       progress.sources[source.session] = {
@@ -512,7 +546,15 @@ async function importChatHistory({
 
   const savedEvents = progress.events
 
-  if (!savedEvents || chatLinesInFile({ path: eventsFile }).length !== savedEvents.entries) {
+  const eventsComplete = savedEvents && await countChatLines({
+    path: eventsFile,
+  }) === savedEvents.entries
+
+  if (!active()) {
+    return
+  }
+
+  if (!eventsComplete) {
     rmSync(
       eventsFile,
       { force: true },
@@ -531,6 +573,11 @@ async function importChatHistory({
       entries,
       file: eventsFile,
     })
+
+    if (!active()) {
+      return
+    }
+
     progress.events = { entries: entries.length }
     saveState({
       titanId,
@@ -548,10 +595,13 @@ async function importChatHistory({
       line,
     }),
   })
-  saveState({
-    titanId,
-    state: progress,
-  })
+
+  if (active()) {
+    saveState({
+      titanId,
+      state: progress,
+    })
+  }
 }
 
 const pendingImports = new Map<string, Promise<void>>()
@@ -563,11 +613,21 @@ export async function backfillChat({
   titanId: string
   state(): TitanState
 }): Promise<void> {
+  const home = openedNativeHome()
   const key = chatDir({ titanId })
   const pending = pendingImports.get(key)
 
   if (pending) {
-    return pending
+    await pending
+
+    if (home && openedNativeHome() === home && !readBackfillState({ titanId }).committed) {
+      await backfillChat({
+        titanId,
+        state,
+      })
+    }
+
+    return
   }
 
   const importing = importChatHistory({

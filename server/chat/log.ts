@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { link, mkdir, open, rename, rm } from 'node:fs/promises'
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,6 +7,9 @@ import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
 import { firstLine, type ToolCall } from '#titan/calls.ts'
+
+const HISTORY_YIELD_MS = 8
+const HISTORY_WRITE_ROWS = 128
 
 export const CHAT_KINDS = [
   'owner',
@@ -564,12 +568,52 @@ export function stageChat({
   })
 }
 
-export function chatLinesInFile({ path }: { path: string }): ChatLine[] {
+function chatLinesInFile({ path }: { path: string }): ChatLine[] {
   return existsSync(path) ? readFileSync(
     path,
     'utf8',
   ).split('\n')
     .flatMap(text => parseChatLine({ text }) ?? []) : []
+}
+
+async function* chatFileLines({ path }: { path: string }): AsyncGenerator<ChatLine> {
+  let file
+
+  try {
+    file = await open(
+      path,
+      'r',
+    )
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return
+    }
+
+    throw error
+  }
+
+  try {
+    for await (const text of file.readLines()) {
+      const line = parseChatLine({ text })
+
+      if (line) {
+        yield line
+      }
+    }
+  } finally {
+    await file.close()
+  }
+}
+
+export async function countChatLines({ path }: { path: string }): Promise<number> {
+  let count = 0
+  const lines = chatFileLines({ path })
+
+  while (!(await lines.next()).done) {
+    count++
+  }
+
+  return count
 }
 
 export function commitHistory({
@@ -590,42 +634,44 @@ export function commitHistory({
     const lines = new Map<string, ChatLine>()
     const outputs = new Map<string, PendingOutputs>()
 
-    for (const saved of [
-      ...staged.flatMap(file => chatLinesInFile({ path: file })),
-      ...chatLinesInFile({ path }),
+    let nextYield = performance.now() + HISTORY_YIELD_MS
+
+    for (const file of [
+      ...staged,
+      path,
     ]) {
-      if (lines.has(saved.id)) {
-        continue
+      for await (const saved of chatFileLines({ path: file })) {
+        if (performance.now() >= nextYield) {
+          await setImmediate()
+          nextYield = performance.now() + HISTORY_YIELD_MS
+        }
+
+        if (lines.has(saved.id)) {
+          continue
+        }
+
+        let line = restoreLine ? restoreLine({ line: saved }) : saved
+
+        if (line.kind === 'tool' && !line.full) {
+          line = shapeEntry({
+            titanId,
+            entry: line,
+            n: line.n,
+            outputs,
+          })
+        }
+
+        lines.set(
+          line.id,
+          line,
+        )
       }
-
-      let line = restoreLine ? restoreLine({ line: saved }) : saved
-
-      if (line.kind === 'tool' && !line.full) {
-        line = shapeEntry({
-          titanId,
-          entry: line,
-          n: line.n,
-          outputs,
-        })
-      }
-
-      lines.set(
-        line.id,
-        line,
-      )
     }
 
     const ordered = [...lines.values()].toSorted((
       a,
       b,
     ) => a.at.localeCompare(b.at))
-      .map((
-        line,
-        index,
-      ) => JSON.stringify({
-        ...line,
-        n: index + 1,
-      }))
     const next = `${path}.next`
 
     await ensureOutputs({ titanId })
@@ -634,11 +680,41 @@ export function commitHistory({
       next,
       { force: true },
     )
-    await appendSynced({
-      path: next,
-      data: ordered.length ? `${ordered.join('\n')}\n` : '',
-    })
-    const written = chatLinesInFile({ path: next }).length
+    const replacement = await open(
+      next,
+      'w',
+      0o600,
+    )
+
+    try {
+      let batch: string[] = []
+
+      for (const [
+        index,
+        line,
+      ] of ordered.entries()) {
+        if (performance.now() >= nextYield) {
+          await setImmediate()
+          nextYield = performance.now() + HISTORY_YIELD_MS
+        }
+
+        batch.push(`${JSON.stringify({
+          ...line,
+          n: index + 1,
+        })}\n`)
+
+        if (batch.length === HISTORY_WRITE_ROWS || index + 1 === ordered.length) {
+          await replacement.writeFile(batch.join(''))
+          batch = []
+        }
+      }
+
+      await replacement.sync()
+    } finally {
+      await replacement.close()
+    }
+
+    const written = await countChatLines({ path: next })
 
     if (written !== ordered.length) {
       throw new TitanError({
