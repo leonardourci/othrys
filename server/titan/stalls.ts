@@ -25,13 +25,13 @@ import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
-import { currentWorkerLine, owesReport, waitingUntil } from '#workers/final-report.ts'
+import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
+import { WAIT_RECHECK_MS, declaredWaitDeadline } from '#tasks/worker-wait.ts'
 
 const MINUTE_MS = 60_000
 const HEARTBEAT_MAX_MS = 120 * MINUTE_MS
 const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
 const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
-const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 const FIRST_DEEP_INSPECTION_ALARM = 3
 const MAX_WRITE_SCAN_ENTRIES = 2000
 const UNSCANNED_NAMES = new Set([
@@ -122,16 +122,6 @@ function newestFolderWrite({ folder }: { folder: string }): number {
   }
 
   return newest
-}
-
-function declaredWaitDeadline({ line }: { line: WorkerLine }): number {
-  const declaredAt = Date.parse(line.at)
-  const recheckBy = declaredAt + WAIT_RECHECK_MS
-
-  return Math.min(
-    waitingUntil({ line }) ?? recheckBy,
-    recheckBy,
-  )
 }
 
 export type StallItem = WakeReason & {
