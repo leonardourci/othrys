@@ -287,6 +287,7 @@ export async function catchUpChat({
       card: TITAN_CARD,
     }),
     from: from.getTime(),
+    tools: true,
   }).entries
 
   await appendChat({
