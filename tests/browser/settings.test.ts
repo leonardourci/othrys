@@ -462,6 +462,31 @@ test(
         exact: true,
       },
     )
+    const themeName = await page.getByText(
+      'Theme',
+      { exact: true },
+    ).boundingBox()
+    const resetButton = await resetTheme.boundingBox()
+
+    if (!themeName || !resetButton) {
+      throw new Error('Missing Theme name or reset button')
+    }
+
+    expect(resetButton.x).toBeGreaterThanOrEqual(themeName.x + themeName.width)
+    expect(resetButton.y).toBeLessThan(themeName.y + themeName.height)
+    expect(resetButton.y + resetButton.height).toBeGreaterThan(themeName.y)
+    const fill = () => resetTheme.evaluate(element => getComputedStyle(element).backgroundColor)
+    const resting = await fill()
+    await resetTheme.hover()
+    expect(await resetTheme.evaluate(element => element.matches(':hover'))).toBe(true)
+    await expect.poll(fill).not.toBe(resting)
+    await page.getByRole(
+      'tooltip',
+      {
+        name: 'Reset to default (system)',
+        exact: true,
+      },
+    ).waitFor({ state: 'visible' })
     await resetTheme.click()
     await page.getByText('It goes back to its default: system.').waitFor({ state: 'visible' })
     await page.getByRole(
@@ -496,6 +521,7 @@ test(
     )
       .click()
     await system.waitFor({ state: 'visible' })
+    await resetTheme.waitFor({ state: 'hidden' })
 
     await theme.getByRole(
       'radio',

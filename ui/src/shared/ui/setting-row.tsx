@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { Button } from './controls.tsx'
+import { IconButton } from './icon-button.tsx'
 import { ConfirmDialog } from './confirm-dialog.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 
@@ -47,7 +47,6 @@ export function SettingRow({
   terms?: string[]
   changed?: boolean
   reset?(): void
-  // The default named on the reset link, such as 14 px.
   resetTo?: string
   // A live picture of what the setting changes.
   preview?: ReactNode
@@ -59,6 +58,10 @@ export function SettingRow({
     setConfirming,
   ] = useState(false)
 
+  const resetLabel = `Reset to default${resetTo ? ` (${resetTo})` : ''}`
+  const showReset = changed && Boolean(reset)
+  const hasActions = Boolean(action) || showReset
+
   return (
     <div className="setting-row group/setting grid grid-cols-setting items-start gap-(--settings-column-gap) border-t border-subtle px-5 py-4 data-preview:grid-cols-setting-preview max-phone:data-preview:grid-cols-setting" data-changed={changed || undefined} data-preview={preview ? '' : undefined}>
       <span className="setting-icon grid size-setting-icon place-items-center rounded-control border border-subtle bg-raised text-muted group-data-changed/setting:border-gold-line group-data-changed/setting:bg-gold-wash group-data-changed/setting:text-gold"><Icon name={icon} size={ICON_SIZE.control} /></span>
@@ -66,15 +69,25 @@ export function SettingRow({
         <div className="setting-head flex flex-wrap items-center gap-2 has-[.setting-action]:flex-nowrap [&:has(.setting-action)>.setting-name]:min-w-0 [&:has(.setting-action)>.setting-name]:flex-1 [&:has(.setting-action)>.setting-name]:wrap-anywhere">
           <span className="setting-name text-ui font-bold"><Highlight text={label} terms={terms} /></span>
           {changed && <span className="setting-changed rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">changed</span>}
-          {action && <span className="setting-action ml-auto inline-flex items-center">{action}</span>}
+          {hasActions && (
+            <span className="setting-action ml-auto inline-flex items-center gap-1">
+              {action}
+              {showReset && (
+                <IconButton
+                  className="setting-reset text-gold"
+                  icon="reset"
+                  label={resetLabel}
+                  title={resetLabel}
+                  size="small"
+                  iconSize={ICON_SIZE.inline}
+                  onClick={() => setConfirming(true)}
+                />
+              )}
+            </span>
+          )}
         </div>
         {description && <p className="setting-description mx-0 mt-0.75 mb-2.5 text-ui text-muted"><Highlight text={description} terms={terms} /></p>}
         {children && <div className="setting-control min-w-0">{children}</div>}
-        {changed && reset && (
-          <Button className="setting-reset mt-1.5 min-h-0 gap-1 bg-transparent p-0 text-meta text-gold enabled:hover:bg-transparent enabled:hover:underline" onClick={() => setConfirming(true)}>
-            <Icon name="reset" size={ICON_SIZE.badge} />Reset to default{resetTo ? ` (${resetTo})` : ''}
-          </Button>
-        )}
         {confirming && reset && (
           <ConfirmDialog
             title={`Reset ${label}?`}
