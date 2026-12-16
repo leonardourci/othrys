@@ -88,6 +88,18 @@ function messageChat({ message }: { message: TitanMessage }): ChatInput[] {
   ]
 }
 
+function messagesSince({
+  state,
+  from,
+}: {
+  state: TitanState
+  from?: string
+}): ChatInput[] {
+  return messageIndex({ state }).oldestFirst
+    .filter(message => from === undefined || message.at >= from)
+    .flatMap(message => messageChat({ message }))
+}
+
 export function eventEntries({ events }: { events: TitanEvent[] }): ChatInput[] {
   return events.flatMap(event => event.type === 'titan.message' ? messageChat({
     message: {
@@ -380,9 +392,10 @@ export async function captureCurrentChat({
       limit: 1,
     }).lines.at(-1)
     const from = lastOwnerOrMilestone?.at
-    const messages = messageIndex({ state: current }).oldestFirst
-      .filter(message => from === undefined || message.at >= from)
-      .flatMap(message => messageChat({ message }))
+    const messages = messagesSince({
+      state: current,
+      from,
+    })
 
     await appendChat({
       titanId,
@@ -406,7 +419,13 @@ export async function captureCurrentChat({
       }),
     })
 
-    if (version === observed && current.titanMessages === afterAppend.titanMessages) {
+    const sameMessages = current.titanMessages === afterAppend.titanMessages
+      || JSON.stringify(messages) === JSON.stringify(messagesSince({
+        state: afterAppend,
+        from,
+      }))
+
+    if (version === observed && sameMessages) {
       return
     }
   }
