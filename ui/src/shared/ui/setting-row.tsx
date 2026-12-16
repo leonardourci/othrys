@@ -47,7 +47,6 @@ export function SettingRow({
   terms?: string[]
   changed?: boolean
   reset?(): void
-  // The default named on the reset link, such as 14 px.
   resetTo?: string
   // A live picture of what the setting changes.
   preview?: ReactNode
@@ -60,6 +59,8 @@ export function SettingRow({
   ] = useState(false)
 
   const resetLabel = `Reset to default${resetTo ? ` (${resetTo})` : ''}`
+  const showReset = changed && Boolean(reset)
+  const hasActions = Boolean(action) || showReset
 
   return (
     <div className="setting-row group/setting grid grid-cols-setting items-start gap-(--settings-column-gap) border-t border-subtle px-5 py-4 data-preview:grid-cols-setting-preview max-phone:data-preview:grid-cols-setting" data-changed={changed || undefined} data-preview={preview ? '' : undefined}>
@@ -68,10 +69,10 @@ export function SettingRow({
         <div className="setting-head flex flex-wrap items-center gap-2 has-[.setting-action]:flex-nowrap [&:has(.setting-action)>.setting-name]:min-w-0 [&:has(.setting-action)>.setting-name]:flex-1 [&:has(.setting-action)>.setting-name]:wrap-anywhere">
           <span className="setting-name text-ui font-bold"><Highlight text={label} terms={terms} /></span>
           {changed && <span className="setting-changed rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">changed</span>}
-          {(action || (changed && reset)) && (
+          {hasActions && (
             <span className="setting-action ml-auto inline-flex items-center gap-1">
               {action}
-              {changed && reset && (
+              {showReset && (
                 <IconButton
                   className="setting-reset text-gold"
                   icon="reset"
