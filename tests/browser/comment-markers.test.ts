@@ -29,7 +29,10 @@ test(
       .first()
     const add = page.getByRole(
       'button',
-      { name: 'Comment on selection' },
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
     )
     const notes = page.getByRole(
       'textbox',
