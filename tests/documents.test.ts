@@ -57,8 +57,13 @@ test(
   'a started server creates documents/ with the header template',
   async () => {
     await startOthrys()
+    const home = process.env.OTHRYS_HOME
+    if (!home) {
+      throw new Error('Expected a scratch OTHRYS_HOME')
+    }
+
     const template = join(
-      process.env.OTHRYS_HOME!,
+      home,
       'documents',
       'TEMPLATE.md',
     )
@@ -465,7 +470,7 @@ test(
         tasks,
         'worker.log',
       ),
-      text: 'note: read /elsewhere/repo/research/notes.md\n',
+      text: `note: read /elsewhere/repo/research/notes.md and /backup${home}/research/notes.md\n`,
     })
     write({
       path: join(
@@ -507,6 +512,32 @@ test(
     expect(() => migrate({
       home,
       args: ['--apply'],
-    })).toThrow()
+    })).toThrow('research is a symlink')
+    expect(readFileSync(
+      join(
+        linked,
+        'real',
+        'notes.md',
+      ),
+      'utf8',
+    )).toBe('body\n')
+    renameSync(
+      join(
+        linked,
+        'real',
+      ),
+      join(
+        linked,
+        'renamed',
+      ),
+    )
+    expect(() => migrate({
+      home,
+      args: ['--apply'],
+    })).toThrow('research is a symlink')
+    expect(existsSync(join(
+      home,
+      'documents',
+    ))).toBe(false)
   },
 )

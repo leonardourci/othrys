@@ -68,6 +68,11 @@ const read = ({ path }: { path: string }) => existsSync(path) ? readFileSync(
   'utf8',
 ) : ''
 
+const escapePattern = ({ value }: { value: string }) => value.replace(
+  /[.*+?^${}()|[\]\\]/g,
+  '\\$&',
+)
+
 interface Claim {
   owner: Owner
   createdAt: string
@@ -84,19 +89,14 @@ function documentOwners({
   const claims = new Map<string, Claim>()
   const homes = [
     home,
+    `file://${home}`,
     '~/.othrys',
     '$OTHRYS_HOME',
     '${OTHRYS_HOME}',
-  ].map(spelling => spelling.replace(
-    /[.*+?^${}()|[\]\\]/g,
-    '\\$&',
-  )).join('|')
+  ].map(value => escapePattern({ value })).join('|')
   const paths = names.map(name => {
-    const escaped = name.replace(
-      /[.*+?^${}()|[\]\\]/g,
-      '\\$&',
-    )
-    const path = new RegExp(String.raw`(?:^|[\s"'(\x60]|\\[nrt]|(?:${homes})/)research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
+    const escaped = escapePattern({ value: name })
+    const path = new RegExp(String.raw`(?:^|[\s"'(\x60=:]|\\[nrt])(?:(?:${homes})/)?research/${escaped}(?=$|[\s"'\x60),;:!?\]]|\.(?=\s|$)|\\[nrt"])`)
 
     return {
       name,
@@ -249,12 +249,17 @@ export function planResearchMove({ home }: { home: string }): Move[] {
     'research',
   )
 
-  if (!existsSync(research)) {
+  const sourceFolder = lstatSync(
+    research,
+    { throwIfNoEntry: false },
+  )
+
+  if (!sourceFolder) {
     return []
   }
 
-  if (lstatSync(research).isSymbolicLink()) {
-    throw new Error(`${research} is a symlink; point it at a real folder before moving`)
+  if (sourceFolder.isSymbolicLink()) {
+    throw new Error(`${research} is a symlink. Replace it with a real folder before moving.`)
   }
 
   const destination = documentsDir({ home })
