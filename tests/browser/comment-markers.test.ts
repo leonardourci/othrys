@@ -25,7 +25,8 @@ test(
       titanId: titan.id,
       reducedMotion: true,
     })
-    const paragraph = page.getByRole('paragraph').filter({ hasText: reply }).first()
+    const paragraph = page.getByRole('paragraph').filter({ hasText: reply })
+      .first()
     const add = page.getByRole(
       'button',
       { name: 'Comment on selection' },
