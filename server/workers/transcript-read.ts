@@ -2,7 +2,7 @@ import { openSync, fstatSync, readSync, closeSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { fileIdentity } from '#store/file-identity.ts'
 
-const UUID_FIELD = /"uuid":"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gu
+const UUID_FIELD = /"uuid":"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"/gu
 const UUID_CHUNK_BYTES = 1024 * 1024
 const UUID_OVERLAP_BYTES = 48
 

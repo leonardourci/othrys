@@ -326,7 +326,8 @@ export function claudeProvider({
       let closed = false, interrupted = false, active = false
       let inputGeneration = 0
       const nativeInputs = new Map<string, string>()
-      let sentUuids: Set<string> | undefined
+      const sentUuids = new Set<string>()
+      let transcriptUuids: Set<string> | undefined
       let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
 
       const native: NativeSession = {
@@ -360,8 +361,10 @@ export function claudeProvider({
               const compact = compactCommand({ text })
               manualCompact ||= compact
 
-              if (!sentUuids) {
-                sentUuids = await recordedUuids({ path })
+              const owner = compact ? undefined : item.ownerMessageId
+
+              if (owner !== undefined && !transcriptUuids) {
+                transcriptUuids = await recordedUuids({ path })
               }
 
               const generation = inputGeneration
@@ -391,8 +394,9 @@ export function claudeProvider({
               unsentContext = undefined
 
               const uuid = unsentUuid({
-                owner: compact ? undefined : item.ownerMessageId,
+                owner,
                 sent: sentUuids,
+                recorded: transcriptUuids,
               })
               sentUuids.add(uuid)
               nativeInputs.set(
@@ -1245,13 +1249,19 @@ function claudeTranscriptNotes({ record }: { record: unknown }): SourceNote[] {
 function unsentUuid({
   owner,
   sent,
+  recorded,
 }: {
   owner?: string
   sent: Set<string>
+  recorded?: Set<string>
 }): UUID {
-  const uuid = owner === undefined ? undefined : ownerInputUuid({ id: owner })
+  if (owner === undefined) {
+    return randomUUID()
+  }
 
-  return uuid !== undefined && !sent.has(uuid) ? uuid : randomUUID()
+  const uuid = ownerInputUuid({ id: owner })
+
+  return sent.has(uuid) || recorded?.has(uuid) ? randomUUID() : uuid
 }
 
 const PRIOR_BLOCK_COUNTS_CAP = 100_000
