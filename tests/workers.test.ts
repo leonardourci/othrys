@@ -5956,3 +5956,27 @@ test(
     expect(othrys.claude.sessions.some(session => session.cwd === pending.folder)).toBe(false)
   },
 )
+
+test(
+  'the app\'s start shape, an explicit harness with no level, still starts a worker',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'app-shaped' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'App shaped',
+        '--key',
+        'app-shaped',
+        '--folder',
+        folder,
+        '--start',
+        '--harness',
+        'claude',
+      ],
+    })
+    await titan.agent({ cwd: folder })
+  },
+)
