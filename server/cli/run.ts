@@ -57,8 +57,9 @@ othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
 
-Task creation starts its worker. Use --harness, --account, --model, --effort,
---fast or --rule to choose its settings. With neither --project nor
+Task creation starts its worker on a dispatch level: pass --level simple, medium,
+hard or premium. Use --harness, --account, --model, --effort or --fast instead
+to choose its settings yourself. With neither --project nor
 --folder, the worker starts in scratch. Attach a repository or plain folder later
 with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
