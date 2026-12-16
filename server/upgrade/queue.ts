@@ -247,10 +247,6 @@ export function upgradeQueue({
     if (closing()) {
       restartNow.delete(waiting.id)
 
-      if (waiting.version) {
-        saveNotesNotice({ version: waiting.version })
-      }
-
       return
     }
 
