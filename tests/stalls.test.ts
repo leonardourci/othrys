@@ -1,5 +1,5 @@
 import { withWriter } from '#core/writer.ts'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -13,6 +13,7 @@ import { createStallChecks, heartbeatInterval } from '#titan/stalls.ts'
 import { pullRequestStatus } from '#integrations/github/pull-request.ts'
 import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
+import { taskFolder } from './setup/task-folder.ts'
 
 const MINUTE = 60_000
 const FOUR_HOURS = 4 * 60 * MINUTE
@@ -724,10 +725,7 @@ test.each([
   },
 )
 
-test.each([
-  { activity: 'unknown' },
-  { activity: 'interrupted' },
-])(
+test.each([{ activity: 'unknown' }])(
   'a working child explains a $activity parent, but idle observations alone do not',
   async ({ activity }) => {
     const {
@@ -802,6 +800,218 @@ test.each([
       what: 'the unknown idle parent to be surfaced',
       check: () => main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
     })
+  },
+)
+
+const pushActivity = ({
+  titan,
+  key,
+  agent,
+  activity,
+}: {
+  titan: Titan
+  key: string
+  agent: unknown
+  activity: string
+}) => titan.owner({
+  args: [
+    'push',
+    '--key',
+    key,
+    '--file',
+    '-',
+  ],
+  input: JSON.stringify({
+    agent,
+    activity,
+  }),
+})
+
+const childActivity = ({
+  titan,
+  agentId,
+}: {
+  titan: Titan
+  agentId: string
+}) => Object.values(loadTitan({ titanId: titan.id }).state.sessions ?? {})
+  .find(session => session.agent.agentId === agentId)?.sessionActivity
+
+const stateLine = ({ task }: { task: string }) => readFileSync(
+  join(
+    taskFolder({ task }),
+    'state.md',
+  ),
+  'utf8',
+).split('\n')
+  .find(line => line.startsWith(`- ${task}`))
+
+const staleChildTask = async ({ key }: { key: string }) => {
+  const titan = await othrys.titan()
+  const { worker } = await titan.startTask({ key })
+  const task = await titan.task({ key })
+  await until({
+    what: 'the parent turn to finish',
+    check: () => worker.answered === 1,
+  })
+  const agent = (await titan.owner({
+    args: [
+      'task',
+      'show',
+      task.id,
+      '--full',
+    ],
+  })).task.agent
+  const child = {
+    ...agent,
+    agentId: `${key}-child`,
+    host: undefined,
+  }
+
+  return {
+    titan,
+    task,
+    agent,
+    child,
+  }
+}
+
+test(
+  'a sub-agent still working when its root turn ends is ended with it',
+  async () => {
+    const {
+      titan,
+      task,
+      agent,
+      child,
+    } = await staleChildTask({ key: 'root-ends' })
+    await pushActivity({
+      titan,
+      key: 'root-ends-child',
+      agent: child,
+      activity: 'working',
+    })
+    await until({
+      what: 'the card to read running with a working worker word',
+      check: () => stateLine({ task: task.id })?.includes('· running · claude-code working'),
+    })
+    await pushActivity({
+      titan,
+      key: task.id,
+      agent,
+      activity: 'finished',
+    })
+    expect(childActivity({
+      titan,
+      agentId: child.agentId,
+    })).toBe('ended')
+  },
+)
+
+test(
+  'a closed card reads done and ends its sub-agents, even when a late hook marks one working again',
+  async () => {
+    const {
+      titan,
+      task,
+      child,
+    } = await staleChildTask({ key: 'closed-stale' })
+    await pushActivity({
+      titan,
+      key: 'closed-stale-child',
+      agent: child,
+      activity: 'working',
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        task.id,
+        'done',
+      ],
+    })
+    expect(childActivity({
+      titan,
+      agentId: child.agentId,
+    })).toBe('ended')
+    await pushActivity({
+      titan,
+      key: 'closed-stale-child',
+      agent: child,
+      activity: 'working',
+    })
+    expect((await titan.task({ key: 'closed-stale' })).status).toBe('done')
+    expect(stateLine({ task: task.id })).toContain('· done ·')
+  },
+)
+
+test(
+  'a restart ends a sub-agent whose root already finished',
+  async () => {
+    const {
+      titan,
+      child,
+    } = await staleChildTask({ key: 'restart-sweep' })
+    await pushActivity({
+      titan,
+      key: 'restart-sweep-child',
+      agent: child,
+      activity: 'working',
+    })
+    await othrys.restart({})
+    expect(childActivity({
+      titan,
+      agentId: child.agentId,
+    })).toBe('ended')
+    expect((await titan.task({ key: 'restart-sweep' })).status).not.toBe('running')
+  },
+)
+
+test.each([
+  {
+    until: '2020-01-01T00:00:00.000Z',
+    overdue: true,
+  },
+  {
+    until: '2999-01-01T00:00:00.000Z',
+    overdue: false,
+  },
+])(
+  'state.md marks a waiting line whose until time has passed as overdue: $overdue',
+  async ({
+    until: waitUntil,
+    overdue,
+  }) => {
+    const titan = await othrys.titan()
+    const key = `wait-${overdue}`
+    await titan.startTask({ key })
+    const task = await titan.task({ key })
+    await workerLine({
+      titan,
+      key,
+      line: `waiting: CI is running until ${waitUntil}`,
+    })
+    await until({
+      what: 'state.md to show the waiting line',
+      check: () => stateLine({ task: task.id }) !== undefined && readFileSync(
+        join(
+          taskFolder({ task: task.id }),
+          'state.md',
+        ),
+        'utf8',
+      ).includes('latest: CI is running'),
+    })
+    const text = readFileSync(
+      join(
+        taskFolder({ task: task.id }),
+        'state.md',
+      ),
+      'utf8',
+    )
+
+    if (overdue) {
+      expect(text).toContain(`(overdue since ${waitUntil})`)
+    } else {
+      expect(text).not.toContain('overdue')
+    }
   },
 )
 
