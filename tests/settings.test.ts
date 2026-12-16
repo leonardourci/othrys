@@ -618,6 +618,16 @@ test(
     expect(labels({ query: 'settings' })).toContain('Titan dispatch')
     expect(labels({ query: 'restore widths' })).toContain('Reset widths')
     expect(labels({ query: 'model' })).not.toContain('Titan dispatch')
+    expect(labels({ query: 'debugging' })).toEqual(expect.arrayContaining([
+      'Logging',
+      'Keep logs for',
+      'Log size limit',
+    ]))
+    expect(labels({ query: 'debugging size limit' })).toEqual(['Log size limit'])
+    expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
+    const folderMatches = labels({ query: 'folder' })
+    expect(folderMatches).toContain('Accounts')
+    expect(folderMatches).not.toContain('Logging')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {
         entry: { label: 'Interface text size' },

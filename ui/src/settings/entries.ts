@@ -69,9 +69,13 @@ export interface SettingsMatch {
   terms: string[]
 }
 
+const sectionText = ({ id }: { id: SettingEntry['section'] }) => SETTINGS_SECTIONS
+  .find(item => item.id === id)?.label ?? ''
+
 const directText = ({ entry }: { entry: SettingEntry }) => [
   entry.label,
   entry.description,
+  sectionText({ id: entry.section }),
   ...entry.options.map(({ label }) => label),
   ...entry.examples,
 ].join(' ')
