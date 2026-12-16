@@ -307,6 +307,22 @@ describe(
           expect(refused.stderr).toContain('example: othrys dispatch --level medium')
         }
 
+        const refusedAsJson = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'premium',
+            '--json',
+          ],
+        })
+        expect(refusedAsJson.status).toBe(2)
+        expect(JSON.parse(refusedAsJson.stderr)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          error: 'premium needs --ask',
+          fix: expect.stringContaining('add --ask'),
+          example: 'othrys dispatch --level medium',
+        })
+
         const premium = await run({
           args: [
             'dispatch',
@@ -318,6 +334,7 @@ describe(
         })
         expect(premium.status).toBe(0)
         expect(premium.stdout).toContain(`dispatch: premium for Titan ${titan.id}`)
+        expect(premium.stdout).toContain('--level premium --ask')
 
         const preferred = await run({
           args: [

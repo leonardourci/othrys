@@ -9,8 +9,7 @@ interface FlagBase {
 type Flag =
   | (FlagBase & {
     type: 'string'
-    // The placeholder shown for the value, for example `<owner words>`.
-    value?: string
+    placeholder?: string
   })
   | (FlagBase & {
     type: 'choice'
@@ -27,12 +26,10 @@ type FlagValue<F extends Flag> = F extends {
   : F extends { type: 'boolean' } ? boolean
     : string
 
-// The declared flags become the input: a required flag is always there, a choice is the union of its values.
 type Input<F extends Flags> =
   & { [K in keyof F as F[K] extends { required: true } ? K : never]: FlagValue<F[K]> }
   & { [K in keyof F as F[K] extends { required: true } ? never : K]?: FlagValue<F[K]> }
 
-// A refused command line: what is wrong, how to fix it and a line that works.
 export class UsageError extends TitanError {
   readonly fix: string
   readonly example?: string
@@ -60,7 +57,6 @@ export interface CommandDefinition<F extends Flags> {
   summary: string
   flags: F
   example: string
-  // Rules between flags; throw a UsageError naming the flag and the fix.
   check?({ input }: { input: Input<F> }): void
   run({
     input,
@@ -69,7 +65,6 @@ export interface CommandDefinition<F extends Flags> {
     input: Input<F>
     titanId: string
   }): Promise<Record<string, unknown>> | Record<string, unknown>
-  // Next steps for the caller, shown under `help` in the output.
   hints?({
     input,
     output,
@@ -89,7 +84,7 @@ export interface Command {
   execute({ args }: { args: string[] }): Promise<Record<string, unknown>>
 }
 
-const placeholder = ({
+const placeholderOf = ({
   name,
   flag,
 }: {
@@ -100,7 +95,7 @@ const placeholder = ({
     return `<${flag.values.join('|')}>`
   }
 
-  return flag.type === 'string' ? flag.value ?? `<${name}>` : ''
+  return flag.type === 'string' ? flag.placeholder ?? `<${name}>` : ''
 }
 
 const flagText = ({
@@ -111,7 +106,7 @@ const flagText = ({
   flag: Flag
 }): string => [
   `--${name}`,
-  placeholder({
+  placeholderOf({
     name,
     flag,
   }),
@@ -191,7 +186,6 @@ function missing({
   })
 }
 
-// Declares a command once: its flags give it its types, its parsing, its errors and its help.
 export function defineCommand<const F extends Flags>({
   name,
   summary,

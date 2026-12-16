@@ -21,7 +21,7 @@ import { withCommandNotices } from '#core/command-notices.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { agentNotices } from '#titan/titan-session.ts'
-import { COMMANDS } from '#cli/commands/index.ts'
+import { COMMANDS, definedCommand } from '#cli/commands/index.ts'
 import { UsageError } from '#cli/define-command.ts'
 
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
@@ -349,11 +349,11 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     return home({ titanId })
   }
 
-  const defined = COMMANDS.find(item => item.name === command)
+  const defined = definedCommand({ name: command })
 
   if (defined) {
     return runAction({
-      name: command!,
+      name: defined.name,
       args,
       run: () => defined.execute({ args }),
     })
@@ -393,9 +393,8 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
   })
 }
 
-// Help for one command from its definition, or the list of commands that have one.
 function helpText({ name }: { name?: string }): string {
-  const defined = COMMANDS.find(item => item.name === name)
+  const defined = definedCommand({ name })
 
   if (name && !defined) {
     throw new UsageError({
@@ -479,7 +478,7 @@ export async function runCli({
     }
 
     if (!args.length || parsed.help) {
-      const text = COMMANDS.find(item => item.name === args[0])?.help ?? HELP
+      const text = definedCommand({ name: args[0] })?.help ?? HELP
       stdout.write(json ? `${JSON.stringify({ help: text })}\n` : text)
 
       return
@@ -520,7 +519,7 @@ export async function runCli({
 
     const blockedCreate = requestInvocation().name === 'task create' && output && typeof output === 'object' && 'blocker' in output && output.blocker
 
-    const defined = COMMANDS.some(item => item.name === command)
+    const defined = definedCommand({ name: command }) !== undefined
 
     if (!blockedCreate && !defined && output && typeof output === 'object' && !Array.isArray(output)) {
       output = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'help'))

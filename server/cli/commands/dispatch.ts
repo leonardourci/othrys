@@ -26,10 +26,12 @@ function preferOf({ prefer }: { prefer?: string }): {
     })
   }
 
+  const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+  const given: Record<string, unknown> = isObject ? parsed as Record<string, unknown> : {}
   const {
     harness,
     ...rest
-  } = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {} as Record<string, unknown>
+  } = given
 
   if (typeof harness !== 'string') {
     throw new UsageError({
@@ -57,17 +59,17 @@ export const dispatchCommand = defineCommand({
     },
     ask: {
       type: 'string',
-      value: '<owner words>',
+      placeholder: '<owner words>',
       description: 'The owner\'s exact words. Premium and --prefer need them.',
     },
     prefer: {
       type: 'string',
-      value: '<json>',
+      placeholder: '<json>',
       description: `Use this agent instead of the level's pick, for example ${PREFER_EXAMPLE}. It skips the quota check and needs --ask.`,
     },
     project: {
       type: 'string',
-      value: '<name>',
+      placeholder: '<name>',
       description: 'The project whose account order applies.',
     },
   },
@@ -113,8 +115,12 @@ export const dispatchCommand = defineCommand({
       skipped: record.skipped.map(item => `${item.who}: ${item.reason}`),
     }
   },
-  hints: ({ input }) => [
-    `Run \`othrys task create --title <title> --brief <instructions> --level ${input.level}\` to start on this pick`,
-    `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}\` to compare another level`,
-  ],
+  hints: ({ input }) => {
+    const ownerWords = input.level === 'premium' ? ' --ask "<the owner\'s exact words>"' : ''
+
+    return [
+      `Run \`othrys task create --title <title> --brief <instructions> --level ${input.level}${ownerWords}\` to start on this pick`,
+      `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}\` to compare another level`,
+    ]
+  },
 })

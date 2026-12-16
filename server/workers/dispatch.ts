@@ -890,12 +890,13 @@ async function chooseCandidate({
     best: best?.priority,
   })
   const changed = described({ override: chosen.override })
+  const quoteConfirmsChoice = level === 'premium' || ownerOverride
 
   return {
     ...chosen,
     skipped,
     lastGood,
-    ...(ownerQuote && (level === 'premium' || ownerOverride) ? { ownerQuote } : {}),
+    ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
     reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}`,
   }
 }
