@@ -77,7 +77,8 @@ export function* writeTaskStateSteps({
 
   const now = Date.now()
   const recheckedAtByTitan = writtenFilesRecheckedAt.get(written) ?? new Map<string, number>()
-  const recheckWrittenFiles = now - (recheckedAtByTitan.get(titan) ?? 0) >= RECHECK_WRITTEN_FILES_EVERY_MS
+  const lastRecheckedAt = recheckedAtByTitan.get(titan) ?? 0
+  const recheckWrittenFiles = now - lastRecheckedAt >= RECHECK_WRITTEN_FILES_EVERY_MS
 
   if (recheckWrittenFiles) {
     recheckedAtByTitan.set(

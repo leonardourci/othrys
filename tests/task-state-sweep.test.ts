@@ -1,35 +1,24 @@
 import { taskFolder } from './setup/task-folder.ts'
-import { readFileSync, rmSync } from 'node:fs'
+import { lstatSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { nativeHome } from '#core/native-home.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 
-const stats = vi.hoisted(() => ({ states: 0 }))
-
 vi.mock(
   'node:fs',
-  async importOriginal => {
-    const original = await importOriginal<typeof import('node:fs')>()
+  async () => {
+    const filesystem = await vi.importActual<typeof import('node:fs')>('node:fs')
 
     return {
-      ...original,
-      lstatSync: ((
-        path: string,
-        options: object,
-      ) => {
-        if (String(path).endsWith('state.md')) {
-          stats.states += 1
-        }
-
-        return original.lstatSync(
-          path,
-          options,
-        )
-      }) as typeof original.lstatSync,
+      ...filesystem,
+      lstatSync: vi.fn(filesystem.lstatSync),
     }
   },
 )
+
+const stateFileLstatCalls = () => vi.mocked(lstatSync).mock.calls
+  .filter(([path]) => String(path).endsWith('state.md')).length
 
 let app: Othrys
 
@@ -75,9 +64,9 @@ test(
 
     const home = nativeHome()
     home.writeTaskStatesNow({ titan: titan.id })
-    stats.states = 0
+    vi.mocked(lstatSync).mockClear()
     home.writeTaskStatesNow({ titan: titan.id })
-    expect(stats.states).toBe(0)
+    expect(stateFileLstatCalls()).toBe(0)
 
     await titan.owner({
       args: [
@@ -92,7 +81,7 @@ test(
       paths[0],
       'utf8',
     )).toContain('First renamed')
-    expect(stats.states).toBeLessThan(paths.length)
+    expect(stateFileLstatCalls()).toBeLessThan(paths.length)
 
     const other = await app.titan()
     const otherCreated = await other.owner({
