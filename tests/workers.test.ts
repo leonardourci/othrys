@@ -5579,6 +5579,7 @@ test(
       ],
     })
     expect(unknown.code).toBe('NOT_FOUND')
+
     for (const level of [
       'simple',
       'medium',
@@ -5586,6 +5587,7 @@ test(
     ]) {
       expect(unknown.help?.join(' ')).toContain(level)
     }
+
     const unknownWithHarness = await titan.ownerRefused({
       args: [
         'task',
