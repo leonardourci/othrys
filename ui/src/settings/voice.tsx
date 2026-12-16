@@ -233,7 +233,7 @@ export function VoiceSettingsEditor({
   return (
     <SettingStack className="voice-settings w-full [&>.setting-row]:self-stretch">
       <div className="flex w-full items-center justify-between gap-3 px-5 pt-4">
-        <h3 className="m-0 text-ui font-semibold">Voice input</h3>
+        <h3 className="text-ui">Voice input</h3>
         <RefreshButton
           label="Refresh status"
           title="Refresh status"

@@ -2,7 +2,7 @@
 
 Reuse tokens from `@theme` in `ui/src/index.css` and controls from `ui/src/shared/ui/` across the browser, Mac app and Android shell.
 
-ESLint checks type sizes, weights, colors, transition timing and mouse handlers in changed `.ts` and `.tsx` files under `ui/`. It includes committed and local changes since the merge base with `origin/main`, plus untracked files. Lint needs that Git history. The chat folder (`ui/src/titan/`) keeps its styling exception. Icon restrictions apply to all linted files.
+ESLint checks type sizes, weights, colors, transition timing, hover handlers and icon imports in every `.ts` and `.tsx` file under `ui/`. The chat folder (`ui/src/titan/`) still allows arbitrary values, unsorted classes, inline styles and direct DOM style access.
 
 | Standard | Rule | Enforced by |
 | --- | --- | --- |
@@ -13,6 +13,6 @@ ESLint checks type sizes, weights, colors, transition timing and mouse handlers 
 | Spacing, radii, borders, shadows | Tailwind's spacing steps from `--spacing`, `rounded-*` from the theme radii, `shadow-*` from the theme shadows. | Lint rejects arbitrary values |
 | Icons | Use Tabler and the identity icons through `#web-shared/icons.tsx`. | Lint rejects other packages with `icon` in the name or scope and known alternatives such as Lucide. Review new dependencies for other icon libraries. |
 | Motion | One duration and one easing: the theme defaults (`duration-base`, `ease-ui`). A utility never picks another. | Lint rejects every other `duration-*`, `delay-*` and `ease-*` |
-| Hover | Use `hover:` or `enabled:hover:` when the primary input can hover. Wrap raw `:hover` in `@media (hover: hover)`. Keep every action reachable by tap and labels readable in both themes. Primary buttons keep their gold fill and brighten on hover. | Lint rejects `onMouse*`, `onPointerEnter` and `onPointerOver` JSX handlers. Review CSS and contrast. |
+| Hover | Use `hover:` or `enabled:hover:` when the primary input can hover. Wrap raw `:hover` in `@media (hover: hover)`. Keep every action reachable by tap and labels readable in both themes. Primary buttons keep their gold fill and brighten on hover. | Lint rejects `onMouseEnter`, `onMouseLeave`, `onMouseOver`, `onMouseOut`, `onMouseMove`, `onPointerEnter` and `onPointerOver` in JSX. Review CSS and contrast. |
 | Components | Build from `ui/src/shared/ui/`; never native selects, pickers, dialogs, alerts or `title` tooltips. | `othrys/native-ui`, `no-alert` |
 | States | Every list, page and fetch has a designed empty, error and loading state, built from the shared components, shown only when something needs the owner. | Review |

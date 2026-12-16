@@ -308,6 +308,7 @@ function TitanDropdown({
     <span
       ref={anchor}
       className="titan-hover contents"
+      // eslint-disable-next-line no-restricted-syntax -- Mouse-only hover card; ArrowDown opens the menu from the keyboard, focus alone does not, and a tap navigates.
       onPointerEnter={event => {
         if (event.pointerType === 'mouse') {
           openOnPointerEnter()
@@ -348,6 +349,7 @@ function TitanDropdown({
           role="menu"
           aria-label={label}
           className="titan-menu menu-items z-80 flex max-h-menu-height w-65 max-w-menu-viewport flex-col rounded-lg p-1"
+          // eslint-disable-next-line no-restricted-syntax -- Keeps the mouse-opened menu from closing while the pointer is over it.
           onPointerEnter={() => clearTimeout(timer.current)}
           onKeyDown={({
             currentTarget,
@@ -375,7 +377,7 @@ function TitanDropdown({
 }
 
 export function MenuTitle({ titan }: { titan: TitanSummary }) {
-  return <p className="px-2.5 pt-1 pb-1.5 text-meta font-semibold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
+  return <p className="px-2.5 pt-1 pb-1.5 text-meta font-bold tracking-eyebrow text-muted uppercase">{titanTitle(titan)}</p>
 }
 
 function OtherTitan({

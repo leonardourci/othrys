@@ -31,7 +31,7 @@ function PreviewCard({
 }
 
 function PreviewTitle({ ...props }: ComponentProps<'span'>) {
-  return <span {...props} className="preview-card-title leading-preview-title font-semibold" />
+  return <span {...props} className="preview-card-title leading-preview-title font-bold" />
 }
 
 function PreviewMeta({ ...props }: ComponentProps<'span'>) {

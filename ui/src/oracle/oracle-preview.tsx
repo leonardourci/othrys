@@ -138,7 +138,7 @@ function TaskPreview({
             status={status}
             now={now}
             colors={state.labelColors}
-            heading={<h3 className="oracle-card-title font-semibold"><Highlight text={card.title} terms={terms} /></h3>}
+            heading={<h3 className="oracle-card-title"><Highlight text={card.title} terms={terms} /></h3>}
           />
           {said && <p className="oracle-card-said line-clamp-4 text-muted"><Highlight text={markdownText({ text: said.text })} terms={terms} /></p>}
           <CardLinks links={card.links} expanded={false} />

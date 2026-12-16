@@ -56,6 +56,7 @@ function CommentPile({
         width: layout.width,
         height: COMMENT_BADGE_SIZE,
       }}
+      // eslint-disable-next-line no-restricted-syntax -- Spreads the badges under the pointer; focus does the same.
       onPointerEnter={() => setSpread(true)}
       onPointerLeave={event => {
         if (!event.currentTarget.contains(document.activeElement)) {
@@ -75,7 +76,7 @@ function CommentPile({
       ) => (
         <Button
           key={badge.key}
-          className="comment-marker absolute top-0 block p-0 border-0 rounded-full bg-transparent transition-[left] duration-(--comment-marker-duration) ease-ui [&_.comment-number]:transition-transform [&_.comment-number]:duration-(--comment-marker-duration) [&_.comment-number]:ease-ui [&:is(:hover,:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:hover,:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:hover,:focus-visible,[data-active])_.comment-number]:shadow-comment-marker motion-reduce:transition-none motion-reduce:[&_.comment-number]:transition-none"
+          className="comment-marker absolute top-0 block p-0 border-0 rounded-full bg-transparent transition-[left] duration-base ease-ui [&_.comment-number]:transition-transform [&_.comment-number]:duration-base [&_.comment-number]:ease-ui [&:is(:focus-visible,[data-active])_.comment-number]:-translate-y-0.5 [&:is(:focus-visible,[data-active])_.comment-number]:border-ink [&:is(:focus-visible,[data-active])_.comment-number]:shadow-comment-marker hover:[&_.comment-number]:-translate-y-0.5 hover:[&_.comment-number]:border-ink hover:[&_.comment-number]:shadow-comment-marker motion-reduce:transition-none motion-reduce:[&_.comment-number]:transition-none"
           data-comment-marker={badge.key}
           data-active={active === badge.key || undefined}
           aria-label={`Go to comment ${badge.number}`}
@@ -85,6 +86,7 @@ function CommentPile({
             minHeight: COMMENT_BADGE_SIZE,
             height: COMMENT_BADGE_SIZE,
           }}
+          // eslint-disable-next-line no-restricted-syntax -- Highlights the hovered badge; focus does the same.
           onPointerEnter={() => hover({ id: badge.key })}
           onPointerLeave={() => hover({ id: null })}
           onFocus={() => hover({ id: badge.key })}

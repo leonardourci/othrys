@@ -272,6 +272,7 @@ export function Tooltip({
       aria-label={label}
       popover="manual"
       className="tooltip pointer-events-auto fixed inset-auto m-0 max-w-floating-panel overflow-y-auto overscroll-contain rounded-md border-0 bg-ink px-2 py-1.25 text-meta leading-compact wrap-anywhere whitespace-normal text-surface opacity-100 transition-opacity duration-base ease-ui has-[.shared-usage]:w-84 has-[.shared-usage]:max-w-usage-tooltip has-[.shared-usage]:p-0 motion-reduce:transition-none starting:opacity-0 [&_mark]:rounded-xs [&_mark]:bg-gold/45 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit [:where(&)_:is(strong,span)]:block"
+      // eslint-disable-next-line no-restricted-syntax -- Keeps the tooltip open while the pointer is over it.
       onPointerEnter={() => clearTimeout(closeTimer.current)}
       onPointerLeave={leave}
     >{content}
@@ -335,6 +336,7 @@ export function Tooltip({
       className={`tooltip-anchor max-w-full min-w-0 [:where(&)]:inline-flex ${anchorClassName}`}
       data-tooltip-active={visible || undefined}
       aria-describedby={visible ? id : undefined}
+      // eslint-disable-next-line no-restricted-syntax -- The shared hover tooltip; focus shows it too.
       onPointerEnter={show}
       onPointerLeave={leave}
       onFocus={show}

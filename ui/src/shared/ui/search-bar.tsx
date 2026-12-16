@@ -37,7 +37,7 @@ export function SearchBadgeLabel({
 }: ComponentProps<'span'> & { kind?: string }) {
   const color = BADGE_COLORS[kind ?? ''] ?? 'bg-raised text-ink'
 
-  return <span {...props} data-kind={kind} className={`search-badge inline-flex h-6 items-center gap-1.25 rounded-md border border-transparent py-0 pr-1 pl-2 text-meta font-semibold whitespace-nowrap data-marked:border-red data-marked:ring-2 data-marked:ring-red/22 ${color} ${className}`} />
+  return <span {...props} data-kind={kind} className={`search-badge inline-flex h-6 items-center gap-1.25 rounded-md border border-transparent py-0 pr-1 pl-2 text-meta font-bold whitespace-nowrap data-marked:border-red data-marked:ring-2 data-marked:ring-red/22 ${color} ${className}`} />
 }
 
 function Badge({

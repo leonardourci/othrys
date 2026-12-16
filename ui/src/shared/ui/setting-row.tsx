@@ -64,7 +64,7 @@ export function SettingRow({
       <span className="setting-icon grid size-setting-icon place-items-center rounded-control border border-subtle bg-raised text-muted group-data-changed/setting:border-gold-line group-data-changed/setting:bg-gold-wash group-data-changed/setting:text-gold"><Icon name={icon} size={ICON_SIZE.control} /></span>
       <div className="setting-body min-w-0 [&_mark]:rounded-xs [&_mark]:bg-gold/28 [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-inherit">
         <div className="setting-head flex flex-wrap items-center gap-2 has-[.setting-action]:flex-nowrap [&:has(.setting-action)>.setting-name]:min-w-0 [&:has(.setting-action)>.setting-name]:flex-1 [&:has(.setting-action)>.setting-name]:wrap-anywhere">
-          <span className="setting-name text-ui font-semibold"><Highlight text={label} terms={terms} /></span>
+          <span className="setting-name text-ui font-bold"><Highlight text={label} terms={terms} /></span>
           {changed && <span className="setting-changed rounded-full border border-gold-line px-1.5 py-0 text-meta font-medium text-gold">changed</span>}
           {action && <span className="setting-action ml-auto inline-flex items-center">{action}</span>}
         </div>

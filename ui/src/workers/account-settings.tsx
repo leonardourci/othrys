@@ -198,7 +198,7 @@ export function AccountSettings({
       }}
     >
       <SettingField>
-        <span className="setting-name text-ui font-semibold">Provider</span>
+        <span className="setting-name text-ui font-bold">Provider</span>
         <Select
           label="Account provider"
           value={draft.provider}
@@ -215,7 +215,7 @@ export function AccountSettings({
         />
       </SettingField>
       <SettingField>
-        <label className="setting-name text-ui font-semibold" htmlFor={`${errorId}-name`}>Display name</label>
+        <label className="setting-name text-ui font-bold" htmlFor={`${errorId}-name`}>Display name</label>
         <Input
           id={`${errorId}-name`}
           autoFocus
@@ -232,7 +232,7 @@ export function AccountSettings({
         />
       </SettingField>
       <SettingField>
-        <label className="setting-name text-ui font-semibold" htmlFor={`${errorId}-home`}>Existing home folder</label>
+        <label className="setting-name text-ui font-bold" htmlFor={`${errorId}-home`}>Existing home folder</label>
         <p className="setting-description mx-0 mt-0.75 mb-2.5 text-ui text-muted">Use a home folder you have already configured for this provider.</p>
         <Input
           id={`${errorId}-home`}
