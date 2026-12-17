@@ -69,6 +69,11 @@ export const outputsPath = ({
   file,
 )
 
+export const backfillDir = ({ dir }: { dir: string }) => join(
+  dir,
+  'backfill',
+)
+
 const OUTPUT_POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
 
 export function outputPointer({ pointer }: { pointer: string }) {
@@ -308,10 +313,7 @@ function outputStart({
     return size
   }
 
-  const directory = join(
-    dir,
-    'backfill',
-  )
+  const directory = backfillDir({ dir })
   const staged = existsSync(directory)
     ? readdirSync(directory).filter(name => name.endsWith('.jsonl'))
       .map(name => join(

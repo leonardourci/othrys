@@ -18,7 +18,7 @@ import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
 import { expandChat } from './read.ts'
-import { chatDir, countChatLines, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
+import { backfillDir, chatDir, countChatLines, commitHistory, stageChat, toolPreview, type ChatLine } from './log.ts'
 
 const READ_BYTES = 1024 * 1024
 
@@ -41,11 +41,6 @@ interface BackfillState {
     written: number
   }
 }
-
-const backfillDir = ({ titanId }: { titanId: string }) => join(
-  chatDir({ titanId }),
-  'backfill',
-)
 
 const statePath = ({ titanId }: { titanId: string }) => join(
   chatDir({ titanId }),
@@ -456,7 +451,7 @@ async function importChatHistory({
     return
   }
 
-  const directory = backfillDir({ titanId })
+  const directory = backfillDir({ dir: chatDir({ titanId }) })
   privateDir({ dir: directory })
 
   const staged: string[] = []
