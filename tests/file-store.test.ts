@@ -2233,12 +2233,9 @@ test.each([
 )
 
 test(
-  'new log lines carry a version, old lines read as unversioned, and a line from a newer format is skipped but numbered',
+  'the log stamps its own version on new lines, reads unversioned lines, skips a newer version but keeps its number, and reports a malformed version as corrupt',
   ({ onTestFinished }) => {
-    const dir = mkdtempSync(join(
-      tmpdir(),
-      'othrys-log-version-',
-    ))
+    const dir = homeFolder()
     onTestFinished(() => rmSync(
       dir,
       {
