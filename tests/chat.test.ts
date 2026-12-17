@@ -4183,14 +4183,6 @@ test(
   'the live reply reaches an open page at once even while the chat log capture is slow',
   async () => {
     const titan = await othrys.titan()
-    let release = () => {}
-    const slow = new Promise<void>(resolve => {
-      release = resolve
-    })
-    const capture = vi.spyOn(
-      chatCapture,
-      'captureCurrentChat',
-    )
     const received = createThreadReceiver()
 
     const shown = () => received.read({ card: TITAN_CARD })?.conversation?.entries
@@ -4204,16 +4196,20 @@ test(
       },
     })
 
-    onTestFinished(() => {
-      release()
-      capture.mockRestore()
-      page.close()
-    })
+    onTestFinished(() => page.close())
     await page.send({
       name: 'thread',
       args: [TITAN_CARD],
     })
-    capture.mockImplementation(() => slow)
+    const slow = Promise.withResolvers<void>()
+    const capture = vi.spyOn(
+      chatCapture,
+      'captureCurrentChat',
+    ).mockImplementation(() => slow.promise)
+    onTestFinished(() => {
+      slow.resolve()
+      capture.mockRestore()
+    })
     const turn = othrys.claude.plan({
       titan: titan.id,
       text: 'say hello',
