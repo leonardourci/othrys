@@ -802,15 +802,24 @@ test(
       check: () => chatLines().some(line => line.text === 'I read the brief and started on it.'),
     })
     const lines = chatLines()
-    expect(lines.map(line => line.kind)).toContain('agent')
-    const tool = lines.find(line => line.kind === 'tool')
-    expect(tool?.full).toMatch(/^\d{4}-\d{2}\.log@\d+\+\d+$/)
-    expect(existsSync(join(
-      dirname(log),
-      'outputs',
-      tool.full.split('@')[0],
-    ))).toBe(true)
-    expect(lines.map(line => line.text)).toContain('I read the brief and started on it.')
+    expect(lines.find(line => line.text === 'I read the brief and started on it.')?.kind).toBe('agent')
+    const fullOutput = ({ pointer }: { pointer: string }) => {
+      const found = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/.exec(pointer)
+      expect.assert(found)
+      const start = Number(found[2])
+      const bytes = readFileSync(join(
+        dirname(log),
+        'outputs',
+        found[1],
+      )).subarray(
+        start,
+        start + Number(found[3]),
+      )
+
+      return JSON.parse(bytes.toString('utf8'))
+    }
+    const toolOutputs = lines.filter(line => line.kind === 'tool').map(line => fullOutput({ pointer: line.full }))
+    expect(toolOutputs).toContainEqual(expect.stringContaining('echo 0'))
     expect(lines.every(line => line.v === 1 && line.by === 'daemon')).toBe(true)
     const ids = lines.map(line => line.id)
     expect(new Set(ids).size).toBe(ids.length)

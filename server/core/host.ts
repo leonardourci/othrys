@@ -470,7 +470,11 @@ export function createHost({
 
       if (card.id !== TITAN_CARD) {
         background({
-          name: `task chat ${card.id}`,
+          name: 'task chat',
+          context: {
+            titanId,
+            taskId: card.id,
+          },
           run: () => captureTaskChat({
             titanId,
             task: card.id,

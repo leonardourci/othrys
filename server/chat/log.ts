@@ -496,7 +496,7 @@ async function write({
   return lines.length
 }
 
-export function queueWrite<T>({
+function queueWrite<T>({
   path,
   run,
 }: {
@@ -517,6 +517,26 @@ export function queueWrite<T>({
   return queued
 }
 
+export function queueChatWrite<T>({
+  path,
+  run,
+}: {
+  path: string
+  run(): Promise<T>
+}): Promise<T> {
+  return queueWrite({
+    path,
+    run: async () => {
+      try {
+        return await run()
+      } catch (error) {
+        known.delete(path)
+        throw error
+      }
+    },
+  })
+}
+
 export function appendChat({
   dir,
   entries,
@@ -524,21 +544,12 @@ export function appendChat({
   dir: string
   entries: ChatInput[]
 }): Promise<number> {
-  const path = chatLogPath({ dir })
-
-  return queueWrite({
-    path,
-    run: async () => {
-      try {
-        return await write({
-          dir,
-          entries,
-        })
-      } catch (error) {
-        known.delete(path)
-        throw error
-      }
-    },
+  return queueChatWrite({
+    path: chatLogPath({ dir }),
+    run: () => write({
+      dir,
+      entries,
+    }),
   })
 }
 

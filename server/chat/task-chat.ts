@@ -1,13 +1,14 @@
 import { join } from 'node:path'
-import { scanEvents } from '#core/event-log.ts'
+import { prepareEvents, scanEvents } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
+import { nativeJson } from '#core/native-state.ts'
 import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
-import type { LogFact } from '#store/log.ts'
+import { CHAT_KIND, type LogFact } from '#store/log.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
 import { eventEntries, transcriptChat } from './capture.ts'
-import { ensureOutputs, flushOutputs, load, queueWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
+import { ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
 
 const OVERLAP_MS = 60_000
 
@@ -23,7 +24,6 @@ const taskFolder = ({
   task,
 })
 
-// The task's messages and tool notes, appended to task.log as chat lines; full tool outputs go to the task's outputs folder.
 function appendTaskChat({
   titanId,
   task,
@@ -42,14 +42,12 @@ function appendTaskChat({
     'task.log',
   )
 
-  return queueWrite({
+  return queueChatWrite({
     path,
     run: async () => {
       const state = load({ path })
       const outputs = new Map<string, PendingOutputs>()
       const facts: LogFact[] = []
-
-      await ensureOutputs({ dir })
 
       for (const entry of entries) {
         if (state.ids.has(entry.id)) {
@@ -62,47 +60,44 @@ function appendTaskChat({
           n: 0,
           outputs,
         })
-        const {
-          id,
-          at,
-        } = line
-
-        state.ids.add(id)
-
-        if (entry.at > (state.newestChatAt ?? '')) {
-          state.newestChatAt = entry.at
-        }
-
-        // The store takes plain JSON only; a source's unset fields are dropped here.
-        facts.push(JSON.parse(JSON.stringify({
-          id,
-          at,
+        const fact: LogFact = {
+          id: line.id,
+          at: line.at,
           by: 'daemon',
-          t: 'chat',
+          t: CHAT_KIND,
           kind: line.kind,
           text: line.text,
           summary: line.summary,
           src: line.src,
           full: line.full,
-        })))
+        }
+
+        state.ids.add(line.id)
+
+        if (line.at > (state.newestChatAt ?? '')) {
+          state.newestChatAt = line.at
+        }
+
+        facts.push(nativeJson({ value: fact }))
       }
 
+      if (!facts.length) {
+        return 0
+      }
+
+      await ensureOutputs({ dir })
       await flushOutputs({ outputs })
-
-      if (facts.length) {
-        await nativeHome().files.changeTask({
-          titan: titanId,
-          task,
-          decide: () => facts,
-        })
-      }
+      await nativeHome().files.changeTask({
+        titan: titanId,
+        task,
+        decide: () => facts,
+      })
 
       return facts.length
     },
   })
 }
 
-// Brings task.log up to date with the task's sessions and its messages, from just before its last chat line.
 export async function captureTaskChat({
   titanId,
   task,
@@ -110,6 +105,8 @@ export async function captureTaskChat({
   titanId: string
   task: string
 }): Promise<number> {
+  await prepareEvents({ titanId })
+
   const state = loadTitan({ titanId }).state
   const newest = load({
     path: join(
@@ -133,6 +130,7 @@ export async function captureTaskChat({
   const events = [
     ...scanEvents({
       titanId,
+      cardId: task,
       types: ['titan.message'],
     }),
   ].filter(event => event.type === 'titan.message' && event.data.task === task)
