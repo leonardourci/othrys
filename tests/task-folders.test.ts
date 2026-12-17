@@ -8,8 +8,7 @@ import { scratchHome, taskFolder } from './setup/task-folder.ts'
 let othrys: Othrys
 
 beforeAll(async () => {
-  process.env.OTHRYS_TASK_FILES_RECHECK_MS = '500'
-  othrys = await startOthrys()
+  othrys = await startOthrys({ taskFilesRecheckMs: 500 })
 })
 
 test(
