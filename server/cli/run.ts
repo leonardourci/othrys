@@ -124,6 +124,7 @@ const ROUTES: Record<string, {
       'chat',
       'processed',
       'upgrade',
+      'cancel',
     ],
   },
   outcome: { run: ({ args }) => outcome(args) },
