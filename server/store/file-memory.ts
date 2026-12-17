@@ -5,7 +5,7 @@ import { hash } from 'node:crypto'
 import { join } from 'node:path'
 import { TitanError } from './errors.ts'
 import { readHomeFilesSteps, type FileLog, type TitanFiles } from './file-home.ts'
-import { plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
+import { CHAT_KIND, plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
 import type { FileSnapshot } from './snapshot.ts'
 import { taskFolderIn } from './task-index.ts'
 
@@ -179,6 +179,20 @@ export function applyFileFacts<Value>({
       after: next.position,
       entries: [fact],
     })
+
+    if (fact.t === CHAT_KIND) {
+      next.position = prepared.position
+      appended.push(fact)
+      receipts.push({
+        id: fact.id,
+        n: prepared.position.n,
+        at: fact.at,
+        digest: '',
+        duplicate: false,
+      })
+      continue
+    }
+
     const fingerprint = factDigest({ entry: fact })
     const known = next.accepted.get(fact.id)
 

@@ -8,6 +8,9 @@ import { privateDir, syncDirectory, writeOpenFile } from './storage.ts'
 
 const READ_BYTES = 64 * 1024
 const LOG_VERSION = 1
+export const CHAT_KIND = 'chat'
+const CHAT_PREFIX = new RegExp(`^\\{"n":(\\d+),"v":\\d+,"t":"${CHAT_KIND}",`)
+const CHAT_PREFIX_BYTES = 40
 const UNVERSIONED_LINE_VERSION = 0
 const AUTHORS = new Set([
   'owner',
@@ -101,6 +104,16 @@ export function validLogPosition({ position }: { position: unknown }): boolean {
 
 function readableLogVersion({ version }: { version: number }): boolean {
   return version <= LOG_VERSION
+}
+
+function chatLineNumber({ line }: { line: Buffer }): number | undefined {
+  const match = CHAT_PREFIX.exec(line.toString(
+    'latin1',
+    0,
+    CHAT_PREFIX_BYTES,
+  ))
+
+  return match ? Number(match[1]) : undefined
 }
 
 function entryOf({
@@ -330,53 +343,68 @@ export function* readLogSteps({
         }
 
         const lineOffset = offset
-        let value: unknown
+        const chatNumber = chatLineNumber({ line })
 
-        try {
-          value = JSON.parse(UTF8.decode(line))
-        } catch (error) {
-          if (!(error instanceof SyntaxError) && !(error instanceof TypeError)) {
-            throw error
+        if (chatNumber === undefined) {
+          let value: unknown
+
+          try {
+            value = JSON.parse(UTF8.decode(line))
+          } catch (error) {
+            if (!(error instanceof SyntaxError) && !(error instanceof TypeError)) {
+              throw error
+            }
+
+            const last = readAt === size && end + 1 === contents.length
+
+            if (!last || readOnly || through) {
+              throw corrupt({
+                path,
+                offset: lineOffset,
+              })
+            }
+
+            truncateTail({
+              fd,
+              bytes: lineOffset,
+            })
+
+            return {
+              bytes: lineOffset,
+              n,
+            }
           }
 
-          const last = readAt === size && end + 1 === contents.length
+          const entry = entryOf({
+            value,
+            path,
+            offset: lineOffset,
+            n: n + 1,
+          })
 
-          if (!last || readOnly || through) {
+          if (through && entry.n > through.n) {
+            throw positionError({ path })
+          }
+
+          const lineVersion = entry.v ?? UNVERSIONED_LINE_VERSION
+
+          if (readableLogVersion({ version: lineVersion })) {
+            accept({ entry })
+          }
+        } else {
+          if (chatNumber !== n + 1) {
             throw corrupt({
               path,
               offset: lineOffset,
             })
           }
 
-          truncateTail({
-            fd,
-            bytes: lineOffset,
-          })
-
-          return {
-            bytes: lineOffset,
-            n,
+          if (through && chatNumber > through.n) {
+            throw positionError({ path })
           }
         }
 
-        const entry = entryOf({
-          value,
-          path,
-          offset: lineOffset,
-          n: n + 1,
-        })
-
-        if (through && entry.n > through.n) {
-          throw positionError({ path })
-        }
-
-        const lineVersion = entry.v ?? UNVERSIONED_LINE_VERSION
-
-        if (readableLogVersion({ version: lineVersion })) {
-          accept({ entry })
-        }
-
-        n = entry.n
+        n += 1
         offset += pendingLength + part.length + 1
         pending = []
         pendingLength = 0
@@ -476,20 +504,31 @@ export function prepareLog({
       })
     }
 
+    const lineNumber = after.n + index + 1
+    const header = t === CHAT_KIND ? {
+      n: lineNumber,
+      v: LOG_VERSION,
+      t,
+      id,
+      at,
+      by,
+    } : {
+      n: lineNumber,
+      v: LOG_VERSION,
+      at,
+      by,
+      t,
+      id,
+    }
     const numbered = plainJson({
       value: entryOf({
         value: {
-          n: after.n + index + 1,
-          v: LOG_VERSION,
-          at,
-          by,
-          t,
-          id,
+          ...header,
           ...fields,
         },
         path,
         offset: after.bytes,
-        n: after.n + index + 1,
+        n: lineNumber,
         writing: true,
       }),
     })
