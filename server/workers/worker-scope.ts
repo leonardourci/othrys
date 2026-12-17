@@ -13,6 +13,7 @@ import { LINK_OPTIONS } from '#tasks/delivery/cli.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { INBOX_OPTIONS } from './inbox-cli.ts'
 import { workerIdentity } from './worker-identity.ts'
+import { REPORT_OPTIONS, isReportVerb, reportTarget } from './report-cli.ts'
 
 // The task subcommands that name their task one word later, and the options each of them takes.
 const NESTED_TASK_COMMANDS = new Map<string, Options>([
@@ -48,6 +49,14 @@ const startsWith = ({
   index,
 ) => words[index] === word)
 
+const isTaskReport = ({
+  name,
+  words,
+}: {
+  name: string
+  words: string[]
+}) => name === 'task' && isReportVerb({ word: words[0] })
+
 // The command line split the way the command itself splits it, so a flag's value is never taken for a word.
 function split({
   name,
@@ -57,12 +66,16 @@ function split({
   args: string[]
 }) {
   const nested = name === 'task' ? NESTED_TASK_COMMANDS.get(args[0] ?? '') : undefined
+  const reportOptions = isTaskReport({
+    name,
+    words: args,
+  }) ? REPORT_OPTIONS : undefined
   const {
     values,
     positionals,
   } = parseArgs({
     args: nested ? args.slice(1) : args,
-    options: nested ?? COMMAND_OPTIONS.get(name) ?? TASK_OPTIONS,
+    options: nested ?? reportOptions ?? COMMAND_OPTIONS.get(name) ?? TASK_OPTIONS,
     allowPositionals: true,
     strict: false,
   })
@@ -204,9 +217,14 @@ function checkWorkerScope({
     return
   }
 
+  const reporting = isTaskReport({
+    name,
+    words,
+  })
+
   requireOwnTask({
     task: identity.task,
-    ref: targetOf({
+    ref: reporting ? reportTarget({ values }) : targetOf({
       name,
       words,
       values,

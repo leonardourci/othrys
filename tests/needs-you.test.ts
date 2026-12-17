@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import { appendLog, type LogFact } from '#store/log.ts'
-import { othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { agentCli, othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let app: Othrys
@@ -667,5 +667,148 @@ test(
     await app.restart({})
     expect(needsYou()).toBeFalsy()
     expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
+  },
+)
+
+test(
+  'task status, note, link and reply write the worker report lines from the worker session, with hints on mistakes',
+  async () => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'reporting' })
+    const task = await titan.task({ key: 'reporting' })
+    const caller = titan.as({ session: worker })
+    const latest = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })).task.workerLog?.latest
+
+    const first = await caller.run({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'CI is running',
+        '--until',
+        '30',
+      ],
+    })
+    expect(first.notices).toBeUndefined()
+    await until({
+      what: 'the waiting report to be folded',
+      check: async () => (await latest())?.code === 'waiting',
+    })
+    expect(await latest()).toMatchObject({
+      code: 'waiting',
+      text: 'CI is running until 30',
+    })
+    await caller.run({
+      args: [
+        'task',
+        'note',
+        'Halfway through',
+      ],
+    })
+    await until({
+      what: 'the note to be folded',
+      check: async () => (await latest())?.code === 'note',
+    })
+    await caller.run({
+      args: [
+        'task',
+        'link',
+        'https://example.com/result',
+        'Result',
+      ],
+    })
+    const reply = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        'reply',
+        'It listens on port 8080',
+      ],
+    })
+    expect(reply.status).toBe(0)
+    const mistake = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        'status',
+        'finished',
+        'All done',
+      ],
+    })
+    expect(mistake.status).toBe(2)
+    expect(mistake.output.help).toContain('states are done, waiting, needs-you, blocked')
+    const waitWithoutText = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        '--until',
+        '30',
+      ],
+    })
+    expect(waitWithoutText.code).toBe('VALIDATION_ERROR')
+    const unreadableUntil = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'CI is running',
+        '--until',
+        'tomorrow',
+      ],
+    })
+    expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
+    const untilInText = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'Paused until the review lands',
+        '--until',
+        '30',
+      ],
+    })
+    expect(untilInText.code).toBe('VALIDATION_ERROR')
+    const { worker: otherWorker } = await titan.startTask({ key: 'reporting-other' })
+    const otherTask = await titan.task({ key: 'reporting-other' })
+    const elsewhere = await caller.run({
+      args: [
+        'task',
+        'note',
+        'Not mine',
+        '--task',
+        otherTask.id,
+      ],
+    })
+    expect(elsewhere.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('another task') }))
+    expect(readFileSync(
+      join(
+        otherWorker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe('note: Not mine\n')
+    expect(readFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe([
+      'waiting: CI is running until 30',
+      'note: Halfway through',
+      'link: https://example.com/result Result',
+      'reply: It listens on port 8080',
+      '',
+    ].join('\n'))
   },
 )

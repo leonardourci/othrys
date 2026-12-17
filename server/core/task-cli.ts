@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { WRITE, parse, meta, required, commit, explained, integer, HISTORY_LIMIT, clip, type Options, type Output } from './cli-support.ts'
 import { sourceCommand } from '#task-sources/cli.ts'
 import { inboxCommand } from '#workers/inbox-cli.ts'
+import { isReportVerb, reportCommand } from '#workers/report-cli.ts'
 import { taskLandingCommand } from '#tasks/delivery/task-delivery.ts'
 import { mergeCommand } from '#tasks/delivery/merge.ts'
 import { reminderRepeat, waitingReminders } from '#tasks/reminders.ts'
@@ -126,6 +127,15 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
   if (args[0] === 'inbox') {
     return await inboxCommand({ args: args.slice(1) })
+  }
+
+  const reportVerb = args[0] ?? ''
+
+  if (isReportVerb({ word: reportVerb })) {
+    return reportCommand({
+      verb: reportVerb,
+      args: args.slice(1),
+    })
   }
 
   const {
