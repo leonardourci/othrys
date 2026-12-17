@@ -6,14 +6,9 @@ import { log } from '#core/diagnostics.ts'
 import { withWriter } from '#core/writer.ts'
 import { findCard } from './push-rules.ts'
 import { decidePush } from './push.ts'
+import { TASK_JSON_STATUSES } from './task-json.ts'
 
-const STATUSES = new Set([
-  'working',
-  'waiting',
-  'needs-you',
-  'blocked',
-  'done',
-])
+const STATUSES = new Set<string>(TASK_JSON_STATUSES)
 
 export interface TaskJsonEdit {
   title?: string

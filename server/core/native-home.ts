@@ -25,6 +25,7 @@ import type { Output } from './cli-support.ts'
 
 const SNAPSHOT_MS = 5 * 60_000
 const TASK_STATES_DELAY_MS = 1000
+const TASK_FILES_RECHECK_MS = 60_000
 
 export interface NativeHeld {
   dir: string
@@ -311,6 +312,7 @@ export class NativeHome {
   private tail: Promise<unknown> = Promise.resolve()
   private closing?: Promise<void>
   private snapshotTimer?: ReturnType<typeof setInterval>
+  private recheckTimer?: ReturnType<typeof setInterval>
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
 
@@ -514,6 +516,15 @@ export class NativeHome {
         }
       },
       SNAPSHOT_MS,
+    ).unref()
+    // An idle Titan has no commits to run the pass that reads a hand-edited task.json.
+    this.recheckTimer = setInterval(
+      () => {
+        for (const titan of this.records.keys()) {
+          this.scheduleTaskStates({ titan })
+        }
+      },
+      Number(process.env.OTHRYS_TASK_FILES_RECHECK_MS) || TASK_FILES_RECHECK_MS,
     ).unref()
   }
 
@@ -1044,6 +1055,7 @@ export class NativeHome {
   close(): Promise<void> {
     if (!this.closing) {
       clearInterval(this.snapshotTimer)
+      clearInterval(this.recheckTimer)
       this.taskStateTimers.forEach(timer => clearTimeout(timer))
       this.taskStateTimers.clear()
       this.closing = this.run({
