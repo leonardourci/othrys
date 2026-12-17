@@ -638,7 +638,7 @@ test(
           titan.id,
           '--json',
         ],
-        env: { ...process.env },
+        env: process.env,
       })
       expect(
         run.status,
