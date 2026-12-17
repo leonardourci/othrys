@@ -77,6 +77,7 @@ const parseJson = ({ text }: { text: string | null }): unknown => {
 export async function startServer({
   titanId = 'default',
   port = 0,
+  taskFilesRecheckMs,
   ...options
 }: {
   titanId?: string
@@ -84,6 +85,8 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
+  // How often an open Titan's task files are read for hand edits; tests shorten it.
+  taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
@@ -137,7 +140,9 @@ export async function startServer({
     const homeLoaded = startup.phase({ name: 'home.load' })
 
     try {
-      epoch = await startup.during({ run: async () => (await openNativeHome()).epoch })
+      epoch = await startup.during({
+        run: async () => (await openNativeHome({ taskFilesRecheckMs })).epoch,
+      })
     } finally {
       homeLoaded()
     }

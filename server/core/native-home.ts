@@ -316,16 +316,21 @@ export class NativeHome {
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
 
+  private readonly taskFilesRecheckMs: number
+
   constructor({
     path,
     files,
     initialize = true,
+    taskFilesRecheckMs = TASK_FILES_RECHECK_MS,
   }: {
     path: string
     files?: NativeFiles
     initialize?: boolean
+    taskFilesRecheckMs?: number
   }) {
     this.path = path
+    this.taskFilesRecheckMs = taskFilesRecheckMs
     this.files = files ?? openFileStore({
       home: path,
       reduceTitan: reduceNative,
@@ -519,7 +524,7 @@ export class NativeHome {
     ).unref()
     this.taskFilesRecheckTimer = setInterval(
       () => this.recheckTaskFilesForHandEdits(),
-      Number(process.env.OTHRYS_TASK_FILES_RECHECK_MS) || TASK_FILES_RECHECK_MS,
+      this.taskFilesRecheckMs,
     ).unref()
   }
 
@@ -1113,7 +1118,11 @@ export function nativeHome(): NativeHome {
   return home
 }
 
-export async function openNativeHome(): Promise<NativeHome> {
+export async function openNativeHome({
+  taskFilesRecheckMs,
+}: {
+  taskFilesRecheckMs?: number
+} = {}): Promise<NativeHome> {
   const requested = resolve(othrysHome())
   privateDir({ dir: dirname(requested) })
   privateDir({ dir: requested })
@@ -1134,6 +1143,7 @@ export async function openNativeHome(): Promise<NativeHome> {
     path,
     files,
     initialize: false,
+    taskFilesRecheckMs,
   })
 
   try {
