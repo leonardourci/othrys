@@ -312,7 +312,7 @@ export class NativeHome {
   private tail: Promise<unknown> = Promise.resolve()
   private closing?: Promise<void>
   private snapshotTimer?: ReturnType<typeof setInterval>
-  private recheckTimer?: ReturnType<typeof setInterval>
+  private taskFilesRecheckTimer?: ReturnType<typeof setInterval>
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
 
@@ -517,15 +517,16 @@ export class NativeHome {
       },
       SNAPSHOT_MS,
     ).unref()
-    // An idle Titan has no commits to run the pass that reads a hand-edited task.json.
-    this.recheckTimer = setInterval(
-      () => {
-        for (const titan of this.records.keys()) {
-          this.scheduleTaskStates({ titan })
-        }
-      },
+    this.taskFilesRecheckTimer = setInterval(
+      () => this.recheckTaskFilesForHandEdits(),
       Number(process.env.OTHRYS_TASK_FILES_RECHECK_MS) || TASK_FILES_RECHECK_MS,
     ).unref()
+  }
+
+  private recheckTaskFilesForHandEdits(): void {
+    for (const titan of this.records.keys()) {
+      this.scheduleTaskStates({ titan })
+    }
   }
 
   private saveNumbers({ titan }: { titan: string }): void {
@@ -1055,7 +1056,7 @@ export class NativeHome {
   close(): Promise<void> {
     if (!this.closing) {
       clearInterval(this.snapshotTimer)
-      clearInterval(this.recheckTimer)
+      clearInterval(this.taskFilesRecheckTimer)
       this.taskStateTimers.forEach(timer => clearTimeout(timer))
       this.taskStateTimers.clear()
       this.closing = this.run({
