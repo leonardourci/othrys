@@ -10,8 +10,7 @@ import { requireTitan, writableTitan, reloadTitan } from './store.ts'
 import { nativeHome, bindNativeTask, type NativeHeld } from './native-home.ts'
 import { nativeChanges, nativeDecision, nativeFact, nativeInscribe, nativeSessionSource, nativeJson, nativeReferences, nativeId, projectNative, reduceNative, type NativeFact, type NativeState } from './native-state.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
-import { writeTaskStates } from '#tasks/state-file.ts'
-import { TASK_JSON } from '#tasks/task-json.ts'
+import { forgetWrittenTaskFiles, writeTaskStates } from '#tasks/state-file.ts'
 import { writeCardFiles, writeTitanFiles } from './card-files.ts'
 import { agentActor } from '#titan/titan.ts'
 import { isHelper, guardTaskLease, deliveringMessage } from '#routine-helper/leases.ts'
@@ -548,8 +547,10 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             to: stage.id,
             task: event.cardId,
           }))
-          home.writtenTaskStates.delete(event.cardId)
-          home.writtenTaskStates.delete(`${event.cardId}/${TASK_JSON}`)
+          forgetWrittenTaskFiles({
+            written: home.writtenTaskStates,
+            task: event.cardId,
+          })
           const remaining = stage.facts.get(event.cardId)
 
           if (remaining?.length) {

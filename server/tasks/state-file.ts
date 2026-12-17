@@ -55,8 +55,20 @@ function matchesTaskState({
   }
 }
 
-// A derived file is written only when its text differs from what is on disk, through a temp file and a rename.
-function publishFile({
+const writtenTaskJsonKey = ({ task }: { task: string }) => `${task}/${TASK_JSON}`
+
+export function forgetWrittenTaskFiles({
+  written,
+  task,
+}: {
+  written: Map<string, string>
+  task: string
+}): void {
+  written.delete(task)
+  written.delete(writtenTaskJsonKey({ task }))
+}
+
+function replaceFileWhenChanged({
   written,
   key,
   path,
@@ -149,7 +161,7 @@ export function* writeTaskStateSteps({
         task: card.id,
       })
 
-      publishFile({
+      replaceFileWhenChanged({
         written,
         key: card.id,
         path: join(
@@ -164,9 +176,9 @@ export function* writeTaskStateSteps({
         }),
         recheck: recheckWrittenFiles,
       })
-      publishFile({
+      replaceFileWhenChanged({
         written,
-        key: `${card.id}/${TASK_JSON}`,
+        key: writtenTaskJsonKey({ task: card.id }),
         path: join(
           folder,
           TASK_JSON,
@@ -175,12 +187,15 @@ export function* writeTaskStateSteps({
           state,
           card,
           titan,
+          sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
       })
     } catch (error) {
-      written.delete(card.id)
-      written.delete(`${card.id}/${TASK_JSON}`)
+      forgetWrittenTaskFiles({
+        written,
+        task: card.id,
+      })
       log({
         level: 'error',
         operation: 'task.state-file',

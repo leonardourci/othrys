@@ -8,18 +8,22 @@ export const TASK_JSON = 'task.json'
 
 const TASK_LOG = 'task.log'
 
-// One word for a card: done, needs-you, blocked, waiting or working; none until a worker has been started.
+type TaskJsonStatus = 'working' | 'waiting' | 'needs-you' | 'blocked' | 'done'
+
 function statusWord({
   state,
   card,
+  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
-}): string | undefined {
+  sessionsWithWorkingChild: ReadonlySet<string>
+}): TaskJsonStatus | null {
   const status = cardStatus({
     card,
     cards: state.cards,
     sessions: state.sessions,
+    sessionsWithWorkingChild,
   })
 
   if (status.kind === 'done') {
@@ -31,34 +35,52 @@ function statusWord({
   }
 
   if (status.kind === 'not-started') {
-    return undefined
+    return null
   }
 
-  if (status.kind !== 'working') {
-    const parked = card.queue || card.hold || card.wait
-    const code = card.workerLog?.latest.code
+  if (status.kind === 'working') {
+    return 'working'
+  }
 
-    if (code === 'blocked') {
-      return 'blocked'
-    }
+  const code = card.workerLog?.latest.code
 
-    if (code === 'waiting' || parked) {
-      return 'waiting'
-    }
+  if (code === 'blocked') {
+    return 'blocked'
+  }
+
+  const parked = card.queue || card.hold || card.wait
+
+  if (code === 'waiting' || parked) {
+    return 'waiting'
   }
 
   return 'working'
 }
 
-// What the card shows and agents need, without anything that changes on every log line.
+function completedOutcomeSummary({ card }: { card: Card }) {
+  const outcome = card.outcome
+
+  if (!outcome || !completedOutcome({ outcome })) {
+    return null
+  }
+
+  return {
+    state: outcome.state,
+    note: outcome.note,
+    at: card.doneAt ?? null,
+  }
+}
+
 export function taskJsonText({
   state,
   card,
   titan,
+  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
   titan: string
+  sessionsWithWorkingChild: ReadonlySet<string>
 }): string {
   const session = state.sessions?.[card.sessionIds?.[0] ?? '']
   const document = {
@@ -73,12 +95,9 @@ export function taskJsonText({
     status: statusWord({
       state,
       card,
-    }) ?? null,
-    outcome: completedOutcome({ outcome: card.outcome }) ? {
-      state: card.outcome!.state,
-      ...card.outcome!.note ? { note: card.outcome!.note } : {},
-      at: card.doneAt ?? null,
-    } : null,
+      sessionsWithWorkingChild,
+    }),
+    outcome: completedOutcomeSummary({ card }),
     dispatch: card.agent ? {
       harness: card.agent.provider,
       model: session?.settings?.model ?? null,
