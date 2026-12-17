@@ -50,10 +50,11 @@ import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#workers/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#workers/compaction/state.ts'
 import type { CompactInput } from '#workers/compaction/model.ts'
-import { accountEnvironment } from '#workers/dispatch.ts'
+import { accountEnvironment, titanUse } from '#workers/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#workers/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
+import { decideUseWarning } from './use-warning.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#workers/provider.ts'
 import { harnessOf, providerIdOf } from '#workers/providers.ts'
@@ -838,6 +839,7 @@ export function createTitanTurns({
             loginFolder: dispatch.folder,
           } : {}),
         }
+        const use = titanUse({ titanId })
         const claimed = await write({
           fn: ({ writer }) => {
             const meta = {
@@ -866,6 +868,12 @@ export function createTitanTurns({
                 meta,
               }),
             })
+            const titanCard = writer.state.cards[TITAN_CARD]
+            const ranBefore = titanCard?.agent ? {
+              provider: titanCard.agent.provider,
+              account: titanCard.agent.account,
+              model: titanCard.settings?.model,
+            } : undefined
             applyDecision({
               writer,
               decision: decideSessionFacts({
@@ -886,6 +894,24 @@ export function createTitanTurns({
                 meta,
               }),
             })
+            const warning = decideUseWarning({
+              state: writer.state,
+              titanId,
+              use,
+              agent: ref,
+              model: settings?.model,
+              ranBefore,
+              deliveryId,
+              at: meta.at,
+            })
+
+            if (warning) {
+              applyDecision({
+                writer,
+                decision: warning,
+              })
+            }
+
             const current = titanConfig({
               state: writer.state,
               id: titanId,
