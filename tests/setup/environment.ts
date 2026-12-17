@@ -22,6 +22,7 @@ const GUARDED = [
   'brew',
 ]
 const CHILD_HEAP_MB = 1024
+const WARN_BEFORE_HOOK_TIMEOUT_MS = 45_000
 const KEEP = /^(VITEST|__VITEST|CI$|TERM$|FORCE_COLOR$|NO_COLOR$|OTHRYS_KEEP_TEST_FILES$)/
 
 // Short paths leave room for the Unix socket names Othrys makes inside its home.
@@ -142,8 +143,21 @@ const removeRoot = () => rmSync(
 )
 
 afterAll(async () => {
-  const { closeNativeHomes } = await import('#core/native-home.ts')
-  await closeNativeHomes()
+  const {
+    closeNativeHomes,
+    openNativeHomePaths,
+  } = await import('#core/native-home.ts')
+  const stuck = setTimeout(
+    () => console.error(`closeNativeHomes still waiting on ${openNativeHomePaths().join(', ')}; active: ${process.getActiveResourcesInfo().join(' ')}`),
+    WARN_BEFORE_HOOK_TIMEOUT_MS,
+  )
+
+  try {
+    await closeNativeHomes()
+  } finally {
+    clearTimeout(stuck)
+  }
+
   keepFiles({ from: root })
   removeRoot()
   // The server's exit handler flushes its log into the home after this hook, so a listener added later removes it again.
