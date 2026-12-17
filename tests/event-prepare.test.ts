@@ -9,11 +9,12 @@ const turns = vi.hoisted(() => ({ yielded: 0 }))
 
 vi.mock(
   'node:timers/promises',
-  async importOriginal => {
-    const original = await importOriginal<typeof import('node:timers/promises')>()
+  async () => {
+    const original = await vi.importActual<typeof import('node:timers/promises')>('node:timers/promises')
 
     return {
       ...original,
+      // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
       setImmediate: (...args: Parameters<typeof original.setImmediate>) => {
         turns.yielded += 1
 
