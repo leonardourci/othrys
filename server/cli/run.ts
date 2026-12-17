@@ -14,6 +14,7 @@ import { setup } from '#setup/cli.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
+import { changelog } from '#upgrade/changelog-cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
 import { home } from './home.ts'
 import { installedVersion } from './version.ts'
@@ -57,6 +58,9 @@ othrys setup [check|remote|hooks|skills] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
+othrys changelog [--since <version>] [--agents]
+  Prints the latest release notes, or with --since every release after that version;
+  --agents prints only their For agents sections.
 
 To start a worker, pass --level simple, medium, hard or premium, or choose
 --harness, --account or --model. Adjust the choice with --effort or --fast.
@@ -129,6 +133,7 @@ const ROUTES: Record<string, {
   setup: { run: ({ args }) => setup(args) },
   debug: { run: ({ args }) => debug(args) },
   logs: { run: ({ args }) => logs(args) },
+  changelog: { run: ({ args }) => changelog(args) },
   export: { run: ({ args }) => exportSettings(args) },
   restore: { run: ({ args }) => restoreSettings(args) },
 }

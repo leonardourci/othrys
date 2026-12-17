@@ -20,6 +20,7 @@ import { push, card } from '#tasks/cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { setup } from '#setup/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
+import { changelog } from '#upgrade/changelog-cli.ts'
 
 const task = guard({ handler: taskCommand })
 
@@ -232,6 +233,7 @@ export const commands = supervisedCommands({
     debug,
     page,
     logs,
+    changelog,
     apply,
     layout,
     titan: titanCommandHandler,

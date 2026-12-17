@@ -52,6 +52,25 @@ const apiPage = ({
   )
 }
 
+const releaseRead = ({
+  all,
+  which,
+  route,
+}) => {
+  if (which === 'latest') {
+    return all[0]
+  }
+
+  if (which?.startsWith('tags/')) {
+    return all.find(release => `tags/${release.tag_name}` === which)
+  }
+
+  return apiPage({
+    items: all,
+    route,
+  })
+}
+
 const HEAD = 'a'.repeat(40)
 const MERGE = 'b'.repeat(40)
 const READ_GATE_BOUND_MS = 20_000
@@ -105,6 +124,30 @@ if (args[0] === 'api') {
   ) : undefined
   const evidence = evidenceFile && existsSync(evidenceFile) ? read({ file: evidenceFile }) : {}
   const queued = /pullRequest\(number:(\d+)\)/.exec(query)
+  const releases = /^\/repos\/([^/]+\/[^/]+)\/releases(?:\/(latest|tags\/[^/?]+))?(?:\?.*)?$/.exec(route ?? '')
+
+  if (releases) {
+    const all = read({
+      file: join(
+        root,
+        releases[1],
+        'releases.json',
+      ),
+    })
+    const release = releaseRead({
+      all,
+      which: releases[2],
+      route,
+    })
+
+    if (release === undefined) {
+      console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
+      process.exit(1)
+    }
+
+    payload({ value: release })
+    process.exit(0)
+  }
 
   if (pulls) {
     const file = join(
