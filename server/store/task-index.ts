@@ -227,7 +227,9 @@ function isMovedStub({ dir }: { dir: string }): boolean {
   return readdirSync(dir).every(name => name === MOVED_MARKER || name === 'worker.log')
 }
 
-export const isSubtaskFolder = ({ dir }: { dir: string }) => basename(dirname(dir)) === SUBTASKS_FOLDER
+export function isSubtaskFolder({ dir }: { dir: string }): boolean {
+  return basename(dirname(dir)) === SUBTASKS_FOLDER
+}
 
 function taskFoldersIn({
   dir,
