@@ -63,7 +63,8 @@ To start a worker, pass --level simple, medium, hard or premium, or choose
 With neither --project nor --folder, the worker starts in scratch. Attach a
 repository or plain folder later with task project <task> --project <name|path>.
 Send addresses Titan unless --task names a worker. Add --to-owner to send a task
-message that needs the owner's reply. --file <path|-> reads message text.
+message that needs the owner's reply; titan cancel <message id> withdraws one.
+--file <path|-> reads message text.
 Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
 under projects/<project>/tasks/<task>/ or titans/<titan>/ideas/<task>/.
 Add --json when a script reads an action receipt or the Titan.
