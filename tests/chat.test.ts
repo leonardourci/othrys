@@ -3610,6 +3610,40 @@ test(
 )
 
 test(
+  'a digest older than the latest twenty is answered with a full digest',
+  async () => {
+    const titan = await othrys.titan()
+    const state = structuredClone(loadTitan({ titanId: titan.id }).state)
+    const render = ({
+      previousDigest,
+      version = 0,
+    }: {
+      previousDigest?: string
+      version?: number
+    }) => titanDigest({
+      titanId: titan.id,
+      records: 'Read the records.',
+      state,
+      memory: new Map([
+        [
+          'memory:owner.md',
+          `Owner memory ${version}`,
+        ],
+      ]),
+      previousDigest,
+      checkpointed: true,
+    })
+    const first = render({})
+
+    for (let count = 0; count < 20; count += 1) {
+      render({ version: count + 1 })
+    }
+
+    expect(render({ previousDigest: first })).not.toContain('Changes since your previous digest')
+  },
+)
+
+test(
   'clearing task threads stops every task stream while Titan and another tab keep following',
   async () => {
     const titan = await othrys.titan()
