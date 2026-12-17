@@ -4,8 +4,10 @@ import { allowed } from '#workers/dispatch.ts'
 import { fallbackAccount } from '#workers/dispatch-check.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { harnessOf } from '#workers/providers.ts'
-import { decideNote } from '#tasks/notes.ts'
 import { TITAN_CARD } from './identity.ts'
+import { titanConfig } from './config.ts'
+import { titanEvent } from './titan.ts'
+import { useWarningText } from './use-warning-text.ts'
 
 export function decideUseWarning({
   state,
@@ -50,17 +52,27 @@ export function decideUseWarning({
 
   const runsOn = model ? `${account} ${model}` : account
 
-  return decideNote({
+  return titanEvent({
     state,
-    ref: TITAN_CARD,
-    note: {
-      kind: 'context',
-      source: 'othrys:dispatch-use',
-      text: `Titan runs on ${runsOn}, which is outside titans.${titanId}.dispatch.use`,
-    },
+    cardId: TITAN_CARD,
     meta: {
-      ...meta,
       id: `use-warning:${deliveryId}`,
+      at: meta.at,
+      actor: 'othrys',
+    },
+    change: {
+      type: 'titan.message',
+      data: {
+        action: 'send',
+        titan: titanConfig({
+          state,
+          id: titanId,
+        }).titan.id,
+        text: useWarningText({
+          titanId,
+          running: runsOn,
+        }),
+      },
     },
   })
 }

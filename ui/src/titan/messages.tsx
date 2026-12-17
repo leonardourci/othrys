@@ -2,6 +2,7 @@ import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
 import { upgradeMilestoneIcon } from '#upgrade/model.ts'
+import { isUseWarning } from '#titan/use-warning-text.ts'
 import { skillIcon } from './skill-icons.ts'
 import type { TurnActions } from '#titan/conversation.ts'
 import type { Catalog } from '#titan/transcripts-catalog.ts'
@@ -124,7 +125,7 @@ function ChatMessageText({
   )
 }
 
-// The icon beside a milestone line: the inscribe skill's, or the one of the upgrade's state.
+// The icon beside a milestone line: the inscribe skill's, the one of the upgrade's state, or the warning of a Titan outside its use list.
 function MilestoneIcon({ text }: { text: string }) {
   const inscribe = skillIcon({
     skill: {
@@ -132,7 +133,7 @@ function MilestoneIcon({ text }: { text: string }) {
       builtin: true,
     },
   })
-  const name = text === 'Inscribed' ? inscribe : upgradeMilestoneIcon({ text })
+  const name = isUseWarning({ text }) ? 'error' : text === 'Inscribed' ? inscribe : upgradeMilestoneIcon({ text })
 
   return name ? <Icon name={name} size={ICON_SIZE.inline} /> : null
 }
@@ -273,6 +274,9 @@ const MessageRow = memo(function MessageRow({
       >
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />
+        )}
+        {entry.role === 'Othrys' && isUseWarning({ text: entry.text }) && (
+          <span className="float-left mt-0.5 mr-1.5"><Icon name="error" size={ICON_SIZE.inline} /></span>
         )}
         {inline ?? (
           <ChatMessageText
