@@ -106,7 +106,6 @@ function readableLogVersion({ version }: { version: number }): boolean {
   return version <= LOG_VERSION
 }
 
-// A chat line is recognised by its first bytes alone, so replay never parses what it does not fold.
 function chatLineNumber({ line }: { line: Buffer }): number | undefined {
   const match = CHAT_PREFIX.exec(line.toString(
     'latin1',
@@ -344,10 +343,9 @@ export function* readLogSteps({
         }
 
         const lineOffset = offset
-        const chat = chatLineNumber({ line })
-        let lineN: number
+        const chatNumber = chatLineNumber({ line })
 
-        if (chat === undefined) {
+        if (chatNumber === undefined) {
           let value: unknown
 
           try {
@@ -393,24 +391,20 @@ export function* readLogSteps({
           if (readableLogVersion({ version: lineVersion })) {
             accept({ entry })
           }
-
-          lineN = entry.n
         } else {
-          if (chat !== n + 1) {
+          if (chatNumber !== n + 1) {
             throw corrupt({
               path,
               offset: lineOffset,
             })
           }
 
-          if (through && chat > through.n) {
+          if (through && chatNumber > through.n) {
             throw positionError({ path })
           }
-
-          lineN = chat
         }
 
-        n = lineN
+        n += 1
         offset += pendingLength + part.length + 1
         pending = []
         pendingLength = 0
@@ -510,16 +504,16 @@ export function prepareLog({
       })
     }
 
-    const number = after.n + index + 1
+    const lineNumber = after.n + index + 1
     const header = t === CHAT_KIND ? {
-      n: number,
+      n: lineNumber,
       v: LOG_VERSION,
       t,
       id,
       at,
       by,
     } : {
-      n: number,
+      n: lineNumber,
       v: LOG_VERSION,
       at,
       by,
@@ -534,7 +528,7 @@ export function prepareLog({
         },
         path,
         offset: after.bytes,
-        n: after.n + index + 1,
+        n: lineNumber,
         writing: true,
       }),
     })

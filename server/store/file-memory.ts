@@ -180,13 +180,12 @@ export function applyFileFacts<Value>({
       entries: [fact],
     })
 
-    // A chat line is history, not a decision: it takes a line number and nothing else.
     if (fact.t === CHAT_KIND) {
       next.position = prepared.position
       appended.push(fact)
       receipts.push({
         id: fact.id,
-        n: prepared.entries[0]!.n,
+        n: prepared.position.n,
         at: fact.at,
         digest: '',
         duplicate: false,

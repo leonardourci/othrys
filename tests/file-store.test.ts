@@ -2340,12 +2340,12 @@ test(
 )
 
 test(
-  'chat lines take line numbers beside decisions but never reach the reducer, and replay skips them unparsed',
+  'chat lines take line numbers beside decisions but never reach the reducer, replay skips them, and a misnumbered one is corrupt',
   async () => {
     const dir = homeFolder()
     let home = store({ home: dir })
     await create({ home })
-    await home.changeTask({
+    const receipts = await home.changeTask({
       titan: 'a',
       task: 'task',
       decide: () => [
@@ -2383,15 +2383,32 @@ test(
       'utf8',
     ).trimEnd()
       .split('\n')
-    expect(lines.map(line => line.startsWith('{"n":3,"v":1,"t":"chat",') || line.startsWith('{"n":4,"v":1,"t":"chat",')))
-      .toEqual([
-        false,
-        false,
-        true,
-        true,
-        false,
-      ])
+    expect(lines).toHaveLength(5)
+    expect(lines[2]).toMatch(/^\{"n":3,"v":1,"t":"chat","id":"chat-1",/)
+    expect(lines[3]).toMatch(/^\{"n":4,"v":1,"t":"chat","id":"chat-2",/)
+    expect(receipts).toMatchObject([
+      {
+        id: 'before',
+        n: 2,
+      },
+      {
+        id: 'chat-1',
+        n: 3,
+      },
+      {
+        id: 'chat-2',
+        n: 4,
+      },
+      {
+        id: 'after',
+        n: 5,
+      },
+    ])
     await home.close()
+    rmSync(join(
+      dir,
+      'titans/a/snapshot.json',
+    ))
 
     home = store({ home: dir })
     expect(home.read({ titan: 'a' })?.tasks.get('task')?.state?.words).toEqual([
@@ -2404,7 +2421,7 @@ test(
         text: 'After',
       },
     ])
-    await home.changeTask({
+    expect(await home.changeTask({
       titan: 'a',
       task: 'task',
       decide: () => [
@@ -2413,13 +2430,28 @@ test(
           text: 'Later',
         }),
       ],
-    })
-    expect(JSON.parse(readFileSync(
-      log,
-      'utf8',
-    ).trimEnd()
-      .split('\n')
-      .at(-1)!).n).toBe(6)
+    })).toMatchObject([
+      {
+        id: 'later',
+        n: 6,
+      },
+    ])
     await home.close()
+    appendFileSync(
+      log,
+      `${JSON.stringify({
+        n: 9,
+        v: 1,
+        t: 'chat',
+        id: 'misnumbered',
+        at: AT,
+        by: 'owner',
+      })}\n`,
+    )
+    expect(() => readLog({
+      path: log,
+      readOnly: true,
+      accept: () => {},
+    })).toThrow(expect.objectContaining({ code: 'LOG_CORRUPT' }))
   },
 )
