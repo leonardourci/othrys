@@ -15,6 +15,7 @@ $OTHRYS_HOME/
 │       ├── brief.md
 │       ├── owner          the Titan that handles the task
 │       ├── state.md
+│       ├── outputs/       full tool outputs of the task's chat lines, one file per month
 │       ├── task.json      the card: title, goal, status, outcome, links, tags (derived)
 │       └── subtasks/<task>/   a sub-task's folder, same files
 └── titans/<titan>/

@@ -1,9 +1,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { scratchHome, taskFolder } from './setup/task-folder.ts'
+import { appendRecords, appendToolCalls } from './setup/transcripts.ts'
 
 let othrys: Othrys
 
@@ -746,5 +747,84 @@ test(
       ),
       'utf8',
     ))).toEqual({ version: 2 })
+  },
+)
+
+test(
+  'a finished worker turn leaves its messages in task.log as chat lines beside the decisions',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'task-chat'
+    const { worker } = await titan.startTask({ key })
+    const task = (await titan.task({ key })).id as string
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: 'I read the brief and started on it.',
+            },
+          ],
+        },
+      ],
+    })
+    await appendToolCalls({
+      session: worker,
+      tools: 1,
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--text',
+        'How is it going?',
+      ],
+    })
+    const log = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.log',
+    )
+    const chatLines = () => readFileSync(
+      log,
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('"t":"chat"'))
+      .map(line => JSON.parse(line))
+    await until({
+      what: 'the worker chat in task.log',
+      check: () => chatLines().some(line => line.text === 'I read the brief and started on it.'),
+    })
+    const lines = chatLines()
+    expect(lines.map(line => line.kind)).toContain('agent')
+    const tool = lines.find(line => line.kind === 'tool')
+    expect(tool?.full).toMatch(/^\d{4}-\d{2}\.log@\d+\+\d+$/)
+    expect(existsSync(join(
+      dirname(log),
+      'outputs',
+      tool.full.split('@')[0],
+    ))).toBe(true)
+    expect(lines.map(line => line.text)).toContain('I read the brief and started on it.')
+    expect(lines.every(line => line.v === 1 && line.by === 'daemon')).toBe(true)
+    const ids = lines.map(line => line.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    await othrys.restart()
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        task,
+        '--title',
+        'After chat',
+      ],
+    })
+    expect((await titan.task({ key: task })).title).toBe('After chat')
+    expect(chatLines().map(line => line.id)).toEqual(ids)
   },
 )
