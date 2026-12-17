@@ -1,0 +1,271 @@
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { basename, join, relative, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { TITAN_ID } from '#titan/identity.ts'
+
+const NEVER_COPIED_NAMES = new Set([
+  'copies',
+  'worktrees',
+  'backups',
+  'logs',
+  'voice',
+  'android-update',
+  'runtime',
+  'scratch',
+  'hooks',
+  'token',
+  'server.json',
+  'server.lock',
+  'server.startup.json',
+  'startup-boot.json',
+  'server-startup.sqlite',
+  'service.log',
+])
+const NEVER_COPIED_PREFIXES = [
+  'server.sock',
+  'sandbox-',
+]
+const BLOCKED_COMMANDS = [
+  'claude',
+  'codex',
+  'gh',
+  'gh-axi',
+  'tmux',
+  'herdr',
+  'tailscale',
+  'launchctl',
+  'systemctl',
+  'open',
+  'paseo',
+]
+const BLOCKED_GIT_COMMANDS = [
+  'push',
+  'remote',
+  'fetch',
+  'pull',
+  'ls-remote',
+  'clone',
+]
+const GIT_OPTIONS_WITH_VALUE = [
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--config-env',
+]
+
+const neverCopied = ({
+  path,
+  home,
+}: {
+  path: string
+  home: string
+}) => {
+  const pathInHome = relative(
+    home,
+    path,
+  )
+  const name = basename(pathInHome)
+  const listedName = NEVER_COPIED_NAMES.has(pathInHome)
+  const listedPrefix = NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
+
+  return listedName || listedPrefix
+}
+
+const titanFolders = ({ home }: { home: string }) => readdirSync(
+  join(
+    home,
+    'titans',
+  ),
+  { withFileTypes: true },
+).filter(entry => entry.isDirectory() && TITAN_ID.test(entry.name))
+  .map(entry => entry.name)
+
+function shim({
+  dir,
+  name,
+  script,
+}: {
+  dir: string
+  name: string
+  script: string
+}): void {
+  const path = join(
+    dir,
+    name,
+  )
+  writeFileSync(
+    path,
+    script,
+  )
+  chmodSync(
+    path,
+    0o755,
+  )
+}
+
+export function guardedCopy({
+  home,
+  out,
+}: {
+  home: string
+  out: string
+}): {
+  blocked: string
+  bin: string
+} {
+  const source = resolve(home)
+  const target = resolve(out)
+
+  if (!existsSync(join(
+    source,
+    'home-format.json',
+  ))) {
+    throw new Error(`${source} is not an Othrys home (no home-format.json)`)
+  }
+
+  if (existsSync(target) && readdirSync(target).length) {
+    throw new Error(`${target} is not empty`)
+  }
+
+  cpSync(
+    source,
+    target,
+    {
+      recursive: true,
+      // eslint-disable-next-line othrys/object-params -- Node's cpSync filter receives the source path.
+      filter: path => !neverCopied({
+        path,
+        home: source,
+      }),
+    },
+  )
+  writeFileSync(
+    join(
+      target,
+      'token',
+    ),
+    `${randomBytes(32).toString('hex')}\n`,
+    { mode: 0o600 },
+  )
+
+  const settings = join(
+    target,
+    'settings.json',
+  )
+
+  if (existsSync(settings)) {
+    const document = JSON.parse(readFileSync(
+      settings,
+      'utf8',
+    ))
+    document.global = {
+      ...document.global,
+      hiddenTitans: titanFolders({ home: target }),
+    }
+
+    for (const project of Object.values<Record<string, unknown>>(document.projects ?? {})) {
+      project.merge = 'owner'
+    }
+
+    writeFileSync(
+      settings,
+      `${JSON.stringify(
+        document,
+        null,
+        2,
+      )}\n`,
+    )
+  }
+
+  const bin = join(
+    target,
+    'guard-bin',
+  )
+  const blocked = join(
+    target,
+    'blocked.log',
+  )
+  mkdirSync(bin)
+  writeFileSync(
+    blocked,
+    '',
+  )
+
+  for (const name of BLOCKED_COMMANDS) {
+    shim({
+      dir: bin,
+      name,
+      script: `#!/bin/sh\nprintf '%s\\n' "${name} $*" >> '${blocked}'\necho "blocked: ${name}" >&2\nexit 1\n`,
+    })
+  }
+
+  const git = execFileSync(
+    'sh',
+    [
+      '-c',
+      'command -v git',
+    ],
+    { encoding: 'utf8' },
+  ).trim()
+  shim({
+    dir: bin,
+    name: 'git',
+    script: `#!/bin/sh
+subcommand=
+takes_value=
+for arg in "$@"; do
+  if [ -n "$takes_value" ]; then
+    takes_value=
+    continue
+  fi
+  case "$arg" in
+    ${GIT_OPTIONS_WITH_VALUE.join('|')}) takes_value=1 ;;
+    -*) ;;
+    *) subcommand=$arg; break ;;
+  esac
+done
+case "$subcommand" in
+  ${BLOCKED_GIT_COMMANDS.join('|')}) printf '%s\\n' "git $*" >> '${blocked}'; echo "blocked: git $subcommand" >&2; exit 1 ;;
+esac
+exec '${git}' "$@"
+`,
+  })
+
+  return {
+    blocked,
+    bin,
+  }
+}
+
+if (process.argv[1]?.endsWith('guarded-copy.ts')) {
+  const { values } = parseArgs({
+    options: {
+      home: { type: 'string' },
+      out: { type: 'string' },
+    },
+  })
+  const {
+    home,
+    out,
+  } = values
+
+  if (!home || !out) {
+    console.error('usage: guarded-copy.ts --home <home to copy> --out <empty folder>')
+    process.exit(2)
+  }
+
+  const {
+    blocked,
+    bin,
+  } = guardedCopy({
+    home,
+    out,
+  })
+  console.log(`copied to ${out}; nothing was started.`)
+  console.log(`serve it with: OTHRYS_HOME=${out} PATH=${bin}:$PATH othrys serve --port 0`)
+  console.log(`every blocked call is listed in ${blocked}; any line there is a finding.`)
+}
