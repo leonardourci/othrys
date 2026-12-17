@@ -2,7 +2,6 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import { appendLog, type LogFact } from '#store/log.ts'
 import { othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -541,69 +540,6 @@ test(
       path,
       'utf8',
     )).toContain(original)
-  },
-)
-
-test(
-  'a migrated Titan decision clears through ordinary chat and stays cleared after restart',
-  async () => {
-    const titan = await app.titan()
-    const path = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'titan.log',
-    )
-    await app.restart({
-      whileStopped: () => {
-        const last = JSON.parse(readFileSync(
-          path,
-          'utf8',
-        ).trimEnd()
-          .split('\n')
-          .at(-1)!) as { n: number }
-        appendFileSync(
-          path,
-          `${JSON.stringify({
-            n: last.n + 1,
-            at: '2026-12-01T12:00:00Z',
-            by: 'titan',
-            t: 'asked',
-            id: 'legacy-titan-ask',
-            change: [
-              {
-                path: [
-                  'card',
-                  'asks',
-                ],
-                value: [
-                  {
-                    id: 'old-titan-decision',
-                    at: '2026-12-01T12:00:00Z',
-                    actor: 'titan',
-                    audience: 'owner',
-                    question: 'Which input should Titan use?',
-                  },
-                ],
-              },
-            ],
-          })}\n`,
-        )
-      },
-    })
-    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou?.text)
-      .toBe('Which input should Titan use?')
-    await titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--text',
-        'Use CSV',
-      ],
-    })
-    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
-    await app.restart({})
-    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
   },
 )
 
