@@ -1089,10 +1089,6 @@ test(
           page,
           count: ARRIVAL_FRAMES,
         })
-        const reading = (await framesOf({
-          page,
-          label,
-        })).length - 1
         const anchorId = await conversation.evaluate(chat => {
           const top = chat.getBoundingClientRect().top
           const firstVisible = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')]
@@ -1107,6 +1103,11 @@ test(
 
         const anchor = conversation.locator(`[data-entry-id="${anchorId}"]`)
         const anchorBefore = await anchor.evaluate(row => row.getBoundingClientRect().top)
+        // Frames count from the anchor's choice, so a late settle of the jump to the top cannot take it off screen first.
+        const reading = (await framesOf({
+          page,
+          label,
+        })).length - 1
         heldOlderAnswers.splice(0).forEach(release => release())
         await until({
           what: 'older messages above the reading position',
