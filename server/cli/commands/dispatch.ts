@@ -1,12 +1,15 @@
 import { loadTitan } from '#core/store.ts'
 import { projectRepo } from '#projects/read.ts'
 import { readSettingsFile } from '#settings/file.ts'
+import { TitanError } from '#store/errors.ts'
 import { LEVELS } from '#workers/dispatch-check.ts'
 import { dispatchRecord, dispatchTask, overrideOf, type Override } from '#workers/dispatch.ts'
+import { HARNESSES, knownHarness } from '#workers/providers.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 
 const EXAMPLE = 'othrys dispatch --level medium'
 const PREFER_EXAMPLE = '{"harness":"codex","model":"gpt-6.1-sol","effort":"high"}'
+const PREFER_FIX = `give an object with harness and optionally account, model, effort and fast, such as ${PREFER_EXAMPLE}`
 
 function preferOf({ prefer }: { prefer?: string }): {
   harness?: string
@@ -37,13 +40,35 @@ function preferOf({ prefer }: { prefer?: string }): {
   if (typeof harness !== 'string') {
     throw new UsageError({
       message: '--prefer needs a harness',
-      fix: `give an object with harness and optionally account, model, effort and fast, such as ${PREFER_EXAMPLE}`,
+      fix: PREFER_FIX,
     })
+  }
+
+  if (!knownHarness({ name: harness })) {
+    throw new UsageError({
+      message: `--prefer harness ${harness} is not one of ${HARNESSES.join(', ')}`,
+      fix: PREFER_FIX,
+    })
+  }
+
+  let override: Override | undefined
+
+  try {
+    override = overrideOf({ value: rest })
+  } catch (error) {
+    if (error instanceof TitanError && error.code === 'VALIDATION_ERROR') {
+      throw new UsageError({
+        message: `--prefer: ${error.message}`,
+        fix: PREFER_FIX,
+      })
+    }
+
+    throw error
   }
 
   return {
     harness,
-    override: overrideOf({ value: rest }),
+    override,
   }
 }
 
@@ -141,6 +166,7 @@ export const dispatchCommand = defineCommand({
     }
   },
   hints: ({ input }) => {
+    const project = input.project === undefined ? '' : ` --project ${input.project}`
     const ownerWords = input.level === 'premium' ? ' --ask "<the owner\'s exact words>"' : ''
     const prefer = preferOf({ prefer: input.prefer })
     const chosen = prefer.harness === undefined ? `--level ${input.level}${ownerWords}` : [
@@ -155,8 +181,8 @@ export const dispatchCommand = defineCommand({
     ].join(' ')
 
     return [
-      `Run \`othrys task create --title <title> --brief <instructions> ${chosen}\` to start on this pick`,
-      `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}\` to compare another level`,
+      `Run \`othrys task create --title <title> --brief <instructions>${project} ${chosen}\` to start on this pick`,
+      `Run \`othrys dispatch --level ${input.level === 'hard' ? 'medium' : 'hard'}${project}\` to compare another level`,
     ]
   },
 })

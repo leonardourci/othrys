@@ -260,6 +260,26 @@ describe(
         expect(shown.stdout).toContain('pick: claude:test harness default model effort medium')
         expect(shown.stdout).toContain('Run `othrys task create')
 
+        await titan.owner({
+          args: [
+            'project',
+            'add',
+            titan.folder({ name: 'dispatch-project' }),
+          ],
+        })
+        const forProject = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+            '--project',
+            'dispatch-project',
+          ],
+        })
+        expect(forProject.status).toBe(0)
+        expect(forProject.stdout).toContain('--project dispatch-project --level medium` to start on this pick')
+        expect(forProject.stdout).toContain('--level hard --project dispatch-project` to compare another level')
+
         const refusals = [
           {
             args: [],
@@ -291,6 +311,28 @@ describe(
               'use opus',
             ],
             error: '--prefer is not valid JSON',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              '{"harness":"gemini"}',
+              '--ask',
+              'use gemini',
+            ],
+            error: '--prefer harness gemini is not one of claude, codex',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              '{"harness":"claude","speed":"max"}',
+              '--ask',
+              'use opus',
+            ],
+            error: '--prefer: an override may only set account, model, effort and fast',
           },
           {
             args: [
