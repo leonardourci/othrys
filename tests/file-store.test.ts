@@ -1,8 +1,10 @@
 import { taskFolder } from './setup/task-folder.ts'
-import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { hash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
+import { cachedMemory } from '#store/file-memory.ts'
 import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
 import { appendLog, readLog, type LogEntry, type LogFact } from '#store/log.ts'
 
@@ -2453,5 +2455,102 @@ test(
       readOnly: true,
       accept: () => {},
     })).toThrow(expect.objectContaining({ code: 'LOG_CORRUPT' }))
+  },
+)
+
+test(
+  'a snapshot rewrites only the Titans that changed since their last snapshot',
+  async () => {
+    const dir = homeFolder()
+    const home = store({ home: dir })
+    await create({ home })
+    await home.createTitan({
+      titan: 'b',
+      facts: [
+        fact({
+          id: 'config-b',
+          t: 'config',
+          name: 'B',
+        }),
+      ],
+    })
+    await home.snapshot()
+    const snapshotFile = ({ titan }: { titan: string }) => statSync(join(
+      dir,
+      'titans',
+      titan,
+      'snapshot.json',
+    )).ino
+    const before = {
+      a: snapshotFile({ titan: 'a' }),
+      b: snapshotFile({ titan: 'b' }),
+    }
+    await home.changeTask({
+      titan: 'a',
+      task: 'task',
+      decide: () => [
+        fact({
+          id: 'only-a',
+          text: 'Only A changed',
+        }),
+      ],
+    })
+    await home.snapshot()
+    expect(snapshotFile({ titan: 'a' })).not.toBe(before.a)
+    expect(snapshotFile({ titan: 'b' })).toBe(before.b)
+    await home.close()
+  },
+)
+
+test(
+  'a saved state cache loads with the current or the earlier digest and not after its content changed',
+  async () => {
+    const dir = homeFolder()
+    const home = store({ home: dir })
+    await create({ home })
+    await home.close()
+    const read = () => JSON.parse(readFileSync(
+      join(
+        dir,
+        'titans/a/snapshot.json',
+      ),
+      'utf8',
+    ))
+
+    const sorted = (value: unknown): unknown => {
+      if (Array.isArray(value)) {
+        return value.map(sorted)
+      }
+
+      return value && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).sort((
+          [left],
+          [right],
+        ) => left.localeCompare(right))
+          .map(([
+            key,
+            item,
+          ]) => [
+            key,
+            sorted(item),
+          ]))
+        : value
+    }
+
+    const current = read()
+    expect(cachedMemory({ snapshot: current })).toBeDefined()
+    const earlier = read()
+    earlier.state.digest = hash(
+      'sha256',
+      JSON.stringify(sorted({
+        titan: earlier.titan,
+        tasks: earlier.tasks,
+        content: earlier.state.content,
+      })),
+    )
+    expect(cachedMemory({ snapshot: earlier })).toBeDefined()
+    const edited = read()
+    edited.state.content.tasks.task.value.title = 'Edited by hand'
+    expect(cachedMemory({ snapshot: edited })).toBeUndefined()
   },
 )
