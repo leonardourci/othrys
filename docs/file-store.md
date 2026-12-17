@@ -47,7 +47,7 @@ Within a process, opening the same canonical home twice refuses with `STORE_OPEN
 | Operation | Result |
 |---|---|
 | `createTitan({titan, facts})` | Publishes a Titan folder with its first facts. |
-| `createTask({titan, task, facts})` | Publishes a task in its project or in the Titan's ideas folder. |
+| `createTask({titan, task, facts})` | Publishes a task in its project's folder, or in the Ideas column folder `projects/ideas/tasks/` when it has no project. |
 | `changeTitan({titan, decide})` | Decides and appends Titan facts in queue order. |
 | `changeTask({titan, task, decide})` | Decides and appends task facts in queue order. |
 | `change({decide})` | Reads the durable queue prefix and validates every changed scope before appending a command’s facts. |
@@ -78,7 +78,7 @@ A failed `change()` may have persisted some scopes before another scope failed. 
 
 A move to another Titan first syncs a `moved` fact in the task log, then updates `owner`. Recovery validates the task's replay before completing an interrupted ownership change. Retrying an older move returns its original receipt even if a later move changed the holder. General decisions cannot append move facts. Worker copies stay outside Titan folders and keep their recorded paths.
 
-Changing the project moves the folder to the new project. Clearing the project moves it to the current Titan's ideas folder. The old folder retains a `moved` marker and a hard link to `worker.log` so workers can keep reporting through the old path.
+Changing the project moves the folder to the new project. Clearing the project moves it to the Ideas column folder, `projects/ideas/tasks/`. The old folder retains a `moved` marker and a hard link to `worker.log` so workers can keep reporting through the old path.
 
 A worker handoff retains its checkout intent until both task logs and the checkout agree. If a crash records the handoff in only one task log, startup completes the other projection using the same decision ID. Changed checkout contents keep both tasks fenced until recovery can verify the recorded branch and commit.
 

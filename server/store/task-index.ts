@@ -324,11 +324,10 @@ export function indexTaskFolders({
     ...folders({
       dir: titans,
       rule: TITAN_ID,
-    }).map(titan => join(
-      titans,
+    }).map(titan => legacyIdeasDir({
+      home,
       titan,
-      'ideas',
-    )),
+    })),
   ]
 
   for (const parent of roots) {
