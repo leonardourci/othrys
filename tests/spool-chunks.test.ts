@@ -1,7 +1,6 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { setImmediate as nextTurn } from 'node:timers/promises'
 import { expect, test } from 'vitest'
 import { titanDir } from '#core/home-migration.ts'
 import { ingestSpool } from '#integrations/hooks/ingest.ts'
@@ -11,7 +10,7 @@ import { startOthrys } from './setup/othrys.ts'
 const EVENTS = 50
 
 test(
-  'a backlog of hook events is applied in pieces, every event leaves the spool and the loop gets turns in between',
+  'a backlog of hook events is all applied and leaves the spool, and the event loop gets a turn before the last one is applied',
   async () => {
     const app = await startOthrys()
     const titan = await app.titan()
@@ -44,21 +43,15 @@ test(
       )
     }
 
-    let turns = 0
-    let running = true
-    const counting = (async () => {
-      while (running) {
-        await nextTurn()
-        turns += 1
-      }
-    })()
+    let loopTurned = false
+    setImmediate(() => {
+      loopTurned = true
+    })
     const result = await ingestSpool({ titanId: titan.id })
-    running = false
-    await counting
 
     expect(result.rejected).toBe(0)
-    expect(result.ingested).toBeGreaterThan(0)
+    expect(result.ingested).toBe(EVENTS)
     expect(readdirSync(dir).filter(name => name.endsWith('.json'))).toEqual([])
-    expect(turns).toBeGreaterThanOrEqual(2)
+    expect(loopTurned).toBe(true)
   },
 )

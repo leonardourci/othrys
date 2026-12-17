@@ -28,6 +28,7 @@ const HARVEST_AFTER = [
   'PostCompact',
   'SessionEnd',
 ]
+const SPOOL_EVENTS_PER_TRANSACTION = 20
 
 function ingest({
   writer,
@@ -352,10 +353,6 @@ export function drainSpool({
   }
 }
 
-// One transaction applies this many spooled events, so a backlog is applied in pieces with a turn of the event loop
-// between them instead of in one block that holds up every other request.
-const SPOOL_CHUNK = 20
-
 export async function ingestSpool({ titanId }: {
   titanId: string
 }): Promise<{
@@ -374,23 +371,17 @@ export async function ingestSpool({ titanId }: {
       titanId,
       fn: ({ writer }) => drainSpool({
         writer,
-        limit: SPOOL_CHUNK,
+        limit: SPOOL_EVENTS_PER_TRANSACTION,
       }),
     })
     total.ingested += chunk.ingested
     total.rejected += chunk.rejected
     total.notes += chunk.notes ?? 0
 
-    if (chunk.ingested + chunk.rejected < SPOOL_CHUNK) {
-      break
+    if (chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION) {
+      return total
     }
 
     await setImmediate()
-  }
-
-  return {
-    ingested: total.ingested,
-    rejected: total.rejected,
-    ...(total.notes ? { notes: total.notes } : {}),
   }
 }
