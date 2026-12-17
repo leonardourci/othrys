@@ -1,10 +1,11 @@
 import { taskFolder } from './setup/task-folder.ts'
 import { spawn } from 'node:child_process'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { localToken } from '#core/server-state.ts'
 import { MAX_BODY } from '#core/server-protocol.ts'
 import { dirname, join } from 'node:path'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys
@@ -376,6 +377,33 @@ describe(
     )
 
     it(
+      'prints a command error\'s guidance for a dry run like a real start',
+      async () => {
+        const levels = savedSettings().dispatch.levels
+        onTestFinished(() => editSettings({
+          change: ({ document }) => {
+            document.dispatch.levels = levels
+          },
+        }))
+        editSettings({
+          change: ({ document }) => {
+            delete document.dispatch.levels!.hard
+          },
+        })
+        const refused = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'hard',
+          ],
+        })
+        expect(refused.status).toBe(1)
+        expect(refused.stderr).toContain('no dispatch level hard')
+        expect(refused.stderr).toContain('Configured levels:')
+      },
+    )
+
+    it(
       'builds its help from the command definitions',
       async () => {
         const all = await run({ args: ['--help'] })
@@ -411,7 +439,17 @@ describe(
         })
         expect(unknown.status).toBe(2)
         expect(unknown.stderr).toContain('error: no command named nope')
-        expect(unknown.stderr).toContain('fix: choose one of dispatch')
+        expect(unknown.stderr).toContain('fix: choose one of task')
+        expect(unknown.stderr).toContain('dispatch')
+
+        const listed = await run({
+          args: [
+            'help',
+            'task',
+          ],
+        })
+        expect(listed.status).toBe(0)
+        expect(listed.stdout).toContain('othrys task create')
       },
     )
 
