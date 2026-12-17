@@ -66,9 +66,18 @@ async function recordCopies({ page }: { page: Page }) {
     const copied: string[] = []
     ;(window as unknown as { copied: string[] }).copied = copied
 
-    navigator.clipboard.writeText = async function writeText() {
-      copied.push(String(arguments[0]))
-    }
+    navigator.clipboard.writeText = new Proxy(
+      navigator.clipboard.writeText,
+      {
+        apply: async (
+          _target,
+          _self,
+          [text],
+        ) => {
+          copied.push(String(text))
+        },
+      },
+    )
   })
 }
 

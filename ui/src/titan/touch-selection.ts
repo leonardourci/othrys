@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 const FINE_POINTER = '(any-pointer: fine)'
-const subscribers = new Set<() => void>()
+const changes = new EventTarget()
 let own: Range | null = null
 let owner: Element | null = null
 
@@ -23,7 +23,7 @@ export function setOwnRange({
 
   own = range
   owner = range ? host : null
-  subscribers.forEach(notify => notify())
+  changes.dispatchEvent(new Event('change'))
 
   if (!quiet) {
     document.dispatchEvent(new Event('selectionchange'))
@@ -41,11 +41,15 @@ export function clearSelections() {
 export function useOwnRange() {
   const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
     update => {
-      subscribers.add(update)
+      changes.addEventListener(
+        'change',
+        update,
+      )
 
-      return () => {
-        subscribers.delete(update)
-      }
+      return () => changes.removeEventListener(
+        'change',
+        update,
+      )
     },
     [],
   )
