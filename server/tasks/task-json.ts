@@ -1,6 +1,6 @@
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { cardStatus } from '#tasks/card-status.ts'
+import { cardStatus, isParked } from '#tasks/card-status.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 
 const TASK_JSON_VERSION = 1
@@ -48,9 +48,7 @@ function statusWord({
     return 'blocked'
   }
 
-  const parked = card.queue || card.hold || card.wait
-
-  if (code === 'waiting' || parked) {
+  if (code === 'waiting' || isParked({ card })) {
     return 'waiting'
   }
 

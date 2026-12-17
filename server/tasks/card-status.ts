@@ -10,6 +10,8 @@ export interface CardStatus {
   at?: string
 }
 
+export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.hold || card.wait)
+
 export function cardStatus({
   card,
   cards,
@@ -62,9 +64,7 @@ export function cardStatus({
     }
   }
 
-  const parked = Boolean(card.queue || card.hold || card.wait)
-
-  if (activity === 'finished' || parked) {
+  if (activity === 'finished' || isParked({ card })) {
     return {
       kind: 'finished',
       text: 'idle',
