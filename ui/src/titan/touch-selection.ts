@@ -40,11 +40,11 @@ export function clearSelections() {
 
 export function useOwnRange() {
   const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
-    notify => {
-      subscribers.add(notify)
+    update => {
+      subscribers.add(update)
 
       return () => {
-        subscribers.delete(notify)
+        subscribers.delete(update)
       }
     },
     [],
