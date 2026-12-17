@@ -267,6 +267,101 @@ test(
 )
 
 test(
+  'a hand edit of task.json changes the title and tags, a bad file is left alone and other fields are written back',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'json-edits'
+    const { worker } = await titan.startTask({ key })
+    const task = (await titan.task({ key })).id as string
+    const path = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.json',
+    )
+    const report = join(
+      worker.env.OTHRYS_TASK_DIR!,
+      'worker.log',
+    )
+    let notes = 0
+    // A worker line is a state change, which runs the pass that reads task.json.
+    const pass = () => appendFileSync(
+      report,
+      `note: pass ${++notes}\n`,
+    )
+    const read = () => JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))
+    await until({
+      what: 'task.json to be written',
+      check: () => existsSync(path),
+    })
+
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        ...read(),
+        title: 'Edited by hand',
+        tags: [
+          'hand',
+          'edited',
+        ],
+        status: 'done',
+      })}\n`,
+    )
+    pass()
+    await until({
+      what: 'the hand edit to reach the card',
+      check: async () => (await titan.task({ key: task })).title === 'Edited by hand',
+    })
+    await until({
+      what: 'the derived status to be written back',
+      check: () => read().status !== 'done' && read().tags.join() === 'hand,edited',
+    })
+    expect(read().title).toBe('Edited by hand')
+
+    writeFileSync(
+      path,
+      '{ not json',
+    )
+    pass()
+    await until({
+      what: 'a pass over the bad file',
+      check: async () => (await titan.owner({
+        args: [
+          'task',
+          'show',
+          task,
+          '--full',
+        ],
+      })).task.workerLog?.latest.text === `pass ${notes}`,
+    })
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe('{ not json')
+
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        id: task,
+        v: 1,
+        title: 'Fixed by hand',
+        status: null,
+        tags: [],
+      })}\n`,
+    )
+    pass()
+    await until({
+      what: 'the fixed file to reach the card',
+      check: async () => (await titan.task({ key: task })).title === 'Fixed by hand',
+    })
+  },
+)
+
+test(
   'a worker receives the new task folder in a message when the project changes',
   async () => {
     const titan = await othrys.titan()
