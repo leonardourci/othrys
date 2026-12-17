@@ -4,7 +4,7 @@ import { log } from './diagnostics.ts'
 import { oneDecimal } from './log-line.ts'
 import { EventIndex, matches, selectSortedEvents, type EventSelection, type IndexedEvent } from './event-index.ts'
 import { nativeHome, openedNativeHome } from './native-home.ts'
-import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
+import { finishLoading, finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { nativeEvent, nativeId, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
 import type { TitanEvent } from './model.ts'
@@ -31,7 +31,6 @@ interface EventLogScope {
 }
 
 const INDEX_ROWS_PER_STEP = 128
-const PREPARE_YIELD_AFTER_MS = 10
 
 const PRECEDENCE = {
   titan: 0,
@@ -427,7 +426,7 @@ export async function prepareEvents({ titanId }: { titanId: string }): Promise<v
 
   await finishLoadingAsync({
     steps: refreshEventIndexSteps({ titanId }),
-    yieldAfterMs: PREPARE_YIELD_AFTER_MS,
+    yieldAfterMs: LOADING_YIELD_MS,
   })
 }
 
