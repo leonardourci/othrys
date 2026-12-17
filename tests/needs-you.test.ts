@@ -669,3 +669,94 @@ test(
     expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
   },
 )
+
+test(
+  'task status, note, link and reply write the worker report lines from the worker session, with hints on mistakes',
+  async () => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'reporting' })
+    const task = await titan.task({ key: 'reporting' })
+    const caller = titan.as({
+      session: worker,
+      env: {
+        ...worker.env,
+        OTHRYS_TASK: task.id,
+      },
+    })
+    const latest = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        task.id,
+        '--full',
+      ],
+    })).task.workerLog?.latest
+
+    await caller.run({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'CI is running',
+        '--until',
+        '30',
+      ],
+    })
+    await until({
+      what: 'the waiting report to be folded',
+      check: async () => (await latest())?.code === 'waiting',
+    })
+    expect(await latest()).toMatchObject({
+      code: 'waiting',
+      text: 'CI is running until 30',
+    })
+    await caller.run({
+      args: [
+        'task',
+        'note',
+        'Halfway through',
+      ],
+    })
+    await until({
+      what: 'the note to be folded',
+      check: async () => (await latest())?.code === 'note',
+    })
+    await caller.run({
+      args: [
+        'task',
+        'link',
+        'https://example.com/result',
+        'Result',
+      ],
+    })
+    await caller.run({
+      args: [
+        'task',
+        'reply',
+        'It listens on port 8080',
+      ],
+    })
+    expect(readFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    )).toBe([
+      'waiting: CI is running until 30',
+      'note: Halfway through',
+      'link: https://example.com/result Result',
+      'reply: It listens on port 8080',
+      '',
+    ].join('\n'))
+    const mistake = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'finished',
+        'All done',
+      ],
+    })
+    expect(JSON.stringify(mistake)).toContain('states are done, waiting, needs-you, blocked')
+  },
+)
