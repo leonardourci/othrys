@@ -6,6 +6,7 @@ import type { TitanState } from '#core/model.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
+import { TASK_JSON, taskJsonText } from './task-json.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
@@ -54,6 +55,61 @@ function matchesTaskState({
   }
 }
 
+const writtenTaskJsonKey = ({ task }: { task: string }) => `${task}/${TASK_JSON}`
+
+export function forgetWrittenTaskFiles({
+  written,
+  task,
+}: {
+  written: Map<string, string>
+  task: string
+}): void {
+  written.delete(task)
+  written.delete(writtenTaskJsonKey({ task }))
+}
+
+function replaceFileWhenChanged({
+  written,
+  key,
+  path,
+  text,
+  recheck,
+}: {
+  written: Map<string, string>
+  key: string
+  path: string
+  text: string
+  recheck: boolean
+}): void {
+  const previous = written.get(key)
+
+  if (previous === text && !recheck) {
+    return
+  }
+
+  const current = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+  const unchanged = current?.isFile()
+    && (previous === undefined ? matchesTaskState({
+      path,
+      text,
+    }) : previous === text)
+
+  if (!unchanged) {
+    replaceFile({
+      path,
+      text,
+    })
+  }
+
+  written.set(
+    key,
+    text,
+  )
+}
+
 export function* writeTaskStateSteps({
   home,
   titan,
@@ -99,57 +155,47 @@ export function* writeTaskStateSteps({
     }
 
     try {
-      const text = taskStateText({
-        state,
-        card,
-        queued,
-        sessionsWithWorkingChild,
+      const folder = taskFiles({
+        home,
+        titan,
+        task: card.id,
       })
-      const previous = written.get(card.id)
-      const alreadyWritten = previous === text
 
-      if (alreadyWritten && !recheckWrittenFiles) {
-        continue
-      }
-
-      const path = join(
-        taskFiles({
-          home,
-          titan,
-          task: card.id,
+      replaceFileWhenChanged({
+        written,
+        key: card.id,
+        path: join(
+          folder,
+          STATE_FILE,
+        ),
+        text: taskStateText({
+          state,
+          card,
+          queued,
+          sessionsWithWorkingChild,
         }),
-        STATE_FILE,
-      )
-      const current = lstatSync(
-        path,
-        { throwIfNoEntry: false },
-      )
-      const unchanged = current?.isFile()
-        && (previous === undefined ? matchesTaskState({
-          path,
-          text,
-        }) : previous === text)
-
-      if (unchanged) {
-        written.set(
-          card.id,
-          text,
-        )
-
-        continue
-      }
-
-      replaceFile({
-        path,
-        text,
+        recheck: recheckWrittenFiles,
       })
-
-      written.set(
-        card.id,
-        text,
-      )
+      replaceFileWhenChanged({
+        written,
+        key: writtenTaskJsonKey({ task: card.id }),
+        path: join(
+          folder,
+          TASK_JSON,
+        ),
+        text: taskJsonText({
+          state,
+          card,
+          titan,
+          sessionsWithWorkingChild,
+        }),
+        recheck: recheckWrittenFiles,
+      })
     } catch (error) {
-      written.delete(card.id)
+      forgetWrittenTaskFiles({
+        written,
+        task: card.id,
+      })
       log({
         level: 'error',
         operation: 'task.state-file',

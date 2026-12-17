@@ -26,6 +26,7 @@ import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
+import { isParked } from '#tasks/card-status.ts'
 import { WAIT_RECHECK_MS, declaredWaitDeadline } from '#tasks/worker-wait.ts'
 
 const MINUTE_MS = 60_000
@@ -329,7 +330,7 @@ export function createStallChecks({
     now: number
     recheck: number
   }): StallItem[] => {
-    const parked = card.hold || card.wait || card.queue || taskDone({ card })
+    const parked = isParked({ card }) || taskDone({ card })
 
     if (parked) {
       return []

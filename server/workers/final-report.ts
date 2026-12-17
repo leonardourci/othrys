@@ -7,6 +7,7 @@ import { withWriter } from '#core/writer.ts'
 import { foldWorkerLog, workerLogPath } from './worker-log.ts'
 import { sessionId } from './session-attachments.ts'
 import { waitingUntil } from '#tasks/worker-wait.ts'
+import { isParked } from '#tasks/card-status.ts'
 
 const FINAL_REPORT_CODES: WorkerLine['code'][] = [
   'done',
@@ -25,7 +26,7 @@ export function currentWorkerLine({ card }: { card: Card }): WorkerLine | undefi
 }
 
 export function owesReport({ card }: { card: Card }): boolean {
-  const parked = card.hold || card.wait || card.queue || taskDone({ card })
+  const parked = isParked({ card }) || taskDone({ card })
     || card.needsYou?.audience === 'owner'
 
   if (parked) {
