@@ -5,6 +5,8 @@ import { loadTitan } from '#core/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { workerTaskDir } from './worker-log.ts'
+import { REPORT_VERBS } from './report-verbs.ts'
+import { untilTime } from '#tasks/worker-wait.ts'
 import { workerIdentity } from './worker-identity.ts'
 
 const STATES = [
@@ -14,7 +16,7 @@ const STATES = [
   'blocked',
 ]
 
-const REPORT_OPTIONS: Options = {
+export const REPORT_OPTIONS: Options = {
   ...COMMON,
   task: { type: 'string' },
   until: { type: 'string' },
@@ -27,7 +29,9 @@ const USAGE: Record<string, string> = {
   reply: 'othrys task reply "<text>"',
 }
 
-export const REPORT_VERBS = new Set(Object.keys(USAGE))
+const VERBS = new Set<string>(REPORT_VERBS)
+
+export const isReportVerb = ({ word }: { word: string | undefined }) => VERBS.has(word ?? '')
 
 function invalid({
   message,
@@ -88,6 +92,17 @@ function reportLine({
     throw invalid({
       message: '--until only applies to a waiting status',
       verb,
+    })
+  }
+
+  if (until !== undefined && untilTime({
+    until: until.trim(),
+    declaredAt: Date.now(),
+  }) === undefined) {
+    throw invalid({
+      message: `cannot read --until "${until}"`,
+      verb,
+      hint: 'give an ISO time such as 2026-12-17T15:00:00Z or a number of minutes such as 30',
     })
   }
 

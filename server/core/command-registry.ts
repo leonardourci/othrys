@@ -1,3 +1,4 @@
+import { REPORT_VERBS } from '#workers/report-verbs.ts'
 import type { HelperAction } from '#routine-helper/route.ts'
 
 type Args = { args: string[] }
@@ -81,6 +82,7 @@ const COMMAND_REGISTRY = {
         'refresh-links',
         'inbox',
         'source',
+        ...REPORT_VERBS,
       ],
     },
     helper: {

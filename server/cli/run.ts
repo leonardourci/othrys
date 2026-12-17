@@ -77,7 +77,9 @@ message that needs the owner's reply; titan cancel <message id> withdraws one.
 Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
 under projects/<project>/tasks/<task>/ or titans/<titan>/ideas/<task>/.
 Add --json when a script reads an action receipt or the Titan.
-Workers append needs-you, blocked, done, reply, link or note lines to their worker.log.
+Workers report with task status <done|waiting|needs-you|blocked> "<text>" [--until <ISO time|minutes>],
+task note "<text>", task link <url> "<label>" and task reply "<text>", which append the line to
+their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.

@@ -13,6 +13,7 @@ import { LINK_OPTIONS } from '#tasks/delivery/cli.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { INBOX_OPTIONS } from './inbox-cli.ts'
 import { workerIdentity } from './worker-identity.ts'
+import { REPORT_OPTIONS, isReportVerb } from './report-cli.ts'
 
 // The task subcommands that name their task one word later, and the options each of them takes.
 const NESTED_TASK_COMMANDS = new Map<string, Options>([
@@ -57,12 +58,13 @@ function split({
   args: string[]
 }) {
   const nested = name === 'task' ? NESTED_TASK_COMMANDS.get(args[0] ?? '') : undefined
+  const reportOptions = name === 'task' && isReportVerb({ word: args[0] }) ? REPORT_OPTIONS : undefined
   const {
     values,
     positionals,
   } = parseArgs({
     args: nested ? args.slice(1) : args,
-    options: nested ?? COMMAND_OPTIONS.get(name) ?? TASK_OPTIONS,
+    options: nested ?? reportOptions ?? COMMAND_OPTIONS.get(name) ?? TASK_OPTIONS,
     allowPositionals: true,
     strict: false,
   })
@@ -204,9 +206,12 @@ function checkWorkerScope({
     return
   }
 
+  // A report names no task unless --task does, so it lands on the worker's own.
+  const reporting = name === 'task' && isReportVerb({ word: words[0] })
+
   requireOwnTask({
     task: identity.task,
-    ref: targetOf({
+    ref: reporting ? String(values.task ?? identity.task) : targetOf({
       name,
       words,
       values,
