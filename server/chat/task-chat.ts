@@ -7,10 +7,8 @@ import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { CHAT_KIND, type LogFact } from '#store/log.ts'
 import { nativeSources, nativeWindow } from '#titan/native-window.ts'
-import { eventEntries, transcriptChat } from './capture.ts'
+import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './capture.ts'
 import { ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
-
-const OVERLAP_MS = 60_000
 
 const taskFolder = ({
   titanId,
@@ -139,7 +137,7 @@ export async function captureTaskChat({
       'task.log',
     ),
   }).newestChatAt
-  const from = newest === undefined ? undefined : Date.parse(newest) - OVERLAP_MS
+  const from = newest === undefined ? undefined : Date.parse(newest) - CATCH_UP_OVERLAP_MS
   const transcript = nativeWindow({
     sources: nativeSources({
       titanId,
@@ -161,15 +159,14 @@ export async function captureTaskChat({
     titanId,
     task,
     closed,
-    entries: [
-      ...eventEntries({ events }),
-      ...transcriptChat({
-        entries: transcript,
-        state,
-      }),
-    ].sort((
-      a,
-      b,
-    ) => a.at.localeCompare(b.at)),
+    entries: inConversationOrder({
+      entries: [
+        ...eventEntries({ events }),
+        ...transcriptChat({
+          entries: transcript,
+          state,
+        }),
+      ],
+    }),
   })
 }
