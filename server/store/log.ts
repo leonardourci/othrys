@@ -26,7 +26,6 @@ export interface LogPosition {
 }
 
 export interface LogFact {
-  v?: number
   at: string
   by: 'owner' | 'titan' | 'worker' | 'daemon'
   t: string
@@ -36,6 +35,7 @@ export interface LogFact {
 
 export interface LogEntry extends LogFact {
   n: number
+  v?: number
 }
 
 export function plainJson<Value>({ value }: { value: Value }): Value {
@@ -123,7 +123,8 @@ function entryOf({
     || typeof entry.at !== 'string' || !Number.isFinite(Date.parse(entry.at))
     || typeof entry.by !== 'string' || !AUTHORS.has(entry.by)
     || typeof entry.t !== 'string' || !entry.t
-    || typeof entry.id !== 'string' || !entry.id) {
+    || typeof entry.id !== 'string' || !entry.id
+    || (entry.v !== undefined && !(Number.isSafeInteger(entry.v) && entry.v >= 0))) {
     if (writing) {
       throw new TitanError({
         code: 'INVALID_EVENT',
@@ -450,7 +451,7 @@ export function prepareLog({
     index,
   ) => {
     const {
-      v = LOG_VERSION,
+      v,
       at,
       by,
       t,
@@ -468,9 +469,9 @@ export function prepareLog({
       })
     }
 
-    if (!Number.isInteger(v) || v < 0 || !readableLogVersion({ version: v })) {
+    if (v !== undefined) {
       throw new TitanError({
-        message: 'a log line version must be a whole number the build can read',
+        message: 'the log assigns its own line version',
         code: 'INVALID_EVENT',
       })
     }
@@ -479,7 +480,7 @@ export function prepareLog({
       value: entryOf({
         value: {
           n: after.n + index + 1,
-          v,
+          v: LOG_VERSION,
           at,
           by,
           t,

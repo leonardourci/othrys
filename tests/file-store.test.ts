@@ -2314,13 +2314,29 @@ test(
       after: end,
       entries: [
         {
-          v: 2,
+          v: 1,
           at: '2026-12-04T00:00:00.000Z',
           by: 'titan',
-          t: 'future',
+          t: 'own-version',
           id: 'refused',
         },
       ],
     })).toThrow(expect.objectContaining({ code: 'INVALID_EVENT' }))
+    appendFileSync(
+      path,
+      `${JSON.stringify({
+        n: 4,
+        v: 0.5,
+        at: '2026-12-04T00:00:00.000Z',
+        by: 'titan',
+        t: 'bad',
+        id: 'bad-version',
+      })}\n`,
+    )
+    expect(() => readLog({
+      path,
+      readOnly: true,
+      accept: () => {},
+    })).toThrow(expect.objectContaining({ code: 'LOG_CORRUPT' }))
   },
 )
