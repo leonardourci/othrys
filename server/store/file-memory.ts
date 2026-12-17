@@ -284,7 +284,7 @@ function cacheDigest({
   )
 }
 
-function loadedDigest({
+function currentCacheDigest({
   snapshot,
   content,
 }: {
@@ -306,7 +306,7 @@ function loadedDigest({
   })
 }
 
-function sortedDigest({
+function earlierCacheDigest({
   snapshot,
   content,
 }: {
@@ -319,6 +319,28 @@ function sortedDigest({
       tasks: snapshot.tasks,
       content,
     },
+  })
+}
+
+function savedDigestMatches({
+  snapshot,
+  content,
+  saved,
+}: {
+  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
+  content: CachedMemory<unknown, unknown>['content']
+  saved: string | undefined
+}): boolean {
+  if (saved === currentCacheDigest({
+    snapshot,
+    content,
+  })) {
+    return true
+  }
+
+  return saved === earlierCacheDigest({
+    snapshot,
+    content,
   })
 }
 
@@ -347,13 +369,11 @@ export function cachedMemory<Titan, Task>({
     || !Number.isSafeInteger(cache.content.titan.worker) || cache.content.titan.worker < 0
     || !cache.content.tasks || typeof cache.content.tasks !== 'object' || Array.isArray(cache.content.tasks)
     || !Object.values(cache.content.tasks).every(value => cachedSegment({ value }))
-    || (cache.digest !== loadedDigest({
+    || !savedDigestMatches({
       snapshot,
       content: cache.content,
-    }) && cache.digest !== sortedDigest({
-      snapshot,
-      content: cache.content,
-    }))) {
+      saved: cache.digest,
+    })) {
     return undefined
   }
 
@@ -575,7 +595,7 @@ export function* loadFileMemorySteps<Titan, Task>({
   return memory
 }
 
-function cachedSegmentOf<Value>({
+function segmentCache<Value>({
   segment,
   titan = false,
 }: {
@@ -592,7 +612,7 @@ function cachedSegmentOf<Value>({
   }
 
   const cached = {
-    value: segment.value!,
+    value: segment.value,
     accepted: [...segment.accepted.values()],
     ...(segment.workerIdentity === undefined ? {} : { workerIdentity: segment.workerIdentity }),
   }
@@ -627,9 +647,9 @@ export function fileMemorySnapshot<Titan, Task>({
   ]) => [
     id,
     segment,
-    cachedSegmentOf({ segment }),
+    segmentCache({ segment }),
   ] as const)
-  const titan = cachedSegmentOf({
+  const titan = segmentCache({
     segment: memory.titan,
     titan: true,
   })

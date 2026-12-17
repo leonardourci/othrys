@@ -4,7 +4,6 @@ import { hash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { cachedMemory } from '#store/file-memory.ts'
 import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
 import { appendLog, readLog, type LogEntry, type LogFact } from '#store/log.ts'
 
@@ -2475,15 +2474,15 @@ test(
       ],
     })
     await home.snapshot()
-    const snapshotFile = ({ titan }: { titan: string }) => statSync(join(
+    const snapshotInode = ({ titan }: { titan: string }) => statSync(join(
       dir,
       'titans',
       titan,
       'snapshot.json',
     )).ino
     const before = {
-      a: snapshotFile({ titan: 'a' }),
-      b: snapshotFile({ titan: 'b' }),
+      a: snapshotInode({ titan: 'a' }),
+      b: snapshotInode({ titan: 'b' }),
     }
     await home.changeTask({
       titan: 'a',
@@ -2496,8 +2495,8 @@ test(
       ],
     })
     await home.snapshot()
-    expect(snapshotFile({ titan: 'a' })).not.toBe(before.a)
-    expect(snapshotFile({ titan: 'b' })).toBe(before.b)
+    expect(snapshotInode({ titan: 'a' })).not.toBe(before.a)
+    expect(snapshotInode({ titan: 'b' })).toBe(before.b)
     await home.close()
   },
 )
@@ -2509,48 +2508,80 @@ test(
     const home = store({ home: dir })
     await create({ home })
     await home.close()
-    const read = () => JSON.parse(readFileSync(
-      join(
-        dir,
-        'titans/a/snapshot.json',
-      ),
+    const path = join(
+      dir,
+      'titans/a/snapshot.json',
+    )
+    const saved = readFileSync(
+      path,
       'utf8',
-    ))
+    )
+    const reopenWith = async ({ snapshot }: { snapshot: unknown }) => {
+      writeFileSync(
+        path,
+        JSON.stringify(snapshot),
+      )
+      const replay = vi.fn(conversation)
+      const reopened = openFileStore({
+        home: dir,
+        reduceTitan: replay,
+        reduceTask: replay,
+      })
+      const title = reopened.read({ titan: 'a' })?.tasks.get('task')?.state?.title
+      await reopened.close()
 
-    const sorted = (value: unknown): unknown => {
+      return {
+        replayed: replay.mock.calls.map(([call]) => call.entry.id),
+        title,
+      }
+    }
+    const sortedKeys = ({ value }: { value: unknown }): unknown => {
       if (Array.isArray(value)) {
-        return value.map(sorted)
+        return value.map(item => sortedKeys({ value: item }))
       }
 
-      return value && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).sort((
-          [left],
-          [right],
-        ) => left.localeCompare(right))
-          .map(([
-            key,
-            item,
-          ]) => [
-            key,
-            sorted(item),
-          ]))
-        : value
+      if (!value || typeof value !== 'object') {
+        return value
+      }
+
+      const fields = value as Record<string, unknown>
+
+      return Object.fromEntries(Object.keys(fields).sort()
+        .map(key => [
+          key,
+          sortedKeys({ value: fields[key] }),
+        ]))
     }
 
-    const current = read()
-    expect(cachedMemory({ snapshot: current })).toBeDefined()
-    const earlier = read()
+    const current = JSON.parse(saved)
+    const earlier = JSON.parse(saved)
     earlier.state.digest = hash(
       'sha256',
-      JSON.stringify(sorted({
-        titan: earlier.titan,
-        tasks: earlier.tasks,
-        content: earlier.state.content,
+      JSON.stringify(sortedKeys({
+        value: {
+          titan: earlier.titan,
+          tasks: earlier.tasks,
+          content: earlier.state.content,
+        },
       })),
     )
-    expect(cachedMemory({ snapshot: earlier })).toBeDefined()
-    const edited = read()
+    const edited = JSON.parse(saved)
     edited.state.content.tasks.task.value.title = 'Edited by hand'
-    expect(cachedMemory({ snapshot: edited })).toBeUndefined()
+
+    expect(await reopenWith({ snapshot: current })).toEqual({
+      replayed: [],
+      title: 'Task',
+    })
+    expect(await reopenWith({ snapshot: earlier })).toEqual({
+      replayed: [],
+      title: 'Task',
+    })
+    expect(await reopenWith({ snapshot: edited })).toEqual({
+      replayed: [
+        'config-a',
+        'create-task',
+      ],
+      title: 'Task',
+    })
   },
 )
