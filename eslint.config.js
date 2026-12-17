@@ -51,7 +51,7 @@ const HOT_PATH_RESTRICTIONS = [
     message: HOT_PATH_MESSAGE,
   },
   {
-    selector: 'CallExpression[callee.name=/^(?:structuredClone|readdirSync)$/]',
+    selector: 'CallExpression:matches([callee.name=/^(?:structuredClone|readdirSync)$/], [callee.property.name=/^(?:structuredClone|readdirSync)$/])',
     message: HOT_PATH_MESSAGE,
   },
 ]

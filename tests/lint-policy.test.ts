@@ -136,6 +136,11 @@ test(
         errors: 1,
       },
       {
+        source: "import fs from 'node:fs'; const names = fs.readdirSync(folder)",
+        filePath: 'server/chat/read.ts',
+        errors: 1,
+      },
+      {
         source: 'const labels = Object.keys(message.labels)',
         filePath: 'server/titan/send-cli.ts',
         errors: 0,
@@ -158,7 +163,7 @@ test(
       )
       expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
-        .filter(message => message.ruleId === 'no-restricted-syntax' && message.message.startsWith('Keep whole-state work off'))
+        .filter(message => message.ruleId === 'no-restricted-syntax')
       expect(
         rejected,
         source,
