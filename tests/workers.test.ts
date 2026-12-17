@@ -5616,6 +5616,17 @@ test(
       what: 'the card to show the dispatch',
       check: () => taskStateText({ task }).includes('agent: harness default model, effort medium, account claude:test, level hard'),
     })
+    const activityPath = join(
+      taskFolder({ task }),
+      'activity.log',
+    )
+    await until({
+      what: 'the session record to name the effort',
+      check: () => existsSync(activityPath) && readFileSync(
+        activityPath,
+        'utf8',
+      ).includes('"effort":"medium"'),
+    })
   },
 )
 
