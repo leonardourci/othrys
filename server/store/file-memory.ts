@@ -95,7 +95,9 @@ function digest({ value }: { value: unknown }): string {
 }
 
 function factDigest({ entry }: { entry: LogFact }): string {
-  const intent = Object.fromEntries(Object.entries(entry).filter(([key]) => !FIELDS_OUTSIDE_INTENT.has(key)))
+  const intent = Object.fromEntries(
+    Object.entries(entry).filter(([key]) => !FIELDS_OUTSIDE_INTENT.has(key)),
+  )
 
   return digest({ value: intent })
 }
