@@ -30,6 +30,8 @@ Each JSON line records an append number `n`, an `id`, the original time `at`, a 
 
 On the first start after upgrading, Othrys imports Titan's earlier replies and tool notes from transcripts and the owner's messages and milestones from `titan.log`. If a recorded transcript path is missing, Othrys searches registered and default login folders. `chat/backfill.json` lists unavailable sessions and tracks completed sources so an interrupted import can reuse them.
 
+A task keeps the same kind of lines in its own `task.log`, appended when its worker's turn ends and numbered beside its decisions, with full tool outputs in the task folder's `outputs/`; see [the native file store](file-store.md).
+
 Othrys merges the staged entries with the live log in time order, keeps one entry per ID and renumbers `n`. It checks the line count before replacing `chat.log` and keeps the previous log as `chat.log.before-backfill`. The import leaves transcripts and source logs intact. The full-text format upgrade reruns the import once and expands saved message pointers, including messages whose transcripts are unavailable. Once `chat/backfill.json` records the current import version and final counts, later starts skip the import.
 
 Titan's chat reads up to 50 owner and Titan messages per page from `chat.log`. Tool notes and milestones appear without counting toward the limit. The server captures new transcript entries after the last saved position and shows streaming text as it arrives. When thinking is visible, the server reads thinking traces from transcripts for the page's time range. Worker conversations and requests for a specific session or transcript still read transcripts directly.
