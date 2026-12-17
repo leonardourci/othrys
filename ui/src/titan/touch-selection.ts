@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
-const NO_FINE_POINTER = '(any-pointer: fine)'
+const FINE_POINTER = '(any-pointer: fine)'
 const subscribers = new Set<() => void>()
 let own: Range | null = null
 let owner: Element | null = null
@@ -39,8 +39,7 @@ export function clearSelections() {
 }
 
 export function useOwnRange() {
-  return useSyncExternalStore(
-    // eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
+  const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
     notify => {
       subscribers.add(notify)
 
@@ -48,26 +47,34 @@ export function useOwnRange() {
         subscribers.delete(notify)
       }
     },
+    [],
+  )
+
+  return useSyncExternalStore(
+    subscribe,
     ownRange,
   )
 }
 
-// eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
-const subscribeToPointer = (update: () => void) => {
-  const query = matchMedia(NO_FINE_POINTER)
-  query.addEventListener(
-    'change',
-    update,
+export function useOwnSelectionEnabled() {
+  const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
+    update => {
+      const query = matchMedia(FINE_POINTER)
+      query.addEventListener(
+        'change',
+        update,
+      )
+
+      return () => query.removeEventListener(
+        'change',
+        update,
+      )
+    },
+    [],
   )
 
-  return () => query.removeEventListener(
-    'change',
-    update,
+  return useSyncExternalStore(
+    subscribe,
+    () => !matchMedia(FINE_POINTER).matches,
   )
 }
-
-export const useOwnSelectionEnabled = () =>
-  useSyncExternalStore(
-    subscribeToPointer,
-    () => !matchMedia(NO_FINE_POINTER).matches,
-  )

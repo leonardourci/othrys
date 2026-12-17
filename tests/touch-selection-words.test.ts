@@ -22,7 +22,6 @@ const word = ({
   },
 })
 
-// Two lines of two words each.
 const WORDS = [
   word({
     at: 0,

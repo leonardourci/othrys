@@ -61,7 +61,16 @@ async function open({
   }
 }
 
-// The chat follows its newest reply for a moment; a tap aimed before it stops would land on another word.
+async function recordCopies({ page }: { page: Page }) {
+  await page.evaluate(() => {
+    const copied: string[] = []
+    ;(window as unknown as { copied: string[] }).copied = copied
+    navigator.clipboard.writeText = async (...texts: string[]) => {
+      copied.push(...texts)
+    }
+  })
+}
+
 async function settled({
   page,
   reply,
@@ -86,7 +95,6 @@ async function settled({
   }
 }
 
-// Where a word sits on screen, so a test can tap it like a finger would.
 const wordPoint = ({
   reply,
   word,
@@ -119,7 +127,6 @@ const wordPoint = ({
   word,
 )
 
-// The words of the reply that sit under the selection's shading, as a finger sees them.
 const painted = ({ page }: { page: Page }) => page.evaluate(() => {
   const pieces = document.querySelectorAll('[data-titan-workspace][data-active=true] [data-selection-shade] > div')
   const shades = [...pieces].map(piece => {
@@ -201,14 +208,7 @@ for (const engine of [
         touch: true,
         viewport: PHONE,
       })
-      await page.evaluate(() => {
-        (window as unknown as { copied: string[] }).copied = []
-
-        // eslint-disable-next-line othrys/object-params -- Replaces the browser's own method.
-        navigator.clipboard.writeText = async text => {
-          (window as unknown as { copied: string[] }).copied.push(text)
-        }
-      })
+      await recordCopies({ page })
       const bar = workspace.getByRole(
         'group',
         {
@@ -238,7 +238,6 @@ for (const engine of [
 
       const startHandle = workspace.locator('[data-selection-handle=start]')
 
-      // A drag follows the finger word by word, so it can shrink as well as extend.
       const drag = async ({
         grab,
         word,
@@ -266,7 +265,6 @@ for (const engine of [
         await page.mouse.up()
       }
 
-      // A tap on a handle moves that end by one word.
       await handle.tap()
       expect(await painted({ page })).toBe('bravo charlie')
       await startHandle.tap()
@@ -284,7 +282,6 @@ for (const engine of [
       })
       expect(await painted({ page })).toBe('charlie delta echo foxtrot')
 
-      // The first selected word's left half is the start and the last one's right half is the end.
       const zone = ({ edge }: { edge: 'start' | 'end' }) =>
         workspace.locator(`[data-selection-zone=${edge}]`)
       const under = ({
@@ -350,13 +347,11 @@ for (const engine of [
           .toBe('none')
       }
 
-      // A tap on a zone steps outward like its knob, onto a one-letter word too.
       await zone({ edge: 'end' }).tap()
       expect(await painted({ page })).toBe('charlie delta echo foxtrot x')
       await zone({ edge: 'start' }).tap()
       expect(await painted({ page })).toBe('bravo charlie delta echo foxtrot x')
 
-      // A drag that starts on a zone moves that end.
       await drag({
         grab: zone({ edge: 'end' }),
         word: 'echo',
@@ -498,14 +493,7 @@ test(
     const row = page.locator('.update-row').filter({ hasText: 'unmistakable' })
       .first()
     await row.waitFor()
-    await page.evaluate(() => {
-      (window as unknown as { copied: string[] }).copied = []
-
-      // eslint-disable-next-line othrys/object-params -- Replaces the browser's own method.
-      navigator.clipboard.writeText = async text => {
-        (window as unknown as { copied: string[] }).copied.push(text)
-      }
-    })
+    await recordCopies({ page })
     const point = await row.evaluate(element => {
       const walker = document.createTreeWalker(
         element,
