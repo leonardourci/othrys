@@ -129,7 +129,10 @@ function RecordingTimer() {
   return <span className="voice-time text-meta text-red tabular-nums">{clock({ seconds })}</span>
 }
 
-const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pl-3 pr-1 max-phone:gap-1.5 max-phone:pl-2'
+// Hints show with a mouse or trackpad, or on a wide screen; only a touch-only phone hides them.
+const HINT = 'max-phone:not-any-pointer-fine:hidden'
+
+const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pr-1 max-phone:gap-1.5'
 
 function FailureNote({
   disabled,
@@ -187,17 +190,28 @@ export function VoiceControl({
 
   if (phase === 'recording') {
     return (
-      <span className={`voice-control ${PILL} ${height} ${className}`} data-voice={phase}>
+      <span className={`voice-control ${PILL} ${height} pl-1 ${className}`} data-voice={phase}>
+        <Button
+          className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-muted`}
+          aria-label="Cancel"
+          title="Cancel and discard · Esc"
+          onPointerDown={event => event.preventDefault()}
+          onClick={voice.discard}
+        >
+          <Icon name="close" size={ICON_SIZE.control} />
+          <kbd className={HINT}>Esc</kbd>
+        </Button>
         <VoiceWaveform stream={voice.stream} />
         <RecordingTimer />
         <Button
-          className={`${size} justify-center rounded-full p-0 text-red`}
-          aria-label="Stop recording"
-          title={`Stop · ${VOICE_SHORTCUT_LABEL} · Esc discards`}
+          className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-red`}
+          aria-label="Stop and keep"
+          title={`Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.stop}
         >
           <span className="block size-2.5 rounded-xs bg-current" />
+          <kbd className={HINT}>{VOICE_SHORTCUT_LABEL}</kbd>
         </Button>
       </span>
     )
@@ -223,7 +237,7 @@ export function VoiceControl({
 
   if (isVoiceBusy({ phase })) {
     return (
-      <span className={`voice-control ${PILL} ${height} pr-3 text-meta text-gold ${className}`} data-voice={phase} role="status">
+      <span className={`voice-control ${PILL} ${height} pr-3 pl-3 text-meta text-gold max-phone:pl-2 ${className}`} data-voice={phase} role="status">
         <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line border-t-gold motion-reduce:animate-none" aria-hidden="true" />
         <span className="max-phone:sr-only">{working}</span>
       </span>
