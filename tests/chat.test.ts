@@ -1,4 +1,4 @@
-import { taskFolder } from './setup/task-folder.ts'
+import { taskFolder, folderIn } from './setup/task-folder.ts'
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#core/store.ts'
@@ -611,9 +611,13 @@ test(
         'titan.log',
       ),
       join(
-        root,
-        'ideas',
-        task.id,
+        folderIn({
+          parent: join(
+            root,
+            'ideas',
+          ),
+          task: task.id,
+        }),
         'task.log',
       ),
     ]
@@ -1120,21 +1124,33 @@ test(
           'titan.log',
         ),
         join(
-          root,
-          'ideas',
-          availableTask.id,
+          folderIn({
+            parent: join(
+              root,
+              'ideas',
+            ),
+            task: availableTask.id,
+          }),
           'state.md',
         ),
         join(
-          root,
-          'ideas',
-          availableTask.id,
+          folderIn({
+            parent: join(
+              root,
+              'ideas',
+            ),
+            task: availableTask.id,
+          }),
           'task.log',
         ),
         join(
-          root,
-          'ideas',
-          availableTask.id,
+          folderIn({
+            parent: join(
+              root,
+              'ideas',
+            ),
+            task: availableTask.id,
+          }),
           'worker.log',
         ),
       ]) {
