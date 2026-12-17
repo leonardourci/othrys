@@ -178,6 +178,69 @@ test(
 )
 
 test(
+  'a sub-task worker is told its new folder when its parent changes project',
+  async () => {
+    const titan = await othrys.titan()
+    const project = 'carried-destination'
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        titan.folder({ name: project }),
+      ],
+    })
+    const create = async ({
+      title,
+      parent,
+    }: {
+      title: string
+      parent?: string
+    }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        title,
+        '--brief',
+        'Read the task record.',
+        ...parent ? [
+          '--parent',
+          parent,
+        ] : [],
+      ],
+    })).card.id as string
+    const parent = await create({ title: 'Carrying parent' })
+    const child = await create({
+      title: 'Carried child',
+      parent,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'project',
+        parent,
+        '--project',
+        project,
+      ],
+    })
+    await until({
+      what: 'a recorded message to the sub-task worker naming its new folder',
+      check: () => {
+        const card = loadTitan({ titanId: titan.id }).state.cards[child]
+
+        return JSON.stringify([
+          card?.replies,
+          card?.steering,
+        ]).includes(taskFolder({
+          home: scratchHome(),
+          task: child,
+        }))
+      },
+    })
+  },
+)
+
+test(
   'sub-task folders sit one level inside their parent, are found after a restart and move with the parent',
   async () => {
     const titan = await othrys.titan()

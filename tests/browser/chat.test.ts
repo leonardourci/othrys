@@ -5,6 +5,7 @@ import type { Locator, Page } from 'playwright-core'
 import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { nextFrames, openTitan } from './page.ts'
 import { chatLog, jumps, offEnd, recordChatFrames } from './chat-frames.ts'
 
@@ -111,9 +112,7 @@ test(
       .toContainEqual(expect.stringContaining('agent:claude-cli'))
     expect(readFileSync(
       join(
-        titanFolder,
-        'ideas',
-        card.id,
+        taskFolder({ task: card.id }),
         'task.log',
       ),
       'utf8',
