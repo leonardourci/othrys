@@ -680,19 +680,22 @@ test(
       }),
     })
     await configure({ id: 'before-preparing' })
-    // A clock that jumps past the yield budget makes preparation suspend after every step.
-    let now = 0
-    const clock = vi.spyOn(
+    let clockMs = 0
+    const clockPastYieldBudgetOnEveryRead = vi.spyOn(
       performance,
       'now',
-    ).mockImplementation(() => now += 100)
-    onTestFinished(() => clock.mockRestore())
+    ).mockImplementation(() => {
+      clockMs += 100
+
+      return clockMs
+    })
+    onTestFinished(() => clockPastYieldBudgetOnEveryRead.mockRestore())
     const preparing = prepareEvents({ titanId: titan.id })
     const during = readEvents({ titanId: titan.id }).find(event => event.id === 'before-preparing')
     expect(during).toBeDefined()
     await configure({ id: 'while-preparing' })
     await preparing
-    clock.mockRestore()
+    clockPastYieldBudgetOnEveryRead.mockRestore()
     const configurations = () => readEvents({ titanId: titan.id })
       .filter(event => event.id === 'before-preparing' || event.id === 'while-preparing')
     const events = configurations()
