@@ -7,6 +7,7 @@ import { log } from '#core/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
+import type { Outcome } from '#tasks/delivery/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
@@ -105,6 +106,14 @@ function workerWord({
   return activity ?? 'idle'
 }
 
+function outcomeLine({ outcome }: { outcome: Outcome }): string {
+  if (!outcome.note) {
+    return `outcome: ${outcome.state}`
+  }
+
+  return `outcome: ${outcome.state} · ${clip({ text: outcome.note })}`
+}
+
 export function taskStateLines({
   state,
   card,
@@ -162,6 +171,7 @@ export function taskStateLines({
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
+    ...(card.outcome ? [outcomeLine({ outcome: card.outcome })] : []),
     ...(card.hold ? [`held for discussion: ${card.hold.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
