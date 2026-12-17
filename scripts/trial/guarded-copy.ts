@@ -57,8 +57,10 @@ const GIT_OPTIONS_WITH_VALUE = [
 
 const neverCopied = ({ path }: { path: string }) => {
   const name = basename(path)
+  const listedName = NEVER_COPIED_NAMES.has(name)
+  const listedPrefix = NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
 
-  return NEVER_COPIED_NAMES.has(name) || NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
+  return listedName || listedPrefix
 }
 
 const titanFolders = ({ home }: { home: string }) => readdirSync(
