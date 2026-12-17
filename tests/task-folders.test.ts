@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -42,13 +42,11 @@ test(
     })
     const task = created.card.id as string
     const home = scratchHome()
-    const alpha = join(
+    const alpha = taskFolder({
       home,
-      'projects',
-      'alpha',
-      'tasks',
       task,
-    )
+    })
+    expect(alpha).toMatch(/projects\/alpha\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
     expect(existsSync(join(
       alpha,
       'task.log',
@@ -75,7 +73,7 @@ test(
       'projects',
       'beta',
       'tasks',
-      task,
+      basename(alpha),
     )
     await until({
       what: 'the new task folder and the report link at the old path',
@@ -154,13 +152,17 @@ test(
         project,
       ],
     })
-    const destination = join(
-      scratchHome(),
-      'projects',
-      project,
-      'tasks',
+    await until({
+      what: 'the task folder in the new project',
+      check: () => taskFolder({
+        home: scratchHome(),
+        task,
+      }).includes(`projects/${project}/tasks/`),
+    })
+    const destination = taskFolder({
+      home: scratchHome(),
       task,
-    )
+    })
     await until({
       what: 'a recorded worker message naming the new folder',
       check: () => {
@@ -172,6 +174,98 @@ test(
         ]).includes(destination)
       },
     })
+  },
+)
+
+test(
+  'a sub-task folder sits inside its parent, is found after a restart and moves with its parent',
+  async () => {
+    const titan = await othrys.titan()
+    const project = 'subtask-home'
+
+    for (const name of [
+      project,
+      'subtask-elsewhere',
+    ]) {
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          titan.folder({ name }),
+        ],
+      })
+    }
+
+    const create = async ({
+      title,
+      parent,
+    }: {
+      title: string
+      parent?: string
+    }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+        '--project',
+        project,
+        ...parent ? [
+          '--parent',
+          parent,
+        ] : [],
+      ],
+    })).card.id as string
+    const home = scratchHome()
+    const parent = await create({ title: 'Parent task' })
+    const child = await create({
+      title: 'Child task',
+      parent,
+    })
+    const parentDir = taskFolder({
+      home,
+      task: parent,
+    })
+    const childDir = taskFolder({
+      home,
+      task: child,
+    })
+    expect(childDir).toBe(join(
+      parentDir,
+      'subtasks',
+      basename(childDir),
+    ))
+    expect(basename(childDir)).toMatch(/^\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
+    await othrys.restart()
+    expect((await titan.task({ key: child })).title).toBe('Child task')
+    await titan.owner({
+      args: [
+        'task',
+        'project',
+        parent,
+        '--project',
+        'subtask-elsewhere',
+      ],
+    })
+    await until({
+      what: 'the parent and its sub-task to move together',
+      check: () => taskFolder({
+        home,
+        task: parent,
+      }).includes('subtask-elsewhere'),
+    })
+    expect(taskFolder({
+      home,
+      task: child,
+    })).toBe(join(
+      taskFolder({
+        home,
+        task: parent,
+      }),
+      'subtasks',
+      basename(childDir),
+    ))
   },
 )
 

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { taskIdOfFolder } from '#store/task-index.ts'
 
 const names = ({ dir }: { dir: string }) => existsSync(dir) ? readdirSync(dir) : []
 
@@ -20,7 +21,7 @@ export function taskFolder({
   home?: string
   task: string
 }): string {
-  const candidates = [
+  const roots = [
     ...names({
       dir: join(
         home,
@@ -31,7 +32,6 @@ export function taskFolder({
       'projects',
       project,
       'tasks',
-      task,
     )),
     ...names({
       dir: join(
@@ -43,9 +43,28 @@ export function taskFolder({
       'titans',
       titan,
       'ideas',
-      task,
     )),
   ]
+  const candidates = roots.flatMap(root => names({ dir: root }).flatMap(name => {
+    const dir = join(
+      root,
+      name,
+    )
+
+    return [
+      dir,
+      ...names({
+        dir: join(
+          dir,
+          'subtasks',
+        ),
+      }).map(child => join(
+        dir,
+        'subtasks',
+        child,
+      )),
+    ]
+  })).filter(path => taskIdOfFolder({ name: path.split('/').at(-1)! }) === task)
   const found = candidates.find(path => existsSync(path) && !existsSync(join(
     path,
     'moved',
@@ -56,4 +75,20 @@ export function taskFolder({
   }
 
   return found
+}
+
+// The folder under parent that holds task, whatever its name.
+export function folderIn({
+  parent,
+  task,
+}: {
+  parent: string
+  task: string
+}): string {
+  const name = names({ dir: parent }).find(item => taskIdOfFolder({ name: item }) === task)
+
+  return join(
+    parent,
+    name ?? task,
+  )
 }
