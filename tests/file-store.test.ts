@@ -2338,3 +2338,88 @@ test(
     })).toThrow(expect.objectContaining({ code: 'LOG_CORRUPT' }))
   },
 )
+
+test(
+  'chat lines take line numbers beside decisions but never reach the reducer, and replay skips them unparsed',
+  async () => {
+    const dir = homeFolder()
+    let home = store({ home: dir })
+    await create({ home })
+    await home.changeTask({
+      titan: 'a',
+      task: 'task',
+      decide: () => [
+        fact({
+          id: 'before',
+          text: 'Before',
+        }),
+        fact({
+          id: 'chat-1',
+          t: 'chat',
+          kind: 'agent',
+          text: 'Looking at it',
+        }),
+        fact({
+          id: 'chat-2',
+          t: 'chat',
+          kind: 'tool',
+          text: 'Ran ls',
+        }),
+        fact({
+          id: 'after',
+          text: 'After',
+        }),
+      ],
+    })
+    const log = join(
+      taskFolder({
+        home: dir,
+        task: 'task',
+      }),
+      'task.log',
+    )
+    const lines = readFileSync(
+      log,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+    expect(lines.map(line => line.startsWith('{"n":3,"v":1,"t":"chat",') || line.startsWith('{"n":4,"v":1,"t":"chat",')))
+      .toEqual([
+        false,
+        false,
+        true,
+        true,
+        false,
+      ])
+    await home.close()
+
+    home = store({ home: dir })
+    expect(home.read({ titan: 'a' })?.tasks.get('task')?.state?.words).toEqual([
+      {
+        id: 'before',
+        text: 'Before',
+      },
+      {
+        id: 'after',
+        text: 'After',
+      },
+    ])
+    await home.changeTask({
+      titan: 'a',
+      task: 'task',
+      decide: () => [
+        fact({
+          id: 'later',
+          text: 'Later',
+        }),
+      ],
+    })
+    expect(JSON.parse(readFileSync(
+      log,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .at(-1)!).n).toBe(6)
+    await home.close()
+  },
+)
