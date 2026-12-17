@@ -2234,10 +2234,17 @@ test.each([
 
 test(
   'new log lines carry a version, old lines read as unversioned, and a line from a newer format is skipped but numbered',
-  () => {
+  ({ onTestFinished }) => {
     const dir = mkdtempSync(join(
       tmpdir(),
       'othrys-log-version-',
+    ))
+    onTestFinished(() => rmSync(
+      dir,
+      {
+        recursive: true,
+        force: true,
+      },
     ))
     const path = join(
       dir,
@@ -2302,12 +2309,18 @@ test(
       'new-line',
     ])
     expect(end.n).toBe(3)
-    rmSync(
-      dir,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
+    expect(() => appendLog({
+      path,
+      after: end,
+      entries: [
+        {
+          v: 2,
+          at: '2026-12-04T00:00:00.000Z',
+          by: 'titan',
+          t: 'future',
+          id: 'refused',
+        },
+      ],
+    })).toThrow(expect.objectContaining({ code: 'INVALID_EVENT' }))
   },
 )

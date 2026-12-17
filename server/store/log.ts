@@ -465,6 +465,14 @@ export function prepareLog({
       })
     }
 
+    // A line this build wrote must be one it can read back, or an acknowledged fact would vanish on replay.
+    if (!Number.isInteger(v) || v < 0 || v > LOG_VERSION) {
+      throw new TitanError({
+        message: 'a log line version must be a whole number the build can read',
+        code: 'INVALID_EVENT',
+      })
+    }
+
     const numbered = plainJson({
       value: entryOf({
         value: {
