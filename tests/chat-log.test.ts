@@ -1840,7 +1840,7 @@ test(
       full: `2026-01.log@0+${Buffer.byteLength(body)}`,
     }
     writeFileSync(
-      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
+      chatLogPath({ dir: directory }),
       `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`,
     )
     writeFileSync(
@@ -1861,7 +1861,7 @@ test(
       titanId: titan.id,
       state: () => loadTitan({ titanId: titan.id }).state,
     }
-    const path = chatLogPath({ dir: chatDir({ titanId: titan.id }) })
+    const path = chatLogPath({ dir: directory })
     const original = readFileSync(
       path,
       'utf8',
@@ -1931,13 +1931,13 @@ test(
     })
     const directory = chatDir({ titanId: titan.id })
     const lines = readFileSync(
-      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
+      chatLogPath({ dir: directory }),
       'utf8',
     ).trim()
       .split('\n')
       .map(text => JSON.parse(text))
     writeFileSync(
-      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
+      chatLogPath({ dir: directory }),
       lines.map(line => JSON.stringify(line.kind === 'agent' ? {
         ...line,
         text: reply.slice(
@@ -2225,7 +2225,7 @@ test(
       },
     ]
     writeFileSync(
-      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
+      chatLogPath({ dir: directory }),
       lines.map(line => JSON.stringify(line)).join('\n') + '\n',
     )
     writeFileSync(
@@ -2255,7 +2255,7 @@ test(
       state: () => loadTitan({ titanId: titan.id }).state,
     })
     const migrated = readFileSync(
-      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
+      chatLogPath({ dir: directory }),
       'utf8',
     ).trim()
       .split('\n')
