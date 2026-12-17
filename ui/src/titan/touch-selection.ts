@@ -8,7 +8,6 @@ let owner: Element | null = null
 export const ownRange = () => own
 export const ownOwner = () => owner
 
-// `quiet` skips the document-wide selectionchange, which a drag only needs once, when it ends.
 export function setOwnRange({
   range,
   host = null,
@@ -67,7 +66,6 @@ const subscribeToPointer = (update: () => void) => {
   )
 }
 
-// Our own selection stands in for the native one only where no mouse or trackpad exists.
 export const useOwnSelectionEnabled = () =>
   useSyncExternalStore(
     subscribeToPointer,

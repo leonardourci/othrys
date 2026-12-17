@@ -31,15 +31,13 @@ export function CommentDock({
     >
       <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted max-phone:hidden">“{passage}”</span>
       {copy && (
-        <>
-          <Button
-            onPointerDown={event => event.preventDefault()}
-            onClick={copy}
-          >
-            <Icon name="copy" size={ICON_SIZE.inline} />
-            <span className={label}>Copy</span>
-          </Button>
-        </>
+        <Button
+          onPointerDown={event => event.preventDefault()}
+          onClick={copy}
+        >
+          <Icon name="copy" size={ICON_SIZE.inline} />
+          <span className={label}>Copy</span>
+        </Button>
       )}
       <SelectionActionButton act={comment}>
         <Icon name="comment" size={ICON_SIZE.inline} />

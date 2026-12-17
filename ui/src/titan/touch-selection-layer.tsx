@@ -16,7 +16,6 @@ const EDGE = 56
 const SCROLL_STEP = 10
 const INTERACTIVE = 'a, button, summary, input, textarea'
 const GRIPS = '[data-selection-handle], [data-selection-zone]'
-// The selected word's own half grabs its end. It sits above the knobs, so inside a word the half decides.
 const ZONE = 'absolute z-4 touch-none'
 const SHADE = 'absolute rounded-xs bg-(--comment-emphasis)'
 const PASSIVE = { passive: true }
@@ -67,8 +66,6 @@ const near = ({
   to.y - from.y,
 ) < within
 
-// A line the height of the text with a knob outside the selection: above the start, below the end. Only the
-// knob takes touches, so the words beside the line still scroll the page.
 function Handle({
   end,
   ref,
@@ -140,15 +137,10 @@ export function TouchSelectionLayer({
   copy,
 }: {
   host: RefObject<HTMLElement | null>
-  // The piece of text a tapped element belongs to. A selection never leaves its piece.
   scope({ target }: { target: Element }): Element | null
-  // Where the piece's selectable text lives, when only part of it is.
   within?: string
-  // Text inside this selector is not selectable.
   skip: string
-  // Taps inside this selector belong to the selection's own bar.
   keep: string
-  // Shows a bar with Copy under the selection when no bar of its own exists.
   copy?({ text }: { text: string }): void
 }) {
   const range = useOwnRange()
@@ -159,8 +151,6 @@ export function TouchSelectionLayer({
   const startZone = useRef<HTMLButtonElement>(null)
   const endZone = useRef<HTMLButtonElement>(null)
   const bar = useRef<HTMLDivElement>(null)
-  // The word list and the selected words (a to b) live here, apart from the DOM: only a double tap, a resize
-  // or a re-rendered message reads layout again.
   const read = useRef<Read | null>(null)
   const chosen = useRef<{
     a: number
@@ -228,7 +218,6 @@ export function TouchSelectionLayer({
     }
   }
 
-  // True when the cached words still belong to the page: a message that re-rendered is read again.
   const current = () => {
     const cached = read.current
     const picked = chosen.current
@@ -350,7 +339,6 @@ export function TouchSelectionLayer({
         }
       }
     },
-    // The callbacks close over props only, which are stable for a mounted layer.
     [
       host,
       keep,
@@ -358,7 +346,6 @@ export function TouchSelectionLayer({
     ],
   )
 
-  // A tap anywhere else ends the selection. These listeners exist only while a selection does.
   useEffect(
     () => {
       const element = host.current
@@ -420,7 +407,6 @@ export function TouchSelectionLayer({
     ],
   )
 
-  // Placing the shading, handles and bar only writes styles from the cached boxes.
   useLayoutEffect(
     () => {
       const element = host.current
@@ -502,7 +488,7 @@ export function TouchSelectionLayer({
         for (const [
           zone,
           box,
-          half,
+          halves,
         ] of [
             [
               startZone.current,
@@ -512,7 +498,7 @@ export function TouchSelectionLayer({
             [
               endZone.current,
               final,
-              0.5,
+              1,
             ],
           ] as const) {
           if (zone) {
@@ -521,7 +507,7 @@ export function TouchSelectionLayer({
               element: zone,
               values: {
                 top: box.top,
-                left: box.left + half * 2 * width,
+                left: box.left + halves * width,
                 width,
                 height: box.bottom - box.top,
               },
@@ -549,7 +535,6 @@ export function TouchSelectionLayer({
 
       paint()
     },
-    // paint only reads refs.
     [
       host,
       mine,
@@ -558,7 +543,6 @@ export function TouchSelectionLayer({
 
   const active = Boolean(mine)
 
-  // A resize is the one time the cached words are measured again. The observer exists only while a selection does.
   useLayoutEffect(
     () => {
       const element = host.current
@@ -589,7 +573,6 @@ export function TouchSelectionLayer({
 
       return () => observer.disconnect()
     },
-    // reread and commit only read refs and stable props.
     [
       host,
       active,
@@ -626,7 +609,6 @@ export function TouchSelectionLayer({
     let moved = false
     let dirty = false
     let frame = 0
-    // Measured once, when the finger first leaves the handle, never per frame.
     let frame0: {
       host: DOMRect
       top: number
@@ -634,7 +616,6 @@ export function TouchSelectionLayer({
       scroll: number
     } | null = null
 
-    // The word under the finger, from cached boxes only.
     const apply = () => {
       const cached = read.current
       const picked = chosen.current
@@ -672,7 +653,6 @@ export function TouchSelectionLayer({
       }
     }
 
-    // Runs once per frame while the finger drags: the pointer only records where it is.
     const step = () => {
       let scrolled = false
 

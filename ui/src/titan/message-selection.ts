@@ -76,7 +76,6 @@ export function selectedPassage({ messages }: {
     return null
   }
 
-  // Our own selection never leaves one message row, so only that row's blocks can intersect it.
   const ancestor = range.commonAncestorContainer
   const row = own ? (ancestor instanceof Element ? ancestor : ancestor.parentElement)?.closest('.message-row') : null
   const selected = [...(row ?? messages).querySelectorAll<HTMLElement>('[data-message-block]')]

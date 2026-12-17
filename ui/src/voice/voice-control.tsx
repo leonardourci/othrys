@@ -129,8 +129,7 @@ function RecordingTimer() {
   return <span className="voice-time text-meta text-red tabular-nums">{clock({ seconds })}</span>
 }
 
-// Hints show with a mouse or trackpad, or on a wide screen; only a touch-only phone hides them.
-const HINT = 'max-phone:not-any-pointer-fine:hidden'
+const HIDDEN_ON_TOUCH_ONLY_PHONE = 'max-phone:not-any-pointer-fine:hidden'
 
 const PILL = 'voice-pill flex shrink-0 items-center gap-2 rounded-full bg-gold-wash pr-1 max-phone:gap-1.5'
 
@@ -199,7 +198,7 @@ export function VoiceControl({
           onClick={voice.discard}
         >
           <Icon name="close" size={ICON_SIZE.control} />
-          <kbd className={HINT}>Esc</kbd>
+          <kbd className={HIDDEN_ON_TOUCH_ONLY_PHONE}>Esc</kbd>
         </Button>
         <VoiceWaveform stream={voice.stream} />
         <RecordingTimer />
@@ -211,7 +210,7 @@ export function VoiceControl({
           onClick={voice.stop}
         >
           <span className="block size-2.5 rounded-xs bg-current" />
-          <kbd className={HINT}>{VOICE_SHORTCUT_LABEL}</kbd>
+          <kbd className={HIDDEN_ON_TOUCH_ONLY_PHONE}>{VOICE_SHORTCUT_LABEL}</kbd>
         </Button>
       </span>
     )

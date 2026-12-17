@@ -1,4 +1,3 @@
-// The words of one piece of text with their boxes, read once. Steps and drags walk this list and never touch layout.
 type Box = {
   left: number
   right: number
@@ -10,7 +9,6 @@ export type Word = {
   node: Text
   start: number
   end: number
-  // Where the word begins in the piece's text, so a selection survives a re-read of the same text.
   at: number
   box: Box
 }
@@ -55,7 +53,6 @@ function textNodes({
   return [...found]
 }
 
-// One pass over the piece's text: every word's box, relative to `origin` so later scrolling cannot make it stale.
 export function readWords({
   scope,
   within,
@@ -116,7 +113,6 @@ const gap = ({
   at: number
 }) => at < low ? low - at : at > high ? at - high : 0
 
-// The word closest to a point, lines first. With `within`, a point farther than that from every word finds none.
 export function nearestWord({
   words,
   x,
@@ -156,7 +152,6 @@ export function nearestWord({
   return best
 }
 
-// The shaded boxes for words a to b: one per line, each running from its first word to its last.
 export function lineBoxes({
   words,
   a,
@@ -215,7 +210,6 @@ export function wordsRange({
   return range
 }
 
-// The same selection in a fresh read of the same text, or null when the text changed under it.
 export function relocate({
   before,
   after,

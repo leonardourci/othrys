@@ -532,7 +532,6 @@ kbd {
 
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }
-/* Touch-only screens: Othrys draws and extends the selection itself, so the OS menu never covers its bar. */
 [data-own-selection], .comment-dock, .touch-copy-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-own-selection] { touch-action: manipulation; }
 [data-own-selection] :is(input, textarea, [contenteditable=true], .composer-field) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
