@@ -7,6 +7,8 @@ import { TitanError } from './errors.ts'
 import { privateDir, syncDirectory, writeOpenFile } from './storage.ts'
 
 const READ_BYTES = 64 * 1024
+const LOG_VERSION = 1
+const UNVERSIONED_LINE_VERSION = 0
 const AUTHORS = new Set([
   'owner',
   'titan',
@@ -33,6 +35,7 @@ export interface LogFact {
 
 export interface LogEntry extends LogFact {
   n: number
+  v?: number
 }
 
 export function plainJson<Value>({ value }: { value: Value }): Value {
@@ -96,6 +99,10 @@ export function validLogPosition({ position }: { position: unknown }): boolean {
     && (cursor.bytes === 0) === (cursor.n === 0)
 }
 
+function readableLogVersion({ version }: { version: number }): boolean {
+  return version <= LOG_VERSION
+}
+
 function entryOf({
   value,
   path,
@@ -116,7 +123,8 @@ function entryOf({
     || typeof entry.at !== 'string' || !Number.isFinite(Date.parse(entry.at))
     || typeof entry.by !== 'string' || !AUTHORS.has(entry.by)
     || typeof entry.t !== 'string' || !entry.t
-    || typeof entry.id !== 'string' || !entry.id) {
+    || typeof entry.id !== 'string' || !entry.id
+    || (entry.v !== undefined && !(Number.isSafeInteger(entry.v) && entry.v >= 0))) {
     if (writing) {
       throw new TitanError({
         code: 'INVALID_EVENT',
@@ -362,7 +370,12 @@ export function* readLogSteps({
           throw positionError({ path })
         }
 
-        accept({ entry })
+        const lineVersion = entry.v ?? UNVERSIONED_LINE_VERSION
+
+        if (readableLogVersion({ version: lineVersion })) {
+          accept({ entry })
+        }
+
         n = entry.n
         offset += pendingLength + part.length + 1
         pending = []
@@ -438,6 +451,7 @@ export function prepareLog({
     index,
   ) => {
     const {
+      v,
       at,
       by,
       t,
@@ -455,10 +469,18 @@ export function prepareLog({
       })
     }
 
+    if (v !== undefined) {
+      throw new TitanError({
+        message: 'the log assigns its own line version',
+        code: 'INVALID_EVENT',
+      })
+    }
+
     const numbered = plainJson({
       value: entryOf({
         value: {
           n: after.n + index + 1,
+          v: LOG_VERSION,
           at,
           by,
           t,

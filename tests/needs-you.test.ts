@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
 import { appendLog, type LogFact } from '#store/log.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { othrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let app: Othrys
@@ -604,5 +604,62 @@ test(
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
     await app.restart({})
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
+  },
+)
+
+test(
+  'Titan withdraws its own message to the owner, which clears the card and stays withdrawn across restart',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'withdrawn' })
+    const task = await titan.task({ key: 'withdrawn' })
+    const send = ({ text }: { text: string }) => titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        text,
+      ],
+    })
+
+    const cancel = async ({ message }: { message: string }) => {
+      const run = await othrys({
+        args: [
+          'titan',
+          'cancel',
+          message,
+          '--actor',
+          'titan',
+          '--titan',
+          titan.id,
+          '--json',
+        ],
+        env: process.env,
+      })
+      expect(
+        run.status,
+        run.stderr,
+      ).toBe(0)
+
+      return parsed(run)
+    }
+
+    const needsYou = () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou
+    const sentMessage = ({ id }: { id: string }) => loadTitan({ titanId: titan.id })
+      .state.titanMessages?.find(item => item.id === id)
+    const earlier = await send({ text: 'Which input should I use?' })
+    const sent = await send({ text: 'Approve this result' })
+    expect(await cancel({ message: earlier.message })).toMatchObject({ cancelled: earlier.message })
+    expect(needsYou()?.text).toBe('Approve this result')
+    expect(await cancel({ message: sent.message })).toMatchObject({ cancelled: sent.message })
+    expect(needsYou()).toBeFalsy()
+    expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
+    await app.restart({})
+    expect(needsYou()).toBeFalsy()
+    expect(sentMessage({ id: sent.message })).toMatchObject({ stopped: true })
   },
 )
