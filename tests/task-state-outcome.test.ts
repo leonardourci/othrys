@@ -45,7 +45,10 @@ test(
 
     await until({
       what: 'state.md to show the outcome while the worker still runs',
-      check: () => readFileSync(path, 'utf8').includes('\n- outcome: done'),
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ).includes('\n- outcome: done'),
     })
     turn.release()
     await until({
@@ -54,7 +57,10 @@ test(
     })
     await until({
       what: 'state.md to show the finished task',
-      check: () => readFileSync(path, 'utf8').split('\n')[2].includes(' · done · '),
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ).split('\n')[2].includes(' · done · '),
     })
   },
 )
