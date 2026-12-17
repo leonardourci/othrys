@@ -398,9 +398,7 @@ const LISTED_COMMANDS = new Set(HELP.split('\n').filter(line => line.startsWith(
   .map(line => line.split(' ')[1]))
 
 function helpText({ name }: { name?: string }): string {
-  const defined = definedCommand({ name })
-
-  if (name && !defined && !LISTED_COMMANDS.has(name)) {
+  if (name && !LISTED_COMMANDS.has(name)) {
     throw new UsageError({
       message: `no command named ${name}`,
       fix: `choose one of ${[...LISTED_COMMANDS].join(', ')}, or run othrys --help for every command`,
@@ -408,7 +406,7 @@ function helpText({ name }: { name?: string }): string {
     })
   }
 
-  return defined?.help ?? HELP
+  return definedCommand({ name })?.help ?? HELP
 }
 
 function plain({
@@ -557,7 +555,9 @@ export async function runCli({
       return
     }
 
-    const help = error instanceof TitanError && (requestInvocation().name === 'task start' || COMMANDS.some(item => item.name === requestInvocation().name)) ? error.help : []
+    const invocation = requestInvocation().name
+    const printsGuidance = invocation === 'task start' || definedCommand({ name: invocation }) !== undefined
+    const help = error instanceof TitanError && printsGuidance ? error.help : []
     const guidance = help.length ? `\n${help.join('\n')}` : ''
     stderr.write(json ? `${JSON.stringify({
       error: message,

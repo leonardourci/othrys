@@ -439,8 +439,8 @@ describe(
         })
         expect(unknown.status).toBe(2)
         expect(unknown.stderr).toContain('error: no command named nope')
-        expect(unknown.stderr).toContain('fix: choose one of task')
-        expect(unknown.stderr).toContain('dispatch')
+        expect(unknown.stderr).toMatch(/^fix: choose one of .*\btask\b/m)
+        expect(unknown.stderr).toMatch(/^fix: choose one of .*\bdispatch\b/m)
 
         const listed = await run({
           args: [
