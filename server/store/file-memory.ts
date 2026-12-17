@@ -252,7 +252,61 @@ export function applyFileFacts<Value>({
   }
 }
 
+const segmentCaches = new WeakMap<object, {
+  content: unknown
+  digest: string
+}>()
+
+function segmentDigest({ content }: { content: unknown }): string {
+  return hash(
+    'sha256',
+    JSON.stringify(content),
+  )
+}
+
 function cacheDigest({
+  snapshot,
+  segments,
+}: {
+  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
+  segments: {
+    titan: string
+    tasks: Record<string, string>
+  }
+}): string {
+  return hash(
+    'sha256',
+    JSON.stringify({
+      titan: snapshot.titan,
+      tasks: snapshot.tasks,
+      segments,
+    }),
+  )
+}
+
+function currentCacheDigest({
+  snapshot,
+  content,
+}: {
+  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
+  content: CachedMemory<unknown, unknown>['content']
+}): string {
+  return cacheDigest({
+    snapshot,
+    segments: {
+      titan: segmentDigest({ content: content.titan }),
+      tasks: Object.fromEntries(Object.entries(content.tasks).map(([
+        id,
+        segment,
+      ]) => [
+        id,
+        segmentDigest({ content: segment }),
+      ])),
+    },
+  })
+}
+
+function earlierCacheDigest({
   snapshot,
   content,
 }: {
@@ -265,6 +319,28 @@ function cacheDigest({
       tasks: snapshot.tasks,
       content,
     },
+  })
+}
+
+function savedDigestMatches({
+  snapshot,
+  content,
+  saved,
+}: {
+  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
+  content: CachedMemory<unknown, unknown>['content']
+  saved: string | undefined
+}): boolean {
+  if (saved === currentCacheDigest({
+    snapshot,
+    content,
+  })) {
+    return true
+  }
+
+  return saved === earlierCacheDigest({
+    snapshot,
+    content,
   })
 }
 
@@ -293,9 +369,10 @@ export function cachedMemory<Titan, Task>({
     || !Number.isSafeInteger(cache.content.titan.worker) || cache.content.titan.worker < 0
     || !cache.content.tasks || typeof cache.content.tasks !== 'object' || Array.isArray(cache.content.tasks)
     || !Object.values(cache.content.tasks).every(value => cachedSegment({ value }))
-    || cache.digest !== cacheDigest({
+    || !savedDigestMatches({
       snapshot,
       content: cache.content,
+      saved: cache.digest,
     })) {
     return undefined
   }
@@ -518,6 +595,43 @@ export function* loadFileMemorySteps<Titan, Task>({
   return memory
 }
 
+function segmentCache<Value>({
+  segment,
+  titan = false,
+}: {
+  segment: FileSegment<Value>
+  titan?: boolean
+}): {
+  content: unknown
+  digest: string
+} {
+  const known = segmentCaches.get(segment)
+
+  if (known) {
+    return known
+  }
+
+  const cached = {
+    value: segment.value,
+    accepted: [...segment.accepted.values()],
+    ...(segment.workerIdentity === undefined ? {} : { workerIdentity: segment.workerIdentity }),
+  }
+  const content = titan ? {
+    ...cached,
+    worker: segment.worker,
+  } : cached
+  const made = {
+    content,
+    digest: segmentDigest({ content }),
+  }
+  segmentCaches.set(
+    segment,
+    made,
+  )
+
+  return made
+}
+
 export function fileMemorySnapshot<Titan, Task>({
   memory,
   at,
@@ -525,25 +639,28 @@ export function fileMemorySnapshot<Titan, Task>({
   memory: TitanMemory<Titan, Task>
   at: string
 }): FileSnapshot {
-  const cached = <Value>({ segment }: { segment: FileSegment<Value> }): CachedSegment<Value> => ({
-    value: segment.value!,
-    accepted: [...segment.accepted.values()],
-    ...(segment.workerIdentity === undefined ? {} : { workerIdentity: segment.workerIdentity }),
-  })
   const tasks = [...memory.tasks].filter(([
     , segment,
-  ]) => !segment.issue)
+  ]) => !segment.issue).map(([
+    id,
+    segment,
+  ]) => [
+    id,
+    segment,
+    segmentCache({ segment }),
+  ] as const)
+  const titan = segmentCache({
+    segment: memory.titan,
+    titan: true,
+  })
   const content = {
-    titan: {
-      ...cached({ segment: memory.titan }),
-      worker: memory.titan.worker,
-    },
+    titan: titan.content,
     tasks: Object.fromEntries(tasks.map(([
       id,
-      segment,
+      , cached,
     ]) => [
       id,
-      cached({ segment }),
+      cached.content,
     ])),
   }
   const positions = {
@@ -569,7 +686,16 @@ export function fileMemorySnapshot<Titan, Task>({
       content,
       digest: cacheDigest({
         snapshot: positions,
-        content,
+        segments: {
+          titan: titan.digest,
+          tasks: Object.fromEntries(tasks.map(([
+            id,
+            , cached,
+          ]) => [
+            id,
+            cached.digest,
+          ])),
+        },
       }),
     },
   }
