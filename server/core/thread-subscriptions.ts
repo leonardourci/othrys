@@ -11,7 +11,7 @@ import { traces } from '#preferences/view.ts'
 import { basename, dirname } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
-import { appendChat, chatLogPath } from '#chat/log.ts'
+import { appendChat, chatDir, chatLogPath } from '#chat/log.ts'
 import { captureCurrentChat, shownChat } from '#chat/capture.ts'
 import { readThread, threadAction, threadPath, type ThreadPage } from '#titan/transcripts-read.ts'
 import { wireThread } from '#titan/thread-wire.ts'
@@ -347,7 +347,7 @@ export function createThreadSubscriptions({
     }
 
     await appendChat({
-      titanId,
+      dir: chatDir({ titanId }),
       entries,
     })
 
@@ -484,7 +484,7 @@ export function createThreadSubscriptions({
     }
 
     const chatStat = card.id === TITAN_CARD ? statSync(
-      chatLogPath({ titanId }),
+      chatLogPath({ dir: chatDir({ titanId }) }),
       { throwIfNoEntry: false },
     ) : undefined
     const signature = JSON.stringify({

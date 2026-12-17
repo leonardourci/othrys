@@ -308,7 +308,7 @@ export async function catchUpChat({
   }).entries
 
   await appendChat({
-    titanId,
+    dir: chatDir({ titanId }),
     entries: inConversationOrder({
       entries: [
         ...eventEntries({ events }),
@@ -417,7 +417,7 @@ export async function captureCurrentChat({
     })
 
     await appendChat({
-      titanId,
+      dir: chatDir({ titanId }),
       entries: inConversationOrder({
         entries: [
           ...messages,

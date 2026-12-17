@@ -1,10 +1,10 @@
 import { statSync } from 'node:fs'
-import { chatLogPath } from '#chat/log.ts'
+import { chatDir, chatLogPath } from '#chat/log.ts'
 import { memoryPath, titanFile } from '#memory/files.ts'
 import { CLI_SKILL, ORCHESTRATE_SKILL } from '#setup/skill-names.ts'
 
 export function refreshLine({ titanId }: { titanId: string }): string {
-  const chatLog = chatLogPath({ titanId })
+  const chatLog = chatLogPath({ dir: chatDir({ titanId }) })
   const memory = memoryPath({ file: titanFile({ titanId }) })
   const pointers = [
     `Refresh: your memory file is ${memory}`,
