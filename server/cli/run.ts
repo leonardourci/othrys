@@ -168,7 +168,7 @@ function localCommandOf({ command }: { command?: string }) {
   return isLocal ? LOCAL_COMMANDS[command] : undefined
 }
 
-export const invocationOf =({ argv }: { argv: string[] }) => ({
+export const invocationOf = ({ argv }: { argv: string[] }) => ({
   name: argv.slice(
     0,
     argv[0] === 'task' || argv[0] === 'debug' ? 2 : 1,
