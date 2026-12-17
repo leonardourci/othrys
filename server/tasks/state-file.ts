@@ -11,6 +11,9 @@ import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
+const RECHECK_WRITTEN_FILES_EVERY_MS = 60_000
+const writtenFilesRecheckedAt = new WeakMap<Map<string, string>, Map<string, number>>()
+
 function taskStateText({
   card,
   ...context
@@ -72,23 +75,28 @@ export function* writeTaskStateSteps({
   }
   const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
 
+  const now = Date.now()
+  const recheckedAtByTitan = writtenFilesRecheckedAt.get(written) ?? new Map<string, number>()
+  const lastRecheckedAt = recheckedAtByTitan.get(titan) ?? 0
+  const recheckWrittenFiles = now - lastRecheckedAt >= RECHECK_WRITTEN_FILES_EVERY_MS
+
+  if (recheckWrittenFiles) {
+    recheckedAtByTitan.set(
+      titan,
+      now,
+    )
+    writtenFilesRecheckedAt.set(
+      written,
+      recheckedAtByTitan,
+    )
+  }
+
   for (const card of cards) {
     yield
 
     if (card.id === TITAN_CARD) {
       continue
     }
-
-    const folder = taskFiles({
-      home,
-      titan,
-      task: card.id,
-    })
-
-    const path = join(
-      folder,
-      STATE_FILE,
-    )
 
     try {
       const text = taskStateText({
@@ -97,13 +105,25 @@ export function* writeTaskStateSteps({
         queued,
         sessionsWithWorkingChild,
       })
+      const previous = written.get(card.id)
+      const alreadyWritten = previous === text
 
+      if (alreadyWritten && !recheckWrittenFiles) {
+        continue
+      }
+
+      const path = join(
+        taskFiles({
+          home,
+          titan,
+          task: card.id,
+        }),
+        STATE_FILE,
+      )
       const current = lstatSync(
         path,
         { throwIfNoEntry: false },
       )
-
-      const previous = written.get(card.id)
       const unchanged = current?.isFile()
         && (previous === undefined ? matchesTaskState({
           path,

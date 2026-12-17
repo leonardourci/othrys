@@ -189,6 +189,9 @@ const COMMAND_REGISTRY = {
   logs: {
     scope: { reads: [''] },
   },
+  changelog: {
+    scope: { reads: [''] },
+  },
   oracle: {
     scope: { reads: [''] },
   },
