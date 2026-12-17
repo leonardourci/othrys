@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
-import { readLog, type LogEntry, type LogFact } from '#store/log.ts'
+import { appendLog, readLog, type LogEntry, type LogFact } from '#store/log.ts'
 
 vi.hoisted(() => {
   vi.resetModules()
@@ -671,7 +671,7 @@ test(
       2,
       3,
     ])
-    expect(saved.some(entry => 'seq' in entry || 'cardId' in entry || 'v' in entry)).toBe(false)
+    expect(saved.some(entry => 'seq' in entry || 'cardId' in entry)).toBe(false)
     expect(home.read({ titan: 'a' })?.tasks.get('task')?.state?.words).toEqual([
       {
         id: 'm_native-user-1',
@@ -2229,5 +2229,85 @@ test.each([
         },
       )
     }
+  },
+)
+
+test(
+  'new log lines carry a version, old lines read as unversioned, and a line from a newer format is skipped but numbered',
+  () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'othrys-log-version-',
+    ))
+    const path = join(
+      dir,
+      'task.log',
+    )
+    writeFileSync(
+      path,
+      `${JSON.stringify({
+        n: 1,
+        at: '2026-12-01T00:00:00.000Z',
+        by: 'titan',
+        t: 'old',
+        id: 'old-line',
+      })}\n`,
+    )
+    const position = appendLog({
+      path,
+      after: {
+        bytes: readFileSync(path).length,
+        n: 1,
+      },
+      entries: [
+        {
+          at: '2026-12-02T00:00:00.000Z',
+          by: 'titan',
+          t: 'new',
+          id: 'new-line',
+        },
+      ],
+    })
+    appendFileSync(
+      path,
+      `${JSON.stringify({
+        n: 3,
+        v: 99,
+        at: '2026-12-03T00:00:00.000Z',
+        by: 'titan',
+        t: 'future',
+        id: 'future-line',
+      })}\n`,
+    )
+    const lines = readFileSync(
+      path,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    expect(lines.map(line => line.v)).toEqual([
+      undefined,
+      1,
+      99,
+    ])
+    expect(position.n).toBe(2)
+    const seen: string[] = []
+    const end = readLog({
+      path,
+      readOnly: true,
+      accept: ({ entry }) => seen.push(entry.id),
+    })
+    expect(seen).toEqual([
+      'old-line',
+      'new-line',
+    ])
+    expect(end.n).toBe(3)
+    rmSync(
+      dir,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
   },
 )
