@@ -497,12 +497,15 @@ function moveSubtaskEntries({
   index: TaskIndex
   from: string
   to: string
-}): void {
+}): string[] {
+  const carried: string[] = []
+
   for (const [
     task,
     placed,
   ] of index) {
     if (placed?.dir.startsWith(`${from}${sep}`)) {
+      carried.push(task)
       index.set(
         task,
         {
@@ -518,6 +521,8 @@ function moveSubtaskEntries({
       )
     }
   }
+
+  return carried
 }
 
 export function relocateTaskFolder({
@@ -531,6 +536,7 @@ export function relocateTaskFolder({
 }): {
   from: string
   to: string
+  carried: string[]
 } | undefined {
   const placed = indexes.get(resolve(home))?.get(task)
 
@@ -592,7 +598,7 @@ export function relocateTaskFolder({
       titan: placed.titan,
     },
   )
-  moveSubtaskEntries({
+  const carried = moveSubtaskEntries({
     index,
     from: placed.dir,
     to,
@@ -643,5 +649,6 @@ export function relocateTaskFolder({
   return {
     from: placed.dir,
     to,
+    carried,
   }
 }

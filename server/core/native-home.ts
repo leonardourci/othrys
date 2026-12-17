@@ -677,6 +677,7 @@ export class NativeHome {
   }): {
     from: string
     to: string
+    carried: string[]
   } | undefined {
     const moved = relocateTaskFolder({
       home: this.path,
