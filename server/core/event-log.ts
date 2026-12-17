@@ -31,6 +31,8 @@ interface EventLogScope {
 }
 
 const INDEX_ROWS_PER_STEP = 128
+// Indexing yields to the loop after this much work, not at every step, so a busy loop costs it few turns.
+const PREPARE_YIELD_AFTER_MS = 10
 
 const PRECEDENCE = {
   titan: 0,
@@ -426,6 +428,7 @@ export async function prepareEvents({ titanId }: { titanId: string }): Promise<v
 
   await finishLoadingAsync({
     steps: refreshEventIndexSteps({ titanId }),
+    yieldAfterMs: PREPARE_YIELD_AFTER_MS,
   })
 }
 
