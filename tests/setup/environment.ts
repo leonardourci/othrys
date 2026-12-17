@@ -141,9 +141,25 @@ const removeRoot = () => rmSync(
   },
 )
 
+// Just under the 60 s hook timeout, so a hung close names its homes before vitest gives up.
+const CLOSE_WARNING_MS = 45_000
+
 afterAll(async () => {
-  const { closeNativeHomes } = await import('#core/native-home.ts')
-  await closeNativeHomes()
+  const {
+    closeNativeHomes,
+    openNativeHomePaths,
+  } = await import('#core/native-home.ts')
+  const stuck = setTimeout(
+    () => console.error(`closeNativeHomes still waiting on ${openNativeHomePaths().join(', ')}; active: ${process.getActiveResourcesInfo().join(' ')}`),
+    CLOSE_WARNING_MS,
+  )
+
+  try {
+    await closeNativeHomes()
+  } finally {
+    clearTimeout(stuck)
+  }
+
   keepFiles({ from: root })
   removeRoot()
   // The server's exit handler flushes its log into the home after this hook, so a listener added later removes it again.
