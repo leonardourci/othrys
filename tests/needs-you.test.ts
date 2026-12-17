@@ -686,7 +686,7 @@ test(
       ],
     })).task.workerLog?.latest
 
-    await caller.run({
+    const first = await caller.run({
       args: [
         'task',
         'status',
@@ -696,6 +696,7 @@ test(
         '30',
       ],
     })
+    expect(first.notices).toBeUndefined()
     await until({
       what: 'the waiting report to be folded',
       check: async () => (await latest())?.code === 'waiting',
@@ -749,6 +750,30 @@ test(
       ],
     })
     expect(waitWithoutText.code).toBe('VALIDATION_ERROR')
+    const unreadableUntil = await caller.refused({
+      args: [
+        'task',
+        'status',
+        'waiting',
+        'CI is running',
+        '--until',
+        'tomorrow',
+      ],
+    })
+    expect(unreadableUntil.code).toBe('VALIDATION_ERROR')
+    const other = await titan.startTask({ key: 'reporting-other' })
+    const otherTask = await titan.task({ key: 'reporting-other' })
+    const elsewhere = await caller.run({
+      args: [
+        'task',
+        'note',
+        'Not mine',
+        '--task',
+        otherTask.id,
+      ],
+    })
+    expect(elsewhere.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('another task') }))
+    expect(other.folder).toBeTypeOf('string')
     expect(readFileSync(
       join(
         worker.env.OTHRYS_TASK_DIR!,
