@@ -535,7 +535,7 @@ const twoTitans = () => {
 }
 
 test(
-  'a new task lands under its project or under its Titan ideas, and is found by id from either',
+  'a new task lands under its project or in the Ideas column folder, and is found by id from either',
   () => {
     const home = twoTitans()
     createTaskFiles({
