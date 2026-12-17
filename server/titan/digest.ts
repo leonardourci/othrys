@@ -177,6 +177,10 @@ export function taskStateLines({
       lines.push(`skipped: ${record.skipped.map(item => `${item.who} (${item.reason})`).join('; ')}`)
     }
 
+    if (record.ownerQuote) {
+      lines.push(`owner quote: ${clip({ text: record.ownerQuote })}`)
+    }
+
     if (record.lastGood.length) {
       lines.push(`quota unreadable, last good reading used: ${record.lastGood.map(item => `${item.account} read ${item.readAt}`).join('; ')}`)
     }

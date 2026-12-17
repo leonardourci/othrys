@@ -6109,3 +6109,43 @@ test(
     await titan.agent({ cwd: folder })
   },
 )
+
+test(
+  'a premium start needs the owner\'s words, and the card records them',
+  async () => {
+    const titan = await othrys.titan()
+    const premium = await createdTask({
+      titan,
+      key: 'premium-start',
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'premium-start',
+        '--level',
+        'premium',
+      ],
+    })
+    expect(refused.code).toBe('VALIDATION_ERROR')
+    expect(refused.error).toBe('premium needs the owner\'s words')
+    expect(othrys.claude.sessions.some(session => session.cwd === premium.folder)).toBe(false)
+
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'premium-start',
+        '--level',
+        'premium',
+        '--ask',
+        'Use the best model for this one',
+      ],
+    })
+    await titan.agent({ cwd: premium.folder })
+    await until({
+      what: 'the card to quote the owner',
+      check: () => taskStateText({ task: premium.task }).includes('owner quote: Use the best model for this one'),
+    })
+  },
+)

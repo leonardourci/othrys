@@ -1,10 +1,11 @@
 import { taskFolder } from './setup/task-folder.ts'
 import { spawn } from 'node:child_process'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { localToken } from '#core/server-state.ts'
 import { MAX_BODY } from '#core/server-protocol.ts'
 import { dirname, join } from 'node:path'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { CLI, parsed, othrys, startOthrys, openPage, until, type Titan, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys
@@ -43,6 +44,15 @@ describe(
         expect(help.stdout).toMatch(/^othrys task create\b.*\[--no-start\]/m)
         expect(help.stdout).toContain('worker.log')
         expect(help.stdout).not.toContain('help[')
+        const dispatchHelp = await othrys({
+          args: [
+            'help',
+            'dispatch',
+          ],
+          env: unused,
+        })
+        expect(dispatchHelp.status).toBe(0)
+        expect(dispatchHelp.stdout).toContain('flags:')
         const version = await othrys({
           args: [
             '--version',
@@ -232,6 +242,256 @@ describe(
         })
         expect(started.status).toBe(0)
         await titan.agent({ cwd: titan.folder({ name: 'public-start' }) })
+      },
+    )
+
+    it(
+      'shows the pick of a level without starting anything, and premium and --prefer need the owner\'s words',
+      async () => {
+        const shown = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+          ],
+        })
+        expect(shown.status).toBe(0)
+        expect(shown.stdout).toContain(`dispatch: medium for Titan ${titan.id}`)
+        expect(shown.stdout).toContain('pick: claude:test harness default model effort medium')
+        expect(shown.stdout).toContain('Run `othrys task create')
+
+        await titan.owner({
+          args: [
+            'project',
+            'add',
+            titan.folder({ name: 'dispatch-project' }),
+          ],
+        })
+        const forProject = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+            '--project',
+            'dispatch-project',
+          ],
+        })
+        expect(forProject.status).toBe(0)
+        expect(forProject.stdout).toContain('--project dispatch-project --level medium` to start on this pick')
+        expect(forProject.stdout).toContain('--level hard --project dispatch-project` to compare another level')
+
+        const refusals = [
+          {
+            args: [],
+            error: 'missing --level',
+          },
+          {
+            args: [
+              '--level',
+              'premium',
+            ],
+            error: 'premium needs --ask',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              '{"harness":"claude","model":"claude-opus-5-5"}',
+            ],
+            error: '--prefer needs --ask',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              'not json',
+              '--ask',
+              'use opus',
+            ],
+            error: '--prefer is not valid JSON',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              '{"harness":"gemini"}',
+              '--ask',
+              'use gemini',
+            ],
+            error: '--prefer harness gemini is not one of claude, codex',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--prefer',
+              '{"harness":"claude","speed":"max"}',
+              '--ask',
+              'use opus',
+            ],
+            error: '--prefer: an override may only set account, model, effort and fast',
+          },
+          {
+            args: [
+              '--level',
+              'medium',
+              '--project',
+              'no-such-project',
+            ],
+            error: 'no project named no-such-project',
+          },
+          {
+            args: [
+              '--level',
+              'extreme',
+            ],
+            error: '--level extreme is not one of simple, medium, hard, premium',
+          },
+        ]
+
+        for (const {
+          args,
+          error,
+        } of refusals) {
+          const refused = await run({
+            args: [
+              'dispatch',
+              ...args,
+            ],
+          })
+          expect(
+            refused.status,
+            args.join(' '),
+          ).toBe(2)
+          expect(refused.stderr).toContain(`error: ${error}`)
+          expect(refused.stderr).toContain('fix: ')
+          expect(refused.stderr).toContain('example: othrys dispatch --level medium')
+        }
+
+        const refusedAsJson = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'premium',
+            '--json',
+          ],
+        })
+        expect(refusedAsJson.status).toBe(2)
+        expect(JSON.parse(refusedAsJson.stderr)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          error: 'premium needs --ask',
+          fix: expect.stringContaining('add --ask'),
+          example: 'othrys dispatch --level medium',
+        })
+
+        const premium = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'premium',
+            '--ask',
+            'use the best model for this',
+          ],
+        })
+        expect(premium.status).toBe(0)
+        expect(premium.stdout).toContain(`dispatch: premium for Titan ${titan.id}`)
+        expect(premium.stdout).toContain('--level premium --ask')
+
+        const preferred = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'medium',
+            '--prefer',
+            '{"harness":"claude","model":"claude-opus-5-5","fast":true}',
+            '--ask',
+            'use opus',
+          ],
+        })
+        expect(preferred.status).toBe(0)
+        expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
+        expect(preferred.stdout).toContain('owner override')
+        expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5 --fast on')
+      },
+    )
+
+    it(
+      'prints a command error\'s guidance for a dry run like a real start',
+      async () => {
+        const levels = savedSettings().dispatch.levels
+        onTestFinished(() => editSettings({
+          change: ({ document }) => {
+            document.dispatch.levels = levels
+          },
+        }))
+        editSettings({
+          change: ({ document }) => {
+            delete document.dispatch.levels!.hard
+          },
+        })
+        const refused = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'hard',
+          ],
+        })
+        expect(refused.status).toBe(1)
+        expect(refused.stderr).toContain('no dispatch level hard')
+        expect(refused.stderr).toContain('Configured levels:')
+      },
+    )
+
+    it(
+      'builds its help from the command definitions',
+      async () => {
+        const all = await run({ args: ['--help'] })
+        expect(all.stdout).toContain('othrys dispatch --level <simple|medium|hard|premium>')
+        expect(all.stdout).toContain('othrys help [command]')
+
+        for (const args of [
+          [
+            'help',
+            'dispatch',
+          ],
+          [
+            'dispatch',
+            '--help',
+          ],
+        ]) {
+          const one = await run({ args })
+          expect(
+            one.status,
+            args.join(' '),
+          ).toBe(0)
+          expect(one.stdout).toContain('flags:')
+          expect(one.stdout).toContain('--level <simple|medium|hard|premium>')
+          expect(one.stdout).toContain('Required.')
+          expect(one.stdout).toContain('example: othrys dispatch --level medium')
+        }
+
+        const unknown = await run({
+          args: [
+            'help',
+            'nope',
+          ],
+        })
+        expect(unknown.status).toBe(2)
+        expect(unknown.stderr).toContain('error: no command named nope')
+        expect(unknown.stderr).toMatch(/^fix: choose one of .*\btask\b/m)
+        expect(unknown.stderr).toMatch(/^fix: choose one of .*\bdispatch\b/m)
+
+        const listed = await run({
+          args: [
+            'help',
+            'task',
+          ],
+        })
+        expect(listed.status).toBe(0)
+        expect(listed.stdout).toContain('othrys task create')
       },
     )
 

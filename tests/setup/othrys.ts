@@ -260,6 +260,7 @@ else console.log(JSON.stringify({ providers: [{ provider, state: { status: 'fres
         'simple',
         'medium',
         'hard',
+        'premium',
       ].map(level => [
         level,
         {
