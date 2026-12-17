@@ -127,7 +127,7 @@ function ChatMessageText({
 
 function milestoneIconName({ text }: { text: string }) {
   if (isUseWarning({ text })) {
-    return 'error'
+    return 'warning'
   }
 
   if (text === 'Inscribed') {
@@ -287,7 +287,7 @@ const MessageRow = memo(function MessageRow({
           <MessageTask entry={entry} />
         )}
         {outsideUseList && (
-          <span className="float-left mt-0.5 mr-1.5"><Icon name="error" size={ICON_SIZE.inline} /></span>
+          <span className="float-left mt-0.5 mr-1.5"><Icon name="warning" size={ICON_SIZE.inline} /></span>
         )}
         {inline ?? (
           <ChatMessageText
