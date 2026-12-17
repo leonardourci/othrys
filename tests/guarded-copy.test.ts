@@ -31,6 +31,7 @@ test(
       'titans/a',
       'copies/x',
       'runtime/tasks',
+      'documents/logs',
     ]) {
       mkdirSync(
         join(
@@ -52,6 +53,7 @@ test(
         'titans/a/server.sock': '',
         'titans/.DS_Store': '',
         'copies/x/file': 'x',
+        'documents/logs/note': 'kept',
         'settings.json': JSON.stringify({
           global: { hiddenTitans: [] },
           projects: { shop: { merge: 'auto' } },
@@ -77,6 +79,10 @@ test(
     expect(existsSync(join(
       out,
       'titans/a/titan.log',
+    ))).toBe(true)
+    expect(existsSync(join(
+      out,
+      'documents/logs/note',
     ))).toBe(true)
 
     for (const left of [
@@ -152,6 +158,16 @@ test(
       blocked,
       'utf8',
     )).toContain(`git -C ${source} -c core.hooksPath=/dev/null fetch origin\n`)
+    expect(spawnSync(
+      join(
+        bin,
+        'git',
+      ),
+      [
+        'ls-remote',
+        'origin',
+      ],
+    ).status).toBe(1)
     expect(execFileSync(
       join(
         bin,
