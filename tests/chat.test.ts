@@ -3635,11 +3635,11 @@ test(
     })
     const first = render({})
 
-    for (let count = 0; count < 20; count += 1) {
-      render({ version: count + 1 })
+    for (let version = 1; version <= 20; version += 1) {
+      render({ version })
     }
 
-    expect(render({ previousDigest: first })).not.toContain('Changes since your previous digest')
+    expect(render({ previousDigest: first })).toContain('Task cards (all open cards):')
   },
 )
 
