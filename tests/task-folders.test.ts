@@ -222,6 +222,51 @@ test(
 )
 
 test(
+  'task.json has no status before a worker starts and reads waiting once the task is held',
+  async () => {
+    const titan = await othrys.titan()
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Held before it starts',
+      ],
+    })).card.id as string
+    const path = join(
+      taskFolder({
+        home: scratchHome(),
+        task,
+      }),
+      'task.json',
+    )
+    const readStatus = () => JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )).status
+    await until({
+      what: 'task.json of the task that has not started',
+      check: () => existsSync(path),
+    })
+    expect(readStatus()).toBeNull()
+    await titan.owner({
+      args: [
+        'task',
+        'hold',
+        task,
+        '--reason',
+        'Wait for the owner',
+      ],
+    })
+    await until({
+      what: 'the waiting status in task.json',
+      check: () => readStatus() === 'waiting',
+    })
+  },
+)
+
+test(
   'a worker receives the new task folder in a message when the project changes',
   async () => {
     const titan = await othrys.titan()
