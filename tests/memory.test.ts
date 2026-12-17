@@ -188,7 +188,7 @@ test(
       text: 'Read memory while checkpoint storage fails',
     })).toContain('Task cards (changed since your last turn)')
     await until({
-      what: 'the failed checkpoint write to drop the cached checkpoints',
+      what: 'the turn while checkpoint storage fails to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
     await titan.chat({ text: 'Read memory after checkpoint storage failed' })

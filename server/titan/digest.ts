@@ -504,9 +504,8 @@ function readCheckpointFile({ titanId }: { titanId: string }): DigestCheckpoints
   return checkpoints
 }
 
-// Checkpoints stay in memory so a digest never waits on the file; a restart rebuilds a missing one as a full digest.
 const checkpointCache = new Map<string, DigestCheckpoints>()
-const checkpointWrites = new Set<string>()
+const pendingCheckpointWrites = new Set<string>()
 
 function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpoints {
   const path = checkpointsPath({ titanId })
@@ -525,17 +524,23 @@ function readCheckpointsOrEmpty({ titanId }: { titanId: string }): DigestCheckpo
   return read
 }
 
-function writeCheckpoints({ titanId }: { titanId: string }): void {
-  const path = checkpointsPath({ titanId })
-  checkpointWrites.delete(path)
-  const kept = [...checkpointCache.get(path) ?? []].slice(-SHARED_CHECKPOINT_LIMIT)
+function writeCheckpoints({
+  titanId,
+  path,
+  checkpoints,
+}: {
+  titanId: string
+  path: string
+  checkpoints: DigestCheckpoints
+}): void {
+  pendingCheckpointWrites.delete(path)
 
   try {
     replaceFile({
       path,
       text: JSON.stringify({
         v: DIGEST_CHECKPOINT_VERSION,
-        digests: Object.fromEntries(kept),
+        digests: Object.fromEntries(checkpoints),
       }),
     })
   } catch (error) {
@@ -566,16 +571,27 @@ function saveCheckpoint({
     id,
     parts,
   )
-  const path = checkpointsPath({ titanId })
-  checkpointCache.set(
-    path,
-    checkpoints,
+  const beyondLimit = [...checkpoints.keys()].slice(
+    0,
+    -SHARED_CHECKPOINT_LIMIT,
   )
 
-  if (!checkpointWrites.has(path)) {
-    checkpointWrites.add(path)
-    setImmediate(() => writeCheckpoints({ titanId }))
+  for (const key of beyondLimit) {
+    checkpoints.delete(key)
   }
+
+  const path = checkpointsPath({ titanId })
+
+  if (pendingCheckpointWrites.has(path)) {
+    return
+  }
+
+  pendingCheckpointWrites.add(path)
+  setImmediate(() => writeCheckpoints({
+    titanId,
+    path,
+    checkpoints,
+  }))
 }
 
 export function titanDigest({
