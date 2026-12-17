@@ -1,5 +1,5 @@
 import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { TitanError } from './errors.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
@@ -8,6 +8,10 @@ export const COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 const OWNER_FILE = 'owner'
 const MOVED_MARKER = 'moved'
 const FIRST_LINE_CHUNK_BYTES = 16 * 1024
+export const SUBTASKS_FOLDER = 'subtasks'
+const FOLDER_STAMP = /^\d{4}-\d{2}-\d{2}-\d{4}--(.+)$/
+const TASK_PREFIX = 'task-'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 interface Placed {
   dir: string
@@ -16,6 +20,47 @@ interface Placed {
 
 type TaskIndex = Map<string, Placed | undefined>
 const indexes = new Map<string, TaskIndex>()
+
+// A new task's folder: its creation time in UTC and its uuid, never renamed afterwards. An id that is not a task uuid keeps its own name.
+export function taskFolderName({
+  task,
+  at,
+}: {
+  task: string
+  at: string
+}): string {
+  if (!(task.startsWith(TASK_PREFIX) && UUID.test(task.slice(TASK_PREFIX.length)))) {
+    return task
+  }
+
+  const time = new Date(at)
+  const stamp = Number.isNaN(time.getTime()) ? new Date() : time
+  const day = stamp.toISOString().slice(
+    0,
+    10,
+  )
+  const clock = stamp.toISOString().slice(
+    11,
+    16,
+  )
+    .replace(
+      ':',
+      '',
+    )
+
+  return `${day}-${clock}--${task.slice(TASK_PREFIX.length)}`
+}
+
+// The task id a folder holds: the id itself for an older folder, or the uuid after the stamp of a newer one.
+export function taskIdOfFolder({ name }: { name: string }): string {
+  const suffix = FOLDER_STAMP.exec(name)?.[1]
+
+  if (!suffix) {
+    return name
+  }
+
+  return UUID.test(suffix) ? `${TASK_PREFIX}${suffix}` : name
+}
 
 export const projectFolderName = ({ name }: { name: string }) => name.toLowerCase().replace(
   /[^a-z0-9]+/g,
@@ -182,6 +227,68 @@ function isMovedStub({ dir }: { dir: string }): boolean {
   return readdirSync(dir).every(name => name === MOVED_MARKER || name === 'worker.log')
 }
 
+function indexFolder({
+  found,
+  parent,
+  name,
+  owner,
+  nested = false,
+}: {
+  found: TaskIndex
+  parent: string
+  name: string
+  owner?: string
+  nested?: boolean
+}): void {
+  const dir = join(
+    parent,
+    name,
+  )
+
+  if (isMovedStub({ dir })) {
+    return
+  }
+
+  const task = taskIdOfFolder({ name })
+
+  if (found.has(task)) {
+    throw new TitanError({
+      message: `task id in two folders: ${task}`,
+      code: 'CONFLICT',
+    })
+  }
+
+  const titan = ownerOf({ dir }) ?? owner
+
+  found.set(
+    task,
+    titan ? {
+      dir,
+      titan,
+    } : undefined,
+  )
+
+  if (!nested) {
+    for (const child of folders({
+      dir: join(
+        dir,
+        SUBTASKS_FOLDER,
+      ),
+    })) {
+      indexFolder({
+        found,
+        parent: join(
+          dir,
+          SUBTASKS_FOLDER,
+        ),
+        name: child,
+        owner: titan,
+        nested: true,
+      })
+    }
+  }
+}
+
 export function indexTaskFolders({
   home,
   sync = false,
@@ -225,32 +332,13 @@ export function indexTaskFolders({
       syncDirectory({ dir: parent })
     }
 
-    for (const task of names) {
-      const dir = join(
+    for (const name of names) {
+      indexFolder({
+        found,
         parent,
-        task,
-      )
-
-      if (isMovedStub({ dir })) {
-        continue
-      }
-
-      if (found.has(task)) {
-        throw new TitanError({
-          message: `task id in two folders: ${task}`,
-          code: 'CONFLICT',
-        })
-      }
-
-      const titan = ownerOf({ dir }) ?? ideasOwner({ parent })
-
-      found.set(
-        task,
-        titan ? {
-          dir,
-          titan,
-        } : undefined,
-      )
+        name,
+        owner: ideasOwner({ parent }),
+      })
     }
   }
 
@@ -404,7 +492,8 @@ export function relocateTaskFolder({
 } | undefined {
   const placed = indexes.get(resolve(home))?.get(task)
 
-  if (!placed) {
+  // A sub-task stays in its parent's folder; the parent moves with its sub-tasks.
+  if (!placed || basename(dirname(placed.dir)) === SUBTASKS_FOLDER) {
     return undefined
   }
 
@@ -417,7 +506,7 @@ export function relocateTaskFolder({
   })
   const to = join(
     parent,
-    task,
+    basename(placed.dir),
   )
 
   if (to === placed.dir) {
@@ -454,13 +543,33 @@ export function relocateTaskFolder({
     placed.dir,
     to,
   )
-  indexOf({ home }).set(
+  const index = indexOf({ home })
+  index.set(
     task,
     {
       dir: to,
       titan: placed.titan,
     },
   )
+
+  for (const [
+    child,
+    held,
+  ] of index) {
+    if (held?.dir.startsWith(`${placed.dir}${sep}`)) {
+      index.set(
+        child,
+        {
+          ...held,
+          dir: join(
+            to,
+            held.dir.slice(placed.dir.length + 1),
+          ),
+        },
+      )
+    }
+  }
+
   mkdirSync(
     placed.dir,
     { mode: 0o700 },

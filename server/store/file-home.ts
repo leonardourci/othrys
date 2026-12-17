@@ -6,7 +6,7 @@ import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition 
 import { readSnapshot, type FileSnapshot } from './snapshot.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
-import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, placeTask, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
+import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, placeTask, projectTasksDir, requireLayoutDirectories, SUBTASKS_FOLDER, taskFolderName } from './task-index.ts'
 
 export { COMPONENT }
 const EMPTY: LogPosition = {
@@ -317,13 +317,24 @@ export function createTaskFiles({
     })
   }
 
-  const project = createdProject({ fact: entries[0] })
-  const parent = project ? projectTasksDir({
+  const created = createdFacts({ fact: entries[0] })
+  const parentDir = created.parent ? indexedTaskFolder({
     home,
-    project,
+    task: created.parent,
+  }) : undefined
+  const parent = parentDir ? join(
+    parentDir,
+    SUBTASKS_FOLDER,
+  ) : created.project ? projectTasksDir({
+    home,
+    project: created.project,
   }) : ideasDir({
     home,
     titan,
+  })
+  const name = taskFolderName({
+    task: component({ id: task }),
+    at: entries[0].at,
   })
   requireLayoutDirectories({
     home,
@@ -331,7 +342,7 @@ export function createTaskFiles({
   })
   const position = publishFolder({
     parent,
-    id: component({ id: task }),
+    id: name,
     log: 'task.log',
     entries,
   })
@@ -340,7 +351,7 @@ export function createTaskFiles({
     task,
     dir: join(
       parent,
-      task,
+      name,
     ),
     titan,
   })
@@ -348,11 +359,23 @@ export function createTaskFiles({
   return position
 }
 
-function createdProject({ fact }: { fact: LogFact }): string | undefined {
-  const event = fact.event as { data?: { project?: unknown } } | undefined
+function createdFacts({ fact }: { fact: LogFact }): {
+  project?: string
+  parent?: string
+} {
+  const event = fact.event as {
+    data?: {
+      project?: unknown
+      parentId?: unknown
+    }
+  } | undefined
   const project = event?.data?.project ?? fact.project
+  const parent = event?.data?.parentId
 
-  return typeof project === 'string' && project ? project : undefined
+  return {
+    project: typeof project === 'string' && project ? project : undefined,
+    parent: typeof parent === 'string' && parent ? parent : undefined,
+  }
 }
 
 function failedLog({ issue }: { issue: TitanError }): FileLog {
