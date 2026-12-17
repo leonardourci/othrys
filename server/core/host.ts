@@ -478,6 +478,7 @@ export function createHost({
           run: () => captureTaskChat({
             titanId,
             task: card.id,
+            closed: () => closed,
           }),
         })
       }

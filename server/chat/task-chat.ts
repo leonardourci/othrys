@@ -28,10 +28,12 @@ function appendTaskChat({
   titanId,
   task,
   entries,
+  closed,
 }: {
   titanId: string
   task: string
   entries: ChatInput[]
+  closed(): boolean
 }): Promise<number> {
   const dir = taskFolder({
     titanId,
@@ -45,12 +47,16 @@ function appendTaskChat({
   return queueChatWrite({
     path,
     run: async () => {
+      if (closed()) {
+        return 0
+      }
+
       const state = load({ path })
       const outputs = new Map<string, PendingOutputs>()
-      const facts: LogFact[] = []
+      const facts = new Map<string, LogFact>()
 
       for (const entry of entries) {
-        if (state.ids.has(entry.id)) {
+        if (state.ids.has(entry.id) || facts.has(entry.id)) {
           continue
         }
 
@@ -72,28 +78,38 @@ function appendTaskChat({
           full: line.full,
         }
 
-        state.ids.add(line.id)
-
-        if (line.at > (state.newestChatAt ?? '')) {
-          state.newestChatAt = line.at
-        }
-
-        facts.push(nativeJson({ value: fact }))
+        facts.set(
+          line.id,
+          nativeJson({ value: fact }),
+        )
       }
 
-      if (!facts.length) {
+      if (!facts.size) {
         return 0
       }
 
       await ensureOutputs({ dir })
       await flushOutputs({ outputs })
+
+      if (closed()) {
+        return 0
+      }
+
       await nativeHome().files.changeTask({
         titan: titanId,
         task,
-        decide: () => facts,
+        decide: () => [...facts.values()],
       })
 
-      return facts.length
+      for (const fact of facts.values()) {
+        state.ids.add(fact.id)
+
+        if (fact.at > (state.newestChatAt ?? '')) {
+          state.newestChatAt = fact.at
+        }
+      }
+
+      return facts.size
     },
   })
 }
@@ -101,11 +117,17 @@ function appendTaskChat({
 export async function captureTaskChat({
   titanId,
   task,
+  closed,
 }: {
   titanId: string
   task: string
+  closed(): boolean
 }): Promise<number> {
   await prepareEvents({ titanId })
+
+  if (closed()) {
+    return 0
+  }
 
   const state = loadTitan({ titanId }).state
   const newest = load({
@@ -138,6 +160,7 @@ export async function captureTaskChat({
   return await appendTaskChat({
     titanId,
     task,
+    closed,
     entries: [
       ...eventEntries({ events }),
       ...transcriptChat({
