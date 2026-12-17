@@ -7,6 +7,7 @@ import { background } from '#core/background.ts'
 import { log } from '#core/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { dropRestartNotice, saveRestartNotice } from './restart-notice.ts'
+import { dropNotesNotice, saveNotesNotice } from './notes-notice.ts'
 
 const WAIT_MS = 100
 // Bound how long messages remain held if the restart process does not complete.
@@ -90,6 +91,11 @@ export function upgradeQueue({
             tasksByTitan: workersWithBackground(),
           },
         })
+        const version = state().upgrades?.find(operation => operation.id === id)?.version
+
+        if (version) {
+          saveNotesNotice({ version })
+        }
       }
 
       const result = restart()
@@ -124,6 +130,7 @@ export function upgradeQueue({
       if (upgrade) {
         try {
           dropRestartNotice()
+          dropNotesNotice()
         } catch (error) {
           log({
             level: 'error',
