@@ -1,0 +1,148 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import { guardedCopy } from '../scripts/trial/guarded-copy.ts'
+
+const folder = () => mkdtempSync(join(
+  tmpdir(),
+  'othrys-guarded-',
+))
+
+test(
+  'a guarded copy leaves out what starts or reaches outside the home, hides every Titan and blocks the agent commands',
+  () => {
+    const source = folder()
+    const out = join(
+      folder(),
+      'copy',
+    )
+
+    for (const dir of [
+      'titans/a',
+      'copies/x',
+      'runtime/tasks',
+    ]) {
+      mkdirSync(
+        join(
+          source,
+          dir,
+        ),
+        { recursive: true },
+      )
+    }
+
+    for (const [
+      file,
+      text,
+    ] of Object.entries({
+        'home-format.json': '{"version":2}',
+        token: 'real-token',
+        'server.sock': '',
+        'titans/a/titan.log': '{"n":1}\n',
+        'titans/a/server.sock': '',
+        'copies/x/file': 'x',
+        'settings.json': JSON.stringify({
+          global: { hiddenTitans: [] },
+          projects: { shop: { merge: 'auto' } },
+        }),
+      })) {
+      writeFileSync(
+        join(
+          source,
+          file,
+        ),
+        text,
+      )
+    }
+
+    const {
+      bin,
+      blocked,
+    } = guardedCopy({
+      home: source,
+      out,
+    })
+
+    expect(existsSync(join(
+      out,
+      'titans/a/titan.log',
+    ))).toBe(true)
+
+    for (const left of [
+      'server.sock',
+      'titans/a/server.sock',
+      'copies',
+      'runtime',
+    ]) {
+      expect(existsSync(join(
+        out,
+        left,
+      ))).toBe(false)
+    }
+
+    expect(readFileSync(
+      join(
+        out,
+        'token',
+      ),
+      'utf8',
+    )).not.toContain('real-token')
+    expect(JSON.parse(readFileSync(
+      join(
+        out,
+        'settings.json',
+      ),
+      'utf8',
+    ))).toMatchObject({
+      global: { hiddenTitans: ['a'] },
+      projects: { shop: { merge: 'owner' } },
+    })
+
+    const run = spawnSync(
+      join(
+        bin,
+        'claude',
+      ),
+      [
+        '--resume',
+        'x',
+      ],
+    )
+    expect(run.status).toBe(1)
+    expect(readFileSync(
+      blocked,
+      'utf8',
+    )).toBe('claude --resume x\n')
+    expect(spawnSync(
+      join(
+        bin,
+        'git',
+      ),
+      [
+        'push',
+        'origin',
+      ],
+    ).status).toBe(1)
+    expect(execFileSync(
+      join(
+        bin,
+        'git',
+      ),
+      ['--version'],
+      { encoding: 'utf8' },
+    )).toContain('git version')
+    expect(() => guardedCopy({
+      home: source,
+      out,
+    })).toThrow(/not empty/)
+    expect(() => guardedCopy({
+      home: folder(),
+      out: join(
+        folder(),
+        'copy',
+      ),
+    })).toThrow(/not an Othrys home/)
+  },
+)

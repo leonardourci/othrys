@@ -169,6 +169,10 @@ For CI approval:
 3. Ask Titan for approval with that SHA, the local results and the waiting CI run URL.
 4. After CI passes, confirm deslop wrote proof for the same commit. Any new commit needs its own checks and approval.
 
+## Trial on a guarded copy
+
+To try a build on a copy of a real home without any side effect, run `pnpm trial-guarded-copy --home <home> --out <empty folder>`. It reads the home and writes only the new folder: the Titan folders, memory and settings, without sockets, locks, the auth token, copies, worktrees, logs, runtime folders or hooks. The copy gets a new token, hides every Titan, sets every project's merge to `owner` and holds a `guard-bin/` folder whose `claude`, `codex`, `gh`, `gh-axi`, `tmux`, `herdr`, `tailscale`, `launchctl`, `systemctl`, `open` and `paseo` commands, and `git push`, `remote`, `fetch` and `pull`, record the call in `blocked.log` and fail. It starts nothing and prints the command that serves the copy with `guard-bin` first on the `PATH`. A line in `blocked.log` is a finding, not something to retry. Run it on the owner's home only when the owner says to.
+
 ## Releases
 
 Othrys uses SemVer below 1.0 (`0.MINOR.PATCH`). A minor release adds features, and a patch release only fixes bugs. A build on a release tag uses that version, such as `v0.1.0`. Later builds on `main` use the next patch's canary version and count merge commits on the first-parent history since the last release tag. After 14 merges, the label is `v0.1.1-canary.14`. `othrys --version` includes the commit as build metadata, for example `v0.1.1-canary.14+944ad43`. The app shows the label in Settings › About and on the upgrade line in Titan's chat, where you can hover or tap to see the commit.
