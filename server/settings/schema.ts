@@ -332,6 +332,12 @@ const RAW_GLOBAL_SCHEMA = {
     uniqueItems: true,
     default: DEFAULT_SETTINGS.allowedHosts,
   },
+  runnerPort: whole({
+    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server to run agents; 0 keeps agents in the server. Read at start.',
+    minimum: 0,
+    maximum: 65535,
+    default: DEFAULT_SETTINGS.runnerPort,
+  }),
   androidRefreshOnUpgrade: bool({
     description: 'After a source upgrade, build and retain the signed Android APK on this computer for in-app updates. Requires JDK 21, Android SDK and the original signing key. Independent of Mac desktopUpdates.',
     default: DEFAULT_SETTINGS.androidRefreshOnUpgrade,

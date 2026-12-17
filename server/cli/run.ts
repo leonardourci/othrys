@@ -14,6 +14,7 @@ import { REPORT_VERBS } from '#workers/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
+import { runner } from '#runner/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#upgrade/changelog-cli.ts'
 import { readInput, recordExitCode, requestInvocation } from '#core/request-context.ts'
@@ -55,6 +56,7 @@ othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
   when its commits are published and the release supports the home format.
 othrys serve [--port <n>]
+othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
 othrys setup [check|remote|hooks|skills] [--preview]
@@ -509,7 +511,7 @@ export async function runCli({
       return
     }
 
-    if (remote && (command === 'serve' || command === 'setup')) {
+    if (remote && (command === 'serve' || command === 'setup' || command === 'runner')) {
       throw new TitanError({
         message: `${command} must run in the local CLI`,
         code: 'VALIDATION_ERROR',
@@ -531,7 +533,13 @@ export async function runCli({
         stdout,
         json,
       })
-      : await withCommandNotices({ run: () => execute({ argv: args }) })
+      : command === 'runner'
+        ? await runner({
+          args: args.slice(1),
+          stdout,
+          json,
+        })
+        : await withCommandNotices({ run: () => execute({ argv: args }) })
 
     const blockedCreate = requestInvocation().name === 'task create' && output && typeof output === 'object' && 'blocker' in output && output.blocker
 
