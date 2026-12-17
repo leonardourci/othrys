@@ -24,6 +24,22 @@ export function stopTitanInputs({
     return
   }
 
+  markMessagesStopped({
+    writer,
+    messages,
+    at,
+  })
+}
+
+export function markMessagesStopped({
+  writer,
+  messages,
+  at,
+}: {
+  writer: Writer
+  messages: string[]
+  at: string
+}) {
   applyDecision({
     writer,
     decision: titanEvent({
