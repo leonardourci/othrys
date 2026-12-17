@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { TitanError } from '#store/errors.ts'
-import { chatLogPath, outputsPath, outputPointer, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
+import { chatDir, chatLogPath, outputsPath, outputPointer, parseChatLine, readAt, type ChatKind, type ChatLine } from './log.ts'
 
 const CHUNK = 64 * 1024
 const CHAT_PAGE = 50
@@ -143,7 +143,7 @@ export function lineAtOrAfter({
 
   try {
     fd = openSync(
-      chatLogPath({ titanId }),
+      chatLogPath({ dir: chatDir({ titanId }) }),
       'r',
     )
   } catch (error) {
@@ -192,7 +192,7 @@ export function readChat({
 
   try {
     fd = openSync(
-      chatLogPath({ titanId }),
+      chatLogPath({ dir: chatDir({ titanId }) }),
       'r',
     )
   } catch (error) {
@@ -336,7 +336,7 @@ function openOutput({
   try {
     return openSync(
       outputsPath({
-        titanId,
+        dir: chatDir({ titanId }),
         file,
       }),
       'r',

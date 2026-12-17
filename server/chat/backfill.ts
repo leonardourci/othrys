@@ -321,7 +321,7 @@ async function stageTranscript({
     })
 
     await stageChat({
-      titanId,
+      dir: chatDir({ titanId }),
       entries,
       file,
     })
@@ -569,7 +569,7 @@ async function importChatHistory({
     })
 
     await stageChat({
-      titanId,
+      dir: chatDir({ titanId }),
       entries,
       file: eventsFile,
     })
@@ -588,7 +588,7 @@ async function importChatHistory({
   staged.push(eventsFile)
 
   progress.committed = await commitHistory({
-    titanId,
+    dir: chatDir({ titanId }),
     staged,
     restoreLine: ({ line }) => restoreLine({
       titanId,
