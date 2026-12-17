@@ -591,8 +591,10 @@ test(
         )
       },
     })
-    expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou?.text)
-      .toBe('Which input should Titan use?')
+    await until({
+      what: 'the migrated Titan decision to show',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou?.text === 'Which input should Titan use?',
+    })
     await titan.owner({
       args: [
         'titan',
@@ -603,6 +605,10 @@ test(
     })
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
     await app.restart({})
+    await until({
+      what: 'the restarted Titan to hold the owner message',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text === 'Use CSV'),
+    })
     expect(loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.needsYou).toBeFalsy()
   },
 )
