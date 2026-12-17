@@ -6,6 +6,8 @@ import { agentsMidTurn } from '#core/host.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { appendChat, chatDir } from '#chat/log.ts'
+import * as chatCapture from '#chat/capture.ts'
+import { createThreadReceiver } from '#titan/thread-receive.ts'
 import { refreshLine } from '#titan/refresh-line.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
@@ -4173,6 +4175,61 @@ test(
     await until({
       what: 'the session-start growth report',
       check: () => reports() === 2,
+    })
+  },
+)
+
+test(
+  'the live reply reaches an open page at once even while the chat log capture is slow',
+  async () => {
+    const titan = await othrys.titan()
+    let release = () => {}
+    const slow = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const capture = vi.spyOn(
+      chatCapture,
+      'captureCurrentChat',
+    )
+    const received = createThreadReceiver()
+
+    const shown = () => received.read({ card: TITAN_CARD })?.conversation?.entries
+      .filter(entry => entry.role === 'assistant').map(entry => entry.text) ?? []
+
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+      },
+    })
+
+    onTestFinished(() => {
+      release()
+      capture.mockRestore()
+      page.close()
+    })
+    await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+    capture.mockImplementation(() => slow)
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'say hello',
+      reply: 'Hello there.',
+      partial: 'Hello',
+      hold: true,
+    })
+    await titan.chat({ text: 'say hello' })
+    await until({
+      what: 'the page to show the words Titan has streamed while the capture waits',
+      check: () => shown().some(text => text.startsWith('Hello')),
+    })
+    turn.release()
+    await until({
+      what: 'the page to show the whole reply while the capture waits',
+      check: () => shown().includes('Hello there.'),
     })
   },
 )

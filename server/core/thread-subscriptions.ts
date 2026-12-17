@@ -465,11 +465,14 @@ export function createThreadSubscriptions({
   const currentThread = async ({
     sub,
     card,
+    capture = true,
   }: {
     sub: Subscription
     card: Card
+    // Live text lives in memory, so it never waits for the chat log to catch up.
+    capture?: boolean
   }) => {
-    if (card.id === TITAN_CARD) {
+    if (card.id === TITAN_CARD && capture) {
       await captureThread({ sub })
     }
 
@@ -605,9 +608,11 @@ export function createThreadSubscriptions({
   const refreshThreadNow = async ({
     ws,
     only,
+    live = false,
   }: {
     ws: TitanClient
     only?: Subscription
+    live?: boolean
   }) => {
     if (ws.readyState !== ws.OPEN) {
       return
@@ -641,6 +646,7 @@ export function createThreadSubscriptions({
         const page = await currentThread({
           sub,
           card,
+          capture: !live,
         })
         const prepared = versionThread({
           sub,
@@ -711,6 +717,7 @@ export function createThreadSubscriptions({
         run: () => refreshThreadNow({
           ws,
           only: sub,
+          live: true,
         }),
       })
     }
