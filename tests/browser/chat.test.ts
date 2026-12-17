@@ -6,7 +6,7 @@ import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '.
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nextFrames, openTitan } from './page.ts'
-import { chatLog, jumps, offEnd, recordChatFrames } from './chat-frames.ts'
+import { chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames } from './chat-frames.ts'
 
 let othrys: Othrys
 
@@ -1089,10 +1089,6 @@ test(
           page,
           count: ARRIVAL_FRAMES,
         })
-        const reading = (await framesOf({
-          page,
-          label,
-        })).length - 1
         const anchorId = await conversation.evaluate(chat => {
           const top = chat.getBoundingClientRect().top
           const firstVisible = [...chat.querySelectorAll<HTMLElement>('[data-entry-id]')]
@@ -1107,6 +1103,14 @@ test(
 
         const anchor = conversation.locator(`[data-entry-id="${anchorId}"]`)
         const anchorBefore = await anchor.evaluate(row => row.getBoundingClientRect().top)
+        const lastFrameAtAnchor = await lastSampledFrame({ page })
+        await until({
+          what: 'a frame painted after choosing the reading anchor',
+          check: async () => (await latestFrame({
+            page,
+            label,
+          })).index > lastFrameAtAnchor,
+        })
         heldOlderAnswers.splice(0).forEach(release => release())
         await until({
           what: 'older messages above the reading position',
@@ -1119,10 +1123,11 @@ test(
           page,
           count: SETTLING_FRAMES,
         })
-        const frames = (await framesOf({
+        const { frames } = await chatLog({
           page,
           label,
-        })).slice(reading)
+          since: lastFrameAtAnchor + 1,
+        })
         expect(
           jumps({
             frames,
