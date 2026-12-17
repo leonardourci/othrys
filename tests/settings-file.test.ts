@@ -571,6 +571,44 @@ test(
   },
 )
 
+test(
+  'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
+  async () => {
+    const titan = await othrys.titan()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.titans[titan.id].dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id].dispatch = { use: ['codex'] }
+      },
+    })
+    const notes = () => readFileSync(
+      join(
+        othrysHome(),
+        'titans',
+        titan.id,
+        'titan.log',
+      ),
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line))
+      .filter(fact => fact.event?.data?.source === 'othrys:dispatch-use')
+
+    await titan.chat({ text: 'plan outside the list' })
+    await until({
+      what: 'the use-list note in titan.log',
+      check: () => notes().length > 0,
+    })
+    expect(notes()[0].event.data.text).toContain(`outside titans.${titan.id}.dispatch.use`)
+    await titan.chat({ text: 'and another message' })
+    expect(notes()).toHaveLength(1)
+  },
+)
+
 const levelsMarker = () => join(
   othrysHome(),
   'dispatch-levels-v1',
