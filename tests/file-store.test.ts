@@ -2516,6 +2516,7 @@ test(
       path,
       'utf8',
     )
+
     const reopenWith = async ({ snapshot }: { snapshot: unknown }) => {
       writeFileSync(
         path,
@@ -2535,6 +2536,7 @@ test(
         title,
       }
     }
+
     const sortedKeys = ({ value }: { value: unknown }): unknown => {
       if (Array.isArray(value)) {
         return value.map(item => sortedKeys({ value: item }))
