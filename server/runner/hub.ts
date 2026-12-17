@@ -2,7 +2,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { openLink, type Link } from './link.ts'
 import { log } from '#core/diagnostics.ts'
 
-export interface RunnerConnection {
+interface RunnerConnection {
   id: string
   version: string
   link: Link
