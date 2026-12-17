@@ -16,6 +16,7 @@ import { cardSessionId, sessionId } from '#workers/session-attachments.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
 import { removeAbandonedSpoolFiles, spoolFiles, spoolNames } from '#store/storage.ts'
 import { canonical } from '#store/paths.ts'
+import { titanDir } from '#core/home-migration.ts'
 import { harvestTranscripts } from './harvest.ts'
 import type { FoundSettings } from '#workers/provider.ts'
 import { observedSettings } from './settings.ts'
@@ -365,6 +366,8 @@ export async function ingestSpool({ titanId }: {
     rejected: 0,
     notes: 0,
   }
+  // Events that arrive while this drain runs belong to the next one, so a steady stream of hooks cannot keep it going.
+  const queued = spoolFiles({ dir: titanDir({ titanId }) }).length
 
   for (;;) {
     const chunk = await withWriter({
@@ -378,7 +381,9 @@ export async function ingestSpool({ titanId }: {
     total.rejected += chunk.rejected
     total.notes += chunk.notes ?? 0
 
-    if (chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION) {
+    const taken = total.ingested + total.rejected
+
+    if (chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION || taken >= queued) {
       return total
     }
 
