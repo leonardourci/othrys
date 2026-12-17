@@ -33,6 +33,9 @@ const VERBS = new Set<string>(REPORT_VERBS)
 
 export const isReportVerb = ({ word }: { word: string | undefined }) => VERBS.has(word ?? '')
 
+export const reportTarget = ({ values }: { values: { task?: unknown } }) =>
+  typeof values.task === 'string' ? values.task : workerIdentity()?.task
+
 function invalid({
   message,
   verb,
@@ -135,7 +138,7 @@ export function reportCommand({
     options: REPORT_OPTIONS,
     positionals: Number.MAX_SAFE_INTEGER,
   })
-  const ref = typeof values.task === 'string' ? values.task : workerIdentity()?.task
+  const ref = reportTarget({ values })
 
   if (!ref) {
     throw invalid({

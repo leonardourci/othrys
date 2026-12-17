@@ -4,7 +4,6 @@ const MINUTE_MS = 60_000
 
 export const WAIT_RECHECK_MS = 4 * 60 * MINUTE_MS
 
-// An until time is an ISO time or whole minutes after the line; undefined when it is neither.
 export function untilTime({
   until,
   declaredAt,
