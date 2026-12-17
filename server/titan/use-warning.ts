@@ -1,41 +1,55 @@
 import type { Decision, TitanState } from '#core/model.ts'
 import type { Meta } from '#core/command-meta.ts'
-import { readSettingsFile } from '#settings/file.ts'
+import { allowed } from '#workers/dispatch.ts'
 import { fallbackAccount } from '#workers/dispatch-check.ts'
-import type { AgentRef, AgentSession } from '#workers/model.ts'
+import type { AgentRef } from '#workers/model.ts'
 import { harnessOf } from '#workers/providers.ts'
-import { sessionId } from '#workers/session-attachments.ts'
 import { decideNote } from '#tasks/notes.ts'
 import { TITAN_CARD } from './identity.ts'
 
 export function decideUseWarning({
   state,
   titanId,
+  use,
   agent,
   model,
   previous,
+  turnId,
   meta,
 }: {
   state: TitanState
   titanId: string
+  use?: string[]
   agent: AgentRef
   model?: string
-  previous?: AgentSession
+  // What Titan ran on before this turn.
+  previous?: {
+    account?: string
+    model?: string
+  }
+  turnId: string
   meta: Meta
 }): Decision | undefined {
-  const use = readSettingsFile().document.titans[titanId]?.dispatch?.use
   const provider = harnessOf({ provider: agent.provider })
   const account = agent.account ?? fallbackAccount({ provider })
 
-  if (!use || use.includes(account) || use.includes(provider)) {
+  if (allowed({
+    use,
+    name: account,
+    provider,
+  })) {
     return undefined
   }
 
-  if (previous && previous.agent.account === agent.account && previous.settings?.model === model) {
+  if (previous && previous.account === agent.account && previous.model === model) {
     return undefined
   }
 
-  const running = model ? `${account} ${model}` : account
+  const running = [
+    account,
+    model,
+  ].filter(Boolean)
+    .join(' ')
 
   return decideNote({
     state,
@@ -47,7 +61,7 @@ export function decideUseWarning({
     },
     meta: {
       ...meta,
-      id: `use-warning:${sessionId({ agent })}:${running}`,
+      id: `use-warning:${turnId}`,
     },
   })
 }
