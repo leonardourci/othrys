@@ -85,7 +85,6 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
-  // How often an open Titan's task files are read for hand edits; tests shorten it.
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
 } & TitanMountOptions): Promise<RunningServer> {

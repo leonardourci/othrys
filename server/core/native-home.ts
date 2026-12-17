@@ -313,10 +313,9 @@ export class NativeHome {
   private closing?: Promise<void>
   private snapshotTimer?: ReturnType<typeof setInterval>
   private taskFilesRecheckTimer?: ReturnType<typeof setInterval>
+  private readonly taskFilesRecheckMs: number
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private dirty = false
-
-  private readonly taskFilesRecheckMs: number
 
   constructor({
     path,
