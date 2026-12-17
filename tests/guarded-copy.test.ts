@@ -139,6 +139,7 @@ test(
         'push',
         'origin',
       ],
+      { cwd: source },
     ).status).toBe(1)
     expect(spawnSync(
       join(
@@ -167,6 +168,7 @@ test(
         'ls-remote',
         'origin',
       ],
+      { cwd: source },
     ).status).toBe(1)
     expect(execFileSync(
       join(
@@ -181,12 +183,55 @@ test(
       out,
     })).toThrow(/not empty/)
     expect(() => guardedCopy({
+      home: source,
+      out: join(
+        source,
+        'trial',
+      ),
+    })).toThrow()
+    expect(existsSync(join(
+      source,
+      'trial',
+    ))).toBe(false)
+    expect(() => guardedCopy({
       home: folder(),
       out: join(
         folder(),
         'copy',
       ),
     })).toThrow(/not an Othrys home/)
+  },
+)
+
+test(
+  'a home is copied whatever its own folder is named',
+  () => {
+    const source = join(
+      folder(),
+      'sandbox-home',
+    )
+    const out = join(
+      folder(),
+      'copy',
+    )
+    mkdirSync(source)
+    writeFileSync(
+      join(
+        source,
+        'home-format.json',
+      ),
+      '{"version":2}',
+    )
+
+    guardedCopy({
+      home: source,
+      out,
+    })
+
+    expect(existsSync(join(
+      out,
+      'home-format.json',
+    ))).toBe(true)
   },
 )
 

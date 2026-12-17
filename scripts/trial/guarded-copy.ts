@@ -64,11 +64,12 @@ const neverCopied = ({
   path: string
   home: string
 }) => {
-  const name = basename(path)
-  const listedName = NEVER_COPIED_NAMES.has(relative(
+  const pathInHome = relative(
     home,
     path,
-  ))
+  )
+  const name = basename(pathInHome)
+  const listedName = NEVER_COPIED_NAMES.has(pathInHome)
   const listedPrefix = NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
 
   return listedName || listedPrefix
