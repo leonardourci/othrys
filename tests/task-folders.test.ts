@@ -803,6 +803,7 @@ test(
     })
     const lines = chatLines()
     expect(lines.find(line => line.text === 'I read the brief and started on it.')?.kind).toBe('agent')
+
     const fullOutput = ({ pointer }: { pointer: string }) => {
       const found = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/.exec(pointer)
       expect.assert(found)
@@ -818,6 +819,7 @@ test(
 
       return JSON.parse(bytes.toString('utf8'))
     }
+
     const toolOutputs = lines.filter(line => line.kind === 'tool').map(line => fullOutput({ pointer: line.full }))
     expect(toolOutputs).toContainEqual(expect.stringContaining('echo 0'))
     expect(lines.every(line => line.v === 1 && line.by === 'daemon')).toBe(true)
