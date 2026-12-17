@@ -5625,7 +5625,9 @@ test(
       check: () => existsSync(activityPath) && readFileSync(
         activityPath,
         'utf8',
-      ).includes('"effort":"medium"'),
+      ).trimEnd()
+        .split('\n')
+        .some(line => JSON.parse(line).event.data.run?.effort === 'medium'),
     })
   },
 )
