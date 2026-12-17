@@ -353,7 +353,7 @@ function digestParts({
 
         return `- ${id} · ${name} · ${counts.needsYou} / ${counts.working} / ${counts.waiting} / ${counts.done}`
       }),
-      "Counts include sub-tasks. Read state.md in projects/<project>/tasks/<task>/ for project tasks or titans/<titan>/ideas/<task>/ for tasks without a project (a task folder is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a sub-task's folder is inside its parent's subtasks/).",
+      "Counts include sub-tasks. Read state.md in projects/<project>/tasks/<task>/ for project tasks or projects/ideas/tasks/<task>/ (older ones: titans/<titan>/ideas/<task>/) for tasks without a project (a task folder is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a sub-task's folder is inside its parent's subtasks/).",
     ].join('\n'),
   )
   const totals = new Map<string, number>()

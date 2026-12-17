@@ -121,6 +121,30 @@ test(
 )
 
 test(
+  'a task with no project is in the Ideas column folder and is found after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'An idea',
+      ],
+    })).card.id as string
+    const home = scratchHome()
+    const idea = taskFolder({
+      home,
+      task,
+    })
+    expect(idea).toMatch(/projects\/ideas\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
+    await othrys.restart()
+    expect((await titan.task({ key: task })).title).toBe('An idea')
+  },
+)
+
+test(
   'a worker receives the new task folder in a message when the project changes',
   async () => {
     const titan = await othrys.titan()

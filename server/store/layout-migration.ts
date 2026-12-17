@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
-import { COMPONENT, ideasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
+import { COMPONENT, legacyIdeasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
 const NEW_LAYOUT_FORMAT = 2
@@ -216,7 +216,7 @@ function plan({ home }: { home: string }): Manifest {
           project ? projectTasksDir({
             home,
             project,
-          }) : ideasDir({
+          }) : legacyIdeasDir({
             home,
             titan,
           }),

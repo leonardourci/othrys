@@ -535,7 +535,7 @@ const twoTitans = () => {
 }
 
 test(
-  'a new task lands under its project or under its Titan ideas, and is found by id from either',
+  'a new task lands under its project or in the Ideas column folder, and is found by id from either',
   () => {
     const home = twoTitans()
     createTaskFiles({
@@ -573,9 +573,9 @@ test(
     ))
     expect(where({ task: 'an-idea' })).toBe(join(
       home,
-      'titans',
-      'a',
+      'projects',
       'ideas',
+      'tasks',
       'an-idea',
     ))
     expect(Object.keys(readHomeFiles({ home }).get('a')?.tasks ?? {}).sort()).toEqual([
@@ -661,7 +661,7 @@ test(
     expect(readFileSync(
       join(
         home,
-        'titans/a/ideas',
+        'projects/ideas/tasks',
         task,
         'worker.log',
       ),

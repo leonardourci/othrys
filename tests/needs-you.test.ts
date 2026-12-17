@@ -204,25 +204,25 @@ test(
     let originalActivity = ''
     const path = join(
       process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
+      'projects',
       'ideas',
+      'tasks',
       'legacy-decisions',
       'task.log',
     )
     const pendingPath = join(
       process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
+      'projects',
       'ideas',
+      'tasks',
       'legacy-pending',
       'task.log',
     )
     const activityPath = join(
       process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
+      'projects',
       'ideas',
+      'tasks',
       'legacy-activity',
       'activity.log',
     )
@@ -287,9 +287,9 @@ test(
         appendLog({
           path: join(
             process.env.OTHRYS_HOME!,
-            'titans',
-            titan.id,
+            'projects',
             'ideas',
+            'tasks',
             'legacy-activity-resolved',
             'activity.log',
           ),
