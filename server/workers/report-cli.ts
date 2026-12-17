@@ -109,6 +109,14 @@ function reportLine({
     })
   }
 
+  if (until !== undefined && /\buntil\b/i.test(text)) {
+    throw invalid({
+      message: 'the text already says "until", which would be read as the deadline',
+      verb,
+      hint: 'rephrase the text without "until" or drop --until',
+    })
+  }
+
   const line = until ? `${code}: ${text} until ${until}` : `${code}: ${text}`
   const oneLine = text.trim() !== '' && !line.includes('\n')
 

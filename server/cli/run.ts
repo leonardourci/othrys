@@ -10,6 +10,7 @@ import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 import { titanSend } from '#titan/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#core/task-cli.ts'
+import { REPORT_VERBS } from '#workers/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#core/server-cli.ts'
@@ -124,6 +125,7 @@ const ROUTES: Record<string, {
       'unhide',
       'merge',
       'project',
+      ...REPORT_VERBS,
     ],
   },
   titan: {
@@ -565,7 +567,8 @@ export async function runCli({
     }
 
     const invocation = requestInvocation().name
-    const printsGuidance = invocation === 'task start' || definedCommand({ name: invocation }) !== undefined
+    const reportInvocation = REPORT_VERBS.some(verb => invocation === `task ${verb}`)
+    const printsGuidance = invocation === 'task start' || reportInvocation || definedCommand({ name: invocation }) !== undefined
     const help = error instanceof TitanError && printsGuidance ? error.help : []
     const guidance = help.length ? `\n${help.join('\n')}` : ''
     stderr.write(json ? `${JSON.stringify({
