@@ -7,8 +7,8 @@ import { TitanError } from './errors.ts'
 import { privateDir, syncDirectory, writeOpenFile } from './storage.ts'
 
 const READ_BYTES = 64 * 1024
-// Lines written before versioning have no v and read as version 0.
-export const LOG_VERSION = 1
+const LOG_VERSION = 1
+const UNVERSIONED_LINE_VERSION = 0
 const AUTHORS = new Set([
   'owner',
   'titan',
@@ -36,7 +36,6 @@ export interface LogFact {
 
 export interface LogEntry extends LogFact {
   n: number
-  v?: number
 }
 
 export function plainJson<Value>({ value }: { value: Value }): Value {
@@ -366,8 +365,10 @@ export function* readLogSteps({
           throw positionError({ path })
         }
 
-        // A line from a newer format keeps its number but is not folded.
-        if ((entry.v ?? 0) <= LOG_VERSION) {
+        const lineVersion = entry.v ?? UNVERSIONED_LINE_VERSION
+        const knownFormat = lineVersion <= LOG_VERSION
+
+        if (knownFormat) {
           accept({ entry })
         }
 
