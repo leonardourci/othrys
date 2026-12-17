@@ -275,7 +275,7 @@ test(
           const lines = readFileSync(
             join(
               path,
-              'titans/a/ideas/task/task.log',
+              'projects/ideas/tasks/task/task.log',
             ),
             'utf8',
           ).trim()
@@ -453,7 +453,7 @@ test(
     await home.close()
     const log = join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )
     const cache = join(
       dir,
@@ -654,7 +654,7 @@ test(
     const saved = readFileSync(
       join(
         dir,
-        'titans/a/ideas/task/task.log',
+        'projects/ideas/tasks/task/task.log',
       ),
       'utf8',
     )
@@ -746,7 +746,7 @@ test(
     ])
     const taskLog = join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )
     appendFileSync(
       taskLog,
@@ -903,7 +903,7 @@ test(
       titan: 'b',
       dir: join(
         realpathSync(dir),
-        'titans/a/ideas/task',
+        'projects/ideas/tasks/task',
       ),
     })
     expect(home.read({ titan: 'a' })?.tasks.has('task')).toBe(false)
@@ -988,7 +988,7 @@ test(
     const filesystem = await vi.importActual<typeof import('node:fs')>('node:fs')
     const inode = filesystem.statSync(join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )).ino
     let recovered = false
     vi.mocked(fdatasyncSync).mockImplementationOnce(() => {
@@ -1112,7 +1112,7 @@ test(
     await home.close()
     const path = join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )
     const prefix = readFileSync(
       path,
@@ -1244,7 +1244,7 @@ test(
     await create({ home })
     const path = join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )
     const through = home.read({ titan: 'a' })!.tasks.get('task')!.position
     await home.close()
@@ -1315,7 +1315,7 @@ test(
     appendFileSync(
       join(
         dir,
-        'titans/a/ideas/task/task.log',
+        'projects/ideas/tasks/task/task.log',
       ),
       `${JSON.stringify({
         n: 3,
@@ -1358,7 +1358,7 @@ test(
     const through = home.read({ titan: 'a' })!.tasks.get('task')!.position
     const path = join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )
     await home.close()
     appendFileSync(
@@ -1729,7 +1729,7 @@ test(
     appendFileSync(
       join(
         dir,
-        'titans/a/ideas/task/task.log',
+        'projects/ideas/tasks/task/task.log',
       ),
       `${JSON.stringify({
         n: 2,
@@ -1802,7 +1802,7 @@ test(
     await home.close()
     const path = join(
       dir,
-      'titans/a/ideas/task/task.log',
+      'projects/ideas/tasks/task/task.log',
     )
     rmSync(path)
     mkdirSync(path)
@@ -1848,7 +1848,7 @@ test(
     appendFileSync(
       join(
         dir,
-        'titans/a/ideas/second/task.log',
+        'projects/ideas/tasks/second/task.log',
       ),
       '{unacknowledged-tail}\n',
     )
@@ -1972,8 +1972,8 @@ test.each([
   },
   {
     operation: 'task',
-    target: 'titans/a/ideas/new',
-    parents: ['titans/a/ideas'],
+    target: 'projects/ideas/tasks/new',
+    parents: ['projects/ideas/tasks'],
     request: ({ home }: { home: ReturnType<typeof store> }) => home.createTask({
       titan: 'a',
       task: 'new',
@@ -1982,6 +1982,7 @@ test.each([
           id: 'published-task',
           t: 'created',
           title: 'New',
+          event: { titanId: 'a' },
         }),
       ],
     }),
