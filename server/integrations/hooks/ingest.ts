@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { basename } from 'node:path'
 import { readFileSync, renameSync, rmSync } from 'node:fs'
 import { log } from '#core/diagnostics.ts'
@@ -252,8 +253,12 @@ function ingest({
   return harvest
 }
 
-export function drainSpool({ writer }: {
+export function drainSpool({
+  writer,
+  limit = Infinity,
+}: {
   writer: Writer
+  limit?: number
 }): {
   ingested: number
   rejected: number
@@ -291,6 +296,10 @@ export function drainSpool({ writer }: {
     dir: writer.dir,
     names,
   })) {
+    if (ingested + rejected >= limit) {
+      break
+    }
+
     try {
       const text = readFileSync(
         file,
@@ -343,6 +352,10 @@ export function drainSpool({ writer }: {
   }
 }
 
+// One transaction applies this many spooled events, so a backlog is applied in pieces with a turn of the event loop
+// between them instead of in one block that holds up every other request.
+const SPOOL_CHUNK = 20
+
 export async function ingestSpool({ titanId }: {
   titanId: string
 }): Promise<{
@@ -350,8 +363,34 @@ export async function ingestSpool({ titanId }: {
   rejected: number
   notes?: number
 }> {
-  return await withWriter({
-    titanId,
-    fn: ({ writer }) => drainSpool({ writer }),
-  })
+  const total = {
+    ingested: 0,
+    rejected: 0,
+    notes: 0,
+  }
+
+  for (;;) {
+    const chunk = await withWriter({
+      titanId,
+      fn: ({ writer }) => drainSpool({
+        writer,
+        limit: SPOOL_CHUNK,
+      }),
+    })
+    total.ingested += chunk.ingested
+    total.rejected += chunk.rejected
+    total.notes += chunk.notes ?? 0
+
+    if (chunk.ingested + chunk.rejected < SPOOL_CHUNK) {
+      break
+    }
+
+    await setImmediate()
+  }
+
+  return {
+    ingested: total.ingested,
+    rejected: total.rejected,
+    ...(total.notes ? { notes: total.notes } : {}),
+  }
 }
