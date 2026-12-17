@@ -68,7 +68,8 @@ async function recordCopies({ page }: { page: Page }) {
     copied.push.bind(copied),
   )
   await page.evaluate(() => {
-    navigator.clipboard.writeText = (window as unknown as { recordCopy: typeof navigator.clipboard.writeText }).recordCopy
+    const recorder = window as unknown as { recordCopy: typeof navigator.clipboard.writeText }
+    navigator.clipboard.writeText = recorder.recordCopy
   })
 
   return copied
