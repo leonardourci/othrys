@@ -65,6 +65,7 @@ async function recordCopies({ page }: { page: Page }) {
   await page.evaluate(() => {
     const copied: string[] = []
     ;(window as unknown as { copied: string[] }).copied = copied
+
     navigator.clipboard.writeText = async (...texts: string[]) => {
       copied.push(...texts)
     }
