@@ -159,10 +159,14 @@ const LOCAL_COMMANDS: Record<string, typeof serve> = {
   runner,
 }
 
-const localCommandOf = ({ command }: { command?: string }) => command !== undefined && Object.hasOwn(
-  LOCAL_COMMANDS,
-  command,
-) ? LOCAL_COMMANDS[command] : undefined
+function localCommandOf({ command }: { command?: string }) {
+  const isLocal = command !== undefined && Object.hasOwn(
+    LOCAL_COMMANDS,
+    command,
+  )
+
+  return isLocal ? LOCAL_COMMANDS[command] : undefined
+}
 
 export const invocationOf =({ argv }: { argv: string[] }) => ({
   name: argv.slice(
