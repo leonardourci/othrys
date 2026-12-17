@@ -5,7 +5,7 @@ import { loadTitan } from '#core/store.ts'
 import { agentsMidTurn } from '#core/host.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { titanDir } from '#core/home-migration.ts'
-import { appendChat } from '#chat/log.ts'
+import { appendChat, chatDir } from '#chat/log.ts'
 import { refreshLine } from '#titan/refresh-line.ts'
 import { applyDecision } from '#core/decision.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
@@ -326,7 +326,7 @@ async function prepareRefreshFiles({ titanId }: { titanId: string }) {
     'chat.log',
   )
   await appendChat({
-    titanId,
+    dir: chatDir({ titanId }),
     entries: [
       {
         id: randomUUID(),

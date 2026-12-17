@@ -217,7 +217,7 @@ test(
     expect(replies.lines).toHaveLength(3)
     expect(words({ output: replies })[1]).toBe(long)
     const saved = readFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       'utf8',
     )
       .trim()
@@ -297,7 +297,7 @@ test.each([
       state: () => loadTitan({ titanId: titan.id }).state,
     })
     expect(readChat({ titanId: titan.id }).lines).toHaveLength(2)
-    const saved = readFileSync(chatLogPath({ titanId: titan.id }))
+    const saved = readFileSync(chatLogPath({ dir: chatDir({ titanId: titan.id }) }))
 
     if (priorRecovery) {
       await othrys.restart({ restored: titan })
@@ -346,11 +346,11 @@ test.each([
       restored: titan,
       whileStopped: async () => {
         writeFileSync(
-          chatLogPath({ titanId: titan.id }),
+          chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
           saved,
         )
         await appendChat({
-          titanId: titan.id,
+          dir: chatDir({ titanId: titan.id }),
           entries: [
             ...owner,
             {
@@ -396,7 +396,7 @@ test(
     const note = `Read: ${'a'.repeat(140_000)}`
     const result = `${note}\nsecond line`
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: [
         {
           id: 'tool-1',
@@ -523,7 +523,7 @@ test(
     })
     expect(words({ output: beforeReplay })).toEqual(['Saved reply'])
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: [entry],
     })
     const page = await chat({
@@ -732,7 +732,7 @@ test(
           relocated,
           `${relocated}.expired`,
         )
-        rmSync(chatLogPath({ titanId: titan.id }))
+        rmSync(chatLogPath({ dir: chatDir({ titanId: titan.id }) }))
         rmSync(migration.recoveredPath)
         writeFileSync(
           migration.progressPath,
@@ -807,7 +807,7 @@ test(
     }
     const long = `old reply ${'x'.repeat(400)}`
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: [live],
     })
     const file = join(
@@ -818,7 +818,7 @@ test(
       'staged.jsonl',
     )
     await stageChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       file,
       entries: [
         {
@@ -838,7 +838,7 @@ test(
     })
 
     const result = await commitHistory({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       staged: [file],
     })
     expect(result).toEqual({
@@ -860,7 +860,7 @@ test(
       'old reply xx',
       'live reply',
     ])
-    const backup = `${chatLogPath({ titanId: titan.id })}.before-backfill`
+    const backup = `${chatLogPath({ dir: chatDir({ titanId: titan.id }) })}.before-backfill`
     expect(existsSync(backup)).toBe(true)
     expect(JSON.parse(readFileSync(
       backup,
@@ -894,7 +894,7 @@ test(
       }),
     )
     await stageChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       file,
       entries,
     })
@@ -902,7 +902,7 @@ test(
     let merged = 0
     let rowsWhenOwnerRan = 0
     const result = await commitHistory({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       staged: [file],
       restoreLine: ({ line }) => {
         merged++
@@ -993,7 +993,7 @@ test(
       file,
       index,
     ) => stageChat({
-      titanId,
+      dir: chatDir({ titanId }),
       file,
       entries: [
         {
@@ -1005,7 +1005,7 @@ test(
       ],
     })))
     await commitHistory({
-      titanId,
+      dir: chatDir({ titanId }),
       staged,
     })
 
@@ -1148,7 +1148,7 @@ test(
     const titanId = titan.id
     const earlier = 'claude-code:expired'
     await appendChat({
-      titanId,
+      dir: chatDir({ titanId }),
       entries: [
         {
           id: 'earlier-reply',
@@ -1304,7 +1304,7 @@ test(
       what: 'the first import to finish',
       check: () => chatRowsReady({ titanId: titan.id }),
     })
-    const logPath = chatLogPath({ titanId: titan.id })
+    const logPath = chatLogPath({ dir: chatDir({ titanId: titan.id }) })
     const oldLines = readFileSync(
       logPath,
       'utf8',
@@ -1440,7 +1440,7 @@ test(
         `${records.join('\n')}\n`,
       )
       await appendChat({
-        titanId,
+        dir: chatDir({ titanId }),
         entries,
       })
     }
@@ -1620,7 +1620,7 @@ test.each([
     )
 
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: [
         {
           id: 'old-15999',
@@ -1681,7 +1681,7 @@ test(
     })
     page.close()
 
-    const path = chatLogPath({ titanId: titan.id })
+    const path = chatLogPath({ dir: chatDir({ titanId: titan.id }) })
     writeFileSync(
       path,
       readFileSync(
@@ -1840,7 +1840,7 @@ test(
       full: `2026-01.log@0+${Buffer.byteLength(body)}`,
     }
     writeFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`,
     )
     writeFileSync(
@@ -1861,7 +1861,7 @@ test(
       titanId: titan.id,
       state: () => loadTitan({ titanId: titan.id }).state,
     }
-    const path = chatLogPath({ titanId: titan.id })
+    const path = chatLogPath({ dir: chatDir({ titanId: titan.id }) })
     const original = readFileSync(
       path,
       'utf8',
@@ -1931,13 +1931,13 @@ test(
     })
     const directory = chatDir({ titanId: titan.id })
     const lines = readFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       'utf8',
     ).trim()
       .split('\n')
       .map(text => JSON.parse(text))
     writeFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       lines.map(line => JSON.stringify(line.kind === 'agent' ? {
         ...line,
         text: reply.slice(
@@ -2054,7 +2054,7 @@ test(
     expect(JSON.stringify(before.thread.conversation)).toContain('printf first; printf second')
     page.close()
     const lines = readFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       'utf8',
     ).trim()
       .split('\n')
@@ -2225,7 +2225,7 @@ test(
       },
     ]
     writeFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       lines.map(line => JSON.stringify(line)).join('\n') + '\n',
     )
     writeFileSync(
@@ -2255,7 +2255,7 @@ test(
       state: () => loadTitan({ titanId: titan.id }).state,
     })
     const migrated = readFileSync(
-      chatLogPath({ titanId: titan.id }),
+      chatLogPath({ dir: chatDir({ titanId: titan.id }) }),
       'utf8',
     ).trim()
       .split('\n')
@@ -2361,18 +2361,18 @@ test.each([
 
     if (staged) {
       await stageChat({
-        titanId,
+        dir: chatDir({ titanId }),
         file: oldStage,
         entries: [oldEntry],
       })
     } else {
       await appendChat({
-        titanId,
+        dir: chatDir({ titanId }),
         entries: [oldEntry],
       })
     }
 
-    const oldFile = staged ? oldStage : chatLogPath({ titanId })
+    const oldFile = staged ? oldStage : chatLogPath({ dir: chatDir({ titanId }) })
     const oldLine = JSON.parse(readFileSync(
       oldFile,
       'utf8',
@@ -2397,12 +2397,12 @@ test.each([
 
     if (staged) {
       await stageChat({
-        titanId,
+        dir: chatDir({ titanId }),
         file: newStage,
         entries: [newEntry],
       })
       await commitHistory({
-        titanId,
+        dir: chatDir({ titanId }),
         staged: [
           oldStage,
           newStage,
@@ -2410,13 +2410,13 @@ test.each([
       })
     } else {
       await appendChat({
-        titanId,
+        dir: chatDir({ titanId }),
         entries: [newEntry],
       })
     }
 
     const lines = readFileSync(
-      chatLogPath({ titanId }),
+      chatLogPath({ dir: chatDir({ titanId }) }),
       'utf8',
     ).trim()
       .split('\n')
@@ -2489,7 +2489,7 @@ test(
       text: 'Saved memory after the last reply',
     })
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries,
     })
     const socket = await titan.page()
@@ -2852,7 +2852,7 @@ test(
     await othrys.restart({
       restored: titan,
       whileStopped: () => {
-        const path = chatLogPath({ titanId: titan.id })
+        const path = chatLogPath({ dir: chatDir({ titanId: titan.id }) })
         const lines = readFileSync(
           path,
           'utf8',
@@ -3065,7 +3065,7 @@ test(
       transcriptPath: path,
     }
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: Array.from(
         { length: 52 },
         (
@@ -3264,7 +3264,7 @@ test(
       }),
     )
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: recent,
     })
     await othrys.restart({
@@ -3335,7 +3335,7 @@ test(
       }),
     )
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: owner,
     })
     const socket = await titan.page()
@@ -3348,7 +3348,7 @@ test(
       const firstTexts = opened.thread.conversation?.entries.map(entry => entry.text)
       expect(firstTexts).toEqual(owner.slice(10).map(entry => entry.text))
       await appendChat({
-        titanId: titan.id,
+        dir: chatDir({ titanId: titan.id }),
         entries: [
           {
             id: 'native-after-owners',
@@ -3573,7 +3573,7 @@ test(
     const question = 'Which answer arrived during the append?'
     const answer = 'The answer captured before the page is returned.'
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: [
         {
           id: 'append-owner',
@@ -3696,7 +3696,7 @@ test(
     expect(readChat({ titanId: titan.id }).lines).toEqual([])
     reporting = false
     await appendChat({
-      titanId: titan.id,
+      dir: chatDir({ titanId: titan.id }),
       entries: [
         {
           id: 'native-question',
