@@ -199,12 +199,15 @@ function sessionRun({
   source,
   eventId,
   cost,
+  dispatchedEffort,
 }: {
   session?: AgentSession
   fields: PushFields & { agent: AgentSession['agent'] }
   source?: SourceRef
   eventId?: string
   cost?: number
+  // What the dispatch chose, for a session whose transcript has not named an effort.
+  dispatchedEffort?: string
 }): SessionRun | undefined {
   const activity = fields.activity
   const agent = fields.agent
@@ -226,11 +229,17 @@ function sessionRun({
     session: sessionId({ agent }),
     harness: agent.provider,
   }
-  const model = (fields.settings ?? session?.settings)?.model
+  const settings = fields.settings ?? session?.settings
+  const model = settings?.model
+  const effort = settings?.effort ?? dispatchedEffort
   const transcriptPos = source?.adapter === 'transcript' ? source.generation : transcriptSize({ agent })
 
   if (model) {
     run.model = model
+  }
+
+  if (effort) {
+    run.effort = effort
   }
 
   if (agent.account) {
@@ -298,6 +307,7 @@ export function decideSessionFacts({
     source,
     eventId: meta.id,
     cost,
+    dispatchedEffort: owner?.launch?.record?.effort,
   }) : undefined
 
   return decided({
