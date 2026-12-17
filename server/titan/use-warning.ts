@@ -13,8 +13,8 @@ export function decideUseWarning({
   use,
   agent,
   model,
-  previous,
-  turnId,
+  ranBefore,
+  deliveryId,
   meta,
 }: {
   state: TitanState
@@ -22,12 +22,11 @@ export function decideUseWarning({
   use?: string[]
   agent: AgentRef
   model?: string
-  // What Titan ran on before this turn.
-  previous?: {
+  ranBefore?: {
     account?: string
     model?: string
   }
-  turnId: string
+  deliveryId: string
   meta: Meta
 }): Decision | undefined {
   const provider = harnessOf({ provider: agent.provider })
@@ -41,15 +40,15 @@ export function decideUseWarning({
     return undefined
   }
 
-  if (previous && previous.account === agent.account && previous.model === model) {
+  const runsAsBefore = ranBefore !== undefined
+    && ranBefore.account === agent.account
+    && ranBefore.model === model
+
+  if (runsAsBefore) {
     return undefined
   }
 
-  const running = [
-    account,
-    model,
-  ].filter(Boolean)
-    .join(' ')
+  const runsOn = model ? `${account} ${model}` : account
 
   return decideNote({
     state,
@@ -57,11 +56,11 @@ export function decideUseWarning({
     note: {
       kind: 'context',
       source: 'othrys:dispatch-use',
-      text: `Titan runs on ${running}, which is outside titans.${titanId}.dispatch.use`,
+      text: `Titan runs on ${runsOn}, which is outside titans.${titanId}.dispatch.use`,
     },
     meta: {
       ...meta,
-      id: `use-warning:${turnId}`,
+      id: `use-warning:${deliveryId}`,
     },
   })
 }

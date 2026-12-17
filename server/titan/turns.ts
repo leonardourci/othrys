@@ -869,16 +869,15 @@ export function createTitanTurns({
               }),
             })
             const titanCard = writer.state.cards[TITAN_CARD]
-            const ranOn = titanCard?.agent ? {
+            const ranBefore = titanCard?.agent ? {
               account: titanCard.agent.account,
               model: titanCard.settings?.model,
             } : undefined
-            const previousSession = writer.state.sessions?.[sessionId({ agent: ref })]
             applyDecision({
               writer,
               decision: decideSessionFacts({
                 state: writer.state,
-                session: previousSession,
+                session: writer.state.sessions?.[sessionId({ agent: ref })],
                 fields: {
                   agent: ref,
                   title: 'Titan',
@@ -900,8 +899,8 @@ export function createTitanTurns({
               use,
               agent: ref,
               model: settings?.model,
-              previous: ranOn,
-              turnId: deliveryId,
+              ranBefore,
+              deliveryId,
               meta,
             })
 

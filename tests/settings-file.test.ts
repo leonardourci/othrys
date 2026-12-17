@@ -601,10 +601,7 @@ test(
     const notes = () => useListNotes({ titan })
 
     await titan.chat({ text: 'plan outside the list' })
-    await until({
-      what: 'the use-list note in titan.log',
-      check: () => notes().length > 0,
-    })
+    expect(notes()).toHaveLength(1)
     expect(notes()[0].event.data.text).toContain(`outside titans.${titan.id}.dispatch.use`)
     await titan.chat({ text: 'and another message' })
     expect(notes()).toHaveLength(1)
@@ -621,10 +618,7 @@ test(
     })
     page.close()
     await titan.chat({ text: 'now on another model' })
-    await until({
-      what: 'a second note for the new model',
-      check: () => notes().length === 2,
-    })
+    expect(notes()).toHaveLength(2)
     expect(notes()[1].event.data.text).toContain('claude-haiku-5-5')
     await titan.chat({ text: 'and once more on it' })
     expect(notes()).toHaveLength(2)
