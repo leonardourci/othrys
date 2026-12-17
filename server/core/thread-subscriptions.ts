@@ -26,6 +26,7 @@ import { watchPath, type PathWatch } from './watch.ts'
 import { recordPush } from './push-totals.ts'
 
 const LIVE_TEXT_DELAY_MS = 80
+const CAPTURE_WAIT_MS = 250
 
 interface PreparedThread {
   thread: ThreadPage
@@ -465,14 +466,39 @@ export function createThreadSubscriptions({
   const currentThread = async ({
     sub,
     card,
-    capture = true,
+    captureWaitMs,
   }: {
     sub: Subscription
     card: Card
-    capture?: boolean
+    // A push waits only this long for a slow capture, then shows what it has and refreshes again once the capture ends.
+    captureWaitMs?: number
   }) => {
-    if (card.id === TITAN_CARD && capture) {
-      await captureThread({ sub })
+    if (card.id === TITAN_CARD) {
+      const capturing = captureThread({ sub })
+
+      if (captureWaitMs === undefined) {
+        await capturing
+      } else {
+        const done = Symbol('done')
+        const finished = await Promise.race([
+          capturing.then(() => done),
+          new Promise(resolve => setTimeout(
+            resolve,
+            captureWaitMs,
+          )),
+        ])
+
+        if (finished !== done) {
+          const later = () => sub.client && refreshThread({
+            ws: sub.client,
+            invalidate: false,
+          })
+          capturing.then(
+            later,
+            later,
+          )
+        }
+      }
     }
 
     const path = threadPath({ card })
@@ -607,11 +633,9 @@ export function createThreadSubscriptions({
   const refreshThreadNow = async ({
     ws,
     only,
-    capture = true,
   }: {
     ws: TitanClient
     only?: Subscription
-    capture?: boolean
   }) => {
     if (ws.readyState !== ws.OPEN) {
       return
@@ -645,7 +669,7 @@ export function createThreadSubscriptions({
         const page = await currentThread({
           sub,
           card,
-          capture,
+          captureWaitMs: CAPTURE_WAIT_MS,
         })
         const prepared = versionThread({
           sub,
@@ -716,7 +740,6 @@ export function createThreadSubscriptions({
         run: () => refreshThreadNow({
           ws,
           only: sub,
-          capture: false,
         }),
       })
     }
