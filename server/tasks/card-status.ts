@@ -96,7 +96,7 @@ function noWorkerText({ card }: { card: Card }): string {
 }
 
 export function workerGap({ card }: { card: Card }): string {
-  const waitShown = Boolean(card.hold || card.wait || card.queue || card.prerequisites?.length)
+  const waitShown = isParked({ card }) || Boolean(card.prerequisites?.length)
 
   return neverStarted({ card }) && !waitShown ? `none: ${noWorkerText({ card })}` : 'none'
 }
