@@ -42,6 +42,7 @@ test(
       taskFolder({ task: task.id }),
       'state.md',
     )
+
     const readState = () => {
       const lines = readFileSync(
         path,
