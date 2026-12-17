@@ -870,6 +870,7 @@ export function createTitanTurns({
             })
             const titanCard = writer.state.cards[TITAN_CARD]
             const ranBefore = titanCard?.agent ? {
+              provider: titanCard.agent.provider,
               account: titanCard.agent.account,
               model: titanCard.settings?.model,
             } : undefined
@@ -901,7 +902,7 @@ export function createTitanTurns({
               model: settings?.model,
               ranBefore,
               deliveryId,
-              meta,
+              at: meta.at,
             })
 
             if (warning) {

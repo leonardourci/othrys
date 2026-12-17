@@ -1,5 +1,4 @@
 import type { Decision, TitanState } from '#core/model.ts'
-import type { Meta } from '#core/command-meta.ts'
 import { allowed } from '#workers/dispatch.ts'
 import { fallbackAccount } from '#workers/dispatch-check.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -17,7 +16,7 @@ export function decideUseWarning({
   model,
   ranBefore,
   deliveryId,
-  meta,
+  at,
 }: {
   state: TitanState
   titanId: string
@@ -25,11 +24,12 @@ export function decideUseWarning({
   agent: AgentRef
   model?: string
   ranBefore?: {
+    provider: string
     account?: string
     model?: string
   }
   deliveryId: string
-  meta: Meta
+  at: string
 }): Decision | undefined {
   const provider = harnessOf({ provider: agent.provider })
   const account = agent.account ?? fallbackAccount({ provider })
@@ -43,6 +43,7 @@ export function decideUseWarning({
   }
 
   const runsAsBefore = ranBefore !== undefined
+    && ranBefore.provider === agent.provider
     && ranBefore.account === agent.account
     && ranBefore.model === model
 
@@ -57,7 +58,7 @@ export function decideUseWarning({
     cardId: TITAN_CARD,
     meta: {
       id: `use-warning:${deliveryId}`,
-      at: meta.at,
+      at,
       actor: 'othrys',
     },
     change: {

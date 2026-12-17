@@ -4,7 +4,6 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
 import { schemaText } from '#settings/schema-file.ts'
-import { isUseWarning } from '#titan/use-warning-text.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject } from './setup/old-home.ts'
@@ -572,18 +571,22 @@ test(
   },
 )
 
-const useListNotes = ({ titan }: { titan: Titan }) => readFileSync(
-  join(
-    othrysHome(),
-    'titans',
-    titan.id,
-    'titan.log',
-  ),
-  'utf8',
-).trimEnd()
-  .split('\n')
-  .map(line => JSON.parse(line))
-  .filter(fact => fact.event?.type === 'titan.message' && isUseWarning({ text: String(fact.event.data.text) }))
+const useListNotes = ({ titan }: { titan: Titan }) => {
+  const outside = `, which is outside titans.${titan.id}.dispatch.use`
+
+  return readFileSync(
+    join(
+      othrysHome(),
+      'titans',
+      titan.id,
+      'titan.log',
+    ),
+    'utf8',
+  ).trimEnd()
+    .split('\n')
+    .map(line => JSON.parse(line))
+    .filter(fact => fact.event?.type === 'titan.message' && String(fact.event.data.text).endsWith(outside))
+}
 
 test(
   'a Titan session on an account outside its use list is not blocked and gets one note in titan.log',
@@ -603,7 +606,7 @@ test(
 
     await titan.chat({ text: 'plan outside the list' })
     expect(notes()).toHaveLength(1)
-    expect(notes()[0].event.data.text).toContain(`outside titans.${titan.id}.dispatch.use`)
+    expect(notes()[0].event.data.text).toMatch(/^Titan runs on /)
     await titan.chat({ text: 'and another message' })
     expect(notes()).toHaveLength(1)
 
