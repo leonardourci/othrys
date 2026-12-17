@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { REPORT_VERBS } from './report-verbs.ts'
-import { untilTime } from '#tasks/worker-wait.ts'
+import { declaredUntil, untilTime } from '#tasks/worker-wait.ts'
 import { workerIdentity } from './worker-identity.ts'
 
 const STATES = [
@@ -109,7 +109,9 @@ function reportLine({
     })
   }
 
-  if (until !== undefined && /\buntil\b/i.test(text)) {
+  const lineText = until === undefined ? text : `${text} until ${until}`
+
+  if (until !== undefined && declaredUntil({ text: lineText }) !== until.trim()) {
     throw invalid({
       message: 'the text already says "until", which would be read as the deadline',
       verb,
@@ -117,7 +119,7 @@ function reportLine({
     })
   }
 
-  const line = until ? `${code}: ${text} until ${until}` : `${code}: ${text}`
+  const line = `${code}: ${lineText}`
   const oneLine = text.trim() !== '' && !line.includes('\n')
 
   if (!oneLine) {

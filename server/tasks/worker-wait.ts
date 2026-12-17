@@ -17,8 +17,10 @@ export function untilTime({
   return Number.isFinite(requested) ? requested : undefined
 }
 
+export const declaredUntil = ({ text }: { text: string }) => /\buntil\s+(.+)$/i.exec(text)?.[1]?.trim()
+
 export function waitingUntil({ line }: { line: WorkerLine }): number | undefined {
-  const until = /\buntil\s+(.+)$/i.exec(line.text)?.[1]?.trim()
+  const until = declaredUntil({ text: line.text })
 
   return until ? untilTime({
     until,
