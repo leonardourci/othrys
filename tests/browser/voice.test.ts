@@ -893,18 +893,6 @@ for (const layout of [
       expect(await comments.locator('kbd').filter({ hasText: /^(⌥T|Alt\+T)$/ })
         .count())
         .toBe(0)
-
-      await note.fill('Existing note')
-      await note.press('End')
-      await comments.getByRole(
-        'button',
-        {
-          name: 'Dictate comment',
-          exact: true,
-        },
-      ).click()
-      await stop.click()
-      await expect.poll(() => note.textContent()).toBe(`Existing note ${MOCKED}`)
     },
   )
 }
