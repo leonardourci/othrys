@@ -366,8 +366,7 @@ export async function ingestSpool({ titanId }: {
     rejected: 0,
     notes: 0,
   }
-  // Events that arrive while this drain runs belong to the next one, so a steady stream of hooks cannot keep it going.
-  const queued = spoolFiles({ dir: titanDir({ titanId }) }).length
+  const spooledAtStart = spoolFiles({ dir: titanDir({ titanId }) }).length
 
   for (;;) {
     const chunk = await withWriter({
@@ -381,9 +380,10 @@ export async function ingestSpool({ titanId }: {
     total.rejected += chunk.rejected
     total.notes += chunk.notes ?? 0
 
-    const taken = total.ingested + total.rejected
+    const spoolEmptied = chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION
+    const spooledAtStartTaken = total.ingested + total.rejected >= spooledAtStart
 
-    if (chunk.ingested + chunk.rejected < SPOOL_EVENTS_PER_TRANSACTION || taken >= queued) {
+    if (spoolEmptied || spooledAtStartTaken) {
       return total
     }
 
