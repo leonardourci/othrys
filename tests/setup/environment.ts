@@ -22,6 +22,7 @@ const GUARDED = [
   'brew',
 ]
 const CHILD_HEAP_MB = 1024
+const WARN_BEFORE_HOOK_TIMEOUT_MS = 45_000
 const KEEP = /^(VITEST|__VITEST|CI$|TERM$|FORCE_COLOR$|NO_COLOR$|OTHRYS_KEEP_TEST_FILES$)/
 
 // Short paths leave room for the Unix socket names Othrys makes inside its home.
@@ -141,9 +142,6 @@ const removeRoot = () => rmSync(
   },
 )
 
-// Just under the 60 s hook timeout, so a hung close names its homes before vitest gives up.
-const CLOSE_WARNING_MS = 45_000
-
 afterAll(async () => {
   const {
     closeNativeHomes,
@@ -151,7 +149,7 @@ afterAll(async () => {
   } = await import('#core/native-home.ts')
   const stuck = setTimeout(
     () => console.error(`closeNativeHomes still waiting on ${openNativeHomePaths().join(', ')}; active: ${process.getActiveResourcesInfo().join(' ')}`),
-    CLOSE_WARNING_MS,
+    WARN_BEFORE_HOOK_TIMEOUT_MS,
   )
 
   try {
