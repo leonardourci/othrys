@@ -294,14 +294,15 @@ export function drainSpool({
     })
   }
 
-  for (const file of spoolFiles({
+  const files = spoolFiles({
     dir: writer.dir,
     names,
-  })) {
-    if (ingested + rejected >= limit) {
-      break
-    }
+  }).slice(
+    0,
+    limit,
+  )
 
+  for (const file of files) {
     try {
       const text = readFileSync(
         file,

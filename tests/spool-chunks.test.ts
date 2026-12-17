@@ -68,7 +68,7 @@ test(
 )
 
 test(
-  'hook events spooled after a drain starts stay in the spool for the next drain',
+  'a drain stops after the hook events spooled when it started and leaves later ones to the next drain',
   async () => {
     const titan = await othrys.titan()
     await letStartupDrainBegin()
@@ -76,9 +76,9 @@ test(
     spoolHookEvents({ dir })
     const drain = ingestSpool({ titanId: titan.id })
     spoolHookEvents({ dir })
-    await drain
+    const drained = await drain
 
-    expect(readdirSync(dir)).not.toEqual([])
+    expect(drained.ingested + drained.rejected).toBeLessThan(2 * EVENTS)
 
     await ingestSpool({ titanId: titan.id })
 
