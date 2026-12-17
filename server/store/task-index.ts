@@ -18,6 +18,12 @@ interface Placed {
   titan: string
 }
 
+interface CarriedTask {
+  task: string
+  titan: string
+  dir: string
+}
+
 type TaskIndex = Map<string, Placed | undefined>
 const indexes = new Map<string, TaskIndex>()
 
@@ -497,26 +503,31 @@ function moveSubtaskEntries({
   index: TaskIndex
   from: string
   to: string
-}): string[] {
-  const carried: string[] = []
+}): CarriedTask[] {
+  const carried: CarriedTask[] = []
 
   for (const [
     task,
     placed,
   ] of index) {
     if (placed?.dir.startsWith(`${from}${sep}`)) {
-      carried.push(task)
+      const dir = join(
+        to,
+        relative(
+          from,
+          placed.dir,
+        ),
+      )
+      carried.push({
+        task,
+        titan: placed.titan,
+        dir,
+      })
       index.set(
         task,
         {
           ...placed,
-          dir: join(
-            to,
-            relative(
-              from,
-              placed.dir,
-            ),
-          ),
+          dir,
         },
       )
     }
@@ -536,7 +547,7 @@ export function relocateTaskFolder({
 }): {
   from: string
   to: string
-  carried: string[]
+  carried: CarriedTask[]
 } | undefined {
   const placed = indexes.get(resolve(home))?.get(task)
 

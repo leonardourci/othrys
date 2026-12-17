@@ -24,7 +24,7 @@ $OTHRYS_HOME/
     └── ideas/<task>/      tasks with no project, same files
 ```
 
-A new task's folder is named `<YYYY-MM-DD>-<HHMM>--<uuid>` (UTC creation time and the task uuid, set once and never renamed); folders of older tasks are named by the task id, and the store reads both. A sub-task created under a parent lives in the parent's `subtasks/` folder, and a parent that changes project moves with its sub-tasks.
+A new task's folder is named `<YYYY-MM-DD>-<HHMM>--<uuid>` (UTC creation time and the uuid of its `task-<uuid>` id, set once and never renamed); folders of older tasks, and of tasks whose id is not `task-<uuid>`, are named by the task id, and the store reads both. A sub-task created under a parent lives in the parent's `subtasks/` folder: it moves with its parent when the parent changes project and stays there when its own project changes.
 
 `activity.log` uses the same line format as the other logs and holds the scope's turn records. The store does not fold it: the daemon reads it at open to place its records in the event sequence and to set each session's turn fields, and appends to it after the commit's decisions. A torn final line is truncated like any log tail; a file that cannot be read is reported and left alone, and Othrys stops appending to it.
 

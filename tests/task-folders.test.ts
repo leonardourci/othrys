@@ -224,6 +224,17 @@ test(
       ],
     })
     await until({
+      what: 'the sub-task folder in the new project',
+      check: () => taskFolder({
+        home: scratchHome(),
+        task: child,
+      }).includes(`projects/${project}/tasks/`),
+    })
+    const destination = taskFolder({
+      home: scratchHome(),
+      task: child,
+    })
+    await until({
       what: 'a recorded message to the sub-task worker naming its new folder',
       check: () => {
         const card = loadTitan({ titanId: titan.id }).state.cards[child]
@@ -231,17 +242,14 @@ test(
         return JSON.stringify([
           card?.replies,
           card?.steering,
-        ]).includes(taskFolder({
-          home: scratchHome(),
-          task: child,
-        }))
+        ]).includes(destination)
       },
     })
   },
 )
 
 test(
-  'sub-task folders sit one level inside their parent, are found after a restart and move with the parent',
+  'sub-task folders sit one level inside their parent, are found after a restart and move only with the parent',
   async () => {
     const titan = await othrys.titan()
     const project = 'subtask-home'
@@ -319,6 +327,15 @@ test(
     await othrys.restart()
     expect((await titan.task({ key: child })).title).toBe('Child task')
     expect((await titan.task({ key: underDetached })).title).toBe('Under a detached sub-task')
+    await titan.owner({
+      args: [
+        'task',
+        'project',
+        child,
+        '--project',
+        'subtask-elsewhere',
+      ],
+    })
     await titan.owner({
       args: [
         'task',
